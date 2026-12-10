@@ -1,0 +1,5 @@
+{"id":"0d287806-07bb-4709-9260-b9ef34fe2a13","set":"tfdn","layout":"token","name":"Knight","type_line":"Token Creature — Knight","mana_cost":"","colors":["W"],"power":"3","toughness":"3","oracle_text":"","keywords":[]}
+{"id":"26c478f7-b426-4055-8d06-e5782226c826","set":"tfdn","layout":"token","name":"Scion of the Deep","type_line":"Token Legendary Creature — Octopus","mana_cost":"","colors":["U"],"power":"8","toughness":"8","oracle_text":"","keywords":[]}
+{"id":"aeec04b1-475c-4e55-b72f-327ea5258146","set":"tfdn","layout":"token","name":"Ninja","type_line":"Token Creature — Ninja","mana_cost":"","colors":["U"],"power":"2","toughness":"1","oracle_text":"","keywords":[]}
+{"id":"e29a360b-11fd-42ba-82ba-de8f7e136c20","set":"tfdn","layout":"token","name":"Zombie","type_line":"Token Creature — Zombie","mana_cost":"","colors":["B"],"power":"2","toughness":"2","oracle_text":"","keywords":[]}
+{"id":"f4a73034-e20f-4e7e-ac15-3460b1e9c69b","set":"tfdn","layout":"token","name":"Drake","type_line":"Token Creature — Drake","mana_cost":"","colors":["U"],"power":"2","toughness":"2","oracle_text":"Flying","keywords":["Flying"]}

@@ -1,17 +1,114 @@
+use managym::state::ability::{TriggerProgram, TriggerRuleBody};
 use managym::{
-    agent::action::ActionSpaceKind,
+    agent::action::{Action, ActionSpaceKind},
     flow::{
         trigger::{PendingTrigger, TriggerId},
         turn::StepKind,
     },
     state::{
-        game_object::{AbilitySource, ObjectId, ObjectLookupError, PermanentId, PlayerId},
+        ability::Modes,
+        card::Keyword,
+        game_object::{AbilitySource, ObjectId, ObjectLookupError, PermanentId, PlayerId, Target},
         zone::ZoneType,
     },
 };
 
 use crate::support::game::*;
-use crate::support::inspect::{now, owned_card, permanent_of, zone_of};
+use crate::support::inspect::{card_of, counters, now, owned_card, permanent_of, tapped, zone_of};
+use crate::support::play::{
+    bolt, cast, cast_card, choose, earthbend_forest, pass_until, resolve_top, settle,
+};
+
+/// CR 603.7c, 700.4: the watcher still fires if the same permanent becomes
+/// a noncreature before it goes from the battlefield to the graveyard.
+#[test]
+fn cr_603_7c_earthbend_returns_land_that_stopped_being_a_creature() {
+    let mut s = five_color_setup(&["Badgermole Cub", "Imprisoned in the Moon", "Meteor Sword"]);
+    let forest = earthbend_forest(&mut s);
+    let original = card_of(&s, forest);
+
+    cast(&mut s, "Imprisoned in the Moon");
+    assert!(s.choose_target(Target::Permanent(forest)));
+    settle(&mut s);
+    assert!(!s.game().characteristics(forest).is_creature());
+    assert_eq!(s.game().permanent_object(forest), Some(original));
+
+    s.set_player_mana_pool(0, "7");
+    cast(&mut s, "Meteor Sword");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(forest)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, original), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.stack_objects.len(), 1, "earthbend return");
+    assert!(s.game().state.delayed_triggers.is_empty());
+
+    settle(&mut s);
+    let returned = permanent_of(&s, original).expect("earthbend returns the Forest");
+    assert_ne!(returned, forest);
+    assert!(tapped(&s, returned));
+    assert_eq!(counters(&s, returned), 0);
+}
+
+#[test]
+fn cr_603_7c_earthbend_watcher_expires_when_the_land_returns_to_hand() {
+    let mut s = five_color_setup(&["Badgermole Cub", "Unsummon"]);
+    let forest = earthbend_forest(&mut s);
+    let original = card_of(&s, forest);
+    cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(forest)));
+    settle(&mut s);
+    let in_hand = now(&s, original);
+    assert_eq!(s.game().state.zones.zone_of(in_hand), Some(ZoneType::Hand));
+    assert!(s.game().state.delayed_triggers.is_empty());
+
+    choose(
+        &mut s,
+        |action| matches!(action, Action::PlayLand { object, .. } if *object == in_hand),
+    );
+    assert!(permanent_of(&s, in_hand).is_some());
+    let graveyard = move_card(&mut s, in_hand, ZoneType::Graveyard);
+    s.pass_priority();
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(
+        s.game().state.zones.zone_of(graveyard),
+        Some(ZoneType::Graveyard)
+    );
+}
+
+#[test]
+fn cr_603_7c_earthbend_returns_land_that_lost_its_abilities() {
+    let mut s = five_color_setup(&["Badgermole Cub", "Honest Work", "Lightning Bolt"]);
+    let forest = earthbend_forest(&mut s);
+    let original = card_of(&s, forest);
+    assert!(s
+        .game()
+        .characteristics(forest)
+        .keywords
+        .has(Keyword::Haste));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "U");
+    let aura = move_from_library(&mut s, 1, "Honest Work", ZoneType::Hand);
+    cast_card(&mut s, aura);
+    assert!(s.choose_target(Target::Permanent(forest)));
+    settle(&mut s);
+    let merchant = s.game().characteristics(forest);
+    assert_eq!(merchant.name, "Humble Merchant");
+    assert!(!merchant.keywords.has(Keyword::Haste));
+    assert_eq!(counters(&s, forest), 0);
+    assert_eq!(s.game().state.delayed_triggers.len(), 1);
+    s.pass_priority();
+    bolt(&mut s, forest);
+    assert_eq!(zone_of(&s, original), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.stack_objects.len(), 1, "earthbend return");
+    settle(&mut s);
+    let returned = permanent_of(&s, original).expect("earthbend returns the Forest after death");
+    assert_ne!(returned, forest);
+    assert!(tapped(&s, returned));
+    let characteristics = s.game().characteristics(returned);
+    assert_eq!(characteristics.name, "Forest");
+    assert!(!characteristics.is_animated);
+}
 
 fn put_owned_card_on_battlefield(s: &mut Scenario, player: usize, name: &str) -> PermanentId {
     let object_id = owned_card(s, player, name);
@@ -299,13 +396,13 @@ fn trigger_mode_needs_as_many_legal_targets_as_its_clause_minimum() {
     s.game_mut().state[object].abilities = vec![Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
         intervening_if: None,
-        effects: vec![Effect::TriggerModes {
+        program: TriggerProgram::Modes(Modes {
             modes: vec![
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement {
                         min: 2,
                         max: 2,
-                        ..TargetRequirement::one(TargetSpec::CreatureOpponentControls)
+                        ..TargetRequirement::one(TargetSpec::creature_opponent_controls())
                     },
                     effects: Vec::new(),
                 }],
@@ -314,7 +411,11 @@ fn trigger_mode_needs_as_many_legal_targets_as_its_clause_minimum() {
             min: 0,
             up_to: None,
             unchosen: false,
-        }],
+            unchosen_this_turn: false,
+            allow_repeat: false,
+            when_kicked: None,
+            costs: Vec::new(),
+        }),
     }];
     s.force_permanent_on_battlefield(1, "Gray Ogre");
     assert_eq!(modes(&s), [1], "one opposing creature, two targets");
@@ -335,7 +436,7 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
     use managym::{
         agent::observation::Observation,
         state::{
-            ability::{Ability, Actor, Condition, Effect, TriggerCondition},
+            ability::{Ability, Actor, Condition, Effect, ObjectSelector, TriggerCondition},
             player::ManaPayment,
             predicate::CardPredicate,
         },
@@ -346,17 +447,20 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
     let object = card_of(&s, giant);
     s.game_mut().state[object].abilities = vec![Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
-        intervening_if: Some(Condition::ControlsAtLeast {
-            distinct_names: false,
-            count: 2,
-            predicate: CardPredicate::creature(),
-        }),
-        effects: vec![Effect::TriggerModes {
+        intervening_if: Some(Condition::at_least(
+            ObjectSelector::each_you_control(CardPredicate::creature()).count(),
+            2,
+        )),
+        program: TriggerProgram::Modes(Modes {
             modes: vec![vec![Effect::gain_life(1)], vec![Effect::gain_life(2)]],
             min: 0,
             up_to: None,
             unchosen: false,
-        }],
+            unchosen_this_turn: false,
+            allow_repeat: false,
+            when_kicked: None,
+            costs: Vec::new(),
+        }),
     }];
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let ogre_card = card_of(&s, ogre);
@@ -386,6 +490,7 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
         .map(|row| row.chosen_mode)
         .collect();
     assert_eq!(modes, vec![Some(1)], "the stack row names the chosen mode");
+    let spell = s.game().state.stack_objects[0].id();
     let life = s.life(0);
 
     let mut kept = s.clone();
@@ -394,6 +499,8 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
 
     move_card(&mut s, ogre_card, ZoneType::Graveyard);
     resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(s.game().state.stack_objects[0].id(), spell);
     assert_eq!(
         s.life(0),
         life,
@@ -402,7 +509,7 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
 }
 
 #[test]
-fn granted_targeted_trigger_binds_its_clause_and_checks_before_counting_resolution() {
+fn granted_targeted_trigger_spends_on_firing_even_if_it_does_not_resolve() {
     use crate::support::{
         inspect::{card_of, counters, offered_targets},
         play::settle,
@@ -426,17 +533,16 @@ fn granted_targeted_trigger_binds_its_clause_and_checks_before_counting_resoluti
     let source = s.force_permanent_on_battlefield(0, "Hill Giant");
     let other = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let condition = Condition::ControlsAtLeast {
-        distinct_names: false,
-        count: 2,
-        predicate: CardPredicate::creature(),
-    };
+    let condition = Condition::at_least(
+        ObjectSelector::each_you_control(CardPredicate::creature()).count(),
+        2,
+    );
     let effects = vec![Effect::TargetClause {
-        requirement: TargetRequirement::one(TargetSpec::CreatureOpponentControls),
+        requirement: TargetRequirement::one(TargetSpec::creature_opponent_controls()),
         effects: vec![Effect::OnNthResolutionThisTurn {
             n: 1,
             effect: Box::new(Effect::put_counters(
-                ObjectSelector::Target(TargetSpec::CreatureOpponentControls),
+                ObjectSelector::target(TargetSpec::creature_opponent_controls()),
                 CounterKind::PlusOnePlusOne,
                 1,
             )),
@@ -446,17 +552,18 @@ fn granted_targeted_trigger_binds_its_clause_and_checks_before_counting_resoluti
         &mut s,
         source,
         Modification::GrantTriggered(Box::new(Ability::Triggered {
-            condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+            condition: TriggerCondition::OnceEachTurn {
+                condition: Box::new(TriggerCondition::beginning_of(TurnStep::End, Actor::You)),
+            },
             intervening_if: Some(condition.clone()),
-            effects: effects.clone(),
+            program: effects.clone().into(),
         })),
     );
     let expected_program = rules_tokens(
-        &[Effect::If {
-            condition,
-            then: effects,
-            otherwise: Vec::new(),
-        }],
+        &TriggerRuleBody {
+            intervening_if: Some(condition),
+            program: effects.into(),
+        },
         default_content_pack(),
     )
     .unwrap();
@@ -470,11 +577,26 @@ fn granted_targeted_trigger_binds_its_clause_and_checks_before_counting_resoluti
     let obs = Observation::for_player(s.game(), PlayerId(0));
     let stacked = obs.continuation.iter().find(|f| f.kind == 3).unwrap();
     assert_eq!(stacked.program, expected_program);
+    let managym::state::stack_object::StackObject::TriggeredAbility(trigger) =
+        &s.game().state.stack_objects[0]
+    else {
+        panic!("expected the granted trigger");
+    };
+    let key = trigger.ability_key().unwrap();
+    assert_eq!(
+        s.game().state.turn.ability_triggers_this_turn.get(&key),
+        Some(1)
+    );
     let mut held = s.clone();
     settle(&mut held);
     assert_eq!(counters(&held, target), 1);
     assert_eq!(
-        held.game().state.turn.ability_resolutions_this_turn.len(),
+        held.game()
+            .state
+            .turn
+            .ability_resolutions_this_turn
+            .get(&key)
+            .unwrap(),
         1
     );
 
@@ -482,6 +604,10 @@ fn granted_targeted_trigger_binds_its_clause_and_checks_before_counting_resoluti
     move_card(&mut s, other, ZoneType::Graveyard);
     settle(&mut s);
     assert_eq!(counters(&s, target), 0);
+    assert_eq!(
+        s.game().state.turn.ability_triggers_this_turn.get(&key),
+        Some(1)
+    );
     assert!(s.game().state.turn.ability_resolutions_this_turn.is_empty());
 }
 
@@ -513,14 +639,16 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
         controller: PlayerId(0),
         source_identity: AbilitySource::new(object, Some(object)),
         remembered: Vec::new(),
-        effects: DelayedEffects::new(vec![Effect::TriggerModes {
+        effects: DelayedEffects::new(TriggerProgram::Modes(Modes {
             modes: vec![
                 vec![Effect::gain_life(1)],
                 vec![
                     Effect::TargetClause {
-                        requirement: TargetRequirement::one(TargetSpec::CreatureOpponentControls),
+                        requirement: TargetRequirement::one(
+                            TargetSpec::creature_opponent_controls(),
+                        ),
                         effects: vec![Effect::put_counters(
-                            ObjectSelector::Target(TargetSpec::CreatureOpponentControls),
+                            ObjectSelector::target(TargetSpec::creature_opponent_controls()),
                             CounterKind::PlusOnePlusOne,
                             1,
                         )],
@@ -531,9 +659,14 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
             min: 0,
             up_to: None,
             unchosen: false,
-        }]),
+            unchosen_this_turn: false,
+            allow_repeat: false,
+            when_kicked: None,
+            costs: Vec::new(),
+        })),
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::ThisTurn,
+        x: 0,
     });
     s.advance_to_active_step(0, StepKind::End);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
@@ -589,20 +722,10 @@ fn catalog_placement_choices_belong_to_the_program_on_the_stack() {
         match value {
             Value::Array(items) => {
                 for item in items {
-                    assert!(
-                        program != Trigger
-                            || items.len() == 1
-                            || item.get("TriggerModes").is_none(),
-                        "{name}: TriggerModes must be the whole program of a trigger"
-                    );
                     check(item, program, name);
                 }
             }
             Value::Object(fields) => {
-                assert!(
-                    program == Trigger || !fields.contains_key("TriggerModes"),
-                    "{name}: TriggerModes must be the whole program of a trigger"
-                );
                 assert!(
                     program != Resolution
                         || !fields.get("TargetClause").is_some_and(Value::is_object),
@@ -614,7 +737,7 @@ fn catalog_placement_choices_belong_to_the_program_on_the_stack() {
                             check_program_field(child, "effects", Trigger, name);
                         }
                         "spell_effects" => check(child, Spell, name),
-                        "TriggerModes" if program == Trigger => {
+                        "Modes" if program == Trigger => {
                             check_program_field(child, "modes", Stack, name);
                         }
                         "Modal" if program == Spell => {
@@ -696,10 +819,11 @@ fn batch_attack_trigger_binds_remembered_and_delayed_whenever_uses_shared_matche
             nth: None,
         },
         intervening_if: None,
-        effects: vec![Effect::until_end_of_turn(
+        program: vec![Effect::until_end_of_turn(
             ObjectSelector::Remembered,
             Modification::pump(1, 0),
-        )],
+        )]
+        .into(),
     }];
     // Delayed Whenever trigger matching an opponent's planeswalker attack via TriggerCondition.
     s.game_mut().state.delayed_triggers.push(DelayedTrigger {
@@ -720,6 +844,7 @@ fn batch_attack_trigger_binds_remembered_and_delayed_whenever_uses_shared_matche
         )]),
         frequency: DelayedFrequency::EachMatch,
         expiry: DelayedExpiry::ThisTurn,
+        x: 0,
     });
 
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -764,8 +889,8 @@ fn attack_trigger_with_no_chosen_target_does_not_fall_back_to_attacker() {
         agent::action::ActionType,
         state::{
             ability::{
-                Ability, Condition, Effect, EffectValue, ObjectSelector, Per, PlayerSelector,
-                TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+                Ability, Condition, Effect, ObjectSelector, Per, PlayerSelector, TargetRequirement,
+                TargetSpec, TriggerCondition, TriggerSubject,
             },
             predicate::CardPredicate,
         },
@@ -775,26 +900,26 @@ fn attack_trigger_with_no_chosen_target_does_not_fall_back_to_attacker() {
         let mut s = five_color_setup(&["Hill Giant", "Gray Ogre"]);
         let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
         let giant_card = card_of(&s, giant);
-        let spec = TargetSpec::CreatureOpponentControls;
+        let spec = TargetSpec::creature_opponent_controls();
         s.game_mut().state[giant_card].abilities = vec![Ability::Triggered {
             condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
             intervening_if: None,
-            effects: vec![Effect::TargetClause {
+            program: vec![Effect::TargetClause {
                 requirement: TargetRequirement::up_to(1, spec.clone()),
                 effects: vec![
                     Effect::If {
-                        condition: Condition::TargetMatches(CardPredicate::creature()),
+                        condition: Condition::target_matches(CardPredicate::creature()),
                         then: vec![Effect::gain_life(4)],
                         otherwise: vec![],
                     },
-                    Effect::DealDamageToPlayer {
-                        by: None,
-                        player: PlayerSelector::TargetController,
-                        amount: EffectValue::Fixed(3),
-                    },
-                    Effect::exile(ObjectSelector::Target(spec)),
+                    Effect::deal_damage(
+                        3,
+                        ObjectSelector::Players(PlayerSelector::TargetController),
+                    ),
+                    Effect::exile(ObjectSelector::target(spec)),
                 ],
-            }],
+            }]
+            .into(),
         }];
         let ogre = with_opponent_creature.then(|| s.force_permanent_on_battlefield(1, "Gray Ogre"));
         clear_summoning_sickness(&mut s, giant);
@@ -815,4 +940,229 @@ fn attack_trigger_with_no_chosen_target_does_not_fall_back_to_attacker() {
             assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre"), vec![ogre]);
         }
     }
+}
+
+#[test]
+fn blight_priest_and_conqueror_chain_until_opponent_loses() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle, target_opponent},
+    };
+
+    let mut s = five_color_setup(&[
+        "Bloodthirsty Conqueror",
+        "Marauding Blight-Priest",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Bloodthirsty Conqueror");
+    s.force_permanent_on_battlefield(0, "Marauding Blight-Priest");
+    s.game_mut().state.players[1].life = 6;
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().winner_index(), Some(0));
+    s.assert_life(1, 0);
+    s.assert_life(0, 25);
+}
+
+#[test]
+fn driver_of_the_dead_can_target_a_creature_that_died_alongside_it() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, pass_until, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Driver of the Dead", "Diregraf Ghoul", "Day of Judgment"]);
+    s.game_mut().skip_trivial = false;
+    let driver = s.force_permanent_on_battlefield(0, "Driver of the Dead");
+    let ghoul = s.force_permanent_on_battlefield(0, "Diregraf Ghoul");
+    let driver_card = card_of(&s, driver);
+    let ghoul_card = card_of(&s, ghoul);
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert_eq!(zone_of(&s, driver_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ghoul_card), Some(ZoneType::Graveyard));
+    assert!(
+        s.choose_target(Target::GraveyardCard(crate::support::inspect::now(
+            &s, ghoul_card
+        )))
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ghoul_card), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn doubling_season_doubles_a_familiars_return_with_revival_counters() {
+    use crate::support::{
+        game::{five_color_setup, move_card, set_counters},
+        inspect::{card_of, counters_of, permanent_of},
+        play::{resolve_until_priority, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{permanent::CounterKind::Revival, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Nine-Lives Familiar", "Doubling Season"]);
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    let familiar = s.force_permanent_on_battlefield(0, "Nine-Lives Familiar");
+    set_counters(&mut s, familiar, Revival, 5);
+    let card = card_of(&s, familiar);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    resolve_until_priority(&mut s);
+    settle(&mut s);
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, permanent_of(&s, card).unwrap(), Revival), 8);
+}
+
+#[test]
+fn a_transferred_chandra_token_is_sacrificed_by_its_new_controller() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent,
+        play::{activate, settle, target_opponent},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::game_object::{PlayerId, Target},
+    };
+
+    let mut s = five_color_setup(&["Chandra, Flameshaper", "Humble Defector"]);
+    let chandra = s.force_permanent_on_battlefield(0, "Chandra, Flameshaper");
+    let original = s.force_permanent_on_battlefield(0, "Humble Defector");
+    activate(&mut s, chandra, 1);
+    assert!(s.choose_target(Target::Permanent(original)));
+    settle(&mut s);
+    let copy = s
+        .battlefield_permanents_named(0, "Humble Defector")
+        .into_iter()
+        .find(|&id| id != original)
+        .unwrap();
+    assert!(s
+        .game()
+        .characteristics(copy)
+        .keywords
+        .has(managym::state::card::Keyword::Haste));
+    activate(&mut s, copy, 0);
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(permanent(&s, copy).controller, PlayerId(1));
+
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Humble Defector")
+        .is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Humble Defector"),
+        [original]
+    );
+}
+
+#[test]
+fn demonic_pact_keeps_three_used_modes_when_harmless_offering_gives_it_away() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent,
+        play::{cast, choose_mode, settle, spend_colorless, target_opponent},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::game_object::{PlayerId, Target},
+    };
+
+    let mut s = five_color_setup(&["Demonic Pact", "Harmless Offering"]);
+    let pact = s.force_permanent_on_battlefield(0, "Demonic Pact");
+    for mode in 0..3 {
+        if mode != 0 {
+            s.advance_to_active_step(1, StepKind::Upkeep);
+        }
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        choose_mode(&mut s, mode);
+        if mode < 2 {
+            target_opponent(&mut s);
+        }
+        settle(&mut s);
+    }
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Harmless Offering");
+    target_opponent(&mut s);
+    assert!(s.choose_target(Target::Permanent(pact)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(permanent(&s, pact).controller, PlayerId(1));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(s.game().winner_index(), Some(0));
+}
+
+#[test]
+fn erudite_wizard_triggers_once_when_arcane_epiphany_draws_cards_two_through_four() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind::PlusOnePlusOne};
+
+    let mut s = five_color_setup(&["Erudite Wizard", "Arcane Epiphany"]);
+    let wizard = s.force_permanent_on_battlefield(0, "Erudite Wizard");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "2UU");
+    cast(&mut s, "Arcane Epiphany");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, wizard, PlusOnePlusOne), 1);
+}
+
+#[test]
+fn ordeal_of_nylea_checks_counters_only_when_its_attack_trigger_resolves() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::zone_of,
+        play::{attack_with, cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind::PlusOnePlusOne, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Heroes' Bane", "Ordeal of Nylea"]);
+    let bane = s.force_permanent_on_battlefield(0, "Heroes' Bane");
+    set_counters(&mut s, bane, PlusOnePlusOne, 4);
+    clear_summoning_sickness(&mut s, bane);
+    let ordeal = cast(&mut s, "Ordeal of Nylea");
+    assert!(s.choose_target(Target::Permanent(bane)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ordeal), Some(ZoneType::Battlefield));
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, bane);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, ordeal), Some(ZoneType::Graveyard));
+}
+
+/// CR 113.3d, 717.2a — "as long as ..., this has [a triggered ability]" is a
+/// static ability, so the object has no such ability while the gate is false.
+#[test]
+#[ignore = "be72cb: possession gates are TriggerCondition::ActiveIf, so the ability is always had"]
+fn cr_113_3d_unmet_possession_gate_grants_no_triggered_ability() {
+    let mut s = five_color_setup(&["Fire Nation Cadets", "Leader's Talent"]);
+    let cadets = s.force_permanent_on_battlefield(0, "Fire Nation Cadets");
+    let talent = s.force_permanent_on_battlefield(0, "Leader's Talent");
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    let had = |id| s.game().characteristics(id).triggered_abilities.len();
+    // No Lesson in the graveyard; a level 1 Class has only its first ability.
+    assert_eq!((had(cadets), had(talent)), (0, 1));
 }

@@ -27,14 +27,19 @@ class Preset:
     updates: int
     checkpoint_every: int
     seeds: tuple[int, ...]
-    max_hours: float
+    max_hours: float | None
     max_usd: Decimal
     max_attempts: int
 
+    @property
+    def checkpoint_updates(self) -> range:
+        """Scheduled saves after the initial checkpoint."""
+        return range(self.checkpoint_every, self.updates + 1, self.checkpoint_every)
+
 
 SMALL = Preset("small", 10, 10, (40902,), 1, Decimal("0.50"), 1)
-MEDIUM = Preset("medium", 400, 50, (40901, 40902), 22, Decimal("3.00"), 4)
-LARGE = Preset("large", 2000, 100, (40902,), 80, Decimal("10.00"), 12)
+MEDIUM = Preset("medium", 800, 100, (40901, 40902), 44, Decimal("6.00"), 8)
+LARGE = Preset("large", 4000, 200, (40902,), 140, Decimal("18.00"), 16)
 
 
 @dataclass(frozen=True)

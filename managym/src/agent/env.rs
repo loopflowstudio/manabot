@@ -10,11 +10,8 @@ use crate::search_state::{identity, SearchStateIdentity};
 use crate::state::player::{ManaFloats, ManaPayment};
 use crate::{
     agent::{
-        action::AgentError,
-        decision_surface::DecisionSurface,
-        heuristic::Heuristic,
-        observation::{EventData, Observation},
-        player_policy::PlayerPolicy,
+        action::AgentError, decision_surface::DecisionSurface, heuristic::Heuristic,
+        observation::Observation, player_policy::PlayerPolicy,
     },
     cards::{
         content_pack::{default_content_pack, ContentPackManifest},
@@ -26,6 +23,7 @@ use crate::{
     },
     flow::{
         card_capture::CaptureMode,
+        event::GameEvent,
         game::Game,
         search::{mix_seed, DeterminizeError},
         state_edit::GameStateEdit,
@@ -33,7 +31,7 @@ use crate::{
     infra::profiler::{empty_info_dict, insert_info, InfoDict, InfoValue, Profiler},
     known_decklist::{HiddenSlotClass, HypothesisError, KnownDecklist},
     possible_worlds::{MaterializeMode, PossibleWorldSpace, PossibleWorldSpaceProjection},
-    search_state::{witness, SearchStateWitness},
+    search_state::{try_witness, SearchStateWitness},
     state::{
         deck::Deck,
         game_object::PlayerId,
@@ -44,6 +42,7 @@ use crate::{
 use rand::Rng;
 use std::{
     collections::BTreeMap,
+    ops::ControlFlow,
     sync::{
         atomic::{AtomicU64, Ordering},
         Arc,
@@ -77,6 +76,12 @@ impl HandSnapshot {
 // Process-wide allocation distinguishes resets, vector replacements and branches.
 static GAME_GENERATION: AtomicU64 = AtomicU64::new(1);
 
+#[cfg(test)]
+std::thread_local! {
+    pub(super) static FRAME_PROJECTIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(super) static PANIC_AFTER_GAME_STEP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 fn current_agent(game: &Game) -> Result<PlayerId, AgentError> {
     game.action_space()
         .ok_or_else(|| AgentError("no active action space".to_string()))?
@@ -84,18 +89,44 @@ fn current_agent(game: &Game) -> Result<PlayerId, AgentError> {
         .ok_or_else(|| AgentError("no agent player in current action space".to_string()))
 }
 
-fn finish_game_step(
+pub(super) type Step<T> = (T, f64, bool, bool, InfoDict);
+
+fn scalar_view(game: &Game, events: &[GameEvent]) -> Result<Observation, AgentError> {
+    Observation::try_new(game, events)
+}
+
+// Built-in policies consume the full scalar view even when the eventual
+// external chooser receives a packed observation.
+fn chooser_view<T>(
+    external: Option<usize>,
+    project: impl Fn(&Game, &[GameEvent]) -> Result<T, AgentError>,
+) -> impl Fn(&Game, &[GameEvent]) -> Result<ControlFlow<T, Observation>, AgentError> {
+    move |game, events| {
+        if !game.is_game_over() && external.is_some_and(|seat| seat != game.agent_player().0) {
+            scalar_view(game, events).map(ControlFlow::Continue)
+        } else {
+            project(game, events).map(ControlFlow::Break)
+        }
+    }
+}
+
+fn finish_game_step<T>(
     game: &mut Game,
     agent: PlayerId,
     done: bool,
-) -> (Observation, f64, bool, bool, InfoDict) {
+    retain_events: Option<&mut Vec<GameEvent>>,
+    project: impl FnOnce(&Game, &[GameEvent]) -> Result<T, AgentError>,
+) -> Result<Step<T>, AgentError> {
     #[cfg(feature = "benchmark")]
     let _timer = crate::benchmark_search::Timer::new("returned_observation_build");
     let events = game.take_observation_events();
-    let observation = Observation::new(game, &events);
+    let observation = project(game, &events)?;
+    if let Some(retained) = retain_events {
+        *retained = events;
+    }
 
     let (reward, info) = game_step_outcome(game, agent, done);
-    (observation, reward, done, false, info)
+    Ok((observation, reward, done, false, info))
 }
 
 fn game_step_outcome(game: &Game, agent: PlayerId, done: bool) -> (f64, InfoDict) {
@@ -108,7 +139,7 @@ fn game_step_outcome(game: &Game, agent: PlayerId, done: bool) -> (f64, InfoDict
             insert_info(
                 &mut info,
                 "winner_name",
-                InfoValue::String(game.state.players[winner].name.clone()),
+                InfoValue::String(game.state.players[winner].name.to_string()),
             );
         } else {
             insert_info(
@@ -157,6 +188,45 @@ mod state_edit_tests;
 use provenance::{GameProvenance, Intervention, RecordedAction};
 pub use snapshot::{BranchMode, GameSnapshot, RestoreOptions, SnapshotMetadata};
 
+#[cfg(feature = "python")]
+#[doc(hidden)]
+pub fn external_announced(
+    env: &Env,
+    id: u32,
+) -> Result<(usize, Vec<usize>, Vec<usize>), AgentError> {
+    use crate::state::stack_object::StackObject;
+    let game = env
+        .game
+        .as_ref()
+        .ok_or_else(|| AgentError("committed external play is missing".into()))?;
+    let item = game
+        .state
+        .stack_objects
+        .iter()
+        .find(|item| item.id().0 == id)
+        .ok_or_else(|| AgentError("committed external play is missing".into()))?;
+    let target_clauses = (0..item.targets().len())
+        .map(|i| item.target_clause(i))
+        .collect();
+    let modes = match item {
+        StackObject::Spell(spell) => spell.chosen_modes.clone(),
+        StackObject::TriggeredAbility(trigger) => trigger.chosen_modes.clone(),
+        StackObject::ActivatedAbility(_) => Vec::new(),
+    };
+    Ok((
+        game.stack_target_requirements(item, None).len(),
+        target_clauses,
+        modes,
+    ))
+}
+
+#[cfg(feature = "python")]
+#[doc(hidden)]
+pub fn external_placed_triggers(env: &Env) -> Option<Vec<(u32, u32)>> {
+    let game = env.game.as_ref()?;
+    game.external_trigger_batch.as_ref()?.finished(game)
+}
+
 #[derive(Debug)]
 pub struct Env {
     game: Option<Game>,
@@ -164,11 +234,11 @@ pub struct Env {
     player_policies: [PlayerPolicy; 2],
     // The chooser at the failing operation, even if a step already advanced state.
     pub(super) gameplay_seat: Option<usize>,
-    // Observation::for_player deliberately omits events. Built-in index stepping
-    // must reuse the live projection's events, especially combat declarations.
-    heuristic_events: Vec<EventData>,
+    // Retain the batch before viewer projection so each policy seat gets its own view.
+    last_step_events: Vec<GameEvent>,
     decision_events: bool,
     provenance: Option<GameProvenance>,
+    slot_replay: Option<Box<provenance::SlotReplay>>,
     reset_setup: Option<Arc<GameSetup>>,
     collect_statistics: bool,
     retained_statistics: Vec<crate::flow::statistics::GameStatistics>,
@@ -277,11 +347,12 @@ impl Env {
         Self {
             game: None,
             heuristics: [None, None],
-            heuristic_events: Vec::new(),
+            last_step_events: Vec::new(),
             decision_events: false,
             player_policies: [PlayerPolicy::Agent; 2],
             gameplay_seat: None,
             provenance: None,
+            slot_replay: None,
             reset_setup: None,
             collect_statistics: false,
             retained_statistics: Vec::new(),
@@ -322,7 +393,7 @@ impl Env {
         Env {
             game: Some(game),
             heuristics: self.heuristics.clone(),
-            heuristic_events: self.heuristic_events.clone(),
+            last_step_events: self.last_step_events.clone(),
             decision_events: self.decision_events,
             player_policies: self.player_policies,
             reset_seed: self.reset_seed,
@@ -332,6 +403,59 @@ impl Env {
             capture_generation: GAME_GENERATION.fetch_add(1, Ordering::Relaxed),
             ..Self::new(self.seed, self.skip_trivial, false)
         }
+    }
+
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn from_external_position(
+        decision: crate::flow::external_position::ExternalDecision,
+        setup: GameSetup,
+        seed: u64,
+    ) -> Result<
+        (
+            Self,
+            crate::flow::external_position::PositionPublicIds,
+            crate::flow::external_position::PositionLoss,
+        ),
+        AgentError,
+    > {
+        let (game, ids, loss) = Game::from_external_position(decision, &setup, seed)?;
+        let ids = ids.public_ids(&game);
+        Ok((
+            Self {
+                game: Some(game),
+                reset_setup: Some(Arc::new(setup)),
+                capture_generation: GAME_GENERATION.fetch_add(1, Ordering::Relaxed),
+                ..Self::new(seed, false, false)
+            },
+            ids,
+            loss,
+        ))
+    }
+
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn reconstruct_external_decision(
+        &self,
+        seed: u64,
+    ) -> Result<
+        (
+            Self,
+            crate::flow::external_position::PositionPublicIds,
+            crate::flow::external_position::PositionLoss,
+        ),
+        AgentError,
+    > {
+        let game = self
+            .game
+            .as_ref()
+            .ok_or_else(|| AgentError("env must be reset".into()))?;
+        let setup = self
+            .reset_setup
+            .as_ref()
+            .ok_or_else(|| AgentError("env has no deck setup".into()))?;
+        let decision = crate::flow::external_position::ExternalDecision::from_game(game)?;
+        Self::from_external_position(decision, setup.as_ref().clone(), seed)
     }
 
     pub fn possible_world_space_construction_count(&self) -> u64 {
@@ -384,7 +508,8 @@ impl Env {
         self.reset_setup = Some(Arc::new(player_configs));
         self.player_policies = player_policies;
         self.game = None;
-        self.provenance = None;
+        self.last_step_events.clear();
+        self.forget_provenance();
         self.heuristics = [None, None];
         self.gameplay_seat = None;
         Ok(())
@@ -415,12 +540,13 @@ impl Env {
             interventions: Arc::default(),
         });
         let events = game.take_observation_events();
-        let observation = Observation::new(&game, &events);
+        let project = chooser_view(self.external_seat(), scalar_view);
+        let observation = project(&game, &events)?;
         self.game = Some(game);
         drop(_scope);
-        self.remember_heuristic_events(&observation);
+        self.remember_step_events(events);
         let (observation, _, _, _, info) =
-            self.settle_players(observation, 0.0, false, false, empty_info_dict())?;
+            self.settle_players((observation, 0.0, false, false, empty_info_dict()), project)?;
         Ok((observation, info))
     }
 
@@ -448,6 +574,10 @@ impl Env {
 
     pub fn enable_decision_events(&mut self) {
         self.decision_events = true;
+    }
+
+    fn retains_step_events(&self) -> bool {
+        self.decision_events || self.player_policies.iter().any(PlayerPolicy::is_heuristic)
     }
 
     pub(crate) fn replacement_root(&self, seed: u64, policies: [PlayerPolicy; 2]) -> Self {
@@ -638,6 +768,7 @@ impl Env {
         serde_json::json!({
             "schema": "managym-native-failure-v1",
             "match_state_hash_version": crate::MATCH_STATE_HASH_VERSION,
+            "content_digest": default_content_pack().content_digest(),
             "seed": self.reset_seed,
             "skip_trivial": self.skip_trivial,
             "trace": self.provenance,
@@ -670,7 +801,7 @@ impl Env {
     /// Set chooser policies without changing game configuration or world identity.
     pub fn with_player_policies(mut self, policies: [PlayerPolicy; 2]) -> Self {
         if self.player_policies != policies && self.game.is_some() {
-            self.provenance = None;
+            self.forget_provenance();
         }
         self.player_policies = policies;
         self
@@ -687,6 +818,22 @@ impl Env {
         &mut self,
         action: i64,
     ) -> Result<(Observation, f64, bool, bool, InfoDict), AgentError> {
+        self.step_projected(action, scalar_view)
+    }
+
+    #[cfg(any(test, feature = "python", feature = "benchmark"))]
+    pub(super) fn step_rows(
+        &mut self,
+        action: i64,
+    ) -> Result<Step<super::observation_rows::ProjectedRows>, AgentError> {
+        self.step_projected(action, super::observation_rows::ProjectedRows::acting)
+    }
+
+    fn step_projected<T>(
+        &mut self,
+        action: i64,
+        project: impl Fn(&Game, &[GameEvent]) -> Result<T, AgentError>,
+    ) -> Result<Step<T>, AgentError> {
         self.gameplay_seat = self.current_agent_index();
         let chooser = self
             .gameplay_seat
@@ -706,36 +853,35 @@ impl Env {
                     "built-in chooser requires action=None (vector: -1)".into(),
                 ));
             }
-            let mut obs = self.observation_for_player(chooser)?;
-            obs.recent_events.clone_from(&self.heuristic_events);
+            let obs = self.observation_for_player_with_events(chooser)?;
             policy.select_for_step(self, &obs)?
         };
-        let result = self.step_and_settle(chooser, action)?;
+        let result = self.step_and_settle(chooser, action, project)?;
         if let Some(trace) = &mut self.provenance {
             trace.push(RecordedAction::Index(external_action));
+        } else if let Some(replay) = &mut self.slot_replay {
+            replay
+                .local_actions
+                .push(RecordedAction::Index(external_action));
         }
         Ok(result)
     }
 
-    fn step_and_settle(
+    fn step_and_settle<T>(
         &mut self,
         chooser: usize,
         action: i64,
-    ) -> Result<(Observation, f64, bool, bool, InfoDict), AgentError> {
-        let result = self.step_once(action)?;
-        self.finish_and_settle(chooser, result)
-    }
-
-    fn finish_and_settle(
-        &mut self,
-        chooser: usize,
-        (obs, mut reward, terminated, truncated, info): (Observation, f64, bool, bool, InfoDict),
-    ) -> Result<(Observation, f64, bool, bool, InfoDict), AgentError> {
-        // A mixed game's rewards belong to its external seat.
-        if self.external_seat().is_some_and(|seat| seat != chooser) {
-            reward = -reward;
+        project: impl Fn(&Game, &[GameEvent]) -> Result<T, AgentError>,
+    ) -> Result<Step<T>, AgentError> {
+        let Some(external) = self.external_seat() else {
+            return self.step_once(action, project);
+        };
+        let project = chooser_view(Some(external), project);
+        let mut result = self.step_once(action, &project)?;
+        if external != chooser {
+            result.1 = -result.1;
         }
-        self.settle_players(obs, reward, terminated, truncated, info)
+        self.settle_players(result, project)
     }
 
     /// The agent seat of a mixed game; None when both or neither seat is external.
@@ -752,36 +898,35 @@ impl Env {
 
     /// Play a mixed game's built-in decisions until its external seat chooses
     /// or the game ends, crediting each reward to the external seat.
-    fn settle_players(
+    fn settle_players<T>(
         &mut self,
-        mut obs: Observation,
-        mut reward: f64,
-        mut terminated: bool,
-        mut truncated: bool,
-        mut info: InfoDict,
-    ) -> Result<(Observation, f64, bool, bool, InfoDict), AgentError> {
-        let Some(external) = self.external_seat() else {
-            return Ok((obs, reward, terminated, truncated, info));
-        };
+        mut result: Step<ControlFlow<T, Observation>>,
+        project: impl Fn(&Game, &[GameEvent]) -> Result<ControlFlow<T, Observation>, AgentError>,
+    ) -> Result<Step<T>, AgentError> {
         for _ in 0..10_000 {
-            let chooser = obs.agent.player_index as usize;
-            if terminated || truncated || chooser == external {
-                return Ok((obs, reward, terminated, truncated, info));
+            let (view, reward, terminated, truncated, info) = result;
+            match view {
+                ControlFlow::Break(view) => return Ok((view, reward, terminated, truncated, info)),
+                ControlFlow::Continue(obs) => {
+                    let chooser = obs.agent.player_index as usize;
+                    self.gameplay_seat = Some(chooser);
+                    let action = self.player_policies[chooser].select_for_step(self, &obs)?;
+                    result = self.step_once(action, &project)?;
+                    result.1 = -result.1;
+                }
             }
-            self.gameplay_seat = Some(chooser);
-            let action = self.player_policies[chooser].select_for_step(self, &obs)?;
-            (obs, reward, terminated, truncated, info) = self.step_once(action)?;
-            reward = -reward;
         }
         Err(AgentError(
             "exceeded 10000 built-in decisions without an external chooser".into(),
         ))
     }
 
-    fn step_once(
+    fn step_once<T>(
         &mut self,
         action: i64,
-    ) -> Result<(Observation, f64, bool, bool, InfoDict), AgentError> {
+        project: impl FnOnce(&Game, &[GameEvent]) -> Result<T, AgentError>,
+    ) -> Result<Step<T>, AgentError> {
+        let retain_events = self.retains_step_events();
         let _scope = self.profiler.track("env_step");
         let game = self
             .game
@@ -811,31 +956,32 @@ impl Env {
         };
 
         let done = game.step(action)?;
-        let mut result = finish_game_step(game, agent, done);
-        // The profiler scope borrows self, so this cannot call remember_heuristic_events.
-        if self.decision_events || self.player_policies.iter().any(PlayerPolicy::is_heuristic) {
-            self.heuristic_events.clone_from(&result.0.recent_events);
+        #[cfg(test)]
+        if PANIC_AFTER_GAME_STEP.replace(false) {
+            panic!("injected panic after gameplay");
         }
+        let mut result = finish_game_step(
+            game,
+            agent,
+            done,
+            retain_events.then_some(&mut self.last_step_events),
+            project,
+        )?;
         if done {
             self.add_profiler_info(&mut result.4);
         }
         Ok(result)
     }
 
-    fn remember_heuristic_events(&mut self, observation: &Observation) {
-        if self.decision_events || self.player_policies.iter().any(PlayerPolicy::is_heuristic) {
-            self.heuristic_events.clone_from(&observation.recent_events);
-        }
-    }
-
     /// Current chooser view preserving the last step's emitted events, matching
     /// what scalar `Env::reset` / `Env::step` returns to external callers.
     pub fn decision_observation(&self) -> Result<Observation, AgentError> {
-        let mut obs = self.observation_for_player(self.current_agent_index().unwrap_or(0))?;
+        let chooser = self.current_agent_index().unwrap_or(0);
         if self.decision_events {
-            obs.recent_events.clone_from(&self.heuristic_events);
+            self.observation_for_player_with_events(chooser)
+        } else {
+            self.observation_for_player(chooser)
         }
-        Ok(obs)
     }
 
     fn require_external_chooser(&self) -> Result<(), AgentError> {
@@ -867,6 +1013,7 @@ impl Env {
         submission: &DecisionSubmission,
     ) -> Result<(Observation, f64, bool, bool, InfoDict, usize), AgentError> {
         self.require_external_chooser()?;
+        let retain_events = self.retains_step_events();
         let mut result = {
             let game = self.game.as_mut().ok_or_else(|| {
                 AgentError("env.apply_offer_submission called before reset".to_string())
@@ -875,13 +1022,18 @@ impl Env {
             let done = game
                 .apply_offer_submission(offers, submission)
                 .map_err(|error| AgentError(error.to_string()))?;
-            finish_game_step(game, agent, done)
+            finish_game_step(
+                game,
+                agent,
+                done,
+                retain_events.then_some(&mut self.last_step_events),
+                scalar_view,
+            )?
         };
         if result.2 {
             self.add_profiler_info(&mut result.4);
         }
-        self.provenance = None;
-        self.remember_heuristic_events(&result.0);
+        self.forget_provenance();
         let (observation, reward, terminated, truncated, info) = result;
         Ok((observation, reward, terminated, truncated, info, 1))
     }
@@ -889,6 +1041,8 @@ impl Env {
     /// Project the current shared semantic decision frame. See
     /// [`Game::semantic_decision_frame`].
     pub fn semantic_decision_frame(&self) -> Result<DecisionFrame, AgentError> {
+        #[cfg(test)]
+        FRAME_PROJECTIONS.set(FRAME_PROJECTIONS.get() + 1);
         self.game
             .as_ref()
             .ok_or_else(|| {
@@ -956,20 +1110,20 @@ impl Env {
         self.require_external_chooser()?;
         let preview = self.preview(at, choice)?;
         preview.require_submittable()?;
-        let chooser = preview.decision.address.viewer;
+        let project = chooser_view(self.external_seat(), scalar_view);
         let mut last_result = None;
         for step in &preview.steps {
             self.game
                 .as_ref()
                 .ok_or_else(|| AgentError("no active game".into()))?
                 .verify_step(step)?;
-            let result = self.step_once(step.action_index as i64)?;
+            let result = self.step_once(step.action_index as i64, &project)?;
             if let Some(trace) = &mut self.provenance {
                 trace.push(RecordedAction::Index(step.action_index as i64));
             }
             last_result = Some(result);
         }
-        self.finish_and_settle(chooser, last_result.expect("preview.steps is non-empty"))
+        self.settle_players(last_result.expect("preview.steps is non-empty"), project)
     }
 
     /// Tell the current game's facts until it ends; see
@@ -1026,11 +1180,10 @@ impl Env {
         if viewer >= 2 {
             return Err(AgentError("viewer out of bounds".into()));
         }
-        Ok(self
-            .game
+        self.game
             .as_ref()
             .ok_or_else(|| AgentError("no active game".into()))?
-            .decision_offer_subjects(PlayerId(viewer)))
+            .try_decision_offer_subjects(PlayerId(viewer))
     }
 
     pub fn player_controls(&self) -> Result<Vec<crate::experience::PlayerControlView>, AgentError> {
@@ -1063,11 +1216,10 @@ impl Env {
         if viewer >= 2 {
             return Err(AgentError("viewer out of bounds".into()));
         }
-        Ok(self
-            .game
+        self.game
             .as_ref()
             .ok_or_else(|| AgentError("no active game".into()))?
-            .decision_context(PlayerId(viewer)))
+            .try_decision_context(PlayerId(viewer))
     }
 
     /// Identical for both viewers: only committed public turn/phase state.
@@ -1231,7 +1383,7 @@ impl Env {
             .ok_or_else(|| AgentError("env.hypothesize_decklist called before reset".into()))?;
         let mut branch = self.branch_from_game(game.hypothesize_decklist(known, deck, seed)?);
         branch.heuristics[known.opponent.0] = None;
-        branch.heuristic_events.clear();
+        branch.last_step_events.clear();
         branch.reset_setup = None;
         branch.reset_seed = seed;
         branch.seed = seed;
@@ -1354,28 +1506,34 @@ impl Env {
         &mut self,
         command: &SemanticCommand,
     ) -> Result<SemanticTransition, AgentError> {
-        self.commit_command(command)
-            .map(|(transition, _, _)| transition)
+        let (transition, events) = self.commit_command(command)?;
+        self.remember_step_events(events);
+        Ok(transition)
     }
 
     fn commit_command(
         &mut self,
         command: &SemanticCommand,
-    ) -> Result<(SemanticTransition, Observation, bool), AgentError> {
+    ) -> Result<(SemanticTransition, Vec<GameEvent>), AgentError> {
         self.require_external_chooser()?;
-        let (transition, observation, done) = self
+        let result = self
             .game
             .as_mut()
             .ok_or_else(|| AgentError("env.execute_semantic_command called before reset".into()))?
-            .execute_semantic_command_with_observation(command)
+            .execute_semantic_command_with_events(command)
             .map_err(|error| AgentError(error.to_string()))?;
-        self.remember_heuristic_events(&observation);
         if let Some(trace) = &mut self.provenance {
             trace.push(RecordedAction::Command(
                 serde_json::to_string(command).expect("Command serializes"),
             ));
         }
-        Ok((transition, observation, done))
+        Ok(result)
+    }
+
+    fn remember_step_events(&mut self, events: Vec<GameEvent>) {
+        if self.retains_step_events() {
+            self.last_step_events = events;
+        }
     }
 
     pub fn step_semantic_command(
@@ -1387,9 +1545,12 @@ impl Env {
             .as_ref()
             .ok_or_else(|| AgentError("env.step_semantic_command called before reset".into()))?;
         let actor = current_agent(game)?;
-        let (transition, observation, done) = self.commit_command(command)?;
+        let (transition, events) = self.commit_command(command)?;
         let game = self.game.as_ref().expect("committed game");
+        let observation = Observation::try_new(game, &events)?;
+        let done = observation.game_over;
         let (reward, info) = game_step_outcome(game, actor, done);
+        self.remember_step_events(events);
         Ok((transition, observation, reward, done, false, info))
     }
 
@@ -1451,7 +1612,7 @@ impl Env {
             .ok_or_else(|| AgentError("env.semantic_event_cursor called before reset".to_string()))
     }
 
-    /// Canonical semantic digest used by differential ABI assertions.
+    /// Stable-key digest of the match state, referenced definitions, and legal choices.
     ///
     /// The structured ABI can commit one logical choice where the legacy ABI
     /// publishes several intermediate prompts. Those paths intentionally have
@@ -1463,13 +1624,7 @@ impl Env {
             .game
             .as_ref()
             .ok_or_else(|| AgentError("env.state_digest called before reset".to_string()))?;
-        Ok(snapshot::state_digest(
-            &game.state,
-            game.action_space(),
-            &game.pending_choice,
-            game.skip_trivial,
-            game.skip_trivial_count,
-        ))
+        Ok(game.state_digest_over(default_content_pack()))
     }
 
     pub fn info(&self) -> InfoDict {
@@ -1478,6 +1633,19 @@ impl Env {
         self.add_profiler_info(&mut info);
 
         info
+    }
+
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn scene(
+        &self,
+        limit: usize,
+        card_frames: bool,
+    ) -> Result<crate::Scene, crate::SceneReadError> {
+        let game = self.game.as_ref().ok_or_else(|| {
+            crate::scene::SceneReadError::projection("Scene requires an active game")
+        })?;
+        crate::scene::project_with_offer_limit(game, limit, card_frames)?.admit()
     }
 
     /// Manifest of the catalog this match runs on.
@@ -1547,7 +1715,7 @@ impl Env {
             edits: edits.into(),
         })?;
         let game = self.game.as_ref().expect("edited live game");
-        Ok(Observation::for_player(game, game.agent_player()))
+        Observation::try_for_player(game, game.agent_player())
     }
 
     pub fn restore_frame_candidates(
@@ -1592,14 +1760,14 @@ impl Env {
                         "force_action requires a built-in chooser".into(),
                     ));
                 }
-                self.step_and_settle(chooser, action as i64)?;
+                self.step_and_settle(chooser, action as i64, scalar_view)?;
             }
             Intervention::GameStateEdits { ref edits } => {
                 game.edit_game_state(edits)?;
                 if edits.is_empty() {
                     return Ok(());
                 }
-                self.heuristic_events.clear();
+                self.last_step_events.clear();
             }
         }
         self.record_intervention(op);
@@ -1627,7 +1795,7 @@ impl Env {
             .game
             .as_ref()
             .ok_or_else(|| AgentError("env.selected_witness called before reset".to_string()))?;
-        Ok(witness(game))
+        try_witness(game)
     }
 
     /// Complete native support, independent of any policy tensor cutoff.
@@ -1686,7 +1854,7 @@ impl Env {
     pub(super) fn scenario_control_player(&mut self, player: usize, controller: usize) {
         use crate::{flow::turn::PlayerControl, state::ability::PlayerControlDuration};
 
-        let game = self.game.as_mut().expect("reset fixture");
+        let game = self.fixture_game_mut();
         game.state.turn.player_controls.push(PlayerControl {
             player: PlayerId(player),
             controller: PlayerId(controller),
@@ -1716,6 +1884,18 @@ impl Env {
         Ok(action_space.actions.len())
     }
 
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn acting_player_clocks(&self) -> Option<[i64; 3]> {
+        let turn = &self.game.as_ref()?.state.turn;
+        let seat = self.current_agent_index()?;
+        Some([
+            i64::from(turn.own_turn_round(seat)),
+            i64::from(turn.phase_segments_completed[seat]),
+            i64::from(turn.turn_number),
+        ])
+    }
+
     /// Player index holding the current decision, if any.
     pub fn current_agent_index(&self) -> Option<usize> {
         self.game
@@ -1729,6 +1909,36 @@ impl Env {
     /// acting seat. Study branches use this after a counterfactual command so
     /// an opponent decision cannot turn into an opponent-private observation.
     pub fn observation_for_player(&self, player_index: usize) -> Result<Observation, AgentError> {
+        self.project_player_observation(player_index, &[])
+    }
+
+    #[cfg(any(feature = "python", feature = "benchmark"))]
+    pub fn append_observation_for_player(
+        &self,
+        player: usize,
+        rows: &mut super::observation_rows::PackedRows,
+        config: &super::observation_encoder::ObservationEncoderConfig,
+    ) -> Result<(), super::vector_env::ObservationWriteError> {
+        let game = self.game.as_ref().ok_or_else(|| {
+            AgentError("env.observation_for_player called before reset".to_string())
+        })?;
+        rows.append_game(game, PlayerId(player), config)
+    }
+
+    /// Fixed-player policy view of the most recent live transition.
+    #[doc(hidden)]
+    pub fn observation_for_player_with_events(
+        &self,
+        player_index: usize,
+    ) -> Result<Observation, AgentError> {
+        self.project_player_observation(player_index, &self.last_step_events)
+    }
+
+    fn project_player_observation(
+        &self,
+        player_index: usize,
+        events: &[GameEvent],
+    ) -> Result<Observation, AgentError> {
         let game = self.game.as_ref().ok_or_else(|| {
             AgentError("env.observation_for_player called before reset".to_string())
         })?;
@@ -1737,7 +1947,7 @@ impl Env {
                 "player index {player_index} is out of bounds"
             )));
         }
-        Ok(Observation::for_player(game, PlayerId(player_index)))
+        Observation::try_for_player_with_events(game, PlayerId(player_index), events)
     }
 
     pub fn is_game_over(&self) -> bool {
@@ -1788,7 +1998,7 @@ impl Env {
         if self.game.as_ref().is_some_and(|game| game.is_game_over()) {
             return Err(AgentError(format!("env.{method} called after game over")));
         }
-        self.provenance = None;
+        self.forget_provenance();
         self.game
             .as_mut()
             .ok_or_else(|| AgentError(format!("env.{method} called before reset")))
@@ -1855,12 +2065,12 @@ impl Env {
     /// Recompute the current priority action space after injections and
     /// return a fresh observation of the repaired state.
     pub fn scenario_refresh(&mut self) -> Result<Observation, AgentError> {
-        self.heuristic_events.clear();
+        self.last_step_events.clear();
         let game = self.scenario_game_mut("scenario_refresh")?;
         game.scenario_refresh_priority()?;
         // A constructed position tells nothing: it starts with no events.
         game.take_presentation_positions();
-        Ok(Observation::new(game, &[]))
+        Observation::try_new(game, &[])
     }
 
     /// Resample hidden information from `perspective`'s point of view.
@@ -1894,12 +2104,12 @@ impl Env {
         seed: u64,
         max_steps: usize,
     ) -> Result<Option<usize>, AgentError> {
+        self.forget_provenance();
         let game = self
             .game
             .as_mut()
             .ok_or_else(|| AgentError("env.random_playout called before reset".to_string()))?;
-        self.provenance = None;
-        self.heuristic_events.clear();
+        self.last_step_events.clear();
         game.reseed(seed);
         game.random_playout(max_steps, None)
     }
@@ -1936,9 +2146,9 @@ impl Env {
             false,
             |game, hero, world_index| {
                 let world_seed = mix_seed(seed, world_index as u64);
-                let mut world = game.clone();
+                let mut world = game.fork_unobserved();
                 world.determinize_checked(hero, world_seed)?;
-                Ok((world, world_seed))
+                Ok((std::borrow::Cow::Owned(world), world_seed))
             },
         )
     }
@@ -1951,7 +2161,7 @@ impl Env {
         max_steps: usize,
     ) -> Result<FlatMcResult, AgentError> {
         self.flat_mc_scores_prepared(1, rollouts, max_steps, false, |game, _, _| {
-            Ok((game.clone(), seed))
+            Ok((std::borrow::Cow::Borrowed(game), seed))
         })
         .map_err(AgentError::from)
     }
@@ -2012,7 +2222,7 @@ impl Env {
                         MaterializeMode::PreserveViewerRoot,
                     )
                     .map_err(|error| AgentError(format!("flat_mc_scores_for_worlds: {error}")))?;
-                Ok((world, world_seed))
+                Ok((std::borrow::Cow::Owned(world), world_seed))
             },
         )
         .map_err(AgentError::from)
@@ -2027,7 +2237,11 @@ impl Env {
         mut prepare: F,
     ) -> Result<FlatMcResult, DeterminizeError>
     where
-        F: FnMut(&Game, PlayerId, usize) -> Result<(Game, u64), DeterminizeError>,
+        F: FnMut(
+            &Game,
+            PlayerId,
+            usize,
+        ) -> Result<(std::borrow::Cow<'_, Game>, u64), DeterminizeError>,
     {
         let game = self
             .game
@@ -2054,29 +2268,21 @@ impl Env {
 
         for world_index in 0..worlds {
             let (world, world_seed) = prepare(game, hero, world_index)?;
-            #[allow(clippy::needless_range_loop)] // action is a semantic index
-            for action in 0..num_actions {
+            for (action, total) in totals.iter_mut().enumerate() {
                 for rollout in 0..rollouts {
-                    let mut sim = world.clone();
                     let stream = if share_rollout_streams {
                         rollout + 1
                     } else {
                         action * rollouts + rollout + 1
                     };
-                    sim.reseed(mix_seed(world_seed, stream as u64));
-                    let done = sim.step(action)?;
-                    let outcome = if done {
-                        sim.winner_index()
-                    } else {
-                        let mut hit_cap = false;
-                        let result = sim.random_playout(max_steps, Some(&mut hit_cap))?;
-                        if hit_cap {
-                            cap_hits += 1;
-                        }
-                        result
-                    };
+                    let (outcome, hit_cap) = world.action_playout(
+                        action,
+                        mix_seed(world_seed, stream as u64),
+                        max_steps,
+                    )?;
+                    cap_hits += u64::from(hit_cap);
                     simulations += 1;
-                    totals[action] += match outcome {
+                    *total += match outcome {
                         Some(winner) if winner == hero.0 => 1.0,
                         Some(_) => 0.0,
                         None => 0.5,
@@ -2124,12 +2330,13 @@ impl Env {
 
     pub fn random_action_index(&mut self) -> Result<usize, AgentError> {
         let action = self.sample_action_index()?;
-        self.provenance = None;
+        self.forget_provenance();
         Ok(action)
     }
 
     pub(super) fn forget_provenance(&mut self) {
         self.provenance = None;
+        self.slot_replay = None;
     }
 
     pub(super) fn sample_action_index(&mut self) -> Result<usize, AgentError> {
@@ -2195,7 +2402,6 @@ fn choice_capture_tracks_live_commitments_and_resets() {
         command_id: "choice-capture".into(),
         expected_revision: frame.revision,
         offer_id: frame.offers[0].id.0,
-        answers: vec![],
         object_preconditions: vec![],
     };
     env.execute_semantic_command(&command).unwrap();
@@ -2237,7 +2443,8 @@ mod terminal_tests {
                 for seat in 0..2 {
                     let done = game.is_game_over();
                     let (_, reward, done, _, info) =
-                        finish_game_step(&mut game, PlayerId(seat), done);
+                        finish_game_step(&mut game, PlayerId(seat), done, None, scalar_view)
+                            .unwrap();
                     assert!(done);
                     assert_eq!(reward, if seat == winner { 1.0 } else { -1.0 });
                     assert_eq!(info["winner_index"], InfoValue::Int(winner as i64));
@@ -2269,8 +2476,14 @@ mod terminal_tests {
             for position in [&mut game, &mut fork] {
                 position.perform_state_based_actions();
                 for seat in 0..2 {
-                    let (_, reward, done, _, info) =
-                        finish_game_step(position, PlayerId(seat), position.is_game_over());
+                    let (_, reward, done, _, info) = finish_game_step(
+                        position,
+                        PlayerId(seat),
+                        position.is_game_over(),
+                        None,
+                        scalar_view,
+                    )
+                    .unwrap();
                     assert!(done);
                     assert_eq!(
                         reward,

@@ -29,7 +29,7 @@ reading of a game while it is played, when the person shows it.
 
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import Future
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 import json
 import logging
 import math
@@ -52,7 +52,13 @@ from managym.academy.recording import (
 from managym.academy.trace import GameConfig, academy_actions, human_seat_at
 from managym.bots import BotPolicy, choose_bot
 from managym.experience_projection import decision_surface_view
-from managym.policy import PolicyDescriptor, PolicyRegistry, PolicyRunner
+from managym.policy import (
+    PolicyDescriptor,
+    PolicyRegistry,
+    PolicyRunner,
+    SearchPolicySession,
+    encode_policy_observations,
+)
 from managym.recording import DecisionAnnotation
 from managym.replay import RecordWalker, walk
 
@@ -227,14 +233,13 @@ def offer_estimates(
 ) -> list[float | None]:
     """The policy's score from `seat` after each offer of `env`'s decision.
 
-    Reads the next chooser's value through the session's history-free
-    `evaluate` (the search contract); a policy without it has no estimates.
-    `env` is not changed.
+    Batch the next choosers' views for a history-free evaluator. Leave the
+    live position intact.
     """
-    evaluate = getattr(runner.session, "evaluate", None)
+    session = runner.session
     if (
         score(0.0, semantic) is None
-        or not callable(evaluate)
+        or not isinstance(session, SearchPolicySession)
         or runner.base_descriptor.recurrent
     ):
         return [None] * count
@@ -246,33 +251,29 @@ def offer_estimates(
         # Closed decklists: nothing to re-deal from, so the real world is used
         # only where it reveals nothing (the seat chooses next, or the game ends).
         dealt = False
-    estimates: list[float | None] = []
+    estimates: list[float | None] = [None] * count
+    observations: list[managym.Observation] = []
+    offers: list[tuple[int, int]] = []
     for offer in range(count):
         world = base.clone_env()
         observation = world.step(offer)[0]
         if world.is_game_over():
             winner = world.winner_index()
-            estimates.append(0.5 if winner is None else float(winner == seat))
+            estimates[offer] = 0.5 if winner is None else float(winner == seat)
             continue
         chooser = world.current_agent_index()
-        if chooser is None or (chooser != seat and not dealt):
-            estimates.append(None)
-            continue
-        view = replace(
-            runner.view(observation),
-            seat=chooser,
-            capture_json=world.capture_decision(chooser, 0).to_json(),
-        )
-        result = evaluate(view)
-        value = result.value
-        reading = (
-            score(value.value, value.semantic)
-            if value.seat == chooser and math.isfinite(value.value)
-            else None
-        )
-        estimates.append(
-            None if reading is None else reading if chooser == seat else 1 - reading
-        )
+        if chooser is not None and (chooser == seat or dealt):
+            observations.append(observation)
+            offers.append((offer, chooser))
+    if observations:
+        batch = encode_policy_observations(observations, session.observation_layout())
+        _, values = session.evaluate(batch)
+        for (offer, chooser), value in zip(offers, values, strict=True):
+            if (
+                math.isfinite(value)
+                and (reading := score(float(value), semantic)) is not None
+            ):
+                estimates[offer] = reading if chooser == seat else 1 - reading
     return estimates
 
 

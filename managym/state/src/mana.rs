@@ -6,7 +6,7 @@
 use std::{collections::BTreeSet, sync::Arc};
 
 use crate::{
-    card::{CardType, Keyword, PrintedCharacteristics},
+    card::{CardType, CardTypes, Keyword, PrintedCharacteristics},
     game_object::ObjectKind,
     payment::{ManaOrigin, SpentMana},
     predicate::CardPredicate,
@@ -14,7 +14,19 @@ use crate::{
 };
 
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 #[repr(u8)]
 pub enum Color {
@@ -166,7 +178,17 @@ impl ManaTypeSet {
 
 pub type Colors = BTreeSet<Color>;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum CreatureManaPurpose {
     Cast,
     Activate,
@@ -174,31 +196,63 @@ pub enum CreatureManaPurpose {
 
 /// One purpose mana may be spent on (CR 106.6), as a restriction names it.
 /// Subtypes are printed names from any vocabulary; none is privileged.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum SpendPredicate {
-    /// Casting a spell with this subtype.
-    CastSubtype(String),
-    /// Activating an ability of a source with this subtype.
-    ActivateSubtype(String),
-    CastCreatureSubtype(String),
-    ActivateCreatureSubtype(String),
+    /// Casting a matching spell.
+    Spell(CardPredicate),
+    /// Activating an ability of a matching source, optionally only equip (CR 702.6a).
+    Activated {
+        #[serde(skip_serializing_if = "CardPredicate::is_default")]
+        source: CardPredicate,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        equip: bool,
+    },
 }
 
 impl SpendPredicate {
+    pub fn activated(source: CardPredicate) -> Self {
+        assert!(
+            source.only_types_and_subtypes(),
+            "activation spending predicates can only read card types and subtypes"
+        );
+        Self::Activated {
+            source,
+            equip: false,
+        }
+    }
+
+    pub fn equip() -> Self {
+        Self::Activated {
+            source: CardPredicate::default(),
+            equip: true,
+        }
+    }
+
     pub fn matches(&self, context: &SpendingContext) -> bool {
         match (self, context) {
-            (Self::CastCreatureSubtype(name), SpendingContext::Cast { spell, .. }) => {
-                spell.0.types.is_creature() && spell.0.has_subtype(name)
+            (Self::Spell(predicate), SpendingContext::Cast { spell, .. }) => {
+                predicate.matches_printed_spell(&spell.0, ObjectKind::Card, None)
             }
-            (Self::ActivateCreatureSubtype(name), SpendingContext::Activate { source, .. }) => {
-                source.creature && source.has_subtype(name)
-            }
-            (Self::CastSubtype(name), SpendingContext::Cast { spell, .. }) => {
-                spell.0.has_subtype(name)
-            }
-            (Self::ActivateSubtype(name), SpendingContext::Activate { source, .. }) => {
-                source.has_subtype(name)
-            }
+            (
+                Self::Activated { source, equip },
+                SpendingContext::Activate {
+                    source: object,
+                    equip: is_equip,
+                    ..
+                },
+            ) => (!equip || *is_equip) && object.matches_predicate(source),
             _ => false,
         }
     }
@@ -224,6 +278,22 @@ impl SpendPredicates {
             predicates,
             digest: hasher.finish(),
         }))
+    }
+
+    pub fn from_subtypes<'a>(
+        spell_subtypes: impl IntoIterator<Item = &'a str>,
+        ability_source_subtypes: impl IntoIterator<Item = &'a str>,
+    ) -> Self {
+        let predicates = spell_subtypes
+            .into_iter()
+            .map(|name| SpendPredicate::Spell(CardPredicate::subtype(name)))
+            .chain(
+                ability_source_subtypes
+                    .into_iter()
+                    .map(|name| SpendPredicate::activated(CardPredicate::subtype(name))),
+            )
+            .collect();
+        Self::new(predicates)
     }
 
     pub fn iter(&self) -> std::collections::btree_set::Iter<'_, SpendPredicate> {
@@ -279,7 +349,19 @@ impl serde::Serialize for SpendPredicates {
 /// The spending restriction that mana keeps until it is spent or lost
 /// (CR 106.6). A [`ManaClass`] can carry this restriction independently of its
 /// spend effect and expiry; ordinary mana lives in [`Mana::mana`].
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum ManaRestriction {
     /// Spend only on a purpose matching one of these ("spend this mana only
     /// to cast a Lesson spell"). Resolving costs match none of them.
@@ -290,6 +372,9 @@ pub enum ManaRestriction {
     /// Spend on anything but casting a spell from its caster's hand
     /// (Heartwood Crafter), resolving costs included.
     ExceptSpellsFromHand,
+    /// Spend only to cast spells from one zone ("only to cast spells from
+    /// exile", Interdimensional Web Watch).
+    OnlySpellsFrom(ZoneType),
 }
 
 impl ManaRestriction {
@@ -304,17 +389,9 @@ impl ManaRestriction {
         spell_subtypes: impl IntoIterator<Item = &'a str>,
         ability_source_subtypes: impl IntoIterator<Item = &'a str>,
     ) -> Self {
-        let predicates = spell_subtypes
-            .into_iter()
-            .map(|name| SpendPredicate::CastSubtype(name.into()))
-            .chain(
-                ability_source_subtypes
-                    .into_iter()
-                    .map(|name| SpendPredicate::ActivateSubtype(name.into())),
-            )
-            .collect::<BTreeSet<_>>();
+        let predicates = SpendPredicates::from_subtypes(spell_subtypes, ability_source_subtypes);
         assert!(!predicates.is_empty(), "a restriction names a purpose");
-        Self::only_predicates(predicates)
+        Self::Only(predicates)
     }
 
     /// Spend only to cast spells with one of these subtypes.
@@ -330,6 +407,9 @@ impl ManaRestriction {
                 context,
                 SpendingContext::Cast { spell, .. } if !spell.0.types.is_artifact()
             ),
+            Self::OnlySpellsFrom(zone) => {
+                matches!(context, SpendingContext::Cast { from, .. } if from == zone)
+            }
             Self::ExceptSpellsFromHand => !matches!(
                 context,
                 SpendingContext::Cast {
@@ -343,7 +423,7 @@ impl ManaRestriction {
     /// The subtypes a spell may have to be cast with this mana, sorted.
     pub fn spell_subtypes(&self) -> impl Iterator<Item = &str> {
         self.predicates().filter_map(|predicate| match predicate {
-            SpendPredicate::CastSubtype(name) => Some(name.as_str()),
+            SpendPredicate::Spell(predicate) => predicate.sole_subtype(),
             _ => None,
         })
     }
@@ -352,7 +432,10 @@ impl ManaRestriction {
     /// abilities, sorted.
     pub fn source_subtypes(&self) -> impl Iterator<Item = &str> {
         self.predicates().filter_map(|predicate| match predicate {
-            SpendPredicate::ActivateSubtype(name) => Some(name.as_str()),
+            SpendPredicate::Activated {
+                source,
+                equip: false,
+            } => source.sole_subtype(),
             _ => None,
         })
     }
@@ -360,7 +443,9 @@ impl ManaRestriction {
     fn predicates(&self) -> impl Iterator<Item = &SpendPredicate> {
         match self {
             Self::Only(predicates) => Some(predicates.iter()),
-            Self::ExceptNonartifactSpells | Self::ExceptSpellsFromHand => None,
+            Self::ExceptNonartifactSpells
+            | Self::ExceptSpellsFromHand
+            | Self::OnlySpellsFrom(_) => None,
         }
         .into_iter()
         .flatten()
@@ -372,6 +457,9 @@ impl ManaRestriction {
         match self {
             Self::ExceptNonartifactSpells => return "anything but nonartifact spells".into(),
             Self::ExceptSpellsFromHand => return "anything but spells from hand".into(),
+            Self::OnlySpellsFrom(zone) => {
+                return format!("spells cast from {}", format!("{zone:?}").to_lowercase());
+            }
             Self::Only(_) => {}
         }
         let mut parts = Vec::new();
@@ -383,16 +471,45 @@ impl ManaRestriction {
         if !sources.is_empty() {
             parts.push(format!("abilities of {} sources", sources.join(" or ")));
         }
-        for p in self.predicates() {
-            match p {
-                SpendPredicate::CastCreatureSubtype(s) => {
-                    parts.push(format!("{s} creature spells"))
-                }
-                SpendPredicate::ActivateCreatureSubtype(s) => {
-                    parts.push(format!("abilities of {s} creature sources"))
-                }
-                _ => {}
+        let subject = |predicate: &CardPredicate| match (predicate.card_type, &predicate.subtype) {
+            (Some(kind), Some(subtype)) => {
+                let kind = format!("{kind:?}").to_lowercase();
+                format!("{subtype} {kind}")
             }
+            (Some(kind), None) => format!("{kind:?}").to_lowercase(),
+            _ => "matching".into(),
+        };
+        for purpose in self.predicates() {
+            let part = match purpose {
+                SpendPredicate::Spell(predicate) if *predicate == CardPredicate::noncreature() => {
+                    "noncreature spells".into()
+                }
+                SpendPredicate::Spell(predicate) if predicate.sole_subtype().is_none() => {
+                    format!("{} spells", subject(predicate))
+                }
+                SpendPredicate::Activated {
+                    source,
+                    equip: true,
+                } if source.is_default() => "equip abilities".into(),
+                SpendPredicate::Activated {
+                    source,
+                    equip: true,
+                } => {
+                    format!("equip abilities of {} sources", subject(source))
+                }
+                SpendPredicate::Activated {
+                    source,
+                    equip: false,
+                } if source.is_default() => "activated abilities".into(),
+                SpendPredicate::Activated {
+                    source,
+                    equip: false,
+                } if source.sole_subtype().is_none() => {
+                    format!("abilities of {} sources", subject(source))
+                }
+                _ => continue,
+            };
+            parts.push(part);
         }
         if parts.is_empty() {
             return "no eligible purpose".into();
@@ -403,7 +520,20 @@ impl ManaRestriction {
 
 /// What spending one mana does beyond paying (CR 106.6): the rider a mana
 /// ability attaches to the mana it produces.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+#[author(tag = "spend")]
 pub enum SpendEffect {
     /// "If that mana is spent to cast a non-[subtype] creature spell, that
     /// creature enters with an additional +1/+1 counter on it" (Animal
@@ -445,7 +575,22 @@ impl SpendEffect {
 }
 
 /// When unspent mana of a class empties from its pool (CR 106.4).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+#[author(default)]
 pub enum ManaExpiry {
     #[default]
     Step,
@@ -471,7 +616,21 @@ impl ManaExpiry {
 /// mana of its type: a spending restriction, a spend effect, and expiry
 /// duration in the combined pool. Mana merges only within one class; its
 /// units are indistinguishable.
-#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+#[author(default)]
 pub struct ManaClass {
     /// Non-step expiry remains distinct during payment search.
     #[serde(skip_serializing_if = "ManaExpiry::is_step")]
@@ -552,19 +711,18 @@ impl ManaClass {
     }
 }
 
-/// An activation's source as its cost is priced: the subtypes the
-/// `ActivateSubtype` predicate reads. A snapshot shared by the cost's clones,
-/// witnesses and forks; it never follows the live object.
-#[derive(Clone, Debug, serde::Serialize)]
+/// An activation's source as its cost is priced: the card types and
+/// subtypes the activation predicates read. A snapshot shared by the cost's
+/// clones, witnesses and forks; it never follows the live object.
+#[derive(Clone, Debug, serde::Serialize, crate::walk::Walk)]
 pub struct SpendingObject {
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub creature: bool,
+    pub types: CardTypes,
     /// Sorted and deduplicated.
     pub subtypes: Vec<String>,
     /// It has all creature types (CR 205.3m) beyond those listed.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub all_creature_types: bool,
-    /// A hash of `subtypes`, computed once: payment search hashes costs in
+    /// A hash of the types and subtypes, computed once: payment search hashes costs in
     /// every visited state.
     #[serde(skip)]
     digest: u64,
@@ -572,8 +730,8 @@ pub struct SpendingObject {
 
 impl PartialEq for SpendingObject {
     fn eq(&self, other: &Self) -> bool {
-        self.creature == other.creature
-            && self.digest == other.digest
+        self.digest == other.digest
+            && self.types == other.types
             && self.all_creature_types == other.all_creature_types
             && self.subtypes == other.subtypes
     }
@@ -591,7 +749,7 @@ impl SpendingObject {
     pub fn new<'a>(
         subtypes: impl IntoIterator<Item = &'a str>,
         all_creature_types: bool,
-        creature: bool,
+        types: &CardTypes,
     ) -> Arc<Self> {
         use std::hash::{Hash, Hasher};
         let mut subtypes = subtypes.into_iter().map(String::from).collect::<Vec<_>>();
@@ -600,9 +758,9 @@ impl SpendingObject {
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         subtypes.hash(&mut hasher);
         all_creature_types.hash(&mut hasher);
-        creature.hash(&mut hasher);
+        types.types.hash(&mut hasher);
         Arc::new(Self {
-            creature,
+            types: types.clone(),
             subtypes,
             all_creature_types,
             digest: hasher.finish(),
@@ -616,15 +774,27 @@ impl SpendingObject {
             || (self.all_creature_types && crate::subtype::is_creature_type(name))
     }
 
+    fn matches_predicate(&self, predicate: &CardPredicate) -> bool {
+        predicate.matches(None, |p| {
+            p.matches_card_types(|kind| self.types.types.contains(&kind))
+                && p.matches_subtypes(|subtype| self.has_subtype(subtype))
+        })
+    }
+
     /// Whether this snapshot names exactly these subtypes (in any order, with
     /// repeats), so a rebuilt view can keep sharing it without allocating.
-    pub fn describes(&self, subtypes: &[String], all_creature_types: bool, creature: bool) -> bool {
+    pub fn describes(
+        &self,
+        subtypes: &[String],
+        all_creature_types: bool,
+        types: &CardTypes,
+    ) -> bool {
         let distinct = subtypes
             .iter()
             .enumerate()
             .filter(|(i, name)| !subtypes[..*i].contains(name))
             .count();
-        creature == self.creature
+        *types == self.types
             && all_creature_types == self.all_creature_types
             && distinct == self.subtypes.len()
             && subtypes
@@ -661,9 +831,6 @@ impl serde::Serialize for SpellSnapshot {
         let all = self.0.has_all_creature_types();
         let mut out = serializer.serialize_struct("SpellSnapshot", 2 + usize::from(all))?;
         out.serialize_field("subtypes", &self.0.subtypes)?;
-        if self.0.keywords.has(Keyword::Changeling) {
-            out.serialize_field("all_creature_types", &true)?;
-        }
         out.serialize_field("types", &self.0.types)?;
         if all {
             out.serialize_field("all_creature_types", &true)?;
@@ -675,7 +842,7 @@ impl serde::Serialize for SpellSnapshot {
 /// Why a cost is paid (CR 106.6): casting an announced spell, activating an
 /// ability of a source in a zone, or a cost an effect asks for while it
 /// resolves, which no casting or activation restriction admits.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 pub enum SpendingContext {
     #[default]
     Resolving,
@@ -688,6 +855,9 @@ pub enum SpendingContext {
     Activate {
         zone: ZoneType,
         source: Arc<SpendingObject>,
+        /// The ability is an equip ability (CR 702.6a).
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        equip: bool,
     },
 }
 
@@ -711,7 +881,8 @@ impl SpendingContext {
     pub fn ability<'a>(subtypes: impl IntoIterator<Item = &'a str>) -> Self {
         Self::Activate {
             zone: ZoneType::Battlefield,
-            source: SpendingObject::new(subtypes, false, false),
+            source: SpendingObject::new(subtypes, false, &CardTypes::default()),
+            equip: false,
         }
     }
 
@@ -720,22 +891,73 @@ impl SpendingContext {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
+/// How freely a permission lets mana be spent on a cost (CR 609.4b).
+/// Ordered by freedom: any type also lets every color through.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum ManaSpending {
+    /// "As though it were mana of any color": colored symbols take any mana;
+    /// {C} still takes only colorless.
+    AnyColor,
+    /// "As though it were mana of any type" / "mana of any type can be
+    /// spent": every symbol takes any mana.
+    AnyType,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 pub struct ManaCost {
     /// The payment's purpose, which decides the restricted mana it may use:
     /// set for a cast spell or an activation, never for resolving effects.
     #[serde(skip_serializing_if = "SpendingContext::is_resolving")]
     pub purpose: SpendingContext,
     pub cost: [u8; 7],
+    /// The total of these symbols. It is the object's mana value (CR 202.3)
+    /// only for a printed mana cost, not for an adjusted or resolving cost.
     pub mana_value: u8,
     /// Each two-color hybrid pip is paid with exactly one of its colors.
     /// Omission keeps frozen ordinary-cost manifests byte-for-byte stable.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hybrid: Vec<[Color; 2]>,
+    /// Each {2/color} symbol has mana value two, regardless of the announcement.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub monocolored_hybrid: Option<Arc<Vec<Color>>>,
     /// Number of {X} symbols. X is 0 outside the stack (CR 202.3e), so it
     /// adds nothing to `mana_value` until [`ManaCost::with_x`] fixes it.
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub x: u8,
+    /// W/U/B/R/G pips payable with their color or two life.
+    #[serde(skip_serializing_if = "is_zero_phyrexian")]
+    pub phyrexian: [u8; 5],
+    /// Pips payable with any mana or two life after a spending permission.
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub phyrexian_any: u8,
+}
+
+// Keep Phyrexian pips in the alignment space beside the original nine bytes.
+const _: () = assert!(
+    size_of::<ManaCost>()
+        == size_of::<(
+            SpendingContext,
+            Vec<[Color; 2]>,
+            Option<Arc<Vec<Color>>>,
+            [u8; 9]
+        )>()
+);
+
+fn is_zero_phyrexian(pips: &[u8; 5]) -> bool {
+    *pips == [0; 5]
 }
 
 impl ManaCost {
@@ -778,9 +1000,18 @@ impl ManaCost {
                         "B" => Color::Black,
                         "R" => Color::Red,
                         "G" => Color::Green,
+                        "C" => Color::Colorless,
                         _ => panic!("unsupported hybrid mana symbol: {symbol}"),
                     };
-                    out.hybrid.push([color(left), color(right)]);
+                    if right == "P" && left != "C" && left != "2" {
+                        let count = &mut out.phyrexian[color(left) as usize];
+                        *count = count.saturating_add(1);
+                    } else if left == "2" {
+                        Arc::make_mut(out.monocolored_hybrid.get_or_insert_with(Default::default))
+                            .push(color(right));
+                    } else {
+                        out.hybrid.push([color(left), color(right)]);
+                    }
                 } else {
                     let part = Self::parse(&symbol);
                     for (slot, amount) in out.cost.iter_mut().zip(part.cost) {
@@ -813,32 +1044,141 @@ impl ManaCost {
         out
     }
 
+    /// The symbols of any of `colors` in this cost, a hybrid symbol counted
+    /// once (CR 700.5).
+    pub fn symbols_of(&self, colors: &Colors) -> u32 {
+        let single: u32 = colors
+            .iter()
+            .filter(|&&color| Color::COLORS.contains(&color))
+            .map(|&color| {
+                u32::from(self.cost[color as usize]) + u32::from(self.phyrexian[color as usize])
+            })
+            .sum();
+        let hybrid = self
+            .hybrid
+            .iter()
+            .filter(|pair| pair.iter().any(|color| colors.contains(color)))
+            .count();
+        let monocolored = self
+            .monocolored_hybrid()
+            .iter()
+            .filter(|color| colors.contains(color))
+            .count();
+        single + (hybrid + monocolored) as u32
+    }
+
     /// Component-wise sum of two costs (base + kicker).
     pub fn plus(&self, other: &ManaCost) -> ManaCost {
         let mut out = self.clone();
         for i in 0..out.cost.len() {
             out.cost[i] = out.cost[i].saturating_add(other.cost[i]);
         }
+        for (count, extra) in out.phyrexian.iter_mut().zip(other.phyrexian) {
+            *count = count.saturating_add(extra);
+        }
+        out.phyrexian_any = out.phyrexian_any.saturating_add(other.phyrexian_any);
         out.hybrid.extend_from_slice(&other.hybrid);
+        if let Some(other) = &other.monocolored_hybrid {
+            if let Some(pips) = &mut out.monocolored_hybrid {
+                Arc::make_mut(pips).extend_from_slice(other);
+            } else {
+                out.monocolored_hybrid = Some(other.clone());
+            }
+        }
         out.x = out.x.saturating_add(other.x);
         out.update_mana_value();
         out
     }
 
-    /// This cost less `reduction` (CR 118.7b, 118.7c): each colored symbol removes
-    /// one of that color, or one generic when none of that color is left;
-    /// generic in `reduction` removes generic.
+    pub fn monocolored_hybrid(&self) -> &[Color] {
+        self.monocolored_hybrid
+            .as_deref()
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// The obligations for a symbol that must be fixed before pricing.
+    /// Two-color symbols only need this when a colored reduction applies.
+    pub fn hybrid_options(&self, index: usize, announce_pairs: bool) -> Option<[(Color, u8); 2]> {
+        let index = if announce_pairs {
+            if let Some(&[first, second]) = self.hybrid.get(index) {
+                return Some([(first, 1), (second, 1)]);
+            }
+            index - self.hybrid.len()
+        } else {
+            index
+        };
+        self.monocolored_hybrid()
+            .get(index)
+            .map(|&color| [(color, 1), (Color::Generic, 2)])
+    }
+
+    /// Replace the announced hybrid symbols with their chosen obligations.
+    pub fn with_announced_hybrid(
+        mut self,
+        count: usize,
+        mana: [u8; 7],
+        announce_pairs: bool,
+    ) -> Self {
+        let paired = if announce_pairs {
+            count.min(self.hybrid.len())
+        } else {
+            0
+        };
+        self.hybrid.drain(..paired);
+        let consumed = count - paired;
+        if consumed > 0 {
+            if consumed == self.monocolored_hybrid().len() {
+                self.monocolored_hybrid = None;
+            } else {
+                Arc::make_mut(
+                    self.monocolored_hybrid
+                        .as_mut()
+                        .expect("announced hybrid symbols"),
+                )
+                .drain(..consumed);
+            }
+        }
+        for (slot, amount) in self.cost.iter_mut().zip(mana) {
+            *slot = slot.saturating_add(amount);
+        }
+        self.update_mana_value();
+        self
+    }
+
+    /// This cost less `reduction` (CR 118.7b-e): each colored symbol removes
+    /// one of that color, else one generic;
+    /// generic in `reduction` removes generic. A hybrid symbol removes the
+    /// same hybrid pip, else both of its colors' pips, else one of them,
+    /// else one generic.
     pub fn reduced_by(&self, reduction: &ManaCost) -> ManaCost {
         let mut out = self.clone();
         let generic = Color::Generic as usize;
         for (slot, &count) in reduction.cost.iter().enumerate() {
-            let colored = if slot == generic {
-                0
+            let mut left = count;
+            if slot != generic {
+                let colored = out.cost[slot].min(left);
+                out.cost[slot] -= colored;
+                left -= colored;
+            }
+            out.cost[generic] = out.cost[generic].saturating_sub(left);
+        }
+        for pip in &reduction.hybrid {
+            if let Some(at) = out.hybrid.iter().position(|p| p == pip) {
+                out.hybrid.remove(at);
+                continue;
+            }
+            let [a, b] = pip.map(|c| c as usize);
+            if a != b && out.cost[a] > 0 && out.cost[b] > 0 {
+                out.cost[a] -= 1;
+                out.cost[b] -= 1;
+                out.hybrid.push(*pip);
+            } else if out.cost[a] > 0 {
+                out.cost[a] -= 1;
+            } else if out.cost[b] > 0 {
+                out.cost[b] -= 1;
             } else {
-                out.cost[slot].min(count)
-            };
-            out.cost[slot] -= colored;
-            out.cost[generic] = out.cost[generic].saturating_sub(count - colored);
+                out.cost[generic] = out.cost[generic].saturating_sub(1);
+            }
         }
         out.update_mana_value();
         out
@@ -860,6 +1200,42 @@ impl ManaCost {
         out
     }
 
+    /// This cost with one copy of the specified hybrid symbol paid.
+    pub fn less_hybrid_pip(&self, pair: [Color; 2]) -> ManaCost {
+        let mut out = self.clone();
+        let index = out
+            .hybrid
+            .iter()
+            .position(|&pip| pip == pair)
+            .expect("hybrid pip is owed");
+        out.hybrid.remove(index);
+        out.update_mana_value();
+        out
+    }
+
+    pub fn has_phyrexian(&self) -> bool {
+        self.phyrexian_any != 0 || !is_zero_phyrexian(&self.phyrexian)
+    }
+
+    /// Remove one Phyrexian pip. `None` names a pip relaxed to any mana.
+    pub fn less_phyrexian_pip(&self, color: Option<Color>) -> ManaCost {
+        let mut out = self.clone();
+        let count = match color {
+            Some(color) => &mut out.phyrexian[color as usize],
+            None => &mut out.phyrexian_any,
+        };
+        debug_assert!(*count > 0, "the Phyrexian pip is owed");
+        *count = count.saturating_sub(1);
+        out.update_mana_value();
+        out
+    }
+
+    pub fn phyrexian_pips(&self) -> u8 {
+        self.phyrexian
+            .into_iter()
+            .fold(self.phyrexian_any, u8::saturating_add)
+    }
+
     /// What is left of this cost once one unit of `color` (W/U/B/R/G/C, as
     /// `Mana.mana` indexes it) pays a pip of it, one entry per pip it can
     /// pay, most flexible remainder first: its own colored pip, then a
@@ -868,11 +1244,16 @@ impl ManaCost {
     /// except between two hybrid pips, which the caller decides.
     pub fn paid_with(&self, color: u8) -> Vec<ManaCost> {
         let mut options = Vec::new();
+        let kind = Color::from_index(color);
         if self.cost[color as usize] > 0 {
-            let mut out = self.clone();
-            out.cost[color as usize] -= 1;
-            out.update_mana_value();
-            options.push(out);
+            options.push(self.less_pip(kind));
+        }
+        if self
+            .phyrexian
+            .get(color as usize)
+            .is_some_and(|&count| count > 0)
+        {
+            options.push(self.less_phyrexian_pip(Some(kind)));
         }
         for (index, pip) in self.hybrid.iter().enumerate() {
             if ManaTypeSet::hybrid(*pip).contains(color as usize)
@@ -887,6 +1268,9 @@ impl ManaCost {
         if self.generic() > 0 {
             options.push(self.less_pip(Color::Generic));
         }
+        if self.phyrexian_any > 0 {
+            options.push(self.less_phyrexian_pip(None));
+        }
         options
     }
 
@@ -897,10 +1281,16 @@ impl ManaCost {
         let allowed = if let Some(pip) = remaining.cost[..6].iter().position(|n| *n > 0) {
             remaining.cost[pip] -= 1;
             ManaTypeSet::bit(pip)
+        } else if let Some(pip) = remaining.phyrexian.iter().position(|n| *n > 0) {
+            remaining.phyrexian[pip] -= 1;
+            ManaTypeSet::bit(pip)
         } else if !remaining.hybrid.is_empty() {
             ManaTypeSet::hybrid(remaining.hybrid.remove(0))
         } else if remaining.generic() > 0 {
             remaining.cost[Color::Generic as usize] -= 1;
+            ManaTypeSet::ANY
+        } else if remaining.phyrexian_any > 0 {
+            remaining.phyrexian_any -= 1;
             ManaTypeSet::ANY
         } else {
             return None;
@@ -919,6 +1309,14 @@ impl ManaCost {
         for (slot, (all, left)) in out.cost.iter_mut().zip(self.cost.iter().zip(rest.cost)) {
             *slot = all.saturating_sub(left);
         }
+        for (slot, (all, left)) in out
+            .phyrexian
+            .iter_mut()
+            .zip(self.phyrexian.into_iter().zip(rest.phyrexian))
+        {
+            *slot = all.saturating_sub(left);
+        }
+        out.phyrexian_any = self.phyrexian_any.saturating_sub(rest.phyrexian_any);
         let mut left = rest.hybrid.clone();
         for pip in &self.hybrid {
             match left.iter().position(|kept| kept == pip) {
@@ -936,19 +1334,69 @@ impl ManaCost {
     /// `value` generic mana.
     pub fn with_x(&self, value: u8) -> ManaCost {
         let mut out = self.clone();
-        out.cost[Color::Generic as usize] =
-            out.generic().saturating_add(self.x.saturating_mul(value));
-        out.x = 0;
-        out.update_mana_value();
+        out.announce_x(value);
         out
+    }
+
+    /// Replace every {X} in this payment with its announced generic amount.
+    pub fn announce_x(&mut self, value: u8) {
+        let generic = self.generic().saturating_add(self.x.saturating_mul(value));
+        self.x = 0;
+        self.set_generic(generic);
     }
 
     /// Preserve the spending restriction and X while allowing any mana type for every pip.
     pub fn pay_with_any_mana(self) -> Self {
+        let phyrexian_any = self.phyrexian_pips();
         Self {
             purpose: self.purpose,
             x: self.x,
-            ..Self::default().with_generic(self.mana_value)
+            phyrexian_any,
+            mana_value: self.mana_value,
+            cost: [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                self.mana_value.saturating_sub(phyrexian_any),
+            ],
+            ..Self::default()
+        }
+    }
+
+    /// This cost when mana may be spent as though it were mana of any color
+    /// (CR 609.4b): every colored or hybrid symbol becomes one generic, while
+    /// {C} still needs colorless mana, which no color can pay. Keeps the
+    /// spending restriction and X.
+    pub fn pay_with_any_color(self) -> Self {
+        let colored = Color::COLORS
+            .iter()
+            .map(|&color| self.cost[color as usize])
+            .chain([
+                u8::try_from(self.hybrid.len()).unwrap_or(u8::MAX),
+                self.monocolored_hybrid
+                    .as_ref()
+                    .map_or(0, |pips| u8::try_from(pips.len()).unwrap_or(u8::MAX)),
+            ])
+            .fold(self.generic(), u8::saturating_add);
+        let mut out = Self {
+            phyrexian_any: self.phyrexian_pips(),
+            purpose: self.purpose,
+            x: self.x,
+            ..Self::default().with_generic(colored)
+        };
+        out.cost[Color::Colorless as usize] = self.cost[Color::Colorless as usize];
+        out.update_mana_value();
+        out
+    }
+
+    /// This cost spent under `spending`.
+    pub fn spent_as(self, spending: ManaSpending) -> Self {
+        match spending {
+            ManaSpending::AnyColor => self.pay_with_any_color(),
+            ManaSpending::AnyType => self.pay_with_any_mana(),
         }
     }
 
@@ -960,18 +1408,34 @@ impl ManaCost {
     /// This cost with the generic component replaced by `generic`.
     pub fn with_generic(&self, generic: u8) -> ManaCost {
         let mut out = self.clone();
-        out.cost[Color::Generic as usize] = generic;
-        out.update_mana_value();
+        out.set_generic(generic);
         out
     }
 
-    fn update_mana_value(&mut self) {
-        self.mana_value = self
+    /// Replace the generic component and reprice the resulting cost.
+    #[inline]
+    pub fn set_generic(&mut self, generic: u8) {
+        self.cost[Color::Generic as usize] = generic;
+        self.update_mana_value();
+    }
+
+    #[inline]
+    pub(crate) fn update_mana_value(&mut self) {
+        // The twelve fixed pip counts fit in u16. Clamp their sum once.
+        let fixed: u16 = self
             .cost
             .iter()
-            .copied()
-            .sum::<u8>()
-            .saturating_add(self.hybrid.len() as u8);
+            .chain(&self.phyrexian)
+            .map(|&count| u16::from(count))
+            .sum();
+        self.mana_value = u8::try_from(fixed + u16::from(self.phyrexian_any))
+            .unwrap_or(u8::MAX)
+            .saturating_add(u8::try_from(self.hybrid.len()).unwrap_or(u8::MAX))
+            .saturating_add(
+                u8::try_from(self.monocolored_hybrid().len())
+                    .unwrap_or(u8::MAX)
+                    .saturating_mul(2),
+            );
     }
 
     /// Bitmask of `Color::bit` for every color in this mana cost (CR 202.2).
@@ -981,9 +1445,11 @@ impl ManaCost {
             .hybrid
             .iter()
             .flatten()
+            .chain(self.monocolored_hybrid())
+            .filter(|&&color| color != Color::Colorless)
             .fold(0u8, |mask, &color| mask | color.bit());
         for color in Color::COLORS {
-            if self.cost[color as usize] > 0 {
+            if self.cost[color as usize] > 0 || self.phyrexian[color as usize] > 0 {
                 mask |= color.bit();
             }
         }
@@ -1010,7 +1476,17 @@ impl ManaCost {
 /// One class and its pooled amounts by W/U/B/R/G/C.
 pub type PooledClass = (ManaClass, [u8; 6]);
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub struct Mana {
     pub mana: [u8; 6],
     /// Mana that keeps a spending restriction or a spend effect until spent
@@ -1023,7 +1499,7 @@ pub struct Mana {
 }
 
 /// A native spending alternative, including the cost still owed afterwards.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct ManaSpendChoice {
     pub unit: Mana,
     pub remaining: ManaCost,
@@ -1088,6 +1564,14 @@ impl Mana {
     /// Non-ordinary classes with their amounts by color, sorted by class.
     pub fn classes(&self) -> &[PooledClass] {
         self.classes.as_deref().map_or(&[], Vec::as_slice)
+    }
+
+    fn amounts_by_class(&self) -> impl Iterator<Item = (Option<&ManaClass>, &[u8; 6])> {
+        std::iter::once((None, &self.mana)).chain(
+            self.classes()
+                .iter()
+                .map(|(class, amounts)| (Some(class), amounts)),
+        )
     }
 
     /// This mana without `unit`'s own kind (its class and color): the mana
@@ -1191,6 +1675,23 @@ impl Mana {
         }
     }
 
+    /// Multiply production within each class and color (CR 614.1).
+    pub fn scale(&mut self, factor: u8) {
+        match factor {
+            0 => *self = Self::default(),
+            1 => {}
+            _ => {
+                let scale = |amount: u8| amount.saturating_mul(factor);
+                self.mana = self.mana.map(scale);
+                if let Some(classes) = &mut self.classes {
+                    for (_, amounts) in classes.iter_mut() {
+                        *amounts = amounts.map(scale);
+                    }
+                }
+            }
+        }
+    }
+
     /// Per class and color, the larger of the two (an optimistic bound).
     pub fn max_with(&mut self, other: &Mana) {
         for i in 0..self.mana.len() {
@@ -1227,7 +1728,7 @@ impl Mana {
     }
 
     /// Pooled mana by W/U/B/R/G/C from ordinary mana and classes allowed for `purpose`.
-    fn usable_colors(&self, purpose: &SpendingContext) -> [u8; 6] {
+    pub fn usable_colors(&self, purpose: &SpendingContext) -> [u8; 6] {
         let mut available = self.mana;
         for (class, amounts) in self.classes() {
             if class.allows(purpose) {
@@ -1244,13 +1745,13 @@ impl Mana {
     /// colored pip takes its own color first, which never costs a unit a
     /// hybrid or generic pip could have used instead.
     pub fn spendable_units(&self, cost: &ManaCost) -> u16 {
-        fn hybrids(mut available: [u8; 6], pips: &[[Color; 2]], generic: u8) -> u16 {
+        fn hybrids(mut available: [u8; 6], pips: &[[Color; 2]], generic: u16) -> u16 {
             let Some((pip, rest)) = pips.split_first() else {
                 return available
                     .iter()
                     .map(|n| u16::from(*n))
                     .sum::<u16>()
-                    .min(u16::from(generic));
+                    .min(generic);
             };
             let mut best = hybrids(available, rest, generic);
             for slot in ManaTypeSet::hybrid(*pip).iter() {
@@ -1269,18 +1770,26 @@ impl Mana {
             *amount -= used;
             spent += u16::from(used);
         }
+        if cost.has_phyrexian() {
+            for (amount, required) in available.iter_mut().zip(cost.phyrexian) {
+                let used = (*amount).min(required);
+                *amount -= used;
+                spent += u16::from(used);
+            }
+        }
+        let generic = u16::from(cost.generic()) + u16::from(cost.phyrexian_any);
         if cost.hybrid.is_empty() {
             let rem = available.iter().map(|n| u16::from(*n)).sum::<u16>();
-            return spent + rem.min(u16::from(cost.generic()));
+            return spent + rem.min(generic);
         }
-        spent + hybrids(available, &cost.hybrid, cost.generic())
+        spent + hybrids(available, &cost.hybrid, generic)
     }
 
     /// Color feasibility only; this never chooses which class is spent.
     pub fn can_pay(&self, cost: &ManaCost) -> bool {
-        fn hybrids(mut available: [u8; 6], pips: &[[Color; 2]], generic: u8) -> bool {
+        fn hybrids(mut available: [u8; 6], pips: &[[Color; 2]], generic: u16) -> bool {
             let Some((pip, rest)) = pips.split_first() else {
-                return available.iter().map(|n| u16::from(*n)).sum::<u16>() >= u16::from(generic);
+                return available.iter().map(|n| u16::from(*n)).sum::<u16>() >= generic;
             };
             for slot in ManaTypeSet::hybrid(*pip).iter() {
                 if available[slot] > 0 {
@@ -1300,11 +1809,19 @@ impl Mana {
             };
             *amount = left;
         }
-        if cost.hybrid.is_empty() {
-            return available.iter().map(|n| u16::from(*n)).sum::<u16>()
-                >= u16::from(cost.generic());
+        if cost.has_phyrexian() {
+            for (amount, required) in available.iter_mut().zip(cost.phyrexian) {
+                let Some(left) = amount.checked_sub(required) else {
+                    return false;
+                };
+                *amount = left;
+            }
         }
-        hybrids(available, &cost.hybrid, cost.generic())
+        let generic = u16::from(cost.generic()) + u16::from(cost.phyrexian_any);
+        if cost.hybrid.is_empty() {
+            return available.iter().map(|n| u16::from(*n)).sum::<u16>() >= generic;
+        }
+        hybrids(available, &cost.hybrid, generic)
     }
 
     /// One unit of one class pays the next colored/hybrid/generic pip. The
@@ -1316,12 +1833,10 @@ impl Mana {
             return Vec::new();
         };
         let mut result = Vec::new();
-        for (class, amounts) in std::iter::once((None, &self.mana)).chain(
-            self.classes()
-                .iter()
-                .filter(|(class, _)| class.allows(&cost.purpose))
-                .map(|(class, amounts)| (Some(class), amounts)),
-        ) {
+        for (class, amounts) in self.amounts_by_class() {
+            if class.is_some_and(|class| !class.allows(&cost.purpose)) {
+                continue;
+            }
             for color in allowed.iter() {
                 if amounts[color] == 0 {
                     continue;
@@ -1461,7 +1976,7 @@ pub struct EmptySummary {
 
 /// One pooled unit: its class (`None` for ordinary mana), its color as
 /// `Mana.mana` indexes it, and the object that produced it.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 struct PooledUnit {
     #[serde(skip_serializing_if = "Option::is_none")]
     class: Option<ManaClass>,
@@ -1470,22 +1985,130 @@ struct PooledUnit {
     origin: Option<ManaOrigin>,
 }
 
+impl PooledUnit {
+    fn mana(&self) -> Mana {
+        let mut mana = Mana::default();
+        *self.slot(&mut mana) = 1;
+        mana
+    }
+
+    fn spent(&self, purpose: &SpendingContext) -> SpentMana {
+        SpentMana {
+            color: self.color,
+            source: self.origin,
+            effect: self
+                .class
+                .as_ref()
+                .and_then(|class| class.effect.as_ref())
+                .filter(|effect| effect.applies(purpose))
+                .cloned(),
+        }
+    }
+
+    fn slot<'a>(&self, mana: &'a mut Mana) -> &'a mut u8 {
+        let amounts = match &self.class {
+            Some(class) => mana.class_mut(class),
+            None => &mut mana.mana,
+        };
+        &mut amounts[self.color as usize]
+    }
+}
+
+/// Adjacent equal units share storage. Equality compares canonical runs, while
+/// hashes and snapshots retain the original sequence of individual units.
+#[derive(Clone, Default, PartialEq, Eq)]
+struct PooledUnits {
+    runs: Vec<(PooledUnit, u8)>,
+}
+
+impl PooledUnits {
+    fn is_empty(&self) -> bool {
+        self.runs.is_empty()
+    }
+
+    fn len(&self) -> usize {
+        self.runs.iter().map(|(_, count)| usize::from(*count)).sum()
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &PooledUnit> {
+        self.runs
+            .iter()
+            .flat_map(|(unit, count)| std::iter::repeat_n(unit, usize::from(*count)))
+    }
+
+    fn push(&mut self, unit: PooledUnit, count: u8) {
+        if let Some((last, previous)) = self.runs.last_mut() {
+            if *last == unit {
+                *previous += count;
+                return;
+            }
+        }
+        self.runs.push((unit, count));
+    }
+
+    fn run_at(&self, mut index: usize) -> usize {
+        self.runs
+            .iter()
+            .position(|(_, count)| {
+                if index < usize::from(*count) {
+                    return true;
+                }
+                index -= usize::from(*count);
+                false
+            })
+            .expect("pooled unit index out of bounds")
+    }
+
+    fn remove(&mut self, run: usize, amount: u8) {
+        self.runs[run].1 -= amount;
+        if self.runs[run].1 == 0 {
+            self.runs.remove(run);
+            if run > 0 && run < self.runs.len() && self.runs[run - 1].0 == self.runs[run].0 {
+                let (_, count) = self.runs.remove(run);
+                self.runs[run - 1].1 += count;
+            }
+        }
+    }
+}
+
+impl std::fmt::Debug for PooledUnits {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.iter()).finish()
+    }
+}
+
+impl std::hash::Hash for PooledUnits {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.len().hash(state);
+        for unit in self.iter() {
+            unit.hash(state);
+        }
+    }
+}
+
+impl serde::Serialize for PooledUnits {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeSeq;
+        let mut seq = serializer.serialize_seq(Some(self.len()))?;
+        for unit in self.iter() {
+            seq.serialize_element(unit)?;
+        }
+        seq.end()
+    }
+}
+
 /// A player's mana pool: the mana and, unit for unit, where it came from.
-///
-/// Invariant: `units` holds exactly one entry per pooled unit, agreeing with
-/// `mana` per class and color, oldest first. Every writer is a method here,
-/// and debug builds check the agreement after each one.
 ///
 /// A property a rule reads belongs in `ManaClass`; the origin only names
 /// which object produced a unit. Units of one class and color are
 /// interchangeable by rule (CR 106.4), so spending takes the oldest: no
 /// choice is hidden and payment search compares `Mana` alone.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 pub struct ManaPool {
     #[serde(flatten)]
     mana: Mana,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    units: Vec<PooledUnit>,
+    #[serde(skip_serializing_if = "PooledUnits::is_empty")]
+    units: PooledUnits,
 }
 
 impl ManaPool {
@@ -1493,24 +2116,28 @@ impl ManaPool {
         &self.mana
     }
 
+    fn add_units(&mut self, unit: PooledUnit, count: u8) {
+        let slot = unit.slot(&mut self.mana);
+        let gained = count.min(u8::MAX - *slot);
+        if gained > 0 {
+            *slot += gained;
+            self.units.push(unit, gained);
+        }
+    }
+
     /// Add `mana` produced by `origin` (`None` for mana no object produced).
     pub fn add(&mut self, mana: &Mana, origin: Option<ManaOrigin>) {
-        let before = self.mana.clone();
-        self.mana.add(mana);
-        // Amounts saturate, so count what the pool actually gained.
-        let ordinary = std::iter::once((None, before.mana, self.mana.mana));
-        let classed = mana.classes().iter().map(|(class, _)| {
-            let now = self.mana.class_of(class);
-            (Some(class), before.class_of(class), now)
-        });
-        for (class, had, now) in ordinary.chain(classed) {
-            for color in 0..had.len() {
-                for _ in had[color]..now[color] {
-                    self.units.push(PooledUnit {
-                        class: class.cloned(),
-                        color: color as u8,
-                        origin,
-                    });
+        for (class, amounts) in mana.amounts_by_class() {
+            for (color, &count) in amounts.iter().enumerate() {
+                if count > 0 {
+                    self.add_units(
+                        PooledUnit {
+                            class: class.cloned(),
+                            color: color as u8,
+                            origin,
+                        },
+                        count,
+                    );
                 }
             }
         }
@@ -1519,9 +2146,9 @@ impl ManaPool {
 
     /// Join `other`'s units, keeping their origins, after this pool's.
     pub fn absorb(&mut self, other: ManaPool) {
-        self.mana.add(&other.mana);
-        self.units.extend(other.units);
-        self.drop_uncounted_units();
+        for (unit, count) in other.units.runs {
+            self.add_units(unit, count);
+        }
         self.check();
     }
 
@@ -1531,29 +2158,26 @@ impl ManaPool {
     pub fn spend(&mut self, unit: &Mana, purpose: &SpendingContext) -> Vec<SpentMana> {
         self.mana.spend(unit);
         let mut spent = Vec::new();
-        let ordinary = std::iter::once((None, &unit.mana));
-        let classed = unit
-            .classes()
-            .iter()
-            .map(|(class, amounts)| (Some(class), amounts));
-        for (class, amounts) in ordinary.chain(classed) {
-            let effect = class
-                .and_then(|class| class.effect.as_ref())
-                .filter(|effect| effect.applies(purpose));
-            for (color, amount) in amounts.iter().enumerate() {
-                for _ in 0..*amount {
-                    let index = self
+        for (class, amounts) in unit.amounts_by_class() {
+            for (color, &amount) in amounts.iter().enumerate() {
+                let mut left = amount;
+                while left > 0 {
+                    let run = self
                         .units
+                        .runs
                         .iter()
-                        .position(|pooled| {
+                        .position(|(pooled, _)| {
                             pooled.color as usize == color && pooled.class.as_ref() == class
                         })
                         .expect("a pooled unit has an origin entry");
-                    spent.push(SpentMana {
-                        color: color as u8,
-                        source: self.units.remove(index).origin,
-                        effect: effect.cloned(),
-                    });
+                    let (pooled, count) = &self.units.runs[run];
+                    let take = left.min(*count);
+                    spent.extend(std::iter::repeat_n(
+                        pooled.spent(purpose),
+                        usize::from(take),
+                    ));
+                    self.units.remove(run, take);
+                    left -= take;
                 }
             }
         }
@@ -1570,49 +2194,24 @@ impl ManaPool {
     /// The color of the pooled unit at `index` (W/U/B/R/G/C, as `Mana.mana`
     /// indexes it).
     pub fn unit_color(&self, index: usize) -> u8 {
-        self.units[index].color
+        self.units.runs[self.units.run_at(index)].0.color
     }
 
     /// The pooled unit at `index`, as one unit of `Mana`.
     pub fn unit(&self, index: usize) -> Mana {
-        let pooled = &self.units[index];
-        let mut amounts = [0; 6];
-        amounts[pooled.color as usize] = 1;
-        match &pooled.class {
-            Some(class) => Mana::of_class(class.clone(), amounts),
-            None => Mana {
-                mana: amounts,
-                ..Mana::default()
-            },
-        }
+        self.units.runs[self.units.run_at(index)].0.mana()
     }
 
     /// Spend exactly the unit at `index` toward `purpose`, keeping its
     /// origin: the unit a production just added, not the oldest of its kind.
     pub fn spend_at(&mut self, index: usize, purpose: &SpendingContext) -> SpentMana {
-        self.mana.spend(&self.unit(index));
-        let pooled = self.units.remove(index);
-        let effect = pooled
-            .class
-            .and_then(|class| class.effect)
-            .filter(|effect| effect.applies(purpose));
+        let run = self.units.run_at(index);
+        let pooled = &self.units.runs[run].0;
+        self.mana.spend(&pooled.mana());
+        let spent = pooled.spent(purpose);
+        self.units.remove(run, 1);
         self.check();
-        SpentMana {
-            color: pooled.color,
-            source: pooled.origin,
-            effect,
-        }
-    }
-
-    fn add_unit_to_mana(mana: &mut Mana, class: Option<&ManaClass>, color: u8) {
-        let mut amounts = [0u8; 6];
-        amounts[color as usize] = 1;
-        match class {
-            Some(c) => mana.add_class(c, amounts),
-            None => {
-                mana.mana[color as usize] = mana.mana[color as usize].saturating_add(1);
-            }
-        }
+        spent
     }
 
     /// Apply step-end emptying across every pooled class and unit in one pass.
@@ -1628,22 +2227,20 @@ impl ManaPool {
         if self.units.is_empty() {
             return summary;
         }
-        let mut surviving = Vec::with_capacity(self.units.len());
-        let mut regular_kept = Vec::new();
-        let mut combat_kept = Vec::new();
-        let mut new_mana = Mana::default();
-        for mut unit in std::mem::take(&mut self.units) {
+        let mut regular_kept = Self::default();
+        let mut combat_kept = Self::default();
+        let original = std::mem::take(self);
+        for unit in original.units.iter() {
             let expiry = unit.class.as_ref().map_or(ManaExpiry::Step, |c| c.expiry);
             if !expires(expiry) {
-                Self::add_unit_to_mana(&mut new_mana, unit.class.as_ref(), unit.color);
-                surviving.push(unit);
+                self.add_units(unit.clone(), 1);
                 continue;
             }
             let is_combat = expiry == ManaExpiry::EndOfCombat;
             if !is_combat {
                 summary.regular_expired += 1;
             }
-            match on_expire(Color::from_index(unit.color)) {
+            let color = match on_expire(Color::from_index(unit.color)) {
                 EmptyDisposition::Drop => {
                     if is_combat {
                         summary.combat_lost += 1;
@@ -1652,32 +2249,31 @@ impl ManaPool {
                     }
                     continue;
                 }
-                EmptyDisposition::Keep => {}
-                EmptyDisposition::Recolor(target) => {
-                    unit.color = target as u8;
-                }
-            }
-            unit.class = unit.class.and_then(|mut c| {
+                EmptyDisposition::Keep => unit.color,
+                EmptyDisposition::Recolor(target) => target as u8,
+            };
+            let class = unit.class.clone().and_then(|mut c| {
                 c.expiry = ManaExpiry::Step;
                 (c.restriction.is_some() || c.effect.is_some()).then_some(c)
             });
-            Self::add_unit_to_mana(&mut new_mana, unit.class.as_ref(), unit.color);
-            if is_combat {
-                combat_kept.push(unit);
+            let kept = if is_combat {
+                &mut combat_kept
             } else {
-                regular_kept.push(unit);
-            }
+                &mut regular_kept
+            };
+            kept.add_units(
+                PooledUnit {
+                    class,
+                    color,
+                    origin: unit.origin,
+                },
+                1,
+            );
         }
-        surviving.extend(regular_kept);
-        surviving.extend(combat_kept);
-        self.mana = new_mana;
-        self.units = surviving;
-        if self.units.len() > usize::from(self.mana.total()) {
-            self.drop_uncounted_units();
-        }
+        self.absorb(regular_kept);
+        self.absorb(combat_kept);
         summary.remaining_non_combat =
             self.mana.total() - self.mana.expiry_total(ManaExpiry::EndOfCombat);
-        self.check();
         summary
     }
 
@@ -1689,9 +2285,10 @@ impl ManaPool {
         color: Color,
     ) -> impl Iterator<Item = Option<ManaOrigin>> + 'a {
         self.units
+            .runs
             .iter()
-            .filter(move |unit| unit.color == color as u8 && unit.class.as_ref() == class)
-            .map(|unit| unit.origin)
+            .filter(move |(unit, _)| unit.color == color as u8 && unit.class.as_ref() == class)
+            .flat_map(|(unit, count)| std::iter::repeat_n(unit.origin, usize::from(*count)))
     }
 
     /// Every `ObjectId` named as the origin of a pooled mana unit. Exhaustive
@@ -1703,7 +2300,7 @@ impl ManaPool {
             class: _,
             color: _,
             origin,
-        } in units
+        } in units.iter()
         {
             if let Some(ManaOrigin {
                 object,
@@ -1715,33 +2312,13 @@ impl ManaPool {
         }
     }
 
-    /// Amounts saturate at 255 per class and color, so joining or recoloring
-    /// can leave more units than the mana counts. The newest go: the mana
-    /// they stood for no longer exists.
-    fn drop_uncounted_units(&mut self) {
-        let mut left = self.mana.clone();
-        self.units.retain(|unit| {
-            let slot = match &unit.class {
-                Some(class) => &mut left.class_mut(class)[unit.color as usize],
-                None => &mut left.mana[unit.color as usize],
-            };
-            let counted = *slot > 0;
-            *slot = slot.saturating_sub(1);
-            counted
-        });
-    }
-
     fn check(&self) {
         #[cfg(debug_assertions)]
         {
             let mut counted = Mana::default();
-            for unit in &self.units {
-                let mut amounts = [0u8; 6];
-                amounts[unit.color as usize] = 1;
-                match &unit.class {
-                    Some(class) => counted.add_class(class, amounts),
-                    None => counted.mana[unit.color as usize] += 1,
-                }
+            for (unit, count) in &self.units.runs {
+                debug_assert!(*count > 0);
+                *unit.slot(&mut counted) += count;
             }
             debug_assert_eq!(counted, self.mana, "pool origins disagree with its mana");
         }
@@ -1773,29 +2350,216 @@ impl From<Mana> for ManaPool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Mana, ManaCost, ManaRestriction, SpendingContext};
+    use super::{Mana, ManaCost, ManaRestriction, SpendPredicate, SpendingContext, SpendingObject};
     use crate::card::CardType;
+    use crate::predicate::CardPredicate;
 
-    /// A color holds at most 255 mana. Joining two pools or turning a pool
-    /// red past that keeps one origin entry per unit of mana that remains.
     #[test]
-    fn a_saturated_pool_keeps_one_origin_per_remaining_unit() {
-        use super::{Color, ManaPool};
-        let of = |color: Color, amount: u8| {
-            let mut mana = Mana::default();
-            mana.mana[color as usize] = amount;
-            ManaPool::from(mana)
+    fn spending_predicates_match_composed_cast_and_activation_subjects() {
+        let predicate = CardPredicate {
+            any_of: vec![
+                CardPredicate::card_type(CardType::Artifact),
+                CardPredicate::subtype("Ally"),
+            ],
+            ..CardPredicate::excluding(CardPredicate::subtype("Equipment"))
         };
-        let mut joined = of(Color::Red, 200);
-        joined.absorb(of(Color::Red, 100));
-        assert_eq!(joined.total(), 255);
-        assert_eq!(joined.origins(None, Color::Red).count(), 255);
+        let spell = SpendPredicate::Spell(predicate.clone());
+        let activation = SpendPredicate::activated(predicate);
+        let ally = SpendingContext::cast(["Ally"], [CardType::Creature]);
+        let equipment = SpendingContext::cast(["Equipment"], [CardType::Artifact]);
+        let changeling = SpendingContext::Activate {
+            zone: crate::zone::ZoneType::Battlefield,
+            source: SpendingObject::new(
+                [],
+                true,
+                &crate::card::CardTypes::new([CardType::Creature]),
+            ),
+            equip: false,
+        };
+        assert!(spell.matches(&ally));
+        assert!(!spell.matches(&equipment));
+        assert!(!spell.matches(&changeling));
+        assert!(!activation.matches(&ally));
+        assert!(activation.matches(&changeling));
+        assert!(!activation.matches(&SpendingContext::ability(["Ally", "Equipment"])));
+        assert!(!activation.matches(&SpendingContext::Resolving));
+        let equip = SpendPredicate::equip();
+        assert!(!equip.matches(&changeling));
+        assert!(equip.matches(&SpendingContext::Activate {
+            zone: crate::zone::ZoneType::Battlefield,
+            source: SpendingObject::new(
+                ["Equipment"],
+                false,
+                &crate::card::CardTypes::new([CardType::Artifact])
+            ),
+            equip: true,
+        }));
+    }
 
-        let mut red = of(Color::Green, 200);
-        red.absorb(of(Color::Blue, 100));
-        red.empty_expiring(|_| true, |_| super::EmptyDisposition::Recolor(Color::Red));
-        assert_eq!(red.total(), 255);
-        assert_eq!(red.origins(None, Color::Red).count(), 255);
+    #[test]
+    #[should_panic(
+        expected = "activation spending predicates can only read card types and subtypes"
+    )]
+    fn spending_activation_rejects_predicates_that_read_beyond_the_snapshot() {
+        SpendPredicate::activated(
+            CardPredicate::creature().and_not(CardPredicate::keyword(crate::card::Keyword::Flying)),
+        );
+    }
+
+    /// CR 609.4b: "as though it were mana of any color" lets any mana pay a
+    /// colored or hybrid symbol, while {C} still takes colorless mana; "any
+    /// type" lets any mana pay every symbol. X and the purpose survive.
+    #[test]
+    fn any_color_spending_keeps_colorless_symbols() {
+        use super::ManaSpending;
+        let cost = ManaCost::parse("{X}{1}{C}{U}{R/G}");
+        let any_color = cost.clone().spent_as(ManaSpending::AnyColor);
+        assert_eq!(any_color, {
+            let mut expected = ManaCost::parse("{X}{3}{C}");
+            expected.purpose = cost.purpose.clone();
+            expected
+        });
+        let red = Mana::parse("RRRR");
+        assert!(!red.can_pay(&any_color.with_x(0)));
+        assert!(Mana::parse("RRRC").can_pay(&any_color.with_x(0)));
+        let any_type = cost.spent_as(ManaSpending::AnyType);
+        assert!(red.can_pay(&any_type.with_x(0)));
+    }
+
+    #[test]
+    fn scaling_production_matches_adding_each_class_and_color() {
+        use super::{ManaExpiry, SpendEffect};
+
+        let mut production = Mana::parse("WUUBRRG200");
+        production.add(&Mana::restricted_to(
+            ManaRestriction::spell(["Lesson"]),
+            [4, 0, 0, 0, 200, 0],
+        ));
+        let rider = SpendEffect::CreatureEntersWithPlusOneCounter {
+            without_subtype: "Human".into(),
+        };
+        production.add(
+            &Mana::of_class(rider.into(), [100, 0, 3, 0, 0, 0]).with_expiry(ManaExpiry::EndOfTurn),
+        );
+        let mut repeated = Mana::default();
+        for factor in 0..=u8::MAX {
+            let mut scaled = production.clone();
+            scaled.scale(factor);
+            assert_eq!(scaled, repeated, "factor {factor}");
+            repeated.add(&production);
+        }
+    }
+
+    #[test]
+    fn pooled_runs_preserve_unit_order_in_snapshots_hashes_and_receipts() {
+        use super::{Color, ManaPool, PooledUnit};
+        use crate::{card::CardDefId, game_object::ObjectId, payment::ManaOrigin};
+        use std::hash::{DefaultHasher, Hash, Hasher};
+
+        let origin = |slot| {
+            Some(ManaOrigin {
+                object: ObjectId::in_slot(slot, 0),
+                definition: CardDefId(1),
+            })
+        };
+        let green = Mana::single(Color::Green);
+        let blue = Mana::single(Color::Blue);
+        let mut lot = green.clone();
+        lot.scale(81);
+        let mut pool = ManaPool::default();
+        pool.add(&lot, origin(1));
+        pool.add(&blue, origin(2));
+        pool.add(&lot, origin(1));
+        pool.add(&lot, origin(2));
+
+        assert_eq!(pool.unit_count(), 244);
+        assert_eq!(pool.units.runs.len(), 4);
+        assert_eq!(pool.unit_color(81), Color::Blue as u8);
+        assert_eq!(pool.unit(82), green);
+        let purpose = SpendingContext::default();
+        assert_eq!(pool.spend_at(81, &purpose).source, origin(2));
+        assert_eq!(pool.spend_at(162, &purpose).source, origin(2));
+        let mut expected = ManaPool::default();
+        expected.add(&lot, origin(1));
+        expected.add(&lot, origin(1));
+        expected.add(&lot, origin(2));
+        expected.spend_at(expected.unit_count() - 1, &purpose);
+        assert_eq!(pool, expected);
+        assert_eq!(pool.units.runs.len(), 2);
+
+        let mut expanded = Vec::new();
+        for (slot, count) in [(1, 162), (2, 80)] {
+            expanded.extend(std::iter::repeat_n(
+                PooledUnit {
+                    color: Color::Green as u8,
+                    class: None,
+                    origin: origin(slot),
+                },
+                count,
+            ));
+        }
+        let mut legacy = DefaultHasher::new();
+        pool.mana().hash(&mut legacy);
+        expanded.hash(&mut legacy);
+        let mut current = DefaultHasher::new();
+        pool.hash(&mut current);
+        assert_eq!(current.finish(), legacy.finish());
+        assert_eq!(
+            serde_json::to_value(&pool).unwrap(),
+            serde_json::json!({
+                "mana": [0, 0, 0, 0, 242, 0], "units": expanded,
+            })
+        );
+
+        let mut payment = green;
+        payment.scale(165);
+        let spent = pool.spend(&payment, &purpose);
+        assert_eq!(
+            spent.iter().map(|u| u.source).collect::<Vec<_>>(),
+            expanded[..165].iter().map(|u| u.origin).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            pool.origins(None, Color::Green).collect::<Vec<_>>(),
+            vec![origin(2); 77]
+        );
+    }
+
+    #[test]
+    fn a_saturated_pool_keeps_the_oldest_origins_after_joining_or_recoloring() {
+        use super::{Color, EmptyDisposition, ManaExpiry, ManaPool};
+        use crate::{card::CardDefId, game_object::ObjectId, payment::ManaOrigin};
+
+        let producer = Some(ManaOrigin {
+            object: ObjectId::in_slot(1, 0),
+            definition: CardDefId(1),
+        });
+        let mut red = Mana::single(Color::Red);
+        red.scale(200);
+        let mut later = Mana::single(Color::Red);
+        later.scale(100);
+        let expected = std::iter::repeat_n(None, 200)
+            .chain(std::iter::repeat_n(producer, 55))
+            .collect::<Vec<_>>();
+
+        let mut joined = ManaPool::from(red);
+        let mut addition = ManaPool::default();
+        addition.add(&later, producer);
+        joined.absorb(addition);
+        assert_eq!(joined.total(), 255);
+        assert_eq!(
+            joined.origins(None, Color::Red).collect::<Vec<_>>(),
+            expected
+        );
+
+        // Retained combat mana comes after retained regular mana, even if
+        // it entered the pool first. Recolor both into the same capped slot.
+        let mut recolored = ManaPool::default();
+        recolored.add(&later.with_expiry(ManaExpiry::EndOfCombat), producer);
+        let mut green = Mana::single(Color::Green);
+        green.scale(200);
+        recolored.add(&green, None);
+        recolored.empty_expiring(|_| true, |_| EmptyDisposition::Recolor(Color::Red));
+        assert_eq!(recolored, joined);
     }
 
     #[test]
@@ -1883,6 +2647,31 @@ mod tests {
     }
 
     #[test]
+    fn phyrexian_cost_keeps_printed_symbols_and_can_be_spent_as_any_color() {
+        use super::{Color, Colors, ManaSpending};
+
+        let cost = ManaCost::parse("{1}{U/P}{B/P}{C}");
+        assert_eq!(cost.mana_value, 4);
+        assert_eq!(cost.colors(), Colors::from([Color::Blue, Color::Black]));
+        assert_eq!(cost.symbols_of(&Colors::from([Color::Black])), 1);
+        assert!(Mana::parse("1UBC").can_pay(&cost));
+        assert!(!Mana::parse("1BGC").can_pay(&cost));
+        assert_eq!(Mana::parse("1BGC").spendable_units(&cost), 3);
+        assert_eq!(cost.reduced_generic(2).phyrexian, cost.phyrexian);
+        let remaining = cost.paid_with(Color::Blue as u8).remove(0);
+        assert_eq!(cost.less(&remaining), ManaCost::parse("{U/P}"));
+
+        let relaxed = cost.spent_as(ManaSpending::AnyColor);
+        assert_eq!(relaxed.phyrexian_any, 2);
+        assert!(Mana::parse("3C").can_pay(&relaxed));
+        assert!(!Mana::parse("GGGG").can_pay(&relaxed));
+        assert_eq!(relaxed.less_phyrexian_pip(None).mana_value, 3);
+        let ordinary = serde_json::to_value(ManaCost::parse("{2}{B}")).unwrap();
+        assert!(ordinary.get("phyrexian").is_none());
+        assert!(ordinary.get("phyrexian_any").is_none());
+    }
+
+    #[test]
     fn colored_reductions_spill_into_generic_but_never_other_colors() {
         for (cost, reduction, expected) in [
             ("{5}{W}{W}{U}{R}", "{W}{W}{W}{U}{B}{R}{G}", "{2}"),
@@ -1899,12 +2688,43 @@ mod tests {
     }
 
     #[test]
+    fn hybrid_reductions_follow_cr_118_7e() {
+        for (cost, reduction, expected) in [
+            ("{5}{R/G}{R/G}", "{3}{R/G}", "{2}{R/G}"),
+            ("{R}{G}", "{R/G}", "{R/G}"),
+            ("{2}{R}", "{R/G}", "{2}"),
+            ("{3}", "{R/G}", "{2}"),
+            ("{2}{R/G}", "{R}", "{1}{R/G}"),
+            ("{C}{W}{U}{B}{R}{G}", "{R}{W}{B}", "{C}{U}{G}"),
+        ] {
+            assert_eq!(
+                ManaCost::parse(cost).reduced_by(&ManaCost::parse(reduction)),
+                ManaCost::parse(expected),
+                "{cost} less {reduction}"
+            );
+        }
+    }
+
+    #[test]
     fn x_counts_zero_until_its_value_is_chosen() {
         let cost = ManaCost::parse("{X}{R}{R}{R}");
         assert_eq!((cost.x, cost.mana_value), (1, 3));
         let paid = cost.with_x(2);
         assert_eq!((paid.x, paid.mana_value, paid.generic()), (0, 5, 2));
         assert_eq!(ManaCost::parse("{X}{X}{B}").with_x(3).generic(), 6);
+    }
+
+    #[test]
+    fn repricing_saturated_costs_keeps_non_generic_pips() {
+        let mut cost = ManaCost::parse("{X}{X}{4}{R}{C}{B/P}{U/W}{2/G}");
+        cost.announce_x(200);
+        assert_eq!((cost.x, cost.generic(), cost.mana_value), (0, 255, 255));
+        cost.set_generic(1);
+        assert_eq!(cost, ManaCost::parse("{1}{R}{C}{B/P}{U/W}{2/G}"));
+
+        cost.phyrexian_any = 250;
+        cost.set_generic(0);
+        assert_eq!(cost.mana_value, 255);
     }
 
     #[test]
@@ -2080,5 +2900,55 @@ mod tests {
                 .len(),
             2
         );
+    }
+
+    #[test]
+    fn artifact_or_any_ability_restriction_admits_only_those_purposes() {
+        let restriction = ManaRestriction::only_predicates(
+            [
+                SpendPredicate::Spell(CardPredicate::card_type(CardType::Artifact)),
+                SpendPredicate::Activated {
+                    source: CardPredicate::default(),
+                    equip: false,
+                },
+            ]
+            .into(),
+        );
+        let pool = Mana::restricted_to(restriction.clone(), [0, 0, 0, 1, 0, 0]);
+        let cost = |purpose: SpendingContext| ManaCost {
+            purpose,
+            ..ManaCost::parse("R")
+        };
+        assert!(pool.can_pay(&cost(SpendingContext::cast([], [CardType::Artifact]))));
+        assert!(pool.can_pay(&cost(SpendingContext::ability(["Equipment"]))));
+        assert!(!pool.can_pay(&cost(SpendingContext::cast([], [CardType::Creature]))));
+        assert!(!pool.can_pay(&cost(SpendingContext::Resolving)));
+        assert_eq!(
+            restriction.describe(),
+            "artifact spells or activated abilities"
+        );
+    }
+}
+
+impl crate::walk::Walk for SpendPredicates {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+        self.0.predicates.walk(v);
+    }
+}
+
+impl crate::walk::Walk for PooledUnits {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+        for unit in self.iter() {
+            unit.walk(v);
+        }
+    }
+}
+
+impl crate::walk::Walk for SpellSnapshot {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+        self.0.walk(v);
     }
 }

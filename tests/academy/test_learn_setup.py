@@ -6,22 +6,24 @@ from pathlib import Path
 
 import pytest
 
+from conformance.authority_probe import ConformanceGameSession
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig, RewardConfig
 import managym
-from managym.academy import server, trace as trace_store
+from managym.academy import server
 from managym.academy.curated_pack import CURATED_PACK, JEONG_INCREMENT_PACK
 from managym.academy.play_demo import load_play_demo
 from managym.academy.server import viewer_view
 from managym.academy.trace import GameConfig, load_trace
 from managym.experience import ExperienceFrame
+from tests.academy.recordings import choices
 
 
 def test_session_reveal_evidence_uses_definition_identity(tmp_path: Path) -> None:
-    session = server.GameSession(trace_dir=tmp_path, capture_authority_evidence=True)
-    frame = session.new_game({"demo": "learn"})["frame"]
+    session = ConformanceGameSession(trace_dir=tmp_path)
+    frame = session.new_game({"demo": "learn"})["recovery"]["frame"]
     offer = next(o for o in frame["offers"] if o["action_type"] == "LEARN_TAKE_LESSON")
     expected_name = next(
         card.name
@@ -46,14 +48,14 @@ def test_session_reveal_evidence_uses_definition_identity(tmp_path: Path) -> Non
         if event["source_kind"] == int(managym.EventEntityKindEnum.DEFINITION)
     ]
     definitions = {
-        definition["card_def_id"]: definition["registry_name"]
+        definition["key"] or definition["registry_name"]: definition["registry_name"]
         for definition in session.env.content_pack_manifest()["definitions"]
     }
     assert len(reveals) == 1
     assert {definitions[event["source_id"]] for event in reveals} == {expected_name}
     for event in reveals:
         assert event["event_type"] == "CARD_REVEALED"
-        assert event["definition_ids"] == [event["source_id"]]
+        assert event["definitions"] == [event["source_id"]]
 
 
 @pytest.mark.parametrize("reverse", [False, True])
@@ -150,7 +152,7 @@ def test_closed_decklists_are_recorded_replayed_and_hidden_from_the_viewer(
     session = server.GameSession(trace_dir=tmp_path)
     frame = session.new_game(
         {"seed": 0, "villain_type": "random", "decklists": "closed"}
-    )["frame"]
+    )["recovery"]["frame"]
     assert session.trace.config.decklists == "closed"
     assert "main_counts" in frame["projection"]["agent"]
     assert "main_counts" not in frame["projection"]["opponent"]
@@ -175,42 +177,33 @@ def test_closed_frames_name_only_what_the_viewer_knows(tmp_path: Path) -> None:
     message = json.dumps(payload)
     assert not [name for name in hidden if name in message]
     assert config.villain_deck_name not in message
-    assert payload["deck_names"] == {"hero": "UR Lessons", "villain": "Closed decklist"}
-    assert "asset_pack" not in payload["frame"]
-    assert payload["frame"]["asset_manifest_hash"] == server.ASSET_MANIFEST_HASH
-    names = payload["frame"]["projection"]["definition_names"]
+    assert payload["recovery"]["frame"]["deck_names"] == {
+        "hero": "UR Lessons",
+        "villain": "Closed decklist",
+    }
+    assert "asset_pack" not in payload["recovery"]["frame"]
+    assert (
+        payload["recovery"]["frame"]["asset_manifest_hash"]
+        == server.ASSET_MANIFEST_HASH
+    )
+    names = payload["recovery"]["frame"]["projection"]["definition_names"]
     assert set(config.hero_deck) <= set(names.values())
 
     opened = server.GameSession(trace_dir=tmp_path).new_game(
         {"seed": 0, "villain_type": "random"}
     )
-    assert hidden <= set(opened["frame"]["projection"]["definition_names"].values())
-    assert opened["deck_names"] == {"hero": "UR Lessons", "villain": "GW Allies"}
-
-
-def test_closed_trace_export_hides_the_opponents_setup(tmp_path: Path) -> None:
-    session = server.GameSession(trace_dir=tmp_path)
-    session.new_game({"seed": 0, "villain_type": "random", "decklists": "closed"})
-    config = asdict(session.trace.config)
-    assert config["villain_deck"]
-    payload = {"config": config, "events": [], "final_observation": {}}
-
-    exported = trace_store.prepare_trace_payload(payload)["config"]
-    assert exported["villain_deck"] == {}
-    assert exported["villain_sideboard"] == {}
-    assert exported["villain_deck_name"] == "closed"
-    assert "asset_pack" not in exported
-    assert exported["hero_deck"] == config["hero_deck"]
-    assert payload["config"]["villain_deck"], "the stored trace keeps its setup"
-
-    finished = {
-        "config": config,
-        "events": [],
-        "end_reason": "game_over",
-        "final_observation": {"game_over": True},
+    assert set(
+        opened["recovery"]["frame"]["projection"]["definition_names"].values()
+    ) == (
+        set(config.hero_deck)
+        | set(config.hero_sideboard)
+        | set(config.villain_deck)
+        | set(config.villain_sideboard)
+    )
+    assert opened["recovery"]["frame"]["deck_names"] == {
+        "hero": "UR Lessons",
+        "villain": "GW Allies",
     }
-    revealed = trace_store.prepare_trace_payload(finished, reveal_hidden=True)
-    assert revealed["config"]["villain_deck"] == config["villain_deck"]
 
 
 def test_recorded_named_root_rejects_missing_sideboards_and_old_asset_identity():
@@ -237,11 +230,11 @@ def test_checked_demo_uses_normal_commands_and_viewer_safe_projection(
     tmp_path: Path, kind: str
 ) -> None:
     session = server.GameSession(trace_dir=tmp_path)
-    frame = session.new_game({"demo": "learn"})["frame"]
+    frame = session.new_game({"demo": "learn"})["recovery"]["frame"]
     assert frame["action_space"] == "LEARN"
     assert frame["revision"] == load_play_demo("learn").decision_revision
     ExperienceFrame.model_validate(frame)
-    assert len(session.canonical_decisions) >= len(load_play_demo("learn").prefix)
+    assert len(choices(session)) >= len(load_play_demo("learn").prefix)
     assert len(frame["projection"]["agent"]["sideboard"]) == 3
     assert frame["projection"]["opponent"].get("sideboard", []) == []
     root = session.env.clone_env()

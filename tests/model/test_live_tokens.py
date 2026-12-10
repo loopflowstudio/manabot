@@ -13,6 +13,7 @@ from manabot.env.observation import encode_policy_batch
 from manabot.policy.prepare import OBJECT_VALIDITY_KEYS
 from manabot.policy.spans import ObservationSelection
 from manabot.verify.text_observation import priority_root
+from tests.fixtures.layouts import layout
 from tests.model.prepared_routes import device_input
 from tests.model.test_inference import PolicyFixture, _policy
 
@@ -31,8 +32,8 @@ def _pair(
         }
     )
     space = case.agent.observation_space
-    padded = ActorCritic(space, config, bucketed_shapes=bucketed).eval()
-    live = ActorCritic(space, config, bucketed_shapes=bucketed, live_tokens=True)
+    padded = ActorCritic(space, config).eval()
+    live = ActorCritic(space, config)
     live.eval().load_state_dict(padded.state_dict())
     # Fresh fact and link outputs are zero; give those joins real signal.
     with torch.no_grad():
@@ -78,9 +79,15 @@ def test_outputs_and_gradients_match_padded(
     )
     assert len(set(valid.tolist())) > 1, "fixture boards should differ in size"
     padded, live = _pair(case, value_aggregation, bucketed, streams)
+    live_layout = layout(bucketed=bucketed, live_tokens=True)
     outputs = []
-    for model in (padded, live):
-        logits, values = model.forward_distribution(device_input(model, obs))
+    for model, model_layout in (
+        (padded, layout(bucketed=bucketed)),
+        (live, live_layout),
+    ):
+        logits, values = model.forward_distribution(
+            device_input(model, obs, model_layout)
+        )
         outputs.append((logits, values))
         legal = torch.from_numpy(obs.project("actions_valid")).bool()
         (logits[legal].square().mean() + values.square().mean()).backward()
@@ -93,7 +100,7 @@ def test_outputs_and_gradients_match_padded(
         else:
             assert b.grad is not None, name
             torch.testing.assert_close(b.grad, a.grad, atol=1e-5, rtol=1e-4)
-    with torch.no_grad(), PolicyInference(live) as scope:
+    with torch.no_grad(), PolicyInference(live, layout=live_layout) as scope:
         prepared = scope.prepare(obs)
         present = sum(
             int(np.count_nonzero(obs.project(key))) for key in OBJECT_VALIDITY_KEYS

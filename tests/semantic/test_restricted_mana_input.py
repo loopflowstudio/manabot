@@ -36,6 +36,7 @@ def _env() -> managym.Env:
 @pytest.mark.parametrize(
     "restricted,described",
     [
+        ({}, "no eligible purpose"),
         ({"spells": ["Ogre"]}, "Ogre spells"),
         # The Ally column also pays abilities of Ally sources.
         ({"spells": ["Ally"]}, "Ally spells"),

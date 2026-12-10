@@ -1,0 +1,30 @@
+{
+  "name": "sweep_then_send_the_boulder",
+  "category": "alpha_strike",
+  "note": "Sweep away the Inspector and the damaged Sentries. The Raider attacks, the Trebuchet sends a flying Boulder, and the Inspector's death supplies the last point.",
+  "decks": {
+    "hero": {"Fire Nation Raider": 1, "Fire Navy Trebuchet": 1, "Iroh's Demonstration": 1, "Mountain": 2, "Plains": 35},
+    "villain": {"Callous Inspector": 1, "Plains": 38, "Walltop Sentries": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Iroh's Demonstration"],
+      "battlefield": [{"name": "Fire Navy Trebuchet"}, {"name": "Fire Nation Raider"}, {"name": "Mountain"}, {"name": "Mountain"}]
+    },
+    "villain": {
+      "life": 6,
+      "battlefield": [{"name": "Callous Inspector"}, {"name": "Walltop Sentries", "damage": 2}]
+    }
+  },
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "cast", "card": "Iroh's Demonstration"},
+    {"kind": "mode", "mode": 0},
+    {"kind": "attack", "card": "Fire Nation Raider"}
+  ],
+  "traps": [
+    [{"kind": "cast", "card": "Iroh's Demonstration"}, {"kind": "mode", "mode": 1}]
+  ],
+  "win_by": 1
+}

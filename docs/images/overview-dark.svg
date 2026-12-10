@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 284" width="920" height="284" role="img" aria-labelledby="t d">
+  <title id="t">Manabot architecture</title>
+  <desc id="d">managym (deterministic Rust rules engine) feeds three independent consumers: Academy (local browser UI), manabot (reference RL stack and open experiment ledger), and external bots such as jace or any Python callable.</desc>
+  <defs>
+    <linearGradient id="pip" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#efe3b6"/>
+      <stop offset="26%" stop-color="#a9c7ec"/>
+      <stop offset="51%" stop-color="#b9aec3"/>
+      <stop offset="75%" stop-color="#eba98c"/>
+      <stop offset="100%" stop-color="#a7d29b"/>
+    </linearGradient>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M1 1.5L8.5 5L1 8.5z" fill="#8ec9a8"/>
+    </marker>
+    <clipPath id="clip"><rect width="920" height="284" rx="10"/></clipPath>
+  </defs>
+  <style>
+    .bg { fill: #11241d; }
+    .card { fill: #173026; stroke: #2b4e40; stroke-width: 1.25; }
+    .core { fill: #0d1d17; stroke: #8ec9a8; stroke-width: 1.5; }
+    .title { font-family: Georgia, "Times New Roman", serif; font-size: 18px; font-weight: 600; fill: #ebf0ec; }
+    .sub { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, sans-serif; font-size: 12.5px; fill: #b6c5bc; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; fill: #8ec9a8; }
+    .kicker { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, sans-serif; font-size: 11px; font-weight: 600; fill: #d2b26e; letter-spacing: 0.04em; }
+    .edge { stroke: #8ec9a8; stroke-width: 1.5; fill: none; }
+    .edge-lbl { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, sans-serif; font-size: 11.5px; fill: #9eb3a7; }
+  </style>
+  <g clip-path="url(#clip)">
+    <rect width="920" height="284" class="bg"/>
+    <rect x="0" y="0" width="920" height="3.5" fill="url(#pip)"/>
+
+    <rect x="28" y="34" width="322" height="222" rx="8" class="core"/>
+    <text x="48" y="60" class="kicker">RULES AUTHORITY · RUST + PYO3</text>
+    <text x="48" y="84" class="title">managym</text>
+    <text x="48" y="106" class="sub">Deterministic Magic rules engine.</text>
+    <text x="48" y="124" class="sub">No Torch, Gymnasium, or CUDA.</text>
+
+    <line x1="48" y1="142" x2="330" y2="142" stroke="#244437" stroke-width="1"/>
+    <text x="48" y="164" class="code">1,569 cards · 278-example CR ledger</text>
+    <text x="48" y="185" class="code">catalog_tokens() · aligned CSR slabs</text>
+    <text x="48" y="206" class="code">viewer-safe obs · skip_trivial=True</text>
+    <text x="48" y="227" class="code">snapshots · BLAKE3 exact replay</text>
+
+    <path d="M350 90 C 415 90, 415 68, 496 68" class="edge" marker-end="url(#arr)"/>
+    <path d="M350 145 H 496" class="edge" marker-end="url(#arr)"/>
+    <path d="M350 200 C 415 200, 415 222, 496 222" class="edge" marker-end="url(#arr)"/>
+    <text x="424" y="137" text-anchor="middle" class="edge-lbl">one-way</text>
+    <text x="424" y="159" text-anchor="middle" class="edge-lbl">API</text>
+
+    <rect x="502" y="34" width="390" height="66" rx="8" class="card"/>
+    <text x="520" y="59" class="title">Academy</text>
+    <text x="608" y="59" class="code">managym[academy]</text>
+    <text x="520" y="81" class="sub">Local browser UI to play bots, watch matches &amp; step replays</text>
+
+    <rect x="502" y="112" width="390" height="66" rx="8" class="card"/>
+    <text x="520" y="137" class="title">manabot</text>
+    <text x="606" y="137" class="code">PyTorch · MLX · Etude</text>
+    <text x="520" y="159" class="sub">Reference self-play RL, beliefs, mirror search &amp; paired eval</text>
+
+    <rect x="502" y="190" width="390" height="66" rx="8" class="card"/>
+    <text x="520" y="215" class="title">Your bot</text>
+    <text x="602" y="215" class="code">(obs) -&gt; int  ·  e.g. jace</text>
+    <text x="520" y="237" class="sub">Plug any callable or independent RL stack straight into managym</text>
+  </g>
+</svg>

@@ -7,8 +7,7 @@ from shutil import copytree
 from typing import Literal
 from unittest.mock import Mock, call
 
-from etude.errors import EtudeError
-from etude.records import Continuation
+from etude.records import Continuation, RunRecord
 from etude.train.read import read
 from etude.train.tracking import Stopped
 import numpy as np
@@ -16,7 +15,11 @@ import pytest
 import torch
 
 from manabot.backends import resolve
-from manabot.backends.torch import policy as policy_module
+from manabot.backends.torch import (
+    policy as policy_module,
+    runtime,
+    state as torch_state,
+)
 from manabot.backends.torch.checkpoint import load_checkpoint, load_metadata
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
@@ -31,7 +34,7 @@ from manabot.policy.checkpoint import (
     read_safetensors,
     write_safetensors,
 )
-from manabot.policy.protocol import BackendName, BackendPolicy
+from manabot.policy.protocol import BackendPolicy
 from manabot.policy.readings import Reading, fresh_readings, legacy_readings
 from manabot.recipes.builders import SelfPlayRecipe, gray_ogre_self_play
 from manabot.reports.time_sources import load_time_sources
@@ -43,7 +46,6 @@ from manabot.training.loops import self_play as loop
 from manabot.training.loops.self_play import CLOCKS, Counts, SelfPlay, self_play
 from manabot.training.rollout.collection import Collector, RolloutBatch
 from manabot.training.state import run_record, training_setup
-from manabot.training.state.backend import SelfPlayBackend
 from manabot.training.state.game_errors import GameErrorPolicy
 from manabot.training.updates.selection import UpdateDiagnostics
 from manabot.training.updates.targets import BatchTargets
@@ -210,9 +212,7 @@ def test_resume_keeps_adam_ema_counts_and_immutable_policies(
         resume=True,
     ) as run:
         learner, ema = loop.create(settings, seed=run.seed)
-        counts, _ = loop.resume_training(
-            settings, run, loop.default_backend(), learner, ema
-        )
+        counts, _ = loop.resume_training(settings, run, learner, ema)
         assert counts.updates == 2 and counts.optimizer_updates > 0
         assert counts.training_seconds > 0 and learner.optimizer.state
         saved = load_checkpoint(final.with_name("00000002-raw.safetensors"))[
@@ -301,7 +301,7 @@ def test_resume_requires_the_saved_learning_settings(
         experiment="test", run="policy", clocks=CLOCKS, directory=track
     ) as run:
         self_play(settings, run, updates=1)
-        parent = run.files.run_file()
+        parent = RunRecord.read(run.files.root)
         assert parent is not None
     records = out / "runs/test/policy/_training"
     config_path = records / "config.json"
@@ -357,10 +357,15 @@ def test_resume_requires_the_saved_learning_settings(
     assert not list(out.glob(".*"))
 
 
-def test_resume_accepts_default_omissions_in_saved_declaration_and_observation(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("gradient", ["ppo", "damped_policy"])
+def test_resume_accepts_default_omissions_in_saved_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, gradient: str
 ) -> None:
-    settings = gray_ogre_self_play(horizon=2)
+    settings = (
+        gray_ogre_self_play(horizon=2)
+        if gradient == "ppo"
+        else _settings(DampedPolicyLearning(gradient="damped_policy"))
+    )
     out = tmp_path / "out"
     track = tmp_path / "track"
     monkeypatch.setenv("ETUDE_OUT", str(out))
@@ -377,21 +382,30 @@ def test_resume_accepts_default_omissions_in_saved_declaration_and_observation(
         self_play(settings, run, updates=1)
     (learner,) = (out / "state").glob("save-*/learner.safetensors")
     arrays, header = read_safetensors(learner)
+    if gradient == "damped_policy":
+        defaults = {
+            "selection_lambda": None,
+            "selection_lambda_clock": None,
+            "advantage_scale": 1.0,
+            "filter_stratify": "none",
+        }
+        (state,) = (out / "state").glob("save-*/state.json")
+        attempt = out / "runs/test/policy/_training/attempts/0.json"
+        for path, owner in ((state, "extra"), (attempt, "settings")):
+            document = json.loads(path.read_text())
+            learning = document[owner]["learning"]
+            for field, default in defaults.items():
+                assert learning.pop(field) == default
+            path.write_text(json.dumps(document))
+        header["counts_sha256"] = canonical_sha256(
+            json.loads(state.read_text())["extra"]
+        )
     observation = json.loads(header["observation"])
     assert observation.pop("max_stack_objects") == 32
     assert observation.pop("action_overflow") == "error"
     header["observation"] = json.dumps(observation)
     write_safetensors(learner, arrays, header)
 
-    with pytest.raises(EtudeError, match="backend was None, is 'mlx'"):
-        recording(
-            experiment="test",
-            run="policy",
-            clocks=CLOCKS,
-            directory=track,
-            config=SelfPlayRecipe(backend="mlx"),
-            resume=True,
-        )
     with pytest.raises(ValueError, match="resumed collection setting games_per_stream"):
         with recording(
             experiment="test",
@@ -413,7 +427,8 @@ def test_resume_accepts_default_omissions_in_saved_declaration_and_observation(
         resume=True,
     ) as run:
         resumed = self_play(settings, run, updates=2)
-    assert resumed.name == "00000002-raw.safetensors"
+    policy = "raw" if settings.learning.ema is None else "ema"
+    assert resumed.name == f"00000002-{policy}.safetensors"
 
 
 @pytest.mark.parametrize("boundary", ["attempt", "policy", "save"])
@@ -485,8 +500,7 @@ def test_resume_refuses_a_model_that_reads_its_inputs_differently(
         ):
             train(resume=True, updates=2)
     if boundary == "attempt":
-        state = resolve("torch").state
-        policy_buffers = state.policy_buffers
+        policy_buffers = torch_state.policy_buffers
 
         def changed_lookup(agent: BackendPolicy) -> dict[str, np.ndarray]:
             buffers = policy_buffers(agent)
@@ -498,7 +512,7 @@ def test_resume_refuses_a_model_that_reads_its_inputs_differently(
             return {**buffers, name: changed}
 
         with monkeypatch.context() as patch:
-            patch.setattr(state, "policy_buffers", changed_lookup)
+            patch.setattr(torch_state, "policy_buffers", changed_lookup)
             with pytest.raises(ValueError, match="incompatible buffer"):
                 train(resume=True, updates=2)
     assert attempt.read_bytes() == committed
@@ -606,7 +620,6 @@ def test_stop_keeps_registered_counts_at_the_completed_boundary(
         rng: np.random.Generator,
         *,
         out: Path,
-        backend: SelfPlayBackend | None = None,
         settings_digest: str | None = None,
     ) -> dict[str, object]:
         row = original_step(
@@ -617,7 +630,6 @@ def test_stop_keeps_registered_counts_at_the_completed_boundary(
             counts,
             rng,
             out=out,
-            backend=backend,
             settings_digest=settings_digest,
         )
         coordinates = {k: v for k, v in row.items() if k.startswith("coordinates/")}
@@ -678,7 +690,6 @@ def test_numerical_failure_keeps_previous_policy_and_private_diagnostics(
         batch: RolloutBatch,
         rng: np.random.Generator,
         *,
-        backend: SelfPlayBackend,
         targets: BatchTargets | None = None,
     ) -> UpdateDiagnostics:
         raise NumericalError(
@@ -727,22 +738,21 @@ def test_live_ppo_requires_a_horizon_but_reads_records_that_omit_it() -> None:
 
 
 def test_device_memory_observations(monkeypatch: pytest.MonkeyPatch) -> None:
-    runtime = resolve("torch").runtime
     reset = Mock()
     monkeypatch.setattr(torch.cuda, "max_memory_allocated", lambda: 123)
     monkeypatch.setattr(torch.cuda, "max_memory_reserved", lambda: 456)
     monkeypatch.setattr(torch.cuda, "reset_peak_memory_stats", reset)
     monkeypatch.setattr(torch.mps, "current_allocated_memory", lambda: 12)
     monkeypatch.setattr(torch.mps, "driver_allocated_memory", lambda: 45)
-    cuda = loop.resource_metrics(runtime, "cuda")
+    cuda = loop.resource_metrics("cuda")
     assert cuda["memory/peak_allocated_cuda_bytes"] == 123
     assert cuda["coordinates/vram_peak_bytes"] == 456
     assert "memory/peak_reserved_cuda_bytes" not in cuda
-    mps = loop.resource_metrics(runtime, "mps")
+    mps = loop.resource_metrics("mps")
     assert mps["memory/allocated_mps_bytes"] == 12
     assert mps["memory/driver_allocated_mps_bytes"] == 45
     assert "coordinates/vram_peak_bytes" not in mps
-    assert "coordinates/vram_peak_bytes" not in loop.resource_metrics(runtime, "cpu")
+    assert "coordinates/vram_peak_bytes" not in loop.resource_metrics("cpu")
     runtime.reset_peak_memory("mps")
     runtime.reset_peak_memory("cpu")
     reset.assert_not_called()
@@ -750,44 +760,19 @@ def test_device_memory_observations(monkeypatch: pytest.MonkeyPatch) -> None:
     reset.assert_called_once_with()
 
 
-@pytest.mark.parametrize("device", ["mps", "gpu"])
-def test_mlx_memory_observations(monkeypatch: pytest.MonkeyPatch, device: str) -> None:
-    mx = pytest.importorskip("mlx.core")
-    backend = resolve("mlx")
-    runtime = backend.runtime
-    monkeypatch.setattr(mx, "get_active_memory", lambda: 123)
-    monkeypatch.setattr(mx, "get_peak_memory", lambda: 456)
-    reset = Mock()
-    monkeypatch.setattr(mx, "reset_peak_memory", reset)
-    assert "coordinates/vram_peak_bytes" not in loop.resource_metrics(runtime, "cpu")
-    runtime.reset_peak_memory("cpu")
-    reset.assert_not_called()
-    gpu = loop.resource_metrics(runtime, device)
-    assert gpu["coordinates/vram_peak_bytes"] == 456
-    assert gpu["memory/active_mlx_bytes"] == 123
-    runtime.reset_peak_memory(device)
-    reset.assert_called_once_with()
-    monkeypatch.setattr(mx, "get_active_memory", lambda: 12)
-    monkeypatch.setattr(mx, "get_peak_memory", lambda: 45)
-    next_window = loop.resource_metrics(backend.runtime, device)
-    assert next_window["coordinates/vram_peak_bytes"] == 123
-    assert next_window["memory/active_mlx_bytes"] == 12
-
-
 def test_self_play_reads_peak_before_resetting_each_update(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    backend = resolve("torch")
     counter = Mock()
     counter.read.side_effect = [456, 123]
-    monkeypatch.setattr(backend.runtime, "vram_peak_bytes", counter.read)
-    monkeypatch.setattr(backend.runtime, "reset_peak_memory", counter.reset)
+    monkeypatch.setattr(runtime, "vram_peak_bytes", counter.read)
+    monkeypatch.setattr(runtime, "reset_peak_memory", counter.reset)
     monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
     track = tmp_path / "track"
     with recording(
         experiment="test", run="vram", clocks=CLOCKS, directory=track
     ) as run:
-        self_play(gray_ogre_self_play(horizon=2), run, updates=2, backend=backend)
+        self_play(gray_ogre_self_play(horizon=2), run, updates=2)
 
     points = read(track, "test", "vram").points(
         "coordinates/vram_peak_bytes", "updates"
@@ -826,15 +811,21 @@ def test_damped_forward_floor_records_two_updates(
     assert np.isfinite(measured.y).all() and np.any(np.asarray(measured.y) > 0)
     assert list(data.points("logit_z_loss_coefficient", "updates").y) == [1e-4, 1e-4]
     assert np.all(np.asarray(data.points("logit_z_loss", "updates").y) > 0)
+    actor_advantage = data.points("actor_advantage_abs_mean", "updates")
+    assert list(actor_advantage.x) == [1, 2]
+    assert np.isfinite(actor_advantage.y).all()
+    for bucket in ("main1", "main2", "opponent_turn"):
+        assert list(data.points(f"cast_timing/{bucket}/rows", "updates").x) == [1, 2]
+    assert list(data.points("cast_timing/opponent_turn/rows", "updates").y) == [0, 0]
+    assert (
+        list(data.points("cast_timing/opponent_turn/advantage_mean", "updates").x) == []
+    )
 
 
-@pytest.mark.parametrize("backend_name", ["torch", "mlx"])
 def test_stabilization_switches_record_one_self_play_update(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backend_name: BackendName
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    if backend_name == "mlx":
-        pytest.importorskip("mlx.core")
-    backend = resolve(backend_name)
+    backend = resolve("torch")
     default = DampedPolicyLearning(gradient="damped_policy")
     assert default.model_dump()["logit_z_loss"] == 1e-4
     with pytest.raises(ValueError):
@@ -853,7 +844,7 @@ def test_stabilization_switches_record_one_self_play_update(
             "attention_exclusive": True,
         }
     )
-    settings = base.model_copy(update={"model": model, "bucketed_shapes": True})
+    settings = base.model_copy(update={"model": model})
     monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
     with recording(
         experiment="test",
@@ -862,7 +853,7 @@ def test_stabilization_switches_record_one_self_play_update(
         seed=SEED,
         directory=tmp_path / "track",
     ) as run:
-        checkpoint = self_play(settings, run, updates=1, backend=backend)
+        checkpoint = self_play(settings, run, updates=1)
     data = read(tmp_path / "track", "test", "stabilization")
     assert list(data.points("logit_z_loss_coefficient", "updates").y) == [1e-4]
     (measured,) = data.points("logit_z_loss", "updates").y
@@ -934,7 +925,7 @@ def test_combat_probe_cadence_and_training_state(
         ) as run:
             learner, ema = loop.create(config, seed=SEED)
             assert ema is not None
-            loop.resume_training(config, run, loop.default_backend(), learner, ema)
+            loop.resume_training(config, run, learner, ema)
             states.append(
                 (
                     learner.agent.state_dict(),

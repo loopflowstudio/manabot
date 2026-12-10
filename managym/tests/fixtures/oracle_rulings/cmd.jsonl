@@ -1,0 +1,1 @@
+{"card":"cmd.scavenging_ooze","published_at":"2020-06-23","ruling_hash":"ac1b77ccafee","status":"tested","summary":"Only the first ability to resolve can exile a creature card targeted twice by Scavenging Ooze. The others lose their target and give neither a counter nor life.","test":"cards::cmd::scavenging_ooze_cannot_grow_twice_from_the_same_card"}

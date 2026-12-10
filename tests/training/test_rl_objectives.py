@@ -8,8 +8,6 @@ import numpy as np
 import pytest
 import torch
 
-import manabot.backends.torch as torch_backend
-from manabot.backends.torch import rollout as learner_module
 from manabot.backends.torch.learner import Learner, update_ema
 from manabot.backends.torch.rl import selected_rows, transition_gae
 import manabot.backends.torch.rollout as torch_rollout
@@ -19,6 +17,7 @@ from manabot.policy.spans import ObservationSelection
 from manabot.training.learning import Learning, Schedule
 from manabot.training.rollout.actions import ActionRows, PackedActions
 from manabot.training.rollout.collection import RolloutBatch
+from manabot.training.updates import ppo
 from manabot.training.updates.ppo import update_iteration
 from manabot.verify.choice_inputs import reorder_offers
 from tests.fixtures.rollout_arrays import trajectory_rows
@@ -88,7 +87,7 @@ class TinyRollout:
 
 @pytest.fixture(autouse=True)
 def _rule_input(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(learner_module, "AdmittedRollout", TinyRollout)
+    monkeypatch.setattr(ppo, "AdmittedRollout", TinyRollout)
 
 
 def legal_input(
@@ -138,9 +137,7 @@ def control(**changes):
 
 
 def run(trainer, batch, learning):
-    return update_iteration(
-        torch_backend, trainer, batch, learning, 0.5, np.random.default_rng(9)
-    )
+    return update_iteration(trainer, batch, learning, 0.5, np.random.default_rng(9))
 
 
 def test_nonzero_values_adjacent_episodes_and_exact_tail():
@@ -273,6 +270,7 @@ def test_actor_only_empty_filter_trains_only_critic() -> None:
     torch.testing.assert_close(trainer.agent.logits, before_policy, rtol=0, atol=0)
     assert not torch.equal(trainer.agent.value, before_value)
     assert diagnostics["actor_exposures"] == 0
+    assert "actor_advantage_abs_mean" not in diagnostics
     assert diagnostics["critic_exposures"] == 4
     assert diagnostics["optimizer_exposures"] == 4
     assert sum(group["rows"] for group in diagnostics["selection_groups"]) == 4
@@ -294,7 +292,6 @@ def test_bootstrap_uses_collection_model() -> None:
         0.95,
     )
     diagnostics = update_iteration(
-        torch_backend,
         trainer,
         batch,
         control(min_advantage=100),

@@ -41,8 +41,8 @@ three views:
   (`/replay?trace=<id>`), and every unfinished played game has **Resume**
   (`/?game=<id>`).
 - **`/replay?trace=<id>` (Replay).** Step through any saved game — finished or
-  unfinished — with analysis, **See its line**, **Try another line**, and
-  **Play on from here**. Bare `/replay` redirects to `/games`.
+  unfinished — with analysis, **See its line**, and **Play on from here**. Bare
+  `/replay` redirects to `/games`.
 
 On setup, choose **Play vs Bot** or **Watch Bot vs Bot** and configure two
 native seats. For each seat, choose a **Deck** and, for a bot seat, pick a
@@ -64,11 +64,10 @@ unfinished game resumable in History.
 
 Hover or focus any visible card to read it; reading never sends an action.
 **Open a recorded game file** in History opens any recorded game, from your own
-loop, training or evaluation, without changing its original evidence. Replay
-links back to recorded positions, their legal choices and available recorded
-policy/search evidence. Trying another line creates a separate Study branch
-with an explicit return to the source decision. There is no live example Advice
-panel or example-scenario read selector.
+loop, training or evaluation, without changing its original evidence. Replay links back to recorded positions, their legal choices and available
+recorded policy/search evidence. For a game you played, **Play on from here**
+forks any of your deliberate decisions into a new Play game, and **See its
+line** plays out an analysing policy's choice from any analysed decision.
 
 ## Running Academy
 
@@ -314,12 +313,16 @@ ACADEMY_PLAY_ERROR {"code": "replay.ambiguous", "message": ".runs/demo/games hol
   20 of 40 shown
 ```
 
-A game recorded in another world, or with other card content, is refused with
-`replay.rejected`. The message names the managym version, world and engine
-digest that recorded it and the ones running, so you know which build opens
-it. The same world on another engine build opens and says the build differs.
-A record whose two players had different decklist disclosure, or that was
-played without skipping forced decisions, is refused with the reason.
+A record that retains step digests opens across unrelated card additions and
+verifies each decision against its stable-key state digest; if a referenced
+card, runtime token, rules behavior, or state-hash version changed, it stops at
+the first differing decision (**Stopped at decision N · saved recording only**)
+naming both builds. A record with a removed deck card, or a digest-less record
+from a different card catalog, is refused with `replay.rejected`. The message
+names the managym version, card digest, and engine digest that recorded it and
+the ones running, so you know which build opens it. A record whose two players
+had different decklist disclosure, or that was played without skipping forced
+decisions, is refused with the reason.
 
 For MTG Arena logs, Replay shows the positions the log recorded. It can show
 cards outside the engine's catalog. The CLI looks for `cards.json` beside the
@@ -454,7 +457,7 @@ other. Statistics over a recorded fraction describe that fraction
 |---|---|
 | `replay.missing` for `<out>/games` | The run recorded nothing: `record_games` was 0, or no selected game had started. Run with 1 or a larger fraction. |
 | **Stopped at decision N** | This build does not play the game as the run did. The message names both builds; open it with the one that recorded it. |
-| `replay.rejected` | The games were recorded in another world or with other card content; the message names the build to use. |
+| `replay.rejected` | A deck card is missing from this catalog, or a digest-less record came from another card catalog; the message names the build to use. |
 
 Receipts and exported training games written by earlier releases keep opening.
 
@@ -566,7 +569,7 @@ same `--traces-dir`:
 1. Open `http://127.0.0.1:8000` (`/`), or open **History** (`/games`) and
    click **Resume** (`/?game=<id>`).
 2. Academy steps the engine through the stored record (rebuilding opponent
-   memory and Study roots without re-recording), installs the stored history
+   memory without re-recording), installs the stored history
    unchanged, and lands on the board at your fourth decision — same game id,
    same recorded history. If the server stopped while the bot was replying to
    your last move, the bot finishes its reply on resume.
@@ -655,8 +658,10 @@ it, and turning on [Open hands](#open-hands-while-you-play) glides their actual
 cards down face-up over their back row without shifting the battlefield. A
 plate at the left of each half shows the player, life, zone counts (**Hand** is
 a count only, or **Show hand / Tuck hand** on the opponent's plate while Open
-hands is on) and floating mana as mana
-symbols, with any restriction or expiry written under them and wrapped within
+hands is on), active player-level effects (such as `Next creature has flash`
+and `Can't power up`, also read in the plate's accessible label), and floating
+mana as mana symbols, with any restriction or expiry written under them and
+wrapped within
 the plate ("Floating {R}{R} normally expires at step end" shows its pips, not
 braces, and is never cut off); open a graveyard or
 exile count to list its cards. A player who can be targeted has an
@@ -684,8 +689,11 @@ land types, and a card of several colours blended left to right as printed
 hybrid frames are. Power and toughness sit on a plate at the lower right, and
 above it sit the permanent's active state chips, in priority order: damage
 marked (`2 damage` in red), a small spiral mark when a creature is summoning
-sick, active restrictions and statuses (`Can't be blocked`, `Can't block`,
-`Can't attack or block`, `Doesn't untap`, `Must attack`, `Struck first`, or
+sick, active restrictions, statuses, and designations (`Can't be blocked`,
+`Can't be blocked except by N or more creatures` — shortened to `N+ blockers` on
+narrow cards — `Can't block`, `Can't attack or block`, `Doesn't untap`,
+`Must attack`, `Phased out`, `Level N`, `Harnessed`, `Suspected`, `Prepared`,
+`Powered up` / `Powered up ×N`, `Struck first`, or
 `No abilities` / `Lost base abilities`), counters (`+1/+1`, `Charge ×2`), and
 the effective battlefield keywords and keyword abilities it has now (evergreen
 keywords plus `Prowess`, `Ward`, and active `Firebending N`; anything granted
@@ -739,10 +747,14 @@ counter, or the permanent granting the ability, such as Sokka), where its power 
 counters, each effect by its source and duration, and whatever those do not
 explain as "other effects"), and its full battlefield state (summoning sickness
 in words, attacking or blocking, active restrictions from static abilities or
-effects with their provenance, and ability loss). For example, a creature
+effects with their provenance — deduplicating static and continuous `MinBlockers`
+rules with the same threshold — permanent status and designations such as
+`Phased out`, `Level N`, `Harnessed`, `Suspected`, and `Prepared`, power-up
+activations, and ability loss). For example, a creature
 enchanted by Watery Grasp reads “Doesn’t untap · Watery Grasp”. Older recordings without
 extended permanent details still render plain `Defender`, effective keywords,
-recorded effect statuses and granted Firebending. The
+recorded effect statuses (including legacy `Harnessed`, `Suspected`, and
+`ClassLevel` records with their provenance) and granted Firebending. The
 inspection floats beside the card and closes when the pointer leaves, when you
 click or when the game moves on; a card you just clicked does not reopen it
 until the pointer leaves and returns; **Pin the card preview** in Settings keeps it in a pane in the left sidebar
@@ -874,7 +886,7 @@ stop updates, your draft and selected blocker stay in place. A reload keeps the
 draft for the same decision in that tab. While a draft is open in live play,
 each creature's own answers stay in the list of legal choices under a closed
 **Each creature's choice** disclosure and are not numbered keys; choosing one
-submits that single step as an ordinary command. Replay and Study keep them
+submits that single step as an ordinary command. Replay keeps them
 listed, since recorded policy probabilities attach to them. **Pass turn** (F6)
 passes priority until the turn ends.
 
@@ -960,9 +972,11 @@ keyboard, then press **Confirm** once.
   skipping resolves the final card automatically.
 - **PartitionPiles** (2+ cards, e.g., Curator of Destinies): two buckets,
   **Face-up** (revealed to your opponent) and **Face-down** (hidden count only).
-  Remaining cards start face-down; click any card or press **Swap piles** to
-  adjust the split, and press **Confirm split** once to submit the whole split
-  in one `decision_group_command`.
+  Fact or Fiction reveals both piles and lets the opponent split them. Its
+  buckets are **First** and **Second**, and the library's owner chooses which
+  one to take. Cards start in the second bucket. Click a card or press
+  **Swap piles** to adjust the split, then press **Confirm split** to submit
+  it in one `decision_group_command`.
 
 Combat grouping activates whenever at least one creature can declare, so
 single-creature combat keeps the same drafting and Confirm controls. Scry,
@@ -990,11 +1004,11 @@ items in the group.
   checks the pending `decision_group_command` against the server's accepted commands and
   either settles it or resends the exact submission — never applying it twice
   and never leaving a half-committed group.
-- **Identical recordings, Replay and Study.** Applying a group executes the
+- **Identical recordings and Replay.** Applying a group executes the
   exact sequential native actions in order and records one decision per native
-  step, byte-for-byte equivalent to submitting one Command at a time. Replay,
-  Watch and Study never show grouped panels: they show every recorded per-step
-  decision, legal offer, policy probability and Study fork.
+  step, byte-for-byte equivalent to submitting one Command at a time. Replay
+  and Watch never show grouped panels: they show every recorded per-step
+  decision, legal offer and policy probability.
 - **Purity boundary.** A group covers consecutive steps of one decision by one
   player and stops cleanly before any hidden-information reveal, draw, shuffle
   or opponent choice. Effects that fire after the group finishes — such as a
@@ -1010,11 +1024,11 @@ items in the group.
 | Surveil (2+ cards) | graveyard subset | graveyard picks commit; OrderLibrary follows as its own group | Supported |
 | OrderLibrary top / bottom (2+ cards) | ordered list | last card placed | Supported |
 | PartitionPiles (2+ cards) | face-up subset (remaining go face-down) | split finishes (opponent chooses pile next) | Supported |
-| Multi-card subset picks (SelectCards max > 1, SearchDistinctNames, Discard 2+, OpponentSplitsRevealed, KeepCreatures) | subset within engine limits | selection finishes | Planned follow-up |
-| Amount distributions (DistributeCounters, DivideAmongTargets, AssignCombatDamage) | amount per recipient | amounts exhausted | Planned follow-up |
+| Multi-card subset picks (SelectCards max > 1, Discard 2+, OpponentSplitsRevealed, KeepCreatures) | subset within engine limits | selection finishes | Planned follow-up |
+| Amount distributions (DistributeCounters, DivideAmount, AssignCombatDamage) | amount per recipient | amounts exhausted | Planned follow-up |
 | OrderTriggers | trigger order | only while no trigger asks a mode or target between picks | Planned follow-up |
 | Retarget, ManaUpfront, ManaSpend, OrderEntryChoices, OrderReplacement | — | — | Stays sequential (later options depend on earlier picks) |
-| LookAndSelect, ManifestDread, ChooseToExile, DiscardFromRevealedHand, OrderMeldedCards, ExileLinked, LegendRule, ChoosePile | — | — | Single step |
+| ManifestDread, ChooseToExile, DiscardFromRevealedHand, OrderMeldedCards, ExileLinked, LegendRule, ChoosePile | — | — | Single step |
 
 ### Swapping sides mid-game
 
@@ -1037,9 +1051,9 @@ dialog; press **Swap sides** again at any time to swap back.
 | **Show analysis** | If on, stays on and follows you to your new seat without holding play; earlier choices keep their **analysis shown** mark. |
 | **Next game** (`Rematch`, `Swap play/draw`, `Deal new decks`) | Unchanged: the game's saved starting setup is untouched. **Swap play/draw** starts the next game keeping your deck and reversing play/draw. |
 
-**Swap sides** is unavailable once the game is over, in **Watch**, while a
-**Study** branch is active, or while a bot retry (**Retry bot decision** / **Retry
-search**) is pending. If loading the bot for the seat you are leaving fails, Academy
+**Swap sides** is unavailable once the game is over, in **Watch**, or while a
+bot retry (**Retry bot decision** / **Retry search**) is pending. If loading the
+bot for the seat you are leaving fails, Academy
 shows the reason under the button and leaves the live game untouched so you can
 keep playing.
 
@@ -1116,6 +1130,11 @@ and always stop.
 
 **Mana payment** defaults to **Manual**. Choose **Automatic** to have the engine select sources, colors and spending after you accept a cost. You still choose whether to pay optional costs, which spells to cast, and which abilities to activate.
 
+When you tap a Mountain toward a spell that costs {1}{R}, the payment prompt
+reads “{1} left · {R} floating”. The red mana stays in your pool until you
+pay. Restricted mana that cannot pay this cost still appears in the pool
+without reducing the balance.
+
 Under **Mana floats**, **Off** is the default. Choose **Only when the mana could be used** to float when a legal action can spend mana or tapping the source
 can trigger an ability. Usable also offers an activation that pays life,
 sacrifices a permanent or has another effect. **All** offers every legal
@@ -1152,7 +1171,7 @@ choice stays usable. After a reload or reconnect in the same tab the pending
 payment is restored and its plan is asked for again. Nothing about a plan is
 saved in the recording or the browser.
 
-Replay, Watch history and Study show the taps and spending that were recorded.
+Replay and Watch history show the taps and spending that were recorded.
 They show no plan: a preview was never part of the recording, and a live game
 is never consulted to decorate a recorded position.
 
@@ -1278,14 +1297,16 @@ least one legal play other than passing priority and activating mana abilities
 (untapped lands or mana-producing abilities alone never hold priority, even with
 **Mana floats** enabled), and either the stack is nonempty (with stack stops on)
 or the current step is checked. **Declare attackers** and **Declare blockers**
-stops hold only while creatures are attacking; if no creatures attack, or if the
-only attacker leaves combat before blockers, those steps auto-pass without
-phantom prompts. To pause before combat on an empty board, set a stop on
-**Beginning of combat** or turn on **Full control**.
+stops hold only while creatures are attacking. When no creature is declared as
+an attacker or enters attacking, the engine skips **Declare blockers** and
+**Combat damage** entirely (CR 508.8) and **Declare attackers** auto-passes.
+If every attacker leaves combat before blockers, the engine still enters
+**Declare blockers** and the stop auto-passes. To pause during an empty combat,
+set a stop on **Beginning of combat** or turn on **Full control**.
 
 | Setting | Default and effect |
 |---|---|
-| **Auto-pass outside stops** | On. Automatically passes priority outside active stops, and whenever your only legal actions are passing and mana abilities. Turn it off for **Full control** (the Menu badge reads **full control** and the step bar reads **Full control: every priority choice pauses**): every priority window with more than one legal action pauses, including empty combat and mana floats. |
+| **Auto-pass outside stops** | On. Automatically passes priority outside active stops, and whenever your only legal actions are passing and mana abilities. Turn it off for **Full control** (the Menu badge reads **full control** and the step bar reads **Full control: every priority choice pauses**): every priority window with more than one legal action pauses, including empty-combat windows (**Beginning of combat**, **Declare attackers** and **End of combat**) and mana floats. |
 | **Your turn** | Stops in **First main**, **Declare attackers** (while attacking), **Declare blockers** (while attacking) and **Second main**. |
 | **Opponent turn** | Stops in **Declare attackers** (while attacking), **Declare blockers** (while attacking) and **End step**. |
 | **Stop when the stack offers a response choice** | On. Pauses whenever the stack is nonempty and you have a non-mana play, even at an unchecked step. |
@@ -1465,8 +1486,7 @@ recording without kept per-line boards falls back to the transition's board
 and says which lines share it; a board patch that cannot be reconstructed says
 **Board unavailable for this step**). For a watched bot game, history stays strictly
 the selected acting viewer's track before that decision's cursor, and
-spectator reveal never adds names to it. **Try another line** has its own
-history, and **Return to recorded decision** restores the recording's.
+spectator reveal never adds names to it.
 
 A recording made before moves were recorded as events has no causes: its
 history is a flat list of moves and facts in their recorded wording, with no
@@ -1575,8 +1595,8 @@ between a choice and what followed it.
 
 On recordings (Watch, Review and **See its line**), both hands sit as upright
 1:1 card ribbons bleeding along the top and bottom edges of a fixed two-half
-battlefield, tucked to their name bars until asked for. Live Play and **Try
-another line** (Study) draw the same ribbons, with your own hand out all the
+battlefield, tucked to their name bars until asked for. Live Play draws the
+same ribbons, with your own hand out all the
 time in depth the battlefield keeps clear under your lands. On a recording,
 whichever seat is making the current choice shows
 **Choosing…** and an accent bar on its plate, and its hand ribbon glides into
@@ -1612,9 +1632,7 @@ the acting view at the last position and hide the checkbox there. For a game
 you played, **Show both hands** appears only once the game finishes
 (`game_over`) and is never offered on an unfinished played game, even if it was
 played with open hands. Showing both hands never enriches the bot's recorded
-evidence or acting-view history. Entering **Try another line** (Study) always
-returns to the acting view with your hand out along the bottom edge, and restores your previous
-view on **Return to recorded decision**.
+evidence or acting-view history.
 
 **Settings** holds the recording's kind and status, each seat's identity
 (policy ID, runner, provenance), **Refresh saved head**, analysis controls, and
@@ -1683,9 +1701,10 @@ or stopped game they read **Opponent's move**. Priority passes fold into the
 move before them.
 
 **Play on from here**, at any of your deliberate decisions of any saved played
-game (finished or unfinished), opens Play with that game's decks, cards and
-opponent and replays its moves up to the decision; **Play on** starts it, and
-from there you choose and the opponent plays as in any game. It is a new game
+game (finished or unfinished, including after a server restart), opens Play
+with that game's decks, cards and opponent and replays its moves from SQLite up
+to the decision; **Play on** starts it, and from there you choose and the
+opponent plays as in any game. It is a new game
 in History: Replay names the game it came from and its row in History reads
 **played on from another game**. The moves before the decision are not listed
 in the new game's live move list; its Replay lists them all. The new game
@@ -1693,7 +1712,8 @@ starts with [Open hands](#open-hands-while-you-play) off, and each move before
 the decision keeps the mark it had in the game it came from, so Review counts
 only the decisions actually made seeing the bot's hand. If this build no
 longer plays the old game the same way, Play says which step differs and
-nothing starts.
+nothing starts. Watched games, imported game files and the opponent's decisions
+are read-only in Replay and cannot be forked with **Play on from here**.
 
 **Analyse with…** in **Settings** runs any other registered trained policy; each
 run is saved beside the game, and **Shown** switches between them. Analyses
@@ -1704,7 +1724,7 @@ are never part of the game's recording or its exports.
 | **No analysis yet · Analyse with… in Settings** | Your opponent was Random, Passive, Heuristic or Search, and the recommended policy cannot read these decks, or the game is unfinished. | Choose a policy under **Analyse with…** (or click **Analyse**). |
 | **No analysis: no registered policy can read this game** | This server has no trained policy for these decks. | [Register a policy](#trained-opponents-and-other-bots), then restart Academy. |
 | **Analysis stopped after 12 of 81 decisions**, with a reason | The policy failed there, the game stopped replaying as recorded, or Academy restarted. Earlier decisions keep their readings. | **Analyse again**. |
-| A line naming another build | The game was recorded by another world or card set and cannot be replayed here. | Open it with that build. |
+| A line naming another build | A deck card is missing, a referenced card or rules behavior changed, or a digest-less game came from another card set and cannot be replayed here. | Open it with that build. |
 
 A policy with Search is not offered: Search plays out from the real hidden
 cards. One analysis runs per game at a time; an unfinished or stopped game is
@@ -1844,34 +1864,29 @@ state is still in memory. After a server restart or 15-minute idle eviction,
 the saved Watch recording remains readable in Replay, though live Watch
 production cannot be resumed.
 
-#### Study and older recordings
+#### Older recordings
 
-At an eligible choice, **Try another line** pauses playback and live production
-and opens an isolated branch on the same board: the historical offers become
-live, and choosing one plays it against the branch. **Return to recorded decision** restores that
-exact choice and its history; the original recording and result stay unchanged.
-Study roots live in server memory only, so **Try another line** appears only
-while that game's roots are in memory. Starting a rematch or a new game leaves
-the game just played in memory until it idles out, so its lines stay open to
-Study. After idle eviction or a server restart,
-**Resume** (or **Play on from here**) on a played game rebuilds Study roots for
-every recorded decision; on a game nobody has resumed yet, recorded playback
-and **Play on from here** remain available while **Try another line** waits
-until the game is resumed.
-
-Older recordings use the same viewer with the frames they retained. Missing
-legal offers, Study support, consequences or policy outputs are explicitly
+Older recordings use the same viewer with the frames they retained. SQLite
+traces saved in the earlier `canonical_replay` layout replay, analyse, play on
+and resume without manual migration. The next save after resuming rewrites
+the row in the compact format. Legacy JSON traces stay read-only. An older
+decision link opens the latest saved position. Missing
+legal offers, consequences or policy outputs are explicitly
 unavailable; they are never inferred from a later frame. Reading an existing
 recording needs no original checkpoint or policy provider. Import verification
 and live continuation have their own prerequisites below.
 
 A game you played is also played again from its seed, decks and actions as you
 step through it, which gives your own view at every position and both hands
-after the game. Each step is checked against the stored track: the acting
-board and the action must match, and the final board and result. Where they
-stop matching, or for a game recorded in another world or card set, the board
-is the recorded one, with a line saying how far your own view was replayed and
-which world recorded the game.
+after the game. Played games record `state_digest()` per step and at the end of
+each save, so they continue to replay across unrelated card additions and verify each
+step's digest, action, and final result. Review also compares the saved boards
+when the card catalog matches. A changed catalog can shift the IDs in those
+boards even when the game plays the same way. If a referenced card, token, rules
+behavior, or state-hash encoding changes, Review switches to the stored boards
+at the first difference. It uses the stored boards throughout when the catalog
+differs and any of the game's steps predate digest recording. A line says how
+far your own view was replayed and which build recorded the game.
 
 Games are stored in `play.sqlite` under the traces directory, which defaults
 to `academy/traces` in the directory you launched from. Launch from the same
@@ -1899,15 +1914,18 @@ holds private deal seeds; keep it private.
    the evaluation recorded them. Other outputs are marked **not retained**.
 
 This needs only `managym`. Replaying does not require the original checkpoint.
-A game bound to an incompatible world must be opened with the build that
-recorded it, which the refusal names. Academy keeps the source file as written.
+A record whose deck cards are missing, or a digest-less record from another
+card catalog, must be opened with the build that recorded it, which the refusal
+names; a digest-bearing record whose referenced cards or rules changed stops at
+the first differing decision naming both builds. Academy keeps the source file
+as written.
 
-Two kinds of evaluation game are command traces
-(`traces/<cell-id>.commands.jsonl.gz`) instead: every game of an evaluation
-run before this record, and games that start from a constructed scenario
-position, which no seed and decklist can reproduce. They open through the same
-command and file picker, verified by manabot. Stop any running Academy server
-and install it into the same environment, at the matching release version:
+Evaluation runs recorded before this format use command traces
+(`traces/<cell-id>.commands.jsonl.gz`) instead. They open through the same
+command and file picker, verified by manabot. Traces from the retired S1–S5
+checkpoint scenarios require the manabot build that recorded them. Stop any
+running Academy server and install manabot into the same environment, at the
+matching release version:
 
 ```bash
 uv pip install --python .venv/bin/python --only-binary :all: --torch-backend cpu manabot
@@ -1974,6 +1992,10 @@ uv run --no-project managym academy --policy challenger.json watch \
     --player challenger --player random
 ```
 
+The Manabot provider also opens private Scene `.safetensors` checkpoints in
+Play and Watch. A Scene policy scores every offered action in Academy. Its
+catalog entry shows that search is unavailable.
+
 `opponents` lists the status of built-in, discovered, and explicitly registered
 policies without starting Academy. Add `--json` for the full catalog or
 `--no-discover` to skip ambient policy discovery. You can repeat `--policy`
@@ -2033,16 +2055,26 @@ Search-capable policies can use the shared composition below.
 
 #### Search
 
-Choose a registered policy, then change its **Search** control from **None
-(raw policy)** to **Search**. This works for the opponent in Play and
-for either Watch seat. Its configuration includes the exact budget; details retain the magnetic
-mirror update algorithm and recorded identities. While a decision is pending, the board shows
-its search budget and elapsed waiting time. Reload preserves the configuration.
+Choose a registered policy, then select **Quick** (16 rollouts per searched
+legal offer) or **Thorough** (128 per offer) in its **Search** control. The
+total rollouts per decision equal the completed worlds multiplied by the number
+of searched offers. With four searched offers, Quick runs 64 rollouts and
+Thorough runs 512. Both presets use depth 12, alpha 0.02, beta 0.02, a prior
+floor of 0.01 and a 30-second ceiling ([beta sweep](../experiments/reports/search_beta_and_heuristic.md)). **Custom** lets you choose rollouts per searched
+offer or a target per decision, and set depth, prior floor, alpha and beta.
+Search rounds a decision target up to try every searched offer in the same
+number of worlds. A target of 1,000 with three searched offers runs 1,002
+rollouts across 334 worlds.
+The control works for the Play opponent and either Watch seat. While a decision
+is pending, the board shows elapsed waiting time. Reload
+preserves the configuration. [Hosted policy measurements](../experiments/reports/search_sweep.md)
 
 | Setting | Default | Range |
 |---|---|---|
-| Worlds | 1 | 1–64 |
+| Rollouts per searched offer (`worlds`) | 1 | 1–1024 |
+| Target rollouts per decision (`rollouts`) | — | Positive integer, instead of `worlds` |
 | Depth, including the root choice | 1 | 1–40 |
+| Prior floor (`prior_floor`) | 0.01 | 0–1 |
 | Decision ceiling | 30 seconds | Greater than zero, at most 30 seconds |
 
 **Uniform belief (physical deal)** samples unseen cards with copy counts and
@@ -2054,33 +2086,54 @@ identity `managym.determinize/physical-deal/v2` names native determinization,
 including foretold slots and rejection against retained selection commitments;
 it is distinct from the historical `physical-compatible-hand/v1` sampler.
 
-Every sampled world is tried under each root action with positive base-policy
-probability. Both rollout seats use that base evaluator from their own views.
-Finished branches use the actual result; cutoffs use the declared signed
-expected-outcome value. The existing regularized mirror update shifts the
-decision distribution without training weights. Exact base zeros stay zero.
-Action priors come from the selected policy, not the uniform hidden-world belief.
-The update also uses a uniform action reference for regularization; this is
-separate from the policy prior. The regularization defaults remain alpha 0.02
+At the root, search evaluates the base policy once. It keeps the highest-prior
+action and prunes other actions below the configured prior floor. If one action remains,
+search plays it immediately with zero rollouts. Otherwise, every sampled world is
+tried under each searched root action in parallel through `managym.VectorEnv`,
+with one batched policy-and-value forward per ply. Both rollout seats use that
+base evaluator from their own views. Finished branches use the actual result;
+cutoffs use the declared signed expected-outcome value. The shared regularized
+mirror update (`managym.search.regularized_update`) shifts the decision
+distribution without training weights. Exact base zeros and pruned actions keep
+exact zero probability in the restricted simplex without synthesizing a rollout
+value. Action priors come from the selected policy, not the uniform hidden-world
+belief. The update also uses a uniform action reference for regularization; this
+is separate from the policy prior. The regularization defaults remain alpha 0.02
 and beta 1.
 
-Search requires open decklists, complete legal-action probabilities, a compatible
-signed-outcome or W/D/L value evaluator, and isolated forks. V1 evaluation must
-depend on the current view alone. Recurrent and action-only policies still play
-and Watch, with search unavailable and a reason. Qwen v1 does not support search.
-No missing capability is replaced by a synthetic distribution, terminal rollout,
-raw-policy fallback.
+When the budget exceeds 16 worlds, search completes a 16-world probe first and
+then refines with the remaining worlds. Replay shows the last completed
+stage's total rollouts, worlds, and how many native legal offers it searched.
+If the ceiling expires **after**
+the probe finishes, Academy uses the probe. If it expires **before** the first
+stage finishes, the pending decision remains on the board with **Retry search**.
+Only an explicit retry tries it again; reconnecting or changing
+priority stops does not. The retry checks the match and revision. Other search
+failures report their reason without substituting another policy.
 
-On a timeout, no bot action commits. The pending decision remains on the board
-with **Retry search**. Only an explicit retry tries it again; reconnecting or
-changing priority stops does not. The retry checks the match and revision.
-Other search failures report their reason without substituting another policy.
+Search requires open decklists, complete legal-action probabilities, a compatible
+signed-outcome or W/D/L value evaluator, and a batched `ObservationBatch`
+evaluator (`observation_layout()` and `evaluate(batch)`). Evaluation must depend
+on the current view alone. Recurrent and action-only policies still play and
+Watch, with search unavailable and a reason. Qwen v1 does not support search.
+No missing capability is replaced by a synthetic distribution, terminal rollout,
+or raw-policy fallback. The locked `./scripts/play` environment includes MLX
+on Apple Silicon. Manabot's baseline uses MLX there when available and CUDA
+when available on other hosts, with CPU float32 as the automatic fallback. The
+hosted width-64 checkpoint uses MLX float32. Wider models use bf16 where the
+backend and model shape support it. `MANABOT_EVAL_DEVICE` can select a device
+explicitly. The runner identity records the backend, device, precision and
+inference layout.
 
 Watch shows **Raw policy**, **Search values** and **Updated policy**, alongside
 belief, budget, elapsed/ceiling seconds, rollouts, regularization, the exact
-hexadecimal seed and receipt digest. The full receipt is not retained and no
-verifier ships; recomputing its digest requires the same provider, position and seed.
-A completed Play replay offers **Inspect bot search** for the same retained evidence. The human opponent's live view and
+hexadecimal seed and receipt digest. Retained search evidence records the
+loaded evaluator identity and the searched
+action set, so Watch labels pruned actions as **not searched** rather than
+leaving them indistinguishable from zero-prior choices. The full receipt is not
+retained and no verifier ships; recomputing its digest requires the same
+provider, position and seed. A completed Play replay offers **Inspect bot
+search** for the same retained evidence. The human opponent's live view and
 viewer export do not contain these outputs. Sampled hands and private branch
 audits are not stored in the summary. Replay needs no provider or new inference.
 Raw, searched and differently budgeted configurations have distinct recorded
@@ -2093,8 +2146,8 @@ from managym.academy.launch import serve
 from managym.search import SearchConfig
 from managym.policy import PolicySpec
 
-with serve(policies={"challenger": PolicySpec("manabot", "/models/self-play-raw.pt")}) as academy:
-    search = SearchConfig(worlds=4, depth=2)
+with serve(policies={"challenger": PolicySpec("manabot", "/models/self-play-raw.safetensors")}) as academy:
+    search = SearchConfig(worlds=64, depth=12)
     print(academy.new_game(opponent="challenger", search=search).url)
     print(academy.watch(players=("challenger", "random"), search=(search, None)).url)
     academy.wait()
@@ -2102,21 +2155,25 @@ with serve(policies={"challenger": PolicySpec("manabot", "/models/self-play-raw.
 
 ```bash
 uv run --no-project managym academy --policy challenger.json play \
-    --opponent challenger --search '{"worlds":4,"depth":2}'
+    --opponent challenger --search '{"worlds":64,"depth":12}'
 uv run --no-project managym academy --policy challenger.json watch \
-    --player challenger --player random --search '[{"worlds":4,"depth":2},null]'
+    --player challenger --player random --search '[{"worlds":64,"depth":12},null]'
 ```
 
 Search is the only name in the browser, Python and the CLI. Recordings store
 its summary under the serialized key `mirror`, and its error codes and receipt
 schema names keep that spelling, so saved games stay readable. `managym.search`
-holds the configuration, the summary and the magnetic mirror update.
+holds the configuration, the shared batched rollout loop (`rollout_values`), the
+summary and the magnetic mirror update (`regularized_update`).
 
-The initial budget tries each supported root action in one sampled world and
-uses the value evaluator immediately after that action. Increase worlds or depth
-explicitly for more search work. Even the initial budget can time out with a slow
-provider or many legal choices. More search work does not by itself establish
-stronger play.
+The default `SearchConfig()` budget tries each searched root action in one
+sampled world and uses the value evaluator immediately after that action.
+Set `worlds` or `rollouts` and increase `depth` for deeper search. Set
+`prior_floor=0` to keep every offer with positive prior. Saved configurations
+that specify `worlds` keep that budget, and an omitted prior floor reads as 0.01.
+Even a small budget can time out before the probe finishes with a
+slow provider or many legal choices. More search work does not by itself
+establish stronger play.
 
 #### Independent Python policies
 
@@ -2142,7 +2199,8 @@ A session implements `observe(view)`, `choose(view)` and `close()`. The shared
 runner calls `observe(view)` once after every committed state transition (after
 setup, after each committed Command by either seat, and on terminal `game_over`),
 with `view.choices` populated only when this seat is acting and
-`view.observation.recent_events` carrying the last step's public events.
+`view.observation.recent_events` projected for that policy's seat, including
+while it waits. See [recent events and hidden-zone moves](engine.md#recent-events-and-hidden-zone-moves).
 `choose(view)` proposes an action for the already-observed pending decision and
 may be retried without another `observe()` call if a proposal fails or times out;
 recurrent policies should update state in `observe()` only (native decision
@@ -2155,6 +2213,15 @@ optional `ValueEstimate` declares units and viewer seat. Action-only choices
 never become synthetic model probabilities. The shared runner validates them
 before creating the existing bound Command; stale or illegal outputs commit nothing.
 Sessions close on replacement, completion, failed setup and server shutdown.
+
+To enable Search, a non-recurrent policy sets `supports_search=True` on its
+`PolicyDescriptor` and implements `SearchPolicySession`: `observation_layout()`
+returns the `managym.ObservationLayout` used to pack branch observations, and
+`evaluate(batch: managym.ObservationBatch)` returns `(logits, values)`—a 2D
+float array of masked legal-action logits (`-inf` for illegal or padding slots)
+and a 1D float array of acting-seat `signed_outcome` values in `[-1, 1]`. Search
+never calls `fork()` or evaluates branches one by one; all live worlds and
+actions share one `ObservationBatch` per ply.
 
 The descriptor identity pins provider, adapter contract, runner/source, artifacts
 and semantic/runtime configuration. Providers author optional `group` (defaults
@@ -2197,7 +2264,7 @@ and a message, and exits with status 2. From Python the same `code` and
 | `replay.ambiguous` | The file or directory holds several games and none was selected. Select one by index or digest: `--game` in the CLI, or `game=` in Python. |
 | `replay.game_unknown` | The selection is past the end of the file, or matches no digest or more than one. A recording id already names one game; omit `--game` (Python `game=`) when opening it. Selection applies only within a file or directory. |
 | `replay.needs_manabot` | The file is an evaluation command trace or an exported training game from an earlier release, which manabot verifies. Install it at the same version: `uv pip install --python .venv/bin/python --only-binary :all: --torch-backend cpu manabot`. Games recorded by managym need no manabot. |
-| `replay.rejected` | The game was recorded in another world or with other card content, mixes decklist disclosure, or was played without skipping forced decisions. The message says which and names the recording and running builds. |
+| `replay.rejected` | A deck card is missing from this catalog, a digest-less record came from another card catalog, the record mixes decklist disclosure, or it was played without skipping forced decisions. The message says which and names the recording and running builds. |
 | `server.running` | (Python) `serve` was called while an Academy from this process is still open. Close it first. |
 | `server.closed` | (Python) This Academy has already closed. Call `serve` again. |
 | `server.startup` / `server.shutdown` | The server could not start or finish stopping. The message names the failure. |
@@ -2261,21 +2328,16 @@ browser. The invariants that follow:
   **Auto-pass outside stops** in the Stops panel enters **Full control** and
   surfaces every priority window with a real choice. Traces from before native
   skipping keep their recorded forced Auto steps.
-- **Replay and fork identity.** Live, Watch, Replay and Study use one decision
-  renderer. Study executes one exact semantic offer on a retained isolated root
-  (a full clone of the native game; the engine has no undo) and **Return to
-  recorded decision** restores the original address, frame and Command. Expired
-  roots stay unavailable rather than being reconstructed from the screen.
-  Imported game files get their own Academy identity while retaining the
-  source digest; frozen `erd1` evidence keeps its original bindings.
-
-The historical `/api/advice` fixture API remains available to conformance tools.
-The live board does not fetch or display that example as current-game analysis.
+- **Replay and fork identity.** Live Play, Watch and Replay use one decision
+  renderer. **Play on from here** forks a saved played game by replaying its
+  recorded prefix from SQLite through the Command path into a new game with its
+  own identity, without holding per-decision engine clones in memory. Imported
+  game files get their own Academy identity while retaining the source digest.
 
 ## Choice navigation
 
 Academy numbers every choice in the rail and places it on its card, in
-live play, Replay, Watch and Study alike; there is no filter. Selecting a
+live play, Replay and Watch alike; there is no filter. Selecting a
 choice sends its original offer through the revision-bound Command path.
 Game-indistinguishable copies fold at the engine into one offer with its plain
 label (no count suffix): the rail lists one row, and every matching copy on the
@@ -2285,10 +2347,14 @@ plain Forest beside an enchanted or targeted one) remain separate offers and
 separate rows. Human usability acceptance (ETU-77)
 remains open.
 
-[managym/academy/fixtures/choice-navigation-w17-token-cards.json](../managym/academy/fixtures/choice-navigation-w17-token-cards.json)
-pins actual GameSession positions (UR Lessons versus GW Allies) for five
+[managym/academy/fixtures/choice-navigation-v1.json](../managym/academy/fixtures/choice-navigation-v1.json)
+pins actual GameSession positions reached from recorded setups and commands for five
 families: `CHOOSE_TARGET`, `DISCARD`, `LEARN`, `DECLARE_BLOCKER` and
-`PAY_OR_NOT`. `tests/academy/test_choice_navigation.py` reconstructs each
+`PAY_OR_NOT`. Retained frames store frame-local definition IDs (`0..k` in name
+order of each frame's own `definition_names`) and the four
+`*-demo-opening-v1.json` fixtures bind match-scoped decision digests, so
+adding unrelated cards to the catalog leaves Academy fixtures unchanged.
+`tests/academy/test_choice_navigation.py` reconstructs each
 prefix and checks offers and stale rejection;
 `academy/ui/e2e/choice-navigation.spec.ts` exercises them in the browser. To
 play a retained position by hand, stop any `./scripts/play` instance and run
@@ -2384,7 +2450,7 @@ acting-viewer transport and stores no person-seat `boards`.
 
 **Names.** Each event's `labels` carry the viewer-safe names for every object
 and stack entry it mentions, at exact incarnation, across live updates,
-reconnect `presentation_tail`, Review and Study. No reader recovers a name
+reconnect `presentation_tail` and Review. No reader recovers a name
 from text or from a neighbouring frame (frame labels remain only as a fallback
 for older recordings); an object the viewer may not name stays unnamed.
 
@@ -2432,7 +2498,7 @@ longer filled.
 
 Watch history is the acting viewer's track strictly before that decision's
 `presentation_cursor`. Recorded Play review exposes the recorded person's full
-track across the game; Study has an isolated scope. See
+track across the game. See
 [Reading the history](#reading-the-history) for what a person reads.
 
 ## Playing a trained challenger
@@ -2470,13 +2536,13 @@ Any trained checkpoint is selectable in Play and in either Watch seat
 ([Play and watch a trained checkpoint](#play-and-watch-a-trained-checkpoint)).
 manabot supplies the catalog (`GET /api/opponents`) and reads checkpoints with
 its provider-owned loader. The browser sends only an opaque runtime identity: `policy:<id>`
-as Play's opponent or in `POST /api/watch` `players`. The server re-hashes the
+as Play's opponent or in `POST /api/watch/setups/{handle}` `players`. The server re-hashes the
 bytes before play, refuses an incompatible or replaced file with the sentence
 the menu shows, and records the identity as the trace's `opponent_checkpoint`
 in Play and in each seat's recorded player in Watch.
 
-Scored candidate evaluation on the selected matchup (`uv run python -m manabot.eval.evaluate`) is described in
-[evaluation.md](evaluation.md).
+Scored candidate evaluation on the selected matchup (`uv run --extra evaluation python -m manabot.eval.head_to_head`) is described in
+[evaluation.md](evaluation.md#quick-local-evaluation).
 
 ## Attempts and history
 

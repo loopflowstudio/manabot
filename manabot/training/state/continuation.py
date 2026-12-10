@@ -19,6 +19,7 @@ from etude.train.state import RestoredState
 import numpy as np
 from pydantic import BaseModel, ConfigDict, TypeAdapter, model_validator
 
+from manabot.backends.torch import state
 from manabot.belief.deck_hypothesis import BELIEF_CONTINUATION_FILES
 from manabot.belief.hand_training import HAND_CONTINUATION_FILES
 from manabot.infra.config import ObservationConfig
@@ -34,7 +35,11 @@ from manabot.training.rollout.collection import (
     capture_collector,
 )
 from manabot.training.rollout.snapshots import RandomState
-from manabot.training.state.optimizer import AdamState, admit_adam, admit_policy_arrays
+from manabot.training.state.learner_checkpoint import (
+    admit_learner_arrays,
+    learner_header,
+    write_learner,
+)
 from manabot.training.state.training_setup import (
     AdmittedSetup,
     TrainingInputs,
@@ -43,13 +48,14 @@ from manabot.training.state.training_setup import (
     resume_buffers,
     resume_readings,
     resume_setup,
-    setup_payload,
 )
 
 if TYPE_CHECKING:
-    from manabot.policy.protocol import BackendPolicy
+    from manabot.backends.torch.collection import CollectionSession
+    from manabot.backends.torch.learner import Learner
+    from manabot.backends.torch.policy import ActorCritic
+    from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.training.loops.self_play import Counts, SelfPlay
-    from manabot.training.state.backend import Continuation, SelfPlayLearner
 
 LEARNER_FILE = "learner.safetensors"
 SAMPLING_FILE = "sampling.safetensors"
@@ -66,7 +72,7 @@ DIGESTED_FILES = {
 class HostContinuation(BaseModel):
     model_config = ConfigDict(extra="forbid")
     schema_version: Literal[2]
-    collector: CollectorSnapshot
+    collector: CollectorSnapshot | None
     minibatch_rng: dict[str, Any]
     python_rng: RandomState
     numpy_global_rng: tuple[Literal["MT19937"], list[int], int, int, float]
@@ -82,7 +88,7 @@ class HostContinuation(BaseModel):
             raise ValueError("invalid NumPy global RNG key")
         probe = np.random.default_rng(0)
         probe.bit_generator.state = self.minibatch_rng
-        if self.collector.opponent_rng is not None:
+        if self.collector is not None and self.collector.opponent_rng is not None:
             probe.bit_generator.state = self.collector.opponent_rng
         return self
 
@@ -106,11 +112,13 @@ def read_host(folder: Path) -> bytes:
     return path.read_bytes()
 
 
-def capture_host(collector: Collector, rng: np.random.Generator) -> HostContinuation:
+def capture_host(
+    collector: Collector | None, rng: np.random.Generator
+) -> HostContinuation:
     name, keys, position, gaussian, cached = np.random.get_state()
     return HostContinuation(
         schema_version=2,
-        collector=capture_collector(collector),
+        collector=capture_collector(collector) if collector is not None else None,
         minibatch_rng=rng.bit_generator.state,
         python_rng=random.getstate(),
         numpy_global_rng=(name, keys.tolist(), position, gaussian, cached),
@@ -132,7 +140,6 @@ class RestoredContinuation:
     host: HostContinuation
     sampling: dict[str, np.ndarray] | None = None
     sampling_reseeded: bool = False
-    adam_steps_aligned: int = 0
 
 
 def continuation_header(
@@ -144,19 +151,12 @@ def continuation_header(
     sampling_path: Path,
     setup: AdmittedSetup | TrainingInputs | None,
 ) -> dict[str, str]:
-    header = {
-        "schema": "canonical-v1",
+    header = learner_header(settings, setup, has_ema=has_ema) | {
         "precision": settings.precision,
-        "has_ema": json.dumps(has_ema),
-        "observation": canonical_json(
-            settings.observation.model_dump(mode="json")
-        ).decode(),
         "counts_sha256": counts_digest,
         "continuation_sha256": host_digest,
         "sampling_sha256": file_sha256(sampling_path),
     }
-    if setup is not None:
-        header["inputs"] = canonical_json(setup_payload(setup)).decode()
     if settings.hand_belief is not None:
         digests = {}
         for name in HAND_CONTINUATION_FILES:
@@ -171,31 +171,24 @@ def continuation_header(
 def export_continuation(
     folder: Path,
     *,
-    state: Continuation,
-    learner: SelfPlayLearner,
-    ema: BackendPolicy | None,
+    learner: Learner[ActorCritic | ScenePolicy],
+    ema: ActorCritic | ScenePolicy | None,
     counts: Counts,
     settings: SelfPlay,
-    collector: Collector,
+    collector: Collector | None,
+    numerics: CollectionSession,
     rng: np.random.Generator,
     setup: AdmittedSetup,
 ) -> None:
     host_digest = write_host(folder, capture_host(collector, rng))
     sampling = folder / SAMPLING_FILE
-    write_safetensors(sampling, state.sampling_state(collector.numerics), {})
-    adam = state.adam_state(learner, step=counts.optimizer_updates)
-    arrays = {"adam/step": np.array(adam.step, dtype=np.int64)}
-    for prefix, values in (
-        ("raw", state.policy_arrays(learner.agent)),
-        ("ema", state.policy_arrays(ema) if ema is not None else {}),
-        ("adam/exp_avg", adam.exp_avg),
-        ("adam/exp_avg_sq", adam.exp_avg_sq),
-    ):
-        arrays.update({f"{prefix}/{name}": value for name, value in values.items()})
-    write_safetensors(
+    write_safetensors(sampling, state.sampling_state(numerics), {})
+    write_learner(
         folder / LEARNER_FILE,
-        arrays,
-        continuation_header(
+        learner=learner,
+        ema=ema,
+        step=counts.optimizer_updates,
+        header=continuation_header(
             settings,
             counts_digest=canonical_sha256(counts.model_dump(mode="json")),
             has_ema=ema is not None,
@@ -204,8 +197,7 @@ def export_continuation(
             setup=setup,
         )
         | {
-            "param_steps": canonical_json(adam.param_steps).decode(),
-            "sampling_domain": state.sampling_domain(collector.numerics.device_name),
+            "sampling_domain": state.sampling_domain(numerics.device_name),
         },
     )
 
@@ -217,8 +209,8 @@ def read_tensors(path: Path) -> tuple[dict[str, np.ndarray], dict[str, str]]:
         raise ValueError(f"{path.name}: {error}") from error
 
 
-def admit_save_format(saved: RestoredState) -> None:
-    """Refuse pre-portable saves before model or reading admission."""
+def admit_save_format(saved: RestoredState) -> dict[str, str]:
+    """Admit the learner header before building a policy or loading tensors."""
     if (saved.path / "training.safetensors").exists():
         raise ValueError("training.safetensors: unsupported pre-portable MLX save")
     if "learner" in saved.record.files or (saved.path / "learner.pt").exists():
@@ -227,6 +219,12 @@ def admit_save_format(saved: RestoredState) -> None:
             "resume it with manabot 0.2.5, or start a new run warm-started from "
             "the run's published policy"
         )
+    try:
+        header = read_safetensor_metadata(saved.path / LEARNER_FILE)
+    except (OSError, ValueError, StructError) as error:
+        raise ValueError(f"{LEARNER_FILE}: {error}") from error
+    admit_sampling_domain(header)
+    return header
 
 
 def continuation_inputs(
@@ -245,16 +243,16 @@ def continuation_inputs(
     return decode_inputs(TypeAdapter(dict[str, object]).validate_json(payload))
 
 
-def saved_training_inputs(
-    saved: RestoredState,
-) -> AdmittedSetup | TrainingInputs | None:
-    """Read the selected save's input references before constructing the learner."""
-    admit_save_format(saved)
-    try:
-        header = read_safetensor_metadata(saved.path / LEARNER_FILE)
-    except (OSError, ValueError, StructError) as error:
-        raise ValueError(f"{LEARNER_FILE}: {error}") from error
-    return continuation_inputs(header, (saved.record.extra or {}).get("inputs_sha256"))
+def admit_sampling_domain(header: Mapping[str, str]) -> str:
+    domain = header.get("sampling_domain", "")
+    if domain == "mlx":
+        raise ValueError(
+            f"{LEARNER_FILE}: MLX training was removed. Start a new run "
+            "warm-started from the run's published policy checkpoint."
+        )
+    if domain not in {"torch:cpu", "torch:mps", "torch:cuda"}:
+        raise ValueError(f"{LEARNER_FILE}: invalid sampling_domain {domain!r}")
+    return domain
 
 
 def resume_observation(saved: ObservationConfig, current: ObservationConfig) -> None:
@@ -265,9 +263,8 @@ def resume_observation(saved: ObservationConfig, current: ObservationConfig) -> 
 def restore_continuation(
     saved: RestoredState,
     *,
-    state: Continuation,
-    learner: SelfPlayLearner,
-    ema: BackendPolicy | None,
+    learner: Learner[ActorCritic | ScenePolicy],
+    ema: ActorCritic | ScenePolicy | None,
     counts: Counts,
     settings: SelfPlay,
     setup: AdmittedSetup | None = None,
@@ -298,18 +295,15 @@ def restore_continuation(
     if files != expected_files:
         raise ValueError(f"state.json: expected files {expected_files}, got {files}")
     arrays, header = read_tensors(folder / LEARNER_FILE)
+    domain = admit_sampling_domain(header)
     saved_inputs = continuation_inputs(header, counts.inputs_sha256)
     if setup is None:
-        setup = admitted_setup(settings, learner.agent, state, saved_inputs)
-    if saved_inputs is not None:
-        resume_setup(saved_inputs, setup, learner.agent.observation_space)
+        setup = admitted_setup(settings, learner.agent, saved_inputs)
+    resume_setup(saved_inputs, setup, learner.agent.observation_space)
     host_bytes = read_host(folder)
     sampling_path = folder / SAMPLING_FILE
     if not sampling_path.is_file():
         raise ValueError(f"missing {SAMPLING_FILE}")
-    domain = header.get("sampling_domain", "")
-    if domain not in {"mlx", "torch:cpu", "torch:mps", "torch:cuda"}:
-        raise ValueError(f"{LEARNER_FILE}: invalid sampling_domain {domain!r}")
     expected_header = continuation_header(
         settings,
         counts_digest=counts_digest,
@@ -351,32 +345,13 @@ def restore_continuation(
     try:
         if counts.model is None:
             raise ValueError("state.json: missing saved model")
-        steps = json.loads(header["param_steps"])
-        if not isinstance(steps, dict):
-            raise ValueError("param_steps must be a map")
-        step = arrays.pop("adam/step")
-        if step.shape != () or step.dtype != np.int64:
-            raise ValueError("adam/step: incompatible shape or dtype")
-
-        def take(prefix: str) -> dict[str, np.ndarray]:
-            return {
-                key.removeprefix(prefix): arrays.pop(key)
-                for key in list(arrays)
-                if key.startswith(prefix)
-            }
-
-        raw, averaged = take("raw/"), take("ema/")
-        adam = AdamState(
-            int(step), steps, take("adam/exp_avg/"), take("adam/exp_avg_sq/")
+        tensors = admit_learner_arrays(
+            arrays,
+            header,
+            state.parameter_shapes(learner.agent),
+            ema_shapes=state.parameter_shapes(ema) if ema is not None else {},
+            optimizer_updates=counts.optimizer_updates,
         )
-        if arrays:
-            raise ValueError(f"unexpected tensor keys {sorted(arrays)}")
-        shapes = state.parameter_shapes(learner.agent)
-        admit_policy_arrays(raw, shapes)
-        admit_policy_arrays(
-            averaged, state.parameter_shapes(ema) if ema is not None else {}
-        )
-        admit_adam(adam, shapes, step=counts.optimizer_updates)
     except (KeyError, ValueError) as error:
         raise ValueError(f"{LEARNER_FILE}: {error}") from error
     # compatibility: remove in 0.4.0 (implicit training saves)
@@ -399,8 +374,8 @@ def restore_continuation(
     if not reseeded:
         sampling, _ = read_tensors(sampling_path)
         state.validate_sampling(settings.device, sampling)
-    state.load_policy_arrays(learner.agent, raw)
+    state.load_policy_arrays(learner.agent, tensors.raw)
     if ema is not None:
-        state.load_policy_arrays(ema, averaged)
-    aligned = state.load_adam(learner, adam)
-    return RestoredContinuation(folder, host, sampling, reseeded, aligned)
+        state.load_policy_arrays(ema, tensors.ema)
+    state.load_adam(learner, tensors.adam)
+    return RestoredContinuation(folder, host, sampling, reseeded)

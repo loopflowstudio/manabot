@@ -1,0 +1,17 @@
+m19.aggressive_mammoth	032b5fc4-5aca-41b6-9bf6-2c1ed0018968	fdn m20	-
+m19.diamond_mare	9a440122-a015-4af2-b270-37f019884458	fdn plst	m19
+m19.exclusion_mage	fd28fe55-36cd-4242-8dd4-edb58fbb9895	fdn j25 jmp	jmp m19
+m19.gigantosaurus	e666bae7-dd51-4921-8b89-7e8d423caba0	anb fdc fdn plst pm19 slz	m19
+m19.herald_of_faith	cb97da84-1d13-4795-b68a-2bf111a50067	fdn	m19
+m19.heroic_reinforcements	c442e8b0-a0a4-4839-8049-125b91b15c99	2x2 fdn onc pip	2x2 m19
+m19.kargan_dragonrider	df366871-8ed7-4183-8b0c-414ca361a711	fdn gn2 gn3 j22	j22
+m19.lathliss_dragon_queen	15fef45d-f1a9-49b2-abaa-fe77bb9d1afd	fdc fdn gn2 j22 j25 jmp plst pm19 sld tdc	j22 jmp m19
+m19.leonin_vanguard	de1e1352-adb2-4ac1-bb2a-ee654d5c727d	fdn j25	m19
+m19.lilianas_contract	6858702a-e563-4dcb-a50d-65406cea7c86	pm19 sld	m19
+m19.meteor_golem	d9f11aa1-9219-42a8-85a9-a8f204160706	afc c19 c21 clb cmm cmr fdc fdn fic hbg j22 jmp khc m20 moc msc plst sld	clb cmm cmr j22 jmp m19 m20
+m19.mystic_archaeologist	b77dfe2a-ebc9-46b0-9134-2ecb2abdd8be	fdn jmp pm19	jmp m19
+m19.skeleton_archer	3792763c-7aa0-4055-b8a1-3257e0443ef1	2x2 anb fdn m20 m21 plst	2x2 m19 m21
+m19.vampire_neonate	c0045925-25bf-403c-b721-5f05ba30985b	fdn jmp	jmp m19
+m19.viashino_pyromancer	5e78e6e0-60f0-4c3c-b8dd-bd673f5152b8	fdn j22	j22 m19
+m19.vivien_reid	b5f20a6d-8c3e-452f-9d98-4886f0fa052a	fdn m3c pfdn plst pm19 pw27	m19
+m19.volley_veteran	bf4268e6-170a-445b-b215-718f7494ae28	fdn j22 j25 jmp	j22 jmp m19

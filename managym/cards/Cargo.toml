@@ -3,28 +3,19 @@ name = "managym-cards"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Card set definitions for the managym engine, one module per printed set"
+description = "Card set definitions for the managym engine, one JSON file per printed set"
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 managym-state = { path = "../state" }
-managym-cards-tokens = { path = "tokens" }
-managym-cards-a-c = { path = "sets/a_c" }
-managym-cards-d-g = { path = "sets/d_g" }
-managym-cards-fdn = { path = "sets/fdn" }
-managym-cards-fin = { path = "sets/fin" }
-managym-cards-fra = { path = "sets/fra" }
-managym-cards-h-l = { path = "sets/h_l" }
-managym-cards-hob = { path = "sets/hob" }
-managym-cards-m = { path = "sets/m" }
-managym-cards-n-r = { path = "sets/n_r" }
-managym-cards-s-z = { path = "sets/s_z" }
-managym-cards-sos = { path = "sets/sos" }
-managym-cards-tdm = { path = "sets/tdm" }
-managym-cards-tla = { path = "sets/tla" }
-managym-cards-tle = { path = "sets/tle" }
-managym-cards-vow = { path = "sets/vow" }
+
+[build-dependencies]
+managym-state = { path = "../state", features = ["authoring"] }
 
 [dev-dependencies]
+blake3 = "1"
+managym-state = { path = "../state", features = ["authoring"] }
+strum.workspace = true
 managym = { path = "..", features = ["fixtures"] }
 managym-test-support = { path = "../tests/support", features = ["fixtures"] }
-serde_json = "1"

@@ -9,11 +9,13 @@ use managym::{
     },
     state::{
         ability::{
-            Ability, Effect, ObjectSelector, PlayerSelector, TriggerCondition, TriggerSubject,
+            Ability, Condition, Effect, EffectValue, ObjectSelector, PlayerQuantity,
+            PlayerSelector, TriggerCondition, TriggerSubject,
         },
         card::{Keyword, Keywords},
         effect::Modification,
-        game_object::{ObjectId, PlayerId},
+        game_object::{ObjectId, PermanentId, PlayerId},
+        permanent::CounterKind,
         predicate::CardPredicate,
         stack_object::StackObject,
         zone::ZoneType,
@@ -21,7 +23,13 @@ use managym::{
 };
 
 use crate::support::game::*;
-use crate::support::inspect::{owned_card, permanent_of, zone_of};
+use crate::support::inspect::{card_of, keywords, owned_card, permanent, permanent_of, zone_of};
+
+fn mark_deathtouch_hit(s: &mut Scenario, id: PermanentId) {
+    let permanent = s.game_mut().state.permanents[id].as_mut().unwrap();
+    permanent.take_damage(1);
+    permanent.deathtouch_damage = true;
+}
 
 fn dragonfly_sba_scenario(seed: u64) -> (Scenario, ObjectId) {
     let swarm = deck(&[
@@ -72,6 +80,20 @@ fn cr_704_5a_player_loses_at_zero_life() {
     s.assert_winner(1);
 }
 
+/// CR 704.5a — Life below zero also loses the game.
+#[test]
+fn cr_704_5a_player_loses_below_zero_life() {
+    let mut s = Scenario::new(deck(&[("Mountain", 40)]), deck(&[("Mountain", 40)]), 121);
+
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().state.players[1].life = -1;
+
+    s.pass_priority();
+
+    s.assert_game_over();
+    s.assert_winner(0);
+}
+
 /// CR 704.5b — A player who attempted to draw from an empty library loses.
 #[test]
 fn cr_704_5b_empty_library_draw_loses_game() {
@@ -82,6 +104,52 @@ fn cr_704_5b_empty_library_draw_loses_game() {
         "game should end from empty library draw".to_string(),
     );
 
+    s.assert_game_over();
+    s.assert_winner(1);
+}
+
+/// CR 704.3 — Life that drops below zero partway through a resolution and
+/// recovers before it finishes never reaches a state-based check.
+#[test]
+fn cr_704_3_life_below_zero_mid_resolution_is_not_checked() {
+    use crate::support::play::{cast_card, settle};
+
+    let mut s = response_priority_setup(&["Divination"]);
+    let spell = move_to_hand(&mut s, "Divination");
+    s.game_mut().state[spell].spell_effects = vec![
+        Effect::deal_damage(3, ObjectSelector::you()),
+        Effect::gain_life(3),
+    ];
+    s.game_mut().state.players[0].life = 2;
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, spell);
+    settle(&mut s);
+
+    assert!(!s.game().is_game_over());
+    s.assert_life(0, 2);
+}
+
+/// CR 121.4 / 704.5b — A player told to draw more cards than their library
+/// holds draws what remains and loses at the next state-based check.
+#[test]
+fn cr_704_5b_drawing_past_the_library_draws_what_remains_then_loses() {
+    use crate::support::{
+        inspect::library,
+        play::{cast_card, settle},
+    };
+
+    let mut s = response_priority_setup(&["Divination"]);
+    let spell = move_to_hand(&mut s, "Divination");
+    let mut remaining = library(&s, 0);
+    let last = remaining.pop().unwrap();
+    for object in remaining {
+        s.game_mut().move_object(object, ZoneType::Exile);
+    }
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, spell);
+    settle(&mut s);
+
+    assert_eq!(zone_of(&s, last), Some(ZoneType::Hand));
     s.assert_game_over();
     s.assert_winner(1);
 }
@@ -120,6 +188,118 @@ fn cr_704_5g_lethal_damage_destroys_creature() {
         .battlefield_permanents_named(0, "Llanowar Elves")
         .is_empty());
     assert!(s.zone_size(0, ZoneType::Graveyard) >= 1);
+}
+
+/// Losing indestructible does not make old deathtouch damage lethal. Another
+/// hit does, even when the combined damage is still below toughness.
+#[test]
+fn cr_704_5h_deathtouch_record_expires_at_the_sba_check() {
+    use crate::support::play::{cast_card, settle};
+    use managym::state::player::ManaPayment;
+
+    let mut s =
+        five_color_unfunded_setup(&["Fynn, the Fangbearer", "Bite Down", "Zetalpa, Primal Dawn"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Fynn, the Fangbearer");
+    let zetalpa = s.force_permanent_on_battlefield(1, "Zetalpa, Primal Dawn");
+    let object = card_of(&s, zetalpa);
+
+    let bite = |s: &mut Scenario| {
+        s.set_player_mana_pool(0, "1G");
+        let spell = force_new_card_in_hand(s, 0, "Bite Down");
+        cast_card(s, spell);
+        s.choose_target_named("Fynn, the Fangbearer");
+        s.choose_target_named("Zetalpa, Primal Dawn");
+        settle(s);
+    };
+    bite(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
+
+    until_end_of_turn(&mut s, zetalpa, Modification::LoseAllAbilities);
+    s.pass_priority();
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
+    let survivor = permanent(&s, zetalpa);
+    assert_eq!(survivor.damage, 1);
+    assert!(!survivor.deathtouch_damage);
+
+    s.pass_priority();
+    bite(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn cr_704_5h_indestructible_grantor_dies_in_the_same_batch() {
+    let mut s = five_color_unfunded_setup(&["The Walls of Ba Sing Se", "Gray Ogre", "Hill Giant"]);
+    let wall = s.force_permanent_on_battlefield(0, "The Walls of Ba Sing Se");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let [wall_object, ogre_object, giant_object] = [wall, ogre, giant].map(|id| card_of(&s, id));
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+    assert!(keywords(&s, giant).has(Keyword::Indestructible));
+
+    mark_deathtouch_hit(&mut s, wall);
+    mark_deathtouch_hit(&mut s, ogre);
+    s.game_mut().state.permanents[giant]
+        .as_mut()
+        .unwrap()
+        .take_damage(3);
+    s.pass_priority();
+
+    assert_eq!(zone_of(&s, wall_object), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, giant_object), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Battlefield));
+    let survivor = permanent(&s, ogre);
+    assert_eq!(survivor.damage, 1);
+    assert!(!survivor.deathtouch_damage);
+}
+
+#[test]
+fn cr_704_5h_deathtouch_waits_for_the_legend_choice() {
+    use crate::support::play::select_card;
+
+    let mut s = five_color_unfunded_setup(&["Zetalpa, Primal Dawn", "Gray Ogre"]);
+    let protected = s.force_permanent_on_battlefield(0, "Zetalpa, Primal Dawn");
+    let second = s.force_permanent_on_battlefield(0, "Zetalpa, Primal Dawn");
+    let doomed = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let [keep, legend_loser, doomed_object] = [protected, second, doomed].map(|id| card_of(&s, id));
+    mark_deathtouch_hit(&mut s, doomed);
+    mark_deathtouch_hit(&mut s, protected);
+
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
+    assert_eq!(zone_of(&s, doomed_object), Some(ZoneType::Battlefield));
+    select_card(&mut s, keep);
+
+    assert_eq!(zone_of(&s, legend_loser), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, doomed_object), Some(ZoneType::Graveyard));
+    let survivor = permanent(&s, protected);
+    assert_eq!(survivor.damage, 1);
+    assert!(!survivor.deathtouch_damage);
+}
+
+#[test]
+fn cr_704_5h_deathtouch_expires_if_the_permanent_is_not_a_creature_at_the_check() {
+    let mut s = five_color_unfunded_setup(&[]);
+    let land = s.force_permanent_on_battlefield(0, "Mountain");
+    let object = card_of(&s, land);
+    animate(&mut s, land);
+    set_counters(&mut s, land, CounterKind::PlusOnePlusOne, 2);
+    mark_deathtouch_hit(&mut s, land);
+    s.game_mut()
+        .state
+        .effects
+        .retain(|effect| effect.modification != Modification::BecomeCreature);
+
+    assert!(!s.game().characteristics(land).is_creature());
+    s.pass_priority();
+    let survivor = permanent(&s, land);
+    assert_eq!(survivor.damage, 1);
+    assert!(!survivor.deathtouch_damage);
+
+    until_end_of_turn(&mut s, land, Modification::BecomeCreature);
+    assert!(s.game().characteristics(land).is_creature());
+    s.pass_priority();
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
 }
 
 /// CR 704.3, 603.3, 117.5 — an SBA death is committed, its trigger is
@@ -245,10 +425,10 @@ fn cr_704_3_simultaneous_departures_share_trigger_source_snapshot() {
 
     let ability = Ability::Triggered {
         intervening_if: None,
-        condition: TriggerCondition::Dies {
-            subject: TriggerSubject::another_you_control(CardPredicate::creature()),
-        },
-        effects: vec![Effect::gain_life(1)],
+        condition: TriggerCondition::dies(TriggerSubject::another_you_control(
+            CardPredicate::creature(),
+        )),
+        program: vec![Effect::gain_life(1)].into(),
     };
     let mut expected_sources = Vec::new();
     for permanent_id in [first, second] {
@@ -325,12 +505,17 @@ fn cr_400_7_stale_delayed_trigger_reference_is_rejected() {
             to: ZoneType::Battlefield,
             tapped: true,
             transformed: false,
+            attacking: false,
             under: Some(PlayerSelector::Owner),
             with_counter: None,
+            entry_modifications: Vec::new(),
             linked: None,
+            attacking_player: None,
+            attach_to: None,
         }]),
         frequency: managym::state::ability::DelayedFrequency::Once,
         expiry: managym::state::ability::DelayedExpiry::Never,
+        x: 0,
     });
     s.game_mut().state.permanents[new_permanent]
         .as_mut()
@@ -431,7 +616,8 @@ fn audit_sba_toughness_damage_indestructible_boundary_matrix() {
 }
 
 /// Witness Protection on a Gray Ogre equipped with Leyline Axe.
-fn enchanted_and_equipped_ogre() -> (Scenario, [managym::state::game_object::PermanentId; 3]) {
+pub(crate) fn enchanted_and_equipped_ogre(
+) -> (Scenario, [managym::state::game_object::PermanentId; 3]) {
     use crate::support::play::{activate, cast, settle};
     use managym::state::target::Target;
 
@@ -462,7 +648,7 @@ fn cr_704_5m_n_p_attachment_legality_reads_layered_characteristics() {
     let attached = |s: &Scenario, id: PermanentId| {
         s.game().state.permanents[id]
             .as_ref()
-            .and_then(|permanent| permanent.attached_to)
+            .and_then(|permanent| permanent.attached_object())
     };
     let (mut s, [ogre, aura, axe]) = enchanted_and_equipped_ogre();
     let ogre_object = s.game().permanent_object(ogre);
@@ -540,11 +726,12 @@ fn maro_discard_then_draw() -> (Scenario, ObjectId) {
         &mut s,
         watcher_card,
         Ability::Triggered {
-            condition: TriggerCondition::State(managym::state::ability::Condition::not(
-                managym::state::ability::Condition::CardsInHandAtLeast { count: 1 },
-            )),
+            condition: TriggerCondition::State(Condition::not(Condition::at_least(
+                EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand),
+                1,
+            ))),
             intervening_if: None,
-            effects: vec![Effect::gain_life(1)],
+            program: vec![Effect::gain_life(1)].into(),
         },
     );
     let forest = force_new_card_in_hand(&mut s, 0, "Forest");
@@ -553,7 +740,7 @@ fn maro_discard_then_draw() -> (Scenario, ObjectId) {
         Effect::DiscardHand {
             who: PlayerSelector::You,
         },
-        Effect::DrawCards { count: 7.into() },
+        Effect::draw_cards(7.into()),
     ];
     assert_eq!(s.game().characteristics(maro).pt(), (2, 2));
     cast_card(&mut s, spell);
@@ -574,7 +761,6 @@ fn maro_survives_the_discard_then_draw_of_one_resolving_spell() {
 }
 
 #[test]
-#[ignore = "MTG-611: state triggers miss transient conditions during resolution"]
 fn cr_704_4_maro_survives_but_transient_empty_hand_triggers() {
     let (mut s, _) = maro_discard_then_draw();
     assert!(matches!(
@@ -583,4 +769,92 @@ fn cr_704_4_maro_survives_but_transient_empty_hand_triggers() {
     ));
     crate::support::play::resolve_top(&mut s);
     s.assert_life(0, 21);
+}
+
+#[test]
+fn cr_704_3_legend_choice_keeps_waiting_entry_and_death_triggers_together() {
+    use crate::support::{
+        inspect::card_of,
+        play::{fork_stepping, select_card, settle},
+    };
+
+    let mut s = response_priority_setup(&[
+        "Rhys the Redeemed",
+        "Curious Farm Animals",
+        "Helpful Hunter",
+    ]);
+    let first = s.force_permanent_on_battlefield(0, "Rhys the Redeemed");
+    let second = s.force_permanent_on_battlefield(0, "Rhys the Redeemed");
+    // Keep both legend-rule choices visible to native trivial-decision skipping.
+    s.game_mut().state.permanents[second]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    let animals = s.force_permanent_on_battlefield(0, "Curious Farm Animals");
+    let doomed = card_of(&s, animals);
+    until_end_of_turn(
+        &mut s,
+        animals,
+        Modification::ModifyPt {
+            power: 0,
+            toughness: -1,
+        },
+    );
+    let hunter = plant_in_graveyard(&mut s, 0, "Helpful Hunter");
+    let hunter = move_card(&mut s, hunter, ZoneType::Battlefield);
+    let hand_before = s.zone_size(0, ZoneType::Hand);
+
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
+    assert!(s.game().state.stack_objects.is_empty());
+    let keep = card_of(&s, first);
+    select_card(&mut s, keep);
+
+    assert_eq!(permanent_of(&s, keep), Some(first));
+    assert_eq!(zone_of(&s, doomed), Some(ZoneType::Graveyard));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(s.action_space().actions.len(), 2);
+    let [first_order, second_order] = [0, 1].map(|index| {
+        let mut branch = fork_stepping(&s, index);
+        let [bottom, top] = branch.game().state.stack_objects.as_slice() else {
+            panic!("both triggers should be put on the stack together");
+        };
+        let order = [bottom.source_object(), top.source_object()];
+        assert!(order.contains(&Some(doomed)) && order.contains(&Some(hunter)));
+        settle(&mut branch);
+        branch.assert_life(0, 23);
+        branch.assert_zone_size(0, ZoneType::Hand, hand_before + 1);
+        order
+    });
+    assert_eq!(first_order, [second_order[1], second_order[0]]);
+}
+
+/// CR 704.5g, 122.1c — a shield counter replaces destruction by an effect,
+/// not the state-based destruction for lethal damage already marked.
+#[test]
+fn cr_704_5g_shield_counter_does_not_replace_lethal_damage() {
+    use crate::support::inspect::{card_of, counters_of, zone_of};
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
+    let shielded = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let sturdy = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let (dying, surviving) = (card_of(&s, shielded), card_of(&s, sturdy));
+    set_counters(&mut s, shielded, CounterKind::Shield, 1);
+    set_counters(&mut s, sturdy, CounterKind::Shield, 1);
+    until_end_of_turn(
+        &mut s,
+        sturdy,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+    );
+    for (id, damage) in [(shielded, 2), (sturdy, 3)] {
+        s.game_mut().state.permanents[id].as_mut().unwrap().damage = damage;
+    }
+    // State-based actions are checked before the next player gets priority.
+    s.pass_priority();
+
+    assert_eq!(zone_of(&s, dying), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, surviving), Some(ZoneType::Battlefield));
+    assert_eq!(counters_of(&s, sturdy, CounterKind::Shield), 1);
 }

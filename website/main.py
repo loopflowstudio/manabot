@@ -50,10 +50,25 @@ class CanonicalHostMiddleware(BaseHTTPMiddleware):
                 ),
                 status_code=301,
             )
-        return await call_next(request)
+        response = await call_next(request)
+        response.headers.setdefault(
+            "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+        )
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault(
+            "Referrer-Policy", "strict-origin-when-cross-origin"
+        )
+        return response
 
 
-app, rt = fast_app(default_hdrs=False, canonical=False)
+app = FastHTML(
+    default_hdrs=False,
+    canonical=False,
+    sess_cls=None,
+    secret_key="disabled",
+)
+app.static_route_exts(static_path=".")
+rt = app.route
 app.add_middleware(CanonicalHostMiddleware)
 
 

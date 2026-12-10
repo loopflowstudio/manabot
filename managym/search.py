@@ -1,26 +1,28 @@
-"""Uniform physical-deal search over admitted, current-view policy sessions.
+"""Batched search over sampled worlds and acting-view policy rows.
 
-The live runner owns its session. This search evaluates isolated forks only;
-native branches own sampling, legal Commands and game outcomes. Both rollout
-seats use the base evaluator on their own live viewer observations. The shared
-simplex optimizer changes the decision distribution, never model weights.
+A Root holds worlds shared across its actions. The vector frontier steps these
+branches independently and keeps a signed value for every world, action and
+depth. Academy uses those values to update the base policy on its searched
+support and records the completed search with the ordinary bound decision.
 """
 
 from __future__ import annotations
 
-from contextlib import ExitStack
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import asdict, dataclass, replace
 import hashlib
+from itertools import islice
 import json
-import math
 from pathlib import Path
 import time
-from typing import TYPE_CHECKING, Literal, cast
+from typing import TYPE_CHECKING, Literal, Protocol, Self, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, model_validator
 from pydantic.dataclasses import dataclass as validated_dataclass
+from pydantic_core import ArgsKwargs
 
 import managym
 from managym.bots import BeliefSummary, BotDecision
@@ -97,6 +99,8 @@ class SearchSummary:
     seed: str  # Hexadecimal so browser JSON preserves all 64 bits.
     prior: list[float]
     receipt_sha256: str
+    searched_actions: list[int]
+    evaluator: str
 
 
 @dataclass(frozen=True)
@@ -108,20 +112,62 @@ NATIVE_PHYSICAL_BELIEF = "managym.determinize/physical-deal/v2"
 MIRROR_METHOD = "regularized-local-update"
 
 
+def worlds_for_rollouts(rollouts: int, searched_actions: int) -> int:
+    """Round a decision target up so every searched offer gets the same worlds."""
+    return (rollouts + searched_actions - 1) // searched_actions
+
+
+class SearchBudget:
+    """Exactly one budget unit is active. Each config owns its wire limits."""
+
+    rollouts: int | None
+    worlds: int | None
+
+    @model_validator(mode="before")
+    @classmethod
+    def select_budget(cls, data: object) -> object:
+        # A decision target replaces the one-world default. Academy's dataclass
+        # also accepts worlds as its third positional argument.
+        if isinstance(data, ArgsKwargs):
+            fields = data.kwargs or {}
+            if fields.get("rollouts") is not None and len(data.args) < 3:
+                return ArgsKwargs(data.args, {"worlds": None, **fields})
+        elif isinstance(data, Mapping) and data.get("rollouts") is not None:
+            return {"worlds": None, **data}
+        return data
+
+    @model_validator(mode="after")
+    def validate_budget(self) -> Self:
+        if (self.worlds is None) == (self.rollouts is None):
+            raise ValueError("Set exactly one of worlds or rollouts.")
+        return self
+
+    def world_count(self, searched_actions: int) -> int:
+        if self.worlds is not None:
+            return self.worlds
+        assert self.rollouts is not None
+        return worlds_for_rollouts(self.rollouts, searched_actions)
+
+
 @validated_dataclass(
     frozen=True,
     config=ConfigDict(extra="forbid", allow_inf_nan=False, validate_default=True),
 )
-class SearchConfig:
+class SearchConfig(SearchBudget):
     """One bot’s explicit Search configuration, shared by all launch paths."""
 
     algorithm: Literal["local_update"] = "local_update"
     belief: Literal["physical_deal"] = "physical_deal"
-    worlds: int = Field(default=1, ge=1, le=64, strict=True)
+    # Academy's JSON configuration also has to round-trip through JavaScript.
+    rollouts: int | None = Field(
+        default=None, kw_only=True, ge=1, le=2**53 - 1, strict=True
+    )
+    worlds: int | None = Field(default=1, ge=1, le=1024, strict=True)
     depth: int = Field(default=1, ge=1, le=40, strict=True)
     decision_seconds: float = Field(default=30, gt=0, le=30, strict=True)
     alpha: float = Field(default=0.02, ge=0, strict=True)
     beta: float = Field(default=1, gt=0, strict=True)
+    prior_floor: float = Field(default=0.01, ge=0, le=1, strict=True)
 
 
 class SearchError(RuntimeError):
@@ -137,9 +183,10 @@ def search_unavailable(runner: PolicyRunner) -> str | None:
     if reason:
         return reason
     if not all(
-        callable(getattr(runner.session, name, None)) for name in ("evaluate", "fork")
+        callable(getattr(runner.session, name, None))
+        for name in ("observation_layout", "evaluate")
     ):
-        return "Search requires full probabilities, signed values and isolated forks."
+        return "Search requires an observation layout and a batched policy and value evaluator."
     return None
 
 
@@ -161,9 +208,14 @@ def search_descriptor(
     reason = descriptor_search_unavailable(base)
     if reason:
         raise SearchError("mirror_unavailable", reason)
+    budget = (
+        f"{spec.rollouts} rollouts/decision at depth {spec.depth}"
+        if spec.rollouts is not None
+        else f"{spec.worlds}×{spec.depth}"
+    )
     return replace(
         base,
-        name=f"{base.name} + search {spec.worlds}×{spec.depth}",
+        name=f"{base.name} + search {budget}",
         runner=f"search/{source or search_source_identity()}",
         config={"base_policy": base.id, "mirror": asdict(spec)},
         base_policy=base,
@@ -191,13 +243,374 @@ def search_source_identity() -> str:
 
 
 @dataclass(frozen=True)
-class _RolloutEvidence:
-    world_seed: int
-    rollout_seed: int
-    action: int
-    commands: int
-    value: float
-    terminal: bool
+class Root:
+    """Worlds and nonnegative weights in sample order, actions in offer order.
+
+    Seeds have shape [worlds, actions] and bind the independent policy draws
+    to the sampler's world and original offer order.
+    """
+
+    viewer: int
+    worlds: Sequence[managym.Env | managym.GameSnapshot]
+    weights: Sequence[float]
+    actions: Sequence[int]
+    rollout_seeds: Sequence[Sequence[int]]
+
+    @classmethod
+    def from_physical_worlds(
+        cls, viewer: int, worlds: Sequence[PhysicalSearchWorld], actions: Sequence[int]
+    ) -> Root:
+        """Give each physical draw equal weight and keep seeds keyed by original offer."""
+        return cls(
+            viewer,
+            [world.snapshot for world in worlds],
+            [1 / len(worlds)] * len(worlds),
+            actions,
+            [[world.branch_seeds[action] for action in actions] for world in worlds],
+        )
+
+
+@dataclass(frozen=True)
+class RolloutValues:
+    values: FloatArray  # [worlds, actions], signed for the root viewer
+    pooled: FloatArray  # [actions], weighted over worlds
+    by_depth: FloatArray  # [depth, worlds, actions], carrying finished results forward
+    commands: NDArray[np.int64]
+    terminal: NDArray[np.bool_]
+    truncated_decisions: int
+    # [worlds, actions], valid for nonterminal leaves
+    leaf_turns: FloatArray | None = None
+
+
+Evaluate = Callable[
+    [managym.ObservationBatch], tuple[NDArray[np.floating], NDArray[np.floating]]
+]
+FORWARD_ROWS = 1024
+
+
+def truncated_action_slots(
+    vector: managym.VectorEnv,
+    rows: Sequence[tuple[managym.ObservationBatch, int]],
+    active: Sequence[bool],
+    capacity: int,
+) -> list[int]:
+    """Read native offers only where the encoded row could have hit the cap."""
+    counts: dict[managym.ObservationBatch, list[int]] = {}
+    saturated = []
+    for (batch, row), live in zip(rows, active, strict=True):
+        if live and batch not in counts:
+            counts[batch] = batch.action_counts
+        saturated.append(live and counts[batch][row] == capacity)
+    if not any(saturated):
+        return []
+    return [
+        slot
+        for slot, frame in enumerate(vector.semantic_decision_frames_json(saturated))
+        if frame is not None and len(DecisionFrame.from_json(frame).offers) > capacity
+    ]
+
+
+def policy_probabilities(
+    logits: NDArray[np.floating], counts: Sequence[int]
+) -> list[FloatArray]:
+    """Normalize each row over its complete legal offers, preserving exact zeros."""
+    if logits.ndim != 2 or logits.shape[0] != len(counts):
+        raise SearchError(
+            "mirror_invalid_evaluation", "Policy rows differ from native offers."
+        )
+    probabilities = []
+    for scores, count in zip(logits, counts, strict=True):
+        legal = np.asarray(scores[:count], dtype=np.float64)
+        # The maximum is finite exactly when the row has support and contains
+        # neither NaN nor +inf. Legal offers with -inf retain zero weight.
+        peak = legal.max(initial=-np.inf)
+        if not 0 < count <= len(scores) or not np.isfinite(peak):
+            raise SearchError(
+                "mirror_invalid_evaluation", "Invalid legal-action logits."
+            )
+        weights = np.exp(legal - peak)
+        probabilities.append(weights / weights.sum())
+    return probabilities
+
+
+def restrict_prior(base: FloatArray, floor: float) -> tuple[FloatArray, list[int]]:
+    """Keep the supported offers above the floor, or the highest prior."""
+    actions = np.flatnonzero((base > 0) & (base >= floor)).tolist()
+    if not actions:
+        actions = [int(base.argmax())]
+    restricted = np.zeros_like(base)
+    restricted[actions] = base[actions]
+    restricted /= restricted.sum()
+    return restricted, actions
+
+
+@dataclass
+class RolloutSlots:
+    indices: list[int]
+    vector: managym.VectorEnv
+    outcomes: dict[str, np.ndarray]
+    active: list[bool]
+    native_seconds: tuple[float, float] = (0.0, 0.0)
+
+    def record_native_time(self, profiler: PhaseTimer) -> None:
+        # Native clocks accumulate from snapshot load through the final ply.
+        step, encode = self.vector.buffered_call_timings()
+        profiler.record("step", step - self.native_seconds[0])
+        profiler.record("encode", encode - self.native_seconds[1])
+        self.native_seconds = step, encode
+
+
+class PhaseTimer(Protocol):
+    """Minimal nested timer interface compatible with `manabot.infra.profiler.Profiler`."""
+
+    def track(self, label: str) -> AbstractContextManager[object]: ...
+    def record(self, label: str, seconds: float) -> None: ...
+
+
+def _phase(profiler: PhaseTimer | None, label: str) -> AbstractContextManager[object]:
+    return profiler.track(label) if profiler is not None else nullcontext()
+
+
+def rollout_values(
+    roots: Sequence[Root],
+    evaluate: Evaluate,
+    layout: managym.ObservationLayout,
+    *,
+    depth: int,
+    threads: int = 8,
+    forward_rows: int = FORWARD_ROWS,
+    action_overflow: str = "error",
+    check: Callable[[], None],
+    profiler: PhaseTimer | None = None,
+    command_trace: list[list[int]] | None = None,
+    _read_turns: Callable[[managym.ObservationBatch], FloatArray] | None = None,
+    _turn_limits: Sequence[int] | None = None,
+    _rollout_mana_payment: managym.ManaPayment | None = None,
+) -> list[RolloutValues]:
+    """Step one native Command per live branch and evaluate each ply's frontier.
+
+    Terminal results use the native winner. At a cutoff, the next chooser's
+    estimate is signed for the root viewer and carried forward. The internal
+    turn cutoff uses one absolute native turn per root and reads the policy
+    frontier. Only forwards over the row bound split a frontier. Deadline
+    checks bracket native steps and inference. An optional trace receives
+    one row per vector step, with -1 for inactive slots.
+    """
+    if depth < 1:
+        raise ValueError("rollouts require positive depth")
+    if forward_rows < 1:
+        raise ValueError("rollouts require a positive forward row limit")
+    if _turn_limits is not None:
+        if len(_turn_limits) != len(roots):
+            raise ValueError("turn cutoffs require one limit per root")
+        if _read_turns is None:
+            raise ValueError("turn cutoffs require a frontier turn reader")
+    grouped: dict[tuple[bool, bool], list[tuple[int, managym.SlotLoad]]] = {}
+    weights_by_root: list[FloatArray] = []
+    spans: list[slice] = []
+    choices: list[int] = []
+    viewers: list[int] = []
+    branch_turn_limits: list[int] = []
+    rngs: list[np.random.Generator] = []
+    # The evaluator controls both branch seats even when the live game uses a
+    # built-in opponent. Retain visible history without appending to memory.
+    options = managym.RestoreOptions._rollout(mana_payment=_rollout_mana_payment)
+    for root_index, root in enumerate(roots):
+        weights = np.asarray(root.weights, dtype=np.float64)
+        shape = (len(root.worlds), len(root.actions))
+        if (
+            root.viewer not in (0, 1)
+            or not all(shape)
+            or weights.shape != (shape[0],)
+            or not np.isfinite(weights).all()
+            or np.any(weights < 0)
+            or not np.isclose(weights.sum(), 1)
+        ):
+            raise ValueError(
+                "rollouts require a chooser, worlds, normalized weights and actions"
+            )
+        seeds = root.rollout_seeds
+        if len(seeds) != shape[0] or any(len(row) != shape[1] for row in seeds):
+            raise ValueError("rollout seeds must align with worlds and actions")
+        start = len(choices)
+        for row, source in enumerate(root.worlds):
+            check()
+            world = source.snapshot() if isinstance(source, managym.Env) else source
+            if world.acting_player != root.viewer:
+                raise ValueError("world does not have the root chooser")
+            group = grouped.setdefault(
+                (world.skip_trivial, world.decision_memory_include_own), []
+            )
+            for col, action in enumerate(root.actions):
+                group.append(
+                    (
+                        len(choices),
+                        managym.SlotLoad.snapshot(len(group), world, options),
+                    )
+                )
+                choices.append(action)
+                viewers.append(root.viewer)
+                rngs.append(np.random.default_rng(seeds[row][col]))
+        weights_by_root.append(weights)
+        spans.append(slice(start, len(choices)))
+        if _turn_limits is not None:
+            branch_turn_limits.extend(
+                [_turn_limits[root_index]] * (len(choices) - start)
+            )
+
+    pools = []
+    with _phase(profiler, "load"):
+        for (skip_trivial, include_own), group in grouped.items():
+            check()
+            indices, loads = zip(*group, strict=True)
+            count = len(indices)
+            outcomes = {
+                "rewards": np.zeros(count, dtype=np.float64),
+                "terminated": np.zeros(count, dtype=np.uint8),
+                "truncated": np.zeros(count, dtype=np.uint8),
+            }
+            vector = managym.VectorEnv(
+                count,
+                skip_trivial=skip_trivial,
+                decision_memory_include_own=include_own,
+                decision_events=layout.policy_history,
+                threads=min(threads, count),
+            )
+            vector.set_observation_layout(outcomes, layout, action_overflow)
+            vector.load_slots_into_buffers(loads)
+            pool = RolloutSlots(list(indices), vector, outcomes, [True] * count)
+            pools.append(pool)
+            if profiler is not None:
+                pool.record_native_time(profiler)
+            check()
+
+    commands = np.zeros(len(choices), dtype=np.int64)
+    truncated_decisions = np.zeros(len(choices), dtype=np.int64)
+    action_cap = layout.limits.actions
+    terminal = np.zeros(len(choices), dtype=np.bool_)
+    values = np.zeros(len(choices), dtype=np.float64)
+    leaf_turns = np.zeros_like(values) if _read_turns is not None else None
+    by_depth = np.empty((depth, len(choices)), dtype=np.float64)
+    for ply in range(depth):
+        rows: list[tuple[managym.ObservationBatch, int]] = []
+        pending: list[tuple[RolloutSlots, int, int]] = []
+        for pool in pools:
+            if not any(pool.active):
+                continue
+            check()
+            actions = [choices[index] for index in pool.indices]
+            if command_trace is not None:
+                command_trace.append(
+                    [
+                        action if active else -1
+                        for action, active in zip(actions, pool.active, strict=True)
+                    ]
+                )
+            pool.vector.step_into_buffers(actions, pool.active)
+            if profiler is not None:
+                pool.record_native_time(profiler)
+            check()
+            if pool.outcomes["truncated"].any():
+                raise SearchError(
+                    "mirror_rollout_truncated",
+                    "Rollout ended without an authoritative outcome.",
+                )
+            actors = pool.vector.current_agent_indices()
+            winners = pool.vector.winner_indices()
+            slot_rows = pool.vector.observation_rows()
+            if action_overflow == "first-legal":
+                live = [
+                    active and not ended
+                    for active, ended in zip(
+                        pool.active, pool.outcomes["terminated"], strict=True
+                    )
+                ]
+                for slot in truncated_action_slots(
+                    pool.vector, slot_rows, live, action_cap
+                ):
+                    truncated_decisions[pool.indices[slot]] += 1
+            for slot, (index, active) in enumerate(
+                zip(pool.indices, pool.active, strict=True)
+            ):
+                if not active:
+                    continue
+                commands[index] += 1
+                if pool.outcomes["terminated"][slot]:
+                    pool.active[slot] = False
+                    terminal[index] = True
+                    winner = winners[slot]
+                    values[index] = (
+                        0 if winner < 0 else (1 if winner == viewers[index] else -1)
+                    )
+                else:
+                    rows.append(slot_rows[slot])
+                    pending.append((pool, slot, actors[slot]))
+
+        continued = False
+        for start in range(0, len(rows), forward_rows):
+            check()
+            with _phase(profiler, "gather"):
+                chunk = rows[start : start + forward_rows]
+                batch = chunk[0][0]
+                # Vector writes already share one packed allocation and row order.
+                # Gather only when finished rows, mixed slot layouts or chunking
+                # make the frontier a proper selection.
+                if batch.batch_size != len(chunk) or any(
+                    source is not batch or row != at
+                    for at, (source, row) in enumerate(chunk)
+                ):
+                    batch = batch.gather(chunk)
+            turns = _read_turns(batch) if _read_turns is not None else None
+            logits, estimates = evaluate(batch)
+            check()
+            if estimates.shape != (len(chunk),) or not np.isfinite(estimates).all():
+                raise SearchError("mirror_numerical_failure", "Invalid rollout values.")
+            with _phase(profiler, "sample"):
+                probabilities = policy_probabilities(logits, batch.action_counts)
+                for row, ((pool, slot, actor), p, estimate) in enumerate(
+                    zip(
+                        pending[start : start + forward_rows],
+                        probabilities,
+                        estimates,
+                        strict=True,
+                    )
+                ):
+                    index = pool.indices[slot]
+                    values[index] = estimate if actor == viewers[index] else -estimate
+                    if turns is not None:
+                        turn = turns[row]
+                        leaf_turns[index] = turn
+                        if (
+                            _turn_limits is not None
+                            and turn >= branch_turn_limits[index]
+                        ):
+                            pool.active[slot] = False
+                            continue
+                    if ply + 1 < depth:
+                        choices[index] = int(rngs[index].choice(len(p), p=p))
+                        continued = True
+
+        by_depth[ply] = values
+        if not continued:
+            by_depth[ply + 1 :] = values
+            break
+
+    results = []
+    for root, weights, span in zip(roots, weights_by_root, spans, strict=True):
+        shape = (len(root.worlds), len(root.actions))
+        matrix = values[span].reshape(shape)
+        results.append(
+            RolloutValues(
+                matrix,
+                weights @ matrix,
+                by_depth[:, span].reshape(depth, *shape),
+                commands[span].reshape(shape),
+                terminal[span].reshape(shape),
+                int(truncated_decisions[span].sum()),
+                leaf_turns[span].reshape(shape) if leaf_turns is not None else None,
+            )
+        )
+    return results
 
 
 def search_decision(
@@ -207,21 +620,100 @@ def search_decision(
     spec: SearchConfig,
     *,
     seed: int,
-) -> BotDecision:
-    """Return one searched decision without changing the live engine or session.
+) -> SearchDecision:
+    """Return the last completed stage for the runner's bound Command."""
+    started = time.perf_counter()
+    completed: SearchDecision | None = None
+    try:
+        for completed in search_decision_stages(runner, env, obs, spec, seed=seed):
+            pass
+    except SearchError as exc:
+        if completed is None or exc.reason != "mirror_deadline_exceeded":
+            raise
+        assert completed.mirror is not None
+        return replace(
+            completed,
+            mirror=replace(completed.mirror, seconds=time.perf_counter() - started),
+        )
+    assert completed is not None
+    return completed
 
-    Depth counts the root action. Each sampled world is shared by every action
-    on the base support; each world/action branch has independent policy and
-    action-sampling RNG. Deadline failures discard all estimates. The runner
-    commits the returned choice through its ordinary bound Command authority.
-    Deadline checks bracket provider/native calls; an in-process call must
-    return before its overdue result can be rejected.
-    """
+
+@dataclass(frozen=True)
+class PhysicalSearchWorld:
+    snapshot: managym.GameSnapshot
+    seed: int
+    branch_seeds: list[int]
+
+
+def physical_search_worlds(
+    env: managym.Env,
+    frame: DecisionFrame,
+    viewer_hash: str,
+    *,
+    seed: int,
+    check: Callable[[], None],
+) -> Iterator[PhysicalSearchWorld]:
+    """Sample in prefix order, with independent policy draws by native offer."""
+    viewer = frame.actor
+    world_rng = np.random.default_rng(seed ^ 0x345ABC)
+    rollout_rng = np.random.default_rng(seed ^ 0x98BCDA)
+    while True:
+        check()
+        world_seed = int(world_rng.integers(0, 2**63))
+        world = env.clone_env()
+        try:
+            world.determinize(seed=world_seed, perspective=viewer)
+        except managym.AgentError as exc:
+            raise SearchError("mirror_world_unavailable", str(exc)) from exc
+        if (
+            world.semantic_viewer_state_hash(viewer) != viewer_hash
+            or DecisionFrame.from_json(world.semantic_decision_frame_json()).offers
+            != frame.offers
+        ):
+            raise SearchError(
+                "mirror_world_mismatch",
+                "Sampled world changed the viewer or legal offers.",
+            )
+        yield PhysicalSearchWorld(
+            world.snapshot(),
+            world_seed,
+            rollout_rng.integers(0, 2**63, size=len(frame.offers)).tolist(),
+        )
+
+
+def sample_search_target(target: FloatArray, *, seed: int) -> int:
+    """Draw from the same uniform variate for every stage of a decision."""
+    draw = np.random.default_rng(seed ^ 0xABCDEF).random()
+    supported = np.flatnonzero(target > 0)
+    # The cumulative sum can end just below one by roundoff.
+    at = min(
+        int(np.searchsorted(np.cumsum(target[supported]), draw, side="right")),
+        len(supported) - 1,
+    )
+    return int(supported[at])
+
+
+def search_decision_stages(
+    runner: PolicyRunner,
+    env: managym.Env,
+    obs: managym.Observation,
+    spec: SearchConfig,
+    *,
+    seed: int,
+    probe_worlds: int = 16,
+    threads: int = 8,
+) -> Iterator[SearchDecision]:
+    """Yield completed stages sharing one sample prefix and a decision deadline."""
+    from managym.policy import encode_policy_observations
+
     unavailable = search_unavailable(runner)
     if unavailable:
         raise SearchError("mirror_unavailable", unavailable)
     if type(seed) is not int or not 0 <= seed < 2**64:
         raise ValueError("Search seed must be an unsigned 64-bit integer.")
+    if probe_worlds < 1:
+        raise ValueError("Search requires a positive probe size.")
     viewer = runner.seat
     if env.current_agent_index() != viewer or int(obs.agent.player_index) != viewer:
         raise SearchError(
@@ -237,8 +729,6 @@ def search_decision(
                 "Search reached its time limit. Retry the pending decision explicitly.",
             )
 
-    # Native constraints enforce open decklists before any model work. The
-    # retained digest contains public constraints, never the actual hidden deal.
     try:
         constraints = json.loads(env.hidden_hand_constraints_json(viewer))
     except managym.AgentError as exc:
@@ -246,219 +736,131 @@ def search_decision(
     frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
     viewer_hash = env.semantic_viewer_state_hash(viewer)
     source = cast("SearchPolicySession", runner.session)
-    known_sessions: list[SearchPolicySession] = [source]
-    rng = np.random.default_rng(seed ^ 0x345ABC)
-    evidence: list[_RolloutEvidence] = []
+    layout = source.observation_layout()
 
-    with ExitStack() as resources:
-
-        def fork(branch_seed: int, owner: ExitStack) -> SearchPolicySession:
-            check()
-            branch = source.fork(seed=branch_seed)
-            if any(branch is existing for existing in known_sessions):
-                raise SearchError(
-                    "mirror_branch_isolation",
-                    "Policy fork reused live or branch state.",
-                )
-            known_sessions.append(branch)
-
-            def release() -> None:
-                known_sessions.pop()
-                branch.close()
-
-            owner.callback(release)
-            if not callable(getattr(branch, "evaluate", None)):
-                raise SearchError("mirror_unavailable", "Policy fork has no evaluator.")
-            check()
-            return branch
-
-        def evaluate(
-            session: SearchPolicySession,
-            engine: managym.Env,
-            observation: managym.Observation,
-        ) -> tuple[NDArray[np.float64], float]:
-            check()
-            actor = int(engine.current_agent_index())
-            # Use the live reset/step projection: for_player omits recent events
-            # and a canonical JSON round trip also loses selector focus.
-            if int(observation.agent.player_index) != actor:
-                raise SearchError(
-                    "mirror_invalid_view", "Rollout observation changed its chooser."
-                )
-            view = runner.view(observation)
-            # Search v1 sessions evaluate either seat from current view alone.
-            view = replace(
-                view,
-                seat=actor,
-                capture_json=engine.capture_decision(actor, 0).to_json(),
-            )
-            result = session.evaluate(view)
-            check()
-            try:
-                probabilities = np.array(
-                    result.probabilities, dtype=np.float64, copy=True
-                )
-                value = result.value
-                valid = (
-                    probabilities.shape == (len(view.choices),)
-                    and bool(probabilities.size)
-                    and bool(np.isfinite(probabilities).all())
-                    and not bool(np.any(probabilities < 0))
-                    and math.isclose(float(probabilities.sum()), 1, abs_tol=1e-5)
-                    and value.seat == actor
-                    and value.semantic == "signed_outcome"
-                    and math.isfinite(value.value)
-                    and -1 <= value.value <= 1
-                )
-            except (AttributeError, TypeError, ValueError):
-                raise SearchError(
-                    "mirror_invalid_evaluation",
-                    "Policy returned no valid search evaluation.",
-                ) from None
-            if not valid:
-                raise SearchError(
-                    "mirror_invalid_evaluation",
-                    "Search requires full legal probabilities and signed outcome values from the acting seat.",
-                )
-            return probabilities, float(value.value)
-
-        base, root_value = evaluate(fork(seed ^ 0xABCDEF, resources), env, obs)
-        supported = [int(action) for action in np.flatnonzero(base > 0)]
-        if len(frame.offers) != len(base):
-            raise SearchError(
-                "mirror_invalid_evaluation", "Policy rows differ from native offers."
-            )
-        # Every supported action visits every world, or the whole search fails.
-        # Unsupported actions keep missing values rather than synthetic zeros.
-        sums = np.where(base > 0, 0.0, np.nan)
-        for _ in range(spec.worlds):
-            check()
-            world_seed = int(rng.integers(0, 2**63))
-            world = env.clone_env()
-            # The native physical-deal sampler reserves viewer-known cards,
-            # samples the residual pool with multiplicities and rebinds hidden
-            # commitments. It also shuffles unknown library orders. No Python
-            # hand ontology, enumeration or read of the true hand is needed.
-            try:
-                world.determinize(seed=world_seed, perspective=viewer)
-            except managym.AgentError as exc:
-                raise SearchError("mirror_world_unavailable", str(exc)) from exc
-            if (
-                world.semantic_viewer_state_hash(viewer) != viewer_hash
-                or DecisionFrame.from_json(world.semantic_decision_frame_json()).offers
-                != frame.offers
-            ):
-                raise SearchError(
-                    "mirror_world_mismatch",
-                    "Sampled world changed the viewer or legal offers.",
-                )
-            for action in supported:
-                check()
-                rollout_seed = int(rng.integers(0, 2**63))
-                with ExitStack() as branch_resources:
-                    session = fork(rollout_seed, branch_resources)
-                    action_rng = np.random.default_rng(rollout_seed)
-                    runtime = managym.SelectedBranchRuntime(
-                        f"search-{seed}-{len(evidence)}", False
-                    )
-                    branch = runtime.fork_exact(world, "world")
-                    choice = action
-                    value = 0.0
-                    actor = viewer
-                    for ply in range(spec.depth):
-                        check()
-                        next_observation, _, _, truncated, _, _ = (
-                            runtime.apply_policy_choice(branch, "child", choice)
-                        )
-                        if truncated:
-                            raise SearchError(
-                                "mirror_rollout_truncated",
-                                "Rollout ended without an authoritative outcome.",
-                            )
-                        if branch.is_game_over():
-                            break
-                        actor = int(branch.current_agent_index())
-                        probabilities, value = evaluate(
-                            session, branch, next_observation
-                        )
-                        if ply + 1 < spec.depth:
-                            # Normalize floating-point summation error only. Exact
-                            # base zeros remain zero; no probability floor is added.
-                            choice = int(
-                                action_rng.choice(
-                                    len(probabilities),
-                                    p=probabilities / probabilities.sum(),
-                                )
-                            )
-                    terminal = bool(branch.is_game_over())
-                    if terminal:
-                        winner = branch.winner_index()
-                        signed = (
-                            0.0
-                            if winner is None
-                            else (1.0 if winner == viewer else -1.0)
-                        )
-                    else:
-                        signed = value if actor == viewer else -value
-                    sums[action] += signed
-                    evidence.append(
-                        _RolloutEvidence(
-                            world_seed, rollout_seed, action, ply + 1, signed, terminal
-                        )
-                    )
-                    check()
-        values = sums / spec.worlds
-        reference = np.full(len(base), 1 / len(base))
-        try:
-            target = regularized_update(
-                base, values, reference, alpha=spec.alpha, beta=spec.beta
-            )
-        except ValueError as exc:
-            raise SearchError("mirror_numerical_failure", str(exc)) from exc
+    def evaluate(
+        batch: managym.ObservationBatch,
+    ) -> tuple[NDArray[np.floating], NDArray[np.floating]]:
         check()
+        logits, values = source.evaluate(batch)
+        check()
+        if values.shape != (batch.batch_size,) or not np.all(np.abs(values) <= 1):
+            raise SearchError(
+                "mirror_invalid_evaluation",
+                "Search requires signed outcome values in [-1, 1].",
+            )
+        return logits, values
 
-    # Cleanup is inside the budget and must succeed before a proposal exists.
-    check()
-    scores = [float(value) if base[i] > 0 else None for i, value in enumerate(values)]
-    receipt = {
-        "schema": "managym.mirror-search/v1",
-        "policy": runner.base_descriptor.id,
-        "source": runner.search_runtime or search_source_identity(),
-        "spec": asdict(spec),
-        "seed": seed,
-        "viewer": viewer,
-        "viewer_state_hash": viewer_hash,
-        "belief": NATIVE_PHYSICAL_BELIEF,
-        "constraints": constraints,
-        "base": base.tolist(),
-        "values": scores,
-        "reference": reference.tolist(),
-        "target": target.tolist(),
-        "rollouts": [asdict(row) for row in evidence],
-    }
-    action = int(rng.choice(len(target), p=target))
-    receipt_sha256 = _digest(receipt)
-    check()
-    return SearchDecision(
-        action=action,
-        probabilities=target.tolist(),
-        value=root_value,
-        value_semantic="signed_outcome",
-        search_scores=scores,
-        belief=BeliefSummary(
-            NATIVE_PHYSICAL_BELIEF, _digest(constraints), 1.0, spec.worlds
-        ),
-        mirror=SearchSummary(
-            algorithm=MIRROR_METHOD,
-            worlds=spec.worlds,
-            depth=spec.depth,
-            alpha=spec.alpha,
-            beta=spec.beta,
-            rollouts=len(evidence),
-            decision_seconds=spec.decision_seconds,
-            seconds=time.perf_counter() - started,
-            seed=f"{seed:016x}",
-            prior=base.tolist(),
-            receipt_sha256=receipt_sha256,
-        ),
+    root_batch = encode_policy_observations([obs], layout)
+    logits, estimates = evaluate(root_batch)
+    (base,) = policy_probabilities(logits, root_batch.action_counts)
+    root_value = float(estimates[0])
+    if len(frame.offers) != len(base):
+        raise SearchError(
+            "mirror_invalid_evaluation", "Policy rows differ from native offers."
+        )
+    restricted, actions = restrict_prior(base, spec.prior_floor)
+    reference = np.full(len(base), 1 / len(base))
+    samples = physical_search_worlds(env, frame, viewer_hash, seed=seed, check=check)
+    evidence: list[dict[str, int | float | bool]] = []
+    sums = np.zeros(len(actions), dtype=np.float64)
+    completed = 0
+    source_id = runner.search_runtime or search_source_identity()
+    session_identity = getattr(source, "runner_identity", None)
+    evaluator = (
+        session_identity
+        if isinstance(session_identity, str)
+        else runner.base_descriptor.runner
     )
+    if len(actions) == 1:
+        stages = [0]
+    else:
+        world_count = spec.world_count(len(actions))
+        stages = (
+            [probe_worlds, world_count] if probe_worlds < world_count else [world_count]
+        )
+    for total in stages:
+        worlds = list(islice(samples, total - completed))
+        values = np.full_like(base, np.nan)
+        if worlds:
+            root = Root.from_physical_worlds(viewer, worlds, actions)
+            (result,) = rollout_values(
+                [root],
+                evaluate,
+                root_batch.layout,
+                depth=spec.depth,
+                threads=threads,
+                check=check,
+            )
+            for row, world in enumerate(worlds):
+                sums += result.values[row]
+                for col, action in enumerate(actions):
+                    evidence.append(
+                        {
+                            "world_seed": world.seed,
+                            "rollout_seed": root.rollout_seeds[row][col],
+                            "action": action,
+                            "commands": int(result.commands[row, col]),
+                            "value": float(result.values[row, col]),
+                            "terminal": bool(result.terminal[row, col]),
+                        }
+                    )
+            values[actions] = sums / total
+            try:
+                target = regularized_update(
+                    restricted, values, reference, alpha=spec.alpha, beta=spec.beta
+                )
+            except ValueError as exc:
+                raise SearchError("mirror_numerical_failure", str(exc)) from exc
+            searched = actions
+        else:
+            target = restricted
+            searched = []
+
+        scores = [float(value) if np.isfinite(value) else None for value in values]
+        receipt = {
+            "schema": "managym.mirror-search/v1",
+            "policy": runner.base_descriptor.id,
+            "evaluator": evaluator,
+            "source": source_id,
+            "spec": asdict(spec),
+            "seed": seed,
+            "viewer": viewer,
+            "viewer_state_hash": viewer_hash,
+            "belief": NATIVE_PHYSICAL_BELIEF,
+            "constraints": constraints,
+            "base": base.tolist(),
+            "values": scores,
+            "reference": reference.tolist(),
+            "target": target.tolist(),
+            "searched_actions": searched,
+            "rollouts": evidence,
+        }
+        receipt_sha256 = _digest(receipt)
+        check()
+        completed = total
+        yield SearchDecision(
+            action=sample_search_target(target, seed=seed),
+            probabilities=target.tolist(),
+            value=root_value,
+            value_semantic="signed_outcome",
+            search_scores=scores,
+            belief=BeliefSummary(
+                NATIVE_PHYSICAL_BELIEF, _digest(constraints), 1.0, total
+            ),
+            mirror=SearchSummary(
+                algorithm=MIRROR_METHOD,
+                worlds=total,
+                depth=spec.depth,
+                alpha=spec.alpha,
+                beta=spec.beta,
+                rollouts=len(evidence),
+                decision_seconds=spec.decision_seconds,
+                seconds=time.perf_counter() - started,
+                seed=f"{seed:016x}",
+                prior=base.tolist(),
+                receipt_sha256=receipt_sha256,
+                searched_actions=searched,
+                evaluator=evaluator,
+            ),
+        )

@@ -210,7 +210,7 @@ describe('PresentationPlayer track store', () => {
     expect(player.incomplete).toBe(false);
   });
 
-  it('rebuilds a canonical prefix on backward/forward seek and after Study', () => {
+  it('rebuilds a canonical prefix on backward/forward seek and after a policy line', () => {
     const player = createPresentationPlayer();
     const batches = LIGHTNING_BOLT_PRESENTATION.events.map(event => ({ events: [event], labels: LIGHTNING_BOLT_PRESENTATION.labels }));
     player.loadPrefix(batches, 'replay:one');
@@ -218,9 +218,9 @@ describe('PresentationPlayer track store', () => {
     player.loadPrefix(batches.slice(0, 2), 'replay:one');
     expect(player.events.map(event => event.seq)).toEqual([900, 901]);
     const branchLabels = structuredClone(LIGHTNING_BOLT_PRESENTATION.labels);
-    branchLabels.objects['31:0'] = 'Study only';
-    player.loadEvents([LIGHTNING_BOLT_PRESENTATION.events[0]], branchLabels, 'study:one');
-    expect(player.labelsAt(0).objects['31:0']).toBe('Study only');
+    branchLabels.objects['31:0'] = 'Line only';
+    player.loadEvents([LIGHTNING_BOLT_PRESENTATION.events[0]], branchLabels, 'line:one');
+    expect(player.labelsAt(0).objects['31:0']).toBe('Line only');
     player.loadPrefix(batches, 'replay:one');
     expect(player.events).toHaveLength(5);
     expect(player.labels.objects['31:0']).toBe('Lightning Bolt');

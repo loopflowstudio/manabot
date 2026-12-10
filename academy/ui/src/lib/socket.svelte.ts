@@ -18,6 +18,7 @@ import {
   validatePresentationUpdate,
 } from './presentation';
 import { presentationPlayer } from './presentation.svelte';
+import { parseSearchConfig } from './search';
 import type {
   ClientMessage,
   FrameUpdate,
@@ -28,7 +29,7 @@ import type {
 } from './types';
 
 function applyLaunchSetup(setup: LaunchSetup): void {
-  gameStore.searchConfig = setup.mirror ?? null;
+  gameStore.searchConfig = parseSearchConfig(setup.mirror ?? null);
   const decks = sanitizeDeckSelection({ hero: setup.hero_deck, villain: setup.villain_deck });
   if (decks) { gameStore.setHeroDeck(decks.hero); gameStore.setVillainDeck(decks.villain); }
   gameStore.deckImport = setup.deck_import ?? null;
@@ -153,6 +154,15 @@ export function parseServerMessage(raw: string): ServerMessage | null {
     const messageType = (parsed as { type?: unknown }).type;
     if (typeof messageType !== 'string' || !VALID_SERVER_TYPES.has(messageType)) {
       return null;
+    }
+    if (messageType === 'observation' || messageType === 'game_over') {
+      const recovery = (parsed as { recovery?: Partial<RecoveryEnvelope> }).recovery;
+      const frame = recovery?.frame;
+      if (!frame?.projection?.agent || typeof frame.match_id !== 'string'
+        || !Array.isArray(frame.offers) || !Array.isArray(recovery?.presentation_tail)
+        || !Array.isArray(recovery?.accepted_commands)) {
+        return null;
+      }
     }
     return parsed as ServerMessage;
   } catch {
@@ -520,7 +530,7 @@ export class GameSocketController {
     if ('work' in message) gameStore.work = message.work ?? null;
     if ('mirror_retry' in message) gameStore.searchRetry = message.mirror_retry ?? null;
     if ('mirror' in message) {
-      const search = message.mirror ?? null;
+      const search = parseSearchConfig(message.mirror ?? null);
       gameStore.activeSearchConfig = search;
       if (!gameStore.observation || this.pendingResume || message.game !== gameStore.gameId) {
         gameStore.searchConfig = search;
@@ -556,52 +566,36 @@ export class GameSocketController {
       gameStore.applyGame(message);
       if (message.game && message.game !== this.game) this.attach(message.game);
       if (!this.pendingCommand) gameStore.endCommand();
-      if (message.recovery) {
-        const sameMatch = matchBefore === message.recovery.frame.match_id;
-        const seatSwapped = sameMatch && seatBefore !== null && seatBefore !== message.recovery.frame.projection.agent.player_index;
-        const prevLastSeq = sameMatch && !seatSwapped ? (presentationPlayer.events.at(-1)?.seq ?? -1) : -1;
-        this.applyRecovery(message.recovery);
-        if (seatSwapped) {
-          gameStore.keptBoards = null;
-          const lastSeq = presentationPlayer.events.at(-1)?.seq ?? -1;
-          gameStore.historyNotes = gameStore.historyNotes
-            .filter(note => note.actor === 'note')
-            .map(note => (note.afterSeq > lastSeq ? { ...note, afterSeq: lastSeq } : note));
-        }
-        const patches = message.boards ?? [];
-        // Recovery on reconnect/reload brings presentation_tail with no earlier
-        // boards; only span the frame board across freshly delivered non-pass
-        // events (never across missed pre-reconnect or pre-swap events).
-        const freshNonPass = seatSwapped
-          ? []
-          : message.recovery.presentation_tail.filter(
-              event => event.seq > prevLastSeq && event.kind.kind !== 'passed',
-            );
-        const isReconnect = message.recovery.reason === 'reconnect';
-        const range = (!isReconnect || patches.length > 0) && freshNonPass.length > 0
-          ? {
-              first: isReconnect && patches.length > 0 ? patches[0].first : freshNonPass[0].seq,
-              last: freshNonPass.at(-1)!.seq,
-            }
-          : null;
-        gameStore.applyStepBoards(message.recovery.frame, patches, range);
-        this.reconcileCommand(message.recovery);
-      } else if (message.type === 'observation') {
-        gameStore.applyObservation(
-          message.data,
-          message.actions,
-          message.stops,
-          message.deck_names,
-          message.action_space ?? '',
-        );
-      } else {
-        gameStore.applyGameOver(
-          message.data,
-          message.winner,
-          message.stops,
-          message.deck_names,
-        );
+      const { recovery } = message;
+      const sameMatch = matchBefore === recovery.frame.match_id;
+      const seatSwapped = sameMatch && seatBefore !== null && seatBefore !== recovery.frame.projection.agent.player_index;
+      const prevLastSeq = sameMatch && !seatSwapped ? (presentationPlayer.events.at(-1)?.seq ?? -1) : -1;
+      this.applyRecovery(recovery);
+      if (seatSwapped) {
+        gameStore.keptBoards = null;
+        const lastSeq = presentationPlayer.events.at(-1)?.seq ?? -1;
+        gameStore.historyNotes = gameStore.historyNotes
+          .filter(note => note.actor === 'note')
+          .map(note => (note.afterSeq > lastSeq ? { ...note, afterSeq: lastSeq } : note));
       }
+      const patches = message.boards ?? [];
+      // Recovery on reconnect/reload brings presentation_tail with no earlier
+      // boards; only span the frame board across freshly delivered non-pass
+      // events (never across missed pre-reconnect or pre-swap events).
+      const freshNonPass = seatSwapped
+        ? []
+        : recovery.presentation_tail.filter(
+            event => event.seq > prevLastSeq && event.kind.kind !== 'passed',
+          );
+      const isReconnect = recovery.reason === 'reconnect';
+      const range = (!isReconnect || patches.length > 0) && freshNonPass.length > 0
+        ? {
+            first: isReconnect && patches.length > 0 ? patches[0].first : freshNonPass[0].seq,
+            last: freshNonPass.at(-1)!.seq,
+          }
+        : null;
+      gameStore.applyStepBoards(recovery.frame, patches, range);
+      this.reconcileCommand(recovery);
       // `/` opens on a game in progress, and on setup once it is over.
       if (this.game) {
         if (gameStore.gameOver) forgetGame(this.game);

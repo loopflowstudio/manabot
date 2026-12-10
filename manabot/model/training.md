@@ -14,11 +14,11 @@ retain their separate data/target contracts.
 
 ## Credit and behavior
 
-`model.returns.transition_gae` consumes rewards and end flags from the same
-transition. Each column follows the same player until terminal. Complete-game
-collection groups seat histories before packing them; terminal flags separate
-all seats and games. An interleaved native A/B/A stream must never go directly
-into the estimator. Changing reward signs cannot repair an incorrect trajectory.
+`policy.returns.transition_gae` consumes rewards and trajectory endpoints in
+the same decision row order. Each trajectory follows one player through a
+terminal or a cut. Collection groups seat histories before packing them. The
+learner resolves terminal flags and frozen viewer indexes once for both return
+estimators, sibling credit and selection diagnostics.
 
 Gamma and lambda advance per retained same-player decision, including consecutive
 decisions. Opponent and skipped forced decisions add no discount steps. One-seat

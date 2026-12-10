@@ -373,15 +373,18 @@ fn merchant_repeats_with_four_foods_and_preserves_exact_tap_commands() {
         assert!(can_activate(&s, source));
         activate(&mut s, source, 0);
         assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
-        for food in pair {
+        for (index, food) in pair.iter().enumerate() {
             assert_choice_contract(&s);
             let object = card_of(&s, *food);
             assert!(offered_cards(&s).contains(&object));
             select_card(&mut s, object);
-            assert!(tapped(&s, *food));
+            if index == 0 {
+                assert!(!tapped(&s, *food), "the first tap is only reserved");
+            }
             assert!(!offered_cards(&s).contains(&object));
         }
         assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        assert!(pair.iter().all(|food| tapped(&s, *food)));
         assert_choice_contract(&s);
         choose_mode(&mut s, 4);
         assert_eq!(
@@ -993,7 +996,7 @@ fn uncles_musings_mana_made_during_payment_keeps_the_color_choice() {
             .position(|offer| offer.label.contains(first))
             .unwrap();
         let mut fork = fork_stepping(&s, index);
-        while fork.game().state.stack_objects.is_empty() {
+        while fork.game().state.turn.casts.this_turn[0].is_empty() {
             spend_named(&mut fork, |label| label.contains("{G}"));
         }
         let spent = spell_spent(&fork, card);
@@ -1022,7 +1025,7 @@ fn toph_nested_filter_fee_is_not_part_of_the_cast_receipt() {
 
 #[test]
 fn toph_cast_receipt_includes_additional_mana_costs() {
-    use managym::state::{card::AdditionalCost, mana::ManaCost};
+    use managym::state::{ability::PaymentCost, card::AdditionalCost};
     let mut s = five_color_unfunded_setup(&["Toph, Greatest Earthbender"]);
     let land = s.force_permanent_on_battlefield(0, "Forest");
     only_pool(&mut s, "4RG");
@@ -1031,7 +1034,7 @@ fn toph_cast_receipt_includes_additional_mana_costs() {
     // additional cost. Toph's printed definition is unchanged.
     s.game_mut().state[card]
         .additional_costs
-        .push(AdditionalCost::RequiredWaterbend(ManaCost::parse("2")));
+        .push(AdditionalCost::Pay(PaymentCost::waterbend(2)));
     s.game_mut().scenario_refresh_priority().unwrap();
     choose(
         &mut s,

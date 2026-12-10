@@ -1,18 +1,23 @@
 # Experiments
 
 An experiment here is a module, the runs it launched and one report that stays
-on the record whichever way it goes. Most are exploratory. One that will be
-cited as a finding also commits its question, method and cost cap to git
-before it runs, and decides what the result means after reading it. This
-guide covers how a question becomes a report, what makes a result count, how
-a result becomes a decision, and the tools that declare and execute a
-comparison. The
-[research program](../manabot/RESEARCH.md) says which questions are open; the
-[experiments index](../experiments/README.md) lists every report.
+on the record whichever way it goes. Experiments serve two goals:
+
+1. **Produce knowledge.** Record what will inform future experiments in the
+   report and [experiment ledger](../experiments/ledger.tsv).
+2. **Move the standing recipe forward.** Integrate verified wins into the
+   applicable default as part of completing the experiment.
+
+Most runs are exploratory. One that will be cited as a finding also commits its
+question, method and cost cap to git before it runs, and decides what the result
+means after reading it. The [research program](../manabot/RESEARCH.md) names
+open questions. The [experiment directory](../experiments/README.md) lists
+active modules and data.
 
 - [What an experiment is](#what-an-experiment-is)
 - [How a claim gets made](#how-a-claim-gets-made)
 - [From a result to a decision](#from-a-result-to-a-decision)
+- [Experiment ledger](#experiment-ledger)
 - [A worked example](#a-worked-example)
 - [Failures worth reading](#failures-worth-reading)
 - [Declaring a comparison](#declaring-a-comparison)
@@ -32,7 +37,7 @@ runs track under its stem:
 
 ```sh
 uv run etude launch experiments/elemental.py --revision COMMIT --updates 3200 \
-    --hours 11.9 --usd-per-run 9 --rent l4
+    --hours 11.9 --usd-per-run 9 --rent l40s
 uv run etude eval experiments/elemental.py --source r2://manabot/jobs     # play what is new
 uv run etude report experiments/elemental.py --source r2://manabot/jobs --open  # draw what it played
 ```
@@ -53,15 +58,14 @@ eval checkpoint-pairs: 24 new, 0 running, 0 failed, running elemental/evals-1a2b
 Each tournament keeps its own results below that run, keyed by tournament and
 match as before, so reports and `statsdb` queries read them unchanged. The
 run's hour and dollar limits are the sums of its jobs', and `--max-usd` admits
-it as one run. Declare a plain synchronous `play(match)` for one match at a
-time, or `play_batch(matches, emit)` to play a wave of deals through the
+it as one run. Maintained benchmarks declare `play_batch(matches, emit)` calling
+`manabot.eval.batch_play.play_deals` to play waves of deals through the
 vectorized runner and emit each outcome as it finishes. Etude owns the
 persistent worker pool, checkpoint-locality bucketing and retries, and passes
 `ETUDE_EVAL_DEVICE` to each worker. Workers load and cache their own
-checkpoints in `manabot.eval.agents.PolicyCache` (`resident_policies()` for
-batched deals, `scalar_players(match)` for scalar deals), and each experiment
-declares precision on its deals (for example `Deal.precision` in
-`experiments/tla_trophies.py`) rather than on an agent set. The
+checkpoints in `manabot.eval.agents.PolicyCache` (`resident_policies()`), and
+each experiment declares precision on its deals (for example `Deal.precision`
+in `experiments/tla_trophies.py`) rather than on an agent set. The
 [loader](evaluation.md#etude-evaluation) maps `Prepared` rows to float32
 masked logits, while each worker owns host preparation, capacity-bounded
 residency and seeded sampling. New evaluation
@@ -84,26 +88,20 @@ EXP-70 lands. A seat names a checkpoint from any experiment, by its policy
 (`PolicyKey(experiment=..., job=..., seed=..., role=...)`, or `experiment=` on
 a relative seat such as `Final`) or by an outside address.
 
-Use the repository's locked Etude revision for these commands
-([development dependency](development.md#environment-and-commands)). Launch,
-status and eval commands keep their state in one launcher database,
-`~/.etude/launcher.sqlite`. Nothing creates or migrates it implicitly: after
-the locked revision moves, and before the first launch from a new home, say so:
+Use the repository's locked Etude revision (`etude-sdk>=0.7.0,<0.8`, locked to
+`0.7.0`) for these commands
+([development dependency](development.md#environment-and-commands)). Launches
+and queue state run against the hosted Etude Server (`https://server.etude.gg`,
+configured via `ETUDE_SERVER_URL`/`ETUDE_SERVER_KEY`):
 
 ```sh
-uv run etude database status     # which migrations are applied and pending; changes nothing
-uv run etude database upgrade    # backs the file up, then applies them
+uv run etude check experiments/tla_trial_template.py
 uv run etude status
 ```
 
-Until then a command that needs the database refuses and names the upgrade.
-Machines already running keep running through an upgrade. This machine's
-historical launcher files have already been consolidated. Keep older clients
-confined to isolated homes; their different files would split the live ledger.
-Recovery snapshots remain evidence, not operational databases.
 `etude report` and `etude launch --quote` rent nothing; a report reads the job
-store and needs no launcher database. To leave `~/.etude` untouched, give a
-fixture command its own home: `ETUDE_HOME=$(mktemp -d) uv run etude ...`.
+store directly. To isolate local fixture runs from `~/.etude`, give them their
+own home: `ETUDE_HOME=$(mktemp -d) uv run etude ...`.
 
 When a provider declines to make a machine, a launch fails with the provider's
 words and records no run. A queued run keeps the reason in `etude status` and
@@ -161,28 +159,70 @@ hand. The report's job is to make that easy:
 
 - **Lead with the plain answer:** the effect, its uncertainty and what it
   means for the question.
-- **Compare against the incumbent, not against a bar.** What we run today is
-  the default. A new backend, layout or technique has to justify its cost
-  (code to keep, complexity, dollars) with an advantage where the work spends
-  its time. Say how large the advantage is and where it appears and
-  disappears: batch size, width, device, phase.
+- **Make the best guess from full context, not against a bar.** Often the
+  control is no more established than the trial. Weigh effect and uncertainty
+  together with memory, speed, scaling ceiling, maintenance cost, and theory,
+  and say where the advantage appears and disappears (batch size, width,
+  device, phase). Examples: Transformer vs. packed GRU (`52.25%`
+  `[50.00, 54.49]`, `2.1` vs. `13.5 GiB` VRAM, higher ceiling) → pick
+  Transformer; actor-only filtering (`+3.33 pp` `[−4.33, +11.33]` at
+  `1.45×` wall time) → keep opt-in; `card_frames` at `w160l8` (`46.7%` /
+  `47.5%` plus prep cost) → leave off.
 - **Separate what the numbers support from what they do not:** one host, a
   replayed update, a noise floor measured from a repeat run, how many seeds.
-- **Recommend, with the reasoning, as a recommendation,** and name what would
-  change it. Adopt, keep as a switch, drop and measure more are all
-  legitimate outcomes, and inconclusive is a result.
+- **Bring a recommendation for final approval,** with the reasoning and what
+  would change it — never default to the control only because a high bar was
+  missed. Adopt, keep as a switch, drop, and measure more are all legitimate
+  outcomes, and inconclusive is a result.
 
-- **Adopt wins at the deepest default.** When a technique clears the bar, turn
-  it on by default in the core config types (`ModelConfig`,
-  `DampedPolicyLearning`, `ObservationConfig`, `SelfPlay`) so every recipe
-  inherits it—for example, `ModelConfig.attention_qk_norm=True` and
-  `DampedPolicyLearning.logit_z_loss=1e-4` following `l4_depth_stabilizers`.
-  To reproduce an exact historical training recipe with older defaults, check
-  out the commit that ran it rather than keeping stale defaults on `main`.
+- **Adopt wins in the default.** Change the shared configuration when every
+  recipe can inherit the improvement. For a gain specific to a workload or
+  backend, update the default for that regime. To reproduce a historical
+  recipe, check out the commit that ran it.
 
 What stays fixed after the run is the evidence, not the reading of it. Source,
 decks, seeds, bounds and retained data are never changed to fit a conclusion,
 and refutations stay on the record, dated.
+
+## Experiment ledger
+
+Before proposing a trial, check the lever's current verdict and the regime it
+was tested in. To find rejected and deferred levers in the
+[experiment ledger](../experiments/ledger.tsv), run
+
+```sh
+rg '\t(rejected|deferred)\t' experiments/ledger.tsv | cut -f2,4,6
+```
+
+For example, `collection-tail-graphs` records the small-batch L4 CUDA Graphs
+result, and `torch-compile-forward` records the adoption of Inductor after the
+256-row minibatch comparison.
+
+Each tab-separated row has seven columns: `date`, `id`, `area`, `verdict`,
+`lever`, `effect`, and `report`.
+
+- **One row per lever.** Could someone propose doing the opposite? Keep
+  standalone measurements and milestones in their reports. Append new levers
+  at the bottom. When later evidence changes a lever's current standing,
+  keep its ID and update the row's date (`YYYY-MM-DD`), verdict, effect, and
+  report. Git history keeps earlier verdicts. Give each distinct lever in a
+  multi-arm report its own row.
+- **`area`** is one of `perf`, `training`, `arch`, `eval`, `belief` or `engine`.
+- **`verdict`:** `promoted` (integrated into the default), `kept` (retained as
+  an opt-in switch), `rejected` (not adopted), `inconclusive` (evidence did not
+  settle the question), or `deferred` (measured win not yet integrated into the
+  default). Never record `exploratory` or `unrun` as verdicts: exploratory is a
+  run class, and an unrun protocol taught nothing.
+- **Name the regime on `rejected` and `inconclusive` rows.** State the model
+  width, precision, hardware, or training stage in `effect` so a later change in
+  regime makes it obvious whether a lever is worth retesting. Fold cost into
+  `effect` where it matters. When a lever is promoted at a measured cost,
+  open `effect` with what the adoption bought.
+- **`report`** points to a repository path (`experiments/reports/...`) or to
+  an open pull request (`PR #<n>`).
+
+For the settings each TLA recipe adopted, its frozen controls and its guards,
+see the [recipe promotion history](../manabot/recipes/tla_trophy.md).
 
 ## A worked example
 
@@ -273,20 +313,21 @@ transitions, exposures or dollars.
 
 The standing TLA trophy recipe, `tla-v3`, trains a `w384l8` model with 6×64
 attention heads, FFN width 1,536, QK-RMSNorm, policy logit z-loss `1e-4`,
-and one epoch. Training uses `bf16` on Torch CUDA and MLX/MPS, and `float32`
-on Torch CPU and MPS. [Recipe](../manabot/recipes/tla_trophy.py)
+one epoch with 256-row packed minibatches, and a 4,000-update learning
+schedule. Training uses `bf16` on CUDA, and `float32`
+on CPU and MPS. [Recipe](../manabot/recipes/tla_trophy.py)
 
 The cohort module defines the presets, frozen controls and anchors. The
-promotion ledger links each recipe to its evidence and comparison version.
-Look up that version for the pinned runs, source revisions, heuristic
+recipe promotion history links each recipe to its evidence and comparison
+version. Look up that version for the pinned runs, source revisions, heuristic
 versions and combat saturation ceilings.
-[Cohorts](../manabot/recipes/tla_trophy_cohort.py) · [Promotion ledger](../manabot/recipes/tla_trophy.md)
+[Cohorts](../manabot/recipes/tla_trophy_cohort.py) · [Recipe promotion history](../manabot/recipes/tla_trophy.md)
 
 The trial chooses its comparison. The template selects `tla-v2`, which has
-`MEDIUM` controls (`w160l8`, two epochs, QK-RMSNorm and logit z-loss disabled)
-and the retained `tla-v1` `LARGE` baseline (`w160l8`). A candidate-only trial
-compares its full recipe with those controls. They trained before `tla-v2`
-raised `max_facts` from 512 to 2,048.
+`MEDIUM` controls (`w160l8`, two epochs, QK-RMSNorm and logit z-loss disabled,
+ending at `u400`) and the retained `tla-v1` `LARGE` baseline (`w160l8`, ending
+at `u2000`). A candidate-only trial compares its full recipe with those
+controls. They trained before `tla-v2` raised `max_facts` from 512 to 2,048.
 
 The evaluation environment fingerprints the deal worker, vector arena,
 scoring code, native rules sources, policy catalog binding and its learning
@@ -316,10 +357,11 @@ uv run etude check experiments/tla_trial_template.py
 
 ```text
 experiments/tla_trial_template.py: ok, as a first launch sees it (no stored runs)
-training  2 runs, up to 44 machine-hours, $6.00
-  tla_trial_template/epochs-2@40901  max_hours 22  max_usd 3.00
-  tla_trial_template/epochs-2@40902  max_hours 22  max_usd 3.00
-next: etude launch experiments/tla_trial_template.py --quote
+training  2 runs, up to 88 machine-hours, $12.00
+  tla_trial_template/epochs-2@40901  max_hours 44  max_usd 6.00
+  tla_trial_template/epochs-2@40902  max_hours 44  max_usd 6.00
+next: etude run experiments/tla_trial_template.py
+GPU quote: etude run experiments/tla_trial_template.py --gpu NAME --quote
 ```
 
 Set the experiment's spending ceiling, quote and launch training, play the
@@ -346,25 +388,46 @@ unplayed per-deal seating (about 320 for a fresh trial); the curves follow
 below them.
 
 `tla_trophy.training_job` fills the preset's seeds, caps, thread environment
-variables, corpus input, machine setup, and extras, and raises `ValueError` if
-`config.updates` or `config.checkpoint_every` disagree with the preset. Pass
-`seeds=(...)` only when running multi-seed release-candidate verification.
+variables, corpus input, machine setup and extras. It checks that
+`config.updates` and `config.checkpoint_every` match the preset. Override
+`seeds` only for multi-seed release-candidate verification.
+
+| Standing builder | VRAM (GiB) | Host RAM (GiB) | vCPUs |
+|---|---:|---:|---:|
+| `tla_trophy.training_job` | 10 | 9 | 2 |
+| `control_evaluations` | 6 | 6 | 6 |
+
+On a 16-vCPU RTX PRO 6000, the training share fits six runs with 64 GiB of
+host RAM or eight with 128 GiB. A 48 GiB L40S fits four. The evaluation share
+allows up to two CUDA workers. Both builders accept `resources=Resources(...)`
+to change placement independently of the run config and resume identity.
+Use `resources=None` to reserve a whole machine for an isolated timing probe.
 
 ### Presets
 
 | Preset | Updates | Checkpoint every | Seeds | Cap / run | Max attempts | Use |
 | --- | ---: | ---: | --- | --- | ---: | --- |
 | `SMALL` | 10 | 10 | `40902` | 1 h / $0.50 | 1 | Throughput and numerics only; no `eval_jobs`, no learning claim |
-| `MEDIUM` | 400 | 50 | `40901`, `40902` | 22 h / $3.00 | 4 | Exploratory screens |
-| `LARGE` | 2,000 | 100 | `40902` | 80 h / $10.00 | 12 | Long-horizon verification |
+| `MEDIUM` | 800 | 100 | `40901`, `40902` | 44 h / $6.00 | 8 | Exploratory screens |
+| `LARGE` | 4,000 | 200 | `40902` | 140 h / $18.00 | 16 | Long-horizon verification |
 
 Every equal-time chart qualifies the comparison as valid only under matching
 training conditions, including machine class and process packing. For example,
 the default solo `LARGE` candidate and the retained two-slot control yield a
 diagnostic reading.
 
-All three presets keep `IterationSchedule(steps=2000, reference_steps=10_000)`,
-so `SMALL` and `MEDIUM` follow the exact rate trajectory of `LARGE`.
+All three presets share `IterationSchedule(steps=LARGE.updates, reference_steps=10_000)`
+(`steps=4000`), so `SMALL` and `MEDIUM` follow the exact rate trajectory of
+`LARGE`: LR stays at `1e-4` through `u800` (`tau=0.01023`) and reaches the
+terminal rate (`lr=1.99e-5`, `tau=0.00631`) at `u4000`.
+
+For a shorter screen that does not need to train from scratch, fork with warm
+Adam state from a mature champion's `out/policies/NNNNNNNN-learner.safetensors`
+milestone via `SelfPlay.pretrained`, paired with a matched control arm forked
+from the same milestone. A fork restarts its update count — and therefore its
+LR and `tau` schedule — at zero; hold the parent's rates from
+`base.learning.rates(fork_update + 1)` on every arm when testing late-stage
+behavior ([reuse a published policy](training.md#reuse-a-published-policy)).
 
 A `SMALL` bench omits `eval_jobs` and uses `tla_trophy.report()`.
 `control_evaluations` and `control_report` require a comparison version.
@@ -377,32 +440,37 @@ preset=preset, version=version)`. It schedules four tournament families (names p
 `{version}-{preset}-{name}-`), loading every control and anchor checkpoint from
 its pinned `r2://` URI and SHA-256 digest in `tla_trophy_cohort.py`:
 
-1. **Heuristic.** 32 held-out deals at each checkpoint on the preset's grid and
-   160 deals at its endpoint against the versioned v4 heuristic (`cef3a3206`).
-2. **Equal active time (the objective).** A candidate checkpoint pairs with
-   the nearest pin by `training_seconds` in each control run. The comparison
-   is eligible only if every pair is within 15% of the longer time. While the
-   candidate runs, eligible checkpoints every `2 * preset.checkpoint_every`
-   updates play deals 1–32. The frozen pins keep those pairings stable as more
-   checkpoints appear. Past the controls' mean final time, the schedule stops
-   once an earlier eligible checkpoint is at least as close to that time.
-   When a candidate seed ends, its eligible checkpoint nearest the overlap
-   time also plays, even off that stride. The overlap is the smaller of that
-   seed's final active time and the mean final active time of the controls.
-   This one checkpoint plays deals 1–160 against every
-   control, with deals 33–160 added in endpoint tournaments. Time ties use
-   the earlier checkpoint.
-3. **Equal updates.** At each update both sides hold (`u100..u400` for `MEDIUM`,
-   every 200 for `LARGE`), candidate checkpoints play every pinned control
-   seed. Progress checkpoints play 32 deals × 4 crossed deck/seat legs. The
-   last save at the preset's final update plays 160 deals and supplies the
-   heuristic top-up and anchor evaluations. Earlier saves at that update stay
-   on the progress grid.
-4. **Anchors.** Candidate endpoint against each anchor checkpoint in the cohort
-   (deals 161–192). These deals keep the anchor tournament distinct when an
-   anchor also serves as a control pin. Anchors are frozen checkpoints only.
-   The `tla-v1` and `tla-v2` comparisons use the champion
+1. **Heuristic.** The initial checkpoint and each save on the preset grid play 32 held-out deals
+   against the v4 heuristic (`cef3a3206`). The last save at the preset's final
+   update adds deals 33–160.
+2. **Equal active time (the objective).** Pair each candidate save with the
+   nearest pin by `training_seconds` in each control run. Every pair must be
+   within 15% of the longer time. Eligible saves every
+   `2 * preset.checkpoint_every` updates play deals 1–32. The endpoint plays
+   deals 1–160 even off that stride. Choose the eligible save nearest the
+   shorter of the candidate's final active time and the controls' mean final
+   active time. Ties go to the earlier save. During training this choice
+   settles when a later save passes the control end and is no closer than the
+   previous eligible save.
+3. **Equal updates.** Candidate saves play 32 deals against each control with
+   a pin at the same update on the progress stride. For each control, the last
+   save at the highest update shared by its pins and the preset's checkpoint
+   grid plays 160 deals, including when this update falls off the stride.
+   Each deal crosses both decks and seats in four legs.
+4. **Anchors.** The last save at the preset's final update plays deals
+   161–192 against each anchor. This range keeps the tournament distinct when
+   an anchor also serves as a control. Both frozen cohorts use the champion
    `tla_trophies_colab_500k_v2/w160l8@40902` at `u2000`.
+
+The following endpoints apply to a completed `tla-v3` trial against `tla-v2`.
+The equal-time examples use the measured candidate paces on the named hosts.
+
+| Reading | Deals | `MEDIUM` (800 updates) | `LARGE` (4,000 updates) |
+| --- | ---: | --- | --- |
+| Equal active time | 160 | Nearest 8.85 h. At 116.7 s/update on a two-slot L4, candidate `u300` vs control `u400`. At 72.8 s/update on a four-slot L40S, `u400` vs `u350`. | Nearest 57.5 h. At control pace, `u2000` vs `u2000`. |
+| Equal updates | 160 | `u400` vs `u400` | `u2000` vs `u2000` |
+| Heuristic (with top-up) | 160 | `u800` vs `native-v4` | `u4000` vs `native-v4` |
+| Anchors | 32 | `u800` vs `w160l8@u2000` | `u4000` vs `w160l8@u2000` |
 
 Each declared seed plays every scheduled deal when it has one learner root
 with the declared job name and recorded training config. The launch preset
@@ -435,15 +503,16 @@ checkpoint pairs mean matches are still unplayed.
 Each evaluation job gets its own cap with a startup allowance. Jobs that
 offer more than 32 deals per checkpoint or more than 128 deals across all
 their checkpoints get 1.0 h and USD 1.30. Other jobs get 0.5 h and USD 0.65.
-Etude adds the caps of grouped jobs for a full pass. Two-seed `MEDIUM` fixtures
-with full checkpoint grids
-declare 21 jobs both at control speed and at 1.5× control speed. Evaluation
-caps are USD 17.55 and USD 18.20 respectively, or USD 23.55 and USD 24.20 with
-the two training caps. Seeds sharing a pin share its job. Different paces can
-use more pins, and delivered matches reduce the work on subsequent passes.
-With three `MEDIUM` seeds sharing the control-speed pins, the full pass
-totals USD 26.55. The one-seed `LARGE` fixture at control speed declares 24
-evaluation jobs and totals USD 28.20 with training.
+Etude adds the caps of grouped jobs for a full pass. Against frozen `tla-v1`
+controls, two-seed `MEDIUM` (`u100..u800`) fixtures declare 13 evaluation jobs
+at control speed and 16 at 1.5× control speed. Evaluation caps are USD 12.35
+and USD 14.30 respectively, or USD 24.35 and USD 26.30 with the two training
+caps (USD 12.00). Seeds sharing a pin share its job. Different paces can use
+more pins, and delivered matches reduce the work on subsequent passes. With
+three `MEDIUM` seeds sharing the control-speed pins, the full pass totals
+USD 30.35 (USD 12.35 evaluation plus USD 18.00 training). The one-seed `LARGE`
+(`u200..u4000`) fixture at control speed declares 14 evaluation jobs
+(USD 11.70) and totals USD 29.70 with training (USD 18.00).
 
 `control_report(name, preset, version=version)` draws those curves and overlays
 training panels (combat saturation, RSS, peak VRAM when logged, pace, loss)
@@ -467,7 +536,7 @@ shared `LARGE` control and the `tla-v1` `MEDIUM` controls were scored against
 `native-v3` in `float32`.
 
 Each trial file declares one preset, and `control_report` draws one preset.
-To follow a `MEDIUM` screen through `u2000`, branch from the revision that
+To follow a `MEDIUM` screen through `u4000`, branch from the revision that
 launched it, add a new experiment file there (for example
 `experiments/<name>_large.py`) with `PRESET = LARGE`, commit it and launch that
 commit with `--revision`, leaving the finished `MEDIUM` file untouched. The
@@ -480,14 +549,13 @@ unsupported cards, the match reports the pool ID and card names. Other deals
 keep their assigned pools. The environment records the scoring sources and
 card catalog. Each completed match stores the loaded engine fingerprint and
 the policy's inference backend and device.
-Budget roughly USD 1 for retraining the first 400 updates. Evaluation starts
-at the first checkpoint on the `LARGE` grid, and a failed run can still have an
-equal-time overlap endpoint.
+Budget roughly USD 3.50–4.50 for retraining the first 800 updates. Evaluation
+starts at the first checkpoint on the `LARGE` grid, and a failed run can still
+have an equal-time overlap endpoint.
 
 Use `etude continue` to carry an interrupted run to its preset's endpoint.
-Checkpoints along that learner line remain eligible, and equal-time endpoint
-deals are added when the line ends. Each evaluation call takes checkpoints
-from one Etude job and policy role.
+Checkpoints along that learner line remain eligible for evaluation. Each
+evaluation call takes checkpoints from one Etude job and policy role.
 
 ### Objective and guards
 
@@ -502,19 +570,18 @@ from one Etude job and policy role.
 - **Endpoint results.** Use `endpoint_results()` for the score, deal coverage
   and execution receipts. Pass the same declared training job used for
   scheduling. Its launch name, recorded config and seeds select learner lines.
-  The preset supplies the checkpoint grid and final update. Each family has
+  The preset supplies the checkpoint grid and horizon. Each family has
   one row per declared seed and frozen control run. A row with no endpoint
   has empty `candidate`, `control_pin` and `deals` fields and gives the reason
   in `missing`. The reasons cover a missing training line, a line with no
-  saved checkpoint, a missing final-update checkpoint, training in progress
-  for equal time, and an ended line with no time-comparable checkpoint.
-  An `ambiguous-training-line` row lists the compatible independent learner
-  roots in `competing_lines`.
-  Continuing a run can fill its existing rows with eligible candidate and
-  control checkpoints. The row keeps the same control run as its identity.
-  If a line saved several checkpoints at the final update, the equal-update
-  row uses the last one on the line. The readout uses Etude's supplying run
-  for each match, including matches reused across tournament families. A
+  saved checkpoint, a missing save at the last shared update or a control
+  with no shared update
+  (`no-final-update`), training still in progress before passing the control
+  end (`training-in-progress` for equal time), and an ended line with no
+  time-comparable checkpoint. An `ambiguous-training-line` row lists the
+  compatible independent learner roots in `competing_lines`.
+  Continuing a run can fill an existing row. Its control run stays the same.
+  The readout uses Etude's supplying run for each match, including matches reused across tournament families. A
   delivered match contributes to the score only when all four crossed legs
   have valid scores. The curves in the Etude page show progress
   and can include scores from incomplete deals. Record `scheduled`,
@@ -527,11 +594,13 @@ from one Etude job and policy role.
 - **Guards.** Verification claims require every guard to hold.
   - `numerical/rejected_steps == 0` and `numerical/nonfinite_count == 0` over
     the full run.
-  - Combat-probe saturation averaged over the final 50 updates no higher than
-    the cohort's ceiling, read separately for `combat/attack/saturated` and
-    `combat/block/saturated`. Both presets use the worst `MEDIUM` control
-    seed's mean of each over `u351–400`. The `tla-v1` ceilings are 15.1% attack
-    and 11.1% block. The `tla-v2` ceilings are 9.3% attack and 4.6% block.
+  - Combat-probe saturation averaged over the candidate's final 50 updates
+    (`u751–800` for `MEDIUM`, `u3951–4000` for `LARGE`) no higher than the
+    cohort's ceiling, read separately for `combat/attack/saturated` and
+    `combat/block/saturated`. Until a `tla-v3` control cohort sets full-horizon
+    baselines, both presets keep the worst `MEDIUM` control seed's `u351–400`
+    means as their ceiling (`tla-v1`: 15.1% attack and 11.1% block; `tla-v2`:
+    9.3% attack and 4.6% block).
   - Memory fits two concurrent processes on one Colab L4: per-process
     `coordinates/rss_bytes` at most 24 GiB and allocator-reserved peak VRAM
     (`coordinates/vram_peak_bytes`, excluding the per-process CUDA context)
@@ -542,7 +611,7 @@ from one Etude job and policy role.
   - Pre-step `behavior_log_ratio_*` checked on update rows: keep
     `behavior_log_ratio_selected_abs_max` below the `0.2` clip bound and report
     all-action `behavior_log_ratio_abs_max` and `behavior_log_ratio_abs_mean`
-    beside the ledger's reference range.
+    beside the promotion history's reference range.
 
 #### Read and recover endpoint deals
 
@@ -628,7 +697,7 @@ confirm the new supplying run and that all four legs now score.
 - **Direct promotion with retained controls.** A promotion can also proceed
   from exploratory evidence, as `tla-v3` did after the `w384l8` scaling and
   stabilizer studies. The promotion PR bumps `RECIPE_VERSION` and names the
-  retained comparison in the ledger. Record the supporting evidence and the
+  retained comparison in the promotion history. Record the supporting evidence and the
   pending head-to-head and full-run guard measurements alongside the decision.
   Fill in those readings when dedicated runs finish. Cite each supporting
   observation with its metric and workload.
@@ -656,8 +725,8 @@ confirm the new supplying run and that all four legs now score.
 
 - **A promotion PR** updates the settings and `RECIPE_VERSION` in
   `manabot/recipes/tla_trophy.py`. Add the recipe row, guard status and notes
-  to the ledger. When the PR pins new controls, add the new `Cohort` entry
-  and comparison row. [Promotion ledger](../manabot/recipes/tla_trophy.md)
+  to the promotion history. When the PR pins new controls, add the new `Cohort` entry
+  and comparison row. [Recipe promotion history](../manabot/recipes/tla_trophy.md)
 - **Architecture.** `tla-v1` keeps the incumbent's eight 20-wide attention
   heads so its settings equal the pinned controls'. Any trial or promotion that
   chooses a new architecture — including `tla-v2` (`5×32`) and `tla-v3`
@@ -674,12 +743,41 @@ confirm the new supplying run and that all four legs now score.
 
 ## Writing a report
 
+Write every report for a peer researcher catching up on what we tried and what changed—not as a pre-registration compliance sheet. As a rough guide (not a rigid template), answer:
+
+- What was this experiment trying to learn?
+- What were the main results (effects, uncertainty, and cost)?
+- Beyond the numbers, how did gameplay or model behavior change?
+- Why did what worked work, and why did what failed fail?
+- What do we recommend going forward, and what would make us revisit?
+
+Avoid opening with procedural boilerplate ("Frozen u400 prediction", commit hashes, or run IDs); keep provenance in an appendix or collapsed `Snippet`. Put up to **one hero figure** (`Report.lead`) with a plain caption at the top before deeper prose, and splice supporting interactive charts into the Markdown via `markdown_file("reports/<name>.md", slots={...})`.
+
+### Report tiers (experiments, digests, milestones)
+
+Following Marin's hierarchy of individual research notes, experiment digests, and model retrospectives, every `Report` declares its `tier`:
+
+| Tier | Role | Lineage |
+| --- | --- | --- |
+| `experiment` (default) | One ablation, screen, benchmark, or probe | Automatically linked back (`Part of`) to any digest or milestone that cites it |
+| `digest` | Batch synthesis combining related experiments (for example, *Scene Architecture Digest* or *Imperfect-Information Search Digest*) | Declares `sources=("exp_a", "exp_b", ...)` plus `Include(...)` for combined live charts |
+| `milestone` | Era retrospective summarizing multiple digests into the current state of play (for example, *From Elemental to Full-Set TLA*) | Declares `sources=("digest_a", "digest_b", ...)` |
+
+Query published reports, tiers, and revisit triggers directly from Etude Server:
+
+```sh
+uv run etude reports --tier digest
+uv run etude reports --revisit "value head" --verdict rejected --json
+uv run etude publish notebook experiments/tla_scene_encoder_2x2.py --repo loopflowstudio/manabot-notebooks
+```
+
 An experiment's `report()` returns an Etude `Report`. Build it from
 `manabot.training.report`, which knows how manabot jobs are named and which
 comparisons a training study asks, beside `PERF` and `ML` from
 `manabot.training.panels` (or `self_play_report()` for a recipe or training-only
-file with no evaluations of its own), and add only what is specific to the
-experiment. The frontier study's report is four questions:
+file with no evaluations of its own), and add editorial metadata (`title`,
+`summary`, `tier`, `verdict`, `tags`, `revisit`, `lead`, `body`) plus what is
+specific to the experiment. The frontier study's report is four questions:
 
 ```python
 from etude.report import Report, Score

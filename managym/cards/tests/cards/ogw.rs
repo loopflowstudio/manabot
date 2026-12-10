@@ -213,3 +213,127 @@ fn sphinx_keeps_its_controllers_instant_on_the_stack() {
         }
     }
 }
+
+/// Wastes is a basic land with no land type (CR 205.3e, CR 205.3i, CR 305.6):
+/// basic landcycling finds it, it taps for {C}, losing all abilities
+/// removes that, and Constructed allows any number of copies.
+#[test]
+fn wastes_is_a_typeless_basic_land() {
+    use crate::support::{
+        game::move_from_library,
+        play::{activate_card, pass_until, tap_for_mana},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    use managym::state::mana::Mana;
+
+    let mut s = five_color_setup(&["Wastes", "Hexhaven Battalion"]);
+    let wastes = s.force_permanent_on_battlefield(0, "Wastes");
+    let view = s.game().characteristics(wastes);
+    assert!(view.types.is_land());
+    let object = s.game().permanent_object(wastes).unwrap();
+    assert!(s.game().state[object]
+        .supertypes
+        .iter()
+        .any(|t| t == "basic"));
+    assert!(view.subtypes.is_empty());
+    assert_eq!(
+        managym::state::subtype::subtype_category("Wastes"),
+        None,
+        "the card name is not a legal land type"
+    );
+    s.set_player_mana_pool(0, "");
+    s.allow_priority_floats();
+    tap_for_mana(&mut s, wastes);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("C")
+    );
+
+    let other = s.force_permanent_on_battlefield(0, "Wastes");
+    until_end_of_turn(&mut s, other, Modification::LoseAllAbilities);
+    assert!(s
+        .game()
+        .characteristics(other)
+        .activated_abilities
+        .is_empty());
+
+    s.set_player_mana_pool(0, "2");
+    let battalion = move_from_library(&mut s, 0, "Hexhaven Battalion", ZoneType::Hand);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let index = s.game().state[battalion]
+        .activated_abilities
+        .iter()
+        .position(|ability| ability.discards_source())
+        .unwrap();
+    activate_card(&mut s, battalion, index);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let found = offered_cards(&s)
+        .into_iter()
+        .find(|c| s.game().state[*c].name == "Wastes")
+        .expect("basic landcycling finds Wastes");
+    select_card(&mut s, found);
+    assert_eq!(zone_of(&s, found), Some(ZoneType::Hand));
+
+    // Wastes is basic (CR 205.4a) but has no basic land type, so it is not on
+    // the Limited basic land station (MTR 7.3); Constructed still lets a deck
+    // run any number of it when the format admits it (CR 100.2a).
+    use managym::format::{
+        basic_lands, basics, card_count,
+        constructed::Constructed,
+        limited::{CardPool, Limited},
+    };
+    let catalog = managym::cards::content_pack::default_content_pack();
+    let id = |name: &str| catalog.definition_id(name).expect("defined").0 as usize;
+    let wastes = id("Wastes");
+    assert!(!basics()[wastes] && basics()[id("Forest")]);
+    assert!(!basic_lands().contains(&"Wastes".to_string()));
+
+    let with_wastes = Constructed::new(&["Wastes".into()], 60, 4, Some(15), &[], true).unwrap();
+    assert!(with_wastes.cards()[wastes] && with_wastes.unlimited()[wastes]);
+    let mut row = vec![0; card_count()];
+    row[wastes] = 60;
+    assert!(with_wastes.legal(&row).unwrap());
+    let without = Constructed::new(&["Gray Ogre".into()], 60, 4, Some(15), &[], true).unwrap();
+    assert!(!without.cards()[wastes] && !without.unlimited()[wastes]);
+
+    let pool = CardPool::new([("Wastes".to_string(), 2)].into()).unwrap();
+    let offer = Limited::default()
+        .available(&vec![0; card_count()], Some(60), Some(pool.counts()))
+        .unwrap();
+    assert_eq!(offer.copies[wastes], 2);
+    assert_eq!(offer.copies[id("Forest")], 60);
+    let empty = CardPool::new(Default::default()).unwrap();
+    let offer = Limited::default()
+        .available(&vec![0; card_count()], Some(60), Some(empty.counts()))
+        .unwrap();
+    assert_eq!(offer.copies[wastes], 0);
+}
+
+#[test]
+fn refute_loots_even_when_it_cannot_counter_the_sphinx() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{hand, now, zone_of},
+        play::{cast, cast_card, pass_until, select_card},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, player::ManaPayment},
+    };
+
+    let mut s = five_color_setup(&["Sphinx of the Final Word", "Refute"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let refute = force_new_card_in_hand(&mut s, 1, "Refute");
+    let forest = force_new_card_in_hand(&mut s, 1, "Forest");
+    let sphinx = cast(&mut s, "Sphinx of the Final Word");
+    s.pass_priority();
+    cast_card(&mut s, refute);
+    assert!(s.choose_target(Target::StackSpell(now(&s, sphinx))));
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    assert_eq!(hand(&s, 1).len(), 2);
+    select_card(&mut s, forest);
+    assert_eq!(zone_of(&s, sphinx), Some(ZoneType::Stack));
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, sphinx), Some(ZoneType::Battlefield));
+}

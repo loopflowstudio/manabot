@@ -5,7 +5,17 @@ edition.workspace = true
 license.workspace = true
 description = "Rules vocabulary and game-state types of the managym engine"
 
+[features]
+# The strict JSON form of card definitions, for the card build and its tests.
+authoring = ["dep:serde_json"]
+
 [dependencies]
+serde_json = { version = "1", optional = true }
+managym-state-derive = { path = "derive" }
 rand = "0.8"
 serde = { version = "1", features = ["derive", "rc"] }
 smallvec = "1"
+strum.workspace = true
+
+[dev-dependencies]
+serde_json = "1"

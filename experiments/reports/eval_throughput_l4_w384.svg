@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="560" viewBox="0 0 900 560" role="img">
+<title>TLA champion inference on RunPod L4</title>
+<rect width="900" height="560" fill="#faf8f4"/>
+<g font-family="system-ui, sans-serif" fill="#282524">
+<text x="24" y="31" font-size="22" font-weight="600">TLA champion inference on RunPod L4</text>
+<text x="24" y="55" font-size="13">Profiled host seconds per worker. Worker intervals can overlap.</text>
+<text x="24" y="88" font-size="17" font-weight="600">Padded</text>
+<text x="24" y="128" font-size="13">Worker 1</text>
+<rect x="120.00" y="107.00" width="20.27" height="15" fill="#8763a8"><title>prepare 3.432 s</title></rect>
+<rect x="140.27" y="107.00" width="629.73" height="15" fill="#5277a6"><title>forward 106.655 s</title></rect>
+<rect x="140.27" y="123.00" width="19.25" height="15" fill="#db9b55"><title>transfer 3.261 s</title></rect>
+<rect x="159.52" y="123.00" width="74.32" height="15" fill="#678db7"><title>model 12.588 s</title></rect>
+<rect x="233.84" y="123.00" width="532.80" height="15" fill="#b96957"><title>sync 90.238 s</title></rect>
+<rect x="766.64" y="123.00" width="0.73" height="15" fill="#5f9b8b"><title>readback 0.124 s</title></rect>
+<rect x="767.37" y="123.00" width="0.17" height="15" fill="#9695b7"><title>mask 0.028 s</title></rect>
+<rect x="767.54" y="123.00" width="2.46" height="15" fill="#aaa29a"><title>unattributed 0.416 s</title></rect>
+<text x="779.00" y="128" font-size="12">110.09 s</text>
+<text x="24" y="168" font-size="13">Worker 2</text>
+<rect x="120.00" y="147.00" width="15.55" height="15" fill="#8763a8"><title>prepare 2.634 s</title></rect>
+<rect x="135.55" y="147.00" width="569.36" height="15" fill="#5277a6"><title>forward 96.429 s</title></rect>
+<rect x="135.55" y="163.00" width="15.39" height="15" fill="#db9b55"><title>transfer 2.607 s</title></rect>
+<rect x="150.94" y="163.00" width="55.64" height="15" fill="#678db7"><title>model 9.424 s</title></rect>
+<rect x="206.59" y="163.00" width="495.11" height="15" fill="#b96957"><title>sync 83.854 s</title></rect>
+<rect x="701.70" y="163.00" width="1.06" height="15" fill="#5f9b8b"><title>readback 0.179 s</title></rect>
+<rect x="702.75" y="163.00" width="0.12" height="15" fill="#9695b7"><title>mask 0.021 s</title></rect>
+<rect x="702.88" y="163.00" width="2.03" height="15" fill="#aaa29a"><title>unattributed 0.344 s</title></rect>
+<text x="713.91" y="168" font-size="12">99.06 s</text>
+<text x="24" y="208" font-size="13">Worker 3</text>
+<rect x="120.00" y="187.00" width="13.97" height="15" fill="#8763a8"><title>prepare 2.366 s</title></rect>
+<rect x="133.97" y="187.00" width="580.73" height="15" fill="#5277a6"><title>forward 98.356 s</title></rect>
+<rect x="133.97" y="203.00" width="17.61" height="15" fill="#db9b55"><title>transfer 2.983 s</title></rect>
+<rect x="151.58" y="203.00" width="60.43" height="15" fill="#678db7"><title>model 10.234 s</title></rect>
+<rect x="212.01" y="203.00" width="499.19" height="15" fill="#b96957"><title>sync 84.546 s</title></rect>
+<rect x="711.20" y="203.00" width="0.75" height="15" fill="#5f9b8b"><title>readback 0.128 s</title></rect>
+<rect x="711.96" y="203.00" width="0.14" height="15" fill="#9695b7"><title>mask 0.025 s</title></rect>
+<rect x="712.10" y="203.00" width="2.60" height="15" fill="#aaa29a"><title>unattributed 0.440 s</title></rect>
+<text x="723.70" y="208" font-size="12">100.72 s</text>
+<text x="24" y="248" font-size="13">Worker 4</text>
+<rect x="120.00" y="227.00" width="16.37" height="15" fill="#8763a8"><title>prepare 2.773 s</title></rect>
+<rect x="136.37" y="227.00" width="587.06" height="15" fill="#5277a6"><title>forward 99.427 s</title></rect>
+<rect x="136.37" y="243.00" width="15.91" height="15" fill="#db9b55"><title>transfer 2.695 s</title></rect>
+<rect x="152.28" y="243.00" width="56.23" height="15" fill="#678db7"><title>model 9.524 s</title></rect>
+<rect x="208.52" y="243.00" width="511.05" height="15" fill="#b96957"><title>sync 86.555 s</title></rect>
+<rect x="719.57" y="243.00" width="0.73" height="15" fill="#5f9b8b"><title>readback 0.123 s</title></rect>
+<rect x="720.30" y="243.00" width="0.12" height="15" fill="#9695b7"><title>mask 0.020 s</title></rect>
+<rect x="720.42" y="243.00" width="3.01" height="15" fill="#aaa29a"><title>unattributed 0.510 s</title></rect>
+<text x="732.43" y="248" font-size="12">102.20 s</text>
+<text x="24" y="294" font-size="17" font-weight="600">Compact</text>
+<text x="24" y="334" font-size="13">Worker 1</text>
+<rect x="120.00" y="313.00" width="10.47" height="15" fill="#8763a8"><title>prepare 1.772 s</title></rect>
+<rect x="130.47" y="313.00" width="191.13" height="15" fill="#5277a6"><title>forward 32.371 s</title></rect>
+<rect x="130.47" y="329.00" width="14.55" height="15" fill="#db9b55"><title>transfer 2.464 s</title></rect>
+<rect x="145.01" y="329.00" width="173.30" height="15" fill="#678db7"><title>model 29.350 s</title></rect>
+<rect x="318.31" y="329.00" width="0.61" height="15" fill="#b96957"><title>sync 0.103 s</title></rect>
+<rect x="318.92" y="329.00" width="0.28" height="15" fill="#5f9b8b"><title>readback 0.047 s</title></rect>
+<rect x="319.19" y="329.00" width="0.17" height="15" fill="#9695b7"><title>mask 0.029 s</title></rect>
+<rect x="319.36" y="329.00" width="2.24" height="15" fill="#aaa29a"><title>unattributed 0.379 s</title></rect>
+<text x="330.60" y="334" font-size="12">34.14 s</text>
+<text x="24" y="374" font-size="13">Worker 2</text>
+<rect x="120.00" y="353.00" width="11.88" height="15" fill="#8763a8"><title>prepare 2.011 s</title></rect>
+<rect x="131.88" y="353.00" width="164.61" height="15" fill="#5277a6"><title>forward 27.878 s</title></rect>
+<rect x="131.88" y="369.00" width="12.48" height="15" fill="#db9b55"><title>transfer 2.114 s</title></rect>
+<rect x="144.35" y="369.00" width="148.93" height="15" fill="#678db7"><title>model 25.223 s</title></rect>
+<rect x="293.28" y="369.00" width="0.64" height="15" fill="#b96957"><title>sync 0.109 s</title></rect>
+<rect x="293.93" y="369.00" width="0.20" height="15" fill="#5f9b8b"><title>readback 0.033 s</title></rect>
+<rect x="294.12" y="369.00" width="0.15" height="15" fill="#9695b7"><title>mask 0.026 s</title></rect>
+<rect x="294.27" y="369.00" width="2.21" height="15" fill="#aaa29a"><title>unattributed 0.374 s</title></rect>
+<text x="305.48" y="374" font-size="12">29.89 s</text>
+<text x="24" y="414" font-size="13">Worker 3</text>
+<rect x="120.00" y="393.00" width="9.66" height="15" fill="#8763a8"><title>prepare 1.637 s</title></rect>
+<rect x="129.66" y="393.00" width="170.46" height="15" fill="#5277a6"><title>forward 28.871 s</title></rect>
+<rect x="129.66" y="409.00" width="12.66" height="15" fill="#db9b55"><title>transfer 2.145 s</title></rect>
+<rect x="142.33" y="409.00" width="154.76" height="15" fill="#678db7"><title>model 26.212 s</title></rect>
+<rect x="297.09" y="409.00" width="0.75" height="15" fill="#b96957"><title>sync 0.127 s</title></rect>
+<rect x="297.84" y="409.00" width="0.23" height="15" fill="#5f9b8b"><title>readback 0.038 s</title></rect>
+<rect x="298.07" y="409.00" width="0.12" height="15" fill="#9695b7"><title>mask 0.020 s</title></rect>
+<rect x="298.19" y="409.00" width="1.94" height="15" fill="#aaa29a"><title>unattributed 0.328 s</title></rect>
+<text x="309.13" y="414" font-size="12">30.51 s</text>
+<text x="24" y="454" font-size="13">Worker 4</text>
+<rect x="120.00" y="433.00" width="7.12" height="15" fill="#8763a8"><title>prepare 1.206 s</title></rect>
+<rect x="127.12" y="433.00" width="157.79" height="15" fill="#5277a6"><title>forward 26.723 s</title></rect>
+<rect x="127.12" y="449.00" width="10.19" height="15" fill="#db9b55"><title>transfer 1.726 s</title></rect>
+<rect x="137.31" y="449.00" width="144.12" height="15" fill="#678db7"><title>model 24.409 s</title></rect>
+<rect x="281.43" y="449.00" width="0.80" height="15" fill="#b96957"><title>sync 0.136 s</title></rect>
+<rect x="282.23" y="449.00" width="0.38" height="15" fill="#5f9b8b"><title>readback 0.065 s</title></rect>
+<rect x="282.61" y="449.00" width="0.12" height="15" fill="#9695b7"><title>mask 0.021 s</title></rect>
+<rect x="282.74" y="449.00" width="2.17" height="15" fill="#aaa29a"><title>unattributed 0.367 s</title></rect>
+<text x="293.90" y="454" font-size="12">27.93 s</text>
+<rect x="24" y="523" width="12" height="12" fill="#8763a8"/>
+<text x="41" y="534" font-size="12">prepare</text>
+<rect x="122" y="523" width="12" height="12" fill="#5277a6"/>
+<text x="139" y="534" font-size="12">forward</text>
+<rect x="221" y="523" width="12" height="12" fill="#db9b55"/>
+<text x="238" y="534" font-size="12">transfer</text>
+<rect x="320" y="523" width="12" height="12" fill="#678db7"/>
+<text x="337" y="534" font-size="12">model</text>
+<rect x="406" y="523" width="12" height="12" fill="#b96957"/>
+<text x="423" y="534" font-size="12">sync</text>
+<rect x="486" y="523" width="12" height="12" fill="#5f9b8b"/>
+<text x="503" y="534" font-size="12">readback</text>
+<rect x="592" y="523" width="12" height="12" fill="#9695b7"/>
+<text x="609" y="534" font-size="12">mask</text>
+<rect x="662" y="523" width="12" height="12" fill="#aaa29a"/>
+<text x="679" y="534" font-size="12">unattributed</text>
+</g>
+</svg>

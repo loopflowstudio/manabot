@@ -1,30 +1,42 @@
-"""Controlled Drill games cross the pilot capacity boundaries through native observation rows."""
+"""Shared-effect capacity and parity across native observation surfaces."""
 
+from collections import Counter
+from collections.abc import Iterator
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 from manabot.env.observation import (
     ObservationSpace,
+    column,
     step_buffers,
 )
 from manabot.infra.config import ObservationConfig
+from manabot.policy.prepare import record_word
 from manabot.semantic.text_observation import capture_text_decision
-from manabot.verify.representation import (
+from manabot.verify.text_observation import reset_to_first_main
+import managym
+from managym.experience_projection import serialize_observation
+from managym.recording import GameInputs
+from tests.current_capacity import capacity_position
+from tests.fixtures.observation_rows import observation_arrays, vector_arrays
+from tests.fixtures.representation import (
+    _resolve_stack,
+    _submit_offer,
     advance_to_next_turn,
     aged_grant_root,
     source_effect_root,
 )
-import managym
-from tests.current_capacity import capacity_position
-from tests.fixtures.observation_rows import observation_arrays, vector_arrays
-
-EFFECTS = managym.observation_layout()["effects"]["columns"]
 
 
-def _effect(name: str) -> int:
-    return EFFECTS[name]["index"]
+def _permanent_rows(
+    obs: managym.Observation,
+) -> Iterator[tuple[int, int, managym.Permanent]]:
+    for side, permanents in enumerate((obs.agent_permanents, obs.opponent_permanents)):
+        for slot, permanent in enumerate(permanents):
+            yield side, slot, permanent
 
 
 def _permanent_index(config: ObservationConfig, side: int, slot: int) -> int:
@@ -115,18 +127,75 @@ def test_source_dependent_shared_transport_has_exact_public_join() -> None:
         )
         assert record.source is not None and record.source.incarnation is not None
         encoded = observation_arrays(space, obs)
-        row = encoded["effects"][encoded["effects"][:, _effect("valid")] == 1][0]
-        assert row[_effect("duration")] == 3
+        row = encoded["effects"][
+            encoded["effects"][:, column("effects", "valid")] == 1
+        ][0]
+        assert row[column("effects", "duration")] == 3
         # The source join is the one-based index of the source's permanent row.
-        (side, slot), *_ = [
+        side, slot = next(
             (side, slot)
-            for side, permanents in enumerate(
-                (obs.agent_permanents, obs.opponent_permanents)
-            )
-            for slot, permanent in enumerate(permanents)
+            for side, slot, permanent in _permanent_rows(obs)
             if permanent.id == record.source.object_id
-        ]
-        assert row[_effect("source")] == _permanent_index(config, side, slot) + 1
+        )
+        assert (
+            row[column("effects", "source")] == _permanent_index(config, side, slot) + 1
+        )
+
+
+@pytest.mark.parametrize("run", ["joint-4set@40901", "joint-4set@40902"])
+def test_exile_cast_replays_keep_the_mana_grant_during_payment(run: str) -> None:
+    fixture = Path(__file__).parents[1] / "fixtures" / "emrakul-exile-cast-replays.json"
+    game = GameInputs.model_validate(json.loads(fixture.read_text())[run])
+    config = ObservationConfig(
+        max_cards_per_player=128,
+        max_permanents_per_player=96,
+        max_actions=64,
+        action_overflow="first-legal",
+    )
+    space = ObservationSpace(config)
+    vector = managym.VectorEnv(
+        num_envs=1,
+        seed=game.seed,
+        skip_trivial=True,
+        decision_memory=game.decision_memory,
+        threads=1,
+    )
+    vector.set_observation_layout(
+        step_buffers(1), layout=space.layout, action_overflow=config.action_overflow
+    )
+    vector.reset_each_into_buffers([game.setup()], seeds=[game.seed])
+    assert game.committed == len(game.actions) - 1
+    for action in game.actions:
+        vector.step_isolated_into_buffers([action], [True], True)
+
+    (obs,) = vector.decision_observations([True])
+    assert obs is not None
+    (grant,) = [
+        effect
+        for effect in obs.shared_effects
+        if effect.effect.duration == "UntilSourceCastFromExile"
+    ]
+    (spell,) = obs.stack_objects
+    assert spell.characteristics.name == "Emrakul, the Exigent Doom"
+    assert grant.source is not None and grant.source.object_id == spell.object_id
+    (member,) = grant.members
+    (tap_land,) = [
+        index
+        for index, action in enumerate(obs.action_space.actions)
+        if action.focus == [member.target.object_id]
+        and action.description is not None
+        and "{C}{C}" in action.description
+    ]
+
+    rows = vector_arrays(space, vector.observation_rows())
+    effects = rows["effects"][0]
+    (row,) = effects[effects[:, column("effects", "duration")] == 5]
+    stack_start = 2 + 2 * (
+        config.max_cards_per_player + config.max_permanents_per_player
+    )
+    assert row[column("effects", "source")] == stack_start + 1
+    vector.step_isolated_into_buffers([tap_land], [True], True)
+    assert "game_error" not in vector.get_last_info()[0]
 
 
 def _history(env: managym.Env, viewer: int) -> np.ndarray:
@@ -142,8 +211,8 @@ def _effect_durations(env: managym.Env, viewer: int) -> set[float]:
     headers = observation_arrays(
         ObservationSpace(), env.observation_for_player(viewer)
     )["effects"]
-    valid = headers[:, _effect("valid")] == 1
-    return set(headers[valid, _effect("duration")].tolist())
+    valid = headers[:, column("effects", "valid")] == 1
+    return set(headers[valid, column("effects", "duration")].tolist())
 
 
 def test_effect_older_than_history_window_survives_only_in_current_state() -> None:
@@ -172,6 +241,148 @@ def test_effect_older_than_history_window_survives_only_in_current_state() -> No
     for viewer in (0, 1):
         assert _effect_durations(end_of_turn, viewer) == set()
         assert _effect_durations(indefinite, viewer) == {2.0}
+
+
+def _keyword_order_root() -> managym.Env:
+    """Equip Hammer, grant flying with Rune, then resolve Charm's flying loss."""
+    hand = ("Rune of Flight", "Emerald Charm", "Forest")
+    battlefield = ("Wind Drake", "Colossus Hammer", "Forest", "Island", "Island") + (
+        "Plains",
+    ) * 8
+    deck = dict(Counter(hand + battlefield + ("Gray Ogre",)), Forest=40)
+    env = managym.Env(seed=23, skip_trivial=True)
+    actor = reset_to_first_main(
+        env,
+        managym.GameSetup(
+            [managym.PlayerConfig(name, deck) for name in ("a", "b")],
+            mana_floats=("off", "off"),
+        ),
+    )
+    # A land drop keeps a live choice after the spells and on the next turn.
+    for seat, cards in ((actor, hand), (1 - actor, ("Forest",))):
+        env.scenario_clear_hand(seat)
+        for name in cards:
+            env.scenario_force_card_in_hand(seat, name)
+    for name in battlefield:
+        env.scenario_force_battlefield(actor, name, ready=True)
+    env.scenario_force_battlefield(1 - actor, "Gray Ogre", ready=True)
+    env.scenario_refresh()
+
+    def drake_flies() -> bool:
+        return next(
+            p.characteristics.keywords.flying
+            for p in env.observation_for_player(actor).agent_permanents
+            if p.characteristics.name == "Wind Drake"
+        )
+
+    assert drake_flies()
+    _submit_offer(
+        env, lambda verb, text: verb == "activate_ability" and "Colossus Hammer" in text
+    )
+    _resolve_stack(env, lambda text: "Wind Drake" in text)
+    assert not drake_flies()
+    _submit_offer(env, lambda verb, text: verb == "cast" and "Rune of Flight" in text)
+    _resolve_stack(env, lambda text: "Colossus Hammer" in text)
+    assert drake_flies()
+    _submit_offer(env, lambda verb, text: verb == "cast" and "Emerald Charm" in text)
+    _submit_offer(env, lambda verb, text: verb == "choose_mode" and "mode 3" in text)
+    _resolve_stack(env, lambda text: "Wind Drake" in text)
+    return env
+
+
+def _assert_drake_projection(
+    obs: managym.Observation, space: ObservationSpace, flying: bool
+) -> None:
+    ((side, slot, drake),) = [
+        (side, slot, permanent)
+        for side, slot, permanent in _permanent_rows(obs)
+        if permanent.characteristics.name == "Wind Drake"
+    ]
+    assert drake.characteristics.keywords.flying is flying
+    side_name = ("agent", "opponent")[side]
+    projected = next(
+        p
+        for p in serialize_observation(obs)[side_name]["battlefield"]
+        if p["id"] == drake.id
+    )
+    assert ("flying" in projected.get("keywords", [])) is flying
+
+    encoded = observation_arrays(space, obs)
+    table = f"{side_name}_permanents"
+    assert encoded[table][slot, column(table, "flying")] == int(flying)
+    headers = encoded["effects"]
+    live = headers[headers[:, column("effects", "valid")] == 1]
+    assert obs.shared_effects is not None
+    assert len(obs.shared_effects) == len(live) == int(not flying)
+    if flying:
+        assert "effects" not in projected
+        assert not encoded["effect_details"].any()
+        assert not encoded["effect_members"].any()
+        return
+
+    (record,) = obs.shared_effects
+    (member,) = record.members
+    assert member.target.object_id == drake.id
+    (effect,) = projected["effects"]
+    assert record.effect.modification == effect["modification"] == "LoseKeywords"
+    assert record.effect.keywords == effect["keywords"] == ["flying"]
+    assert record.effect.duration == effect["duration"] == "EndOfTurn"
+    assert effect["timestamp"] == record.effect.timestamp
+
+    (header,) = live
+    assert record_word(header, column("effects", "modification_high")) == (
+        managym.catalog_token_value("Modification::LoseKeywords") & 0xFFFFFFFF
+    )
+    assert header[column("effects", "duration")] == 1
+    assert (
+        header[column("effects", "detail_count")]
+        == header[column("effects", "member_count")]
+        == 1
+    )
+    detail = encoded["effect_details"][int(header[column("effects", "detail_offset")])]
+    assert detail[column("effect_details", "kind")] == 1  # Keyword
+    assert record_word(detail, column("effect_details", "value_high")) == (
+        managym.catalog_token_value("flying") & 0xFFFFFFFF
+    )
+    target = encoded["effect_members"][int(header[column("effects", "member_offset")])]
+    assert target[column("effect_members", "object")] == (
+        _permanent_index(space.config, side, slot) + 1
+    )
+
+
+def _assert_drake_text(env: managym.Env, flying: bool) -> None:
+    decision = capture_text_decision(env)
+    lines = decision.text.splitlines()
+    assert len(decision.actions) > 1  # The native skipper kept a live choice.
+    (drake_line,) = [
+        line
+        for line in lines
+        if line.partition(": owner ")[0].partition(" [")[0].endswith("(Wind Drake)")
+        and "; unlisted effective keywords false" in line
+    ]
+    assert ("; effective keywords flying" in drake_line) is flying
+    effect_lines = [line for line in lines if line.startswith("Effect ")]
+    if not flying:
+        (effect_line,) = effect_lines
+        assert "until end of turn: loses flying" in effect_line
+        drake_label = drake_line.partition(" [")[0]
+        assert effect_line.endswith(f"; affects {drake_label} (record 1).")
+    else:
+        assert not effect_lines
+
+
+def test_flying_loss_and_cleanup_agree_across_projections() -> None:
+    env = _keyword_order_root()
+    space = ObservationSpace()
+
+    def check(*, flying: bool) -> None:
+        for viewer in (0, 1):
+            _assert_drake_projection(env.observation_for_player(viewer), space, flying)
+        _assert_drake_text(env, flying)
+
+    check(flying=False)
+    advance_to_next_turn(env)
+    check(flying=True)
 
 
 def test_historical_projection_cannot_invent_shared_provenance() -> None:

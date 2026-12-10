@@ -9,7 +9,7 @@ import time
 
 from etude.report import Report
 from etude.train.tracking import track
-from pydantic import Field, model_validator
+from pydantic import Field
 
 from manabot.recipes.builders import SelfPlayRecipe, elemental_self_play
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
@@ -24,12 +24,6 @@ class ElementalConfig(SelfPlayRecipe):
     # Run the CUDA numerics gate before the first update; refuse to train on failure.
     validate_numerics: bool = False
     streams: int = Field(default=256, ge=2)
-
-    @model_validator(mode="after")
-    def numerics_gate_uses_torch(self) -> "ElementalConfig":
-        if self.validate_numerics and self.backend != "torch":
-            raise ValueError("the CUDA numerics gate requires backend 'torch'")
-        return self
 
 
 def gate(directory: Path) -> None:
@@ -63,18 +57,11 @@ def settings(config: ElementalConfig) -> SelfPlay:
 
 
 def train(config: ElementalConfig) -> None:
-    from manabot.backends import resolve
+    from manabot.backends.torch.runtime import admit_execution
 
-    # Resolve before opening the run: a missing framework leaves no failed run.
-    backend = resolve(config.backend)
     inputs = settings(config)
-    backend.runtime.admit_execution(inputs.device, live_tokens=inputs.live_tokens)
+    admit_execution(inputs.device)
     with track(clocks=CLOCKS, config=config) as run:
         if config.validate_numerics:
             gate(run.out / "numerics")
-        self_play(
-            inputs,
-            run,
-            updates=config.updates,
-            backend=backend,
-        )
+        self_play(inputs, run, updates=config.updates)

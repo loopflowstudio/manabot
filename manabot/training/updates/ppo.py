@@ -2,28 +2,28 @@
 
 `update_iteration` is PPO (Schulman et al. 2017) over complete-game GAE:
 shuffled minibatches, advantage filtering and normalization, a scalar value
-target and optional reference and collection KL penalties. Like the damped
-rule it is written once over a backend module: array math through
-`backend.rl`, `backend.learner` and `backend.arrays`, row bookkeeping in
-NumPy.
+target and optional reference and collection KL penalties. The damped update
+shares its rollout admission, selection and diagnostics.
 """
+
+from __future__ import annotations
 
 from functools import partial
 import math
 
 import numpy as np
+import torch
 
+from manabot.backends.torch import rl, rollout
+from manabot.backends.torch.arrays import from_numpy, to_numpy
+from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.rollout import AdmittedRollout
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.observation import ACTION_TYPE_DIM
 from manabot.policy.prepare import reference_distribution
 from manabot.training.learning import Learning
 from manabot.training.rollout.collection import RolloutBatch
-from manabot.training.updates.backend import (
-    Array,
-    Learner,
-    Observations,
-    Policy,
-    UpdateBackend,
-)
 from manabot.training.updates.decision_weights import (
     actor_term,
     batch_weights,
@@ -38,51 +38,49 @@ from manabot.training.updates.health import (
     failure_tensors,
     minibatch_evidence,
 )
-from manabot.training.updates.selection import UpdateDiagnostics, selection_diagnostics
+from manabot.training.updates.selection import (
+    UpdateDiagnostics,
+    selection_diagnostics,
+    source_diagnostics,
+)
 from manabot.training.updates.targets import BatchTargets, compute_batch_targets
 
 
 def update_iteration(
-    backend: UpdateBackend,
-    learner: Learner,
+    learner: Learner[ActorCritic | ScenePolicy],
     batch: RolloutBatch,
     learning: Learning,
     progress: float,
     rng: np.random.Generator,
     *,
     iteration: int = 1,
-    bootstrap_agent: Policy | None = None,
+    bootstrap_agent: ActorCritic | ScenePolicy | None = None,
     targets: BatchTargets | None = None,
 ) -> UpdateDiagnostics:
-    """Optimize one fresh collector batch on the shared learner and Adam owner.
-
-    `backend` is the module whose arrays `learner` holds.
-    """
-    rl, to_device = backend.rl, backend.arrays.from_numpy
+    """Optimize one fresh collector batch on the shared learner and Adam owner."""
     dev = learner.device
     track = learner.profiler.track
     with track("Batch transfer, targets and behavior checks"):
-        batch.check_behavior(backend.rollout)
-        admitted = backend.rollout.AdmittedRollout(learner.agent, batch)
+        batch.check_behavior(rollout)
+        admitted = AdmittedRollout(learner.agent, batch)
         if targets is None:
             targets = compute_batch_targets(
-                backend, learner, admitted, learning, bootstrap_agent
+                learner, admitted, learning, bootstrap_agent
             )
         else:
             targets.check(batch, learning)
-        residuals = backend.arrays.to_numpy(targets.residuals)
+        residuals = to_numpy(targets.residuals)
         if batch.assignments is not None:
             batch.target_residuals = residuals
         advantages, returns = (
             targets.advantages.flatten(),
             targets.value_targets.flatten(),
         )
-        actions = to_device(batch.actions, dev).flatten()
-        old_logs = to_device(batch.logprobs, dev).flatten()
+        actions = from_numpy(batch.actions, dev).flatten()
+        old_logs = from_numpy(batch.logprobs, dev).flatten()
     with track("Selection and health diagnostics"):
         retained = targets.retained
-        mask = targets.selected.flatten()
-        actor_rows = backend.arrays.to_numpy(mask)
+        actor_rows = targets.selected.ravel()
         training_rows = (
             retained
             if learning.filter_scope == "actor_critic"
@@ -91,14 +89,14 @@ def update_iteration(
         diagnostics: UpdateDiagnostics = {
             "rows": len(advantages),
             "retained": len(retained),
-            "source_selection": {
-                s.source: s.diagnostics() for s in targets.source_selection
-            },
+            "source_selection": source_diagnostics(
+                targets.source_selection, batch.episode_source, training_rows
+            ),
             "optimizer_exposures": 0,
             "actor_exposures": 0,
             "critic_exposures": 0,
             "advantage_abs_mean": float(advantages.abs().mean()),
-            "bootstrapped_tail_fraction": batch.bootstrapped_tail_fraction(),
+            "bootstrapped_tail_fraction": targets.boundaries.bootstrapped_tail_fraction,
             "learning_rate": learning.learning_rate.at(progress),
             "tau": learning.tau.at(progress),
             "schedule_progress": progress,
@@ -117,30 +115,29 @@ def update_iteration(
         diagnostics["selected_action_types"] = np.bincount(
             chosen_types[retained], minlength=ACTION_TYPE_DIM
         ).tolist()
-        advantage_rows = backend.arrays.to_numpy(advantages)
+        advantage_rows = to_numpy(advantages)
         diagnostics["selection_groups"] = selection_diagnostics(
             advantage_rows.reshape(types.shape),
             residuals,
             actor_rows.reshape(types.shape),
-            batch.dones,
+            targets.boundaries,
             types,
-            batch.segment_ends(),
         )
         health = batch_health(
             batch.action_data,
             advantage_rows,
             actor_rows,
-            actor_only=learning.filter_scope == "actor",
+            critic_rows=len(training_rows),
         )
-        health["critic_rows"] = len(training_rows)
         diagnostics["numerical"] = health
-    observer = OptimizerHealth(health, iteration, learner.profiler, backend=backend)
+    observer = OptimizerHealth(health, iteration, learner.profiler)
     if not len(training_rows):
         diagnostics["skipped"] = targets.empty_filter_reason
         health["skipped_steps"] = learning.epochs * learning.minibatches
         return diagnostics
+    mask = from_numpy(actor_rows, dev)
     if len(retained):
-        advantages = rl.standardized_advantages(advantages, to_device(retained, dev))
+        advantages = rl.standardized_advantages(advantages, from_numpy(retained, dev))
     used_learner_weights = bootstrap_agent is None or bootstrap_agent is learner.agent
     batch_actions_host = batch.actions.reshape(-1)
     size = max(1, math.ceil(len(training_rows) / learning.minibatches))
@@ -159,21 +156,19 @@ def update_iteration(
                 track_behavior_ratio = (
                     used_learner_weights and health["optimizer_steps"] == 0
                 )
-                weights = logical_weights(
-                    normalized, logical_rows, actor_count, backend.arrays, dev
-                )
-                readback = MinibatchReadback(backend)
+                weights = logical_weights(normalized, logical_rows, actor_count, dev)
+                readback = MinibatchReadback()
                 with admitted.minibatches(
                     logical_rows, execution_rows, dev
                 ) as minibatches:
                     for offset in range(0, len(logical_rows), execution_rows):
                         with track("Preparation wait and transfer"):
                             rows_host, obs, rows = next(minibatches)
-                        indices = to_device(rows_host, dev)
+                        indices = from_numpy(rows_host, dev)
                         with track("Forward and loss"):
                             valid = rl.legal_mask(admitted.legal(obs))
-                            behavior_logs = to_device(rows.log_probabilities, dev)
-                            reference = to_device(
+                            behavior_logs = from_numpy(rows.log_probabilities, dev)
+                            reference = from_numpy(
                                 reference_distribution(
                                     rows.observation, learning.reference
                                 ),
@@ -193,89 +188,54 @@ def update_iteration(
                                 else weights[offset : offset + execution_rows]
                             )
 
-                            def _objective(
-                                obs: Observations = obs,
-                            ) -> tuple[Array, ...]:
-                                with learner.forward_precision():
-                                    logits, value = learner.agent.forward_distribution(
-                                        obs
-                                    )
-                                logits, value = (
-                                    backend.arrays.float32(logits),
-                                    backend.arrays.float32(value).squeeze(-1),
-                                )
-                                logs = rl.policy_logs(
-                                    logits, valid, check_numerics=False
-                                )
-                                log_ratio = (
-                                    rl.action_logs(logs, minibatch_actions)
-                                    - old_logs[indices]
-                                )
-                                policy = actor_term(
-                                    rl,
-                                    rl.clipped_surrogate(
-                                        log_ratio, minibatch_advantages, learning.clip
-                                    ),
-                                    actor_mask,
-                                    policy_weight,
-                                    coefficients,
-                                )
-                                kl_ref = actor_term(
-                                    rl,
-                                    rl.reverse_kl(
-                                        logs, rl.reference_logs(reference, valid), valid
-                                    ),
-                                    actor_mask,
-                                    policy_weight,
-                                    coefficients,
-                                )
-                                kl_behavior = actor_term(
-                                    rl,
-                                    rl.reverse_kl(logs, behavior_logs, valid),
-                                    actor_mask,
-                                    policy_weight,
-                                    coefficients,
-                                )
-                                value_loss = 0.5 * critic_term(
-                                    rl,
-                                    rl.squared_value_loss(value, minibatch_targets),
-                                    value_weight,
-                                    coefficients,
-                                )
-                                loss = (
-                                    policy
-                                    + learning.value_weight
-                                    * rl.float64_operand(value_loss)
-                                    + diagnostics["tau"] * kl_ref
-                                    + learning.collection_kl * kl_behavior
-                                )
-                                return (
-                                    loss,
-                                    policy,
-                                    value_loss,
-                                    kl_ref,
-                                    kl_behavior,
-                                    logits,
-                                    value,
-                                    logs,
-                                    log_ratio,
-                                )
+                            with learner.forward_precision():
+                                logits, value = learner.agent.forward_distribution(obs)
+                            logits, value = (
+                                logits.float(),
+                                value.float().squeeze(-1),
+                            )
+                            logs = rl.policy_logs(logits, valid, check_numerics=False)
+                            log_ratio = (
+                                rl.action_logs(logs, minibatch_actions)
+                                - old_logs[indices]
+                            )
+                            policy = actor_term(
+                                rl.clipped_surrogate(
+                                    log_ratio, minibatch_advantages, learning.clip
+                                ),
+                                actor_mask,
+                                policy_weight,
+                                coefficients,
+                            )
+                            kl_ref = actor_term(
+                                rl.reverse_kl(
+                                    logs, rl.reference_logs(reference, valid), valid
+                                ),
+                                actor_mask,
+                                policy_weight,
+                                coefficients,
+                            )
+                            kl_behavior = actor_term(
+                                rl.reverse_kl(logs, behavior_logs, valid),
+                                actor_mask,
+                                policy_weight,
+                                coefficients,
+                            )
+                            value_loss = 0.5 * critic_term(
+                                rl.squared_value_loss(value, minibatch_targets),
+                                value_weight,
+                                coefficients,
+                            )
+                            loss = (
+                                policy
+                                + learning.value_weight * rl.float64_operand(value_loss)
+                                + diagnostics["tau"] * kl_ref
+                                + learning.collection_kl * kl_behavior
+                            )
 
-                            (
-                                loss,
-                                policy,
-                                value_loss,
-                                kl_ref,
-                                kl_behavior,
-                                logits,
-                                value,
-                                logs,
-                                log_ratio,
-                            ) = learner.loss(_objective)
-
-                        with track("Minibatch diagnostics"), backend.learner.no_grad():
+                        with track("Minibatch diagnostics"), torch.no_grad():
                             logits, value, logs = map(
-                                rl.constant, (logits, value, logs)
+                                torch.Tensor.detach, (logits, value, logs)
                             )
                             if track_behavior_ratio:
                                 readback.add_behavior(
@@ -302,7 +262,7 @@ def update_iteration(
                             readback.add(
                                 (
                                     partial(rl.check_policy, logits, valid, logs),
-                                    partial(check_finite_objective, rl.constant(loss)),
+                                    partial(check_finite_objective, loss.detach()),
                                 ),
                                 evidence,
                                 dict(
@@ -320,7 +280,7 @@ def update_iteration(
                                 ),
                                 row_weight=value_weight,
                             )
-                        with failure_tensors(evidence, rl.NumericalError):
+                        with failure_tensors(evidence):
                             if split:
                                 with observer.rejecting():
                                     learner.accumulate(loss, first=offset == 0)
@@ -349,7 +309,6 @@ def update_iteration(
                             kl_ref,
                             kl_behavior,
                             log_ratio,
-                            _objective,
                             evidence,
                         )
                 health["clip_fraction"] = readback.totals.pop("clip_fraction")

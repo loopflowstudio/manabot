@@ -32,7 +32,7 @@ def test_playing_on_starts_at_your_decision_with_the_games_moves_before_it(
 
     message = game.new_game({"played_from": {"trace_id": source_id, "event": event}})
 
-    frame = message["frame"]
+    frame = message["recovery"]["frame"]
     assert frame["status"] != "game_over" and frame["prompt"] is not None
     # The game's own stops, though the prefix surfaced every window.
     assert frame["stops"]["auto_pass"] is True
@@ -86,8 +86,8 @@ def test_an_unfinished_game_can_be_played_on(tmp_path: Path) -> None:
     event = decision(source.trace["events"], 3)
 
     frame = live.new_game({"played_from": {"trace_id": source_id, "event": event}})[
-        "frame"
-    ]
+        "recovery"
+    ]["frame"]
 
     assert frame["match_id"] != source_id
     assert [offer["label"] for offer in frame["offers"]] == [

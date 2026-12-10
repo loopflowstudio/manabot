@@ -3,10 +3,10 @@
 use super::*;
 use crate::agent::ability_description::cost_description;
 use crate::experience::{PooledManaView, SubjectRef};
-use crate::flow::game::CastChoices;
-use crate::flow::payment::AnnouncedSpell;
-use crate::flow::payment::CostComponent;
-use crate::flow::play::CastAuthority;
+use crate::flow::{
+    game::{CastChoiceStep, CastChoices},
+    payment::CostComponent,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -85,9 +85,8 @@ fn will_owe_a_choice(owed: &[CostComponent]) -> bool {
         || matches!(&owed[0], CostComponent::Mana { help, .. } if help.waterbend > 0)
 }
 
-/// Whether convoke, improvise or delve may pay part of the mana `owed`.
-fn keyword_help(owed: &[CostComponent]) -> bool {
-    matches!(&owed[0], CostComponent::Mana { help, .. } if help.keyworded())
+fn any_help(owed: &[CostComponent]) -> bool {
+    matches!(&owed[0], CostComponent::Mana { help, .. } if !help.is_empty())
 }
 
 impl PaymentPreview {
@@ -111,25 +110,6 @@ impl PaymentPreview {
 }
 
 impl Game {
-    /// What casting `object` with `cast` would owe.
-    fn spell_owed(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        cast: CastChoices,
-    ) -> Vec<CostComponent> {
-        let operation: Operation = Operation::Spell(AnnouncedSpell {
-            object,
-            cast,
-            mode: None,
-            targets: Vec::new(),
-            target_req_indices: Vec::new(),
-            target_divisions: Vec::new(),
-            target_shares: Vec::new(),
-        });
-        self.cost_components(player, &operation)
-    }
-
     /// Query one legal action at its exact semantic authority address.
     pub fn payment_preview(
         &self,
@@ -138,7 +118,6 @@ impl Game {
         fingerprint: &str,
         action_index: usize,
     ) -> Result<PaymentPreview, AgentError> {
-        let _scan = self.board_scan();
         let frame = self
             .semantic_decision_frame()
             .map_err(|error| AgentError(error.to_string()))?;
@@ -161,7 +140,7 @@ impl Game {
         let mut position = std::borrow::Cow::Borrowed(self);
         let mut sources = Vec::new();
         let mut resolution = None;
-        // Whether convoke, improvise or delve may pay where mana cannot.
+        // Whether waterbend, convoke, improvise or delve may pay where mana cannot.
         let mut helped = false;
         // A deliberate tap in a payment previews its own production first.
         if let Action::TapForMana { permanent, .. } = action {
@@ -182,8 +161,8 @@ impl Game {
             (
                 Action::CastSpell { object, .. } | Action::SelectCard { object, .. },
                 Some(suspended),
-            ) if let Some(authority) = suspended.decision.cast_authority() => {
-                self.cast_choices(player, *object, action.spell_profile(), authority)
+            ) if let Decision::CastDuringResolution { offer, .. } = &suspended.decision => {
+                offer.cast_choices(&self.state[*object], action.spell_profile())
             }
             (
                 Action::CastSpell {
@@ -193,39 +172,70 @@ impl Game {
                     ..
                 },
                 _,
-            ) => self.cast_choices(
-                player,
-                *object,
-                *profile,
-                CastAuthority::Priority(
-                    self.selected_play_route(player, *object, *profile, *route)?,
-                ),
-            ),
+            ) => Some(self.selected_priority_cast(player, *object, *profile, *route)?),
             _ => None,
         };
         let cost = match action {
             Action::CastSpell { object, .. } | Action::SelectCard { object, .. }
                 if let Some(cast) = offered_cast =>
             {
-                let card = cast.spell(&self.state[*object]);
+                let Some(cast) = self.settle_free_cast_choice(player, *object, cast) else {
+                    return Ok(PaymentPreview::message(
+                        PaymentPreviewState::NeedsChoice,
+                        "Choose whether to cast without paying the mana cost before previewing payment.",
+                    ));
+                };
                 if self.cast_needs_x_announcement(*object, cast) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose X or replicate count before previewing payment.",
                     ));
                 }
-                let Some(cast) = self.fixed_cast_cost_choices(player, *object, cast) else {
+                let Some(cast) = self.fixed_cast_cost_choices(
+                    player,
+                    *object,
+                    cast,
+                    CastChoiceStep::Alternative(0),
+                ) else {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose the optional or alternative cost before previewing payment.",
                     ));
                 };
-                let owed = self.spell_owed(player, *object, cast);
+                let cast = if self.spell_cost_branches(*object, cast).len() > 1 {
+                    let options = self.spell_cost_options(player, *object, cast);
+                    let [index] = options.as_slice() else {
+                        return Ok(PaymentPreview::needs_additional_cost());
+                    };
+                    CastChoices {
+                        additional_cost: Some(*index),
+                        ..cast
+                    }
+                } else {
+                    cast
+                };
+                let mut cast = cast;
+                while self.hybrid_options(player, *object, cast).is_some() {
+                    let mode = match self.payable_hybrid_options(player, *object, cast) {
+                        [false, true] => 1,
+                        [true, false] => 0,
+                        _ => {
+                            return Ok(PaymentPreview::message(
+                                PaymentPreviewState::NeedsChoice,
+                                "Choose how to pay the hybrid mana symbols.",
+                            ))
+                        }
+                    };
+                    cast = self
+                        .cast_with_hybrid_side(player, *object, cast, mode)
+                        .unwrap();
+                }
+                let owed = self.spell_cost_components(player, *object, cast, &[]);
                 if will_owe_a_choice(&owed) {
                     return Ok(PaymentPreview::needs_additional_cost());
                 }
-                helped = keyword_help(&owed);
-                if card.cost_reduction_if_targets().is_some() {
+                helped = any_help(&owed);
+                if self.spell_priced_by_targets(*object, cast) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose targets before previewing this target-dependent cost.",
@@ -236,21 +246,23 @@ impl Game {
             Action::ChooseTarget { target, .. } => match &self.pending_choice {
                 Some(PendingChoice::ChooseTargets { targeting, .. }) => {
                     let card = targeting.cast.spell(&self.state[targeting.object]);
-                    let owed = self.spell_owed(player, targeting.object, targeting.cast);
+                    let owed =
+                        self.spell_cost_components(player, targeting.object, targeting.cast, &[]);
                     if will_owe_a_choice(&owed) {
                         return Ok(PaymentPreview::needs_additional_cost());
                     }
-                    helped = keyword_help(&owed);
-                    let requirements = card.target_requirements_for_mode(targeting.mode);
-                    let completes = targeting.requirement_index + 1 == requirements.len()
-                        && targeting.clause_slots(targeting.requirement_index).count() + 1
-                            >= requirements[targeting.requirement_index]
+                    helped = any_help(&owed);
+                    let requirements = card.target_requirements_for_modes(&targeting.chosen_modes);
+                    let completes = targeting.targets.clause + 1 == requirements.len()
+                        && targeting.targets.current_count() + 1
+                            >= requirements[targeting.targets.clause]
                                 .max_for(i32::from(targeting.cast.x), targeting.cast.kicked);
-                    if card.cost_reduction_if_targets().is_some() && !completes {
+                    if self.spell_priced_by_targets(targeting.object, targeting.cast) && !completes
+                    {
                         return Ok(PaymentPreview::message(PaymentPreviewState::NeedsChoice,
                             "Choose the remaining targets before previewing this target-dependent cost."));
                     }
-                    let mut targets = targeting.chosen.clone();
+                    let mut targets = targeting.targets.chosen.clone();
                     targets.push(*target);
                     self.effective_spell_cost(
                         player,
@@ -258,6 +270,48 @@ impl Game {
                         targeting.cast,
                         Some(&targets),
                     )
+                }
+                Some(PendingChoice::ActivatedTarget(targeting))
+                    if self.activation_priced_by_targets(player, &targeting.ability) =>
+                {
+                    let ability = &targeting.ability;
+                    let requirements = ability.target_requirements();
+                    let completes = targeting.targets.clause + 1 == requirements.len()
+                        && targeting.targets.current_count() + 1
+                            >= requirements[targeting.targets.clause].max_for(targeting.x, false);
+                    if !completes {
+                        return Ok(PaymentPreview::message(
+                            PaymentPreviewState::NeedsChoice,
+                            "Choose the remaining targets to determine the activation cost.",
+                        ));
+                    }
+                    let mut operation = Operation::activation(
+                        targeting.source,
+                        targeting.ability_index,
+                        ability.clone(),
+                        targeting.x,
+                    );
+                    if let Operation::Activation { targets, .. } = &mut operation {
+                        targets.extend(targeting.targets.chosen.iter().copied().chain([*target]));
+                    }
+                    let owed = self.cost_components(player, &operation)?;
+                    if will_owe_a_choice(&owed) {
+                        return Ok(PaymentPreview::needs_additional_cost());
+                    }
+                    let CostComponent::Mana { cost, .. } = &owed[0] else {
+                        unreachable!()
+                    };
+                    let cost = cost.clone();
+                    position.to_mut().pending_choice = Some(PendingChoice::Pay {
+                        player,
+                        payment: Box::new(Payment {
+                            stage: Default::default(),
+                            owed,
+                            operation,
+                            receipt: Default::default(),
+                        }),
+                    });
+                    Some(cost)
                 }
                 _ => None,
             },
@@ -275,6 +329,7 @@ impl Game {
                 match suspended.decision {
                     Decision::Payment(payment) => match payment.owed.first().cloned() {
                         Some(CostComponent::Mana { cost, .. }) => {
+                            helped = any_help(&payment.owed);
                             resolution = Some((payment, suspended.frame));
                             Some(cost)
                         }
@@ -288,7 +343,7 @@ impl Game {
                     return Ok(PaymentPreview::needs_additional_cost());
                 }
                 Some(PendingChoice::Pay { payment, .. }) => {
-                    helped = keyword_help(&payment.owed);
+                    helped = any_help(&payment.owed);
                     if payment.waterbends() {
                         position.to_mut().pending_choice = None;
                     }
@@ -308,6 +363,12 @@ impl Game {
                 ..
             } => {
                 let ability = &self.characteristics(*permanent).activated_abilities[*ability_index];
+                if self.activation_priced_by_targets(player, ability) {
+                    return Ok(PaymentPreview::message(
+                        PaymentPreviewState::NeedsChoice,
+                        "Choose a target to determine the activation cost.",
+                    ));
+                }
                 if ability.mana_choices().is_some()
                     || ability.mana_cost.mana_value == 0 && ability.mana_cost.x == 0
                 {
@@ -319,7 +380,7 @@ impl Game {
                 let source = ActivationSource::Permanent(*permanent);
                 let operation =
                     Operation::activation(source, *ability_index, Box::new(ability.clone()), 0);
-                let owed = self.cost_components(player, &operation);
+                let owed = self.cost_components(player, &operation)?;
                 if ability.mana_cost.x > 0 || will_owe_a_choice(&owed) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
@@ -330,6 +391,7 @@ impl Game {
                 position.to_mut().pending_choice = Some(PendingChoice::Pay {
                     player,
                     payment: Box::new(Payment {
+                        stage: Default::default(),
                         owed,
                         operation,
                         receipt: Default::default(),
@@ -346,10 +408,21 @@ impl Game {
             ));
         };
         let Ok(taps) = position.automatic_taps(player, &cost) else {
-            let mut preview = if helped {
+            let life = position.offers_life_for_mana(player, &cost)
+                && position.can_pay_life(
+                    player,
+                    self.payment_life_owed(player)
+                        .amount
+                        .saturating_add(LifePayment::LIFE),
+                );
+            let mut preview = if helped || life {
                 PaymentPreview::message(
                     PaymentPreviewState::NeedsChoice,
-                    "Mana alone cannot pay this cost. Choose what to tap or exile.",
+                    match (helped, life) {
+                        (true, true) => "Mana alone cannot pay this cost. Choose which pips to pay with life or what to tap or exile.",
+                        (false, true) => "Mana alone cannot pay this cost. Choose which pips to pay with life.",
+                        _ => "Mana alone cannot pay this cost. Choose what to tap or exile.",
+                    },
                 )
             } else {
                 PaymentPreview::message(
@@ -421,7 +494,7 @@ impl Game {
         };
         let label = self.observed_object_name(object);
         let before = self.pooled_mana(player);
-        if self.produce_tap(player, tap, None).is_some() {
+        if self.produce_tap(player, tap).is_some() {
             return None;
         }
         let after = self.pooled_mana(player);
@@ -498,6 +571,34 @@ mod tests {
     }
 
     #[test]
+    fn phyrexian_preview_reports_player_choice_and_keeps_the_mana_route() {
+        let mut game = preview_game();
+        let payer = PlayerId(0);
+        let Action::CastSpell { object, .. } =
+            game.action_space().unwrap().actions[cast_index(&game)]
+        else {
+            unreachable!()
+        };
+        game.state[object].mana_cost = Some(ManaCost::parse("{U/P}{B/P}"));
+        game.scenario_refresh_priority().unwrap();
+
+        let before = witness(&game);
+        let result = preview(&game, cast_index(&game));
+        assert_eq!(result.state, PaymentPreviewState::NeedsChoice);
+        assert!(result.explanation.contains("pay with life"));
+        assert_eq!(result.cost.as_deref(), Some("{U/P}{B/P}"));
+        assert!(result.sources.is_empty());
+        assert_eq!(before, witness(&game));
+
+        game.state.mana_pool_mut(payer).add(&Mana::parse("B"), None);
+        game.scenario_refresh_priority().unwrap();
+        assert_eq!(
+            preview(&game, cast_index(&game)).state,
+            PaymentPreviewState::Exact
+        );
+    }
+
+    #[test]
     fn payment_preview_is_read_only_and_matches_committed_sources() {
         let mut game = preview_game();
         let before = witness(&game);
@@ -529,6 +630,91 @@ mod tests {
         assert_eq!(
             result.pool_after_production.unwrap().amounts,
             PreviewPool::from(&game.pooled_mana(PlayerId(0))).amounts
+        );
+    }
+
+    #[test]
+    fn payment_preview_executes_the_matched_modal_tap_and_uses_the_pool_first() {
+        use crate::flow::mana::tests::SEARCHED;
+
+        let payer = PlayerId(0);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new(
+                    "payer",
+                    BTreeMap::from([
+                        ("Forest".into(), 24),
+                        ("Kyoshi Village".into(), 8),
+                        ("Kyoshi Warriors".into(), 8),
+                    ]),
+                ),
+                PlayerConfig::new("other", BTreeMap::from([("Plains".into(), 40)])),
+            ],
+            165,
+            true,
+        );
+        game.keep_opening_hands();
+        game.scenario_force_card_in_hand(payer, "Kyoshi Warriors")
+            .unwrap();
+        let forest = game
+            .scenario_force_battlefield(payer, "Forest", true)
+            .unwrap();
+        let village = game
+            .scenario_force_battlefield(payer, "Kyoshi Village", true)
+            .unwrap();
+        let village_object = game
+            .object_event_ref(game.permanent_object(village).unwrap())
+            .unwrap();
+        let restricted = Mana::restricted_to(
+            crate::state::mana::ManaRestriction::spell(["Lesson"]),
+            [1, 0, 0, 0, 0, 0],
+        );
+        game.state
+            .mana_pool_mut(payer)
+            .add(&Mana::parse("RRR"), None);
+        game.state.mana_pool_mut(payer).add(&restricted, None);
+        game.scenario_refresh_priority().unwrap();
+
+        let index = game.action_space().unwrap().actions.iter().position(|action| {
+            matches!(action, Action::CastSpell { object, .. } if game.state[*object].name == "Kyoshi Warriors")
+        }).unwrap();
+        let before = witness(&game);
+        SEARCHED.set(0);
+        let proposal = preview(&game, index);
+        let preview_searches = SEARCHED.replace(0);
+        assert_eq!(witness(&game), before);
+        assert_eq!(proposal.state, PaymentPreviewState::Exact);
+        assert_eq!(proposal.sources.len(), 1);
+        assert_eq!(
+            proposal.sources[0].source,
+            SubjectRef::Object {
+                id: village_object.into()
+            }
+        );
+        assert_eq!(
+            proposal.pool_after_production.unwrap().amounts,
+            [2, 0, 0, 3, 0, 0]
+        );
+        assert_eq!(
+            proposal.pool_after_spending.unwrap().amounts,
+            [1, 0, 0, 0, 0, 0]
+        );
+
+        let cast = game.action_space().unwrap().actions[index].clone();
+        game.execute_action(&cast).unwrap();
+        assert!(game.state.permanents[village].as_ref().unwrap().tapped);
+        assert!(!game.state.permanents[forest].as_ref().unwrap().tapped);
+        assert_eq!(game.pooled_mana(payer), restricted);
+        let Some(crate::state::stack_object::StackObject::Spell(spell)) =
+            game.state.stack_objects.last()
+        else {
+            panic!("expected the paid spell on the stack");
+        };
+        assert_eq!(spell.spent.amounts(), [1, 0, 0, 3, 0, 0]);
+        assert_eq!(
+            (preview_searches, SEARCHED.get()),
+            (0, 0),
+            "fallback searches in preview and execution"
         );
     }
 

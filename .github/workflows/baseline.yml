@@ -23,7 +23,7 @@ jobs:
       matrix:
         seed: [197, 281, 419]
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -34,12 +34,15 @@ jobs:
         with:
           workspaces: managym -> target
       - name: Install CPU runtime
+        timeout-minutes: 15
         run: |
-          uv sync --frozen --extra dev --extra play --no-default-groups --group play-runtime
+          uv sync --frozen --extra dev --extra play --extra evaluation --no-default-groups --group play-runtime
           uv run --no-sync maturin develop --release --manifest-path managym/Cargo.toml --features python
       - name: Recipe and evidence contracts
+        timeout-minutes: 10
         run: uv run --no-sync pytest tests/training/test_recipe_etude.py tests/verify/test_learning_regression.py -q
       - name: Ordinary baseline training and frozen evaluation
+        timeout-minutes: 32
         env:
           BASELINE_STEPS: ${{ inputs.steps || '' }}
           BASELINE_SEED: ${{ matrix.seed }}
@@ -75,6 +78,7 @@ jobs:
           PY
       - name: Summary
         if: always()
+        timeout-minutes: 2
         run: |
           report=$(find .runs/baseline -name report.md -print -quit)
           if [ -n "$report" ]; then
@@ -93,6 +97,7 @@ jobs:
     if: always() && needs.train.result != 'skipped'
     needs: train
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -107,18 +112,51 @@ jobs:
           pattern: baseline-*
           path: .runs/cohort
       - name: Install analysis runtime
+        timeout-minutes: 15
         run: |
-          uv sync --frozen --extra dev --extra play --no-default-groups --group play-runtime
+          uv sync --frozen --extra dev --extra play --extra evaluation --no-default-groups --group play-runtime
           uv run --no-sync maturin develop --release --manifest-path managym/Cargo.toml --features python
       - name: Paired learning evidence
+        timeout-minutes: 5
         run: uv run --no-sync python -m manabot.verify.learning_regression .runs/cohort/baseline-*/learning.json --seeds 197 281 419 --out .runs/result
-      - name: Summary
-        if: always()
-        run: |
-          if [ -f .runs/result/report.md ]; then cat .runs/result/report.md >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: baseline-result
           path: .runs/result
           retention-days: 30
+
+  report:
+    needs: [train, evidence]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        timeout-minutes: 2
+        with:
+          name: baseline-result
+          path: .runs/result
+      - name: Publish the baseline learning summary
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIGHTLY_ALERT_OWNERS: ${{ vars.NIGHTLY_ALERT_OWNERS }}
+          TRAIN_RESULT: ${{ needs.train.result }}
+          EVIDENCE_RESULT: ${{ needs.evidence.result }}
+        run: |
+          uv run --no-project --python 3.13 python scripts/nightly_report.py \
+            --workflow baseline.yml --title "Baseline Learning" \
+            --job "Train=$TRAIN_RESULT" --job "Evidence=$EVIDENCE_RESULT" \
+            --summary-md .runs/result/report.md

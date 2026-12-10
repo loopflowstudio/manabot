@@ -1,0 +1,10 @@
+ktk.bloodfell_caves
+ktk.blossoming_sands
+ktk.dismal_backwater
+ktk.jungle_hollow
+ktk.rugged_highlands
+ktk.scoured_barrens
+ktk.swiftwater_cliffs
+ktk.thornwood_falls
+ktk.tranquil_cove
+ktk.wind_scarred_crag

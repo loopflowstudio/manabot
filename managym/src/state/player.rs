@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use super::{
     card::CardDefId,
@@ -94,6 +94,13 @@ impl PlayerConfig {
 /// The starting life total of a two-player game (CR 103.4).
 pub const DEFAULT_STARTING_LIFE: i32 = 20;
 
+/// The highest speed (CR 702.179b).
+pub const MAX_SPEED: u8 = 4;
+
+pub(crate) fn is_zero_speed(speed: &u8) -> bool {
+    *speed == 0
+}
+
 fn is_default_starting_life(life: &i32) -> bool {
     *life == DEFAULT_STARTING_LIFE
 }
@@ -102,14 +109,14 @@ fn is_default_starting_life(life: &i32) -> bool {
 pub struct Player {
     pub id: PublicId,
     pub index: usize,
-    pub deck: Vec<CardId>,
+    pub deck: Arc<[CardId]>,
     /// Immutable owned outside-game roster; availability is derived from zones.
-    pub sideboard: Vec<CardId>,
+    pub sideboard: Arc<[CardId]>,
     /// Public minimum counts in hand, without physical-copy or slot identity.
     pub known_hand: BTreeMap<CardDefId, u32>,
     #[serde(skip_serializing_if = "super::knowledge::LibraryKnowledge::is_empty")]
     pub known_library: super::knowledge::LibraryKnowledge,
-    pub name: String,
+    pub name: Arc<str>,
     pub life: i32,
     /// The life total this player began the game with (CR 103.4); omitted
     /// from the state record at the default 20.
@@ -118,18 +125,26 @@ pub struct Player {
     #[serde(skip_serializing_if = "super::permanent::Counters::is_empty")]
     pub counters: super::permanent::Counters,
     pub drew_when_empty: bool,
+    /// The enduring story designation (CR 702.195a): once a storied
+    /// permanent's controller controls three or more artifacts, legendaries
+    /// and/or Sagas, they have it for the rest of the game.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub enduring_story: bool,
+    /// Speed (CR 702.179): `0` is no speed, otherwise `1..=4`.
+    #[serde(skip_serializing_if = "is_zero_speed")]
+    pub speed: u8,
     pub mana_pool: ManaPool,
 }
 
 impl Player {
     pub const STARTING_LIFE: i32 = 20;
 
-    pub fn new(id: PublicId, index: usize, name: impl Into<String>) -> Self {
+    pub fn new(id: PublicId, index: usize, name: impl Into<Arc<str>>) -> Self {
         Self {
             id,
             index,
-            deck: Vec::new(),
-            sideboard: Vec::new(),
+            deck: Arc::from([]),
+            sideboard: Arc::from([]),
             known_hand: BTreeMap::new(),
             known_library: Default::default(),
             name: name.into(),
@@ -137,6 +152,8 @@ impl Player {
             starting_life: DEFAULT_STARTING_LIFE,
             counters: Default::default(),
             drew_when_empty: false,
+            enduring_story: false,
+            speed: 0,
             mana_pool: ManaPool::default(),
         }
     }

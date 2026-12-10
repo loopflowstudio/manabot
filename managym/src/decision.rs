@@ -5,10 +5,10 @@
 // docs/ARCHITECTURE.md: one common contract projected from the authoritative
 // Game, with positional action indices kept private. It does not own match
 // identity (Academy-owned), replay bookkeeping, or possible-world semantics
-// (RUL-8 / R3). Legal-action identity comes from `structured_search_offers`,
+// (RUL-8 / R3). Legal-action identity comes from `decision_surface`,
 // which covers every action-space kind as one offer per legal action.
 
-use serde::{Deserialize, Serialize};
+use serde::{de::IgnoredAny, ser::SerializeStruct, Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
@@ -16,12 +16,12 @@ use crate::{
     agent::{
         action::AgentError,
         decision_surface::{
-            ChoiceAnswer, DecisionOption, DecisionOptionId, DecisionProjection, DecisionSubmission,
+            DecisionOption, DecisionOptionId, DecisionProjection, DecisionSubmission,
             DecisionSurfaceError, PublicCommitment,
         },
         observation::{EventData, Observation as AgentObservation},
     },
-    flow::game::Game,
+    flow::{event::GameEvent, game::Game},
     state::{
         game_object::{ObjectLookupError, PlayerId},
         zone::ZoneType,
@@ -67,15 +67,55 @@ pub struct DecisionFrame {
 
 /// One atomic semantic commitment. `expected_revision` binds it to one exact
 /// decision frame; a stale or cross-decision command fails closed before any
-/// mutation. `answers` carries every choice knowable at commitment time.
-#[derive(Clone, Debug, Deserialize, Serialize)]
+/// mutation.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(try_from = "CommandFields")]
 pub struct Command {
     pub command_id: String,
     pub expected_revision: u64,
     pub offer_id: u32,
-    pub answers: Vec<ChoiceAnswer>,
-    #[serde(default)]
     pub object_preconditions: Vec<ObjectCandidateAddress>,
+}
+
+#[derive(Deserialize)]
+struct CommandFields {
+    command_id: String,
+    expected_revision: u64,
+    offer_id: u32,
+    answers: Vec<IgnoredAny>,
+    #[serde(default)]
+    object_preconditions: Vec<ObjectCandidateAddress>,
+}
+
+impl TryFrom<CommandFields> for Command {
+    type Error = SemanticError;
+
+    fn try_from(fields: CommandFields) -> Result<Self, Self::Error> {
+        if !fields.answers.is_empty() {
+            return Err(SemanticError::IllegalCommand(
+                "offer received unexpected answers".into(),
+            ));
+        }
+        Ok(Self {
+            command_id: fields.command_id,
+            expected_revision: fields.expected_revision,
+            offer_id: fields.offer_id,
+            object_preconditions: fields.object_preconditions,
+        })
+    }
+}
+
+impl Serialize for Command {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut command = serializer.serialize_struct("Command", 5)?;
+        command.serialize_field("command_id", &self.command_id)?;
+        command.serialize_field("expected_revision", &self.expected_revision)?;
+        command.serialize_field("offer_id", &self.offer_id)?;
+        // The empty array is part of decision schema version 8 and snapshot v1.
+        command.serialize_field("answers", &[] as &[()])?;
+        command.serialize_field("object_preconditions", &self.object_preconditions)?;
+        command.end()
+    }
 }
 
 /// Typed identity for one composite Observation. `viewer_state_hash` digests
@@ -257,7 +297,8 @@ impl Game {
         if self.is_game_over() {
             return Err(SemanticError::GameOver);
         }
-        let projection = self.decision_surface()?.into_projection();
+        let space = self.action_space().ok_or(SemanticError::NoActiveDecision)?;
+        let projection = self.decision_projection(space)?;
         let fingerprint = decision_fingerprint(self.decision_epoch, &projection);
         let object_candidates = self.bind_frame_candidates(&fingerprint);
         Ok(DecisionFrame {
@@ -271,23 +312,21 @@ impl Game {
     }
 
     fn bind_frame_candidates(&self, fingerprint: &str) -> Vec<ObjectCandidateAddress> {
-        let mut object_candidates = Vec::new();
-        if let Ok(presentation) = self.decision_candidate_surface() {
-            let mut private = self.semantic_object_candidates.borrow_mut();
-            for (offer_id, role, candidate_id, object_ref) in
-                presentation.object_candidate_bindings()
-            {
+        let bindings = self.object_candidate_bindings();
+        let mut private = self.semantic_object_candidates.borrow_mut();
+        bindings
+            .into_iter()
+            .map(|(offer_id, role, candidate_id, object_ref)| {
                 let address = ObjectCandidateAddress {
                     decision_fingerprint: fingerprint.to_owned(),
                     offer_id: offer_id.0,
-                    role: role.0,
-                    candidate_id: candidate_id.0,
+                    role,
+                    candidate_id,
                 };
                 private.insert(address.clone(), object_ref);
-                object_candidates.push(address);
-            }
-        }
-        object_candidates
+                address
+            })
+            .collect()
     }
 
     /// Cold replay retains fingerprints of issued object-bearing frames. Only
@@ -389,12 +428,13 @@ impl Game {
         if viewer.0 >= self.state.players.len() {
             return Err(SemanticError::ViewerOutOfBounds(viewer.0));
         }
-        let agent_obs = AgentObservation::for_player(self, viewer);
-        let mut exposed_hand = None;
+        let agent_obs = AgentObservation::try_for_player(self, viewer)
+            .map_err(|error| SemanticError::IllegalCommand(error.0))?;
+        let visible = self.visible_objects(viewer);
         if !agent_obs.opponent_cards.iter().all(|card| {
             card.zone != ZoneType::Hand
-                || exposed_hand
-                    .get_or_insert_with(|| self.exposed_opponent_hand(viewer))
+                || visible
+                    .opponent_hand()
                     .iter()
                     .any(|object| self.state[object].id.0 as i32 == card.id)
         }) {
@@ -416,14 +456,14 @@ impl Game {
         &mut self,
         command: &Command,
     ) -> Result<SemanticTransition, SemanticError> {
-        self.execute_semantic_command_with_observation(command)
-            .map(|(transition, _, _)| transition)
+        self.execute_semantic_command_with_events(command)
+            .map(|(transition, _)| transition)
     }
 
-    pub(crate) fn execute_semantic_command_with_observation(
+    pub(crate) fn execute_semantic_command_with_events(
         &mut self,
         command: &Command,
-    ) -> Result<(SemanticTransition, AgentObservation, bool), SemanticError> {
+    ) -> Result<(SemanticTransition, Vec<GameEvent>), SemanticError> {
         if self.is_game_over() {
             return Err(SemanticError::GameOver);
         }
@@ -439,15 +479,13 @@ impl Game {
         let actor = PlayerId(projection.actor as usize);
         let public_commitment = projection
             .offers
-            .iter()
-            .find(|offer| offer.id.0 == command.offer_id)
+            .get(command.offer_id as usize)
             .ok_or(SemanticError::UnknownOffer(command.offer_id))?
             .public_commitment
             .clone();
 
         let submission = DecisionSubmission {
             offer_id: DecisionOptionId(command.offer_id),
-            answers: command.answers.clone(),
         };
 
         let atomic = offers
@@ -484,7 +522,6 @@ impl Game {
             .map(|event| event_identity(&event))
             .collect();
 
-        let agent_observation = AgentObservation::new(self, &events);
         let observation = self.semantic_observation(actor)?;
         let next_decision = if done {
             None
@@ -506,7 +543,7 @@ impl Game {
             },
             observation,
         };
-        Ok((transition, agent_observation, done))
+        Ok((transition, events))
     }
 
     /// Read-only cursor over committed rules events. Rejected Commands must
@@ -520,9 +557,7 @@ impl Game {
 mod tests {
     use super::*;
     use crate::{
-        agent::decision_surface::{CandidateId, ChoiceAnswer, DecisionVerb, RoleId},
-        state::player::PlayerConfig,
-        state::zone::ZoneType,
+        agent::decision_surface::DecisionVerb, state::player::PlayerConfig, state::zone::ZoneType,
     };
     use std::collections::BTreeMap;
 
@@ -564,9 +599,15 @@ mod tests {
             command_id: id.to_string(),
             expected_revision: frame.revision,
             offer_id: pass.id.0,
-            answers: Vec::new(),
             object_preconditions: Vec::new(),
         }
+    }
+
+    #[test]
+    fn command_round_trips_the_frozen_empty_answers_field() {
+        let recorded = r#"{"command_id":"pass","expected_revision":12,"offer_id":0,"answers":[],"object_preconditions":[]}"#;
+        let command: Command = serde_json::from_str(recorded).unwrap();
+        assert_eq!(serde_json::to_string(&command).unwrap(), recorded);
     }
 
     #[test]
@@ -604,7 +645,6 @@ mod tests {
             command_id: "public-land".to_string(),
             expected_revision: frame.revision,
             offer_id: land.0,
-            answers: Vec::new(),
             object_preconditions: Vec::new(),
         };
 
@@ -734,7 +774,6 @@ mod tests {
             command_id: "stale".to_string(),
             expected_revision: stale_revision,
             offer_id: frame.offers[0].id.0,
-            answers: Vec::new(),
             object_preconditions: Vec::new(),
         };
         let error = game.execute_semantic_command(&stale).unwrap_err();
@@ -750,25 +789,23 @@ mod tests {
             command_id: "unknown".to_string(),
             expected_revision: current_frame.revision,
             offer_id: u32::MAX,
-            answers: Vec::new(),
             object_preconditions: Vec::new(),
         };
         let error = game.execute_semantic_command(&unknown).unwrap_err();
         assert!(matches!(error, SemanticError::UnknownOffer(u32::MAX)));
         assert_eq!(game.decision_epoch, current_frame.revision);
 
-        let illegal = Command {
-            command_id: "illegal".to_string(),
-            expected_revision: current_frame.revision,
-            offer_id: current_frame.offers[0].id.0,
-            answers: vec![ChoiceAnswer::Candidates {
-                role: RoleId(1),
-                candidates: vec![CandidateId(0)],
-            }],
-            object_preconditions: Vec::new(),
-        };
-        let error = game.execute_semantic_command(&illegal).unwrap_err();
-        assert!(matches!(error, SemanticError::IllegalCommand(_)));
+        let illegal = json!({
+            "command_id": "illegal",
+            "expected_revision": current_frame.revision,
+            "offer_id": current_frame.offers[0].id.0,
+            "answers": [{"kind": "candidates", "role": 1, "candidates": [0]}],
+        });
+        let error = serde_json::from_value::<Command>(illegal).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "illegal command: offer received unexpected answers"
+        );
         assert_eq!(game.decision_epoch, current_frame.revision);
     }
 
@@ -815,13 +852,10 @@ mod tests {
             })
             .cloned()
             .expect("candidate privately binds exact object");
-        let rendered = game
-            .decision_candidate_surface()
-            .expect("decision candidate surface");
-        let rendered_json = serde_json::to_value(rendered.projection()).expect("projection json");
-        assert!(rendered_json
-            .to_string()
-            .contains(&format!("\"incarnation\":{}", object_ref.generation())));
+        assert_eq!(
+            (address.offer_id, address.role, address.candidate_id),
+            (0, 1, 2)
+        );
 
         let object = game.state.permanents[permanent]
             .as_ref()
@@ -838,7 +872,6 @@ mod tests {
             command_id: "stale-object".to_string(),
             expected_revision: current.revision,
             offer_id: pass.id.0,
-            answers: Vec::new(),
             object_preconditions: vec![address],
         };
         let witness = game.state.deterministic_hash_value();

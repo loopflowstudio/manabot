@@ -1,34 +1,10 @@
 ---
 requires: completed runs and their results
-produces: updated `experiments/reports/<name>.md`
+produces: updated `experiments/reports/<name>.md` and `experiments/ledger.tsv`
 action_style: procedural
 ---
-Write what the runs showed in `experiments/reports/<name>.md`, the experiment's only report.
+Read `experiments/AGENTS.md` first. Turn completed runs into a reader-first `experiments/reports/<name>.md`, wire it into `report()` via `markdown_file(...)`, update [experiments/ledger.tsv](../../experiments/ledger.tsv), and promote verified wins into defaults. Start no new run.
 
-1. Section order: question, method, results, what they support,
-   recommendation, caveats. List each run's commit, run ID and cost, and keep
-   the dated change lines.
-2. **Exploratory:** label the report "Exploratory" and state what was
-   learned, the numbers and what changes next. Don't cite exploratory numbers
-   as findings.
-3. **Finding:** decide after reading the numbers, not from a pre-set
-   threshold. Compare against the incumbent (what runs today): whether the
-   candidate justifies its cost, where its advantage appears and disappears,
-   the noise floor and what the numbers can't settle. State the
-   recommendation with its reasoning and what would change it. Report
-   whole-deal paired differences with uncertainty, using independent training
-   seeds as the unit of replication. Keep missing games in the denominator as
-   missing—never zero, never dropped. Inconclusive is a valid result. Name
-   the strongest confound and keep refutations.
-4. Separate learned skill from deck strength, rules changes and exposure, and
-   policy-only compute from search-assisted compute.
-5. Write for a reader, not as a process log. Answer each question in plain
-   words before any table: the effect in points with its interval and what it
-   means. Use one chart or small table per question, labelled in plain words
-   ("Uniform hands, 16 shuffles"), not condition keys. Show cost in plain
-   units (seconds per decision, games per hour) beside strength. Put ledgers,
-   admission checks, run state, hashes and receipts in a closing appendix,
-   never the opening. Read the rendered report before finishing.
-
-Put result files in the artifact store and the report and manifest in git.
-Start no new run from here.
+1. **Write for a peer catching up, not a process audit.** Roughly answer: what the experiment tried to learn, the main results, how gameplay or model behavior changed beyond the numbers, why things worked or failed, what to change going forward, and what would make us revisit. Put up to one hero figure (`Report.lead`) with a plain caption at the top before deeper prose. Keep commit hashes, run IDs, and pre-registration receipts out of the opening (in an appendix or collapsed `Snippet`), and read the rendered report.
+2. **Be honest and bring a best guess.** Label exploratory runs "Exploratory" (learned, numbers, next step). For findings, report whole-deal paired effects with uncertainty, independent seeds, missing games in the denominator, strongest confound, and refutations, separating skill from deck, rules, exposure, and search. Recommend the best guess from full context (score, memory/speed, ceiling, theory) — do not default to an equally tentative control just because a high bar was missed.
+3. **Close the loop and roll up batches.** Populate `title`, `summary`, `tier` (`experiment`, `digest`, or `milestone`), `verdict`, `tags`, `revisit`, and `sources` (on digests/milestones) in `report()`, update one [ledger.tsv](../../experiments/ledger.tsv) row per tested lever (tested regime for rejected/inconclusive rows, `deferred` for unpromoted wins, report path instead of `PR #n`), and update or add a `tier="digest"` report when a batch of related experiments settles an area.

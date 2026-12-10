@@ -1,0 +1,30 @@
+{
+  "name": "use_the_sweep_mode",
+  "category": "lethal",
+  "note": "Sweep the one-toughness flyers so the attack can connect.",
+  "decks": {
+    "hero": {"Cat-Owl": 1, "First-Time Flyer": 1, "Iroh's Demonstration": 1, "Mountain": 37},
+    "villain": {"First-Time Flyer": 1, "Glider Kids": 1, "Plains": 37, "Serpent of the Pass": 1}
+  },
+  "setup": {
+    "hero": {
+      "hand": ["Iroh's Demonstration"],
+      "battlefield": [{"name": "Mountain"}, {"name": "Mountain"}, {"name": "Cat-Owl", "counters": {"plus_one_plus_one": 1}}, {"name": "First-Time Flyer"}]
+    },
+    "villain": {
+      "battlefield": [{"name": "Glider Kids", "damage": 2}, {"name": "First-Time Flyer", "damage": 1}, {"name": "Serpent of the Pass"}],
+      "life": 6
+    }
+  },
+  "win": [
+    {"kind": "cast", "card": "Iroh's Demonstration"},
+    {"kind": "mode", "mode": 0},
+    {"kind": "attack", "card": "First-Time Flyer"},
+    {"kind": "attack", "card": "Cat-Owl"},
+    {"kind": "target", "side": "hero", "card": "Cat-Owl"}
+  ],
+  "traps": [
+    [{"kind": "pass"}]
+  ],
+  "win_by": 1
+}

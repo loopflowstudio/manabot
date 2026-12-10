@@ -234,6 +234,17 @@ def test_focus_object_incorporation(
 
     features = agent._gather_informed_actions(obs, post_attention, state)
     assert features.shape == (len(obs.legal_slots), agent.config.hidden_dim)
+    # Read the first focus slot directly so the randomly initialized ReLU
+    # cannot mask the effect of a correct gather.
+    width = agent.config.hidden_dim
+    first, _, last = agent.action_layer.projection
+    with torch.no_grad():
+        first.weight.zero_()
+        first.bias.zero_()
+        nn.init.eye_(first.weight[:, width : 2 * width])
+        nn.init.eye_(last.weight)
+        last.bias.zero_()
+
     # Changing a legal focus changes the action feature; absent focus has no
     # dependence on object row zero (the clamped gather location).
     changed = replace(obs, focus_mask=torch.zeros_like(obs.focus_mask))
@@ -249,7 +260,9 @@ def test_focus_object_incorporation(
     focus[:, 0] = obs.legal_batches * state.objects.shape[1]
     changed = replace(changed, focus=focus, focus_mask=focus_mask)
     focused = agent._gather_informed_actions(changed, mutated, state)
-    assert not torch.allclose(absent, focused)
+    expected = mutated[obs.legal_batches, 0].relu()
+    assert torch.count_nonzero(expected) > 0
+    torch.testing.assert_close(focused, expected)
 
 
 # -----------------------------------------------------------------------------

@@ -37,7 +37,6 @@ fn naming_game() -> Game {
     game.keep_opening_hands();
     game.run_frame(EffectFrame {
         targets: vec![ResolutionTarget {
-            share: 0,
             division: 0,
             target: Target::Player(PlayerId(1)),
             requirement: 0,
@@ -45,7 +44,13 @@ fn naming_game() -> Game {
         }],
         ..EffectFrame::new(
             PlayerId(0),
-            vec![Effect::NameAndExileFromTargetPlayer { count: 4 }],
+            vec![Effect::NameAndExileFromTargetPlayer {
+                player: crate::state::ability::PlayerSelector::target(
+                    crate::state::ability::TargetSpec::opponent(),
+                ),
+                count: Some(4),
+                artifact_only: false,
+            }],
         )
     });
     game.scenario_naming_vocabulary().unwrap();
@@ -58,7 +63,6 @@ fn command(game: &Game, index: usize) -> Command {
         command_id: format!("name.{index}"),
         expected_revision: frame.revision,
         offer_id: frame.offers[index].id.0,
-        answers: vec![],
         object_preconditions: vec![],
     }
 }
@@ -149,7 +153,7 @@ fn catalog_naming_is_a_complete_bounded_hierarchy_beyond_512() {
     for (row, [first, last]) in groups.iter().enumerate() {
         assert_eq!(
             encoded.row("name_candidates", row),
-            [0.0, 0.0, (first + 1) as f32, (last + 1) as f32]
+            [0.0, 0.0, (first + 1) as f32, (last + 1) as f32, 0.0]
         );
     }
     assert!(InputRows::read(&obs, &ObservationEncoderConfig::default()).is_ok());
@@ -204,8 +208,11 @@ fn catalog_naming_is_a_complete_bounded_hierarchy_beyond_512() {
         else {
             panic!("named continuation")
         };
-        assert_eq!(name, &names.get(index).unwrap().name);
-        assert_eq!(*remaining, 4);
+        assert_eq!(
+            name.as_deref(),
+            Some(names.get(index).unwrap().name.as_str())
+        );
+        assert_eq!(*remaining, Some(4));
         let capture = branch.capture_decision(PlayerId(0), 0).unwrap();
         let description = capture
             .frames
@@ -213,8 +220,11 @@ fn catalog_naming_is_a_complete_bounded_hierarchy_beyond_512() {
             .filter_map(|frame| frame.effect_execution_description.as_deref())
             .find(|text| text.contains("named search:"))
             .unwrap();
-        assert!(description.contains(&format!("named search: {name} (seat 2, up to 4)")));
-        assert_eq!(description.matches(name).count(), 1);
+        assert!(description.contains(&format!(
+            "named search: {} (seat 2, up to 4)",
+            name.as_deref().unwrap()
+        )));
+        assert_eq!(description.matches(name.as_deref().unwrap()).count(), 1);
         let searched = witness(&branch);
         for stale in &path {
             assert!(branch.execute_semantic_command(stale).is_err());
@@ -323,7 +333,12 @@ fn catalog_naming_cost_attribution() {
     let game = naming_game();
     measure("naming_decision", || Decision::NameCard {
         player: PlayerId(0),
-        after: crate::flow::decision::AfterNaming::Exile { count: 4 },
+        after: crate::flow::decision::AfterNaming::Exile {
+            player: crate::state::ability::PlayerSelector::target(
+                crate::state::ability::TargetSpec::opponent(),
+            ),
+            count: Some(4),
+        },
         scope: names.root(),
         names: Arc::clone(&names),
     });

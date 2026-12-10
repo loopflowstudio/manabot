@@ -1,6 +1,5 @@
-import { readFileSync } from 'node:fs';
-
 import { describe, expect, it } from 'vitest';
+import { navigation } from '../../../tests/navigation';
 
 import type { BotDecision, Position, RecordedPosition } from '$lib/recording';
 import type { ExperienceFrame, PresentationEvent } from '$lib/types';
@@ -14,11 +13,7 @@ import { boardView } from './view';
 
 const PLAYERS = { you: 'You', opponent: 'Heuristic' };
 
-const FIXTURES = new URL('../../../../../managym/academy/fixtures/', import.meta.url);
-const navigation = (JSON.parse(readFileSync(new URL('choice-navigation-w17-smart-payment.json', FIXTURES), 'utf8')) as {
-  positions: Record<string, { frame: ExperienceFrame }>;
-}).positions;
-const frame = Object.values(navigation).map(position => position.frame).find(candidate => candidate.offers.length >= 3)!;
+const frame = navigation.CHOOSE_TARGET.frame;
 
 function position(kind: Position['kind'], extra: Partial<Position> = {}): Position {
   return { key: `${kind}:${Math.random()}`, kind, turn: 1, phase: 'MAIN', step: 'MAIN', actor: null, automatic: false, can_reveal: false, ...extra };
@@ -29,10 +24,7 @@ function recorded(base: Position, decision: ExperienceFrame | null): RecordedPos
   return {
     ...base, description: null, observation: decision?.projection ?? frame.projection,
     decision: decision ? {
-      ordinal: 0, viewer, source: 'policy', revision: decision.revision, prompt_id: decision.prompt?.id ?? 0,
-      offer_id: decision.offers[1].id, command_id: 'c', presentation_cursor: 0, frame: decision, offer: decision.offers[1],
-      command: { command_id: 'c', match_id: decision.match_id, expected_revision: decision.revision, prompt_id: 0, offer_id: decision.offers[1].id, answers: [] },
-      address: base.key,
+      viewer, revision: decision.revision, offer_id: decision.offers[1].id, frame: decision,
     } : null,
     outputs: null, viewer, revealed: false, history: [], history_labels: [], history_before: null, cursor: 0, transition_start: 0, consequences_recorded: true,
   };
@@ -98,6 +90,32 @@ describe('offerEvidence', () => {
     const evidence = offerEvidence(frame, null, frame.offers[0].id);
     expect(evidence.probability.size).toBe(0);
     expect(evidence.summary).toEqual(['Value not retained', 'Update not retained', 'Policy not retained']);
+  });
+  it('distinguishes pruned actions from zero prior in retained search evidence', () => {
+    const evidence = offerEvidence(frame, {
+      ...outputs, search_scores: [0.25, null, null],
+      mirror: {
+        algorithm: 'regularized-local-update', worlds: 16, depth: 12, alpha: 0.02, beta: 1,
+        rollouts: 16, decision_seconds: 30, seconds: 0.2, seed: '0000',
+        prior: [0.995, 0.005, 0], receipt_sha256: 'receipt', searched_actions: [0],
+      },
+    }, frame.offers[0].id);
+    expect(evidence.summary).toContain(`Search 16 rollouts · 16 worlds × 1 of ${frame.offers.length} legal offers · depth 12 · 0.20 s`);
+    expect(evidence.search?.slice(0, 3).map(({ score, pruned }) => ({ score, pruned }))).toEqual([
+      { score: 0.25, pruned: false }, { score: null, pruned: true }, { score: null, pruned: false },
+    ]);
+  });
+  it('says search was skipped when the prior floor leaves one offer', () => {
+    const evidence = offerEvidence(frame, {
+      ...outputs, search_scores: [null, null, null],
+      mirror: {
+        algorithm: 'regularized-local-update', worlds: 0, depth: 12, alpha: 0.02, beta: 1,
+        rollouts: 0, decision_seconds: 30, seconds: 0.004, seed: '0000',
+        prior: [0.995, 0.005, 0], receipt_sha256: 'receipt', searched_actions: [],
+      },
+    }, frame.offers[0].id);
+    expect(evidence.summary).toContain(`Search skipped · 0 rollouts · 1 of ${frame.offers.length} legal offers retained · 0.00 s`);
+    expect(evidence.search?.slice(0, 2).map(row => row.pruned)).toEqual([true, true]);
   });
 });
 

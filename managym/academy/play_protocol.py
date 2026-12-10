@@ -70,11 +70,6 @@ class DecisionGroupCommandMessage(ProtocolModel):
     command: DecisionGroupCommand
 
 
-class ActionMessage(ProtocolModel):
-    type: Literal["action"]
-    index: int
-
-
 class PassTurnMessage(ProtocolModel):
     type: Literal["pass_turn"]
 
@@ -109,25 +104,24 @@ class SetOpenHandsMessage(ProtocolModel):
     open: StrictBool
 
 
-StartMessage: TypeAlias = ResumeMessage | NewGameMessage | RematchMessage
-GameMessage: TypeAlias = (
-    SwapSidesMessage
+PlayRequest: TypeAlias = (
+    ResumeMessage
+    | NewGameMessage
+    | RematchMessage
+    | SwapSidesMessage
     | CommandMessage
     | DecisionGroupCommandMessage
-    | ActionMessage
     | PassTurnMessage
     | RetryMirrorMessage
     | SetStopsMessage
     | ShowAnalysisMessage
     | SetOpenHandsMessage
 )
-PlayRequest: TypeAlias = Annotated[
-    StartMessage | GameMessage, Field(discriminator="type")
-]
 
-REQUEST_ADAPTER: TypeAdapter[StartMessage | GameMessage] = TypeAdapter(PlayRequest)
-REQUEST_TYPES: frozenset[str] = frozenset(
+REQUEST_ADAPTER: TypeAdapter[PlayRequest] = TypeAdapter(
+    Annotated[PlayRequest, Field(discriminator="type")]
+)
+REQUEST_TYPES = frozenset(
     get_args(model.model_fields["type"].annotation)[0]
-    for alias in (StartMessage, GameMessage)
-    for model in get_args(alias)
+    for model in get_args(PlayRequest)
 )

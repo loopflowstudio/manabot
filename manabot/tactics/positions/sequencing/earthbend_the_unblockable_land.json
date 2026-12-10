@@ -1,0 +1,34 @@
+{
+  "name": "earthbend_the_unblockable_land",
+  "category": "sequencing",
+  "note": "Cast a Lesson before attacking and earthbend Secret Tunnel. The Tunnel cannot be blocked, while the Cavalry can stop a basic land animated the same way.",
+  "decks": {
+    "hero": {"Forest": 1, "Plains": 36, "Secret Tunnel": 1, "Seismic Sense": 1, "Toph, Hardheaded Teacher": 1},
+    "villain": {"Plains": 39, "Rough Rhino Cavalry": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Seismic Sense"],
+      "battlefield": [{"name": "Toph, Hardheaded Teacher"}, {"name": "Forest"}, {"name": "Secret Tunnel"}]
+    },
+    "villain": {
+      "life": 2,
+      "battlefield": [{"name": "Rough Rhino Cavalry"}]
+    }
+  },
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "cast", "card": "Seismic Sense"},
+    {"kind": "target", "side": "hero", "card": "Secret Tunnel"},
+    {"kind": "select", "card": "Plains", "index": 0},
+    {"kind": "play_land", "card": "Plains"},
+    {"kind": "attack", "card": "Secret Tunnel"},
+    {"kind": "attack", "card": "Toph, Hardheaded Teacher"},
+    {"kind": "decline"}
+  ],
+  "traps": [
+    [{"kind": "cast", "card": "Seismic Sense"}, {"kind": "target", "side": "hero", "card": "Forest"}]
+  ],
+  "win_by": 1
+}

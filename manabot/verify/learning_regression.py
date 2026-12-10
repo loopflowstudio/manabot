@@ -9,33 +9,45 @@ resamples training seeds. Incomplete evidence is never a passing learning result
 import argparse
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
 import time
-from typing import Literal
+from typing import Literal, Protocol
 
+from etude.eval.records import Code
 from etude.train.read import read_all
 import numpy as np
 from pydantic import Field
 
 from manabot.env.observation import ActionEnum, encode_policy_batch
-from manabot.eval.evaluation import EvaluationResult, evaluate_local
-from manabot.eval.local import checkpoint_request
-from manabot.eval.results import EvaluationRow
+from manabot.eval.head_to_head import DealScore, head_to_head, local_player
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.infra.schema import Strict
 from manabot.model.world import validate_agent_setup
-from manabot.policy.protocol import BackendPolicy, PolicyLoader
+from manabot.policy.protocol import Backend, BackendPolicy, PolicyLoader
 from manabot.policy.spans import PolicyObservation
 from manabot.sim.matchup import selected_decks
 from manabot.sim.search.flat_mc import ACTION_SPACE_KIND_NAMES
 from manabot.training.loops.self_play import Counts, SelfPlay
-from manabot.training.state.backend import VerificationBackend
 from manabot.training.state.policy_sources import learner_digest
 from manabot.verify.choice_corpus import PACK, Case, collect_choices, input_collisions
 from manabot.verify.choice_inputs import reorder_objects, reorder_offers
 import managym
+
+
+class ExecutionScope(Protocol):
+    def scoped(
+        self, threads: int, precision: Literal["float32"], device: str
+    ) -> AbstractContextManager[object]: ...
+    def preserve_rng(self, device: str) -> AbstractContextManager[object]: ...
+
+
+class VerificationBackend(Backend, Protocol):
+    @property
+    def runtime(self) -> ExecutionScope: ...
+
 
 Verdict = Literal["learning", "regression", "inconclusive", "error"]
 
@@ -285,40 +297,30 @@ class BaselineReport(Strict):
     error: str | None = None
 
 
-def paired_rows(
-    initial_rows: Sequence[EvaluationRow],
-    final_rows: Sequence[EvaluationRow],
+def paired_deals(
+    initial: Sequence[DealScore],
+    final: Sequence[DealScore],
     deals: tuple[int, ...],
 ) -> list[PairedDeal]:
-    """Admit every replayed leg before reducing the four legs to one deal block."""
-    before = {(row.deal_seed, row.leg): row for row in initial_rows}
-    after = {(row.deal_seed, row.leg): row for row in final_rows}
-    expected = {(deal, leg) for deal in deals for leg in range(4)}
+    """Pair each deal's four replay-verified legs; every deal must be complete for both."""
+    before = {score.deal: score.legs for score in initial}
+    after = {score.deal: score.legs for score in final}
     if (
-        set(before) != expected
-        or set(after) != expected
-        or len(before) != len(initial_rows)
-        or len(after) != len(final_rows)
+        set(before) != set(deals)
+        or set(after) != set(deals)
+        or len(before) != len(initial)
+        or len(after) != len(final)
     ):
-        raise ValueError("missing or duplicate arena legs")
-    result = []
-    for deal in deals:
-        left, right = [], []
-        for leg in range(4):
-            a, b = before[deal, leg], after[deal, leg]
-            if not a.valid or not b.valid or a.score_a is None or b.score_a is None:
-                raise ValueError("invalid arena outcome/replay")
-            left.append(a.score_a)
-            right.append(b.score_a)
-        result.append(
-            PairedDeal(
-                deal=deal,
-                initial=sum(left) / 4,
-                final=sum(right) / 4,
-                legs=[b - a for a, b in zip(left, right, strict=True)],
-            )
+        raise ValueError("missing, invalid or duplicate arena deals")
+    return [
+        PairedDeal(
+            deal=deal,
+            initial=sum(before[deal]) / 4,
+            final=sum(after[deal]) / 4,
+            legs=[b - a for a, b in zip(before[deal], after[deal], strict=True)],
         )
-    return result
+        for deal in deals
+    ]
 
 
 @dataclass(frozen=True)
@@ -444,7 +446,6 @@ def report_recipe(
     seed: int,
     updates: int,
     deals: tuple[int, ...],
-    seconds: float,
     backend: VerificationBackend,
 ) -> BaselineReport:
     """Evaluate the loop's initial/final raw policies and retain the nightly evidence.
@@ -481,35 +482,18 @@ def report_recipe(
             if not isinstance(source, str):
                 raise ValueError("checkpoint has no source revision")
             report.source = source
-            results: list[EvaluationResult] = []
-            deadline = time.time() + seconds
-            for point in (exported[0], exported[-1]):
-                if time.time() >= deadline:
-                    raise TimeoutError("verification evaluation budget exhausted")
-                request = checkpoint_request(
-                    point.path, opponent="random", deal_seeds=deals, backend=backend
-                )
-                target = directory / "evaluation" / f"{point.updates:08d}"
-                if (target / "evaluation.json").exists():
-                    result = EvaluationResult.model_validate_json(
-                        (target / "evaluation.json").read_bytes()
-                    )
-                    if result.execution is not None or result.request != request:
-                        raise ValueError("evaluation belongs to another checkpoint")
-                else:
-                    result = evaluate_local(
-                        request,
-                        deadline=deadline,
-                        out_dir=target,
-                        backend_name=backend.name,
-                    )
-                result.validate_cohort()
-                if result.status != "completed" or result.request.deal_seeds != deals:
-                    raise ValueError(
-                        "paired arena evaluation incomplete or from other deals"
-                    )
-                results.append(result)
-            report.paired = paired_rows(results[0].rows, results[1].rows, deals)
+            initial, final = (
+                local_player(point.path) for point in (exported[0], exported[-1])
+            )
+            # A retry resumes the directory: delivered deals are not replayed.
+            scores = head_to_head(
+                directory / "evaluation", [initial, final], Code(name="random"), deals
+            )
+            report.paired = paired_deals(
+                [score for score in scores if score.candidate == initial],
+                [score for score in scores if score.candidate == final],
+                deals,
+            )
             run_directory = directory.parent
             (tracked,) = [
                 run

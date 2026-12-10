@@ -6,8 +6,22 @@ use rand::seq::SliceRandom;
 
 use super::game_object::{CardId, Object, ObjectId, ObjectVec, PlayerId};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-#[repr(i32)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
+#[repr(u8)]
 pub enum ZoneType {
     Library = 0,
     Hand = 1,
@@ -19,9 +33,133 @@ pub enum ZoneType {
 }
 
 impl ZoneType {
+    pub fn is_hand(&self) -> bool {
+        *self == ZoneType::Hand
+    }
+
+    pub const ALL: [Self; 7] = [
+        Self::Library,
+        Self::Hand,
+        Self::Battlefield,
+        Self::Graveyard,
+        Self::Stack,
+        Self::Exile,
+        Self::Command,
+    ];
+
     /// CR 400.2 classifies a zone independently of which cards are revealed.
     pub const fn is_public(self) -> bool {
         !matches!(self, Self::Library | Self::Hand)
+    }
+}
+
+/// A set of zones, serialized in zone order independently of insertion order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct ZoneSet(u8);
+
+impl ZoneSet {
+    pub const EMPTY: Self = Self(0);
+
+    pub const fn single(zone: ZoneType) -> Self {
+        Self(1 << zone as u8)
+    }
+
+    pub const fn of(zones: &[ZoneType]) -> Self {
+        let mut set = Self::EMPTY;
+        let mut index = 0;
+        while index < zones.len() {
+            set = set.union(Self::single(zones[index]));
+            index += 1;
+        }
+        set
+    }
+
+    pub const fn is_empty(&self) -> bool {
+        self.0 == 0
+    }
+
+    pub const fn contains(self, zone: ZoneType) -> bool {
+        self.0 & Self::single(zone).0 != 0
+    }
+
+    pub const fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    pub fn iter(self) -> impl Iterator<Item = ZoneType> {
+        ZoneType::ALL
+            .into_iter()
+            .filter(move |&zone| self.contains(zone))
+    }
+}
+
+impl serde::Serialize for ZoneSet {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.iter())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for ZoneSet {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let zones = Vec::<ZoneType>::deserialize(deserializer)?;
+        Ok(Self::of(&zones))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ObjectVec, PlayerId, ZoneManager, ZoneSet, ZoneType};
+
+    #[test]
+    fn zone_set_serializes_unique_members_in_declaration_order() {
+        let set = ZoneSet::of(&[ZoneType::Stack, ZoneType::Battlefield, ZoneType::Stack]);
+        assert_eq!(
+            set,
+            ZoneSet::single(ZoneType::Battlefield).union(ZoneSet::single(ZoneType::Stack))
+        );
+        let serialized = serde_json::to_string(&set).unwrap();
+        assert_eq!(serialized, r#"["Battlefield","Stack"]"#);
+        assert_eq!(serde_json::from_str::<ZoneSet>(&serialized).unwrap(), set);
+        assert_eq!(std::mem::size_of::<ZoneSet>(), 1);
+    }
+
+    #[test]
+    fn slot_entry_survives_removal_without_recording_unused_slots() {
+        use ZoneType::{Battlefield, Stack};
+
+        let mut zones = ZoneManager::default();
+        let objects = ObjectVec::default();
+        let owner = PlayerId(0);
+        let removed = zones.allocate();
+        let hole = zones.allocate();
+        let entrant = zones.allocate();
+        let trailing = zones.allocate();
+        assert!(zones.latest().all(|object| !zones.has_entered(object)));
+        assert_eq!(
+            serde_json::to_value(&zones).unwrap()["card_zones"],
+            serde_json::json!([])
+        );
+
+        zones.place(&objects, removed, owner, Stack);
+        zones.remove_object(removed);
+        assert!(zones.has_entered(removed));
+        assert_eq!(zones.zone_of(removed), None);
+        assert_eq!(zones.generation(removed.slot()), Some(0));
+        assert_eq!(
+            serde_json::to_value(&zones).unwrap()["card_zones"],
+            serde_json::json!([null])
+        );
+
+        let entrant = zones.move_object(&objects, entrant, owner, Stack);
+        let moved = zones.move_object(&objects, entrant, owner, Battlefield);
+        assert_ne!(moved, entrant);
+        assert!(zones.has_entered(moved));
+        assert!(!zones.has_entered(hole));
+        assert!(!zones.has_entered(trailing));
+        assert_eq!(
+            serde_json::to_value(&zones).unwrap()["card_zones"],
+            serde_json::json!([null, null, "Battlefield"])
+        );
     }
 }
 
@@ -133,7 +271,7 @@ impl PartialEq for ZoneObjects<'_> {
     }
 }
 
-#[derive(Clone, Debug, Default, serde::Serialize)]
+#[derive(Clone, Debug, Default, serde::Serialize, crate::walk::Walk)]
 pub struct ZoneManager {
     library: [Vec<CardZoneEntry>; 2],
     hand: [Vec<CardZoneEntry>; 2],
@@ -146,8 +284,9 @@ pub struct ZoneManager {
     /// checked lookup. The zone manager is the one owner of which appearance
     /// a slot holds (CR 400.7); the record serializes only the zones, and the
     /// state hash records the generations beside them.
-    #[serde(rename = "card_zones")]
-    slots: SlotTable,
+    #[serde(rename = "card_zones", serialize_with = "serialize_card_zones")]
+    #[walk(skip)]
+    slots: Vec<SlotState>,
     /// The second physical card of each melded battlefield appearance.
     #[serde(
         skip_serializing_if = "Vec::is_empty",
@@ -156,38 +295,34 @@ pub struct ZoneManager {
     melded_cards: Vec<(ObjectId, CardId)>,
 }
 
-/// Every allocated slot's state. `placed` is one past the highest slot ever
-/// moved or placed into a zone: the recorded `card_zones` list stops there,
-/// so slots allocated but never in a zone (an untouched sideboard) are not
-/// written, as when that list grew on placement.
-#[derive(Clone, Debug, Default)]
-struct SlotTable {
-    states: Vec<SlotState>,
-    placed: usize,
+/// The recorded zone list ends at the last slot that ever entered a zone.
+fn serialize_card_zones<S: serde::Serializer>(
+    slots: &[SlotState],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    let len = slots
+        .iter()
+        .rposition(|slot| slot.entered)
+        .map_or(0, |last| last + 1);
+    serializer.collect_seq(slots[..len].iter().map(|slot| slot.zone))
 }
 
-impl SlotTable {
-    /// Record `slot`'s zone after a move or placement.
-    fn place(&mut self, slot: usize, zone: ZoneType) {
-        self.states[slot].zone = Some(zone);
-        self.placed = self.placed.max(slot + 1);
-    }
-}
-
-impl serde::Serialize for SlotTable {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_seq(self.states[..self.placed].iter().map(|slot| slot.zone))
-    }
-}
-
-/// One slot's current appearance: its generation, and its zone if it is in one.
+/// One slot's current appearance and whether it has ever been in a zone.
 #[derive(Clone, Copy, Debug, Default)]
 struct SlotState {
     generation: u32,
     zone: Option<ZoneType>,
+    entered: bool,
 }
 
+const _: () = assert!(std::mem::size_of::<SlotState>() == 8);
+
 impl SlotState {
+    fn place(&mut self, zone: ZoneType) {
+        self.zone = Some(zone);
+        self.entered = true;
+    }
+
     fn advance_generation(&mut self) {
         self.generation = self
             .generation
@@ -206,8 +341,8 @@ impl ZoneManager {
 
     /// Allocate the next slot for a new card, token or copy, in no zone.
     pub fn allocate(&mut self) -> ObjectId {
-        let slot = self.slots.states.len();
-        self.slots.states.push(SlotState::default());
+        let slot = self.slots.len();
+        self.slots.push(SlotState::default());
         ObjectId::in_slot(slot, 0)
     }
 
@@ -215,21 +350,27 @@ impl ZoneManager {
     /// not it is in a zone.
     pub fn latest(&self) -> impl Iterator<Item = ObjectId> + '_ {
         self.slots
-            .states
             .iter()
             .enumerate()
             .map(|(slot, state)| ObjectId::in_slot(slot, state.generation))
     }
 
+    /// Whether this slot has held an object in a zone, regardless of generation.
+    pub fn has_entered(&self, object: ObjectId) -> bool {
+        self.slots
+            .get(object.slot())
+            .is_some_and(|slot| slot.entered)
+    }
+
     /// Every slot's current generation, in slot order.
     pub fn generations(&self) -> impl Iterator<Item = u32> + '_ {
-        self.slots.states.iter().map(|slot| slot.generation)
+        self.slots.iter().map(|slot| slot.generation)
     }
 
     /// The generation `slot` holds now; `None` for a slot never allocated.
     #[inline]
     pub fn generation(&self, slot: usize) -> Option<u32> {
-        self.slots.states.get(slot).map(|state| state.generation)
+        self.slots.get(slot).map(|state| state.generation)
     }
 
     /// Whether `object` is the appearance its slot holds now. An object in
@@ -237,7 +378,7 @@ impl ZoneManager {
     /// to check existence.
     #[inline]
     pub fn is_latest(&self, object: ObjectId) -> bool {
-        self.slots.states.get(object.slot()).is_some_and(|slot| {
+        self.slots.get(object.slot()).is_some_and(|slot| {
             slot.generation == object.generation()
                 && (slot.zone.is_some()
                     || !self
@@ -247,11 +388,15 @@ impl ZoneManager {
         })
     }
 
+    /// Number of slots marked as present, independent of the ordered zone lists.
+    pub fn placed_count(&self) -> usize {
+        self.slots.iter().filter(|slot| slot.zone.is_some()).count()
+    }
+
     /// The zone holding this exact appearance; `None` once it has moved.
     #[inline]
     pub fn zone_of(&self, object: ObjectId) -> Option<ZoneType> {
         self.slots
-            .states
             .get(object.slot())
             .filter(|slot| slot.generation == object.generation())
             .and_then(|slot| slot.zone)
@@ -273,7 +418,7 @@ impl ZoneManager {
             return permanent;
         }
         let slot = card.index();
-        ObjectId::in_slot(slot, self.slots.states[slot].generation)
+        ObjectId::in_slot(slot, self.slots[slot].generation)
     }
 
     /// Join the second exiled card to the first card's battlefield appearance.
@@ -320,7 +465,7 @@ impl ZoneManager {
     pub fn remove_object(&mut self, object: ObjectId) {
         if let Some(zone) = self.zone_of(object) {
             self.remove_from_zone(object, zone);
-            self.slots.states[object.slot()].zone = None;
+            self.slots[object.slot()].zone = None;
         }
     }
 
@@ -331,7 +476,7 @@ impl ZoneManager {
             .rev()
             .find(|entry| entry.object == object)
             .expect("revealed library object");
-        let state = &mut self.slots.states[object.slot()];
+        let state = &mut self.slots[object.slot()];
         state.advance_generation();
         let renewed = ObjectId::in_slot(object.slot(), state.generation);
         entry.object = renewed;
@@ -343,7 +488,7 @@ impl ZoneManager {
     fn depart(&mut self, object: ObjectId) -> Option<ObjectId> {
         let zone = self.zone_of(object)?;
         self.remove_from_zone(object, zone);
-        let state = &mut self.slots.states[object.slot()];
+        let state = &mut self.slots[object.slot()];
         state.zone = None;
         state.advance_generation();
         Some(ObjectId::in_slot(object.slot(), state.generation))
@@ -365,7 +510,7 @@ impl ZoneManager {
         debug_assert!(self.is_latest(object), "a stale object cannot move");
         let slot = object.slot();
         let moved = self.depart(object).unwrap_or_else(|| {
-            let state = &mut self.slots.states[slot];
+            let state = &mut self.slots[slot];
             if state.generation != 0 {
                 state.advance_generation();
             }
@@ -375,7 +520,7 @@ impl ZoneManager {
             ZoneStore::Cards(entries) => entries.push(CardZoneEntry::new(objects, moved)),
             ZoneStore::Objects(zone) => zone.push(moved),
         }
-        self.slots.place(slot, to_zone);
+        self.slots[slot].place(to_zone);
         moved
     }
 
@@ -396,7 +541,7 @@ impl ZoneManager {
             ZoneStore::Cards(entries) => entries.push(CardZoneEntry::new(objects, object)),
             ZoneStore::Objects(objects) => objects.push(object),
         }
-        self.slots.place(object.slot(), zone);
+        self.slots[object.slot()].place(zone);
     }
 
     #[inline]
@@ -420,6 +565,10 @@ impl ZoneManager {
         &self.battlefield[player.0]
     }
 
+    /// One player's slice of `zone`. The zones players share (battlefield,
+    /// stack, exile, command) are also stored per player, so a slice says
+    /// nothing about order across players. Stack order (CR 405.2) lives in
+    /// `GameState::stack_objects`.
     #[inline]
     pub fn zone_objects(&self, zone: ZoneType, player: PlayerId) -> ZoneObjects<'_> {
         let idx = player.0;
@@ -491,6 +640,31 @@ impl ZoneManager {
         }
     }
 
+    /// Shuffle `player`'s library except `excluded`, which keep their ranks
+    /// and stay in the library throughout: "shuffle and put that card on
+    /// top" shuffles only the other cards (CR 701.24b). The remainder draws
+    /// from `rng` exactly as a library of only those cards would.
+    pub fn shuffle_library_excluding<R: rand::Rng + ?Sized>(
+        &mut self,
+        player: PlayerId,
+        excluded: &[ObjectId],
+        rng: &mut R,
+    ) {
+        let library = &mut self.library[player.0];
+        if excluded.is_empty() {
+            library.shuffle(rng);
+            return;
+        }
+        let ranks: Vec<usize> = (0..library.len())
+            .filter(|&rank| !excluded.contains(&library[rank].object))
+            .collect();
+        let mut rest: Vec<CardZoneEntry> = ranks.iter().map(|&rank| library[rank]).collect();
+        rest.shuffle(rng);
+        for (rank, entry) in ranks.into_iter().zip(rest) {
+            library[rank] = entry;
+        }
+    }
+
     /// Shuffle an unordered hidden zone from a canonical starting order.
     ///
     /// Belief-state sampling must depend on the viewer-visible card multiset
@@ -527,11 +701,11 @@ impl ZoneManager {
             })
             .collect();
         for (old, _) in exchange {
-            self.slots.states[old.slot()].zone = None;
+            self.slots[old.slot()].zone = None;
         }
         for ((_, new), position) in exchange.iter().zip(positions) {
             self.exile[player.0][position] = *new;
-            self.slots.states[new.slot()].zone = Some(ZoneType::Exile);
+            self.slots[new.slot()].place(ZoneType::Exile);
         }
     }
 
@@ -550,10 +724,10 @@ impl ZoneManager {
     ) {
         let idx = player.0;
         for &object in &new_hand {
-            self.slots.states[object.slot()].zone = Some(ZoneType::Hand);
+            self.slots[object.slot()].place(ZoneType::Hand);
         }
         for &object in &new_library {
-            self.slots.states[object.slot()].zone = Some(ZoneType::Library);
+            self.slots[object.slot()].place(ZoneType::Library);
         }
         self.hand[idx] = new_hand
             .into_iter()
@@ -563,5 +737,17 @@ impl ZoneManager {
             .into_iter()
             .map(|object| CardZoneEntry::new(objects, object))
             .collect();
+    }
+}
+
+impl crate::walk::Walk for ZoneSet {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+    }
+}
+
+impl crate::walk::Walk for CardZoneEntry {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        self.object.walk(v);
     }
 }

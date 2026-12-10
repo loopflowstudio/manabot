@@ -45,7 +45,7 @@ async function show(page: Page, frame: ExperienceFrame) {
   let publish = () => {};
   await page.routeWebSocket('**/ws/play', socket => {
     publish = () => socket.send(JSON.stringify({
-      type: 'observation', data: frame.projection, actions: [], ...game,
+      type: 'observation', ...game,
       recovery: { ...bolt.recovery as RecoveryEnvelope, frame, accepted_commands: [], presentation_tail: [], replay_cursor: frame.revision },
     }));
     socket.onMessage(raw => {
@@ -212,7 +212,7 @@ test('recorded Watch badges leave the policy percentage visible', async ({ page 
     actor: 0, automatic: false, can_reveal: false, revision: frame.revision };
   await page.route('**/api/traces/badges/recording', route => route.fulfill({ json: {
     id: 'badges', positions: [choice], total: 1, next_offset: null, revision: frame.revision, status: 'completed',
-    can_produce: false, can_study: false, winner: null, players: [], source_kind: null, watch: true,
+    can_produce: false, winner: null, players: [], source_kind: null, watch: true,
   } }));
   await page.route('**/api/traces/badges/positions/**', route => route.fulfill({ json: {
     ...choice, observation: frame.projection, decision: { frame, viewer: 0, offer_id: frame.offers[0].id },
@@ -228,4 +228,40 @@ test('recorded Watch badges leave the policy percentage visible', async ({ page 
   const chips = (await card.locator('.chips').boundingBox())!;
   expect(chips.y + chips.height).toBeLessThan(policy.y);
   await wholeChips(page);
+});
+
+test('a Curse enchanting the opponent and a can\'t-attack-alone creature read on the board', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const frame = badgeFrame();
+  const { agent, opponent } = frame.projection;
+  const base = agent.battlefield[3];
+  agent.battlefield.push(
+    { ...base, id: 801, name: "Sinner's Judgment", attached_to: opponent.id, power: null, toughness: null,
+      base_power: null, base_toughness: null, counters: { judgment: 1 },
+      types: { is_creature: false, is_land: false, is_spell: false, is_artifact: false, is_enchantment: true,
+        is_planeswalker: false, is_battle: false } },
+    { ...base, id: 802, name: 'Militia Rallier', power: 3, toughness: 3, base_power: 3, base_toughness: 3,
+      restrictions: [{ kind: 'cant_attack_alone' }] },
+  );
+  await show(page, frame);
+  const card = (id: number) => page.locator(`button.field[data-object-id="${id}"]`);
+  const mark = card(801).getByTestId('enchanting-mark');
+  await expect(mark.getByText('←', { exact: true })).toBeVisible();
+  await expect(mark).toHaveAttribute('title', /^enchanting /);
+  await expect(card(801)).toHaveAccessibleName(/enchanting/);
+  // The mark fits inside its card, whole.
+  const fits = await mark.evaluate(el => {
+    const art = el.closest('button.field')!.getBoundingClientRect();
+    const rect = el.getBoundingClientRect();
+    return el.scrollWidth <= el.clientWidth && rect.left >= art.left && rect.right <= art.right && rect.top >= art.top && rect.bottom <= art.bottom;
+  });
+  expect(fits).toBe(true);
+  // The Curse sits on the opponent's side, not among its controller's cards.
+  const curse = (await card(801).boundingBox())!;
+  const yours = (await card(704).boundingBox())!;
+  expect(curse.y + curse.height).toBeLessThan(yours.y);
+  await expect(card(802).locator('.chip')).toContainText(["Can't attack alone"]);
+  await wholeChips(page);
+  await page.screenshot({ path: testInfo.outputPath('enchanting.png') });
 });

@@ -1,9 +1,7 @@
 """Framework-independent reads for policy inference and checkpoint admission.
 
 Simulation loads a host-facing policy over Prepared batches. Inspection can
-read checkpoint metadata and tensors without constructing a policy. The
-parity learner exposes host copies of its parameters and gradients for
-one captured minibatch's Targets and Settings.
+read checkpoint metadata and tensors without constructing a policy.
 """
 
 from collections.abc import Callable
@@ -17,43 +15,17 @@ import numpy as np
 
 from manabot.belief.encoding import BeliefRows
 from manabot.env.observation import ObservationSpace
-from manabot.policy.checkpoint import ParameterArrays, PolicyCheckpoint
+from manabot.policy.checkpoint import PolicyCheckpoint
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import Readings
 from manabot.policy.spans import PolicyObservation
 
 if TYPE_CHECKING:
     from manabot.infra.config import ModelConfig
+    from manabot.policy.inference import InferenceLayout
 
 BackendName = Literal["torch", "mlx"]
 Precision = Literal["float32", "bfloat16"]
-
-
-@dataclass(frozen=True)
-class Targets:
-    """Constants of one minibatch: sampled actions [B], advantages [B], value
-    targets [B] or loss/draw/win mixtures [B,3], actor-selected rows [B],
-    behavior log-likelihoods [B,A] (-inf off support) and reference probabilities [B,A]."""
-
-    actions: np.ndarray
-    advantages: np.ndarray
-    value_targets: np.ndarray
-    actor_mask: np.ndarray
-    behavior_logs: np.ndarray
-    reference: np.ndarray
-
-
-@dataclass(frozen=True)
-class Settings:
-    """The damped update's coefficients for one minibatch."""
-
-    learning_rate: float
-    clip: float
-    collection_kl: float
-    tau: float
-    max_grad_norm: float
-    reference_forward_kl: float = 0.0
-    logit_z_loss: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -160,10 +132,11 @@ class BackendPolicy(Protocol):
         obs: PolicyObservation,
         *,
         inference: bool = False,
+        layout: "InferenceLayout | None" = None,
         belief: BeliefRows[np.ndarray] | None = None,
     ) -> Prepared[np.ndarray]:
-        """Index one admitted observation batch (`inference`: compact as
-        PyTorch CPU inference does)."""
+        """Index one admitted observation batch under `layout` (default: the
+        device's one-row layout); `inference` selects the forward's routes."""
         ...
 
     def evaluate(self, batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
@@ -185,46 +158,32 @@ class BackendPolicy(Protocol):
         ...
 
 
-class BackendLearner(Protocol):
-    """One optimizer over a policy's parameters. Losses and norms are the
-    backend's arrays; `float()` reads them."""
-
-    def set_learning_rate(self, rate: float) -> None:
-        """The rate every following optimizer step uses."""
-        ...
-
-    def loss(self, objective: Callable[[], tuple[Any, ...]]) -> tuple[Any, ...]:
-        """Evaluate `objective`, a closure over the policy forward whose first
-        result is the loss; return its results. `step` and `gradients`
-        differentiate the loss most recently returned here."""
-        ...
-
-    def step(self, loss: Any, max_grad_norm: float) -> Any:
-        """One clipped optimizer step on `loss`: the pre-clip gradient norm."""
-        ...
-
-    def gradients(self, loss: Any) -> ParameterArrays:
-        """Unclipped gradients of `loss` in the backend's layout, without
-        stepping."""
-        ...
-
-    def parameters(self) -> ParameterArrays:
-        """A host copy of the parameters in the backend's layout."""
-        ...
-
-
 class PolicyLoader(Protocol):
     """Load an admitted inference policy in the selected framework."""
 
     def load_policy(
         self,
         path: str | Path | PolicyCheckpoint,
-        *,
-        bucketed_shapes: bool = False,
-        live_tokens: bool = False,
     ) -> tuple[BackendPolicy, ObservationSpace]:
         """Read a portable policy and validate its world and input contract."""
         ...
+
+
+class PolicyFactory(Protocol):
+    """Construct a policy for an observation space and model configuration."""
+
+    def create_policy(
+        self, space: ObservationSpace, config: "ModelConfig"
+    ) -> BackendPolicy: ...
+
+
+class FreshPolicies(Protocol):
+    """Seed and construct policies for verification and belief demos."""
+
+    @property
+    def runtime(self) -> PolicyFactory: ...
+
+    def seed(self, seed: int) -> None: ...
 
 
 class CheckpointReader(Protocol):

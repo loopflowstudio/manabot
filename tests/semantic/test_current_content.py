@@ -9,13 +9,12 @@ from pathlib import Path
 
 import pytest
 
+from manabot.policy.catalog import bind_policy_catalog
 from manabot.semantic.learning import FROZEN_VOCABULARY_LABELS, BoundSemanticPack
-from manabot.semantic.policy_catalog import bind_policy_catalog
 from manabot.verify.text_observation import keep_opening_hands
 import managym
 from managym.decision import Command, DecisionFrame, Observation
 from managym.experience_projection import describe_actions, serialize_observation
-from scripts.refresh_card_fixture import registered_names
 
 REPO = Path(__file__).resolve().parents[2]
 CONTENT_ROOT = REPO / "content/semantic"
@@ -82,15 +81,12 @@ def test_world_pool_reports_registered_kind_and_fixture() -> None:
     ):
         assert (rows[name]["kind"], rows[name]["fixture"]) == (kind, fixture)
     ragnarok = rows["Ragnarok, Divine Deliverance"]
-    definitions = json.loads(managym.card_definitions_json())
-    assert definitions[ragnarok["card_def_id"]]["name"] == ragnarok["registry_name"]
+    named = next(
+        row for row in managym.naming_catalog() if row.name == ragnarok["registry_name"]
+    )
+    assert ragnarok["card_def_id"] == named.definition
     assert ragnarok["eligibility"] == "unsupported"
     assert ragnarok["reason"] == "A meld result formed on the battlefield"
-
-
-def test_scryfall_refresh_selects_the_conformance_snapshot_names() -> None:
-    snapshot = REPO / "managym/tests/fixtures/scryfall_cards.json"
-    assert registered_names() == sorted(json.loads(snapshot.read_text()))
 
 
 @pytest.mark.parametrize(
@@ -232,8 +228,6 @@ def test_baseline_card_executes_shared_commands_and_forks_with_learning_and_acad
         assert env.state_digest() == fork.state_digest()
     else:
         pytest.fail("Treetop did not resolve and create its Ally")
-    projection = bound.project_observation(view, identity_mode="semantic_only")
-    assert not projection.opaque_identity_valid.any()
     academy = serialize_observation(view)
     battlefield = academy["agent"]["battlefield"]
     assert sum(row["name"] == "Ally Token" for row in battlefield) == 1

@@ -26,9 +26,12 @@ from experiments import tla_trial_template
 from manabot.eval import tla_control
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_cohort import (
+    COHORTS,
     MEDIUM,
+    Cohort,
     ControlRun,
     Preset,
+    cohort,
 )
 from tests.fixtures.training_records import recording
 
@@ -37,6 +40,7 @@ NAME = "epochs-2"
 LARGE_NAME = "epochs-2-large"
 COMPARISON = "tla-v2"
 PREFIX = f"{COMPARISON}-medium-{NAME}"
+MEDIUM_400 = replace(MEDIUM, updates=400, checkpoint_every=50)
 
 
 def trial_training(
@@ -56,12 +60,15 @@ def candidate(
     control: ControlRun,
     *,
     speed: float = 1.0,
-    end: int = 400,
+    end: int | None = None,
+    preset: Preset | None = None,
     seed: int | None = None,
     state: RunState = "finished",
     job: str = NAME,
     experiment: str = EXPERIMENT,
 ) -> TrainingRunSummary:
+    if preset is not None:
+        control = control_on_grid(control, preset)
     seed = control.seed if seed is None else seed
     name = f"{job}@{seed}"
     return TrainingRunSummary(
@@ -90,9 +97,40 @@ def candidate(
                 },
             )
             for ordinal, pin in enumerate(control.checkpoints, start=2)
-            if pin.updates <= end
+            if end is None or pin.updates <= end
         ),
     )
+
+
+def control_on_grid(control: ControlRun, preset: Preset) -> ControlRun:
+    """Keep shared times and extrapolate the synthetic line past the last pin."""
+    pins = {pin.updates: pin for pin in control.checkpoints}
+    last = control.checkpoints[-1]
+    seconds_per_update = last.training_seconds / last.updates
+    return replace(
+        control,
+        checkpoints=tuple(
+            pins[update]
+            if update in pins
+            else replace(
+                last, updates=update, training_seconds=update * seconds_per_update
+            )
+            for update in preset.checkpoint_updates
+        ),
+    )
+
+
+def trial_cohort(
+    version: str, preset: Preset, monkeypatch: pytest.MonkeyPatch
+) -> Cohort:
+    """Use archived pins or register synthetic controls covering the whole preset."""
+    if version != "full-grid":
+        return cohort(version)
+    retained = cohort(COMPARISON)
+    controls = tuple(control_on_grid(run, preset) for run in retained.controls(preset))
+    selected = replace(retained, version=version, **{preset.name: controls})
+    monkeypatch.setitem(COHORTS, version, selected)
+    return selected
 
 
 def trial_state(*runs: TrainingRunSummary, preset: Preset = MEDIUM) -> ExperimentState:

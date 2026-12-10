@@ -1,0 +1,54 @@
+{
+  "name": "know_which_land_is_a_threat",
+  "category": "threat_assessment",
+  "note": "Destroy the Village while it is still a land. The Inspector's attack is survivable by itself, but the Village adds enough trample damage for lethal.",
+  "decks": {
+    "hero": {"Bumi Bash": 1, "Glider Kids": 1, "Mountain": 38},
+    "villain": {"Callous Inspector": 1, "Forest": 2, "Plains": 36, "Treetop Village": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 3,
+      "hand": ["Bumi Bash"],
+      "battlefield": [
+        {"name": "Glider Kids"},
+        {"name": "Mountain"},
+        {"name": "Mountain"},
+        {"name": "Mountain"},
+        {"name": "Mountain"},
+        {"name": "Mountain"}
+      ]
+    },
+    "villain": {
+      "life": 4,
+      "battlefield": [
+        {"name": "Treetop Village", "tapped": true},
+        {"name": "Callous Inspector", "tapped": true},
+        {"name": "Forest"},
+        {"name": "Forest"}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}
+  ],
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "cast", "card": "Bumi Bash"},
+    {"kind": "mode", "mode": 1},
+    {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "decline"},
+    {"kind": "pass"},
+    {"kind": "play_land", "card": "Mountain"},
+    {"kind": "attack", "card": "Glider Kids"}
+  ],
+  "traps": [
+    [
+      {"kind": "cast", "card": "Bumi Bash"},
+      {"kind": "mode", "mode": 0}
+    ]
+  ],
+  "win_by": 3
+}

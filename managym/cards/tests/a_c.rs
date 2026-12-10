@@ -10,6 +10,8 @@ mod afr;
 mod akh;
 #[path = "cards/ala.rs"]
 mod ala;
+#[path = "cards/all.rs"]
+mod all;
 #[path = "cards/apc.rs"]
 mod apc;
 #[path = "cards/arb.rs"]
@@ -24,12 +26,18 @@ mod bfz;
 mod blb;
 #[path = "cards/bng.rs"]
 mod bng;
+#[path = "cards/bok.rs"]
+mod bok;
 #[path = "cards/bro.rs"]
 mod bro;
 #[path = "cards/c13.rs"]
 mod c13;
+#[path = "cards/c14.rs"]
+mod c14;
 #[path = "cards/c15.rs"]
 mod c15;
+#[path = "cards/c16.rs"]
+mod c16;
 #[path = "cards/c17.rs"]
 mod c17;
 #[path = "cards/c19.rs"]

@@ -157,9 +157,9 @@ The policy is split by what depends on an array framework:
   actions, packed GRU schedules, shared-effect routes, column compaction) and
   the checkpoint container. NumPy only.
 - [`manabot/backends/torch/`](../backends/README.md#the-torch-backend):
-  `ActorCritic` (`policy.py`) and its encoders, the forward over a prepared
-  batch. Other frameworks sit beside it under
-  [`manabot/backends/`](../backends/README.md).
+  `ActorCritic` (`policy.py`) and its encoders, the training and inference
+  forward over a prepared batch. [`manabot/backends/mlx/`](../backends/mlx.md)
+  provides a forward-only Metal evaluation path for supported v11 checkpoints.
 - This directory: architecture receipts ([`architecture.py`](architecture.py)),
   the checkpoint catalog ([`catalog.py`](catalog.py)) and world binding
   ([`world.py`](world.py)).
@@ -185,10 +185,10 @@ and the encoder guarantees native object bounds, joins and effect partitions.
 The policy checks the batch's layout against its own, then its definition
 lookups, catalog vocabulary, naming rows, decision-memory contract and belief
 rows against the checkpoint. Malformed input raises `ValueError` naming the
-check; nothing is truncated or repaired. The prepared batch records whether
-every row has a legal action, so `get_action_and_value` rejects an empty row
-with `No valid actions available` without reading the batch again. The MLX
-policy runs the same checks.
+check; nothing is truncated or repaired. The prepared batch records whether every row has a legal action, so
+`get_action_and_value` rejects an empty row with `No valid actions available`
+without reading the batch again. MLX Metal evaluation reads the same
+host-validated `Prepared` batch.
 
 An observation dictionary, or a prepared batch still in NumPy, passed to a
 forward raises `TypeError`. A prepared batch belongs to the `ModelConfig` and

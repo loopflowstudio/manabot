@@ -218,8 +218,6 @@ async function installPartitionAuthority(
         socket.send(JSON.stringify({
           type: 'observation',
           ...game,
-          data: current.projection,
-          actions: [],
           decision_group: currentGroup,
           recovery: {
             ...structuredClone(boltFixture.recovery),

@@ -1,8 +1,8 @@
-use super::{Batch, Prepared, OBJECTS};
+use super::{Batch, Prepared, Slabs, OBJECTS};
 use crate::policy_input::read_i32;
 
 impl Batch<'_> {
-    pub(super) fn objects(&mut self, out: &mut Prepared) -> Result<usize, String> {
+    pub(super) fn objects(&mut self, out: &mut Slabs) -> Result<usize, String> {
         let b = self.rows;
         let c = self.capacity("agent_cards");
         let p = self.capacity("agent_permanents");
@@ -149,7 +149,7 @@ impl Batch<'_> {
         Ok(valid)
     }
 
-    pub(super) fn knowledge(&mut self, out: &mut Prepared) -> Result<(), String> {
+    pub(super) fn knowledge(&mut self, out: &mut Slabs) -> Result<(), String> {
         for (key, ids, values, names) in [
             ("known_hand", "known_rows", "known_counts", &["count"][..]),
             (
@@ -201,7 +201,7 @@ impl Batch<'_> {
         Ok(())
     }
 
-    pub(super) fn relations(&mut self, out: &mut Prepared) -> Result<(), String> {
+    pub(super) fn relations(&mut self, out: &mut Slabs) -> Result<(), String> {
         let cap = self.capacity("relations");
         let table = self.groups("relations", self.rows, cap)?;
         let shape = [self.rows, cap];
@@ -258,6 +258,11 @@ impl Batch<'_> {
     }
 
     pub(super) fn actions(&mut self, out: &mut Prepared) -> Result<(), String> {
+        let Prepared {
+            slabs: out,
+            legal_support,
+            ..
+        } = out;
         let cap = self.tables["actions"].capacity;
         let actions = self.groups("actions", self.rows, cap)?;
         let candidates = self.groups("name_candidates", self.rows, cap)?;
@@ -284,6 +289,8 @@ impl Batch<'_> {
         let focus_mask = out.float("focus_mask", &[k, f], 0.0);
         let continuation = schema.field("continuation");
         let candidate = &self.plan.schema["name_candidates"];
+        let artifact_only = candidate.fields.get("artifact_only").copied();
+        let mut artifact_names = None;
         let names =
             ["name", "group_first", "group_last", "definition"].map(|name| candidate.field(name));
         let relation_count = self.capacity("relations");
@@ -294,7 +301,7 @@ impl Batch<'_> {
             if count != candidates.count(row) || count != focus.count(row) {
                 return Err("packed action, focus and name rows do not align".into());
             }
-            out.legal_support &= count > 0;
+            *legal_support &= count > 0;
             out.masks[legal + row * cap..][..count].fill(1);
             for (slot, ((action, name), focus)) in actions
                 .group(row)
@@ -320,11 +327,27 @@ impl Batch<'_> {
                 let [n, start, end, id] = names.map(|field| field.integer(name));
                 out.indexes[name_rows + i] = i64::from(n);
                 out.floats[name_mask + i] = f32::from(n > 0);
-                out.indexes[first + i] = (i64::from(start) - 1).max(0);
-                out.indexes[last + i] = i64::from(end);
+                let (lower, upper) = match artifact_only.map_or(0, |field| field.integer(name)) {
+                    0 => ((i64::from(start) - 1).max(0), i64::from(end)),
+                    1 if n == 0 && start > 0 && end >= start => {
+                        let vocabulary = artifact_names.get_or_insert_with(|| {
+                            crate::cards::content_pack::default_content_pack().name_candidates()
+                        });
+                        let artifact_rows = vocabulary.artifact_rows();
+                        let find = |row: i32| {
+                            artifact_rows
+                                .binary_search(&((row - 1) as usize))
+                                .map(|index| (vocabulary.len() + index) as i64)
+                                .map_err(|_| "artifact group bounds must name printed artifacts")
+                        };
+                        (find(start)?, find(end)? + 1)
+                    }
+                    _ => return Err("invalid artifact naming group".into()),
+                };
+                out.indexes[first + i] = lower;
+                out.indexes[last + i] = upper;
                 out.floats[group_mask + i] = f32::from(start > 0);
-                out.floats[group_counts + i] =
-                    (i64::from(end) - i64::from(start) + 1).max(1) as f32;
+                out.floats[group_counts + i] = (upper - lower).max(1) as f32;
                 out.indexes[definitions + i] = self.definition(id)?;
                 for at in 0..f {
                     let id = read_i32(focus, at * 4);
@@ -334,10 +357,19 @@ impl Batch<'_> {
                 i += 1;
             }
         }
+        // Unrestricted groups use the dense prefix. Scoped groups use the
+        // appended artifact subsequence of the same global embedding table.
+        let artifact_rows = artifact_names
+            .as_ref()
+            .map_or(&[][..], |names| names.artifact_rows());
+        let suffix = out.index("artifact_name_rows", &[artifact_rows.len()], 0);
+        for (index, &row) in artifact_rows.iter().enumerate() {
+            out.indexes[suffix + index] = row as i64 + 1;
+        }
         Ok(())
     }
 
-    pub(super) fn events(&mut self, out: &mut Prepared) -> Result<(), String> {
+    pub(super) fn events(&mut self, out: &mut Slabs) -> Result<(), String> {
         let cap = self.capacity("events");
         let table = self.groups("events", self.rows, cap)?;
         let shape = [self.rows, cap];

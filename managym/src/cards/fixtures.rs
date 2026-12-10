@@ -17,15 +17,11 @@ pub(super) fn crossroads_of_destiny() -> CardDefinition {
             name: "Crossroads of Destiny".to_string(),
             mana_cost: Some(ManaCost::parse("1")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::gain_life(3)],
-                    vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
-                ],
-            }],
-            text_box: "Choose one —\n• You gain 3 life.\n• Draw a card.".to_string(),
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::gain_life(3)],
+                vec![Effect::draw_cards(EffectValue::Fixed(1))],
+            ])],
+            text_box: "Choose one —\n• You gain 3 life.\n• Draw a card.".into(),
             ..Default::default()
         },
         ..Default::default()
@@ -39,13 +35,13 @@ fn island_face(name: &str) -> PrintedCharacteristics {
         mana_abilities: vec![ManaAbility {
             mana: Mana::parse("U"),
         }],
-        text_box: "{T}: Add {U}.".to_string(),
+        text_box: "{T}: Add {U}.".into(),
         ..Default::default()
     }
 }
 
 /// A modal double-faced card with a sorcery front and a land back
-/// (CR 712.12): one land play or one cast, never both.
+/// (CR 712.8b, 712.9): one land play or one cast, never both.
 pub(super) fn tidal_errand() -> CardDefinition {
     CardDefinition {
         printed: PrintedCharacteristics {
@@ -53,10 +49,8 @@ pub(super) fn tidal_errand() -> CardDefinition {
             modal_back: true,
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::DrawCards {
-                count: EffectValue::Fixed(1),
-            }],
-            text_box: "Draw a card.".to_string(),
+            spell_effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+            text_box: "Draw a card.".into(),
             ..Default::default()
         },
         back_face: Some(Box::new(island_face("Tidal Haven"))),
@@ -77,7 +71,7 @@ pub(super) fn thornwood_arbor() -> CardDefinition {
             mana_abilities: vec![ManaAbility {
                 mana: Mana::parse("G"),
             }],
-            text_box: "{T}: Add {G}.".to_string(),
+            text_box: "{T}: Add {G}.".into(),
             ..Default::default()
         },
         ..Default::default()
@@ -98,7 +92,7 @@ pub(super) fn kelp_hollow() -> CardDefinition {
             types: CardTypes::new([CardType::Creature]),
             power: Some(2),
             toughness: Some(3),
-            text_box: String::new(),
+            text_box: Default::default(),
             ..Default::default()
         })),
         ..Default::default()

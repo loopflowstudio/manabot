@@ -7,20 +7,17 @@ The worker and its playing helpers define the Etude evaluation environment.
 """
 
 from collections.abc import Sequence
-from dataclasses import replace
 from pathlib import Path
 import subprocess
 
 from etude.eval.records import Code, Environment, Match
-from etude.eval.result import Emit, Result, Tables
+from etude.eval.result import Emit
 from pydantic import Field
 
-from manabot.eval.agent_loader import select_device
-from manabot.eval.agents import resident_policies
-from manabot.eval.batch_play import play_deals
+from manabot.eval.batch_play import SpecFor, play_deals
 from manabot.eval.pairing import PairingSpec
 from manabot.infra.identity import StrictModel
-from manabot.infra.provenance import process_fingerprints, source_bundle_sha256
+from manabot.infra.provenance import source_bundle_sha256
 from manabot.pools import Pool
 from manabot.recipes.tla_trophy_pools import (
     ROOT,
@@ -121,27 +118,20 @@ def trophy_heuristic(version: str | None) -> Code:
     return Code(name="heuristic", source=heuristic_source_paths(), config=config)
 
 
-def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
+def trophy_pairings() -> SpecFor[Deal]:
+    """Verify the staged standing split before resolving individual deals."""
     path = corpus_path()
     corpus_sha256 = corpus_input().sha256
     read_pools(path, corpus_sha256, "held_out")
-    target = select_device()
-    policies = resident_policies(target)
-    execution = {
-        **process_fingerprints(),
-        "backend": "mlx" if target == "mlx" else "torch",
-        "device": "mps" if target == "mlx" else target,
-    }
 
     def pairing_spec(match: Match[Deal]) -> PairingSpec:
         return held_out_pairing(Deal.model_validate(match.config), path, corpus_sha256)
 
-    def emit_result(match: Match[Deal], result: Tables | Result | Exception) -> None:
-        if isinstance(result, Result):
-            result = replace(result, execution={**result.execution, **execution})
-        emit(match, result)
+    return pairing_spec
 
-    play_deals(matches, emit_result, pairing_spec, policies=policies)
+
+def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
+    play_deals(matches, emit, trophy_pairings())
 
 
 def scoring_sources() -> list[Path]:
@@ -155,19 +145,18 @@ def scoring_sources() -> list[Path]:
         "manabot/eval/agents.py",
         "manabot/eval/batch_play.py",
         "manabot/eval/behaviour.py",
-        "manabot/eval/benchmark.py",
         "manabot/eval/card_metrics.py",
-        "manabot/eval/evaluate.py",
-        "manabot/eval/evaluation.py",
-        "manabot/eval/game.py",
-        "manabot/eval/match.py",
-        "manabot/eval/models.py",
         "manabot/eval/pairing.py",
         "manabot/eval/results.py",
         "manabot/eval/tla_trophy_deals.py",
         "manabot/eval/vector.py",
         "manabot/model",
         "manabot/policy",
+        "manabot/scene/__init__.py",
+        "manabot/scene/checkpoint.py",
+        "manabot/scene/config.py",
+        "manabot/scene/input.py",
+        "manabot/scene/rows.py",
         "manabot/sim",
         "manabot/data.py",
         "manabot/infra/artifacts.py",
@@ -181,21 +170,18 @@ def scoring_sources() -> list[Path]:
         "manabot/pools.py",
         "manabot/recipes/tla_trophy_pools.py",
         "manabot/semantic/learning.py",
-        "manabot/semantic/policy_catalog.py",
         "manabot/verify/games.py",
         "content/semantic/current/learning_schema.json",
         "content/semantic/current/setups.json",
         "managym/Cargo.lock",
         "managym/Cargo.toml",
-        "managym/extension.rs",
         "managym/src",
         "managym/state/Cargo.toml",
         "managym/state/src",
         "managym/cards/Cargo.toml",
         "managym/cards/src",
-        "managym/cards/sets",
-        "managym/cards/shared",
-        "managym/cards/tokens",
+        "managym/cards/data",
+        "managym/cards/build.rs",
     )
     engine_python = "managym/*.py"
     if (ROOT / ".git").exists():

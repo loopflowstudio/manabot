@@ -13,12 +13,11 @@ from manabot.backends.torch.collection import (
 )
 from manabot.backends.torch.policy import ActorCritic, PolicyInference
 from manabot.env.match import Match, Reward
-from manabot.env.observation import (
-    ObservationSpace,
-)
+from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import RewardConfig
 from manabot.policy.prepare import CatalogPrograms, Prepared
 from manabot.policy.spans import ObservationSelection, observation_spans
+from manabot.semantic.decision_contract import SemanticDecisionContract
 from manabot.training.rollout import collection
 from manabot.training.rollout.collection import (
     Collector,
@@ -26,10 +25,12 @@ from manabot.training.rollout.collection import (
     collect,
     open_collector,
 )
+import managym
 from tests.fixtures.observation_rows import packed_batch
 from tests.fixtures.rollout_arrays import projected_fields, trajectory_rows
-from tests.model.policy_fixture import recipe
+from tests.model.policy_fixture import PolicyInputs, recipe
 from tests.model.prepared_routes import device_input, program_input
+from tests.semantic.test_learn_contract import learn_root  # noqa: F401
 
 
 def _batch_tensors(batch: RolloutBatch) -> dict[str, torch.Tensor]:
@@ -67,25 +68,20 @@ def _legal(obs: ObservationSelection) -> torch.Tensor:
     return torch.arange(obs.space.config.max_actions) < counts[:, None]
 
 
-def _policy(
-    *,
-    semantic: bool = True,
-    history: bool = False,
-    bucketed_shapes: bool = False,
-) -> PolicyFixture:
+def _agent(config: PolicyInputs) -> ActorCritic:
     torch.set_num_threads(1)
     torch.manual_seed(819)
-    config = recipe()
     config.agent.value_aggregation = "masked_mean"
-    if history:
-        config.observation.policy_history_version = 1
-        config.agent.recent_events = True
+    return ActorCritic(ObservationSpace(config.observation), config.agent).eval()
+
+
+def _policy(*, semantic: bool = True) -> PolicyFixture:
+    config = recipe()
     if not semantic:
         config.agent.world = None
-    space = ObservationSpace(config.observation)
-    agent = ActorCritic(space, config.agent, bucketed_shapes=bucketed_shapes).eval()
+    agent = _agent(config)
     collector = open_collector(
-        space,
+        agent.observation_space,
         Match(config.match),
         Reward(RewardConfig()),
         num_envs=2,
@@ -150,17 +146,31 @@ def test_preparation_preserves_forward_and_training_gradients(semantic: bool) ->
 @pytest.mark.parametrize("history", [False, True])
 def test_training_encodes_only_referenced_definitions_without_changing_learning(
     history: bool,
+    learn_root: managym.Env,  # noqa: F811
 ) -> None:
-    case = _policy(history=history)
-    # Later decisions (stream 0's last eight) hold permanents and, with
-    # history, public events.
-    batch = collect(case.collector, case.agent, 16)
-    steps, streams = batch.actions.shape
-    case.obs = batch.observations(np.arange(steps - 8, steps) * streams).observation
-    semantic = case.agent.semantic_cards
+    config = recipe()
+    if history:
+        config.observation.policy_history_version = 1
+        config.agent.recent_events = True
+    current = _agent(config)
+    space = current.observation_space
+
+    # Taking a Lesson reveals a card in hand. Pass the forced priority offers
+    # to reach the next decision with a choice.
+    env = learn_root.clone_env()
+    contract = SemanticDecisionContract.from_env(env)
+    contract.apply(env, contract.frame.find_verb("learn_take_lesson")["id"])
+    for _ in range(4):
+        assert len(env.decision_observation().action_space.actions) == 1
+        env.step(0)
+    revealed = env.decision_observation()
+    assert len(revealed.action_space.actions) > 1
+    batch = encode_policy_batch(space, [revealed])
+    obs = ObservationSelection.from_batch(space, batch)
+    semantic = current.semantic_cards
     assert semantic is not None
-    planted = _plant_unseen_definitions(case.agent, case.obs, history)
-    full = deepcopy(case.agent)
+    planted = _plant_unseen_definitions(current, obs, history)
+    full = deepcopy(current)
     encode = semantic.definitions
     referenced: list[int] = []
 
@@ -182,14 +192,14 @@ def test_training_encodes_only_referenced_definitions_without_changing_learning(
         program_input(full.semantic_cards)
     )  # type: ignore[method-assign]
     outputs = []
-    for agent in (case.agent, full):
+    for agent in (current, full):
         logits, values = agent.forward_distribution(device_input(agent, planted))
         outputs.append((logits, values))
-        (logits[_legal(case.obs)].square().mean() + values.square().mean()).backward()
+        (logits[_legal(obs)].square().mean() + values.square().mean()).backward()
     assert 0 < referenced[0] < semantic.catalog_shape.definitions
     for a, b in zip(outputs[0], outputs[1], strict=True):
         torch.testing.assert_close(a, b, atol=1e-6, rtol=1e-5)
-    for a, b in zip(case.agent.parameters(), full.parameters(), strict=True):
+    for a, b in zip(current.parameters(), full.parameters(), strict=True):
         assert (a.grad is None) == (b.grad is None)
         if a.grad is not None:
             torch.testing.assert_close(a.grad, b.grad, atol=1e-6, rtol=1e-5)

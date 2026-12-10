@@ -28,11 +28,11 @@ checkout with Loopflow installed:
 lf graph experiment-performance
 ```
 
-The workflow measures the update and plans each improvement as a slice. It
-syncs and implements slice after slice (`experiment-implement` decides whether
-more slices remain), then lets the performance review decide whether another
+The workflow syncs once, measures the update and plans each improvement as a
+slice. Every pass measures against that fixed base: `experiment-implement`
+builds one improvement and the performance review decides whether another
 bottleneck is worth a pass. Once optimization finishes, a single `compress`
-pass simplifies the settled diff before `pr-publish`, interactive `ship-review`
+pass simplifies the settled diff before `review-and-publish`, interactive `ship-review`
 and `deliver`. Its result is a software change with supported timing evidence,
 or a documented reason to stop when no useful improvement is supported.
 
@@ -41,8 +41,9 @@ learner work or evaluation matches, including how these costs change with model
 size. Use `engine-performance` for a bottleneck within the native engine, such as
 state copying or search. Coverage gates `engine-optimization` behind `card-perf`
 so clean card batches skip optimization while regressions and superlinear
-new-card stress shapes reuse the shared `engine-measure` → `engine-implement` →
-`engine-performance-review` loop.
+new-card stress shapes reuse the shared `sync` → `engine-measure` →
+`engine-implement` → `engine-performance-review` loop, which syncs once so every
+pass compares against the same base.
 The performance workflow does not change Wave defaults or replace a Task's
 captured graph.
 
@@ -101,10 +102,9 @@ revision `83b77e6c64`; they do not read this output.
 
 Use `--cuda-counts PATH` in a separate diagnostic run for kernel launches and
 synchronizations. It requires real CUDA and changes timing; its whole-run counts
-are not phase-specific counts. `scripts/diagnose_training_transfers.py` provides
-bounded retained-input probes for recording and transfers, not whole-update speed
-evidence. For evaluation, use the predeclared plan and receipt guidance in
-[performance evidence and calibration](evaluation.md#performance-evidence-and-calibration).
+are not phase-specific counts. For evaluation, use `experiments/eval_throughput.py`
+and the predeclared plan and receipt guidance in
+[performance evidence](evaluation.md#performance-evidence).
 
 Compare baseline and candidate on the same machine with matched workloads and
 behavior digests. A GPU label alone does not identify a comparable host; the
@@ -137,22 +137,23 @@ engine's rules vocabulary.
    and updates the plan as it uncovers shared mechanisms. The final slice or
    review-fix pass refreshes Academy fixtures and the tour as needed and runs
    the [card-batch handoff checks](development.md#card-batch-handoff-checks).
-2. **Review and realign.** `card-review` checks rules and wire contracts,
-   traces composition and board-size costs, and verifies prior art and planned
-   stress shapes. It records findings in `scratch/concept-review.page.html` under
-   the [concept-review disposition rule](../.lf/skills/concept-review.md).
-   `realign` schedules fixes in the plan and decides whether to build another
-   slice or advance.
-3. **Measure.** `card-perf` measures the new cards' `bench_states` shapes and
+2. **Review.** `card-review` checks rules and wire contracts, traces
+   composition and board-size costs, and verifies prior art and planned stress
+   shapes. It records findings in `scratch/concept-review.page.html` under the
+   [concept-review disposition rule](../.lf/skills/concept-review.md), schedules
+   fixes in `scratch/plan.md`, and decides whether to build another slice or
+   advance.
+3. **Compress.** `compress` simplifies the diff before anything measures it,
+   so the performance gate and QA see the code that ships.
+4. **Measure.** `card-perf` measures the new cards' `bench_states` shapes and
    compares retired instructions for uninstrumented release `bench_steps` and
    `bench_search` against the branch base. A regression or superlinear
    new-card path enters `engine-optimization` for measurement, implementation
    and review. Pre-existing global hotspots belong in Engine performance Tasks.
-   A clean result goes straight to `compress`.
-
-After the performance check or optimization pass, `compress` simplifies the
-diff and brings the handoff results up to date before `pr-publish`,
-interactive `ship-review` and `deliver`.
+   A clean result goes straight to QA.
+5. **QA.** `qa` plays seeded games that put the batch's cards in play and fixes
+   what breaks, before `review-and-publish`, interactive `ship-review` and
+   `deliver`.
 
 A semantic counterexample invalidates dependent evidence and requires repairing
 the working contract. Artificial load and narrowed choices/observations are
@@ -165,7 +166,7 @@ create that Task, start its campaign or complete it on the card author's behalf.
 
 ## Experiments
 
-`experiment` is `design → loop(run → report → pr-publish → interactive review) → deliver`.
+`experiment` is `design → loop(run → report → review-and-publish → interactive review) → deliver`.
 Every experiment opens a pull request, passes through `experiment-review` (which
 can return to the run for a specific missing portion of the same question), and
 lands its report and artifacts on `main` via `deliver`.

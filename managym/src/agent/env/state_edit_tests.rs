@@ -34,7 +34,6 @@ fn command(frame: &DecisionFrame) -> SemanticCommand {
         command_id: format!("edit-test-{}", frame.revision),
         expected_revision: frame.revision,
         offer_id: frame.offers[0].id.0,
-        answers: vec![],
         object_preconditions: frame
             .object_candidates
             .first()

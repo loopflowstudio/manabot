@@ -53,7 +53,10 @@ def test_a_closed_deck_is_named_nowhere_until_the_game_is_over(traces: Path) -> 
         game = start["game"]
         live = server.LIVE_GAMES[game]
 
-        assert start["deck_names"] == {"hero": "Blue", "villain": "Closed decklist"}
+        assert start["recovery"]["frame"]["deck_names"] == {
+            "hero": "Blue",
+            "villain": "Closed decklist",
+        }
         assert "villain_deck" not in start["setup"]
         (row,) = client.get("/api/traces").json()
         assert bot_deck(row["players"])["deck"] == "closed"
@@ -62,24 +65,20 @@ def test_a_closed_deck_is_named_nowhere_until_the_game_is_over(traces: Path) -> 
         recording = client.get(f"/api/traces/{game}/recording").json()
         assert bot_deck(recording["players"])["deck"] == "closed"
         assert bot_deck(recording["players"])["deck_name"] == "Closed decklist"
-        config = client.get(f"/api/traces/{game}").json()["config"]
-        assert config["villain_deck_name"] == "closed"
 
         finish(live.game)
 
         over = live.game.current_message()
-        assert over["deck_names"] == {"hero": "Blue", "villain": "Red"}
+        assert over["recovery"]["frame"]["deck_names"] == {
+            "hero": "Blue",
+            "villain": "Red",
+        }
         assert server._reply(live, over)["setup"]["deck_import"]["villain"] == MOUNTAINS
         (row,) = client.get("/api/traces", params={"deck": "Red"}).json()
         assert row["status"] == "completed"
         assert bot_deck(row["players"])["deck"] == "Red"
         recording = client.get(f"/api/traces/{game}/recording").json()
         assert bot_deck(recording["players"])["deck_name"] == "Red"
-        # The trace names the deck as its players do; the list stays hidden.
-        trace = client.get(f"/api/traces/{game}").json()
-        assert bot_deck(trace["players"])["deck"] == "Red"
-        assert trace["config"]["villain_deck_name"] == "Red"
-        assert trace["config"]["villain_deck"] == {}
 
 
 def test_a_closed_game_taken_up_from_its_record_keeps_its_deck_names(
@@ -118,13 +117,13 @@ def test_a_finished_game_refuses_a_stops_change(traces: Path) -> None:
         assert refused["message"] == "Game is already over. Start a new game."
         assert session.trace.config.stops == stops
         assert stored_revision(traces, game) == revision
-        assert client.get(f"/api/traces/{game}").json()["config"]["stops"] == stops
+        assert session.attempt_store.load(game)["config"]["stops"] == stops
 
 
 def test_watch_starts_a_list_on_one_side_against_a_named_deck(traces: Path) -> None:
     with TestClient(server.app) as client:
         created = client.post(
-            "/api/watch",
+            "/api/watch/setups/deck-import-against-a-named-deck",
             json={
                 "players": ["random", "passive"],
                 "hero_deck": "kept:mine",
@@ -134,9 +133,16 @@ def test_watch_starts_a_list_on_one_side_against_a_named_deck(traces: Path) -> N
             },
         )
         assert created.status_code == 200, created.text
-        config = client.get(f"/api/traces/{created.json()['id']}").json()["config"]
-        assert config["hero_deck_name"] == "Blue"
-        assert client.post("/api/watch", json={"deck_import": {}}).status_code == 400
+        trace_id = created.json()["created"]["id"]
+        index = client.get(f"/api/traces/{trace_id}/recording").json()
+        assert index["players"][0]["deck_name"] == "Blue"
+        assert (
+            client.post(
+                "/api/watch/setups/invalid-watch-deck-import-attempt",
+                json={"deck_import": {}},
+            ).status_code
+            == 400
+        )
 
 
 def test_a_database_without_the_disclosure_column_learns_it_from_its_traces(

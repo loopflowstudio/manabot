@@ -261,7 +261,6 @@ mod tests {
         let command = offers
             .decode(&DecisionSubmission {
                 offer_id: offers.projection().offers[0].id,
-                answers: Vec::new(),
             })
             .unwrap();
         command_game.apply_atomic_command(&command).unwrap();
@@ -272,17 +271,6 @@ mod tests {
             expected
         );
         assert!(command_game.apply_atomic_command(&command).is_err());
-        // The legacy transaction rejects the same stale choice after taking a
-        // rollback snapshot. Neither rejection may discard accumulated counts.
-        assert!(command_game
-            .apply_legacy_offer_submission(
-                &offers,
-                &DecisionSubmission {
-                    offer_id: offers.projection().offers[0].id,
-                    answers: Vec::new(),
-                },
-            )
-            .is_err());
         assert_eq!(
             serde_json::to_value(command_game.statistics.as_ref().unwrap().rows()).unwrap(),
             expected

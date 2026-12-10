@@ -16,10 +16,10 @@ from manabot.env import observation
 from manabot.env.decision_memory import MEMORY_WIDTHS
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ObservationConfig
-from manabot.verify.representation import kellan_upgrade_root
 from manabot.verify.text_observation import priority_root
 import managym
 from tests.fixtures.observation_rows import observation_arrays
+from tests.fixtures.representation import kellan_upgrade_root
 
 
 @pytest.fixture(scope="module")
@@ -129,10 +129,14 @@ def test_named_layout_describes_tagged_rows_and_history() -> None:
     history = managym.observation_layout(policy_history=True)
     assert raw["agent_cards"]["columns"]["valid"]["index"] == 55
     assert raw["facts"]["shape"] == [None, 12]
-    assert set(raw["facts"]["row_kinds"]) == set(range(1, 21)) - {6}
+    assert set(raw["facts"]["row_kinds"]) == set(range(1, 25)) - {6}
     assert raw["facts"]["row_kind_names"]["keyword"] == 17
+    assert raw["facts"]["row_kind_names"]["chosen_opponent"] == 21
+    assert raw["facts"]["row_kind_names"]["chosen_parity"] == 22
+    assert raw["facts"]["row_kind_names"]["combat_damage_source"] == 23
+    assert raw["facts"]["row_kind_names"]["counter_put_this_turn"] == 24
     assert raw["effect_details"]["shape"] == [None, 3]
-    assert set(raw["relations"]["row_kinds"]) == set(range(1, 12))
+    assert set(raw["relations"]["row_kinds"]) == set(range(1, 14))
     assert raw["name_candidates"]["columns"]["group_last"]["index"] == 3
     assert raw["events"]["columns"]["source_id"]["kind"] == "id"
     assert history["events"]["columns"]["source_context"]["kind"] == "reference"

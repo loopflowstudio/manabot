@@ -1,6 +1,6 @@
 import { gameReply } from './fixtures/game';
 import { expect, test, type Page } from '@playwright/test';
-import positionsJson from '../../../managym/academy/fixtures/choice-navigation-opening-v1.json' with { type: 'json' };
+import { navigation as positions } from '../tests/navigation';
 import boltJson from '../../../protocol/fixtures/bolt-target.json' with { type: 'json' };
 import type { Command, ExperienceFrame, RecoveryEnvelope } from '../src/lib/types';
 
@@ -14,7 +14,6 @@ test.beforeEach(async ({ page }) => {
 
 test.beforeEach(({ page }) => { page.on('dialog', dialog => dialog.accept()); });
 
-const positions = positionsJson.positions;
 type Family = keyof typeof positions;
 
 declare global {
@@ -29,7 +28,7 @@ declare global {
 }
 
 async function installPosition(page: Page, family: Family): Promise<Command[]> {
-  const frame = positions[family].frame as ExperienceFrame;
+  const frame = positions[family].frame;
   const commands: Command[] = [];
   const recovery: RecoveryEnvelope = {
     ...(boltJson.recovery as RecoveryEnvelope),
@@ -43,8 +42,7 @@ async function installPosition(page: Page, family: Family): Promise<Command[]> {
     socket.onMessage(raw => {
       const message = JSON.parse(String(raw));
       if (message.type === 'new_game' || message.type === 'resume') {
-        socket.send(JSON.stringify({ type: 'observation', ...game, data: frame.projection,
-          actions: [], recovery }));
+        socket.send(JSON.stringify({ type: 'observation', ...game, recovery }));
       } else if (message.type === 'command') {
         commands.push(message.command);
         // Exercise the existing recovery path without claiming mocked acceptance.
@@ -79,7 +77,7 @@ function drawn(page: Page, offer: { id: number; label: string }, number: number)
 for (const family of FAMILIES) {
   test(`${family}: every offer is a numbered row and drawn on the board, and a click commits exactly it`, async ({ page }) => {
     const commands = await installPosition(page, family);
-    const frame = positions[family].frame as ExperienceFrame;
+    const frame = positions[family].frame;
     await expect(page.getByTestId('action-option')).toHaveCount(frame.offers.length);
     await expect(page.getByTestId('legal-choice-count')).toContainText(String(frame.offers.length));
     expect(await page.getByTestId('action-option').evaluateAll(rows => rows.map(row => Number(row.getAttribute('data-offer-id')))))
@@ -116,7 +114,7 @@ for (const family of FAMILIES) {
 
 test('Learn draws Lessons from outside the game in the tray, and declining is a row, or a button while Choices is folded', async ({ page }) => {
   const commands = await installPosition(page, 'LEARN');
-  const frame = positions.LEARN.frame as ExperienceFrame;
+  const frame = positions.LEARN.frame;
   const lessons = frame.offers.filter(offer => offer.action_type === 'LEARN_TAKE_LESSON');
   await expect(page.getByTestId('tray').getByTestId('board-card')).toHaveCount(lessons.length);
   await expect(page.getByTestId('action-option').filter({ hasText: 'Decline Learn' })).toHaveCount(1);
@@ -135,6 +133,8 @@ for (const family of ['CHOOSE_TARGET', 'DISCARD'] as const) {
     test.skip(Boolean(process.env.ACADEMY_REVIEW_CHOICE && process.env.ACADEMY_REVIEW_CHOICE !== family));
     const position = positions[family];
     await page.addInitScript(config => {
+      // The prefix drives the game through the socket faster than the board animates.
+      localStorage.setItem('academy.table.pace', 'off');
       const state: Window['__choiceNavigation'] = {
         socket: null, frame: null, status: '', working: false,
       };
@@ -193,7 +193,8 @@ for (const family of ['CHOOSE_TARGET', 'DISCARD'] as const) {
       window.__choiceNavigation.frame!,
     );
     expect(actual.offers).toEqual(position.frame.offers);
-    expect(actual.projection).toEqual(position.frame.projection);
+    // The Python fixture test compares the rest of the projection with frame-local IDs.
+    expect(actual.projection.decision_context).toEqual(position.frame.projection.decision_context);
     if (process.env.ACADEMY_REVIEW_CHOICE === family) {
       await page.pause();
       return;

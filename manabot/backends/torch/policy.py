@@ -6,26 +6,26 @@ forward_distribution when it needs loss/draw/win logits rather than their mean.
 Both consume device Prepared rows produced by host preparation and admission;
 the forward does no validation host reads.
 
-Object attention runs over the fixed object tables. With `bucketed_shapes=True`
-(`manabot.policy.buckets`), host preparation trims the variable axes to
-power-of-two buckets; the forward returns logits at full capacity.
-With `live_tokens=True` (`manabot.backends.torch.live_tokens`), table attention runs
-over the batch's valid objects packed into one sequence; either setting
-composes with the other and neither changes the model.
+Host preparation can trim variable axes to power-of-two buckets and pack
+valid objects for attention. The forward dispatches from the prepared rows
+and returns logits at full action capacity. Both layouts use the same weights.
 """
 
-from collections.abc import Callable, Mapping
-from contextlib import AbstractContextManager, nullcontext
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from functools import partial
 from types import TracebackType
 from typing import TYPE_CHECKING, ClassVar, Literal, Optional, Tuple
+import warnings
 
 import numpy as np
 import torch
 import torch.nn as nn
 
 from manabot.backends.torch.arrays import device_of, on_device, to_numpy, transfer
+from manabot.backends.torch.compile import compilation_allowed, run_compiled_forward
+from manabot.backends.torch.compile_cache import cache_key
 from manabot.backends.torch.continuation import ContinuationEncoder
 from manabot.backends.torch.decision_memory import DecisionMemory
 from manabot.backends.torch.facts import FactEncoder, RecordVocabulary
@@ -33,6 +33,7 @@ from manabot.backends.torch.live_tokens import LiveTokens
 from manabot.backends.torch.name_candidates import NameCandidateEncoder
 from manabot.backends.torch.numerics import buffer_on
 from manabot.backends.torch.object_attention import attend_objects
+from manabot.backends.torch.precision import forward_precision
 from manabot.backends.torch.recent_events import RecentEventEncoder
 from manabot.backends.torch.semantic_cards import (
     SemanticCardEncoder,
@@ -42,6 +43,7 @@ from manabot.belief.encoding import BeliefRows
 from manabot.env.observation import FACT_KINDS, ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.infra.log import getLogger
+from manabot.infra.profiler import Profiler
 from manabot.model.architecture import ArchitectureReceipt, architecture_receipt
 from manabot.policy import admission
 from manabot.policy.buckets import (
@@ -50,12 +52,13 @@ from manabot.policy.buckets import (
 from manabot.policy.catalog import fresh_policy_tables, name_buffers
 from manabot.policy.checkpoint import Dimensions
 from manabot.policy.collection_memory import CollectionMemory
+from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import (
     AttentionLayout,
     FactLayout,
     Layout,
-    Prepared,
     Tables,
+    V11Prepared as Prepared,
     prepare,
 )
 from manabot.policy.protocol import InferenceResult
@@ -64,6 +67,7 @@ from manabot.policy.spans import (
     ObservationSelection,
     PolicyObservation,
 )
+from manabot.sim.registration import EvalPrecision
 import managym
 
 __all__ = [
@@ -123,6 +127,32 @@ def _catalog_order(lengths: np.ndarray) -> np.ndarray:
     return torch.from_numpy(lengths).sort(descending=True).indices.numpy()
 
 
+@contextmanager
+def evaluation_mode(model: nn.Module) -> Iterator[None]:
+    """Restore each submodule's original mode after an inference call."""
+    modes = [(module, module.training) for module in model.modules()]
+    model.eval()
+    try:
+        yield
+    finally:
+        for module, training in modes:
+            module.training = training
+
+
+# compatibility: remove in 0.4.0 (model execution shapes)
+def warn_execution_shapes(
+    bucketed_shapes: bool | None, live_tokens: bool | None
+) -> None:
+    """Models carry no execution layout; callers pass one when preparing rows."""
+    if bucketed_shapes is not None or live_tokens is not None:
+        warnings.warn(
+            "bucketed_shapes and live_tokens are ignored and will be removed in "
+            "0.4.0; pass an InferenceLayout when preparing rows",
+            DeprecationWarning,
+            stacklevel=3,
+        )
+
+
 class ActorCritic(nn.Module):
     """
     Shared actor/critic network that:
@@ -144,10 +174,12 @@ class ActorCritic(nn.Module):
         *,
         readings: Readings | None = None,
         fact_kinds: int = FACT_KINDS,
-        bucketed_shapes: bool = False,
-        live_tokens: bool = False,
+        bucketed_shapes: bool | None = None,
+        live_tokens: bool | None = None,
     ) -> None:
         super().__init__()
+        # compatibility: remove in 0.4.0 (model execution shapes)
+        warn_execution_shapes(bucketed_shapes, live_tokens)
         self.belief_binding: BeliefCheckpointBinding | None = None
         self.observation_space = observation_space
         self.config = config
@@ -375,12 +407,6 @@ class ActorCritic(nn.Module):
                 tables.program_rows,
                 onto_definitions=config.definition_names,
             )
-            self.name_candidates.bucketed = bucketed_shapes
-
-        # An execution choice of the training stage, never model state: no
-        # parameter, buffer or configuration field records it.
-        self.bucketed_shapes = bucketed_shapes
-        self.live_tokens = live_tokens
 
         # Spells and abilities read the definition's program. A zero-initialized
         # source projection adds the source object's pre-attention embedding.
@@ -436,6 +462,9 @@ class ActorCritic(nn.Module):
         self._spec_cache: tuple[object, admission.Spec] | None = None
         self._program_cache: torch.Tensor | None = None
         self._cache_versions: tuple[tuple[int, int], ...] = ()
+        # Enabled by CUDA training (`Learner`); compiled handles live outside
+        # `__dict__` so `state_dict()`, `deepcopy`, and checkpoints stay eager-clean.
+        self._compile_forward = False
 
     def admit_belief(self, belief_schema: "BeliefEncodingSchema") -> None:
         """Admit a host belief vocabulary against this policy's input embeddings."""
@@ -488,30 +517,48 @@ class ActorCritic(nn.Module):
         obs: PolicyObservation,
         *,
         inference: bool = False,
+        layout: InferenceLayout | None = None,
         belief: BeliefRows[np.ndarray] | None = None,
         memory_roots: Mapping[str, int] | None = None,
         program_definitions: np.ndarray | None = None,
     ) -> Prepared[np.ndarray]:
         """Validate host buffers and build the shared policy input exactly once.
 
-        `program_definitions` supplies extra one-based transport definition IDs
-        for a consumer that scores cards outside the observation.
+        `layout` is the caller's execution choice; omitted, it is this
+        device's one-row layout. `program_definitions` supplies extra one-based
+        transport definition IDs for a consumer that scores cards outside the
+        observation.
         """
         return self._prepare_observation(
             obs,
             self._admission_spec(),
             inference,
+            self._execution_layout(layout),
             belief,
             memory_roots,
             program_definitions,
         )
 
+    def _execution_layout(self, layout: InferenceLayout | None) -> InferenceLayout:
+        if layout is not None:
+            return layout
+        device = self.device_type
+        assert device in ("cpu", "cuda", "mps")
+        return InferenceLayout.fastest(device, self.config.attention_on, rows=1)
+
     def check_observation(
-        self, obs: PolicyObservation, *, belief: BeliefRows[np.ndarray] | None = None
+        self,
+        obs: PolicyObservation,
+        *,
+        layout: InferenceLayout | None = None,
+        belief: BeliefRows[np.ndarray] | None = None,
     ) -> np.ndarray | None:
         """Validate the rows and return their measured extents when bucketed."""
         return admission.admit(
-            obs, self._admission_spec(), bucketed=self.bucketed_shapes, belief=belief
+            obs,
+            self._admission_spec(),
+            bucketed=self._execution_layout(layout).bucketed_shapes,
+            belief=belief,
         ).needs
 
     def prepare_admitted(
@@ -519,21 +566,22 @@ class ActorCritic(nn.Module):
         obs: PolicyObservation,
         *,
         inference: bool = False,
+        layout: InferenceLayout | None = None,
         belief: BeliefRows[np.ndarray] | None = None,
         needs: np.ndarray | None = None,
         memory_roots: Mapping[str, int] | None = None,
     ) -> Prepared[np.ndarray]:
         """Prepare unchanged admitted rows for learning or inference.
 
-        `inference` selects compaction and catalog coverage independently of
-        autograd mode. Bucketed CUDA learners keep a fixed catalog schedule.
-        MPS uses bucketed object columns for inference and bucketed live fact
-        routes for both inference and learning.
+        Inference prepares the layout's own routes. Learning keeps its row
+        extents and live-token attention; bucketed CUDA learners keep a fixed
+        catalog schedule, and MPS learners use bucketed live fact routes.
         """
         return self._prepare_observation(
             obs,
             self._admission_spec(),
             inference,
+            self._execution_layout(layout),
             belief,
             memory_roots,
             admit=False,
@@ -545,6 +593,7 @@ class ActorCritic(nn.Module):
         obs: PolicyObservation,
         spec: admission.Spec,
         inference: bool,
+        layout: InferenceLayout,
         belief: BeliefRows[np.ndarray] | None,
         memory_roots: Mapping[str, int] | None,
         program_definitions: np.ndarray | None = None,
@@ -556,31 +605,25 @@ class ActorCritic(nn.Module):
         rows = admission.native_rows(
             obs,
             spec,
-            bucketed=self.bucketed_shapes,
+            bucketed=layout.bucketed_shapes,
             admit=admit,
             belief=belief,
             minimum_needs=needs,
         )
         device = self.device_type
-        # Learners and CUDA inference keep padded attention; power-of-two
-        # column counts on MPS bound the distinct Metal attention graphs.
-        attention: AttentionLayout = "padded"
-        if self.config.attention_on:
-            if self.live_tokens:
-                attention = "live_tokens"
-            elif inference and device == "cpu":
-                attention = "used_columns"
-            elif inference and device == "mps":
-                attention = "bucketed_columns"
-        facts: FactLayout = "padded"
-        if device == "mps":
-            facts = "bucketed_live_rows"
-        elif inference and device == "cpu" and not self.bucketed_shapes:
-            facts = "used_columns"
+        attention: AttentionLayout = layout.attention
+        facts: FactLayout = layout.facts
+        if not inference:
+            attention = (
+                "live_tokens"
+                if self.config.attention_on and layout.attention == "live_tokens"
+                else "padded"
+            )
+            facts = "bucketed_live_rows" if device == "mps" else "padded"
         if inference and self._program_cache is not None:
             program_definitions = None
         full_catalog = program_definitions is None and (
-            inference or (self.bucketed_shapes and device == "cuda")
+            inference or (layout.bucketed_shapes and device == "cuda")
         )
         return prepare(
             rows,
@@ -602,13 +645,8 @@ class ActorCritic(nn.Module):
     def _evaluate_outputs(
         self, batch: Prepared[np.ndarray]
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        modes = [(module, module.training) for module in self.modules()]
-        self.eval()
-        try:
+        with evaluation_mode(self):
             return self(on_device(batch, device_of(self)))
-        finally:
-            for module, training in modes:
-                module.training = training
 
     @torch.no_grad()
     def evaluate(self, batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
@@ -648,8 +686,13 @@ class ActorCritic(nn.Module):
     def has_programs(self) -> bool:
         return self.semantic_cards is not None
 
-    def inference_scope(self, *, cache_catalog: bool = True) -> "PolicyInference":
-        return PolicyInference(self, cache_catalog=cache_catalog)
+    def inference_scope(
+        self,
+        *,
+        cache_catalog: bool = True,
+        layout: InferenceLayout | None = None,
+    ) -> "PolicyInference":
+        return PolicyInference(self, cache_catalog=cache_catalog, layout=layout)
 
     sample_rows = staticmethod(sample_rows)
 
@@ -753,7 +796,26 @@ class ActorCritic(nn.Module):
         critic and shared encoder directly without passing through its mean.
         A distributional head alone does not select a categorical loss.
         """
-        return self._forward_distribution_body(obs, self._prepared_programs(obs))
+        programs = self._prepared_programs(obs)
+        if (
+            self._compile_forward
+            and not self.debug
+            and obs.legal.device.type == "cuda"
+            and compilation_allowed()
+        ):
+            grad_enabled = torch.is_grad_enabled()
+            return run_compiled_forward(
+                self,
+                type(self)._forward_distribution_body,
+                obs,
+                programs,
+                device=obs.legal.device,
+                grad_enabled=grad_enabled,
+                make_key=lambda: cache_key(
+                    self, obs.legal.device, grad_enabled=grad_enabled, obs=obs
+                ),
+            )
+        return self._forward_distribution_body(obs, programs)
 
     def _forward_distribution_body(
         self,
@@ -906,8 +968,7 @@ class ActorCritic(nn.Module):
         summaries: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """Attend using host-prepared columns or live-token coordinates."""
-        if self.live_tokens and self.config.attention_on:
-            assert live is not None
+        if live is not None and self.config.attention_on:
             return self._attend_live(objects, is_agent, live, summaries)
         original_slots = objects.shape[1]
         if not self.config.attention_on:
@@ -1286,6 +1347,18 @@ class ObjectEncoder(ActorCritic):
         raise TypeError("ObjectEncoder requires encode_objects")
 
 
+def forward_inference(
+    forward: Callable[[Prepared[torch.Tensor]], tuple[torch.Tensor, torch.Tensor]],
+    batch: Prepared[torch.Tensor],
+    precision: EvalPrecision,
+    device: torch.device,
+    profiler: Profiler,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Run a frozen forward on device and leave readback to the caller."""
+    with profiler.track("model"), forward_precision(precision, device):
+        return forward(batch)
+
+
 def collection_memory() -> CollectionMemory[torch.Tensor]:
     return CollectionMemory(
         torch.cat, torch.stack, lambda states, i: states[i].detach().clone()
@@ -1300,9 +1373,16 @@ class PolicyInference:
     The policy owns its catalog cache; neither cache nor guard is serialized.
     """
 
-    def __init__(self, agent: ActorCritic, *, cache_catalog: bool = True) -> None:
+    def __init__(
+        self,
+        agent: ActorCritic,
+        *,
+        cache_catalog: bool = True,
+        layout: InferenceLayout | None = None,
+    ) -> None:
         self.agent = agent
         self.cache_catalog = cache_catalog
+        self.layout = agent._execution_layout(layout)
         self.device = device_of(agent)
         self._closed = False
         self._modes = tuple((module, module.training) for module in agent.modules())
@@ -1421,6 +1501,7 @@ def prepare_inference(
         obs,
         inference._spec,
         inference=True,
+        layout=inference.layout,
         belief=None,
         memory_roots=roots,
         include_programs=not inference.cache_catalog,

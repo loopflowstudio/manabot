@@ -39,7 +39,9 @@ def test_battlefield_permanents_carry_their_effective_keywords(
             game.env.scenario_force_battlefield(0, "Island", ready=True)
             game.obs = game.env.scenario_refresh()
             game.published_prompt = None
-            frame = ExperienceFrame.model_validate(game._wire_message()["frame"])
+            frame = ExperienceFrame.model_validate(
+                game._wire_message()["recovery"]["frame"]
+            )
     permanents = {
         permanent.name: permanent for permanent in frame.projection.agent.battlefield
     }
@@ -122,5 +124,9 @@ def test_the_spell_being_paid_for_is_announced_with_its_target(
     assert context.announcing == "spell"
     assert context.source.label == "Lightning Bolt"
     assert [target.object.label for target in context.targets] == ["Seat 2"]
-    hand = {card.id for card in seen[0].projection.agent.hand}
-    assert context.source.display_id in hand
+    agent = seen[0].projection.agent
+    assert context.source.display_id in {card.id for card in agent.stack}
+    assert context.source.display_id not in {card.id for card in agent.hand}
+    assert [entry.label for entry in seen[0].projection.stack_objects or []] == [
+        "Lightning Bolt"
+    ]

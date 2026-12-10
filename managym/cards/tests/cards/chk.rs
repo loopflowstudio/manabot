@@ -15,10 +15,11 @@ use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::turn::{AdditionalCombat, StepKind},
     state::{
-        ability::Effect,
+        ability::{Effect, PaymentCost},
         card::{ActivatedAbilityDefinition, CardType},
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::Mana,
+        payment::How,
         zone::ZoneType,
     },
 };
@@ -57,8 +58,14 @@ fn add_tap_ability(s: &mut Scenario, land: PermanentId, mana: &str, sacrifice: b
     let card = card_of(s, land);
     let abilities = &mut s.game_mut().state[card].activated_abilities;
     abilities.push(ActivatedAbilityDefinition {
-        tap_source: true,
-        sacrifice_source: sacrifice,
+        costs: if sacrifice {
+            vec![
+                PaymentCost::source(How::Tapped),
+                PaymentCost::source(How::Sacrificed),
+            ]
+        } else {
+            vec![PaymentCost::source(How::Tapped)]
+        },
         effects: vec![Effect::add_mana(Mana::parse(mana))],
         ..Default::default()
     });
@@ -219,10 +226,12 @@ fn time_stop_exiles_the_stack_during_opposing_combat() {
     let mut s = five_color_unfunded_setup(&[
         "Time Stop",
         "Sundial of the Infinite",
+        "Sphinx of the Final Word",
         "Lightning Bolt",
         "Gray Ogre",
     ]);
     let sundial = s.force_permanent_on_battlefield(0, "Sundial of the Infinite");
+    s.force_permanent_on_battlefield(0, "Sphinx of the Final Word");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, ogre);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -232,8 +241,15 @@ fn time_stop_exiles_the_stack_during_opposing_combat() {
         .state
         .turn
         .additional_combats
-        .push(AdditionalCombat { attackers: None });
-    s.game_mut().state.turn.extra_turns.push(PlayerId(0));
+        .push(AdditionalCombat {
+            attackers: None,
+            followed_by_main: false,
+        });
+    s.game_mut()
+        .state
+        .turn
+        .extra_turns
+        .push(managym::flow::turn::ExtraTurn::plain(PlayerId(0)));
     s.set_player_mana_pool(0, "1R");
     s.set_player_mana_pool(1, "4UU");
     let bolt = cast(&mut s, "Lightning Bolt");
@@ -278,6 +294,48 @@ fn time_stop_skips_the_end_step_but_preserves_its_delayed_trigger() {
     s.advance_to_active_step(1, StepKind::End);
     resolve_top(&mut s);
     assert_eq!(zone_of(&s, leveler), Some(ZoneType::Exile));
+}
+
+#[test]
+fn time_stop_puts_cleanup_discard_triggers_on_the_stack_then_cleans_up_again() {
+    use crate::support::{
+        inspect::offered_cards,
+        play::{pass_until, select_card, spend_colorless},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&["Time Stop", "Tinybones, Bauble Burglar", "Arcane Epiphany"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(1, "Tinybones, Bauble Burglar");
+    let epiphany = force_new_card_in_hand(&mut s, 0, "Arcane Epiphany");
+    s.game_mut().draw_cards(PlayerId(0), 7);
+    let stop = cast(&mut s, "Time Stop");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, stop), Some(ZoneType::Exile));
+    assert_eq!(s.current_step(), StepKind::Cleanup);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    let discard = offered_cards(&s)
+        .into_iter()
+        .find(|id| *id != epiphany)
+        .unwrap();
+    select_card(&mut s, discard);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "Tinybones's discard trigger"
+    );
+    s.set_player_mana_pool(0, "3UU");
+    cast_card(&mut s, epiphany);
+    resolve_top(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 9);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    assert_eq!(s.current_step(), StepKind::Cleanup);
+    assert_eq!(s.active_player(), 0);
 }
 
 #[test]
@@ -414,4 +472,109 @@ fn myojin_discards_two_lieges_into_play_together() {
         assert_eq!(permanent(&s, liege).controller, PlayerId(1));
         assert_eq!(s.game().characteristics(liege).pt(), (6, 6));
     }
+}
+
+#[test]
+fn cr_713_8c_otherworldly_journey_returns_both_meld_cards_with_counters() {
+    use crate::support::{
+        cards::meld_chittering_host,
+        game::five_color_setup,
+        inspect::{counters, permanent, permanent_of, zone_of},
+        play::{cast_card, settle, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["Graf Rats", "Midnight Scavengers", "Otherworldly Journey"]);
+    let (host, cards) = meld_chittering_host(&mut s, 0);
+    let journey = crate::support::game::force_new_card_in_hand(&mut s, 1, "Otherworldly Journey");
+    s.set_player_mana_pool(1, "1W");
+    s.pass_priority();
+    cast_card(&mut s, journey);
+    assert!(s.choose_target(Target::Permanent(host)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    for card in cards {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    for card in cards {
+        let returned = permanent_of(&s, card).unwrap();
+        assert_eq!(permanent(&s, returned).controller, PlayerId(0));
+        assert_eq!(counters(&s, returned), 1);
+    }
+}
+
+// CR 400.7, 513.2, 704.5m and 704.5n.
+#[test]
+fn otherworldly_journey_cast_in_end_step_returns_a_new_creature_next_turn() {
+    use crate::support::{
+        game::set_counters,
+        inspect::{counters, permanent_of},
+        play::{enter_and_settle, equip_hammer},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+
+    let mut s = five_color_setup(&[
+        "Otherworldly Journey",
+        "Graft Surgeon",
+        "Pacifism",
+        "Colossus Hammer",
+    ]);
+    let card = enter_and_settle(&mut s, "Graft Surgeon");
+    let surgeon = permanent_of(&s, card).unwrap();
+    let old = card_of(&s, surgeon);
+    assert_eq!(counters(&s, surgeon), 1);
+    set_counters(&mut s, surgeon, CounterKind::PlusOnePlusOne, 4);
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    equip_hammer(&mut s, hammer, surgeon);
+    s.set_player_mana_pool(0, "1W");
+    let aura = cast(&mut s, "Pacifism");
+    assert!(s.choose_target(Target::Permanent(surgeon)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Battlefield));
+    assert_eq!(permanent(&s, hammer).attached_object(), Some(old));
+
+    s.advance_to_active_step(0, StepKind::End);
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Otherworldly Journey");
+    assert!(s.choose_target(Target::Permanent(surgeon)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+    assert_eq!(permanent(&s, hammer).attached_object(), None);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    s.advance_to_active_step(1, StepKind::End);
+    settle(&mut s);
+    let returned = permanent_of(&s, card).unwrap();
+    assert_ne!(card_of(&s, returned), old);
+    assert_eq!(counters(&s, returned), 2);
+    assert_eq!(permanent(&s, hammer).attached_object(), None);
+}
+
+#[test]
+fn heartbeat_of_spring_does_not_copy_mana_spending_restrictions() {
+    use managym::state::mana::ManaRestriction;
+    let (mut s, lands) = heartbeat_setup(0, &["Forest"]);
+    s.allow_priority_floats();
+    let ability = add_tap_ability(&mut s, lands[0], "G", false);
+    let object = card_of(&s, lands[0]);
+    let restricted =
+        Mana::restricted_to(ManaRestriction::ExceptNonartifactSpells, [0, 0, 0, 0, 1, 0]);
+    s.game_mut().state[object].activated_abilities[ability].effects =
+        vec![Effect::add_mana(restricted.clone())];
+    activate(&mut s, lands[0], ability);
+    take_single_output(&mut s);
+    let mut expected = restricted;
+    expected.add(&Mana::parse("G"));
+    assert_eq!(pool(&s, 0), &expected);
 }

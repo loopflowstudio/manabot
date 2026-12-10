@@ -1,12 +1,15 @@
-export interface SearchConfig {
+export type SearchConfig = {
   algorithm: 'local_update';
   belief: 'physical_deal';
-  worlds: number;
   depth: number;
   decision_seconds: number;
   alpha: number;
   beta: number;
-}
+  prior_floor: number;
+} & ({ worlds: number; rollouts?: null } | { rollouts: number; worlds?: null });
+
+export const DEFAULT_PRIOR_FLOOR = 0.01;
+export const MAX_SEARCH_WORLDS = 1024;
 
 export interface PendingSearch {
   code: string;
@@ -15,20 +18,33 @@ export interface PendingSearch {
   expected_revision: number;
 }
 
-export function parseSearchConfigs(value: unknown): [SearchConfig | null, SearchConfig | null] {
-  function valid(spec: unknown): spec is SearchConfig | null {
-    if (spec === null) return true;
-    if (typeof spec !== 'object' || spec === null) return false;
-    const fields = spec as Record<string, unknown>;
-    return fields.algorithm === 'local_update' && fields.belief === 'physical_deal'
-      && typeof fields.worlds === 'number' && Number.isInteger(fields.worlds) && fields.worlds >= 1 && fields.worlds <= 64
-      && typeof fields.depth === 'number' && Number.isInteger(fields.depth) && fields.depth >= 1 && fields.depth <= 40
-      && typeof fields.decision_seconds === 'number' && fields.decision_seconds > 0 && fields.decision_seconds <= 30
-      && typeof fields.alpha === 'number' && Number.isFinite(fields.alpha) && fields.alpha >= 0
-      && typeof fields.beta === 'number' && Number.isFinite(fields.beta) && fields.beta > 0;
+export function parseSearchConfig(value: unknown): SearchConfig | null {
+  if (value === null) return null;
+  if (typeof value !== 'object') throw new Error('Invalid Search settings.');
+  const { algorithm, belief, worlds, rollouts, depth, decision_seconds, alpha, beta,
+    prior_floor = DEFAULT_PRIOR_FLOOR } = value as Record<string, unknown>;
+  if (algorithm !== 'local_update' || belief !== 'physical_deal'
+    || typeof depth !== 'number' || !Number.isInteger(depth) || depth < 1 || depth > 40
+    || typeof decision_seconds !== 'number' || !(decision_seconds > 0 && decision_seconds <= 30)
+    || typeof alpha !== 'number' || !Number.isFinite(alpha) || alpha < 0
+    || typeof beta !== 'number' || !Number.isFinite(beta) || beta <= 0
+    || typeof prior_floor !== 'number' || !(prior_floor >= 0 && prior_floor <= 1)) {
+    throw new Error('Invalid Search settings.');
   }
-  if (!Array.isArray(value) || value.length !== 2 || !valid(value[0]) || !valid(value[1])) {
+  const settings = { algorithm, belief, depth, decision_seconds, alpha, beta, prior_floor } as const;
+  if (rollouts == null && typeof worlds === 'number'
+    && Number.isInteger(worlds) && worlds >= 1 && worlds <= MAX_SEARCH_WORLDS) {
+    return { ...settings, worlds };
+  }
+  if (worlds == null && typeof rollouts === 'number' && Number.isSafeInteger(rollouts) && rollouts >= 1) {
+    return { ...settings, rollouts };
+  }
+  throw new Error('Invalid Search budget.');
+}
+
+export function parseSearchConfigs(value: unknown): [SearchConfig | null, SearchConfig | null] {
+  if (!Array.isArray(value) || value.length !== 2) {
     throw new Error('Invalid two-seat Search settings.');
   }
-  return [value[0], value[1]];
+  return [parseSearchConfig(value[0]), parseSearchConfig(value[1])];
 }

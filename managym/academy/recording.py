@@ -21,15 +21,6 @@ from typing import Any, Literal
 
 import managym
 from managym.academy.attempts import AttemptStore, RetainedAttempt
-from managym.academy.replay_index import (
-    CanonicalReplayV1,
-    DecisionAddressV2,
-    DecisionSource,
-    ReplayDecision,
-    canonical_projection_sha256,
-    load_canonical_replay,
-    project_replay,
-)
 from managym.academy.trace import (
     GameConfig,
     academy_actions,
@@ -40,7 +31,7 @@ from managym.academy.trace import (
 from managym.experience import PresentationEvent
 from managym.experience_projection import decision_surface_view, redact_observation
 from managym.recording import GameEnd, GameInputs, GameRecord, PlayerSetup
-from managym.replay import ReplayStop, walk
+from managym.replay import RecordedDecision, ReplayStop, walk
 
 # Native decision-context stages that continue announcing a spell, ability, or
 # choice-of-color mana tap (`managym/src/decision_context.rs`): the move is
@@ -50,7 +41,7 @@ ANNOUNCING_STAGES = frozenset(
         "payment",
         "additional_cost",
         "targets",
-        "target_shares",
+        "divide",
         "mode",
         "announcement",
         "mana_color",
@@ -68,6 +59,7 @@ RESOLVING_STAGES = frozenset(
         "surveil",
         "order_library_bottom",
         "order_library_top",
+        "order_spell_copies",
         "entry_choice",
         "order_entry_choices",
         "order_replacement",
@@ -86,7 +78,13 @@ RESOLVING_STAGES = frozenset(
         "choose_to_exile",
         "keep_creatures",
         "keep_permanents",
+        "each_player_chooses",
+        "each_player_may",
+        "behold",
+        "proliferate",
+        "attach_on_entry",
         "linked_exile",
+        "choose_revealed",
         "split_revealed",
         "partition_piles",
         "choose_pile",
@@ -183,7 +181,6 @@ class Position:
     key: str
     kind: Literal["choice", "consequences", "state"]
     event_index: int
-    decision: ReplayDecision | None = None
 
 
 def record_of(attempt: RetainedAttempt) -> GameRecord:
@@ -195,6 +192,10 @@ def record_of(attempt: RetainedAttempt) -> GameRecord:
     world = json.loads(attempt.world_json)
     ending = trace["end_reason"]
     setup = config.to_rust()
+    events = trace["events"]
+    # A resumed legacy prefix leaves gaps that GameInputs.digests cannot represent.
+    has_step_digests = all(event.get("digest") is not None for event in events)
+    final_digest = trace.get("final_digest") if has_step_digests else None
     return GameRecord(
         mode="scalar",
         operation="step",
@@ -207,10 +208,15 @@ def record_of(attempt: RetainedAttempt) -> GameRecord:
                         setup, setup.mana_floats, setup.mana_payment, strict=True
                     )
                 ],
-                actions=[event["action"] for event in trace["events"]],
-                end=GameEnd(status="complete", winner=trace["winner"])
+                actions=[event["action"] for event in events],
+                digests=[event["digest"] for event in events]
+                if has_step_digests
+                else [],
+                end=GameEnd(
+                    status="complete", winner=trace["winner"], digest=final_digest
+                )
                 if ending == "game_over"
-                else GameEnd(status="interrupted", reason=ending),
+                else GameEnd(status="interrupted", reason=ending, digest=final_digest),
             )
         ],
         identities={
@@ -262,9 +268,9 @@ def recorded_build(world_json: str) -> str:
 class ReplayedViews:
     """Each seat's board at the positions of a played game, by re-executing it.
 
-    Invariant: a board is exposed only after every step before it re-executed
-    to the stored acting board and action description, and the final board
-    also to the stored final board and result. The walk advances only as far
+    A board is exposed after the walk verifies its state and the preceding steps.
+    We also compare action descriptions and, within the same card catalog,
+    stored boards. The walk advances only as far
     as a read asks (`board`), so opening a long game costs nothing up front.
     `person[i]` and `opponent[i]` are the boards before event `i`; a verified
     game has one more, after its last event. Opponent boards exist only for an
@@ -290,7 +296,7 @@ class ReplayedViews:
         except REEXECUTION_ERRORS as error:
             self._diverge(type(error).__name__)
         else:
-            self._decisions = iter(self._walker)
+            self._decisions = self._walker.run(before=self._verify_decision)
 
     def _seat_at(self, index: int | None) -> int:
         if self.seat_swaps:
@@ -322,41 +328,42 @@ class ReplayedViews:
         """Verify and keep one more position; False once the walk has stopped."""
         if self.stop is not None:
             return False
-        index = len(self.person)
-        env = self._walker.env
         try:
-            if index == len(self.events):
-                if next(self._decisions, None) is not None or self._walker.stop is None:
-                    return self._diverge("the game continues past its stored track")
-                if self._walker.stop.status == "diverged":
-                    return self._diverge(self._walker.stop.reason or "diverged")
-                seat = self._seat_at(None)
-                final = decision_surface_view(env, seat)
-                if final != self.final:
-                    return self._diverge("the final board differs")
-                self._keep(final, None, env, seat, index)
-                self.stop = self._walker.stop
-                return False
-            event = self.events[index]
-            observation = self._walker.observation
-            seat = self._seat_at(index)
-            actor = acting_seat(event, seat)
-            if observation.game_over or int(observation.agent.player_index) != actor:
-                return self._diverge("another player acts")
-            acting = decision_surface_view(env, actor)
-            if acting != event["observation"]:
-                return self._diverge("the board differs")
-            # The board before this step is verified whatever its action does.
-            self._keep(acting if actor == seat else None, acting, env, seat, index)
-            if not step_matches(observation, event, seat):
-                return self._diverge("the action differs")
-            if next(self._decisions, None) is None:
-                stop = self._walker.stop
-                return self._diverge(stop.reason if stop and stop.reason else "stopped")
-            return True
+            if next(self._decisions, None) is not None:
+                return True
+            stop = self._walker.stop
+            assert stop is not None
+            if stop.status == "diverged":
+                return self._diverge(stop.reason or "diverged")
+            seat = self._seat_at(None)
+            env = self._walker.env
+            final = decision_surface_view(env, seat)
+            if not self._walker.cards_differ and final != self.final:
+                return self._diverge("the final board differs")
+            self._keep(final, None, env, seat, len(self.events))
+            self.stop = stop
+            return False
         except REEXECUTION_ERRORS as error:
             # Native errors may name private cards: keep only the kind.
             return self._diverge(type(error).__name__)
+
+    def _verify_decision(self, decision: RecordedDecision) -> None:
+        index = decision.index
+        event = self.events[index]
+        observation = decision.observation
+        seat = self._seat_at(index)
+        actor = acting_seat(event, seat)
+        if observation.game_over or int(observation.agent.player_index) != actor:
+            raise ValueError("another player acts")
+        env = self._walker.env
+        acting = decision_surface_view(env, actor)
+        # Native definition IDs in the board can shift when the catalog changes.
+        if not self._walker.cards_differ and acting != event["observation"]:
+            raise ValueError("the board differs")
+        # The board before this step is verified whatever its action does.
+        self._keep(acting if actor == seat else None, acting, env, seat, index)
+        if not step_matches(observation, event, seat):
+            raise ValueError("the action differs")
 
     def _keep(
         self,
@@ -437,69 +444,61 @@ class Recording:
                     )
                 ):
                     raise ValueError("recording_board_unavailable")
-        self.replay: CanonicalReplayV1 | None = (
-            load_canonical_replay(payload) if payload.get("canonical_replay") else None
+        events = payload["events"]
+        tracks = payload.get("presentation_tracks")
+        self.has_recorded_tracks = tracks is not None
+        if tracks is None:
+            tracks = {
+                str(self.starting_human_seat): [
+                    beat for event in events for beat in event.get("presentation", [])
+                ]
+            }
+        self.tracks = {
+            int(viewer): [PresentationEvent.model_validate(beat) for beat in track]
+            for viewer, track in tracks.items()
+        }
+        self.track_revisions = {
+            viewer: [beat.to_revision for beat in track]
+            for viewer, track in self.tracks.items()
+        }
+
+        decisionless = (
+            not self.has_recorded_tracks
+            and payload.get("source_kind") == "mtg_arena_log"
         )
         self.positions: list[Position] = []
-        self.study_sources: dict[int, dict[str, Any]] = {}
-        self.tracks: dict[int, list[PresentationEvent]] = {}
-        self.track_revisions: dict[int, list[int]] = {}
-        decisions: dict[int, ReplayDecision] = {}
-        if self.replay:
-            indices = [
-                i for i, event in enumerate(payload["events"]) if not event.get("auto")
-            ]
-            if len(indices) != len(self.replay.decisions):
-                raise ValueError("recording decisions and transitions differ")
-            decisions = dict(zip(indices, self.replay.decisions, strict=True))
-            for track in self.replay.presentation_tracks:
-                self.tracks[track.viewer] = track.events
-                self.track_revisions[track.viewer] = [
-                    event.to_revision for event in track.events
-                ]
-        else:
-            events = [
-                PresentationEvent.model_validate(event)
-                for row in payload["events"]
-                for event in row.get("presentation", [])
-            ]
-            self.tracks[self.starting_human_seat] = events
-            self.track_revisions[self.starting_human_seat] = [
-                event.to_revision for event in events
-            ]
-        decisionless = not self.replay and not any(
-            event.get("action") is not None for event in payload["events"]
-        )
         if decisionless:
             self.positions.append(Position("start", "state", 0))
-        for i, event in enumerate(payload["events"]):
-            row = decisions.get(i)
-            if row and (
-                self.watch
-                or self.completed_mirror
-                or row.source == DecisionSource.CLIENT
-                or (not self.seat_swaps and row.viewer == self.human_seat)
-            ):
-                self.positions.append(
-                    Position(
-                        DecisionAddressV2.from_decision(self.replay, row).serialize(),
-                        "choice",
-                        i,
-                        row,
+        self.revisions: dict[int, int] = {}
+        for i, event in enumerate(events):
+            row = event.get("decision")
+            if row:
+                viewer = event["observation"]["agent"]["player_index"]
+                other = event["observation"]["opponent"]
+                if row["frame"]["prompt"]["actor"] != viewer:
+                    raise ValueError("recording choice differs from acting seat")
+                if any(other.get(zone) for zone in ("hand", "sideboard", "inspected")):
+                    raise ValueError(
+                        "recording decision exposes opponent-private cards"
                     )
-                )
-            elif not self.replay and event.get("action") is not None:
+                if (
+                    self.watch
+                    or self.completed_mirror
+                    or row["source"] == "client"
+                    or (not self.seat_swaps and viewer == self.human_seat)
+                ):
+                    self.positions.append(Position(f"choice:{i}", "choice", i))
+            elif not self.has_recorded_tracks and not decisionless:
                 self.positions.append(Position(f"legacy-choice:{i}", "choice", i))
-            self.positions.append(Position(f"after:{i}", "consequences", i, row))
-        if not decisionless:
-            self.positions.append(Position("latest", "state", len(payload["events"])))
-        self.by_key = {position.key: position for position in self.positions}
-        self.decisions = decisions
-        # Revision joins come from retained decisions/events, never ordinals.
-        self.revisions = {i: row.revision for i, row in decisions.items()}
-        for i, event in enumerate(payload["events"]):
-            if event.get("presentation"):
+            self.positions.append(Position(f"after:{i}", "consequences", i))
+            if "revision" in event:
+                self.revisions[i] = event["revision"]
+            elif event.get("presentation"):
                 self.revisions[i] = event["presentation"][0]["from_revision"]
+        if not decisionless:
+            self.positions.append(Position("latest", "state", len(events)))
+        self.by_key = {position.key: position for position in self.positions}
+        self.revision_indices = list(self.revisions)
 
         self.event_by_revision = {revision: i for i, revision in self.revisions.items()}
         self._narrations: dict[int, str | None] = {}
@@ -559,12 +558,16 @@ class Recording:
         events = self.payload["events"]
         index = position.event_index + (position.kind == "consequences")
         if index < len(events):
-            analysis = events[index].get("analysis_observation")
-            if not analysis:
+            event = events[index]
+            observation = event["observation"]
+            hand = event.get("opponent_hand")
+            if hand is None and (spectator := event.get("analysis_observation")):
+                hand = spectator["opponent"]["hand"]
+            if hand is None:
                 return None
             return {
-                analysis[side]["player_index"]: analysis[side]["hand"]
-                for side in ("agent", "opponent")
+                observation["agent"]["player_index"]: observation["agent"]["hand"],
+                observation["opponent"]["player_index"]: hand,
             }
         hand = self.payload.get("final_opponent_hand")
         return None if hand is None else {1 - self.human_seat: hand}
@@ -583,14 +586,25 @@ class Recording:
         return self._boards[key]
 
     def _cursor(self, position: Position, viewer: int) -> int:
-        if position.kind == "choice" and position.decision:
-            return position.decision.presentation_cursor
+        if position.kind == "choice":
+            row = self.payload["events"][position.event_index].get("decision")
+            if row:
+                return row["presentation_cursor"]
         track = self.tracks.get(viewer, [])
         if position.kind == "state":
             return 0 if position.key == "start" else len(track)
         revision = self.revisions.get(position.event_index)
         if revision is None:
-            # A legacy no-event transition has no semantic coordinates.
+            if self.has_recorded_tracks:
+                # Older automatic steps that emitted no beat in the recorded
+                # person's view may have no revision. Keep the previous head.
+                previous = bisect_right(self.revision_indices, position.event_index) - 1
+                if previous < 0:
+                    return 0
+                return bisect_right(
+                    self.track_revisions.get(viewer, []),
+                    self.revisions[self.revision_indices[previous]] + 1,
+                )
             return sum(
                 len(row.get("presentation", []))
                 for row in self.payload["events"][
@@ -605,12 +619,14 @@ class Recording:
         )
 
     def metadata(self, position: Position) -> dict[str, Any]:
-        row = position.decision
-        turn = (
-            row.frame.projection.turn.model_dump(mode="json")
-            if position.kind == "choice" and row
-            else self._raw_board(position).get("turn", {})
+        event = (
+            self.payload["events"][position.event_index]
+            if position.kind != "state"
+            else {}
         )
+        row = event.get("decision")
+        choice = position.kind == "choice" and row is not None
+        turn = self._raw_board(position).get("turn", {})
         return {
             "key": position.key,
             "kind": position.kind,
@@ -620,31 +636,30 @@ class Recording:
             "turn": turn.get("turn_number"),
             "phase": turn.get("phase"),
             "step": turn.get("step"),
-            "actor": row.viewer if row else None,
+            "actor": event["observation"]["agent"]["player_index"] if row else None,
             "can_reveal": self.can_reveal(position),
-            "automatic": bool(self.payload["events"][position.event_index].get("auto"))
-            if position.kind == "consequences"
-            else False,
+            "automatic": position.kind == "consequences" and bool(event.get("auto")),
             # A summary of what `read` returns at this position, so a score can
             # name and place every position without reading each one.
-            "revision": row.revision
-            if position.kind == "choice" and row
-            else self.revisions.get(position.event_index)
-            if position.kind == "consequences"
+            "revision": self.revisions.get(position.event_index)
+            if choice or position.kind == "consequences"
             else None,
-            "label": row.offer.label
-            if position.kind == "choice" and row
+            "label": next(
+                (
+                    offer["label"]
+                    for offer in row["frame"]["offers"]
+                    if offer["id"] == row["command"]["offer_id"]
+                ),
+                None,
+            )
+            if choice
             else self._description(position),
             "value": self._value(position),
             # How an imported record changed the position before this choice.
-            "branched": self.payload["events"][position.event_index].get("branched")
-            if position.kind == "choice"
-            else None,
+            "branched": event.get("branched") if position.kind == "choice" else None,
             # The person chose here with a live analysis shown.
             "analysis_shown": position.kind == "choice"
-            and bool(
-                self.payload["events"][position.event_index].get("analysis_shown")
-            ),
+            and bool(event.get("analysis_shown")),
         }
 
     def _description(self, position: Position) -> str | None:
@@ -694,7 +709,9 @@ class Recording:
 
     def _value(self, position: Position) -> float | None:
         """The chooser's recorded value at a choice, as `read` returns it in `outputs`."""
-        if position.kind != "choice" or not position.decision:
+        if position.kind != "choice" or not self.payload["events"][
+            position.event_index
+        ].get("decision"):
             return None
         recorded = self.payload["events"][position.event_index].get("bot_decision")
         value = recorded.get("value") if isinstance(recorded, dict) else None
@@ -723,18 +740,23 @@ class Recording:
         index = self.event_by_revision.get(event.from_revision)
         if index is None:
             return labels
-        row = self.decisions.get(index)
+        source = self.payload["events"][index]
+        observation = source["observation"]
+        private = (
+            bool(source.get("decision"))
+            and observation["agent"]["player_index"] == viewer
+        )
         # Another seat's recorded board is read through the redaction boundary.
         before = (
-            row.frame.projection.model_dump(mode="json")
-            if row and row.viewer == viewer
+            observation
+            if private
             else self._board(Position("", "choice", index), viewer)
         )
         after = self._board(Position("", "consequences", index), viewer)
         names: dict[str, str] = {}
         stacks: dict[str, str] = {}
         for observation, private in (
-            (before, bool(row and row.viewer == viewer)),
+            (before, private),
             (after, False),
         ):
             for side in ("agent", "opponent"):
@@ -787,23 +809,6 @@ class Recording:
                     )
         return labels
 
-    def study_source(self, key: str) -> dict[str, Any]:
-        position = self.by_key[key]
-        if not self.replay or position.kind != "choice" or not position.decision:
-            raise ValueError("study_source_unavailable")
-        viewer = position.decision.viewer
-        if viewer not in self.study_sources:
-            projection = project_replay(self.replay, viewer)
-            self.study_sources[viewer] = {
-                "replay_id": projection.replay_id,
-                "match_id": projection.match_id,
-                "viewer": viewer,
-                "content_hash": projection.content_hash,
-                "asset_manifest_hash": projection.asset_manifest_hash,
-                "sha256": canonical_projection_sha256(projection),
-            }
-        return dict(self.study_sources[viewer])
-
     def read(
         self,
         key: str,
@@ -813,32 +818,44 @@ class Recording:
         history_limit: int = 100,
     ) -> dict[str, Any]:
         position = self.by_key[key]
-        row = position.decision if position.kind == "choice" else None
-        viewer = row.viewer if row else self._seat_for(position)
+        event = (
+            self.payload["events"][position.event_index]
+            if position.kind != "state"
+            else {}
+        )
+        row = event.get("decision") if position.kind == "choice" else None
+        viewer = (
+            event["observation"]["agent"]["player_index"]
+            if row
+            else self._seat_for(position)
+        )
         cursor = self._cursor(position, viewer)
         end = min(cursor, before) if before is not None else cursor
         start = max(0, end - history_limit)
-        track = self.tracks.get(viewer, [])
-        events = track[start:end]
-        decision = (
-            {**row.model_dump(mode="json"), "address": position.key} if row else None
-        )
+        events = self.tracks.get(viewer, [])[start:end]
         index = position.event_index + (position.kind == "consequences")
         # Your own view after any step comes from the replayed game; the stored
         # track holds the next actor's view, which hides your hand.
         replayed = (
             self.views.board(index, viewer=viewer) if self.views and not row else None
         )
-        observation = (
-            row.frame.projection.model_dump(mode="json")
-            if row
-            else deepcopy(replayed or self._board(position, viewer))
+        observation = deepcopy(
+            event["observation"] if row else replayed or self._board(position, viewer)
         )
-        event = (
-            self.payload["events"][position.event_index]
-            if position.event_index < len(self.payload["events"])
-            else {}
-        )
+        decision = None
+        if row:
+            revision = event["revision"]
+            decision = {
+                "viewer": viewer,
+                "revision": revision,
+                "offer_id": row["command"]["offer_id"],
+                "frame": {
+                    **self.payload["frame_identity"],
+                    **row["frame"],
+                    "revision": revision,
+                    "projection": observation,
+                },
+            }
         other = (
             self.views.board(index, viewer=1 - viewer)
             if self.views and self.views.complete
@@ -851,13 +868,7 @@ class Recording:
                     observation, {1 - viewer: other["agent"]["hand"]}
                 )
             elif self.watch:
-                # A Watch choice keeps its own stored spectator board; every
-                # other revealed board patches only the hands onto this
-                # position's redacted board so it keeps its orientation and
-                # never takes another step's decision context or inspected cards.
-                if row:
-                    revealed_board = event.get("analysis_observation")
-                elif (hands := self._watch_hands(position)) is not None:
+                if (hands := self._watch_hands(position)) is not None:
                     revealed_board = with_both_hands(observation, hands)
             if revealed_board is None:
                 raise ValueError("spectator_view_unavailable")
@@ -896,7 +907,8 @@ class Recording:
             "history_before": start if start else None,
             "cursor": cursor,
             "transition_start": transition_start,
-            "consequences_recorded": bool(self.replay) or bool(track),
+            "consequences_recorded": self.has_recorded_tracks
+            or bool(self.tracks.get(viewer)),
             "boards": boards,
         }
 
@@ -960,8 +972,7 @@ def with_both_hands(
 def person_board(
     observation: dict[str, Any], human_seat: int, *, winner: int | None
 ) -> dict[str, Any]:
-    """A retained board as the person saw it: hero-oriented and redacted (the
-    established viewer boundary, `prepare_trace_payload`)."""
+    """A retained board as the person saw it, oriented and redacted for their seat."""
     board = deepcopy(observation)
     normalize_observation_to_hero(board, human_seat, winner=winner)
     redact_observation(board)

@@ -66,16 +66,13 @@ def test_release_projects_preserve_native_paths_and_runtime_data(
         "src/bin/semantic_conformance.rs",
         "state/Cargo.toml",
         "state/src/lib.rs",
+        "state/derive/Cargo.toml",
+        "state/derive/src/lib.rs",
         "cards/Cargo.toml",
+        "cards/build.rs",
         "cards/src/lib.rs",
-        "cards/src/lea.rs",
-        "cards/src/tokens.rs",
-        "cards/sets/h_l/Cargo.toml",
-        "cards/sets/h_l/src/lib.rs",
-        "cards/shared/Cargo.toml",
-        "cards/shared/src/lib.rs",
-        "cards/tokens/Cargo.toml",
-        "cards/tokens/src/lib.rs",
+        "cards/data/lea.json",
+        "cards/data/tokens.json",
     ):
         assert (engine / "managym" / name).read_bytes() == (
             ROOT / "managym" / name
@@ -83,7 +80,7 @@ def test_release_projects_preserve_native_paths_and_runtime_data(
     assert (engine / "managym/decision.py").is_file()
     assert (engine / "content/semantic/current/setups.json").is_file()
     assert not (stage / "manabot/managym/decision.py").exists()
-    assert (stage / "manabot/sim/match.py").is_file()
+    assert (stage / "manabot/sim/replay.py").is_file()
     assert (stage / "manabot/eval/cards.py").is_file()
     assert (stage / "manabot/recipes/baseline.py").is_file()
     assert not (stage / "manabot/arena").exists()
@@ -93,6 +90,8 @@ def test_release_projects_preserve_native_paths_and_runtime_data(
     assert (stage / "manabot/reports/time_cohort.html").is_file()
     assert not (engine / "academy").exists()
     assert not (stage / "experiments").exists()
+    assert not list(stage.rglob("AGENTS.md"))
+    assert not list(stage.rglob("CLAUDE.md"))
     source = json.loads((stage / ".manabot-source.json").read_text())
     assert len(source["commit"]) == 40
     assert "manabot/training/loops/self_play.py" in source["files"]
@@ -144,11 +143,11 @@ def test_release_requires_matching_tag_and_notes(
     )
     (tmp_path / "managym/Cargo.toml").write_text(
         "[package]\nversion.workspace = true\n"
-        '[workspace]\nmembers = ["cards/sets/*"]\n'
+        '[workspace]\nmembers = ["cards"]\n'
         '[workspace.package]\nversion = "9.9.9"\n'
     )
     (tmp_path / "managym/pyproject.toml").write_text('[project]\nversion = "9.9.9"\n')
-    member = tmp_path / "managym/cards/sets/tla/Cargo.toml"
+    member = tmp_path / "managym/cards/Cargo.toml"
     member.parent.mkdir(parents=True)
     member.write_text("[package]\nversion.workspace = true\n")
     monkeypatch.setattr(module, "ROOT", tmp_path)
@@ -165,7 +164,12 @@ def test_release_requires_matching_tag_and_notes(
         module.check("v0.0.0")
 
 
-def _artifacts(directory: Path, *, legacy_academy_sdist: bool = False) -> None:
+def _artifacts(
+    directory: Path,
+    *,
+    legacy_academy_sdist: bool = False,
+    etude_requirement: str = "etude-sdk<0.8,>=0.7.0",
+) -> None:
     """Small archives exercise paired inventories without compiling the engine."""
     for project in ("managym", "manabot"):
         metadata = f"Name: {project}\nVersion: 0.2.0\nRequires-Python: >=3.12, <3.14\n"
@@ -186,7 +190,7 @@ def _artifacts(directory: Path, *, legacy_academy_sdist: bool = False) -> None:
                 "Requires-Dist: managym==0.2.0\n"
                 "Requires-Dist: torch>=2.15.0 ; sys_platform == 'linux'\n"
                 "Requires-Dist: torch>=2.15.0 ; sys_platform != 'linux'\n"
-                "Requires-Dist: etude-sdk>=0.5.1\n"
+                f"Requires-Dist: {etude_requirement}\n"
             )
             tags = ["py3-none-any"]
         for tag in tags:
@@ -248,6 +252,12 @@ def test_release_requires_both_platforms_and_interpreters(tmp_path: Path) -> Non
         module.validate(tmp_path, True)
 
 
+def test_release_rejects_unbounded_etude_dependency(tmp_path: Path) -> None:
+    _artifacts(tmp_path, etude_requirement="etude-sdk>=0.7.0")
+    with pytest.raises(ValueError, match="supported Etude series"):
+        _load("validate").validate(tmp_path, True)
+
+
 @pytest.mark.parametrize("archive_type", ["wheel", "sdist"])
 def test_engine_artifacts_reject_the_top_level_academy_shim(
     tmp_path: Path, archive_type: str
@@ -289,7 +299,7 @@ def test_engine_wheel_ships_the_files_training_provenance_hashes(
         (b"Name: manabot", b"Name: managym"),
         (b"Version: 0.2.0", b"Version: 9.9.9"),
         (b">=3.12, <3.14", b">=3.12, <3.13"),
-        (b"etude-sdk>=0.5.1", b"etude-sdk==0.3.2"),
+        (b"etude-sdk<0.8,>=0.7.0", b"etude-sdk==0.3.2"),
     ],
 )
 def test_source_metadata_must_match_wheels(
@@ -439,20 +449,20 @@ def test_incomplete_github_release_fails(
             "managym/Cargo.toml",
             '[workspace]\nmembers = []\n[workspace.package]\nversion = "9.9.9"\n',
         ),
-        ("managym/cards/sets/fra/Cargo.toml", '[package]\nversion = "9.9.9"\n'),
+        ("managym/cards/Cargo.toml", '[package]\nversion = "9.9.9"\n'),
     ],
 )
 def test_each_package_version_must_match(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path: str, contents: str
 ) -> None:
-    member = tmp_path / "managym/cards/sets/fra/Cargo.toml"
+    member = tmp_path / "managym/cards/Cargo.toml"
     member.parent.mkdir(parents=True)
     member.write_text("[package]\nversion.workspace = true\n")
     (tmp_path / "pyproject.toml").write_text('[project]\nversion = "1.2.3"\n')
     (tmp_path / "managym/pyproject.toml").write_text('[project]\nversion = "1.2.3"\n')
     (tmp_path / "managym/Cargo.toml").write_text(
         "[package]\nversion.workspace = true\n"
-        '[workspace]\nmembers = ["cards/sets/*"]\n'
+        '[workspace]\nmembers = ["cards"]\n'
         '[workspace.package]\nversion = "1.2.3"\n'
     )
     (tmp_path / path).write_text(contents)
@@ -576,3 +586,40 @@ def test_launch_docs_match_installed_wheel_commands() -> None:
         text = (ROOT / name).read_text()
         assert constants["INSTALL_COMMAND"] + "\n" + constants["LAUNCH_COMMAND"] in text
     assert constants["DEFAULT_URL"] in (ROOT / "docs/academy.md").read_text()
+
+
+def test_managym_cargo_lib_is_inline_table() -> None:
+    """Maturin strips a [lib] section header during sdist assembly; keep lib inline."""
+    text = (ROOT / "managym/Cargo.toml").read_text()
+    assert not re.search(r"(?m)^\[lib\]\s*$", text), (
+        "managym/Cargo.toml must use an inline `lib = { ... }` table, not `[lib]`"
+    )
+    assert re.search(r"(?m)^lib\s*=\s*\{", text)
+
+
+def test_pyproject_torch_markers_stay_split_and_aligned() -> None:
+    """Public torch requirements split Linux/non-Linux markers matching training-runtime."""
+    data = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    project_torch = [
+        dep for dep in data["project"]["dependencies"] if dep.startswith("torch")
+    ]
+    runtime_torch = [
+        dep
+        for dep in data["dependency-groups"]["training-runtime"]
+        if dep.startswith("torch")
+    ]
+    source_markers = {
+        entry["marker"]
+        for entry in data["tool"]["uv"]["sources"]["torch"]
+        if entry.get("group") == "training-runtime"
+    }
+    expected_markers = {"sys_platform == 'linux'", "sys_platform != 'linux'"}
+    assert len(project_torch) == 2
+    assert len(runtime_torch) == 2
+    proj_specs = {dep.split(";", 1)[0].strip() for dep in project_torch}
+    proj_markers = {dep.split(";", 1)[1].strip() for dep in project_torch}
+    runtime_markers = {dep.split(";", 1)[1].strip() for dep in runtime_torch}
+    assert len(proj_specs) == 1, f"Split torch minimums must match: {project_torch}"
+    assert proj_markers == expected_markers
+    assert runtime_markers == expected_markers
+    assert source_markers == expected_markers

@@ -6,7 +6,7 @@ Live branches share one policy/value forward per ply. `Rollout` owns each
 branch's execution state and independent RNG; immutable `RolloutReceipt` values
 carry its evidence into the local-update receipt. Full rollout evidence (v3
 receipts) keeps per-Command native witnesses and actor viewer hashes; opt-in
-compact evidence (v4) keeps Command counts reconciled with native counters.
+compact evidence (v4) keeps Command counts from successful vector steps.
 Native frontier encoding returns one immutable v11 batch per ply.
 `LocalUpdatePlayer` maintains viewer history, or an explicitly selected exact
 reference tracker. The closed-form
@@ -43,12 +43,10 @@ from manabot.model.world import validate_agent_setup
 from manabot.policy.protocol import PolicyLoader
 from manabot.sim.search.branch import SelectedFullCloneBackend
 from manabot.sim.search.local_update_receipt import (
-    FloatArray,
     LearnedBeliefReceipt,
     LocalSearchConfig,
     LocalUpdateReceipt,
     SamplerArtifact,
-    regularized_update,
     validate_rollout_audit,
 )
 from manabot.sim.search.rollout import Rollout
@@ -58,17 +56,24 @@ from manabot.sim.search.sampling import (
     PhysicalHandSampler,
     SearchHandSampler,
 )
-from manabot.sim.search.sampling_receipt import validate_hand
+from manabot.sim.search.sampling_receipt import HandSample, validate_hand
 import managym
 import managym._managym as native
 from managym.decision import DecisionFrame, Observation, SemanticTransition
 from managym.possible_worlds import WorldQuery
+from managym.search import FloatArray, Root, regularized_update, rollout_values
+
+
+def local_search_seed(player_seed: int, ordinal: int) -> int:
+    """Derive the search seed from the seat and its zero-based decision ordinal."""
+    return (player_seed * 1_000_003 + ordinal + 1) % (2**63)
 
 
 def local_search_source_sha256() -> str:
     """Bind the search and sampling implementation owners for arena admission."""
     root = Path(__file__).resolve().parents[3]
     paths = (
+        "managym/search.py",
         "manabot/sim/search/local_update.py",
         "manabot/sim/search/local_update_receipt.py",
         "manabot/sim/search/sampling_receipt.py",
@@ -98,6 +103,12 @@ class LocalUpdateTeacher:
         sampler: SamplerArtifact | None = None,
         hand_sampler: SearchHandSampler | None = None,
     ) -> None:
+        if config.sampling == "physical_deal":
+            raise ValueError(
+                "physical_deal sampling requires a pooled local-update seat"
+            )
+        if config.prior_floor:
+            raise ValueError("a prior floor requires a pooled local-update seat")
         self.likelihood = FrozenPolicyLikelihood(
             checkpoint, expected_sha256=sha256, backend=backend
         )
@@ -168,10 +179,11 @@ class LocalUpdateTeacher:
         """
         if not engines:
             return []
-        encodings, counts = self._encode(engines)
-        logits, values = self.agent.evaluate(
-            self.agent.prepare(encodings, inference=True)
-        )
+        encodings = managym.encode_observation_batch(engines, self.space.layout)
+        counts = encodings.action_counts
+        if 0 in counts:
+            raise ValueError("policy cannot represent complete legal offers")
+        logits, values = self.evaluate(encodings)
         predictions = [
             (
                 self.agent.normalize_logits(logits[i, :count], double=True),
@@ -184,15 +196,10 @@ class LocalUpdateTeacher:
         # Scalar PPO heads are unconstrained; retain their actual signed estimate.
         return predictions
 
-    def _encode(
-        self, engines: Sequence[managym.Env]
-    ) -> tuple[managym.ObservationBatch, list[int]]:
-        """Encode the full frontier; search requires every legal offer to fit."""
-        batch = managym.encode_observation_batch(engines, self.space.layout)
-        counts = batch.action_counts
-        if 0 in counts:
-            raise ValueError("policy cannot represent complete legal offers")
-        return batch, counts
+    def evaluate(
+        self, batch: managym.ObservationBatch
+    ) -> tuple[np.ndarray, np.ndarray]:
+        return self.agent.evaluate(self.agent.prepare(batch, inference=True))
 
     def _run_rollouts(self, rollouts: list[Rollout], check: Callable[[], None]) -> None:
         """Advance one Command per live branch, then one forward for the frontier.
@@ -341,15 +348,9 @@ class LocalUpdateTeacher:
         if len(frame.offers) != len(base):
             raise ValueError("semantic offers and policy rows differ")
         check()
-        # Independent streams prevent allocation from conditioning the first
-        # sampled world; cheap/full variants still share their sample prefix.
         rng = np.random.default_rng(seed ^ 0x345ABC)
-        allocation_rng = np.random.default_rng(seed ^ 0x98BCDA)
-        world_count = (
-            self.config.worlds
-            if allocation_rng.random() < self.config.full_probability
-            else min(self.config.cheap_worlds, self.config.worlds)
-        )
+        supported_actions = [int(action) for action in np.flatnonzero(base > 0)]
+        world_count = self.config.allocated_worlds(len(supported_actions), seed)
         indexes: list[int | None]
         if self.hand_sampler is not None:
             direct = self.hand_sampler.sample(
@@ -380,9 +381,11 @@ class LocalUpdateTeacher:
         else:
             assert isinstance(belief, BeliefState)
             indexes = list(belief.sample_indexes(world_count, seed=seed))
-        supported_actions = [int(action) for action in np.flatnonzero(base > 0)]
         full_evidence = self.config.rollout_evidence == "full"
         rollouts: list[Rollout] = []
+        worlds: list[managym.GameSnapshot] = []
+        samples: list[tuple[int | None, int, HandSample | None]] = []
+        branch_seeds: list[list[int]] = []
         for sample_number, index in enumerate(indexes):
             check()
             world_seed = int(rng.integers(0, 2**63))
@@ -398,8 +401,6 @@ class LocalUpdateTeacher:
             else:
                 assert isinstance(belief, BeliefState) and index is not None
                 world = belief.space.materialize(index, seed=world_seed)
-            # All root actions see the same sampled deal; subsequent decisions
-            # use only their own viewer observation, never determinized truth.
             if (
                 world.semantic_viewer_state_hash(viewer)
                 != observation.viewer_state_hash
@@ -408,40 +409,79 @@ class LocalUpdateTeacher:
             world_frame = DecisionFrame.from_json(world.semantic_decision_frame_json())
             if world_frame.offers != frame.offers:
                 raise ValueError("materialization changed semantic root offers")
-            for action in supported_actions:
-                check()
-                rollout_seed = int(rng.integers(0, 2**63))
-                session = SelectedFullCloneBackend().open_session(
-                    match_id=f"local-{seed}-{len(rollouts)}", audit=full_evidence
-                )
-                rollouts.append(
-                    Rollout(
-                        branch=session.fork_exact(world, "world"),
-                        session=session,
-                        world_index=index,
-                        world_seed=world_seed,
-                        action_index=action,
-                        rollout_seed=rollout_seed,
-                        sampled_hand=sampled_hand,
-                        probabilities=base,
-                        record_hashes=full_evidence,
+            # All root actions share a world. Each later decision uses its actor view.
+            seeds = [int(rng.integers(0, 2**63)) for _ in supported_actions]
+            if full_evidence:
+                for action, rollout_seed in zip(supported_actions, seeds, strict=True):
+                    check()
+                    session = SelectedFullCloneBackend().open_session(
+                        match_id=f"local-{seed}-{len(rollouts)}", audit=True
                     )
+                    rollouts.append(
+                        Rollout(
+                            branch=session.fork_exact(world, "world"),
+                            session=session,
+                            world_index=index,
+                            world_seed=world_seed,
+                            action_index=action,
+                            rollout_seed=rollout_seed,
+                            sampled_hand=sampled_hand,
+                            probabilities=base,
+                        )
+                    )
+            else:
+                worlds.append(world.snapshot())
+                samples.append((index, world_seed, sampled_hand))
+                branch_seeds.append(seeds)
+
+        receipts: list[RolloutReceipt] = []
+        if full_evidence:
+            self._run_rollouts(rollouts, check)
+            for row in rollouts:
+                check()
+                receipt = row.receipt(viewer)
+                validate_rollout_audit(
+                    receipt.branch_audit_json, receipt.canonical_commands, full=True
                 )
-        self._run_rollouts(rollouts, check)
+                receipts.append(receipt)
+        else:
+            root = Root(
+                viewer,
+                worlds,
+                [1 / world_count] * world_count,
+                supported_actions,
+                branch_seeds,
+            )
+            (result,) = rollout_values(
+                [root],
+                self.evaluate,
+                self.space.layout,
+                depth=self.config.depth,
+                check=check,
+            )
+            for row, (index, world_seed, sampled_hand) in enumerate(samples):
+                check()
+                for col, action in enumerate(supported_actions):
+                    receipts.append(
+                        RolloutReceipt(
+                            canonical_commands=int(result.commands[row, col]),
+                            world_index=index,
+                            sampled_hand=sampled_hand,
+                            world_seed=world_seed,
+                            action_index=action,
+                            rollout_seed=branch_seeds[row][col],
+                            signed_value=float(result.values[row, col]),
+                            terminal=bool(result.terminal[row, col]),
+                            actor_observation_hashes=(),
+                            branch_audit_json="",
+                        )
+                    )
+
         sums = np.zeros(len(base), dtype=np.float64)
         counts = np.zeros(len(base), dtype=np.int64)
-        receipts: list[RolloutReceipt] = []
-        for row in rollouts:
-            check()
-            receipt = row.receipt(viewer)
-            validate_rollout_audit(
-                receipt.branch_audit_json,
-                receipt.canonical_commands,
-                full=full_evidence,
-            )
-            sums[row.action_index] += receipt.signed_value
+        for row in receipts:
+            sums[row.action_index] += row.signed_value
             counts[row.action_index] += 1
-            receipts.append(receipt)
         check()
         values = np.divide(
             sums, counts, out=np.full_like(sums, np.nan), where=counts > 0
@@ -603,7 +643,7 @@ class LocalUpdatePlayer(ExactRangePlayer):
         self.last_receipt = self.teacher.search(
             env._engine,
             belief,
-            seed=(self.seed * 1_000_003 + self.calls) % (2**63),
+            seed=local_search_seed(self.seed, self.calls - 1),
             deadline=limit,
         )
         self.last_receipt = replace(
@@ -618,6 +658,5 @@ class LocalUpdatePlayer(ExactRangePlayer):
         self.stats.search.simulations += len(self.last_receipt.rollouts)
         self.stats.search.decision_seconds.append(self.last_receipt.seconds + spent)
         rng = np.random.default_rng(self.last_receipt.seed ^ 0x345678)
-        return int(
-            rng.choice(len(self.last_receipt.target), p=self.last_receipt.target)
-        )
+        target = self.last_receipt.target
+        return int(rng.choice(len(target), p=target))

@@ -53,8 +53,17 @@ impl PriorityState {
         self.holder = next;
     }
 
-    pub fn on_non_pass_action(&mut self, active: PlayerId) {
-        self.start_round(active);
+    /// A new object on the stack: earlier passes were made over a smaller
+    /// stack, so every player must pass again (CR 117.4). Nobody gains or
+    /// loses priority.
+    pub fn on_stack_grown(&mut self) {
+        self.consecutive_passes = 0;
+    }
+
+    /// The player who acted while holding priority keeps it (CR 117.3c).
+    pub fn on_non_pass_action(&mut self) {
+        self.consecutive_passes = 0;
+        self.sba_done = false;
         self.clear_loop_watch();
     }
 }

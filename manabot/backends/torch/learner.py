@@ -1,30 +1,29 @@
 """The torch learner: optimizer state, precision and the guarded update step.
 
-`Learner` bundles a trainable `ActorCritic` with its Adam optimizer, its
-forward precision and a profiler; the updates in `manabot.training.updates`
-step it through `Learner.loss` and `Learner.step`, the two calls every
-backend's learner has. `gradient_step` runs backward, global-norm clipping and the
+`Learner` bundles a trainable policy with its Adam optimizer, its
+forward precision and a profiler. Updates compute a differentiable loss and
+pass it to `Learner.step`. `gradient_step` runs backward, gradient clipping and the
 optimizer for any `nn.Module`, refusing to step on a loss or gradients it
 cannot trust (`NumericalError`, `manabot.backends.torch.rl`); an optional
 `StepRecorder` (the player's `OptimizerHealth` in
 `manabot.training.updates.health` is one) observes what it did. `update_ema`
-keeps the averaged model that evaluation and exports read. `forward_precision` and
-`apply_matmul_precision` apply a stage's declared numeric precision;
-`no_grad` wraps work whose outputs are constants (targets, diagnostics).
+keeps the averaged model that evaluation and exports read. Shared precision
+contexts cover policy forwards.
 """
 
 from collections.abc import Callable, Iterable
-from contextlib import AbstractContextManager, nullcontext
-from typing import TYPE_CHECKING
+from contextlib import AbstractContextManager
+from typing import TYPE_CHECKING, Final
 
-import numpy as np
 import torch
 from torch import Tensor, nn
 
+from manabot.backends.torch.precision import forward_precision, validate_precision
 from manabot.backends.torch.rl import NumericalError, float64_operand, require
 from manabot.infra.profiler import Profiler
 from manabot.training.updates.health import (
     UNRECORDED_STEP,
+    critic_readout_parameter,
     parameter_movement,
     pre_step_norms,
 )
@@ -32,8 +31,6 @@ from manabot.training.updates.health import (
 if TYPE_CHECKING:
     # Annotations only: the update step and EMA serve any model, so importing
     # them loads neither the player's network nor the training configuration.
-    from manabot.backends.torch.policy import ActorCritic
-    from manabot.policy.checkpoint import ParameterArrays
     from manabot.training.learning import Precision
     from manabot.training.updates.health import StepRecorder, StepSample
 
@@ -63,17 +60,20 @@ def gradient_step(
     max_grad_norm: float,
     *,
     recorder: "StepRecorder | None" = None,
+    separate_critic_clip: bool = False,
     accumulated: bool = False,
     validate: Callable[[], None] | None = None,
     learning_rate: float | None = None,
 ) -> Tensor:
-    """Zero, backward, clip the global norm to `max_grad_norm`, step; return the pre-clip norm.
+    """Zero, backward, clip to `max_grad_norm`, step; return the global pre-clip norm.
 
     Raises before stepping on a detached or nonfinite loss, a loss that reaches
     no parameter, or nonfinite gradients; the model and optimizer are then
     unchanged. Raises after stepping if a parameter became nonfinite.
     `accumulated` preserves gradients already backpropagated by execution chunks;
     clipping and Adam still occur exactly once at the logical boundary.
+    `separate_critic_clip` gives the critic readout and the remaining parameters
+    independent norm limits.
     """
     recorder = recorder if recorder is not None else UNRECORDED_STEP
     with recorder.rejecting():
@@ -111,7 +111,16 @@ def gradient_step(
                     {f"gradient/{name}": grad for name, grad in grads.items()},
                 ) from error
             pre = squared_sums(grads.values()) if recorder.sampling() else None
-            torch.nn.utils.clip_grads_with_norm_(parameters, max_grad_norm, norm)
+            if separate_critic_clip:
+                critic: list[nn.Parameter] = []
+                remaining: list[nn.Parameter] = []
+                for name in grads:
+                    group = critic if critic_readout_parameter(name) else remaining
+                    group.append(named[name])
+                torch.nn.utils.clip_grad_norm_(critic, max_grad_norm)
+                torch.nn.utils.clip_grad_norm_(remaining, max_grad_norm)
+            else:
+                torch.nn.utils.clip_grads_with_norm_(parameters, max_grad_norm, norm)
             if pre is not None:
                 sample = step_health(named, grads, norm, pre)
                 recorder.record_sample(sample)
@@ -158,64 +167,6 @@ def update_ema(averaged: nn.Module, model: nn.Module, rate: float) -> None:
         dest.copy_(model.get_buffer(name))
 
 
-# -- Precision -----------------------------------------------------------------
-# Numeric precision the settings declare (`SelfPlay.precision`).
-#
-# - `float32`: nothing changes; every helper here is a no-op.
-# - `tf32`: for the stage, CUDA matmul and cuDNN may use TF32 tensor cores
-#   (`allow_tf32`). Weights, activations and losses stay float32 tensors.
-# - `bf16`: `torch.autocast(device, bfloat16)` on CUDA or MPS around the policy
-#   forwards only, in collection (behavior sampling and stored values) and in the
-#   learner (bootstrap targets and the loss forward). Callers cast forward outputs
-#   back to float32, so behavior log-probabilities, targets, losses and their
-#   reductions are float32; weights and Adam state stay float32 and no gradient
-#   scaler is used, since bf16 keeps float32's exponent range.
-#
-# Both reduced precisions change numerics, so nothing chooses one from the
-# device or the model's width. `SelfPlay` rejects `tf32` off CUDA and `bf16`
-# on CPU.
-
-
-# The process's switches before any stage set them. float32 keeps them, so float32
-# runs train exactly as before these options existed (cuDNN's default allows TF32).
-_PROCESS_TF32 = (torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32)
-
-
-def apply_matmul_precision(precision: "Precision") -> None:
-    """Set the TF32 switches a stage runs under: on for tf32, else the process's own."""
-    matmul, cudnn = (True, True) if precision == "tf32" else _PROCESS_TF32
-    torch.backends.cuda.matmul.allow_tf32 = matmul
-    torch.backends.cudnn.allow_tf32 = cudnn
-
-
-def validate_precision(precision: str, device: torch.device) -> None:
-    if precision not in ("float32", "tf32", "bf16"):
-        raise ValueError(f"unsupported Torch precision: {precision!r}")
-    if precision == "tf32" and device.type != "cuda":
-        raise ValueError("precision tf32 requires CUDA")
-    if precision == "bf16":
-        if device.type not in {"cuda", "mps"}:
-            raise ValueError("precision bf16 requires CUDA or MPS")
-        if device.type == "cuda" and not torch.cuda.is_bf16_supported():
-            raise ValueError("precision bf16 is not supported on this CUDA device")
-
-
-def forward_precision(
-    precision: "Precision", device: torch.device
-) -> AbstractContextManager[object]:
-    """The context one policy forward runs in: bf16 autocast on `device`
-    (CUDA or MPS), else nothing."""
-    validate_precision(precision, device)
-    if precision != "bf16":
-        return nullcontext()
-    return torch.autocast(device.type, dtype=torch.bfloat16)
-
-
-def no_grad() -> AbstractContextManager[object]:
-    """Compute constants: nothing inside records a gradient graph."""
-    return torch.no_grad()
-
-
 # -- Learner -------------------------------------------------------------------
 
 
@@ -225,13 +176,12 @@ def _use_fused_adam(device: torch.device, parameters: list[nn.Parameter]) -> boo
         device.type in {"cuda", "mps"}
         and bool(parameters)
         and all(
-            p.device.type == device.type and p.is_floating_point()
-            for p in parameters
+            p.device.type == device.type and p.is_floating_point() for p in parameters
         )
     )
 
 
-class Learner:
+class Learner[M: nn.Module]:
     """Trainable policy and Adam state shared by every update.
 
     The profiler times learning phases between existing device waits; it adds
@@ -240,7 +190,7 @@ class Learner:
 
     def __init__(
         self,
-        agent: "ActorCritic",
+        agent: M,
         device: torch.device | str,
         *,
         minibatch_rows: int,
@@ -248,6 +198,7 @@ class Learner:
         execution_rows: int | None = None,
         bootstrap_rows: int | None = None,
         fused_adam: bool = True,
+        compile_forward: bool = True,
     ) -> None:
         if minibatch_rows < 1:
             raise ValueError("minibatch_rows must be positive")
@@ -258,7 +209,14 @@ class Learner:
         validate_precision(precision, self.device)
         # Checkpoint admission returns eval mode. Recurrent CUDA kernels need
         # a training-mode forward before backward, including on warm starts.
-        self.agent = agent.to(self.device).train()
+        self.agent: Final[M] = agent.to(self.device).train()
+        # v11 policies opt into Inductor for CUDA training.
+        if hasattr(self.agent, "_compile_forward"):
+            self.agent._compile_forward = compile_forward and self.device.type == "cuda"
+        if hasattr(self.agent, "_compile_programs"):
+            self.agent._compile_programs = (
+                compile_forward and self.device.type == "cuda" and precision == "bf16"
+            )
         self.minibatch_rows = minibatch_rows
         self.precision: Precision = precision
         # The learning rule sets the rate before stepping; retain the initial
@@ -280,22 +238,13 @@ class Learner:
         """The rate every following optimizer step uses."""
         set_learning_rate(self.optimizer, rate)
 
-    def loss(self, objective: Callable[[], tuple[Tensor, ...]]) -> tuple[Tensor, ...]:
-        """Run `objective`, whose first result is the loss `step` or
-        `gradients` then differentiates; the rest are returned with it.
-
-        An update writes its minibatch loss as this closure over the policy
-        forward, because a functional framework differentiates a function
-        rather than a value; torch runs it once and keeps the graph.
-        """
-        return objective()
-
     def step(
         self,
         loss: Tensor,
         max_grad_norm: float,
         *,
         recorder: "StepRecorder | None" = None,
+        separate_critic_clip: bool = False,
         accumulated: bool = False,
         validate: Callable[[], None] | None = None,
         learning_rate: float | None = None,
@@ -308,6 +257,7 @@ class Learner:
             self.optimizer,
             max_grad_norm,
             recorder=recorder,
+            separate_critic_clip=separate_critic_clip,
             accumulated=accumulated,
             validate=validate,
             learning_rate=learning_rate,
@@ -319,29 +269,6 @@ class Learner:
         if first:
             self.optimizer.zero_grad(set_to_none=True)
         loss.backward()
-
-    def gradients(self, loss: Tensor) -> "ParameterArrays":
-        """Unclipped gradients of `loss` by parameter name, without stepping
-        (zero where none flowed)."""
-        self.optimizer.zero_grad(set_to_none=True)
-        loss.backward()
-        gradients = {
-            name: (
-                np.zeros(tuple(parameter.shape), np.float32)
-                if parameter.grad is None
-                else parameter.grad.cpu().numpy().copy()
-            )
-            for name, parameter in self.agent.named_parameters()
-        }
-        self.optimizer.zero_grad(set_to_none=True)
-        return gradients
-
-    def parameters(self) -> "ParameterArrays":
-        """A host copy of every parameter by name."""
-        return {
-            name: parameter.detach().cpu().numpy().copy()
-            for name, parameter in self.agent.named_parameters()
-        }
 
 
 def squared_sums(tensors: Iterable[Tensor]) -> Tensor:

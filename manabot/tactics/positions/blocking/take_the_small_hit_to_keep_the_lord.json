@@ -1,0 +1,46 @@
+{
+  "name": "take_the_small_hit_to_keep_the_lord",
+  "category": "blocking",
+  "note": "Throw the Freedom Fighters in front of the large ground attacker and take the two in the air. Keep the lord and the flyer for exact lethal.",
+  "decks": {
+    "hero": {"Glider Kids": 1, "Plains": 37, "Treetop Freedom Fighters": 1, "White Lotus Reinforcements": 1},
+    "villain": {"Plains": 38, "Rough Rhino Cavalry": 1, "Wind Drake": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 3,
+      "battlefield": [
+        {"name": "Treetop Freedom Fighters"},
+        {"name": "White Lotus Reinforcements"},
+        {"name": "Glider Kids", "tapped": true}
+      ]
+    },
+    "villain": {
+      "life": 5,
+      "battlefield": [
+        {"name": "Rough Rhino Cavalry"},
+        {"name": "Wind Drake"}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "decline"},
+    {"kind": "decline"},
+    {"kind": "pass"},
+    {"kind": "attack", "card": "Wind Drake"},
+    {"kind": "attack", "card": "Rough Rhino Cavalry"}
+  ],
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "decline"},
+    {"kind": "block", "card": "Treetop Freedom Fighters", "attacker": "Rough Rhino Cavalry"},
+    {"kind": "pass"},
+    {"kind": "play_land", "card": "Plains"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "attack", "card": "White Lotus Reinforcements"}
+  ],
+  "traps": [
+    [{"kind": "block", "card": "White Lotus Reinforcements", "attacker": "Rough Rhino Cavalry"}]
+  ],
+  "win_by": 3
+}

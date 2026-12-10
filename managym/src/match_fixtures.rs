@@ -75,7 +75,7 @@ pub fn build_fixture(id: &str) -> Result<Game, String> {
                 "fixture {id} has no legal action at decision {decision}"
             ));
         }
-        let action = game.state.rng.gen_range(0..action_count);
+        let action = game.state.rng_mut().gen_range(0..action_count);
         game.step(actions[action])
             .map_err(|error| format!("fixture {id} failed at decision {decision}: {error}"))?;
         // Keep these clone/witness positions stable by deliberately choosing
@@ -125,9 +125,9 @@ fn check_shape(id: &str, game: &Game) -> Result<(), String> {
         "interactive-midgame-48-opening-v1" if action_count != 2 => Err(format!(
             "midgame fixture drift: expected 2 root actions, got {action_count}"
         )),
-        "interactive-heavy-80-opening-v1" if objects != 120 || slots != 13 || events != 572 => {
+        "interactive-heavy-80-opening-v1" if objects != 120 || slots != 16 || events != 542 => {
             Err(format!(
-                "heavy fixture drift: expected cards/slots/events 120/13/572, got {objects}/{slots}/{events}"
+                "heavy fixture drift: expected cards/slots/events 120/16/542, got {objects}/{slots}/{events}"
             ))
         }
         _ => Ok(()),

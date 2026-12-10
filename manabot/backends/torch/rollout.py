@@ -2,8 +2,6 @@
 torch policy reads them.
 
 `AdmittedRollout` admits a batch's observations once before its minibatches.
-The updates reach it as `backend.rollout.AdmittedRollout`; every backend has
-one with these methods over its own policy input.
 """
 
 from collections.abc import Iterator

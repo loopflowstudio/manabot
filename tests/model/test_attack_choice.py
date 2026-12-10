@@ -17,12 +17,12 @@ from manabot.env.observation import (
 from manabot.infra.config import ModelConfig
 from manabot.model.world import checkpoint_world
 from manabot.policy.prepare import reference_distribution
-from manabot.verify.action_cases import (
+from manabot.verify.choice_inputs import encode, reorder_offers
+from tests.fixtures.action_cases import (
     DecisionCase,
     decision_case,
     identity_removed,
 )
-from manabot.verify.choice_inputs import encode, reorder_offers
 from tests.model.prepared_routes import device_input
 
 

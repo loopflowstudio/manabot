@@ -14,7 +14,6 @@ from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.decision_memory_probe import HandProbe, _predict, fit
 from manabot.env.memory_store import MemoryStore, PrefixIdentity
 from manabot.policy.captured_observations import unpack_observation
-from manabot.policy.prepare import Prepared
 from manabot.policy.spans import ObservationSelection
 import manabot.verify.decision_memory_probe as probe_module
 from manabot.verify.decision_memory_probe import (
@@ -167,9 +166,6 @@ def test_labels_stay_outside_recorded_and_prepared_inputs(tmp_path: Path) -> Non
                 corpus.labels[i], [hand.get(name, 0) > 0 for name in corpus.names]
             )
         live, _, _, _, _ = replay.step(action)
-    assert not {"label", "labels", "presence", "target"} & {
-        f.name for f in fields(Prepared)
-    }
     model = HandProbe(corpus, "gru", 1)
     assert model.policy is not None
     space = model.policy.observation_space
@@ -188,6 +184,9 @@ def test_labels_stay_outside_recorded_and_prepared_inputs(tmp_path: Path) -> Non
 
     torch.testing.assert_close(summaries(restored), summaries(expected), atol=0, rtol=0)
     batch = on_device(model.policy.prepare(expected), "cpu")
+    assert not {"label", "labels", "presence", "target"} & {
+        f.name for f in fields(batch)
+    }
     before = model.policy.encode_decision_memory(batch).detach().clone()
     corpus.labels[0][:] = 1 - corpus.labels[0]
     torch.testing.assert_close(

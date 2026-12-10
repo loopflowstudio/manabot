@@ -1,9 +1,25 @@
 // semantic_conformance.rs
 // Noninteractive CLI for checked semantic-kernel replay and bounded fuzzing.
 
-use std::{collections::BTreeMap, env, path::PathBuf, process::ExitCode};
+use std::{
+    collections::BTreeMap,
+    env,
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
 
-use managym::conformance::{check_root, fuzz, record_root, replay_receipt, validate_contract_root};
+use managym::conformance::{
+    check_root, coverage, fuzz, record_root, replay_receipt, validate_contract_root, CoverageScope,
+    DEFAULT_CASE_TIMEOUT_MS,
+};
+
+const USAGE: &str = "usage: semantic_conformance <command> [options]
+  check    --root <dir>
+  record   --root <dir>
+  fuzz     --root <dir> --seed <n> --cases <n> --max-commands <n> --failure-dir <dir>
+  coverage (--sets all|<csv> | --cards <set.slug,...>) --seed <n> --max-commands <n>
+           --report <file> --failure-dir <dir> [--summary-md <file>] [--case-timeout-ms <n>]
+  replay   <receipt.json>";
 
 fn options(arguments: &[String]) -> Result<BTreeMap<String, String>, String> {
     let mut out = BTreeMap::new();
@@ -43,9 +59,13 @@ where
 fn run() -> Result<String, String> {
     let mut arguments: Vec<String> = env::args().skip(1).collect();
     if arguments.is_empty() {
-        return Err("usage: semantic_conformance <check|record|fuzz|replay> [options]".to_string());
+        return Err(USAGE.to_string());
     }
     let command = arguments.remove(0);
+    let help = |argument: &String| matches!(argument.as_str(), "--help" | "-h");
+    if command == "help" || help(&command) || arguments.iter().any(help) {
+        return Ok(USAGE.to_string());
+    }
     if command == "replay" {
         if arguments.len() != 1 {
             return Err("usage: semantic_conformance replay <receipt.json>".to_string());
@@ -54,9 +74,9 @@ fn run() -> Result<String, String> {
     }
 
     let options = options(&arguments)?;
-    let root = PathBuf::from(required(&options, "root")?);
     match command.as_str() {
         "check" => {
+            let root = PathBuf::from(required(&options, "root")?);
             let summary = check_root(&root)?;
             Ok(format!(
                 "checked {} replay cases / {} commands and {} Phase rows",
@@ -64,6 +84,7 @@ fn run() -> Result<String, String> {
             ))
         }
         "record" => {
+            let root = PathBuf::from(required(&options, "root")?);
             let summary = record_root(&root)?;
             Ok(format!(
                 "recorded {} replay cases / {} commands and {} Phase rows",
@@ -71,6 +92,7 @@ fn run() -> Result<String, String> {
             ))
         }
         "fuzz" => {
+            let root = PathBuf::from(required(&options, "root")?);
             validate_contract_root(&root)?;
             let seed: u64 = number(&options, "seed")?;
             let cases: usize = number(&options, "cases")?;
@@ -80,6 +102,41 @@ fn run() -> Result<String, String> {
             Ok(format!(
                 "fuzzed {} cases / {} commands from seed {}",
                 summary.cases, summary.commands, seed
+            ))
+        }
+        "coverage" => {
+            let scope = match (options.get("sets"), options.get("cards")) {
+                (Some(sets), None) => CoverageScope::Sets(sets),
+                (None, Some(cards)) => CoverageScope::Cards(cards),
+                _ => return Err("coverage takes exactly one of --sets or --cards".into()),
+            };
+            let report = PathBuf::from(required(&options, "report")?);
+            let summary_md = options.get("summary-md").map(Path::new);
+            let failure_directory = PathBuf::from(required(&options, "failure-dir")?);
+            let timeout = if options.contains_key("case-timeout-ms") {
+                number(&options, "case-timeout-ms")?
+            } else {
+                DEFAULT_CASE_TIMEOUT_MS
+            };
+            let summary = coverage(
+                scope,
+                number(&options, "seed")?,
+                number(&options, "max-commands")?,
+                timeout,
+                &report,
+                summary_md,
+                &failure_directory,
+            )?;
+            println!("{summary}\nreport: {}", report.display());
+            if let Some(path) = summary_md {
+                println!("summary: {}", path.display());
+            }
+            if summary.failures > 0 {
+                return Err(format!("{} distinct case failures", summary.failures));
+            }
+            Ok(format!(
+                "played {} cases / {} commands",
+                summary.cases, summary.commands
             ))
         }
         other => Err(format!("unknown command {other}")),

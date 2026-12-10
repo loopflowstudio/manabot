@@ -45,7 +45,7 @@ def test_forced_decisions_never_surface(
         return choose(policy, env, obs)
 
     monkeypatch.setattr(server, "choose_bot", choose_meaningful)
-    session = GameSession(tmp_path, capture_authority_evidence=True)
+    session = GameSession(tmp_path)
     session.new_game(
         {
             "hero_deck": {"Mountain": 14, "Gray Ogre": 8},
@@ -87,15 +87,17 @@ def test_forced_decisions_never_surface(
     assert session.env.skip_trivial_count() > 0
     assert session.trace is not None
     assert all(len(event.actions) > 1 for event in session.trace.events)
-    automatic = [row for row in session.authority_transitions if row.automatic]
-    assert all(row.action_type == "PRIORITY_PASS_PRIORITY" for row in automatic)
+    automatic = [event for event in session.trace.events if event.auto]
+    assert all(
+        row.actions[row.action]["type"] == "PRIORITY_PASS_PRIORITY" for row in automatic
+    )
     assert len(_auto_pass_turns(events, session.human_seat)) == len(automatic)
     assert policy_calls
 
 
 def test_priority_automation_is_logged(tmp_path: Path) -> None:
     """Passes outside configured stops are real choices, told as automation."""
-    session = GameSession(tmp_path, capture_authority_evidence=True)
+    session = GameSession(tmp_path)
     session.new_game(
         {
             "hero_deck": {"Mountain": 32, "Lightning Bolt": 8},
@@ -123,7 +125,7 @@ def test_priority_automation_is_logged(tmp_path: Path) -> None:
         events.extend(result["update"]["presentation"])
         frame = ExperienceFrame.model_validate(result["update"]["frame"])
 
-    automatic = [row for row in session.authority_transitions if row.automatic]
+    automatic = [event for event in session.trace.events if event.auto]
     assert automatic
     auto_turns = _auto_pass_turns(events, session.human_seat)
     # Each pass sits under the turn its action was taken in, never a later one.

@@ -1,0 +1,6 @@
+mrd.fireshrieker
+mrd.gilded_lotus
+mrd.leonin_skyhunter
+mrd.seething_song
+mrd.solemn_simulacrum
+mrd.viridian_joiner

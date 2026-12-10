@@ -95,8 +95,7 @@ async function installAuthority(page: Page, {
           await stopEcho;
           current = { ...current, stops: { ...current.stops, ...message.stops } };
         }
-        socket.send(JSON.stringify({ type: 'observation', ...game, data: current.projection, actions: [],
-          decision_group: currentGroup, recovery: recovery(current) }));
+        socket.send(JSON.stringify({ type: 'observation', ...game, decision_group: currentGroup, recovery: recovery(current) }));
         return;
       }
       if (message.type === 'decision_group_command' && message.command) {

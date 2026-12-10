@@ -6,6 +6,7 @@ A trial derives its settings from this baseline and calls train_settings.
 from collections.abc import Callable, Sequence
 from typing import Literal
 
+from etude import Resources
 from etude.jobs import TrainingJob
 from etude.report import Report
 from etude.spec import Input, Variable
@@ -19,8 +20,10 @@ from manabot.infra.config import (
     validate_training_model,
 )
 from manabot.recipes.builders import REFERENCE_UPDATES, SelfPlayRecipe
-from manabot.recipes.tla_trophy_cohort import LARGE_40902, MEDIUM, Preset
+from manabot.recipes.tla_trophy_cohort import LARGE, LARGE_40902, MEDIUM, Preset
 from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, deck, playable
+from manabot.scene.config import SceneConfig
+from manabot.training.deck_schedule import DeckSchedule
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
     DampedPolicyLearning,
@@ -35,6 +38,7 @@ import managym
 
 RECIPE_VERSION = "tla-v3"
 TEACHER = LARGE_40902.player(2000)
+DEFAULT_TRAINING_RESOURCES = Resources(vram_gb=10, ram_gb=9, vcpus=2)
 
 
 class Config(SelfPlayRecipe):
@@ -83,10 +87,8 @@ def teacher_input(*, name: str = "teacher") -> Input:
     )
 
 
-def settings(config: Config) -> SelfPlay:
-    pools = playable("train")
-    local = config.device == "cpu"
-    model = validate_training_model(
+def stabilized_w384l8() -> ModelConfig:
+    return validate_training_model(
         ModelConfig(
             world=managym.WORLD_SETUP,
             hidden_dim=384,
@@ -99,10 +101,30 @@ def settings(config: Config) -> SelfPlay:
             attention_qk_norm=True,
         )
     )
+
+
+def settings(
+    config: Config,
+    *,
+    scene: SceneConfig | None = None,
+    schedule_steps: int = LARGE.updates,
+    deck_source: UniformDecks | None = None,
+    deck_schedule: DeckSchedule | None = None,
+) -> SelfPlay:
+    if deck_source is None:
+        pools = playable("train")
+        deck_source = UniformDecks(
+            decks=tuple(map(deck, pools)),
+            entry_ids=tuple(pool.id for pool in pools),
+            sampling="uniform-independent-v1",
+            decklists="closed",
+        )
+    local = config.device == "cpu"
+    model = stabilized_w384l8() if scene is None else None
     learning = DampedPolicyLearning(
         gradient="damped_policy",
         iteration_schedule=IterationSchedule(
-            steps=2000, reference_steps=REFERENCE_UPDATES
+            steps=schedule_steps, reference_steps=REFERENCE_UPDATES
         ),
         tau_scale=0.1,
         advantage_quantile=0.75,
@@ -111,16 +133,12 @@ def settings(config: Config) -> SelfPlay:
         epochs=1,
         logit_z_loss=1e-4,
     )
-    precision = recommended_training_precision(
-        config.device, model, backend=config.backend
-    )
+    architecture = scene or model
+    assert architecture is not None
+    precision = recommended_training_precision(config.device, architecture)
     return SelfPlay(
-        deck_source=UniformDecks(
-            decks=tuple(map(deck, pools)),
-            entry_ids=tuple(pool.id for pool in pools),
-            sampling="uniform-independent-v1",
-            decklists="closed",
-        ),
+        deck_source=deck_source,
+        deck_schedule=deck_schedule,
         observation=ObservationConfig(
             policy_input_version=11,
             max_facts=2048,
@@ -132,6 +150,7 @@ def settings(config: Config) -> SelfPlay:
             max_events=32,
         ),
         model=model,
+        scene=scene,
         learning=learning,
         device=config.device,
         streams=config.streams,
@@ -139,8 +158,7 @@ def settings(config: Config) -> SelfPlay:
         transitions=1 if local else 64,
         workers=config.workers,
         precision=precision,
-        bucketed_shapes=True,
-        live_tokens=not local,
+        collection_rows=config.rows if scene is not None else None,
         bootstrap_rows=config.rows,
         learner_rows=config.rows,
         checkpoint_every=config.checkpoint_every,
@@ -152,20 +170,20 @@ def settings(config: Config) -> SelfPlay:
             warmup=100,
             max_game_actions=40_000,
             recover_capacity=True,
+            unreadable_threshold=0.01 if scene is not None else 0,
         ),
     )
 
 
 def train_settings(settings: SelfPlay, config: Config) -> None:
-    from manabot.backends import resolve
+    from manabot.backends.torch.runtime import admit_execution
 
-    backend = resolve(config.backend)
-    backend.runtime.admit_execution(settings.device, live_tokens=settings.live_tokens)
+    admit_execution(settings.device)
     with track(clocks=CLOCKS, config=config) as run:
         resolved = settings
         if resolved.learning.kickstart is not None and resolved.teacher is None:
             resolved = resolved.model_copy(update={"teacher": run.input("teacher")})
-        self_play(resolved, run, updates=config.updates, backend=backend)
+        self_play(resolved, run, updates=config.updates)
 
 
 def train(config: Config) -> None:
@@ -207,8 +225,9 @@ def training_job[C: Config](
     revision: str | None = None,
     seeds: tuple[int, ...] | None = None,
     inputs: Sequence[Input] = (),
+    resources: Resources | None = DEFAULT_TRAINING_RESOURCES,
 ) -> TrainingJob[C]:
-    """Declare a training job with its preset's checkpoint grid and caps."""
+    """Declare a training job with its preset's checkpoint grid, caps and machine share."""
     if (config.updates, config.checkpoint_every) != (
         preset.updates,
         preset.checkpoint_every,
@@ -232,6 +251,7 @@ def training_job[C: Config](
         setup=machine_setup(" --extra artifacts"),
         inputs=(corpus_input(), *inputs),
         extras=("artifacts",),
+        resources=resources,
         max_hours=preset.max_hours,
         max_usd=preset.max_usd,
         max_attempts=preset.max_attempts,

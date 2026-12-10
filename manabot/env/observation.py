@@ -163,6 +163,7 @@ FACT_TRANSFORMS = _FACT_KINDS["transforms"]
 FACT_COMBAT_RESTRICTION = _FACT_KINDS["combat_restriction"]
 FACT_EFFECT_PROGRAM = _FACT_KINDS["effect_program"]
 FACT_CONTINUATION_PROGRAM = _FACT_KINDS["continuation_program"]
+FACT_COMBAT_DAMAGE_SOURCE = _FACT_KINDS["combat_damage_source"]
 # Largest kind; sizes the model's fact-kind embedding.
 FACT_KINDS = max(_FACT_KINDS.values())
 # Reserved and never written: continuous-effect records are shared-effect

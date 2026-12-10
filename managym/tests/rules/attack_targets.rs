@@ -107,6 +107,7 @@ fn unblocked_damage_kills_the_planeswalker_or_is_lost_if_it_left() {
 fn doubled_boulders_choose_separate_defenders_before_either_arrives() {
     let mut s = five_color_setup(&[
         "Gray Ogre",
+        "Bear Cub",
         JACE,
         "Fire Navy Trebuchet",
         "Doubling Season",
@@ -116,7 +117,9 @@ fn doubled_boulders_choose_separate_defenders_before_either_arrives() {
         s.force_permanent_on_battlefield(0, name);
     }
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
     clear_summoning_sickness(&mut s, ogre);
+    clear_summoning_sickness(&mut s, bear);
     let jace = defending_planeswalker(&mut s);
     set_counters(&mut s, jace, CounterKind::Loyalty, 6);
     let object = s.game().permanent_object(jace).unwrap();
@@ -126,9 +129,34 @@ fn doubled_boulders_choose_separate_defenders_before_either_arrives() {
         .unwrap()
         .tapped = true;
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let declared = s
+        .action_space()
+        .actions
+        .iter()
+        .find_map(|a| match a {
+            Action::DeclareAttacker {
+                permanent,
+                attack: Some(AttackTarget::Permanent(d)),
+                ..
+            } if *d == object => Some(*permanent),
+            _ => None,
+        })
+        .expect("one creature may be declared against Jace");
+    let held_back = if declared == ogre { bear } else { ogre };
     command(
         &mut s,
-        |a| matches!(a, Action::DeclareAttacker { attack: Some(AttackTarget::Permanent(d)), .. } if *d == object),
+        |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(d)), .. } if *permanent == declared && *d == object),
+    );
+    assert!(s.action_space().actions.iter().any(|a| matches!(
+        a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Player(PlayerId(1))), .. }
+            if *permanent == held_back
+    )));
+    assert!(!s.action_space().actions.iter().any(|a| matches!(
+        a, Action::DeclareAttacker { attack: Some(AttackTarget::Permanent(d)), .. } if *d == object
+    )));
+    command(
+        &mut s,
+        |a| matches!(a, Action::DeclareAttacker { permanent, attack: None, .. } if *permanent == held_back),
     );
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     for target in [Target::Permanent(jace), Target::Player(PlayerId(1))] {
@@ -142,6 +170,18 @@ fn doubled_boulders_choose_separate_defenders_before_either_arrives() {
     }
     let tokens = s.battlefield_permanents_named(0, "Ballistic Boulder");
     assert_eq!(tokens.len(), 2);
+    let combat = s.game().state.combat.as_ref().unwrap();
+    assert_eq!(
+        combat.defender(declared),
+        Some(AttackTarget::Permanent(object))
+    );
+    assert_eq!(
+        tokens
+            .iter()
+            .filter(|&&token| combat.defender(token) == Some(AttackTarget::Permanent(object)))
+            .count(),
+        1
+    );
     let life = s.life(1);
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     assert_eq!(s.life(1), life - 2);
@@ -184,9 +224,10 @@ fn attack_triggers_distinguish_you_and_your_planeswalker() {
                         nth: None,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::GainLife {
+                    program: vec![Effect::GainLife {
                         amount: amount.into(),
-                    }],
+                    }]
+                    .into(),
                 },
             );
         }
@@ -207,7 +248,7 @@ fn attack_triggers_distinguish_you_and_your_planeswalker() {
 fn ten_attackers_choose_independently_among_six_planeswalkers() {
     use crate::support::inspect::card_of;
     use managym::{
-        agent::decision_surface::{ChoiceAnswer, ChoiceStep, DecisionSubmission},
+        flow::decision_group::{DecisionChoice, DecisionSpec, PlannedAttack},
         state::card::{CardType, CardTypes},
     };
     let tomik = "Tomik, Orzhov Lawmage";
@@ -242,28 +283,38 @@ fn ten_attackers_choose_independently_among_six_planeswalkers() {
     assert_eq!(restricted.action_space().actions.len(), 2);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     assert_eq!(s.action_space().actions.len(), 8);
-    let offers = s.game().compound_offers().unwrap();
-    let offer = &offers.projection().offers[0];
-    assert_eq!(offer.choices.len(), 10);
-    let mut answers = Vec::new();
-    for (i, choice) in offer.choices.iter().enumerate() {
-        let ChoiceStep::Select {
-            role, candidates, ..
-        } = choice;
-        let options = candidates.initial.as_ref().unwrap();
-        assert_eq!(options.len(), 7);
-        answers.push(ChoiceAnswer::Candidates {
-            role: *role,
-            candidates: vec![options[i % 7].id],
-        });
-    }
+    let frame = s.game().semantic_decision_frame().unwrap();
+    let addresses: Vec<_> = frame
+        .object_candidates
+        .iter()
+        .map(|address| (address.offer_id, address.role, address.candidate_id))
+        .collect();
+    let expected: Vec<_> = (0..10)
+        .flat_map(|role| (1..=6).map(move |candidate| (0, role, candidate)))
+        .collect();
+    assert_eq!(addresses, expected);
+
+    let decision = s.game().decision(None).unwrap();
+    let DecisionSpec::DeclareAttackers { declarable, .. } = decision.spec else {
+        panic!("grouped attacker declaration");
+    };
+    let attackers = declarable
+        .iter()
+        .enumerate()
+        .map(|(index, attacker)| {
+            assert_eq!(attacker.can_attack.len(), 6);
+            PlannedAttack {
+                creature: attacker.item,
+                defender: (index % 7)
+                    .checked_sub(1)
+                    .map(|index| attacker.can_attack[index]),
+            }
+        })
+        .collect();
     s.game_mut()
-        .apply_offer_submission(
-            &offers,
-            &DecisionSubmission {
-                offer_id: offer.id,
-                answers,
-            },
+        .submit(
+            Some(&decision.address),
+            &DecisionChoice::DeclareAttackers { attackers },
         )
         .unwrap();
     let combat = s.game().state.combat.as_ref().unwrap();
@@ -314,7 +365,7 @@ fn regaining_planeswalker_type_does_not_restore_an_earlier_attack() {
 }
 
 #[test]
-fn planeswalker_defender_candidate_comes_from_structured_offers_and_rejects_stale_defender() {
+fn planeswalker_defender_candidate_address_rejects_stale_defender() {
     use managym::decision::{Command, SemanticError};
     let mut s = five_color_setup(&["Gray Ogre", JACE]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -348,7 +399,6 @@ fn planeswalker_defender_candidate_comes_from_structured_offers_and_rejects_stal
         command_id: "stale-jace".into(),
         expected_revision: frame.revision,
         offer_id: attack_jace as u32,
-        answers: Vec::new(),
         object_preconditions: vec![address.clone()],
     };
     assert_eq!(

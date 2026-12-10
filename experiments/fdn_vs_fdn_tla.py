@@ -238,8 +238,6 @@ def settings(config: Config, *, teacher: Path | None = None) -> SelfPlay:
         transitions=1 if local else 64,
         workers=config.workers,
         precision="float32",
-        bucketed_shapes=True,
-        live_tokens=not local,
         bootstrap_rows=config.rows,
         learner_rows=config.rows,
         teacher=teacher,
@@ -428,7 +426,6 @@ def _eval_job(
     from experiments.fdn_vs_fdn_tla import play_batch as batch_runner
 
     return EvalJob(
-        name=name,
         play_batch=batch_runner,
         checkpoints=tuple(checkpoints),
         tournament=Benchmark(

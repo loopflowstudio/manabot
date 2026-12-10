@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 // Live production and archived terminal playback share the replay controls.
-test('live Watch resumes the same timeline after Study and reload', async ({ page }) => {
+test('live Watch resumes the same timeline after reloading an earlier choice', async ({ page }) => {
   test.setTimeout(180_000);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -18,17 +18,11 @@ test('live Watch resumes the same timeline after Study and reload', async ({ pag
   const id = new URL(page.url()).searchParams.get('trace')!;
   expect(id).toBeTruthy();
 
-  // Earlier reads cannot produce. Study retries have a separate rules authority.
+  // Earlier reads cannot produce.
   const produced: string[] = [];
   page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith('/step')) produced.push(request.url()); });
   const recordedKey = new URL(page.url()).searchParams.get('position');
-  await page.getByRole('button', {name: 'Try another line', exact: true}).click();
-  await page.getByTestId('action-option').first().click();
-  await page.getByTestId('study-return').click();
-  await expect(page.getByTestId('study-panel')).toHaveCount(0);
-  expect(new URL(page.url()).searchParams.get('position')).toBe(recordedKey);
-  expect(produced).toHaveLength(0);
-
+  await expect(page.getByTestId('action-option').first()).toBeDisabled();
   await page.reload();
   await expect(page.getByTestId('position-counter')).toHaveText('Position 1 / 3');
   expect(new URL(page.url()).searchParams.get('position')).toBe(recordedKey);
@@ -42,9 +36,9 @@ test('verified evaluation import reads the same timeline without producing a pol
   test.setTimeout(180_000);
   // Terminal playback needs a completed recording, not a randomly sized
   // native game produced through hundreds of browser requests. The fixture
-  // plays and replay-verifies one evaluation game in three child processes:
-  // about 2 s on an idle laptop, but process starts stretch under suite load,
-  // so the request waits for that work rather than the 20 s action timeout.
+  // plays and replay-verifies one evaluation game through the vector runner:
+  // a few seconds on an idle laptop, but it stretches under suite load, so
+  // the request waits for that work rather than the 20 s action timeout.
   const sourceResponse = await page.request.get('/api/__fixtures/recorded-evaluation', {timeout: 60_000});
   expect(sourceResponse.ok()).toBe(true);
   const source = await sourceResponse.text();
@@ -116,8 +110,13 @@ test('verified evaluation import reads the same timeline without producing a pol
   await expect(slider).toHaveValue('1');
   await page.keyboard.press('ArrowLeft');
   await expect(slider).toHaveValue('0');
-  await moves.nth(1).click();
-  await expect(moves.nth(1)).toHaveAttribute('aria-current', 'true');
+  // History lists moves up to the cursor, so jump back into it from the end.
+  // A move opens the decision it answers; the line before it becomes current.
+  await page.keyboard.press('End');
+  await expect(slider).toHaveValue(String(last));
+  await page.getByTestId('game-log').getByTestId('log-entry').locator('button[data-move]').nth(1).click();
+  await expect(slider).not.toHaveValue(String(last));
+  await expect(page.getByTestId('game-log').locator('button[aria-current="true"]')).toHaveCount(1);
   await page.keyboard.press('End');
   await expect(slider).toHaveValue(String(last));
   await page.keyboard.press('Home');

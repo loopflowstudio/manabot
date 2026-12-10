@@ -6,7 +6,7 @@
 //! exact-object mapping across active decisions, saved callers and captured
 //! bindings, so the same selection cannot acquire two meanings on resume.
 
-use std::{collections::BTreeMap, ops::Range};
+use std::{cell::OnceCell, collections::BTreeMap, ops::Range};
 
 use rand::{seq::SliceRandom, Rng};
 use rand_chacha::ChaCha8Rng;
@@ -14,11 +14,11 @@ use rand_chacha::ChaCha8Rng;
 use crate::{
     flow::{
         decision::{
-            Decision, EffectFrame, FrameCompletion, ResolutionCastOffer, ResolutionRef,
-            SpendCompletion, SuspendedResolution,
+            CastOffer, Decision, EffectFrame, FrameCompletion, OfferedCards, ResolutionRef,
+            SelectionDomain, SpendCompletion, SuspendedResolution,
         },
         game::{Game, GameState},
-        proposed_event::{EventBatch, ProposedEvent},
+        proposed_event::{EventBatch, LibraryDeparture, ProposedEvent},
         statics::Asker,
     },
     state::{
@@ -26,11 +26,125 @@ use crate::{
         binding::{ObjectBinding, ZoneSelection},
         card::CardDefId,
         game_object::{ObjectId, PlayerId},
+        payment::How,
         predicate::CardPredicate,
         stack_object::StackObject,
         zone::ZoneType,
     },
 };
+
+/// Exact objects exposed in otherwise hidden zones. The immutable game borrow
+/// limits sharing to one position; individual zone reads need only their own evidence.
+pub(crate) struct VisibleObjects<'a> {
+    pub(crate) game: &'a Game,
+    pub(crate) viewer: PlayerId,
+    public: OnceCell<Vec<ObjectId>>,
+    opponent_hand: OnceCell<Vec<ObjectId>>,
+    libraries: [OnceCell<Vec<ObjectId>>; 2],
+    pinned: OnceCell<Vec<ObjectId>>,
+}
+
+impl VisibleObjects<'_> {
+    pub(crate) fn public(&self) -> &[ObjectId] {
+        self.public
+            .get_or_init(|| self.game.pending_public_objects())
+    }
+
+    pub(crate) fn opponent_hand(&self) -> &[ObjectId] {
+        self.opponent_hand.get_or_init(|| self.read_opponent_hand())
+    }
+
+    /// Exact opponent hand objects the viewer can see at this decision.
+    /// A remembered name alone gives no permission to identify a hand slot.
+    fn read_opponent_hand(&self) -> Vec<ObjectId> {
+        let game = self.game;
+        let viewer = self.viewer;
+        let owner = PlayerId(1 - viewer.0);
+        let hand = game.state.zones.zone_objects(ZoneType::Hand, owner);
+        if game.sees_entire_hand(viewer, owner) {
+            return hand.to_vec();
+        }
+        let mut exposed = self.public().to_vec();
+        let decisions = game
+            .state
+            .suspended_decision
+            .iter()
+            .flat_map(|suspended| suspended.decisions());
+        for decision in decisions {
+            if !game.shares_information(viewer, decision.player()) {
+                continue;
+            }
+            if matches!(decision, Decision::DiscardFromRevealedHand { owner: revealed, .. } if *revealed == owner)
+            {
+                exposed.extend(game.revealed_hand_objects(decision));
+            } else {
+                exposed.extend(decision.revealed_objects());
+            }
+        }
+        exposed.retain(|object| hand.contains(*object));
+        exposed.sort_unstable();
+        exposed.dedup();
+        exposed
+    }
+
+    /// Exact library objects visible now. Remembered positions provide a
+    /// definition, while a current inspection exposes the object itself.
+    pub(crate) fn library(&self, owner: PlayerId) -> &[ObjectId] {
+        self.libraries[owner.0].get_or_init(|| self.read_library(owner))
+    }
+
+    fn read_library(&self, owner: PlayerId) -> Vec<ObjectId> {
+        let game = self.game;
+        let viewer = self.viewer;
+        let library = game.state.zones.zone_objects(ZoneType::Library, owner);
+        if game.inspects_zone(viewer, owner, ZoneType::Library) {
+            let mut exposed = library.to_vec();
+            exposed.sort_unstable();
+            return exposed;
+        }
+
+        let mut exposed = Vec::new();
+        if game.sees_library_top(viewer, owner) {
+            exposed.extend(library.last().copied());
+        }
+        if let Some(suspended) = &game.state.suspended_decision {
+            exposed.extend_from_slice(self.public());
+            for decision in suspended.decisions() {
+                exposed.extend(decision.public_pile_objects());
+                if game.shares_information(viewer, decision.player()) {
+                    exposed.extend(decision.revealed_objects());
+                }
+                if let Some((inspector, objects)) = decision.library_inspection() {
+                    if game.shares_information(viewer, inspector) {
+                        exposed.extend(objects);
+                    }
+                }
+            }
+            exposed.extend(game.inspected_library_movers(viewer));
+            exposed.retain(|object| library.contains(*object));
+        }
+        exposed.sort_unstable();
+        exposed.dedup();
+        exposed
+    }
+
+    fn collect_pins(&self) -> Vec<ObjectId> {
+        let mut pinned = self.public().to_vec();
+        pinned.extend(self.game.known_captures(self.viewer));
+        pinned.extend_from_slice(self.opponent_hand());
+        for owner in [self.viewer, PlayerId(1 - self.viewer.0)] {
+            pinned.extend_from_slice(self.library(owner));
+        }
+        pinned.sort_unstable();
+        pinned.dedup();
+        pinned
+    }
+
+    pub(crate) fn unseen_objects(&self, owner: PlayerId) -> Vec<ObjectId> {
+        let pins = self.pinned.get_or_init(|| self.collect_pins());
+        unseen_objects(self.game, owner, self.viewer, pins)
+    }
+}
 
 /// What a sampled world must honor for one viewer, read from the root once.
 pub(crate) struct HiddenCommitments {
@@ -181,10 +295,20 @@ impl HiddenSlots {
             .filter(|(old, new)| old != new)
             .collect();
         game.state.zones.exchange_face_down_exile(owner, &exchange);
-        for grant in &mut game.state.cast_permissions.grants {
-            if let Some((_, new)) = exchange.iter().find(|(old, _)| *old == grant.object) {
-                grant.object = *new;
+        let rebound = |object: &mut ObjectId| {
+            if let Some((_, new)) = exchange.iter().find(|(old, _)| old == object) {
+                *object = *new;
             }
+        };
+        let permissions = &mut game.state.cast_permissions;
+        for grant in &mut permissions.grants {
+            rebound(&mut grant.object);
+        }
+        for record in &mut permissions.face_down {
+            rebound(&mut record.object);
+        }
+        for link in &mut game.state.exile_links {
+            rebound(&mut link.exiled_object);
         }
     }
 }
@@ -336,27 +460,20 @@ impl GameState {
     /// continuation: waiting, queued, in the detached placement round, and
     /// on the stack.
     fn trigger_bindings(&self) -> impl Iterator<Item = &ObjectBinding> {
-        let placing = self
-            .trigger_placement
-            .iter()
-            .flat_map(|placement| placement.remaining.iter().chain(placement.placing.iter()));
-        let stacked = self.stack_objects.iter().filter_map(|object| match object {
-            StackObject::TriggeredAbility(trigger) => Some(trigger),
-            _ => None,
-        });
         self.delayed_triggers
             .iter()
             .flat_map(|trigger| &trigger.remembered)
             .chain(
-                self.pending_triggers
-                    .iter()
+                self.unplaced_triggers()
                     .flat_map(|trigger| &trigger.remembered),
             )
-            .chain(placing.flat_map(|trigger| &trigger.remembered))
-            .chain(stacked.flat_map(|trigger| &trigger.remembered))
+            .chain(
+                self.stacked_triggers()
+                    .flat_map(|trigger| &trigger.remembered),
+            )
     }
 
-    fn trigger_bindings_mut(&mut self) -> impl Iterator<Item = &mut ObjectBinding> {
+    pub(super) fn trigger_bindings_mut(&mut self) -> impl Iterator<Item = &mut ObjectBinding> {
         let placing = self.trigger_placement.iter_mut().flat_map(|placement| {
             placement
                 .remaining
@@ -395,78 +512,17 @@ impl Game {
                     .as_ref()
                     .is_some_and(|suspended| {
                         suspended.decisions().any(|decision| {
-                            matches!(decision, Decision::SelectCards { player, from: Some(source), .. }
+                            matches!(decision, Decision::SelectCards { player, from: Some(SelectionDomain::Zone(source)), .. }
                                 if source.owner == owner && source.zone == zone
                                     && self.shares_information(viewer, *player))
                         })
                     }))
     }
 
-    /// Exact opponent hand objects the viewer can see at this decision.
-    /// A remembered name alone gives no permission to identify a hand slot.
-    pub(crate) fn exposed_opponent_hand(&self, viewer: PlayerId) -> Vec<ObjectId> {
-        let owner = PlayerId(1 - viewer.0);
-        let hand = self.state.zones.zone_objects(ZoneType::Hand, owner);
-        if self.shares_information(viewer, owner)
+    pub(crate) fn sees_entire_hand(&self, viewer: PlayerId, owner: PlayerId) -> bool {
+        self.shares_information(viewer, owner)
+            || self.reveals_opponent_hand(viewer)
             || self.inspects_zone(viewer, owner, ZoneType::Hand)
-        {
-            return hand.to_vec();
-        }
-        let Some(suspended) = &self.state.suspended_decision else {
-            return Vec::new();
-        };
-        let mut exposed = self.pending_public_entries();
-        for decision in suspended.decisions() {
-            if !self.shares_information(viewer, decision.player()) {
-                continue;
-            }
-            if matches!(decision, Decision::DiscardFromRevealedHand { owner: revealed, .. } if *revealed == owner)
-            {
-                exposed.extend(self.revealed_hand_objects(decision));
-            } else {
-                exposed.extend(decision.revealed_objects());
-            }
-        }
-        exposed.retain(|object| hand.contains(*object));
-        exposed.sort_unstable();
-        exposed.dedup();
-        exposed
-    }
-
-    /// Exact library objects visible now. Remembered positions provide a
-    /// definition, while a current inspection exposes the object itself.
-    pub(crate) fn exposed_library(&self, viewer: PlayerId, owner: PlayerId) -> Vec<ObjectId> {
-        let library = self.state.zones.zone_objects(ZoneType::Library, owner);
-        if self.inspects_zone(viewer, owner, ZoneType::Library) {
-            let mut exposed = library.to_vec();
-            exposed.sort_unstable();
-            return exposed;
-        }
-
-        let mut exposed = Vec::new();
-        if self.sees_library_top(viewer, owner) {
-            exposed.extend(library.last().copied());
-        }
-        if let Some(suspended) = &self.state.suspended_decision {
-            exposed.extend(self.pending_public_entries());
-            for decision in suspended.decisions() {
-                if self.shares_information(viewer, decision.player()) {
-                    exposed.extend(decision.revealed_objects());
-                    if matches!(decision, Decision::SearchDistinctNames { .. }) {
-                        exposed.extend(self.distinct_name_search_objects(decision));
-                    }
-                }
-                if let Some((inspector, objects)) = decision.library_inspection() {
-                    if self.shares_information(viewer, inspector) {
-                        exposed.extend(objects);
-                    }
-                }
-            }
-            exposed.retain(|object| library.contains(*object));
-        }
-        exposed.sort_unstable();
-        exposed.dedup();
-        exposed
     }
 
     pub(super) fn hidden_manifests(
@@ -547,14 +603,19 @@ impl Game {
                 _ => {}
             }
         }
-        for (index, card) in into_main.into_iter().zip(into_sideboard) {
+        if !into_main.is_empty() {
             let player = &mut self.state.players[owner.0];
-            let main = player
-                .deck
-                .iter_mut()
-                .find(|id| **id == card)
-                .expect("main-deck card");
-            std::mem::swap(main, &mut player.sideboard[index]);
+            let mut deck = player.deck.to_vec();
+            let mut sideboard = player.sideboard.to_vec();
+            for (index, card) in into_main.into_iter().zip(into_sideboard) {
+                let main = deck
+                    .iter_mut()
+                    .find(|id| **id == card)
+                    .expect("main-deck card");
+                std::mem::swap(main, &mut sideboard[index]);
+            }
+            player.deck = deck.into();
+            player.sideboard = sideboard.into();
         }
         for (_, to, id, row) in assignments {
             self.assign_sampled_printing(to, id, row);
@@ -665,7 +726,7 @@ impl Game {
             // too, since each consumes one rank before the next move.
             let mut top_ranks = [0; 2];
             for (object, zone, _, entry) in batch.pending_movers() {
-                if zone == ZoneType::Library && entry.library_top_departure {
+                if zone == ZoneType::Library && entry.library_departure == LibraryDeparture::Top {
                     let Ok(record) = self.state.object(object) else {
                         continue;
                     };
@@ -706,15 +767,13 @@ impl Game {
     /// Every retained capture: trigger occurrences first, then the frames of
     /// the suspended continuation, outermost first.
     pub(crate) fn captured_bindings(&self) -> impl Iterator<Item = &ObjectBinding> {
-        let frames = self.state.suspended_decision.iter().flat_map(|suspended| {
-            suspended
-                .continuation()
-                .into_iter()
-                .filter_map(|part| match part {
-                    ResolutionRef::Frame(frame) => Some(&frame.remembered),
-                    ResolutionRef::Decision(_) => None,
-                })
-        });
+        let frames = self
+            .resolution_continuation()
+            .into_iter()
+            .filter_map(|part| match part {
+                ResolutionRef::Frame(frame) => Some(&frame.remembered),
+                ResolutionRef::Decision(_) => None,
+            });
         self.state.trigger_bindings().chain(frames.flatten())
     }
 
@@ -728,20 +787,21 @@ impl Game {
             .map(|binding| binding.object)
     }
 
+    pub(crate) fn visible_objects(&self, viewer: PlayerId) -> VisibleObjects<'_> {
+        VisibleObjects {
+            game: self,
+            viewer,
+            public: OnceCell::new(),
+            opponent_hand: OnceCell::new(),
+            libraries: Default::default(),
+            pinned: OnceCell::new(),
+        }
+    }
+
     /// Exact objects already known to this viewer must not be exchanged for a
     /// same-definition copy. Departed incarnations impose no current-zone slot.
     pub(crate) fn pinned_objects(&self, viewer: PlayerId) -> Vec<ObjectId> {
-        let mut pinned = self.pending_public_entries();
-        pinned.extend(self.known_captures(viewer));
-        if self.state.suspended_decision.is_some() {
-            pinned.extend(self.exposed_opponent_hand(viewer));
-        }
-        for owner in [viewer, PlayerId(1 - viewer.0)] {
-            pinned.extend(self.exposed_library(viewer, owner));
-        }
-        pinned.sort_unstable();
-        pinned.dedup();
-        pinned
+        self.visible_objects(viewer).collect_pins()
     }
 
     /// `owner`'s cards that `viewer` cannot see: the library, face-down
@@ -749,7 +809,7 @@ impl Game {
     /// cards. Pinned library cards stay in place. Face-down objects contribute
     /// their retained printings.
     pub fn unseen_objects(&self, owner: PlayerId, viewer: PlayerId) -> Vec<ObjectId> {
-        unseen_objects(self, owner, viewer, &self.pinned_objects(viewer))
+        self.visible_objects(viewer).unseen_objects(owner)
     }
 
     /// The event batches of the suspended continuation, outermost first.
@@ -764,12 +824,71 @@ impl Game {
             })
     }
 
-    /// Prospective face-up battlefield entries are public even while their
-    /// move awaits replacement choices. Neither sampler may exchange their
-    /// exact objects.
-    pub(crate) fn pending_public_entries(&self) -> Vec<ObjectId> {
+    /// Library cards a pending batch moves after a private choice from a
+    /// looked-at prefix (`LibraryDeparture::Inspected`) whose chooser shares
+    /// information with `viewer`. They stay exact while replacements resolve.
+    pub(crate) fn inspected_library_movers(&self, viewer: PlayerId) -> Vec<ObjectId> {
+        let Some(suspended) = &self.state.suspended_decision else {
+            return Vec::new();
+        };
+        let mut movers = Vec::new();
+        suspended.for_each_frame(&mut |frame| {
+            let Some(batch) = frame.batch.as_ref() else {
+                return;
+            };
+            if !self.shares_information(viewer, frame.controller) {
+                return;
+            }
+            for (object, from, _, entry) in batch.pending_movers() {
+                if from == ZoneType::Library
+                    && entry.library_departure == LibraryDeparture::Inspected
+                {
+                    movers.push(object);
+                }
+            }
+        });
+        if movers.is_empty() {
+            return movers;
+        }
+        self.live_sorted(movers.into_iter())
+    }
+
+    /// Objects outside public zones that every player sees: prospective
+    /// face-up battlefield entries awaiting replacement choices, cards a
+    /// pending decision has revealed to all (`Decision::publicly_revealed`)
+    /// and hand cards beheld for a spell still on the stack
+    /// (`beheld_hand_objects`). Every viewer's projection and both samplers
+    /// read this one rule; neither sampler may exchange them.
+    pub(crate) fn pending_public_objects(&self) -> Vec<ObjectId> {
         let entries = self.pending_batches().flat_map(EventBatch::public_entries);
-        self.live_sorted(entries)
+        let revealed = self
+            .state
+            .suspended_decision
+            .iter()
+            .flat_map(|suspended| suspended.decisions())
+            .flat_map(|decision| decision.publicly_revealed().iter().copied());
+        self.live_sorted(entries.chain(revealed).chain(self.beheld_hand_objects()))
+    }
+
+    /// Hand cards beheld to pay for a spell on the stack. A card revealed
+    /// to pay a cost stays revealed until the spell leaves the stack (CR
+    /// 701.20a); the spell's own payment receipt is the record, so the
+    /// reveal ends with the spell or once the card leaves the hand. A
+    /// beheld permanent was never hidden, and a copy paid nothing.
+    fn beheld_hand_objects(&self) -> impl Iterator<Item = ObjectId> + '_ {
+        self.state
+            .stack_objects
+            .iter()
+            .filter_map(|stack_object| match stack_object {
+                StackObject::Spell(spell) if self.state[spell.object].is_card() => Some(spell),
+                _ => None,
+            })
+            .flat_map(|spell| {
+                spell
+                    .spent
+                    .paid_as(How::Beheld)
+                    .filter(|&object| self.state.zones.zone_of(object) == Some(ZoneType::Hand))
+            })
     }
 
     /// Every object a pending move holds, hidden or not: the authoritative
@@ -798,11 +917,8 @@ impl Game {
         let pinned = self.pinned_objects(viewer);
         let mut slots = BTreeMap::<ObjectId, RetainedSlot>::new();
         let mut minimums = Vec::new();
-        let mut retain = |source: &Option<ZoneSelection>, selected: &[ObjectId]| {
-            let Some(source) = source
-                .as_ref()
-                .filter(|source| hidden_from(self, source, viewer))
-            else {
+        let mut retain = |source: Option<&ZoneSelection>, selected: &[ObjectId]| {
+            let Some(source) = source.filter(|source| hidden_from(self, source, viewer)) else {
                 return;
             };
             for object in selected {
@@ -823,17 +939,50 @@ impl Game {
         if let Some(suspended) = &self.state.suspended_decision {
             for part in suspended.continuation() {
                 match part {
-                    ResolutionRef::Frame(frame) => retain(&frame.selected_from, &frame.selected),
+                    ResolutionRef::Frame(frame) => {
+                        retain(frame.selected_from.as_deref(), &frame.selected)
+                    }
                     ResolutionRef::Decision(Decision::SelectCards {
                         from,
                         selected,
                         min,
+                        walk,
+                        slots,
                         ..
                     }) => {
-                        retain(from, selected);
-                        if let Some(source) = from {
+                        // Earlier choosers' hidden-hand picks, and what they
+                        // passed over, stay cards in their owners' hands.
+                        for &object in walk
+                            .iter()
+                            .flat_map(|walk| walk.chosen.iter().chain(&walk.unchosen))
+                        {
+                            if self.state.zones.zone_of(object) == Some(ZoneType::Hand) {
+                                let source = ZoneSelection {
+                                    owner: self.state[object].owner,
+                                    zone: ZoneType::Hand,
+                                    predicate: CardPredicate::default(),
+                                };
+                                retain(Some(&source), &[object]);
+                            }
+                        }
+                        // Picks already made from a hidden pool keep
+                        // satisfying its predicate in every sampled world.
+                        // A slotted pick fills one of its slots, so a resampled
+                        // card must still match at least one.
+                        match (from.as_ref().map(SelectionDomain::selection), slots) {
+                            (Some(source), Some(slots)) => {
+                                let mut source = source.clone();
+                                source.predicate = CardPredicate {
+                                    any_of: slots.to_vec(),
+                                    ..CardPredicate::default()
+                                };
+                                retain(Some(&source), selected);
+                            }
+                            (source, _) => retain(source, selected),
+                        }
+                        if let Some(source) = from.as_ref().and_then(SelectionDomain::whole_zone) {
                             minimums.push(SelectionMinimum {
-                                source: source.clone(),
+                                source: source.as_ref().clone(),
                                 min: *min,
                                 hidden: hidden_from(self, source, viewer)
                                     && !self.inspects_zone(viewer, source.owner, source.zone),
@@ -847,22 +996,25 @@ impl Game {
                 let Some((owner, object_ids)) = decision.library_inspection() else {
                     continue;
                 };
-                let source = Some(ZoneSelection {
+                let source = ZoneSelection {
                     owner,
                     zone: ZoneType::Library,
                     predicate: Default::default(),
-                });
+                };
                 let objects: Vec<_> = object_ids
                     .iter()
                     .filter_map(|object_id| self.state.live(*object_id))
                     .collect();
-                retain(&source, &objects);
-                // A private LookAndSelect can decline when no card qualifies.
+                retain(Some(&source), &objects);
+                // A private inspection can decline when no card qualifies.
                 // The inspection's positions survive without a match quota.
             }
         }
         for binding in self.captured_bindings() {
-            retain(&binding.selection, std::slice::from_ref(&binding.object));
+            retain(
+                binding.selection.as_ref(),
+                std::slice::from_ref(&binding.object),
+            );
         }
         // A hidden pending move retains its source zone. A top departure also
         // retains its rank, as recorded in inspection_slots.
@@ -1370,6 +1522,10 @@ impl Game {
                 .map(|binding| &mut binding.object),
             &rebinding.objects,
         );
+        if let Some(mut caller) = self.state.cast_caller_mut().take() {
+            self.rebind_suspended_selection(&mut caller, &rebinding);
+            *self.state.cast_caller_mut() = Some(caller);
+        }
         if let Some(mut suspended) = self.state.suspended_decision_mut().take() {
             self.rebind_suspended_selection(&mut suspended, &rebinding);
             *self.state.suspended_decision_mut() = Some(suspended);
@@ -1409,8 +1565,23 @@ impl Game {
             objects,
         );
         rebind(frame.moved.iter_mut(), objects);
-        rebind(frame.moved_from.iter_mut(), objects);
+        if frame
+            .moved_from
+            .iter()
+            .any(|d| objects.get(&d.object).is_some_and(|&id| id != d.object))
+        {
+            frame.moved_from = frame
+                .moved_from
+                .iter()
+                .map(|departure| {
+                    super::decision::RetainedDeparture::new(
+                        *objects.get(&departure.object).unwrap_or(&departure.object),
+                    )
+                })
+                .collect();
+        }
         rebind(frame.this_way.iter_mut(), objects);
+        rebind(frame.damaged.iter_mut(), objects);
         rebind(frame.created.iter_mut(), objects);
         self.rebind_completion_selection(&mut frame.completion, rebinding);
     }
@@ -1421,7 +1592,12 @@ impl Game {
         rebinding: &Rebinding<'_>,
     ) {
         match completion {
-            FrameCompletion::Frame(parent) | FrameCompletion::Event { frame: parent, .. } => {
+            FrameCompletion::Frame(parent)
+            | FrameCompletion::Selection(parent)
+            | FrameCompletion::Pass(parent)
+            | FrameCompletion::ResolutionPayment(parent)
+            | FrameCompletion::Connive { frame: parent, .. }
+            | FrameCompletion::Event { frame: parent, .. } => {
                 self.rebind_frame_selection(parent, rebinding)
             }
             FrameCompletion::Decision(parent)
@@ -1448,37 +1624,75 @@ impl Game {
                 pool,
                 candidates,
                 selected,
+                min,
+                walk,
+                slots,
+                max_total_mana_value,
                 ..
             } => {
+                if let Some(walk) = walk {
+                    rebind(
+                        walk.chosen.iter_mut().chain(&mut walk.unchosen),
+                        &rebinding.objects,
+                    );
+                }
                 rebind(selected.iter_mut(), &rebinding.objects);
-                if let Some(source) = from.as_ref().filter(|source| {
-                    hidden_from(self, source, rebinding.commitments.viewer)
-                        && self
-                            .state
-                            .zones
-                            .zone_objects(source.zone, source.owner)
-                            .iter()
-                            .any(|object| !rebinding.commitments.pins(*object))
-                }) {
-                    *pool = self
-                        .selection_zone_objects(source.owner, source.zone)
-                        .into_iter()
-                        .filter(|&object| self.state.card_of(object).is_some())
-                        .collect();
-                    *candidates = pool
-                        .iter()
+                let slots = slots.as_deref();
+                let max_total_mana_value = *max_total_mana_value;
+                let eligible = |pool: &[ObjectId], source: &ZoneSelection| {
+                    pool.iter()
                         .copied()
                         .filter(|&object| {
-                            self.object_matches_predicate(
-                                object,
-                                &source.predicate,
-                                Asker::SourceNotKept,
-                            )
+                            let matches = match slots {
+                                Some(slots) => slots.iter().any(|slot| {
+                                    self.object_matches_predicate(
+                                        object,
+                                        slot,
+                                        Asker::SourceNotKept,
+                                    )
+                                }),
+                                None => self.object_matches_predicate(
+                                    object,
+                                    &source.predicate,
+                                    Asker::SourceNotKept,
+                                ),
+                            };
+                            matches
+                                && max_total_mana_value
+                                    .is_none_or(|limit| self.object_mana_value(object) <= limit)
                         })
-                        .collect();
-                } else {
-                    rebind(pool.iter_mut(), &rebinding.objects);
-                    rebind(candidates.iter_mut(), &rebinding.objects);
+                        .collect()
+                };
+                match from.as_ref() {
+                    Some(SelectionDomain::Zone(source))
+                        if hidden_from(self, source, rebinding.commitments.viewer)
+                            && self
+                                .state
+                                .zones
+                                .zone_objects(source.zone, source.owner)
+                                .iter()
+                                .any(|object| !rebinding.commitments.pins(*object)) =>
+                    {
+                        *pool = self
+                            .selection_zone_objects(source.owner, source.zone)
+                            .into_iter()
+                            .filter(|&object| self.state.card_of(object).is_some())
+                            .collect();
+                        *candidates = eligible(pool, source);
+                    }
+                    Some(
+                        SelectionDomain::LibraryTop(source) | SelectionDomain::LibraryPool(source),
+                    ) => {
+                        // A resampled inspected prefix holds different cards:
+                        // re-read which qualify, declining when none does.
+                        rebind(pool.iter_mut(), &rebinding.objects);
+                        *candidates = eligible(pool, source);
+                        *min = (*min).min(candidates.len());
+                    }
+                    _ => {
+                        rebind(pool.iter_mut(), &rebinding.objects);
+                        rebind(candidates.iter_mut(), &rebinding.objects);
+                    }
                 }
             }
             Decision::Scry {
@@ -1507,13 +1721,21 @@ impl Game {
                 rebind(looked.iter_mut(), &rebinding.objects);
                 rebind(face_up.iter_mut(), &rebinding.objects);
             }
-            Decision::ManifestDread { looked, .. } | Decision::LookAndSelect { looked, .. } => {
-                rebind(looked.iter_mut(), &rebinding.objects)
-            }
+            Decision::ManifestDread { looked, .. } => rebind(looked.iter_mut(), &rebinding.objects),
             Decision::CastDuringResolution {
-                offer: ResolutionCastOffer::LibraryTop { object },
+                offer:
+                    CastOffer {
+                        cards: OfferedCards::Library(objects),
+                        leftover,
+                        ..
+                    },
                 ..
-            } => rebind(std::iter::once(object), &rebinding.objects),
+            } => {
+                rebind(objects.iter_mut(), &rebinding.objects);
+                if let crate::flow::decision::Leftover::Bottom(bottom) = leftover {
+                    rebind(bottom.iter_mut(), &rebinding.objects);
+                }
+            }
             Decision::OrderLibrary { object_ids, .. } => {
                 rebind(object_ids.iter_mut(), &rebinding.objects)
             }

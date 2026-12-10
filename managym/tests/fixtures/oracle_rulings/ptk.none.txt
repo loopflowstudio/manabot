@@ -1,0 +1,3 @@
+ptk.corrupt_court_official
+ptk.empty_city_ruse
+ptk.taunting_challenge

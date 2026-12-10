@@ -9,7 +9,6 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 import random
-from typing import Literal
 
 import managym
 from managym.enums import ActionEnum
@@ -158,15 +157,6 @@ def choose_bot(
         else [],
         unavailable="This bot policy has no value head.",
     )
-
-
-class BotArtifactError(ValueError):
-    def __init__(
-        self,
-        reason: Literal["advisor_artifact_unavailable", "advisor_artifact_mismatch"],
-    ) -> None:
-        super().__init__(reason)
-        self.reason = reason
 
 
 @dataclass(frozen=True)

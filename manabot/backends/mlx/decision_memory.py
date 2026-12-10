@@ -1,8 +1,4 @@
-"""Encode prepared decision records and their joined public references into board summaries.
-
-GRU folds share differentiable ancestor states in learning. Serving folds can
-start from frozen roots and retain intermediate states for subsequent decisions.
-"""
+"""Encode prepared decision records and joined references into board summaries."""
 
 from typing import Literal
 
@@ -127,7 +123,6 @@ class DecisionMemory(nn.Module):
             )
         count = len(rows.numbers)
         grouped, present = pool(members, rows.member_groups, count * 3)
-        names = mx.concatenate((mx.stop_gradient(names[:1]), names[1:]))
         records = self.record_output(
             mx.concatenate(
                 (
@@ -171,7 +166,7 @@ class DecisionMemory(nn.Module):
                 else:
                     states[mx.array(level.record_nodes)] = every
             if fold.retain is not None:
-                fold.retain(mx.stop_gradient(states), mx.stop_gradient(refs))
+                fold.retain(states, refs)
             tails = mx.array(fold.tails)
             hidden = self.output(states[tails]).reshape(batch, self.summaries, width)
             return (

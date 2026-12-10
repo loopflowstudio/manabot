@@ -18,7 +18,7 @@ class RolloutReceipt:
     signed_value: float
     terminal: bool
     actor_observation_hashes: tuple[str, ...]
-    branch_audit_json: str
+    branch_audit_json: str  # Empty for compact vector rollouts.
     sampled_hand: HandSample | None = None
     # Always zero for current searches; nonzero only in historical compound
     # receipts.

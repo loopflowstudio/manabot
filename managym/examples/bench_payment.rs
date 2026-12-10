@@ -7,6 +7,7 @@
 //! computing that position's legal actions. A digest folds every action count
 //! so a behavior change shows beside the counts. Run in release:
 //! `cargo run --release --features benchmark --example bench_payment --manifest-path managym/Cargo.toml -- boards`.
+use managym::agent::action::ActionSpaceKind;
 use managym::agent::env::Env;
 use managym::benchmark_payments::{reset, snapshot, Metrics};
 use managym::state::player::ManaFloats;
@@ -63,6 +64,8 @@ fn replay(path: &str) {
         total.plans += m.plans;
         total.calls += m.calls;
         total.states += m.states;
+        total.coupled_forks += m.coupled_forks;
+        total.coupled_source_models += m.coupled_source_models;
         total.max_plan_calls = total.max_plan_calls.max(m.max_plan_calls);
         total.plans_over_1k += m.plans_over_1k;
         total.max_sources = total.max_sources.max(m.max_sources);
@@ -104,6 +107,10 @@ fn board(label: &str, battlefield: &[(&str, usize)], hand: &[&str]) {
         PlayerConfig::new("idle", deck(&[("Plains", 40)])),
     ])
     .unwrap();
+    // The game opens on mulligan decisions; boards are edited at the first priority.
+    while env.action_space_kind() != Some(ActionSpaceKind::Priority) {
+        env.step(0).unwrap();
+    }
     env.scenario_clear_hand(0).unwrap();
     let mut permanents = 0;
     for (name, n) in battlefield {
@@ -151,13 +158,13 @@ fn boards(max_lands: usize) {
             &[("Forest", lands), ("Prophetic Prism", 1)],
             &["Sokka, Bold Boomeranger"],
         );
-        // A counted tap cost chooses which creatures to tap for one color.
+        // Three creatures fund only one activation. Sokka needs two colors.
         board(
             &format!("counted-tap-unpayable-{lands}"),
             &[
                 ("Forest", lands),
                 ("Supportive Parents", 1),
-                ("Compassionate Healer", 4),
+                ("Compassionate Healer", 2),
             ],
             &["Sokka, Bold Boomeranger"],
         );

@@ -11,9 +11,79 @@ use crate::{
             BattlefieldFacts, ObjectId, ObjectLki, ObjectLookupError, PermanentId, PlayerId,
             PublicId,
         },
+        stack_object::SpellLki,
         zone::ZoneType,
     },
 };
+
+/// An appearance whose generation matched its slot at acquisition or commit.
+/// It may not be in a zone yet, and another move can retire it before use.
+#[derive(Debug)]
+#[repr(transparent)]
+pub(crate) struct LatestAppearance(ObjectId);
+
+impl LatestAppearance {
+    pub(crate) fn id(&self) -> ObjectId {
+        self.0
+    }
+
+    pub(crate) fn into_id(self) -> ObjectId {
+        self.0
+    }
+}
+
+/// The exact appearance that departed, for LKI queries and event references.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(transparent)]
+pub(crate) struct DepartedObject(ObjectId);
+
+const _: () = {
+    use std::mem::size_of;
+    assert!(size_of::<LatestAppearance>() == size_of::<ObjectId>());
+    assert!(size_of::<Option<DepartedObject>>() == size_of::<Option<ObjectId>>());
+
+    // Inference would be ambiguous if LatestAppearance also implemented Clone.
+    // This excludes Copy too, because Copy requires Clone.
+    trait Affine<Marker> {
+        const CHECK: () = ();
+    }
+    impl<T> Affine<()> for T {}
+    impl<T: Clone> Affine<u8> for T {}
+    <LatestAppearance as Affine<_>>::CHECK
+};
+
+impl DepartedObject {
+    pub(crate) fn id(self) -> ObjectId {
+        self.0
+    }
+
+    pub(crate) fn lki(self, game: &Game) -> Option<&ObjectLki> {
+        game.object_lki(self.0)
+    }
+
+    pub(crate) fn spell_lki(self, game: &Game) -> Option<&SpellLki> {
+        game.state.spell_lki.get(&self.0)
+    }
+}
+
+#[must_use]
+#[derive(Debug)]
+pub(crate) struct Transition {
+    pub(crate) departed: Option<DepartedObject>,
+    pub(crate) arrival: LatestAppearance,
+    pub(crate) meld_arrival: Option<LatestAppearance>,
+}
+
+impl Transition {
+    pub(super) fn minted(prior: LatestAppearance, arrival: ObjectId) -> Self {
+        let prior = prior.into_id();
+        Self {
+            departed: (prior != arrival).then_some(DepartedObject(prior)),
+            arrival: LatestAppearance(arrival),
+            meld_arrival: None,
+        }
+    }
+}
 
 /// How a face-down permanent showing no name is called in human labels.
 pub(crate) const FACE_DOWN_NAME: &str = "a face-down permanent";
@@ -27,6 +97,33 @@ pub(crate) struct ObservedIdentity {
 }
 
 impl Game {
+    pub(crate) fn latest_appearance(&self, object: ObjectId) -> Option<LatestAppearance> {
+        self.state
+            .zones
+            .is_latest(object)
+            .then_some(LatestAppearance(object))
+    }
+
+    /// A spell on the stack, or as it last existed there (CR 608.2h).
+    pub(crate) fn spell_info(&self, object: ObjectId) -> Option<SpellLki> {
+        self.spell_on_stack(object)
+            .map(|spell| self.snapshot_spell_lki(spell))
+            .or_else(|| DepartedObject(object).spell_lki(self).cloned())
+    }
+
+    /// Remove an object without an arrival and keep physical-copy capture in sync.
+    pub(super) fn cease_object(
+        &mut self,
+        object: LatestAppearance,
+        from: Option<ZoneType>,
+        controller: PlayerId,
+    ) -> DepartedObject {
+        let object = object.into_id();
+        self.state.zones.remove_object(object);
+        self.capture_object_move(object, from, None, controller);
+        DepartedObject(object)
+    }
+
     /// The object a live battlefield permanent is.
     pub fn permanent_object(&self, permanent_id: PermanentId) -> Option<ObjectId> {
         let object = self.state.permanents.get(permanent_id.0)?.as_ref()?.object;
@@ -56,8 +153,8 @@ impl Game {
 
     /// The definition `viewer` may learn for a battlefield permanent: what
     /// `observed_source_definition` publishes, plus the printing behind a
-    /// face-down permanent for a viewer who may look at it (CR 708.5) or
-    /// while turning it face up shows it.
+    /// face-down permanent when the viewer may look at it (CR 708.5), while
+    /// turning it face up shows it, or after the game ends (CR 708.9).
     pub(crate) fn observed_permanent_definition(
         &self,
         viewer: PlayerId,
@@ -66,6 +163,9 @@ impl Game {
         let object = &self.state[permanent.object];
         if !object.is_face_down() {
             return self.observed_source_definition(permanent.object);
+        }
+        if self.is_game_over() {
+            return object.retained_base().0.catalog_id();
         }
         // Announcing the special action shows the creature and its cost
         // before the controller chooses which mana to spend.
@@ -124,7 +224,10 @@ impl Game {
     /// permanent (`ANONYMOUS` gives `None`).
     pub(crate) fn observed_source_definition(&self, object: ObjectId) -> Option<CardDefId> {
         if self.state.live(object).is_some() {
-            return self.state[object].definition_id.catalog_id();
+            return match self.state.effects.copy_on(object) {
+                Some((values, _)) => values.definition_id,
+                None => self.state[object].definition_id.catalog_id(),
+            };
         }
         match self.object_lki(object) {
             Some(lki) => lki.definition_id.catalog_id(),
@@ -181,26 +284,42 @@ impl Game {
             .unwrap_or_else(|| self.unnamed_label(object).to_owned())
     }
 
-    /// Snapshot the current battlefield object for triggers and LKI.
+    /// Snapshot the battlefield facts needed to collect triggers.
     pub(crate) fn snapshot_current_permanent(&self, object: ObjectId) -> Option<ObjectLki> {
+        self.snapshot_permanent(object, false)
+    }
+
+    /// Capture copiable values alongside battlefield facts before any move in
+    /// the batch can end a copy effect (CR 603.10a, 608.2h).
+    pub(super) fn snapshot_departing_permanent(&self, object: ObjectId) -> Option<ObjectLki> {
+        self.snapshot_permanent(object, true)
+    }
+
+    fn snapshot_permanent(&self, object: ObjectId, departing: bool) -> Option<ObjectLki> {
         let permanent_id = self.lookup_current_permanent(object).ok()?;
         let permanent = self.state.permanents[permanent_id].as_ref()?;
-        let definition = &self.state[object];
-        let characteristics = self.characteristics(permanent_id);
+        let definition = self.copiable_object(object);
+        let copiable = if departing {
+            default_content_pack().retain_copiable_values(&definition)
+        } else {
+            None
+        };
+        // LKI records whether activations exist. Their prices and mana outputs
+        // are only needed when using the abilities.
+        let characteristics = self.layer_view(permanent_id);
+        let mut modified = !permanent.counters.is_empty();
+        let mut attachments = Vec::new();
+        for id in self.attachments(permanent_id) {
+            modified = modified || self.attachment_modifies(id, permanent.controller);
+            if let Some(object) = self.permanent_object(id) {
+                attachments.push(object);
+            }
+        }
         Some(ObjectLki {
-            copiable: None,
+            copiable,
             transforms: permanent.transforms,
             inherited_from: self.inherited_definition_id(permanent_id),
-            granted_abilities: characteristics
-                .triggered_abilities
-                .iter()
-                .skip(if characteristics.abilities_lost {
-                    0
-                } else {
-                    definition.abilities.len()
-                })
-                .cloned()
-                .collect(),
+            granted_abilities: characteristics.granted_triggers(&definition).into(),
             keywords: characteristics.keywords,
             creature_types: characteristics.creature_types.clone(),
             permanent: permanent_id,
@@ -211,17 +330,19 @@ impl Game {
                 colors: characteristics.colors.clone(),
                 name: characteristics.name.clone(),
                 mana_value: self.object_mana_value(object),
-                has_no_abilities: !characteristics.has_abilities(None, definition),
+                has_no_abilities: !characteristics.has_abilities(None, &definition),
                 is_legendary: characteristics.is_legendary,
                 token: !definition.is_card(),
                 attacking: permanent.attacking,
                 in_combat: self.permanent_in_combat(permanent_id),
                 tapped: permanent.tapped,
+                modified,
                 entry_turn: permanent.entry_turn,
                 manifested: permanent.manifested,
                 face_down: definition.is_face_down(),
             }),
             attached_to: permanent.attached_to,
+            attachments: (!attachments.is_empty()).then(|| Box::new(attachments)),
             meld_partner: None,
             abilities_lost: characteristics.abilities_lost,
             dealt_damage_this_turn: permanent.damage_history.taken_this_turn(),
@@ -352,5 +473,77 @@ impl Game {
             }
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::player::PlayerConfig;
+
+    fn game() -> Game {
+        let players =
+            ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 20)].into()));
+        Game::new(Vec::from(players), 400_007, false)
+    }
+
+    #[test]
+    fn direct_move_rejects_a_second_handle_to_a_departed_appearance() {
+        let mut game = game();
+        let player = PlayerId(0);
+        let permanent = game.create_token("token.spirit", player).unwrap();
+        let token = game.permanent_object(permanent).unwrap();
+        let first = game.latest_appearance(token).unwrap();
+        let second = game.latest_appearance(token).unwrap();
+
+        let moved = game.move_appearance(first, ZoneType::Graveyard).unwrap();
+        let departed = moved.departed.unwrap();
+        assert_eq!(departed.id(), token);
+        assert_eq!(departed.lki(&game).unwrap().permanent, permanent);
+        let graveyard = moved.arrival.id();
+        assert!(game.move_appearance(second, ZoneType::Hand).is_none());
+        // CR 111.8: the arrival still can't move once it has left the battlefield.
+        assert!(game
+            .move_appearance(moved.arrival, ZoneType::Exile)
+            .is_none());
+        assert_eq!(
+            game.state.zones.zone_of(graveyard),
+            Some(ZoneType::Graveyard)
+        );
+    }
+
+    #[test]
+    fn direct_move_into_first_zone_has_no_departure() {
+        let mut game = game();
+        let token = game
+            .prepare_token("token.spirit", PlayerId(0), None)
+            .unwrap();
+        let appearance = game.latest_appearance(token).unwrap();
+        let moved = game
+            .move_appearance(appearance, ZoneType::Battlefield)
+            .unwrap();
+        assert!(moved.departed.is_none());
+        assert!(moved.meld_arrival.is_none());
+        assert_eq!(moved.arrival.id(), token);
+        assert!(game.lookup_current_permanent(token).is_ok());
+    }
+
+    #[test]
+    fn renewing_library_appearance_retires_the_old_handle_without_reordering() {
+        let mut game = game();
+        let player = PlayerId(0);
+        let top = game.state.zones.top(ZoneType::Library, player).unwrap();
+        let appearance = game.latest_appearance(top).unwrap();
+        let stale_after_renewal = game.latest_appearance(top).unwrap();
+        let renewed = game.renew_library_appearance(player, appearance);
+        assert_eq!(renewed.departed.unwrap().id(), top);
+        assert_ne!(renewed.arrival.id(), top);
+        assert_eq!(
+            game.state.zones.top(ZoneType::Library, player),
+            Some(renewed.arrival.id())
+        );
+        assert!(game
+            .move_appearance(stale_after_renewal, ZoneType::Hand)
+            .is_none());
     }
 }

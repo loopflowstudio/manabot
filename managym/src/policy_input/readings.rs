@@ -1,14 +1,11 @@
 //! Compile saved logical column readings to operations on physical fields.
 
 use super::Field;
+use crate::{ReadingScales, ScalarReading};
 
 #[derive(Clone, Copy)]
 enum Reading {
-    Copy,
-    Log,
-    Rank,
-    OneHot(usize),
-    Steps(usize),
+    Scalar(ScalarReading),
     FactValue,
     Duration(usize),
     Ordinal,
@@ -48,24 +45,16 @@ impl Readings {
         let mut columns = Vec::new();
         let mut width = 0;
         for (index, name) in readings.iter().enumerate() {
-            let sized = |size: &str| {
-                size.parse::<usize>()
-                    .ok()
-                    .filter(|&size| size > 0)
-                    .ok_or_else(|| format!("unknown policy input reading {name}"))
-            };
             let reading = match name.as_str() {
-                "as_is" | "fact_value_raw" => Reading::Copy,
-                "log" => Reading::Log,
-                "rank" => Reading::Rank,
                 "fact_value" if fact_payloads > 0 => Reading::FactValue,
                 "duration" => Reading::Duration(4),
                 "duration_two" => Reading::Duration(2),
                 "fact_id" => Reading::Ordinal,
-                "lookup" | "mask" | "own" | "gather" => continue,
-                name if name.starts_with("one_hot:") => Reading::OneHot(sized(&name[8..])?),
-                name if name.starts_with("steps:") => Reading::Steps(sized(&name[6..])?),
-                _ => return Err(format!("unknown policy input reading {name}")),
+                _ => match ScalarReading::parse(name) {
+                    Some(ScalarReading::Skip) => continue,
+                    Some(scalar) => Reading::Scalar(scalar),
+                    None => return Err(format!("unknown policy input reading {name}")),
+                },
             };
             let (field, half) = fields[index];
             columns.push(Column {
@@ -76,7 +65,7 @@ impl Readings {
                 fact_payload: index < fact_payloads,
             });
             width += match reading {
-                Reading::OneHot(size) | Reading::Steps(size) => size + 1,
+                Reading::Scalar(scalar) => scalar.width(),
                 Reading::Duration(size) => size,
                 _ => 1,
             };
@@ -88,7 +77,7 @@ impl Readings {
         &self,
         row: &[u8],
         out: &mut [f32],
-        scales: &Scales,
+        scales: &ReadingScales,
         fact: Option<&FactReading>,
         suppress: Option<(usize, usize)>,
     ) {
@@ -107,33 +96,19 @@ impl Readings {
             };
             let at = column.target;
             match column.reading {
-                Reading::Copy => out[at] = value,
+                Reading::Scalar(scalar) => scalar.write(value, &mut out[at..], scales),
                 Reading::FactValue => {
                     let fact = fact.expect("bound fact reading");
                     out[at] = if fact.program {
                         0.0
                     } else if fact.count {
-                        scales.log(value)
+                        scales.log(f64::from(value))
                     } else {
                         value
                     };
                 }
-                Reading::Log => out[at] = scales.log(value),
-                Reading::Rank => out[at] = value / scales.rank,
                 Reading::Ordinal => {
                     out[at] = fact.map_or(0.0, |fact| fact.ordinal as f32 / scales.rank)
-                }
-                Reading::OneHot(size) => {
-                    let code = (value as usize).min(size + 1);
-                    if code > 0 {
-                        out[at + code - 1] = 1.0;
-                    }
-                }
-                Reading::Steps(size) => {
-                    out[at] = value;
-                    let count = (f64::from(value) * 10.0).round_ties_even() as usize;
-                    let flags = count.min(size);
-                    out[at + 1..at + 1 + flags].fill(1.0);
                 }
                 Reading::Duration(size) => {
                     let code = value as usize;
@@ -143,23 +118,5 @@ impl Readings {
                 }
             }
         }
-    }
-}
-
-pub(super) struct Scales {
-    pub rank: f32,
-    pub log_counts: Vec<f32>,
-}
-
-impl Scales {
-    fn log(&self, value: f32) -> f32 {
-        let magnitude = value.abs();
-        let index = magnitude as usize;
-        let log = if index < self.log_counts.len() && index as f32 == magnitude {
-            self.log_counts[index]
-        } else {
-            (f64::from(magnitude).ln_1p() / 10.0) as f32
-        };
-        log.copysign(value)
     }
 }

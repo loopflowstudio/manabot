@@ -128,7 +128,7 @@ fn content_pack_clone_allocations_do_not_scale_with_definition_bytes() {
     // Mutating through the object gives each copy its own definition.
     let extra_text = "x".repeat(SYNTHETIC_TEXT_BYTES);
     for object in expanded_game.state.objects.iter_mut() {
-        object.text_box.push_str(&extra_text);
+        object.text_box = format!("{}{extra_text}", object.text_box).into();
     }
     let payload_delta =
         definition_text_bytes(&expanded_game).saturating_sub(definition_text_bytes(&baseline_game));

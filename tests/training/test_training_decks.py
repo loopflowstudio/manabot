@@ -40,6 +40,7 @@ from manabot.model.world import (
     validate_agent_setup,
 )
 from manabot.policy.spans import ObservationSelection
+from manabot.scene.rows import SceneRows
 from manabot.training.decks import UniformDecks
 from manabot.training.rollout import collection
 from manabot.training.rollout.collection import (
@@ -395,9 +396,21 @@ def test_failure_records_actual_sampled_decks(
         rows: np.ndarray,
         acting: np.ndarray,
         inference: CollectionScope,
+        action_types: dict[str, int],
+        operation: str = "learner_inference",
+        *,
+        observation: ObservationSelection | SceneRows | None = None,
     ) -> np.ndarray:
         nonlocal calls
-        actions = original(collector, rows, acting, inference)
+        actions = original(
+            collector,
+            rows,
+            acting,
+            inference,
+            action_types,
+            operation,
+            observation=observation,
+        )
         calls += 1
         if calls == 2:
             actions[0] = -1
@@ -478,6 +491,29 @@ def test_independent_population_retains_event_ids_and_mirrors(tmp_path: Path) ->
         UniformDecks(
             decks=(deck,), sampling="uniform-independent-v1", entry_ids=("same", "same")
         )
+
+
+def test_grouped_population_reaches_recorded_roots(decks: UniformDecks) -> None:
+    source = UniformDecks(
+        decks=decks.decks, sampling="uniform-independent-v1", group_sizes=(1, 2)
+    )
+    collector = _collector(source)
+    try:
+        env = collector._env
+        grouped = env.current_player_configs()
+        seeds = env.current_game_seeds()
+        assert env.identities["deck_source"]["group_sizes"] == [1, 2]
+        env.reset_seeds_into_buffers(seeds)
+        assert [[p.name for p in pair] for pair in grouped] == [
+            [p.name for p in pair] for pair in env.current_player_configs()
+        ]
+    finally:
+        close_collector(collector)
+    for sizes in ((1, 1), (0, 3), (4,)):
+        with pytest.raises(ValueError, match="deck groups"):
+            UniformDecks(
+                decks=decks.decks, sampling="uniform-independent-v1", group_sizes=sizes
+            )
 
 
 @pytest.mark.parametrize("mode", ["closed", "mixed"])

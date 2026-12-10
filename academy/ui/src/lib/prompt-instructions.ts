@@ -7,7 +7,7 @@ export const DECISION_PROMPTS: Readonly<Record<string, string>> = {
   SCRY: 'Scry — keep each card on top or put it on the bottom.',
   DISCARD: 'Choose a card to discard.',
   LEGEND_RULE: 'Choose which legendary permanent to keep.',
-  LOOK_AND_SELECT: 'Look at the revealed cards — choose what to take.',
+  LOOK_AND_SELECT: 'Choose from the offered cards.',
   PAY_OR_NOT: 'Optional cost — pay it or decline.',
   MODAL: 'Choose a mode.',
   LEARN: 'Learn — take a Lesson from your sideboard, discard and draw, or decline.',

@@ -1,4 +1,4 @@
-"""Differentiable damped policy and critic losses over a framework's RL primitives.
+"""Differentiable damped policy and critic losses.
 
 `damped_policy_loss` returns one actor term per row. `minibatch_objective`
 combines the selected actor rows and all critic rows with the weights of their
@@ -6,92 +6,30 @@ logical minibatch. Both operate directly on the learner's differentiable arrays.
 This module can also be used independently of game, rollout and model code.
 """
 
-import math
-from typing import Any, Protocol
+from __future__ import annotations
 
+import math
+
+import torch
+from torch import Tensor
+
+from manabot.backends.torch import rl
 from manabot.training.updates.decision_weights import actor_term, critic_term
 from manabot.training.updates.health import Require
 
-# The framework owns array operations, indexing, reductions and differentiation.
-type Array = Any
-
-
-class LossTerms(Protocol):
-    """Framework operations composing the actor and critic objective."""
-
-    def float64_operand(self, tensor: Array) -> Array: ...
-
-    def constant(self, tensor: Array) -> Array: ...
-
-    def legal_mask(self, mask: Array) -> Array: ...
-
-    def policy_logs(
-        self, logits: Array, valid: Array, *, check_numerics: bool = True
-    ) -> Array: ...
-
-    def check_policy(
-        self,
-        logits: Array,
-        valid: Array,
-        logs: Array,
-        *,
-        check: Require[Array],
-        log_partition: Array | None = None,
-    ) -> None: ...
-
-    def policy_logs_and_partition(
-        self, logits: Array, valid: Array, *, check_numerics: bool = True
-    ) -> tuple[Array, Array]: ...
-
-    def action_logs(self, logs: Array, actions: Array) -> Array: ...
-
-    def reference_logs(self, reference: Array, valid: Array) -> Array: ...
-
-    def clipped_surrogate(
-        self, log_ratio: Array, advantages: Array, clip: float
-    ) -> Array: ...
-
-    def reverse_kl(self, logs: Array, target_logs: Array, valid: Array) -> Array: ...
-
-    def forward_kl(self, logs: Array, target_logs: Array, valid: Array) -> Array: ...
-
-    def squared_value_loss(self, values: Array, targets: Array) -> Array: ...
-
-    def categorical_value_loss(self, value_logits: Array, targets: Array) -> Array: ...
-
-    def check_logs(
-        self, logs: Array, valid: Array, *, check: Require[Array] = ...
-    ) -> None: ...
-
-    def check_probabilities(
-        self,
-        probabilities: Array,
-        valid: Array,
-        *,
-        positive: bool,
-        check: Require[Array] = ...,
-    ) -> None: ...
-
-    def require(self, condition: Array, invariant: str, **tensors: Array) -> None: ...
-
-    def weighted_sum(self, values: Array, weights: Array) -> Array: ...
-
-    def selected_mean(self, values: Array, selected: Array) -> Array: ...
-
 
 def check_damped_inputs(
-    rl: LossTerms,
-    behavior_logs: Array,
-    reference: Array,
-    valid: Array,
-    advantages: Array,
+    behavior_logs: Tensor,
+    reference: Tensor,
+    valid: Tensor,
+    advantages: Tensor,
     *,
-    check: Require[Array],
+    check: Require,
 ) -> None:
     rl.check_logs(behavior_logs, valid, check=check)
     rl.check_probabilities(reference, valid, positive=True, check=check)
     check(
-        advantages.abs() < float("inf"),
+        torch.isfinite(advantages),
         "nonfinite_advantages",
         advantages=advantages,
         valid=valid,
@@ -99,27 +37,28 @@ def check_damped_inputs(
 
 
 def damped_policy_loss(
-    rl: LossTerms,
-    logits: Array,
-    actions: Array,
-    advantages: Array,
-    behavior_logs: Array,
-    reference: Array,
-    valid: Array,
+    logits: Tensor,
+    actions: Tensor,
+    advantages: Tensor,
+    behavior_logs: Tensor,
+    reference: Tensor,
+    valid: Tensor,
     *,
     clip: float,
     collection_kl: float,
     tau: float,
     reference_forward_kl: float = 0.0,
     logit_z_loss: float = 0.0,
-    teacher_logs: Array | None = None,
+    advantage_scale: float = 1.0,
+    teacher_logs: Tensor | None = None,
     teacher_policy_weight: float = 0.0,
-    logs: Array | None = None,
-    log_partition: Array | None = None,
+    logs: Tensor | None = None,
+    log_partition: Tensor | None = None,
     check_numerics: bool = True,
-) -> Array:
+) -> Tensor:
     """The damped policy objective, equation (6), per row [B] over offers [B,A].
 
+    A fixed advantage scale changes only the clipped surrogate's gradient.
     An optional forward KL keeps a restoring gradient on rare legal offers.
     Optional z-loss penalizes the squared log-partition of legal policy logits.
     An optional decaying kickstarting term (`teacher_policy_weight *
@@ -151,18 +90,20 @@ def damped_policy_loss(
         or reference_forward_kl < 0
         or logit_z_loss < 0
         or not math.isfinite(logit_z_loss)
+        or advantage_scale <= 0
+        or not math.isfinite(advantage_scale)
         or teacher_policy_weight < 0
     ):
         raise ValueError("invalid damping coefficients")
     if check_numerics:
         check_damped_inputs(
-            rl, behavior_logs, reference, valid, advantages, check=rl.require
+            behavior_logs, reference, valid, advantages, check=rl.require
         )
         if ((actions < 0) | (actions >= logits.shape[-1])).any():
             raise ValueError("action index outside legal support")
     # Admitted behavior logs are finite on legal offers and -inf on padding.
     # Gather before subtracting so padding never contributes -inf - -inf.
-    chosen_behavior = rl.action_logs(rl.constant(behavior_logs), actions)
+    chosen_behavior = rl.action_logs(behavior_logs.detach(), actions)
     if check_numerics and not (chosen_behavior > -float("inf")).all():
         raise ValueError("sampled action is not legal")
     if logs is None:
@@ -178,6 +119,8 @@ def damped_policy_loss(
         )
     ratio_logs = rl.action_logs(logs, actions) - chosen_behavior
     surrogate = rl.clipped_surrogate(ratio_logs, advantages, clip)
+    if advantage_scale != 1.0:
+        surrogate = advantage_scale * surrogate
     magnet_logs = rl.reference_logs(reference, valid)
     loss = (
         surrogate
@@ -204,37 +147,36 @@ def damped_policy_loss(
 
 
 def minibatch_objective(
-    rl: LossTerms,
-    logits: Array,
-    value_logits: Array,
-    valid: Array,
+    logits: Tensor,
+    value_logits: Tensor,
+    valid: Tensor,
     *,
-    actions: Array,
-    advantages: Array,
-    value_targets: Array,
-    behavior_logs: Array,
-    reference: Array,
-    actor_mask: Array,
+    actions: Tensor,
+    advantages: Tensor,
+    value_targets: Tensor,
+    behavior_logs: Tensor,
+    reference: Tensor,
+    actor_mask: Tensor,
     categorical: bool,
     clip: float,
     collection_kl: float,
     tau: float,
     reference_forward_kl: float = 0.0,
     logit_z_loss: float = 0.0,
-    teacher_logs: Array | None = None,
+    advantage_scale: float = 1.0,
+    teacher_logs: Tensor | None = None,
     teacher_policy_weight: float = 0.0,
-    teacher_value_targets: Array | None = None,
+    teacher_value_targets: Tensor | None = None,
     teacher_value_weight: float = 0.0,
     policy_weight: float = 1.0,
     value_weight: float = 1.0,
-    weights: Array | None = None,
-    logs: Array | None = None,
-    log_partition: Array | None = None,
+    weights: Tensor | None = None,
+    logs: Tensor | None = None,
+    log_partition: Tensor | None = None,
     check_numerics: bool = True,
-) -> tuple[Array, Array, Array]:
+) -> tuple[Tensor, Tensor, Tensor]:
     """The damped rule's loss on one minibatch: (loss, policy loss, value loss).
 
-    `rl` is a backend's `rl` module and every array is that backend's:
     float32 `logits` [B,A] and critic output ([B,1], or [B,3] outcome logits
     when `categorical`) from the current forward, the legal mask [B,A], and
     the constants `actions` [B], `advantages` [B], `value_targets` ([B] or
@@ -246,9 +188,7 @@ def minibatch_objective(
     if teacher_value_weight < 0:
         raise ValueError("invalid teacher value weight")
     policy_loss = actor_term(
-        rl,
         damped_policy_loss(
-            rl,
             logits,
             actions,
             advantages,
@@ -260,6 +200,7 @@ def minibatch_objective(
             tau=tau,
             reference_forward_kl=reference_forward_kl,
             logit_z_loss=logit_z_loss,
+            advantage_scale=advantage_scale,
             teacher_logs=teacher_logs,
             teacher_policy_weight=teacher_policy_weight,
             logs=logs,
@@ -270,20 +211,12 @@ def minibatch_objective(
         policy_weight,
         weights,
     )
-    if categorical:
-        value_rows = rl.categorical_value_loss(value_logits, value_targets)
-    else:
-        # Representation ablation, not the paper's outcome objective.
-        value_rows = rl.squared_value_loss(value_logits, value_targets)
+    value_error = rl.categorical_value_loss if categorical else rl.squared_value_loss
+    value_rows = value_error(value_logits, value_targets)
     if teacher_value_weight:
         if teacher_value_targets is None:
             raise ValueError("teacher value weight requires teacher_value_targets")
-        teacher_constant = rl.constant(teacher_value_targets)
-        teacher_value_rows = (
-            rl.categorical_value_loss(value_logits, teacher_constant)
-            if categorical
-            else rl.squared_value_loss(value_logits, teacher_constant)
-        )
+        teacher_value_rows = value_error(value_logits, teacher_value_targets.detach())
         value_rows = value_rows + teacher_value_weight * teacher_value_rows
-    value_loss = critic_term(rl, value_rows, value_weight, weights)
+    value_loss = critic_term(value_rows, value_weight, weights)
     return policy_loss + rl.float64_operand(value_loss), policy_loss, value_loss

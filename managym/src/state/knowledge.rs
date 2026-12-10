@@ -8,14 +8,32 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{card::CardDefId, game_object::ObjectId};
 
-/// Exact public appearances from continuous library-top effects (CR 401.6).
+/// Exact public appearances of one owner's library cards. `current` and
+/// `revealed` belong to continuous library-top effects (CR 401.6);
+/// `instruction` holds the cards the resolving spell or ability is keeping
+/// revealed in the library (CR 701.20a), until that instruction finishes.
 /// Remembered definitions and private looks belong to LibraryKnowledge.
 #[derive(Clone, Debug, Default, serde::Serialize)]
-pub(crate) struct LibraryTopExposure {
+pub(crate) struct LibraryExposure {
     #[serde(serialize_with = "super::game_object::exact")]
     pub current: Option<ObjectId>,
     #[serde(serialize_with = "super::game_object::exact")]
     pub revealed: BTreeSet<ObjectId>,
+    #[serde(
+        serialize_with = "super::game_object::exact",
+        skip_serializing_if = "BTreeSet::is_empty"
+    )]
+    pub instruction: BTreeSet<ObjectId>,
+}
+
+impl LibraryExposure {
+    pub fn is_empty(&self) -> bool {
+        self.revealed.is_empty() && self.instruction.is_empty()
+    }
+
+    pub fn contains(&self, object: ObjectId) -> bool {
+        self.revealed.contains(&object) || self.instruction.contains(&object)
+    }
 }
 
 pub const KNOWN_LIBRARY_CAPACITY: usize = 10;
@@ -37,12 +55,6 @@ impl LibraryKnowledge {
     pub fn forget_order(&mut self) {
         self.public.clear();
         self.own.clear();
-    }
-
-    /// A top departure has a publicly identified position. Return the
-    /// definition the opponent already knew there, if any.
-    pub fn remove_top(&mut self) -> Option<CardDefId> {
-        self.remove_position(0)
     }
 
     /// Public departure at an identified position shifts only the facts below it.
@@ -131,9 +143,9 @@ mod tests {
         knowledge.own = knowledge.public.clone();
         knowledge.insert_top(None, Some(CardDefId(2)));
         assert_eq!(knowledge.public, BTreeMap::from([(1, CardDefId(1))]));
-        assert_eq!(knowledge.remove_top(), None);
+        assert_eq!(knowledge.remove_position(0), None);
         assert_eq!(knowledge.public, BTreeMap::from([(0, CardDefId(1))]));
-        assert_eq!(knowledge.remove_top(), Some(CardDefId(1)));
+        assert_eq!(knowledge.remove_position(0), Some(CardDefId(1)));
         assert!(knowledge.is_empty());
     }
 

@@ -122,7 +122,9 @@ fn carnelian_orb_mana_floated_first_is_a_distinct_unit_the_player_may_keep() {
         &mut s,
         |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == last),
     );
-    while s.game().state.stack_objects.is_empty() {
+    // The spell is on the stack from its announcement (CR 601.2a); spend
+    // until it is cast (CR 601.2i).
+    while s.game().state.turn.casts.this_turn[0].is_empty() {
         let labels = offer_labels(&s);
         assert!(
             labels.iter().any(|label| label.contains("haste")),
@@ -184,4 +186,91 @@ fn automatic_payment_spends_the_orbs_unit_first_on_a_dragon_and_last_otherwise()
         // The unit left is the Orb's own class unless the Dragon took it.
         assert_eq!(left.classes().is_empty(), on_receipt, "{name}");
     }
+}
+
+#[test]
+fn carnelian_orb_haste_can_come_from_alternative_or_additional_payment() {
+    use crate::support::game::move_to_hand;
+    use managym::state::{
+        ability::Condition,
+        card::{AdditionalCost, AlternativeCost},
+        mana::ManaCost,
+    };
+
+    for alternative in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Carnelian Orb of Dragonkind", "Shivan Dragon"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let orb = s.force_permanent_on_battlefield(0, "Carnelian Orb of Dragonkind");
+        let dragon = move_to_hand(&mut s, "Shivan Dragon");
+        if alternative {
+            s.game_mut().state[dragon]
+                .alternative_costs
+                .push(AlternativeCost::pay_mana(
+                    ManaCost::parse("{R}"),
+                    Condition::YourTurn,
+                ));
+        } else {
+            s.game_mut().state[dragon]
+                .additional_costs
+                .push(AdditionalCost::Kicker(
+                    managym::state::ability::PaymentCost::Mana(ManaCost::parse("{R}")),
+                ));
+            s.set_player_mana_pool(0, "4RR");
+        }
+        cast_card(&mut s, dragon);
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::PayOrNot {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        let spell = top_spell(&s);
+        assert_eq!(spell.spent.total(), if alternative { 1 } else { 7 });
+        assert!(tapped(&s, orb));
+        settle(&mut s);
+        let dragon = permanent_named(&s, "Shivan Dragon");
+        assert!(crate::support::inspect::keywords(&s, dragon).has(Keyword::Haste));
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+        assert!(!crate::support::inspect::keywords(&s, dragon).has(Keyword::Haste));
+    }
+}
+
+#[test]
+fn carnelian_orb_does_not_give_haste_to_later_dragons() {
+    use crate::support::game::{move_to_hand, until_end_of_turn};
+    use managym::state::effect::Modification;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Carnelian Orb of Dragonkind",
+        "Gray Ogre",
+        "Clone Legion",
+        "Shivan Dragon",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let orb = s.force_permanent_on_battlefield(0, "Carnelian Orb of Dragonkind");
+    s.force_permanent_on_battlefield(1, "Shivan Dragon");
+    s.set_player_mana_pool(0, "2");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    cast_card(&mut s, ogre);
+    assert!(tapped(&s, orb));
+    settle(&mut s);
+    let ogre = permanent_named(&s, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddSubtypes(vec!["Dragon".into()]),
+    );
+    assert!(s.game().characteristics(ogre).has_subtype("Dragon"));
+    assert!(!crate::support::inspect::keywords(&s, ogre).has(Keyword::Haste));
+
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "6UU");
+    let legion = move_to_hand(&mut s, "Clone Legion");
+    cast_card(&mut s, legion);
+    assert!(s.choose_target(managym::state::game_object::Target::Player(PlayerId(1))));
+    assert!(tapped(&s, orb));
+    assert!(!top_spell(&s).spent.keywords_gained().has(Keyword::Haste));
+    settle(&mut s);
+    let [dragon] = s.battlefield_permanents_named(0, "Shivan Dragon")[..] else {
+        panic!("Clone Legion copies the opponent's Dragon");
+    };
+    assert!(!crate::support::inspect::keywords(&s, dragon).has(Keyword::Haste));
 }

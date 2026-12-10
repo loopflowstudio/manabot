@@ -1,0 +1,48 @@
+{
+  "name": "reverse_the_lifelink_race",
+  "category": "race",
+  "note": "The Kids need two attacks and three damage from Searing Blood. Kill the Gator before it can deal lethal damage or gain life. Burning the Inspector leaves the Gator's clock intact.",
+  "decks": {
+    "hero": {"Glider Kids": 1, "Mountain": 38, "Searing Blood": 1},
+    "villain": {"Callous Inspector": 1, "Cat-Gator": 1, "Plains": 38}
+  },
+  "setup": {
+    "hero": {
+      "life": 2,
+      "hand": ["Searing Blood"],
+      "battlefield": [
+        {"name": "Glider Kids"},
+        {"name": "Mountain"},
+        {"name": "Mountain"}
+      ]
+    },
+    "villain": {
+      "life": 7,
+      "battlefield": [
+        {"name": "Cat-Gator", "tapped": true},
+        {"name": "Callous Inspector", "tapped": true}
+      ]
+    }
+  },
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "cast", "card": "Searing Blood"},
+    {"kind": "target", "side": "villain", "card": "Cat-Gator"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "pass"},
+    {"kind": "decline"},
+    {"kind": "pass"},
+    {"kind": "play_land", "card": "Mountain"},
+    {"kind": "attack", "card": "Glider Kids"}
+  ],
+  "allow_prefixes": [
+    [{"kind": "pass"}]
+  ],
+  "traps": [
+    [
+      {"kind": "cast", "card": "Searing Blood"},
+      {"kind": "target", "card": "Callous Inspector", "side": "villain"}
+    ]
+  ],
+  "win_by": 3
+}

@@ -182,6 +182,85 @@ fn cr_601_3a_void_winnower_allows_odd_x_rolling_thunder() {
 }
 
 #[test]
+fn void_winnower_checks_mana_value_not_the_taxed_or_discounted_price() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{can_cast, top_spell},
+        play::{cast_card, pay_rest},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Void Winnower",
+        "Altar's Reap",
+        "Thunderscape Familiar",
+        "Thalia, Guardian of Thraben",
+        "Unsummon",
+    ]);
+    let familiar = s.force_permanent_on_battlefield(0, "Thunderscape Familiar");
+    let reap = move_to_hand(&mut s, "Altar's Reap");
+    s.set_player_mana_pool(0, "B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        can_cast(&s, reap),
+        "Familiar reduces the total cost to one black mana"
+    );
+    s.force_permanent_on_battlefield(1, "Void Winnower");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, reap), "Reap still has mana value two");
+
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let unsummon = move_to_hand(&mut s, "Unsummon");
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, unsummon);
+    assert!(s.choose_target(Target::Permanent(familiar)));
+    pay_rest(&mut s);
+    assert_eq!(
+        top_spell(&s).spent.total(),
+        2,
+        "Unsummon still has mana value one"
+    );
+}
+
+#[test]
+fn void_winnower_counts_x_as_zero_on_the_battlefield() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, set_counters},
+        inspect::library_card,
+        play::attack_with,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, permanent::CounterKind},
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Void Winnower",
+        "Wildwood Scourge",
+        "Fblthp, Knows the Way",
+        "Gray Ogre",
+    ]);
+    let winnower = s.force_permanent_on_battlefield(0, "Void Winnower");
+    let scourge = s.force_permanent_on_battlefield(1, "Wildwood Scourge");
+    set_counters(&mut s, scourge, CounterKind::PlusOnePlusOne, 3);
+    let fblthp = s.force_permanent_on_battlefield(1, "Fblthp, Knows the Way");
+    set_counters(&mut s, fblthp, CounterKind::PlusOnePlusOne, 3);
+    let ogre = library_card(&s, 1, "Gray Ogre");
+    let manifest = s.game_mut().manifest(ogre, PlayerId(1));
+    let manifest = s.game().lookup_current_permanent(manifest).unwrap();
+    clear_summoning_sickness(&mut s, winnower);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, winnower);
+    let blocks = crate::walk_block_declaration(&mut s);
+    assert!(blocks
+        .iter()
+        .any(|(id, targets)| *id == scourge && targets.contains(&winnower)));
+    assert!(blocks
+        .iter()
+        .all(|(id, _)| *id != fblthp && *id != manifest));
+}
+
+#[test]
 fn source_relative_cast_prohibition_filters_announced_x() {
     use crate::support::{
         game::{five_color_unfunded_setup, move_to_hand},
@@ -193,6 +272,7 @@ fn source_relative_cast_prohibition_filters_announced_x() {
         state::{
             ability::Actor,
             card::StaticAbility,
+            effect::Modification,
             mana::Color,
             permanent::EntryChoice,
             predicate::{CardPredicate, SourceRelation},
@@ -208,13 +288,16 @@ fn source_relative_cast_prohibition_filters_announced_x() {
             .as_mut()
             .unwrap()
             .chosen = Some(std::sync::Arc::new(EntryChoice::Color(color)));
-        s.game_mut().state[object].statics = vec![StaticAbility::CantCast {
+        s.game_mut().state[object].statics = vec![StaticAbility::PlayerHas {
             who: Actor::Opponent,
-            spells: CardPredicate {
-                even_mana_value: true,
-                ..Default::default()
-            }
-            .and_not(CardPredicate::default().with_source(SourceRelation::ChosenColor)),
+            modification: Box::new(Modification::CantCast(Box::new(
+                CardPredicate {
+                    even_mana_value: true,
+                    ..Default::default()
+                }
+                .and_not(CardPredicate::default().with_source(SourceRelation::ChosenColor)),
+            ))),
+            condition: None,
         }];
         s.set_player_mana_pool(0, "1RR");
         s.game_mut().scenario_refresh_priority().unwrap();
@@ -270,11 +353,97 @@ fn void_winnower_keeps_only_even_mana_value_opposing_creatures_from_blocking() {
             let expected = (controller == 0).then_some(RestrictionView {
                 kind: PermanentRestriction::CantBlock,
                 source: Some("Void Winnower".into()),
+                amount: None,
             });
             assert_eq!(
                 details[&bear_id].restrictions.as_slice(),
                 expected.as_slice()
             );
+        }
+    }
+}
+
+/// A creature that can't block, under an opposing Void Winnower and a "can't
+/// block this turn" effect, shows its own restriction once beside Void
+/// Winnower's.
+#[test]
+fn void_winnower_beside_a_creature_that_cant_block_reports_each_source_once() {
+    use crate::support::{
+        cards::cant_block_sources,
+        game::{five_color_setup, until_end_of_turn},
+    };
+    use managym::state::{card::Restriction, effect::Modification};
+    let mut s = five_color_setup(&["Void Winnower", "Vampire Interloper"]);
+    s.force_permanent_on_battlefield(0, "Void Winnower");
+    // Mana value 2: Void Winnower keeps it from blocking too.
+    let interloper = s.force_permanent_on_battlefield(1, "Vampire Interloper");
+    until_end_of_turn(
+        &mut s,
+        interloper,
+        Modification::Restriction(Restriction::CantBlock),
+    );
+    let mut sources = cant_block_sources(&s, interloper);
+    sources.sort();
+    assert_eq!(sources, [None, Some("Void Winnower".to_owned())]);
+}
+
+#[test]
+fn stasis_snare_exiles_its_target_until_it_leaves_and_binds_both_appearances() {
+    crate::support::cards::assert_linked_exile_departure("Stasis Snare", false, 0);
+}
+
+#[test]
+fn stasis_snare_breaks_attachments_and_returns_a_new_nontoken_object() {
+    use crate::support::{
+        game::{five_color_setup, move_card, set_counters},
+        inspect::{card_of, counters, now, permanent, permanent_of, zone_of},
+        play::{settle, stack_departures},
+    };
+    use managym::state::{
+        game_object::{AttachmentTarget, PlayerId, Target},
+        permanent::CounterKind,
+        zone::ZoneType,
+    };
+
+    for token in [false, true] {
+        let mut s =
+            five_color_setup(&["Stasis Snare", "Gray Ogre", "Pacifism", "Trusty Boomerang"]);
+        let creature = if token {
+            s.game_mut()
+                .create_token("token.soldier", PlayerId(1))
+                .unwrap()
+        } else {
+            s.force_permanent_on_battlefield(1, "Gray Ogre")
+        };
+        let card = card_of(&s, creature);
+        let aura = s.force_permanent_on_battlefield(1, "Pacifism");
+        let equipment = s.force_permanent_on_battlefield(1, "Trusty Boomerang");
+        let aura_card = card_of(&s, aura);
+        for attached in [aura, equipment] {
+            s.game_mut().state.permanents[attached]
+                .as_mut()
+                .unwrap()
+                .attached_to = Some(AttachmentTarget::Permanent(card));
+        }
+        set_counters(&mut s, creature, CounterKind::PlusOnePlusOne, 1);
+        let snare = crate::support::game::enter_battlefield(&mut s, "Stasis Snare");
+        stack_departures(&mut s);
+        assert!(s.choose_target(Target::Permanent(creature)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), (!token).then_some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, aura_card), Some(ZoneType::Graveyard));
+        assert_eq!(permanent(&s, equipment).attached_to, None);
+        let exiled = (!token).then(|| now(&s, card));
+        let source = card_of(&s, snare);
+        move_card(&mut s, source, ZoneType::Hand);
+        settle(&mut s);
+        if token {
+            assert_eq!(zone_of(&s, card), None);
+        } else {
+            assert_ne!(now(&s, card), card);
+            assert_ne!(Some(now(&s, card)), exiled);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+            assert_eq!(counters(&s, permanent_of(&s, card).unwrap()), 0);
         }
     }
 }

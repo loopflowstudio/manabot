@@ -8,7 +8,6 @@ import json
 from pathlib import Path
 import sqlite3
 import threading
-from types import SimpleNamespace
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -24,6 +23,8 @@ from managym.experience import ProtocolV1ConformanceBundle
 from tests.academy.socket_messages import (
     find_offer as _offer,
     make_command as _command,
+    play_frame,
+    send_offer,
     settled_message,
 )
 
@@ -53,10 +54,10 @@ def _pick_action(actions: list[dict]) -> int:
         "PRIORITY_PASS_PRIORITY",
     }
     for action in actions:
-        if action["type"] in preferred_action_types:
-            return int(action["index"])
+        if action["action_type"] in preferred_action_types:
+            return int(action["id"])
 
-    return int(actions[0]["index"])
+    return int(actions[0]["id"])
 
 
 def test_protocol_v1_bolt_and_pass_offers_round_trip(
@@ -232,7 +233,7 @@ def test_protocol_v1_rejects_stale_and_dedupes_retry(monkeypatch, tmp_path):
     with TestClient(app) as client:
         with client.websocket_connect("/ws/play") as websocket:
             websocket.send_json({"type": "new_game", "config": config})
-            old_frame = settled_message(websocket)["frame"]
+            old_frame = settled_message(websocket)["recovery"]["frame"]
             first_command = _command(
                 old_frame,
                 _offer(old_frame, action_type="CHOOSE_MODE", label="Keep hand"),
@@ -309,16 +310,15 @@ def test_websocket_new_game_action_loop_and_trace_output(monkeypatch, tmp_path):
             assert not {"session_id", "resume_token", "table"} & set(payload)
 
             max_steps = 300
-            while payload["type"] != "game_over":
-                assert payload["type"] == "observation"
+            while not play_frame(payload)["projection"]["game_over"]:
                 seen_observation_messages += 1
-                assert payload["data"]["agent"]["player_index"] == 0
-                assert payload["actions"], (
+                assert play_frame(payload)["projection"]["agent"]["player_index"] == 0
+                assert play_frame(payload)["offers"], (
                     "Expected hero actions when observation is emitted"
                 )
 
-                action_index = _pick_action(payload["actions"])
-                websocket.send_json({"type": "action", "index": action_index})
+                action_index = _pick_action(play_frame(payload)["offers"])
+                send_offer(websocket, payload, action_index)
                 payload = settled_message(websocket)
 
                 max_steps -= 1
@@ -326,7 +326,7 @@ def test_websocket_new_game_action_loop_and_trace_output(monkeypatch, tmp_path):
                     "Game did not complete within expected step budget"
                 )
 
-            assert payload["winner"] in {0, 1, None}
+            assert play_frame(payload)["winner"] in {0, 1, None}
 
     assert seen_observation_messages > 0
 
@@ -340,16 +340,21 @@ def test_websocket_new_game_action_loop_and_trace_output(monkeypatch, tmp_path):
     assert trace_payload["final_observation"]["game_over"] is True
 
 
-def test_websocket_rejects_action_without_active_game(monkeypatch, tmp_path):
+def test_websocket_rejects_retired_action_without_stepping(monkeypatch, tmp_path):
     monkeypatch.setattr(trace_store, "TRACES_DIR", tmp_path)
     server.LIVE_GAMES.clear()
 
     with TestClient(app) as client:
         with client.websocket_connect("/ws/play") as websocket:
+            websocket.send_json({"type": "new_game", "config": {"seed": 5}})
+            frame = play_frame(settled_message(websocket))
+            game = server.LIVE_GAMES[frame["match_id"]].game
             websocket.send_json({"type": "action", "index": 0})
-            payload = settled_message(websocket)
-            assert payload["type"] == "error"
-            assert "No active game session" in payload["message"]
+            error = settled_message(websocket)
+            assert error["type"] == "control_error"
+            assert error["code"] == "unsupported_message"
+            assert game.revision == frame["revision"]
+            assert game.current_recovery("explicit_resync")["frame"] == frame
 
 
 def test_websocket_can_resume_existing_session(monkeypatch, tmp_path):
@@ -365,15 +370,13 @@ def test_websocket_can_resume_existing_session(monkeypatch, tmp_path):
                 }
             )
             payload = settled_message(websocket)
-            assert payload["type"] == "observation"
             game_id = payload["game"]
             presentation_cursor = payload["recovery"]["presentation_cursor"]
 
-            first_action = _pick_action(payload["actions"])
-            websocket.send_json({"type": "action", "index": first_action})
+            first_action = _pick_action(play_frame(payload)["offers"])
+            send_offer(websocket, payload, first_action)
             payload = settled_message(websocket)
-            assert payload["type"] == "observation"
-            frame_before_reconnect = payload["recovery"]["frame"]
+            frame_before_reconnect = play_frame(payload)
 
         with client.websocket_connect("/ws/play") as resumed:
             resumed.send_json(
@@ -634,35 +637,26 @@ def test_websocket_resumes_a_game_dropped_from_memory(monkeypatch, tmp_path):
     ] == ["Keep hand"]
 
 
-def test_wire_message_omits_legacy_action_log(monkeypatch):
-    session = server.GameSession()
-    session.obs = SimpleNamespace(
-        game_over=False,
-        action_space=SimpleNamespace(action_space_type=1),
-    )
-    session.trace = trace_store.Trace(
-        config=trace_store.GameConfig(
-            hero_deck={}, villain_deck={}, villain_type="passive"
-        ),
-        events=[],
-        final_observation={},
-        winner=None,
-        end_reason="disconnect",
-        timestamp="2026-03-06T00:00:00+00:00",
-    )
-    session.published_prompt = SimpleNamespace(actions=[])
-    monkeypatch.setattr(
-        session,
-        "_experience_frame",
-        lambda: {
-            "projection": {"game_over": False},
-            "winner": None,
-            "action_space": "PRIORITY",
-            "stops": {},
-        },
-    )
-
-    payload = session._wire_message()
+def test_wire_message_carries_one_observation_frame(tmp_path):
+    session = server.GameSession(tmp_path)
+    payload = session.new_game({"seed": 5})
 
     assert payload["type"] == "observation"
-    assert "log" not in payload
+    recovery = payload["recovery"]
+    assert recovery["frame"]["prompt"]
+    assert recovery["frame"]["projection"]["agent"]["player_index"] == 0
+    assert (
+        not {
+            "data",
+            "frame",
+            "actions",
+            "action_space",
+            "stops",
+            "winner",
+            "protocol",
+            "deck_names",
+            "asset_pack",
+            "log",
+        }
+        & payload.keys()
+    )

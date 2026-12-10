@@ -21,7 +21,6 @@ from manabot.sim.search.flat_mc import (
     aggregate_records,
     make_player,
     play_games,
-    wilson_interval,
 )
 from manabot.verify.games import INTERACTIVE_DECK
 import managym
@@ -210,10 +209,3 @@ def test_aggregate_records_per_seat_and_ci():
     assert metrics["win_rate_on_play"] == 1.0
     assert metrics["win_rate_on_draw"] == 0.0
     assert 0.0 <= metrics["win_ci_lower"] < 0.5 < metrics["win_ci_upper"] <= 1.0
-
-
-def test_wilson_interval_matches_score_bounds():
-    lo, hi = wilson_interval(30, 100)
-    assert lo == pytest.approx(0.21894753866228117)
-    assert hi == pytest.approx(0.3958503843281196)
-    assert lo < 0.3 < hi

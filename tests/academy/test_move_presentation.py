@@ -27,7 +27,7 @@ def test_land_plays_and_discards_name_the_objects_on_the_table(
     game.new_game(CONFIG)
     play_passing(game, 60)
     kinds = [event["kind"] for event in game.presentation_events]
-    projection = game.current_message()["frame"]["projection"]
+    projection = game.current_message()["recovery"]["frame"]["projection"]
     human = projection["agent"]["player_index"]
 
     lands = [kind for kind in kinds if kind["kind"] == "land_played"]
@@ -65,7 +65,9 @@ def test_the_opponent_s_reveals_are_told_and_named_in_the_log(
             e["kind"]["kind"] == "revealed" for e in game.presentation_events
         ),
     )
-    human = game.current_message()["frame"]["projection"]["agent"]["player_index"]
+    human = game.current_message()["recovery"]["frame"]["projection"]["agent"][
+        "player_index"
+    ]
 
     reveals = [
         event["kind"]

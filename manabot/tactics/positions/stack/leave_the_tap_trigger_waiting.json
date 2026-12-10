@@ -1,0 +1,50 @@
+{
+  "name": "leave_the_tap_trigger_waiting",
+  "category": "stack",
+  "note": "Respond to the Villagers' tap trigger by throwing Searing Blood at the Inspector. It dies and the reach blocker is tapped, opening enough combat damage.",
+  "decks": {
+    "hero": {"Glider Kids": 1, "Mountain": 37, "Searing Blood": 1, "Vengeful Villagers": 1},
+    "villain": {"Callous Inspector": 1, "Plains": 38, "Walltop Sentries": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Searing Blood"],
+      "battlefield": [
+        {"name": "Vengeful Villagers"},
+        {"name": "Glider Kids"},
+        {"name": "Mountain"},
+        {"name": "Mountain"}
+      ]
+    },
+    "villain": {
+      "life": 8,
+      "battlefield": [
+        {"name": "Walltop Sentries"},
+        {"name": "Callous Inspector"}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "attack", "card": "Vengeful Villagers"},
+    {"kind": "target", "side": "villain", "card": "Walltop Sentries"}
+  ],
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "cast", "card": "Searing Blood"},
+    {"kind": "target", "side": "villain", "card": "Callous Inspector"},
+    {"kind": "decline"}
+  ],
+  "allow_prefixes": [
+    [{"kind": "pass"}]
+  ],
+  "traps": [
+    [
+      {"kind": "cast", "card": "Searing Blood"},
+      {"kind": "target", "card": "Walltop Sentries", "side": "villain"}
+    ]
+  ],
+  "win_by": 1
+}

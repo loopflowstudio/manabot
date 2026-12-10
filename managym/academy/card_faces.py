@@ -28,8 +28,19 @@ import managym
 # `ManaCost.cost` is indexed by the engine's `Color`: W, U, B, R, G, C, generic.
 COLOR_SYMBOLS = ("W", "U", "B", "R", "G", "C")
 GENERIC = 6
-HYBRID_SYMBOLS = {"White": "W", "Blue": "U", "Black": "B", "Red": "R", "Green": "G"}
 COLOR_NAMES = ("White", "Blue", "Black", "Red", "Green")
+HYBRID_SYMBOLS = dict(zip((*COLOR_NAMES, "Colorless"), COLOR_SYMBOLS, strict=True))
+PRINTED_TYPE_ORDER = (
+    "Kindred",
+    "Enchantment",
+    "Artifact",
+    "Land",
+    "Creature",
+    "Planeswalker",
+    "Battle",
+    "Instant",
+    "Sorcery",
+)
 
 
 class CardFace(TypedDict):
@@ -51,7 +62,7 @@ class CardFace(TypedDict):
 
 
 def cost_symbols(mana_cost: dict[str, Any] | None) -> str:
-    """`{X}{2}{W/U}{R}`: X, generic, hybrid, colored symbols in printed order, then C."""
+    """X, generic, hybrid, colored and Phyrexian symbols in printed order, then C."""
     if not mana_cost:
         return ""
     cost: list[int] = mana_cost["cost"]
@@ -62,8 +73,16 @@ def cost_symbols(mana_cost: dict[str, Any] | None) -> str:
         f"{{{HYBRID_SYMBOLS[left]}/{HYBRID_SYMBOLS[right]}}}"
         for left, right in mana_cost.get("hybrid", [])
     ]
-    for color in printed_order([index for index in range(5) if cost[index]]):
+    symbols += [
+        f"{{2/{HYBRID_SYMBOLS[color]}}}"
+        for color in mana_cost.get("monocolored_hybrid", [])
+    ]
+    phyrexian = mana_cost.get("phyrexian", [0] * 5)
+    for color in printed_order(
+        [index for index in range(5) if cost[index] or phyrexian[index]]
+    ):
         symbols += [f"{{{COLOR_SYMBOLS[color]}}}"] * cost[color]
+        symbols += [f"{{{COLOR_SYMBOLS[color]}/P}}"] * phyrexian[color]
     symbols += ["{C}"] * cost[5]
     if not symbols and mana_cost.get("mana_value") == 0:
         return "{0}"
@@ -88,15 +107,25 @@ def colors(definition: dict[str, Any]) -> list[str]:
     else:
         mana_cost = definition.get("mana_cost") or {"cost": [0] * 7}
         found = {index for index in range(5) if mana_cost["cost"][index]}
+        found.update(
+            index for index, count in enumerate(mana_cost.get("phyrexian", [])) if count
+        )
         for pair in mana_cost.get("hybrid", []):
-            found |= {COLOR_NAMES.index(name) for name in pair}
+            found.update(
+                COLOR_NAMES.index(name) for name in pair if name in COLOR_NAMES
+            )
+        found.update(
+            COLOR_NAMES.index(name)
+            for name in mana_cost.get("monocolored_hybrid", [])
+            if name in COLOR_NAMES
+        )
     return [COLOR_SYMBOLS[index] for index in printed_order(sorted(found))]
 
 
 def type_line(definition: dict[str, Any]) -> str:
     front = " ".join(
         [s.capitalize() for s in definition["supertypes"]]
-        + list(definition["types"]["types"])
+        + sorted(definition["types"]["types"], key=PRINTED_TYPE_ORDER.index)
     )
     if definition.get("is_token"):
         front = f"Token {front}"

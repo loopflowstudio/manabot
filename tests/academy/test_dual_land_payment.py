@@ -34,7 +34,9 @@ def _setup(
     if mana_floats is not None:
         config["mana_floats"] = mana_floats
     session = GameSession(trace_dir=tmp_path)
-    frame = ExperienceFrame.model_validate(session.new_game(config)["frame"])
+    frame = ExperienceFrame.model_validate(
+        session.new_game(config)["recovery"]["frame"]
+    )
     if frame.action_space == "MODAL":
         keep = next(offer for offer in frame.offers if offer.label == "Keep hand")
         _choose(session, frame, keep)
@@ -47,7 +49,9 @@ def _setup(
         session.env.scenario_force_battlefield(0, land, ready=True)
     session.obs = session.env.scenario_refresh()
     session.published_prompt = None
-    return session, ExperienceFrame.model_validate(session._wire_message()["frame"])
+    return session, ExperienceFrame.model_validate(
+        session._wire_message()["recovery"]["frame"]
+    )
 
 
 def _choose(

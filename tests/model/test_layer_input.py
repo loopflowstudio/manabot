@@ -32,16 +32,16 @@ from manabot.env.observation import (
     step_buffers,
 )
 from manabot.eval.admission import register_checkpoint
-from manabot.eval.evaluate import validate_registered_player
 from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
 from manabot.recipes.baseline import settings
 from manabot.recipes.local import LocalConfig
 from manabot.semantic.text_observation import capture_text_decision, submit_response
+from manabot.sim.guidance import build_registered_player
 from manabot.training.loops.self_play import SelfPlay
 from manabot.training.rollout.collection import close_collector, collect, open_collector
-from manabot.verify.representation import kellan_trigger_root, kellan_upgrade_root
 import managym
 from tests.fixtures.observation_rows import observation_arrays, vector_arrays
+from tests.fixtures.representation import kellan_trigger_root, kellan_upgrade_root
 from tests.fixtures.rollout_arrays import trajectory_field
 from tests.model.prepared_routes import (
     device_input,
@@ -83,10 +83,12 @@ def test_recipe_collector_and_evaluation_select_saved_input(tmp_path: Path) -> N
             display_name="layer fixture",
             backend=TORCH_BACKEND,
         )
-        paths, selected = validate_registered_player(
-            admitted.registration, path, backend=TORCH_BACKEND
+        _, selected = build_registered_player(
+            admitted.registration,
+            seed=0,
+            checkpoint_path=str(path),
+            backend=TORCH_BACKEND,
         )
-        assert paths["layer-fixture"] == str(path)
         assert selected is not None and selected.config == recipe.observation
     finally:
         close_collector(collector)

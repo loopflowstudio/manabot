@@ -32,6 +32,7 @@ from pydantic import BaseModel, Field
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
 
 RECIPE = "manabot.recipes.builders:elemental_self_play"
+MODULE = "scripts.bench_training_update"
 _LAUNCHES = frozenset({"cudaLaunchKernel", "cuLaunchKernel", "cudaLaunchKernelExC"})
 
 
@@ -42,10 +43,13 @@ class Summary(TypedDict):
     phase_microseconds_per_decision: dict[str, float]
 
 
+type UpdateRow = dict[str, float]
+
+
 class Measurement(TypedDict):
     recipe_settings: dict[str, object]
     seed: int
-    rows: list[dict[str, object]]
+    rows: list[UpdateRow]
     summary: Summary
 
 
@@ -108,24 +112,41 @@ def _cuda_counts(out: Path) -> Iterator[None]:
 def measure(
     settings: SelfPlay, *, seed: int, updates: int, cuda_counts: Path | None = None
 ) -> Measurement:
+    return measure_run(
+        BenchmarkConfig(settings=settings, updates=updates, cuda_counts=cuda_counts),
+        train,
+        seed=seed,
+    )
+
+
+def measure_run[C: BenchmarkConfig](
+    config: C, entrypoint: Callable[[C], None], *, seed: int, timeout: float = 240
+) -> Measurement:
     """Read rows from a fresh local Etude run before cleaning its temporary files."""
-    config = BenchmarkConfig(
-        settings=settings, updates=updates, cuda_counts=cuda_counts
+    settings, updates = config.settings, config.updates
+    config_type = type(config)
+    config_module = (
+        MODULE if config_type.__module__ == "__main__" else config_type.__module__
+    )
+    train_module = (
+        MODULE if entrypoint.__module__ == "__main__" else entrypoint.__module__
     )
     with TemporaryDirectory(prefix="manabot-update-") as temporary:
         env = {
             key: value
             for key, value in os.environ.items()
             if not key.startswith("ETUDE_")
+            or key in {"ETUDE_COMMIT", "ETUDE_SOURCE_DIR"}
         }
         env["ETUDE_HOME"] = temporary
         recipe = Path(temporary) / "measurement.py"
         recipe.write_text(
             "from etude.jobs import TrainingJob\n"
-            "from scripts.bench_training_update import BenchmarkConfig, train\n\n"
+            f"from {config_module} import {config_type.__name__} as Config\n"
+            f"from {train_module} import {entrypoint.__name__} as train\n\n"
             "def training_jobs() -> list[TrainingJob]:\n"
             "    return [TrainingJob(name='measurement', train=train, "
-            "config=BenchmarkConfig.model_validate_json("
+            "config=Config.model_validate_json("
             f"{config.model_dump_json()!r}), seeds=({seed},))]\n"
         )
         subprocess.run(
@@ -138,7 +159,7 @@ def measure(
             ],
             env=env,
             check=True,
-            timeout=240,
+            timeout=timeout,
             stdout=sys.stderr,
         )
         recorded = read(
@@ -146,20 +167,21 @@ def measure(
             "measurement",
             f"measurement@{seed}",
         )
-        rows: list[dict[str, object]] = [{} for _ in range(updates)]
+        rows: list[UpdateRow] = [{} for _ in range(updates)]
         for metric in recorded.metrics():
             points = recorded.points(metric, "updates")
             # Diagnostics may be sampled on only some updates. Join by clock,
             # preserving absence rather than shifting values to another row.
             for update, value in zip(points.x, points.y, strict=True):
-                rows[int(update) - 1][metric] = float(value)
+                if 1 <= update <= updates:
+                    rows[int(update) - 1][metric] = float(value)
     for index, row in enumerate(rows, 1):
         row["updates"] = index
         row["training_seconds"] = row["coordinates/training_seconds"]
     last = rows[-1]
-    decisions = int(cast(int, last["coordinates/environment_decisions"]))
+    decisions = int(last["coordinates/environment_decisions"])
     phases = {
-        key: sum(float(cast(float, row.get(key, 0))) for row in rows)
+        key: sum(row.get(key, 0) for row in rows)
         for key in {key for row in rows for key in row if key.startswith("time/")}
     }
     return {
@@ -167,10 +189,9 @@ def measure(
         "seed": seed,
         "rows": rows,
         "summary": {
-            "seconds_per_update": float(cast(float, last["training_seconds"]))
-            / updates,
+            "seconds_per_update": last["training_seconds"] / updates,
             "decisions_per_update": decisions / updates,
-            "games_per_update": int(cast(int, last["coordinates/games"])) / updates,
+            "games_per_update": int(last["coordinates/games"]) / updates,
             "phase_microseconds_per_decision": {
                 key: seconds * 1e6 / decisions
                 for key, seconds in sorted(phases.items())

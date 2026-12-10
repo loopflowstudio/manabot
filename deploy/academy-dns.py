@@ -22,7 +22,6 @@ API = "https://api.cloudflare.com/client/v4"
 
 ZONES = {
     "manabot.gg": os.environ["CLOUDFLARE_ZONE_ID_MANABOT_GG"],
-    "etude.gg": os.environ["CLOUDFLARE_ZONE_ID_ETUDE_GG"],
     "etudefantasia.com": os.environ["CLOUDFLARE_ZONE_ID_ETUDEFANTASIA_COM"],
     "etudefantasia.gg": os.environ["CLOUDFLARE_ZONE_ID_ETUDEFANTASIA_GG"],
 }
@@ -47,7 +46,11 @@ def api(method: str, path: str, body: dict | None = None) -> dict:
         },
         data=json.dumps(body).encode() if body is not None else None,
     )
-    with urllib.request.urlopen(request) as response:
+    import ssl
+
+    ctx = ssl.create_default_context()
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+    with urllib.request.urlopen(request, context=ctx) as response:
         payload = json.load(response)
     if not payload.get("success"):
         raise RuntimeError(f"{method} {path}: {payload.get('errors')}")
@@ -91,10 +94,12 @@ def sync_zone(zone: str, zone_id: str) -> None:
     for want in desired_records(zone):
         current = by_name.get(want["name"], [])
         match = next((r for r in current if r["type"] == want["type"]), None)
-        # A managed name carries exactly one record; placeholders of another
-        # type (the parked A records) are replaced, unmanaged names untouched.
+        # Only replace records that conflict with the managed record type
+        # (e.g., parked A/AAAA records when writing a CNAME); never delete
+        # unrelated apex MX or verification TXT records.
+        conflicts = {"A", "AAAA", "CNAME"} if want["type"] == "CNAME" else {want["type"]}
         for stale in current:
-            if stale is not match:
+            if stale is not match and stale["type"] in conflicts:
                 api("DELETE", f"/zones/{zone_id}/dns_records/{stale['id']}")
                 print(f"  deleted {stale['type']} {stale['name']} -> {stale['content']}")
         body = {**want, "ttl": 1}

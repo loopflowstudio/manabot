@@ -28,10 +28,14 @@ mod mbs;
 mod mh1;
 #[path = "cards/mh2.rs"]
 mod mh2;
+#[path = "cards/mh3.rs"]
+mod mh3;
 #[path = "cards/mid.rs"]
 mod mid;
 #[path = "cards/mir.rs"]
 mod mir;
+#[path = "cards/mkc.rs"]
+mod mkc;
 #[path = "cards/mkm.rs"]
 mod mkm;
 #[path = "cards/mmq.rs"]

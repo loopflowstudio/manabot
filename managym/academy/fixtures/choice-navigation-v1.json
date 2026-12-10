@@ -1,0 +1,4744 @@
+{
+  "purpose": "Navigation fixtures reached through explicit opening-hand choices.",
+  "positions": {
+    "CHOOSE_TARGET": {
+      "config": {
+        "hero_deck": {
+          "Island": 16,
+          "Man-o'-War": 7,
+          "Spectral Sailor": 6,
+          "Gran-Gran": 6,
+          "First-Time Flyer": 5,
+          "Knowledge Seeker": 5,
+          "Brineborn Cutthroat": 5,
+          "Otter-Penguin": 5,
+          "Wind Drake": 5
+        },
+        "villain_deck": {
+          "Forest": 60
+        },
+        "villain_type": "passive",
+        "auto_pass": false,
+        "seed": 10
+      },
+      "prefix": [
+        {
+          "offer_id": 0,
+          "label": "Keep hand"
+        },
+        {
+          "offer_id": 0,
+          "label": "Play Island"
+        },
+        {
+          "offer_id": 0,
+          "label": "Cast Gran-Gran"
+        },
+        {
+          "offer_id": 1,
+          "label": "Play Island"
+        },
+        {
+          "offer_id": 0,
+          "label": "Cast Knowledge Seeker"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Gran-Gran"
+        },
+        {
+          "offer_id": 0,
+          "label": "Cast Brineborn Cutthroat"
+        },
+        {
+          "offer_id": 0,
+          "label": "Play Island"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Knowledge Seeker"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Gran-Gran"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Cast Otter-Penguin"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Brineborn Cutthroat"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Knowledge Seeker"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Gran-Gran"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 2,
+          "label": "Cast First-Time Flyer"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Otter-Penguin"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Brineborn Cutthroat"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Knowledge Seeker"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Gran-Gran"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 3,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with First-Time Flyer"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Otter-Penguin"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Brineborn Cutthroat"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Knowledge Seeker"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Gran-Gran"
+        },
+        {
+          "offer_id": 3,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 3,
+          "label": "Cast Wind Drake"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with First-Time Flyer"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Otter-Penguin"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Brineborn Cutthroat"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Knowledge Seeker"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Gran-Gran"
+        },
+        {
+          "offer_id": 3,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Wind Drake"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with First-Time Flyer"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Otter-Penguin"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Brineborn Cutthroat"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Knowledge Seeker"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Gran-Gran"
+        },
+        {
+          "offer_id": 3,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 0,
+          "label": "Cast Spectral Sailor"
+        },
+        {
+          "offer_id": 2,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Wind Drake"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with First-Time Flyer"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Otter-Penguin"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Brineborn Cutthroat"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Knowledge Seeker"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Gran-Gran"
+        },
+        {
+          "offer_id": 2,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 3,
+          "label": "Play Island"
+        },
+        {
+          "offer_id": 1,
+          "label": "Cast Man-o'-War"
+        }
+      ],
+      "digest": "1e6637069ab10e5cc9cf503dc719ee05fbbdef5f606728ac9fec6a765b23a90b",
+      "frame": {
+        "protocol": 1,
+        "match_id": "navigation.choose_target",
+        "revision": 76,
+        "content_hash": "legacy-content-unversioned",
+        "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
+        "status": "ready",
+        "prompt": {
+          "id": 77,
+          "actor": 0,
+          "kind": "choose_target",
+          "title": "Trigger targets",
+          "instruction": "Man-o'-War \u2014 When this enters the battlefield: Return target creature to its owner's hand. Choose targets for this ability before placing the next one. Earlier placements and paid costs remain committed."
+        },
+        "projection": {
+          "schedule": {
+            "extra_turns": [],
+            "additional_combats": []
+          },
+          "player_controls": [],
+          "stack_objects": [],
+          "decision_context": {
+            "recent_facts": [
+              "Spectral Sailor was cast; its announced costs are committed.",
+              "Spectral Sailor finished resolving.",
+              "Man-o'-War was cast; its announced costs are committed.",
+              "Man-o'-War finished resolving."
+            ],
+            "actor": 0,
+            "stage": "trigger_targets",
+            "instruction": "Man-o'-War \u2014 When this enters the battlefield: Return target creature to its owner's hand. Choose targets for this ability before placing the next one. Earlier placements and paid costs remain committed.",
+            "source": {
+              "entity_id": 39,
+              "subject": {
+                "kind": "object",
+                "id": {
+                  "entity": 141,
+                  "incarnation": 3
+                }
+              },
+              "display_id": 141,
+              "label": "Man-o'-War"
+            },
+            "targets": [],
+            "reserved_sacrifice": null,
+            "mana_cost": null,
+            "chosen_mode": null
+          },
+          "definition_names": {
+            "0": "Brineborn Cutthroat",
+            "1": "First-Time Flyer",
+            "2": "Forest",
+            "3": "Gran-Gran",
+            "4": "Island",
+            "5": "Knowledge Seeker",
+            "6": "Man-o'-War",
+            "7": "Otter-Penguin",
+            "8": "Spectral Sailor",
+            "9": "Wind Drake"
+          },
+          "game_over": false,
+          "won": false,
+          "turn": {
+            "turn_number": 19,
+            "phase": "PRECOMBAT_MAIN",
+            "step": "PRECOMBAT_MAIN_STEP",
+            "active_player_id": 0,
+            "agent_player_id": 0,
+            "last_turn_player_id": 1
+          },
+          "agent": {
+            "mana": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "lesson_mana": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "combat_mana": 0,
+            "player_index": 0,
+            "id": 0,
+            "is_active": true,
+            "is_agent": true,
+            "life": 20,
+            "zone_counts": {
+              "LIBRARY": 44,
+              "HAND": 4,
+              "BATTLEFIELD": 12,
+              "GRAVEYARD": 0,
+              "STACK": 0,
+              "EXILE": 0,
+              "COMMAND": 0
+            },
+            "library_count": 44,
+            "main_counts": {
+              "0": 5,
+              "1": 5,
+              "3": 6,
+              "4": 16,
+              "5": 5,
+              "6": 7,
+              "7": 5,
+              "8": 6,
+              "9": 5
+            },
+            "unseen_counts": {
+              "0": 4,
+              "1": 3,
+              "3": 4,
+              "4": 12,
+              "5": 4,
+              "6": 4,
+              "7": 4,
+              "8": 5,
+              "9": 4
+            },
+            "sideboard_counts": {},
+            "remaining_sideboard_counts": {},
+            "turn_history": {
+              "land_entered": true,
+              "cards_drawn": 1,
+              "mana_spent_casting": 3
+            },
+            "spells_cast": 1,
+            "hand": [
+              {
+                "text_box": "Whenever Gran-Gran becomes tapped, draw a card, then discard a card.\nNoncreature spells you cast cost {1} less to cast as long as there are three or more Lesson cards in your graveyard.",
+                "id": 17,
+                "registry_key": 3,
+                "name": "Gran-Gran",
+                "zone": "HAND",
+                "owner_id": 0,
+                "power": 1,
+                "toughness": 2,
+                "mana_value": 1,
+                "types": {
+                  "is_creature": true,
+                  "is_land": false,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "When this creature enters, return target creature to its owner's hand.",
+                "id": 43,
+                "registry_key": 6,
+                "name": "Man-o'-War",
+                "zone": "HAND",
+                "owner_id": 0,
+                "power": 2,
+                "toughness": 2,
+                "mana_value": 3,
+                "types": {
+                  "is_creature": true,
+                  "is_land": false,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "Flying\nThis creature gets +1/+1 as long as there's a Lesson card in your graveyard.",
+                "id": 8,
+                "registry_key": 1,
+                "name": "First-Time Flyer",
+                "zone": "HAND",
+                "owner_id": 0,
+                "power": 1,
+                "toughness": 2,
+                "mana_value": 2,
+                "types": {
+                  "is_creature": true,
+                  "is_land": false,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "When this creature enters, return target creature to its owner's hand.",
+                "id": 45,
+                "registry_key": 6,
+                "name": "Man-o'-War",
+                "zone": "HAND",
+                "owner_id": 0,
+                "power": 2,
+                "toughness": 2,
+                "mana_value": 3,
+                "types": {
+                  "is_creature": true,
+                  "is_land": false,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              }
+            ],
+            "graveyard": [],
+            "exile": [],
+            "stack": [],
+            "battlefield": [
+              {
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "({T}: Add {U}.)",
+                "id": 122,
+                "name": "Island",
+                "controller_id": 0,
+                "tapped": true,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 0,
+                "toughness": 0,
+                "base_power": 0,
+                "base_toughness": 0,
+                "plus1_counters": 0
+              },
+              {
+                "types": {
+                  "is_creature": true,
+                  "is_land": false,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "Whenever Gran-Gran becomes tapped, draw a card, then discard a card.\nNoncreature spells you cast cost {1} less to cast as long as there are three or more Lesson cards in your graveyard.",
+                "id": 124,
+                "name": "Gran-Gran",
+                "controller_id": 0,
+                "tapped": false,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 1,
+                "toughness": 2,
+                "base_power": 1,
+                "base_toughness": 2,
+                "plus1_counters": 0
+              },
+              {
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "({T}: Add {U}.)",
+                "id": 125,
+                "name": "Island",
+                "controller_id": 0,
+                "tapped": true,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 0,
+                "toughness": 0,
+                "base_power": 0,
+                "base_toughness": 0,
+                "plus1_counters": 0
+              },
+              {
+                "keyword_grants": {},
+                "types": {
+                  "is_creature": true,
+                  "is_land": false,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "Vigilance\nWhenever you draw your second card each turn, put a +1/+1 counter on this creature.\nWhen this creature dies, create a Clue token. (It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
+                "id": 127,
+                "name": "Knowledge Seeker",
+                "controller_id": 0,
+                "tapped": false,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 2,
+                "toughness": 1,
+                "base_power": 2,
+                "base_toughness": 1,
+                "plus1_counters": 0,
+                "keywords": [
+                  "vigilance"
+                ]
+              },
+              {
+                "keyword_grants": {},
+                "types": {
+                  "is_creature": true,
+                  "is_land": false,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nWhenever you cast a spell during an opponent's turn, put a +1/+1 counter on this creature.",
+                "id": 129,
+                "name": "Brineborn Cutthroat",
+                "controller_id": 0,
+                "tapped": false,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 2,
+                "toughness": 1,
+                "base_power": 2,
+                "base_toughness": 1,
+                "plus1_counters": 0,
+                "keywords": [
+                  "flash"
+                ]
+              },
+              {
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "({T}: Add {U}.)",
+                "id": 130,
+                "name": "Island",
+                "controller_id": 0,
+                "tapped": true,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 0,
+                "toughness": 0,
+                "base_power": 0,
+                "base_toughness": 0,
+                "plus1_counters": 0
+              },
+              {
+                "types": {
+                  "is_creature": true,
+                  "is_land": false,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "Whenever you draw your second card each turn, this creature gets +1/+2 until end of turn and can't be blocked this turn.",
+                "id": 132,
+                "name": "Otter-Penguin",
+                "controller_id": 0,
+                "tapped": false,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 2,
+                "toughness": 1,
+                "base_power": 2,
+                "base_toughness": 1,
+                "plus1_counters": 0
+              },
+              {
+                "keyword_grants": {},
+                "types": {
+                  "is_creature": true,
+                  "is_land": false,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "Flying\nThis creature gets +1/+1 as long as there's a Lesson card in your graveyard.",
+                "id": 134,
+                "name": "First-Time Flyer",
+                "controller_id": 0,
+                "tapped": false,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 1,
+                "toughness": 2,
+                "base_power": 1,
+                "base_toughness": 2,
+                "plus1_counters": 0,
+                "keywords": [
+                  "flying"
+                ]
+              },
+              {
+                "keyword_grants": {},
+                "types": {
+                  "is_creature": true,
+                  "is_land": false,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "Flying",
+                "id": 136,
+                "name": "Wind Drake",
+                "controller_id": 0,
+                "tapped": false,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 2,
+                "toughness": 2,
+                "base_power": 2,
+                "base_toughness": 2,
+                "plus1_counters": 0,
+                "keywords": [
+                  "flying"
+                ]
+              },
+              {
+                "keyword_grants": {},
+                "types": {
+                  "is_creature": true,
+                  "is_land": false,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nFlying\n{3}{U}: Draw a card.",
+                "id": 138,
+                "name": "Spectral Sailor",
+                "controller_id": 0,
+                "tapped": false,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 1,
+                "toughness": 1,
+                "base_power": 1,
+                "base_toughness": 1,
+                "plus1_counters": 0,
+                "keywords": [
+                  "flying",
+                  "flash"
+                ]
+              },
+              {
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "({T}: Add {U}.)",
+                "id": 139,
+                "name": "Island",
+                "controller_id": 0,
+                "tapped": false,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 0,
+                "toughness": 0,
+                "base_power": 0,
+                "base_toughness": 0,
+                "plus1_counters": 0,
+                "entered_this_turn": true
+              },
+              {
+                "types": {
+                  "is_creature": true,
+                  "is_land": false,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "When this creature enters, return target creature to its owner's hand.",
+                "id": 141,
+                "name": "Man-o'-War",
+                "controller_id": 0,
+                "tapped": false,
+                "damage": 0,
+                "summoning_sick": true,
+                "power": 2,
+                "toughness": 2,
+                "base_power": 2,
+                "base_toughness": 2,
+                "plus1_counters": 0,
+                "entered_this_turn": true
+              }
+            ]
+          },
+          "opponent": {
+            "mana": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "lesson_mana": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "combat_mana": 0,
+            "player_index": 1,
+            "id": 1,
+            "is_active": false,
+            "is_agent": false,
+            "life": 20,
+            "zone_counts": {
+              "LIBRARY": 44,
+              "HAND": 7,
+              "BATTLEFIELD": 0,
+              "GRAVEYARD": 9,
+              "STACK": 0,
+              "EXILE": 0,
+              "COMMAND": 0
+            },
+            "library_count": 44,
+            "main_counts": {
+              "2": 60
+            },
+            "unseen_counts": {
+              "2": 51
+            },
+            "sideboard_counts": {},
+            "remaining_sideboard_counts": {},
+            "hand_hidden_count": 7,
+            "hand": [],
+            "graveyard": [
+              {
+                "text_box": "({T}: Add {G}.)",
+                "id": 64,
+                "registry_key": 2,
+                "name": "Forest",
+                "zone": "GRAVEYARD",
+                "owner_id": 1,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 0,
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "({T}: Add {G}.)",
+                "id": 71,
+                "registry_key": 2,
+                "name": "Forest",
+                "zone": "GRAVEYARD",
+                "owner_id": 1,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 0,
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "({T}: Add {G}.)",
+                "id": 69,
+                "registry_key": 2,
+                "name": "Forest",
+                "zone": "GRAVEYARD",
+                "owner_id": 1,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 0,
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "({T}: Add {G}.)",
+                "id": 83,
+                "registry_key": 2,
+                "name": "Forest",
+                "zone": "GRAVEYARD",
+                "owner_id": 1,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 0,
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "({T}: Add {G}.)",
+                "id": 110,
+                "registry_key": 2,
+                "name": "Forest",
+                "zone": "GRAVEYARD",
+                "owner_id": 1,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 0,
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "({T}: Add {G}.)",
+                "id": 107,
+                "registry_key": 2,
+                "name": "Forest",
+                "zone": "GRAVEYARD",
+                "owner_id": 1,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 0,
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "({T}: Add {G}.)",
+                "id": 74,
+                "registry_key": 2,
+                "name": "Forest",
+                "zone": "GRAVEYARD",
+                "owner_id": 1,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 0,
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "({T}: Add {G}.)",
+                "id": 94,
+                "registry_key": 2,
+                "name": "Forest",
+                "zone": "GRAVEYARD",
+                "owner_id": 1,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 0,
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "({T}: Add {G}.)",
+                "id": 105,
+                "registry_key": 2,
+                "name": "Forest",
+                "zone": "GRAVEYARD",
+                "owner_id": 1,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 0,
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              }
+            ],
+            "exile": [],
+            "stack": [],
+            "battlefield": []
+          }
+        },
+        "offers": [
+          {
+            "subjects": [
+              {
+                "role": "target",
+                "object": {
+                  "entity_id": 12,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 124,
+                      "incarnation": 2
+                    }
+                  },
+                  "display_id": 124,
+                  "label": "Gran-Gran"
+                }
+              }
+            ],
+            "id": 0,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Target Gran-Gran",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Target Gran-Gran",
+            "action_type": "CHOOSE_TARGET",
+            "focus": [
+              124
+            ]
+          },
+          {
+            "subjects": [
+              {
+                "role": "target",
+                "object": {
+                  "entity_id": 33,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 127,
+                      "incarnation": 2
+                    }
+                  },
+                  "display_id": 127,
+                  "label": "Knowledge Seeker"
+                }
+              }
+            ],
+            "id": 1,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Target Knowledge Seeker",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Target Knowledge Seeker",
+            "action_type": "CHOOSE_TARGET",
+            "focus": [
+              127
+            ]
+          },
+          {
+            "subjects": [
+              {
+                "role": "target",
+                "object": {
+                  "entity_id": 0,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 129,
+                      "incarnation": 2
+                    }
+                  },
+                  "display_id": 129,
+                  "label": "Brineborn Cutthroat"
+                }
+              }
+            ],
+            "id": 2,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Target Brineborn Cutthroat",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Target Brineborn Cutthroat",
+            "action_type": "CHOOSE_TARGET",
+            "focus": [
+              129
+            ]
+          },
+          {
+            "subjects": [
+              {
+                "role": "target",
+                "object": {
+                  "entity_id": 45,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 132,
+                      "incarnation": 3
+                    }
+                  },
+                  "display_id": 132,
+                  "label": "Otter-Penguin"
+                }
+              }
+            ],
+            "id": 3,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Target Otter-Penguin",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Target Otter-Penguin",
+            "action_type": "CHOOSE_TARGET",
+            "focus": [
+              132
+            ]
+          },
+          {
+            "subjects": [
+              {
+                "role": "target",
+                "object": {
+                  "entity_id": 8,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 134,
+                      "incarnation": 3
+                    }
+                  },
+                  "display_id": 134,
+                  "label": "First-Time Flyer"
+                }
+              }
+            ],
+            "id": 4,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Target First-Time Flyer",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Target First-Time Flyer",
+            "action_type": "CHOOSE_TARGET",
+            "focus": [
+              134
+            ]
+          },
+          {
+            "subjects": [
+              {
+                "role": "target",
+                "object": {
+                  "entity_id": 55,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 136,
+                      "incarnation": 3
+                    }
+                  },
+                  "display_id": 136,
+                  "label": "Wind Drake"
+                }
+              }
+            ],
+            "id": 5,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Target Wind Drake",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Target Wind Drake",
+            "action_type": "CHOOSE_TARGET",
+            "focus": [
+              136
+            ]
+          },
+          {
+            "subjects": [
+              {
+                "role": "target",
+                "object": {
+                  "entity_id": 50,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 138,
+                      "incarnation": 3
+                    }
+                  },
+                  "display_id": 138,
+                  "label": "Spectral Sailor"
+                }
+              }
+            ],
+            "id": 6,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Target Spectral Sailor",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Target Spectral Sailor",
+            "action_type": "CHOOSE_TARGET",
+            "focus": [
+              138
+            ]
+          },
+          {
+            "subjects": [
+              {
+                "role": "target",
+                "object": {
+                  "entity_id": 39,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 141,
+                      "incarnation": 3
+                    }
+                  },
+                  "display_id": 141,
+                  "label": "Man-o'-War"
+                }
+              }
+            ],
+            "id": 7,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Target Man-o'-War",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Target Man-o'-War",
+            "action_type": "CHOOSE_TARGET",
+            "focus": [
+              141
+            ]
+          }
+        ],
+        "winner": null,
+        "action_space": "CHOOSE_TARGET",
+        "stops": {
+          "my": [
+            "main1",
+            "declare_attackers",
+            "declare_blockers",
+            "main2"
+          ],
+          "opponent": [
+            "declare_attackers",
+            "declare_blockers",
+            "end_step"
+          ],
+          "stop_on_stack": true,
+          "auto_pass": false
+        },
+        "deck_names": {
+          "hero": "Custom",
+          "villain": "Custom"
+        },
+        "frame_hash": "9fc4ce0532186016fdbd2e46178f881306f7e71b55a030ebdc60050a28132073"
+      }
+    },
+    "LEARN": {
+      "config": {
+        "seed": 0,
+        "villain_type": "random",
+        "auto_pass": false
+      },
+      "prefix": [
+        {
+          "offer_id": 0,
+          "label": "Keep hand"
+        },
+        {
+          "offer_id": 1,
+          "label": "Play Island"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 2,
+          "label": "Play Island"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 2,
+          "label": "Play Island"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 0,
+          "label": "Play Mountain"
+        },
+        {
+          "offer_id": 4,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 2,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 2,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 2,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 4,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 2,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 2,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 2,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 2,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 2,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 2,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 2,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 2,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 2,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 2,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 2,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 2,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 2,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 4,
+          "label": "Play Mountain"
+        },
+        {
+          "offer_id": 1,
+          "label": "Cast Divide by Zero"
+        },
+        {
+          "offer_id": 2,
+          "label": "Pay the cost"
+        },
+        {
+          "offer_id": 2,
+          "label": "Pass priority"
+        }
+      ],
+      "digest": "ffc86ee8d6eb5cae67b2e4dfbb587d6d58ac69ad3937e87718f098c5bebe7aab",
+      "frame": {
+        "protocol": 1,
+        "match_id": "navigation.learn",
+        "revision": 56,
+        "content_hash": "legacy-content-unversioned",
+        "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
+        "status": "ready",
+        "prompt": {
+          "id": 57,
+          "actor": 0,
+          "kind": "learn",
+          "title": "Learn",
+          "instruction": "Take a Lesson, discard and draw, or decline Learn. Navigation does not commit a choice."
+        },
+        "projection": {
+          "schedule": {
+            "extra_turns": [],
+            "additional_combats": []
+          },
+          "player_controls": [],
+          "stack_objects": [
+            {
+              "mana_spent": 3,
+              "id": 98,
+              "kind": "spell",
+              "controller": 0,
+              "label": "Divide by Zero",
+              "object_id": 4
+            }
+          ],
+          "decision_context": {
+            "pending": [
+              "Last known South Pole Voyager: power 2, toughness 2; counters Counters([]).",
+              "moved: an unrevealed object."
+            ],
+            "recent_facts": [
+              "South Pole Voyager was cast; its announced costs are committed.",
+              "South Pole Voyager finished resolving.",
+              "Divide by Zero was cast; its announced costs are committed."
+            ],
+            "actor": 0,
+            "stage": "learn",
+            "instruction": "Take a Lesson, discard and draw, or decline Learn. Navigation does not commit a choice.",
+            "source": {
+              "entity_id": 2,
+              "subject": {
+                "kind": "object",
+                "id": {
+                  "entity": 4,
+                  "incarnation": 1
+                }
+              },
+              "display_id": 4,
+              "label": "Divide by Zero"
+            },
+            "targets": [],
+            "reserved_sacrifice": null,
+            "mana_cost": null,
+            "chosen_mode": null
+          },
+          "definition_names": {
+            "0": "Accumulate Wisdom",
+            "1": "Allies at Last",
+            "2": "Badgermole Cub",
+            "3": "Compassionate Healer",
+            "4": "Divide by Zero",
+            "5": "Dragonfly Swarm",
+            "6": "Earth King's Lieutenant",
+            "7": "Earth Kingdom Jailer",
+            "8": "Fancy Footwork",
+            "9": "Fire Nation Cadets",
+            "10": "Firebending Lesson",
+            "11": "First-Time Flyer",
+            "12": "Forecasting Fortune Teller",
+            "13": "Forest",
+            "14": "Igneous Inspiration",
+            "15": "Invasion Reinforcements",
+            "16": "Island",
+            "17": "It'll Quench Ya!",
+            "18": "Kyoshi Warriors",
+            "19": "Mountain",
+            "20": "Otter-Penguin",
+            "21": "Plains",
+            "22": "Pop Quiz",
+            "23": "South Pole Voyager",
+            "24": "Suki, Kyoshi Warrior",
+            "25": "Tiger-Seal",
+            "26": "Water Tribe Rallier",
+            "27": "White Lotus Reinforcements",
+            "28": "Yip Yip!"
+          },
+          "game_over": false,
+          "won": false,
+          "turn": {
+            "turn_number": 9,
+            "phase": "PRECOMBAT_MAIN",
+            "step": "PRECOMBAT_MAIN_STEP",
+            "active_player_id": 0,
+            "agent_player_id": 0,
+            "last_turn_player_id": 1
+          },
+          "agent": {
+            "mana": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "lesson_mana": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "combat_mana": 0,
+            "player_index": 0,
+            "id": 0,
+            "is_active": true,
+            "is_agent": true,
+            "life": 18,
+            "zone_counts": {
+              "LIBRARY": 30,
+              "HAND": 5,
+              "BATTLEFIELD": 5,
+              "GRAVEYARD": 0,
+              "STACK": 1,
+              "EXILE": 0,
+              "COMMAND": 0
+            },
+            "library_count": 30,
+            "main_counts": {
+              "0": 2,
+              "4": 2,
+              "5": 1,
+              "9": 2,
+              "10": 4,
+              "11": 2,
+              "12": 1,
+              "14": 2,
+              "16": 9,
+              "17": 2,
+              "19": 8,
+              "20": 2,
+              "22": 2,
+              "25": 2
+            },
+            "unseen_counts": {
+              "0": 2,
+              "4": 1,
+              "5": 1,
+              "9": 2,
+              "10": 3,
+              "11": 2,
+              "12": 1,
+              "16": 6,
+              "17": 1,
+              "19": 6,
+              "20": 2,
+              "22": 2,
+              "25": 1
+            },
+            "sideboard_counts": {
+              "0": 1,
+              "10": 1,
+              "17": 1
+            },
+            "remaining_sideboard_counts": {
+              "0": 1,
+              "10": 1,
+              "17": 1
+            },
+            "sideboard": [
+              {
+                "text_box": "Look at the top three cards of your library. Put one of those cards into your hand and the rest on the bottom of your library in any order. Put each of those cards into your hand instead if there are three or more Lesson cards in your graveyard.",
+                "candidate_id": 83,
+                "owner_id": 0,
+                "registry_key": 0,
+                "name": "Accumulate Wisdom"
+              },
+              {
+                "text_box": "Kicker {4} (You may pay an additional {4} as you cast this spell.)\nFirebending Lesson deals 2 damage to target creature. If this spell was kicked, it deals 5 damage to that creature instead.",
+                "candidate_id": 84,
+                "owner_id": 0,
+                "registry_key": 10,
+                "name": "Firebending Lesson"
+              },
+              {
+                "text_box": "Counter target spell unless its controller pays {2}.",
+                "candidate_id": 85,
+                "owner_id": 0,
+                "registry_key": 17,
+                "name": "It'll Quench Ya!"
+              }
+            ],
+            "turn_history": {
+              "land_entered": true,
+              "cards_drawn": 1,
+              "mana_spent_casting": 3
+            },
+            "spells_cast": 1,
+            "hand": [
+              {
+                "text_box": "Vigilance\nAt the beginning of your upkeep, tap this creature.\nWhenever you draw your second card each turn, untap this creature.",
+                "id": 42,
+                "registry_key": 25,
+                "name": "Tiger-Seal",
+                "zone": "HAND",
+                "owner_id": 0,
+                "power": 3,
+                "toughness": 3,
+                "mana_value": 1,
+                "types": {
+                  "is_creature": true,
+                  "is_land": false,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "Kicker {4} (You may pay an additional {4} as you cast this spell.)\nFirebending Lesson deals 2 damage to target creature. If this spell was kicked, it deals 5 damage to that creature instead.",
+                "id": 9,
+                "registry_key": 10,
+                "name": "Firebending Lesson",
+                "zone": "HAND",
+                "owner_id": 0,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 1,
+                "types": {
+                  "is_creature": false,
+                  "is_land": false,
+                  "is_spell": true,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "Igneous Inspiration deals 3 damage to any target.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)",
+                "id": 16,
+                "registry_key": 14,
+                "name": "Igneous Inspiration",
+                "zone": "HAND",
+                "owner_id": 0,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 3,
+                "types": {
+                  "is_creature": false,
+                  "is_land": false,
+                  "is_spell": true,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "Counter target spell unless its controller pays {2}.",
+                "id": 28,
+                "registry_key": 17,
+                "name": "It'll Quench Ya!",
+                "zone": "HAND",
+                "owner_id": 0,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 2,
+                "types": {
+                  "is_creature": false,
+                  "is_land": false,
+                  "is_spell": true,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "Igneous Inspiration deals 3 damage to any target.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)",
+                "id": 17,
+                "registry_key": 14,
+                "name": "Igneous Inspiration",
+                "zone": "HAND",
+                "owner_id": 0,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 3,
+                "types": {
+                  "is_creature": false,
+                  "is_land": false,
+                  "is_spell": true,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              }
+            ],
+            "graveyard": [],
+            "exile": [],
+            "stack": [
+              {
+                "text_box": "Return target spell or permanent with mana value 1 or greater to its owner's hand.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)",
+                "id": 4,
+                "registry_key": 4,
+                "name": "Divide by Zero",
+                "zone": "STACK",
+                "owner_id": 0,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 3,
+                "types": {
+                  "is_creature": false,
+                  "is_land": false,
+                  "is_spell": true,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              }
+            ],
+            "battlefield": [
+              {
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "({T}: Add {U}.)",
+                "id": 88,
+                "name": "Island",
+                "controller_id": 0,
+                "tapped": true,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 0,
+                "toughness": 0,
+                "base_power": 0,
+                "base_toughness": 0,
+                "plus1_counters": 0
+              },
+              {
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "({T}: Add {U}.)",
+                "id": 90,
+                "name": "Island",
+                "controller_id": 0,
+                "tapped": true,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 0,
+                "toughness": 0,
+                "base_power": 0,
+                "base_toughness": 0,
+                "plus1_counters": 0
+              },
+              {
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "({T}: Add {U}.)",
+                "id": 92,
+                "name": "Island",
+                "controller_id": 0,
+                "tapped": false,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 0,
+                "toughness": 0,
+                "base_power": 0,
+                "base_toughness": 0,
+                "plus1_counters": 0
+              },
+              {
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "({T}: Add {R}.)",
+                "id": 96,
+                "name": "Mountain",
+                "controller_id": 0,
+                "tapped": true,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 0,
+                "toughness": 0,
+                "base_power": 0,
+                "base_toughness": 0,
+                "plus1_counters": 0
+              },
+              {
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "({T}: Add {R}.)",
+                "id": 97,
+                "name": "Mountain",
+                "controller_id": 0,
+                "tapped": false,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 0,
+                "toughness": 0,
+                "base_power": 0,
+                "base_toughness": 0,
+                "plus1_counters": 0,
+                "entered_this_turn": true
+              }
+            ]
+          },
+          "opponent": {
+            "mana": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "lesson_mana": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "combat_mana": 0,
+            "player_index": 1,
+            "id": 1,
+            "is_active": false,
+            "is_agent": false,
+            "life": 21,
+            "zone_counts": {
+              "LIBRARY": 30,
+              "HAND": 8,
+              "BATTLEFIELD": 2,
+              "GRAVEYARD": 0,
+              "STACK": 0,
+              "EXILE": 0,
+              "COMMAND": 0
+            },
+            "library_count": 30,
+            "main_counts": {
+              "1": 2,
+              "2": 2,
+              "3": 2,
+              "6": 2,
+              "7": 2,
+              "8": 2,
+              "13": 8,
+              "15": 2,
+              "18": 2,
+              "21": 9,
+              "23": 1,
+              "24": 1,
+              "26": 2,
+              "27": 2,
+              "28": 1
+            },
+            "unseen_counts": {
+              "1": 2,
+              "2": 2,
+              "3": 2,
+              "6": 2,
+              "7": 2,
+              "8": 2,
+              "13": 8,
+              "15": 2,
+              "18": 2,
+              "21": 7,
+              "23": 1,
+              "24": 1,
+              "26": 2,
+              "27": 2,
+              "28": 1
+            },
+            "sideboard_counts": {
+              "8": 1,
+              "28": 1
+            },
+            "remaining_sideboard_counts": {
+              "8": 1,
+              "28": 1
+            },
+            "hand_hidden_count": 8,
+            "turn_history": {
+              "permanents_left": 1,
+              "nonland_permanents_left": 1
+            },
+            "hand": [],
+            "graveyard": [],
+            "exile": [],
+            "stack": [],
+            "battlefield": [
+              {
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "({T}: Add {W}.)",
+                "id": 89,
+                "name": "Plains",
+                "controller_id": 1,
+                "tapped": false,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 0,
+                "toughness": 0,
+                "base_power": 0,
+                "base_toughness": 0,
+                "plus1_counters": 0
+              },
+              {
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "({T}: Add {W}.)",
+                "id": 91,
+                "name": "Plains",
+                "controller_id": 1,
+                "tapped": false,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 0,
+                "toughness": 0,
+                "base_power": 0,
+                "base_toughness": 0,
+                "plus1_counters": 0
+              }
+            ]
+          }
+        },
+        "offers": [
+          {
+            "subjects": [
+              {
+                "role": "choice",
+                "object": {
+                  "entity_id": 40,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 42,
+                      "incarnation": 0
+                    }
+                  },
+                  "display_id": 42,
+                  "label": "Tiger-Seal"
+                }
+              }
+            ],
+            "id": 0,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Discard Tiger-Seal, then draw a card",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Discard Tiger-Seal, then draw a card",
+            "action_type": "LEARN_DISCARD",
+            "focus": [
+              42
+            ]
+          },
+          {
+            "subjects": [
+              {
+                "role": "choice",
+                "object": {
+                  "entity_id": 7,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 9,
+                      "incarnation": 0
+                    }
+                  },
+                  "display_id": 9,
+                  "label": "Firebending Lesson"
+                }
+              }
+            ],
+            "id": 1,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Discard Firebending Lesson, then draw a card",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Discard Firebending Lesson, then draw a card",
+            "action_type": "LEARN_DISCARD",
+            "focus": [
+              9
+            ]
+          },
+          {
+            "subjects": [
+              {
+                "role": "choice",
+                "object": {
+                  "entity_id": 14,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 16,
+                      "incarnation": 1
+                    }
+                  },
+                  "display_id": 16,
+                  "label": "Igneous Inspiration"
+                }
+              }
+            ],
+            "aliases": [
+              {
+                "kind": "object",
+                "id": {
+                  "entity": 17,
+                  "incarnation": 1
+                }
+              }
+            ],
+            "id": 2,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Discard Igneous Inspiration, then draw a card",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Discard Igneous Inspiration, then draw a card",
+            "action_type": "LEARN_DISCARD",
+            "focus": [
+              16
+            ]
+          },
+          {
+            "subjects": [
+              {
+                "role": "choice",
+                "object": {
+                  "entity_id": 26,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 28,
+                      "incarnation": 1
+                    }
+                  },
+                  "display_id": 28,
+                  "label": "It'll Quench Ya!"
+                }
+              }
+            ],
+            "id": 3,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Discard It'll Quench Ya!, then draw a card",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Discard It'll Quench Ya!, then draw a card",
+            "action_type": "LEARN_DISCARD",
+            "focus": [
+              28
+            ]
+          },
+          {
+            "id": 4,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Take Accumulate Wisdom",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Take Accumulate Wisdom",
+            "action_type": "LEARN_TAKE_LESSON",
+            "focus": [
+              83
+            ]
+          },
+          {
+            "id": 5,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Take Firebending Lesson",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Take Firebending Lesson",
+            "action_type": "LEARN_TAKE_LESSON",
+            "focus": [
+              84
+            ]
+          },
+          {
+            "id": 6,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Take It'll Quench Ya!",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Take It'll Quench Ya!",
+            "action_type": "LEARN_TAKE_LESSON",
+            "focus": [
+              85
+            ]
+          },
+          {
+            "subjects": [
+              {
+                "role": "choice",
+                "object": {
+                  "entity_id": 2,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 4,
+                      "incarnation": 1
+                    }
+                  },
+                  "display_id": 4,
+                  "label": "Divide by Zero"
+                }
+              }
+            ],
+            "id": 7,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Decline Learn",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Decline Learn",
+            "action_type": "DECLINE_CHOICE",
+            "focus": [
+              4
+            ]
+          }
+        ],
+        "winner": null,
+        "action_space": "LEARN",
+        "stops": {
+          "my": [
+            "main1",
+            "declare_attackers",
+            "declare_blockers",
+            "main2"
+          ],
+          "opponent": [
+            "declare_attackers",
+            "declare_blockers",
+            "end_step"
+          ],
+          "stop_on_stack": true,
+          "auto_pass": false
+        },
+        "deck_names": {
+          "hero": "UR Lessons",
+          "villain": "GW Allies"
+        },
+        "asset_pack": {
+          "id": "tla-ur-lessons-vs-gw-allies",
+          "version": "2.0.0",
+          "manifest_sha256": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d"
+        },
+        "frame_hash": "7a122e619025ca51e8fa77a14a8e5effc48902d5006243bc3761e202035f445a"
+      }
+    },
+    "DISCARD": {
+      "config": {
+        "seed": 62,
+        "villain_type": "passive",
+        "auto_pass": false,
+        "hero_deck": "ur_lessons",
+        "villain_deck": "gw_allies"
+      },
+      "prefix": [
+        {
+          "offer_id": 0,
+          "label": "Keep hand"
+        },
+        {
+          "offer_id": 2,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 2,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 2,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 2,
+          "label": "Pass priority"
+        }
+      ],
+      "digest": "374c16a9561274a00aaf304acc6323556925c6f777dd5de11a7cf563f96b4d58",
+      "frame": {
+        "protocol": 1,
+        "match_id": "navigation.discard",
+        "revision": 9,
+        "content_hash": "legacy-content-unversioned",
+        "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
+        "status": "ready",
+        "prompt": {
+          "id": 10,
+          "actor": 0,
+          "kind": "discard",
+          "title": "Discard",
+          "instruction": "Choose a card to discard, or decline when offered."
+        },
+        "projection": {
+          "schedule": {
+            "extra_turns": [],
+            "additional_combats": []
+          },
+          "player_controls": [],
+          "stack_objects": [],
+          "decision_context": {
+            "recent_facts": [],
+            "actor": 0,
+            "stage": "discard",
+            "instruction": "Choose a card to discard, or decline when offered.",
+            "source": null,
+            "targets": [],
+            "reserved_sacrifice": null,
+            "mana_cost": null,
+            "chosen_mode": null
+          },
+          "definition_names": {
+            "0": "Accumulate Wisdom",
+            "1": "Allies at Last",
+            "2": "Badgermole Cub",
+            "3": "Compassionate Healer",
+            "4": "Divide by Zero",
+            "5": "Dragonfly Swarm",
+            "6": "Earth King's Lieutenant",
+            "7": "Earth Kingdom Jailer",
+            "8": "Fancy Footwork",
+            "9": "Fire Nation Cadets",
+            "10": "Firebending Lesson",
+            "11": "First-Time Flyer",
+            "12": "Forecasting Fortune Teller",
+            "13": "Forest",
+            "14": "Igneous Inspiration",
+            "15": "Invasion Reinforcements",
+            "16": "Island",
+            "17": "It'll Quench Ya!",
+            "18": "Kyoshi Warriors",
+            "19": "Mountain",
+            "20": "Otter-Penguin",
+            "21": "Plains",
+            "22": "Pop Quiz",
+            "23": "South Pole Voyager",
+            "24": "Suki, Kyoshi Warrior",
+            "25": "Tiger-Seal",
+            "26": "Water Tribe Rallier",
+            "27": "White Lotus Reinforcements",
+            "28": "Yip Yip!"
+          },
+          "game_over": false,
+          "won": false,
+          "turn": {
+            "turn_number": 3,
+            "phase": "ENDING",
+            "step": "ENDING_CLEANUP",
+            "active_player_id": 0,
+            "agent_player_id": 0,
+            "last_turn_player_id": 1
+          },
+          "agent": {
+            "mana": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "lesson_mana": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "combat_mana": 0,
+            "player_index": 0,
+            "id": 0,
+            "is_active": true,
+            "is_agent": true,
+            "life": 20,
+            "zone_counts": {
+              "LIBRARY": 33,
+              "HAND": 8,
+              "BATTLEFIELD": 0,
+              "GRAVEYARD": 0,
+              "STACK": 0,
+              "EXILE": 0,
+              "COMMAND": 0
+            },
+            "library_count": 33,
+            "main_counts": {
+              "0": 2,
+              "4": 2,
+              "5": 1,
+              "9": 2,
+              "10": 4,
+              "11": 2,
+              "12": 1,
+              "14": 2,
+              "16": 9,
+              "17": 2,
+              "19": 8,
+              "20": 2,
+              "22": 2,
+              "25": 2
+            },
+            "unseen_counts": {
+              "0": 1,
+              "4": 1,
+              "5": 1,
+              "9": 1,
+              "10": 3,
+              "11": 1,
+              "12": 1,
+              "14": 2,
+              "16": 8,
+              "17": 2,
+              "19": 7,
+              "20": 2,
+              "22": 2,
+              "25": 1
+            },
+            "sideboard_counts": {
+              "0": 1,
+              "10": 1,
+              "17": 1
+            },
+            "remaining_sideboard_counts": {
+              "0": 1,
+              "10": 1,
+              "17": 1
+            },
+            "sideboard": [
+              {
+                "text_box": "Look at the top three cards of your library. Put one of those cards into your hand and the rest on the bottom of your library in any order. Put each of those cards into your hand instead if there are three or more Lesson cards in your graveyard.",
+                "candidate_id": 83,
+                "owner_id": 0,
+                "registry_key": 0,
+                "name": "Accumulate Wisdom"
+              },
+              {
+                "text_box": "Kicker {4} (You may pay an additional {4} as you cast this spell.)\nFirebending Lesson deals 2 damage to target creature. If this spell was kicked, it deals 5 damage to that creature instead.",
+                "candidate_id": 84,
+                "owner_id": 0,
+                "registry_key": 10,
+                "name": "Firebending Lesson"
+              },
+              {
+                "text_box": "Counter target spell unless its controller pays {2}.",
+                "candidate_id": 85,
+                "owner_id": 0,
+                "registry_key": 17,
+                "name": "It'll Quench Ya!"
+              }
+            ],
+            "turn_history": {
+              "cards_drawn": 1,
+              "combat_phases": 1,
+              "end_steps": 1
+            },
+            "hand": [
+              {
+                "text_box": "Flying\nThis creature gets +1/+1 as long as there's a Lesson card in your graveyard.",
+                "id": 14,
+                "registry_key": 11,
+                "name": "First-Time Flyer",
+                "zone": "HAND",
+                "owner_id": 0,
+                "power": 1,
+                "toughness": 2,
+                "mana_value": 2,
+                "types": {
+                  "is_creature": true,
+                  "is_land": false,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "({T}: Add {R}.)",
+                "id": 31,
+                "registry_key": 19,
+                "name": "Mountain",
+                "zone": "HAND",
+                "owner_id": 0,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 0,
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "Return target spell or permanent with mana value 1 or greater to its owner's hand.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)",
+                "id": 4,
+                "registry_key": 4,
+                "name": "Divide by Zero",
+                "zone": "HAND",
+                "owner_id": 0,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 3,
+                "types": {
+                  "is_creature": false,
+                  "is_land": false,
+                  "is_spell": true,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "Vigilance\nAt the beginning of your upkeep, tap this creature.\nWhenever you draw your second card each turn, untap this creature.",
+                "id": 41,
+                "registry_key": 25,
+                "name": "Tiger-Seal",
+                "zone": "HAND",
+                "owner_id": 0,
+                "power": 3,
+                "toughness": 3,
+                "mana_value": 1,
+                "types": {
+                  "is_creature": true,
+                  "is_land": false,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "({T}: Add {U}.)",
+                "id": 25,
+                "registry_key": 16,
+                "name": "Island",
+                "zone": "HAND",
+                "owner_id": 0,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 0,
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "This creature has firebending 2 as long as there's a Lesson card in your graveyard. (Whenever this creature attacks, add {R}{R}. This mana lasts until end of combat.)\n{2}: This creature gets +1/+0 until end of turn.",
+                "id": 8,
+                "registry_key": 9,
+                "name": "Fire Nation Cadets",
+                "zone": "HAND",
+                "owner_id": 0,
+                "power": 1,
+                "toughness": 2,
+                "mana_value": 1,
+                "types": {
+                  "is_creature": true,
+                  "is_land": false,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "Look at the top three cards of your library. Put one of those cards into your hand and the rest on the bottom of your library in any order. Put each of those cards into your hand instead if there are three or more Lesson cards in your graveyard.",
+                "id": 2,
+                "registry_key": 0,
+                "name": "Accumulate Wisdom",
+                "zone": "HAND",
+                "owner_id": 0,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 2,
+                "types": {
+                  "is_creature": false,
+                  "is_land": false,
+                  "is_spell": true,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "Kicker {4} (You may pay an additional {4} as you cast this spell.)\nFirebending Lesson deals 2 damage to target creature. If this spell was kicked, it deals 5 damage to that creature instead.",
+                "id": 10,
+                "registry_key": 10,
+                "name": "Firebending Lesson",
+                "zone": "HAND",
+                "owner_id": 0,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 1,
+                "types": {
+                  "is_creature": false,
+                  "is_land": false,
+                  "is_spell": true,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              }
+            ],
+            "graveyard": [],
+            "exile": [],
+            "stack": [],
+            "battlefield": []
+          },
+          "opponent": {
+            "mana": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "lesson_mana": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "combat_mana": 0,
+            "player_index": 1,
+            "id": 1,
+            "is_active": false,
+            "is_agent": false,
+            "life": 20,
+            "zone_counts": {
+              "LIBRARY": 32,
+              "HAND": 7,
+              "BATTLEFIELD": 0,
+              "GRAVEYARD": 1,
+              "STACK": 0,
+              "EXILE": 0,
+              "COMMAND": 0
+            },
+            "library_count": 32,
+            "main_counts": {
+              "1": 2,
+              "2": 2,
+              "3": 2,
+              "6": 2,
+              "7": 2,
+              "8": 2,
+              "13": 8,
+              "15": 2,
+              "18": 2,
+              "21": 9,
+              "23": 1,
+              "24": 1,
+              "26": 2,
+              "27": 2,
+              "28": 1
+            },
+            "unseen_counts": {
+              "1": 2,
+              "2": 2,
+              "3": 2,
+              "6": 2,
+              "7": 2,
+              "8": 2,
+              "13": 8,
+              "15": 2,
+              "18": 2,
+              "21": 8,
+              "23": 1,
+              "24": 1,
+              "26": 2,
+              "27": 2,
+              "28": 1
+            },
+            "sideboard_counts": {
+              "8": 1,
+              "28": 1
+            },
+            "remaining_sideboard_counts": {
+              "8": 1,
+              "28": 1
+            },
+            "hand_hidden_count": 7,
+            "hand": [],
+            "graveyard": [
+              {
+                "text_box": "({T}: Add {W}.)",
+                "id": 70,
+                "registry_key": 21,
+                "name": "Plains",
+                "zone": "GRAVEYARD",
+                "owner_id": 1,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 0,
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              }
+            ],
+            "exile": [],
+            "stack": [],
+            "battlefield": []
+          }
+        },
+        "offers": [
+          {
+            "subjects": [
+              {
+                "role": "choice",
+                "object": {
+                  "entity_id": 12,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 14,
+                      "incarnation": 0
+                    }
+                  },
+                  "display_id": 14,
+                  "label": "First-Time Flyer"
+                }
+              }
+            ],
+            "id": 0,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Discard First-Time Flyer",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Discard First-Time Flyer",
+            "action_type": "SELECT_CARD",
+            "focus": [
+              14
+            ]
+          },
+          {
+            "subjects": [
+              {
+                "role": "choice",
+                "object": {
+                  "entity_id": 29,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 31,
+                      "incarnation": 0
+                    }
+                  },
+                  "display_id": 31,
+                  "label": "Mountain"
+                }
+              }
+            ],
+            "id": 1,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Discard Mountain",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Discard Mountain",
+            "action_type": "SELECT_CARD",
+            "focus": [
+              31
+            ]
+          },
+          {
+            "subjects": [
+              {
+                "role": "choice",
+                "object": {
+                  "entity_id": 2,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 4,
+                      "incarnation": 0
+                    }
+                  },
+                  "display_id": 4,
+                  "label": "Divide by Zero"
+                }
+              }
+            ],
+            "id": 2,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Discard Divide by Zero",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Discard Divide by Zero",
+            "action_type": "SELECT_CARD",
+            "focus": [
+              4
+            ]
+          },
+          {
+            "subjects": [
+              {
+                "role": "choice",
+                "object": {
+                  "entity_id": 39,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 41,
+                      "incarnation": 0
+                    }
+                  },
+                  "display_id": 41,
+                  "label": "Tiger-Seal"
+                }
+              }
+            ],
+            "id": 3,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Discard Tiger-Seal",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Discard Tiger-Seal",
+            "action_type": "SELECT_CARD",
+            "focus": [
+              41
+            ]
+          },
+          {
+            "subjects": [
+              {
+                "role": "choice",
+                "object": {
+                  "entity_id": 23,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 25,
+                      "incarnation": 0
+                    }
+                  },
+                  "display_id": 25,
+                  "label": "Island"
+                }
+              }
+            ],
+            "id": 4,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Discard Island",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Discard Island",
+            "action_type": "SELECT_CARD",
+            "focus": [
+              25
+            ]
+          },
+          {
+            "subjects": [
+              {
+                "role": "choice",
+                "object": {
+                  "entity_id": 6,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 8,
+                      "incarnation": 0
+                    }
+                  },
+                  "display_id": 8,
+                  "label": "Fire Nation Cadets"
+                }
+              }
+            ],
+            "id": 5,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Discard Fire Nation Cadets",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Discard Fire Nation Cadets",
+            "action_type": "SELECT_CARD",
+            "focus": [
+              8
+            ]
+          },
+          {
+            "subjects": [
+              {
+                "role": "choice",
+                "object": {
+                  "entity_id": 0,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 2,
+                      "incarnation": 0
+                    }
+                  },
+                  "display_id": 2,
+                  "label": "Accumulate Wisdom"
+                }
+              }
+            ],
+            "id": 6,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Discard Accumulate Wisdom",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Discard Accumulate Wisdom",
+            "action_type": "SELECT_CARD",
+            "focus": [
+              2
+            ]
+          },
+          {
+            "subjects": [
+              {
+                "role": "choice",
+                "object": {
+                  "entity_id": 8,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 10,
+                      "incarnation": 1
+                    }
+                  },
+                  "display_id": 10,
+                  "label": "Firebending Lesson"
+                }
+              }
+            ],
+            "id": 7,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Discard Firebending Lesson",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Discard Firebending Lesson",
+            "action_type": "SELECT_CARD",
+            "focus": [
+              10
+            ]
+          }
+        ],
+        "winner": null,
+        "action_space": "DISCARD",
+        "stops": {
+          "my": [
+            "main1",
+            "declare_attackers",
+            "declare_blockers",
+            "main2"
+          ],
+          "opponent": [
+            "declare_attackers",
+            "declare_blockers",
+            "end_step"
+          ],
+          "stop_on_stack": true,
+          "auto_pass": false
+        },
+        "deck_names": {
+          "hero": "UR Lessons",
+          "villain": "GW Allies"
+        },
+        "asset_pack": {
+          "id": "tla-ur-lessons-vs-gw-allies",
+          "version": "2.0.0",
+          "manifest_sha256": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d"
+        },
+        "frame_hash": "5a6fcd63f995d4a1d3058d36062b7a8b011cdec5c9909d88d5f619a60fc6fb79"
+      }
+    },
+    "DECLARE_BLOCKER": {
+      "config": {
+        "hero_deck": {
+          "Swamp": 20,
+          "Callous Inspector": 20
+        },
+        "villain_deck": {
+          "Mountain": 20,
+          "Raging Goblin": 20
+        },
+        "villain_type": "random",
+        "seed": 51,
+        "auto_pass": true
+      },
+      "prefix": [
+        {
+          "offer_id": 0,
+          "label": "Keep hand"
+        },
+        {
+          "offer_id": 0,
+          "label": "Play Swamp"
+        },
+        {
+          "offer_id": 0,
+          "label": "Cast Callous Inspector"
+        }
+      ],
+      "digest": "1fbb902274ad90e1892b41c59d7a990c1098b579bfe033f305f2eca18258221b",
+      "frame": {
+        "protocol": 1,
+        "match_id": "navigation.declare_blocker",
+        "revision": 7,
+        "content_hash": "legacy-content-unversioned",
+        "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
+        "status": "ready",
+        "prompt": {
+          "id": 8,
+          "actor": 0,
+          "kind": "declare_blocker",
+          "title": "Declare blockers",
+          "instruction": "Choose each block declaration, including the legal nonparticipation offers. Submitted declarations are committed."
+        },
+        "projection": {
+          "schedule": {
+            "extra_turns": [],
+            "current_combat": {
+              "player_index": 1
+            },
+            "additional_combats": []
+          },
+          "player_controls": [],
+          "stack_objects": [],
+          "decision_context": {
+            "recent_facts": [
+              "Callous Inspector was cast; its announced costs are committed.",
+              "Callous Inspector finished resolving.",
+              "Raging Goblin was cast; its announced costs are committed.",
+              "Raging Goblin finished resolving."
+            ],
+            "actor": 0,
+            "stage": "declare_blockers",
+            "instruction": "Choose each block declaration, including the legal nonparticipation offers. Submitted declarations are committed.",
+            "source": null,
+            "targets": [],
+            "reserved_sacrifice": null,
+            "mana_cost": null,
+            "chosen_mode": null
+          },
+          "definition_names": {
+            "0": "Callous Inspector",
+            "1": "Mountain",
+            "2": "Raging Goblin",
+            "3": "Swamp"
+          },
+          "game_over": false,
+          "won": false,
+          "turn": {
+            "turn_number": 2,
+            "phase": "COMBAT",
+            "step": "COMBAT_DECLARE_BLOCKERS",
+            "active_player_id": 1,
+            "agent_player_id": 0,
+            "last_turn_player_id": 0
+          },
+          "agent": {
+            "mana": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "lesson_mana": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "combat_mana": 0,
+            "player_index": 0,
+            "id": 0,
+            "is_active": false,
+            "is_agent": true,
+            "life": 20,
+            "zone_counts": {
+              "LIBRARY": 33,
+              "HAND": 5,
+              "BATTLEFIELD": 2,
+              "GRAVEYARD": 0,
+              "STACK": 0,
+              "EXILE": 0,
+              "COMMAND": 0
+            },
+            "library_count": 33,
+            "main_counts": {
+              "0": 20,
+              "3": 20
+            },
+            "unseen_counts": {
+              "0": 17,
+              "3": 16
+            },
+            "sideboard_counts": {},
+            "remaining_sideboard_counts": {},
+            "spells_cast_last_turn": 1,
+            "hand": [
+              {
+                "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature dies, it deals 1 damage to you. Create a Clue token. (It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
+                "id": 5,
+                "registry_key": 0,
+                "name": "Callous Inspector",
+                "zone": "HAND",
+                "owner_id": 0,
+                "power": 1,
+                "toughness": 1,
+                "mana_value": 1,
+                "types": {
+                  "is_creature": true,
+                  "is_land": false,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "({T}: Add {B}.)",
+                "id": 37,
+                "registry_key": 3,
+                "name": "Swamp",
+                "zone": "HAND",
+                "owner_id": 0,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 0,
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "({T}: Add {B}.)",
+                "id": 35,
+                "registry_key": 3,
+                "name": "Swamp",
+                "zone": "HAND",
+                "owner_id": 0,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 0,
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature dies, it deals 1 damage to you. Create a Clue token. (It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
+                "id": 12,
+                "registry_key": 0,
+                "name": "Callous Inspector",
+                "zone": "HAND",
+                "owner_id": 0,
+                "power": 1,
+                "toughness": 1,
+                "mana_value": 1,
+                "types": {
+                  "is_creature": true,
+                  "is_land": false,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "({T}: Add {B}.)",
+                "id": 28,
+                "registry_key": 3,
+                "name": "Swamp",
+                "zone": "HAND",
+                "owner_id": 0,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 0,
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              }
+            ],
+            "graveyard": [],
+            "exile": [],
+            "stack": [],
+            "battlefield": [
+              {
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "({T}: Add {B}.)",
+                "id": 82,
+                "name": "Swamp",
+                "controller_id": 0,
+                "tapped": true,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 0,
+                "toughness": 0,
+                "base_power": 0,
+                "base_toughness": 0,
+                "plus1_counters": 0
+              },
+              {
+                "keyword_grants": {},
+                "types": {
+                  "is_creature": true,
+                  "is_land": false,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature dies, it deals 1 damage to you. Create a Clue token. (It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
+                "id": 84,
+                "name": "Callous Inspector",
+                "controller_id": 0,
+                "tapped": false,
+                "damage": 0,
+                "summoning_sick": true,
+                "power": 1,
+                "toughness": 1,
+                "base_power": 1,
+                "base_toughness": 1,
+                "plus1_counters": 0,
+                "keywords": [
+                  "menace"
+                ]
+              }
+            ]
+          },
+          "opponent": {
+            "mana": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "lesson_mana": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "combat_mana": 0,
+            "player_index": 1,
+            "id": 1,
+            "is_active": true,
+            "is_agent": false,
+            "life": 20,
+            "zone_counts": {
+              "LIBRARY": 32,
+              "HAND": 6,
+              "BATTLEFIELD": 2,
+              "GRAVEYARD": 0,
+              "STACK": 0,
+              "EXILE": 0,
+              "COMMAND": 0
+            },
+            "library_count": 32,
+            "main_counts": {
+              "1": 20,
+              "2": 20
+            },
+            "unseen_counts": {
+              "1": 19,
+              "2": 19
+            },
+            "sideboard_counts": {},
+            "remaining_sideboard_counts": {},
+            "hand_hidden_count": 6,
+            "turn_history": {
+              "attacked": true,
+              "land_entered": true,
+              "cards_drawn": 1,
+              "mana_spent_casting": 1,
+              "max_attack_batch_power": 1,
+              "combat_phases": 1
+            },
+            "spells_cast": 1,
+            "hand": [],
+            "graveyard": [],
+            "exile": [],
+            "stack": [],
+            "battlefield": [
+              {
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "({T}: Add {R}.)",
+                "id": 85,
+                "name": "Mountain",
+                "controller_id": 1,
+                "tapped": true,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 0,
+                "toughness": 0,
+                "base_power": 0,
+                "base_toughness": 0,
+                "plus1_counters": 0,
+                "entered_this_turn": true
+              },
+              {
+                "keyword_grants": {},
+                "types": {
+                  "is_creature": true,
+                  "is_land": false,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "Haste (This creature can attack and {T} as soon as it comes under your control.)",
+                "id": 87,
+                "name": "Raging Goblin",
+                "controller_id": 1,
+                "tapped": true,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 1,
+                "toughness": 1,
+                "base_power": 1,
+                "base_toughness": 1,
+                "plus1_counters": 0,
+                "attacking": true,
+                "keywords": [
+                  "haste"
+                ],
+                "attacked_this_turn": true,
+                "entered_this_turn": true
+              }
+            ]
+          }
+        },
+        "offers": [
+          {
+            "subjects": [
+              {
+                "role": "choice",
+                "object": {
+                  "entity_id": 5,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 84,
+                      "incarnation": 2
+                    }
+                  },
+                  "display_id": 84,
+                  "label": "Callous Inspector"
+                }
+              },
+              {
+                "role": "target",
+                "object": {
+                  "entity_id": 70,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 87,
+                      "incarnation": 2
+                    }
+                  },
+                  "display_id": 87,
+                  "label": "Raging Goblin"
+                }
+              }
+            ],
+            "id": 0,
+            "actor": 0,
+            "verb": "declare_blockers",
+            "source": null,
+            "label": "Block Raging Goblin with Callous Inspector",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Block Raging Goblin with Callous Inspector",
+            "action_type": "DECLARE_BLOCKER",
+            "focus": [
+              84,
+              87
+            ]
+          },
+          {
+            "subjects": [
+              {
+                "role": "choice",
+                "object": {
+                  "entity_id": 5,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 84,
+                      "incarnation": 2
+                    }
+                  },
+                  "display_id": 84,
+                  "label": "Callous Inspector"
+                }
+              }
+            ],
+            "id": 1,
+            "actor": 0,
+            "verb": "declare_blockers",
+            "source": null,
+            "label": "Callous Inspector: do not block",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Callous Inspector: do not block",
+            "action_type": "DECLARE_BLOCKER",
+            "focus": [
+              84
+            ]
+          }
+        ],
+        "winner": null,
+        "action_space": "DECLARE_BLOCKER",
+        "stops": {
+          "my": [
+            "main1",
+            "declare_attackers",
+            "declare_blockers",
+            "main2"
+          ],
+          "opponent": [
+            "declare_attackers",
+            "declare_blockers",
+            "end_step"
+          ],
+          "stop_on_stack": true,
+          "auto_pass": true
+        },
+        "deck_names": {
+          "hero": "Custom",
+          "villain": "Custom"
+        },
+        "frame_hash": "341354f7a173f526c39cfbe2b4d7b37638e3372cd059aaaf19788f556d445778"
+      }
+    },
+    "PAY_OR_NOT": {
+      "config": {
+        "hero_deck": {
+          "Plains": 14,
+          "Forest": 8,
+          "Savannah Lions": 12,
+          "Llanowar Elves": 8,
+          "Healer's Hawk": 4,
+          "Appeal to Eirdu": 14
+        },
+        "villain_deck": {
+          "Forest": 60
+        },
+        "villain_type": "passive",
+        "auto_pass": false,
+        "seed": 1
+      },
+      "prefix": [
+        {
+          "offer_id": 0,
+          "label": "Keep hand"
+        },
+        {
+          "offer_id": 0,
+          "label": "Play Forest"
+        },
+        {
+          "offer_id": 0,
+          "label": "Cast Llanowar Elves"
+        },
+        {
+          "offer_id": 0,
+          "label": "Play Plains"
+        },
+        {
+          "offer_id": 1,
+          "label": "Cast Savannah Lions"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Llanowar Elves"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 2,
+          "label": "Play Forest"
+        },
+        {
+          "offer_id": 0,
+          "label": "Cast Healer's Hawk"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Savannah Lions"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Llanowar Elves"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Play Plains"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Healer's Hawk"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Savannah Lions"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Llanowar Elves"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Play Plains"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Healer's Hawk"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Savannah Lions"
+        },
+        {
+          "offer_id": 1,
+          "label": "Do not attack with Llanowar Elves"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Pass priority"
+        },
+        {
+          "offer_id": 1,
+          "label": "Cast Savannah Lions"
+        },
+        {
+          "offer_id": 0,
+          "label": "Cast Appeal to Eirdu"
+        },
+        {
+          "offer_id": 0,
+          "label": "Target Llanowar Elves"
+        },
+        {
+          "offer_id": 0,
+          "label": "Target Savannah Lions"
+        }
+      ],
+      "digest": "cf0e96f3a86c598f30e9696f70ce619b4dc6dcc6dc7813003d9dbd4d33350367",
+      "frame": {
+        "protocol": 1,
+        "match_id": "navigation.pay_or_not",
+        "revision": 84,
+        "content_hash": "legacy-content-unversioned",
+        "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
+        "status": "ready",
+        "prompt": {
+          "id": 85,
+          "actor": 0,
+          "kind": "pay_or_not",
+          "title": "Payment",
+          "instruction": "Produce mana, pay part of the cost another way, or finish the announced payment. Produced mana stays in the pool until spending. Unusable and surplus mana remain floating. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {1} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {1}. Each such payment commits immediately. The payment ends once no mana is owed."
+        },
+        "projection": {
+          "schedule": {
+            "extra_turns": [],
+            "additional_combats": []
+          },
+          "player_controls": [],
+          "stack_objects": [
+            {
+              "id": 134,
+              "kind": "spell",
+              "controller": 0,
+              "label": "Appeal to Eirdu",
+              "object_id": 6,
+              "targets": [
+                {
+                  "kind": "object",
+                  "id": {
+                    "entity": 124,
+                    "incarnation": 2
+                  }
+                },
+                {
+                  "kind": "object",
+                  "id": {
+                    "entity": 127,
+                    "incarnation": 2
+                  }
+                }
+              ]
+            },
+            {
+              "mana_spent": 1,
+              "id": 133,
+              "kind": "spell",
+              "controller": 0,
+              "label": "Savannah Lions",
+              "object_id": 61
+            }
+          ],
+          "decision_context": {
+            "recent_facts": [
+              "Savannah Lions was cast; its announced costs are committed."
+            ],
+            "actor": 0,
+            "stage": "payment",
+            "instruction": "Produce mana, pay part of the cost another way, or finish the announced payment. Produced mana stays in the pool until spending. Unusable and surplus mana remain floating. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {1} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {1}. Each such payment commits immediately. The payment ends once no mana is owed.",
+            "source": {
+              "entity_id": 4,
+              "subject": {
+                "kind": "object",
+                "id": {
+                  "entity": 6,
+                  "incarnation": 1
+                }
+              },
+              "display_id": 6,
+              "label": "Appeal to Eirdu"
+            },
+            "targets": [
+              {
+                "clause": 0,
+                "object": {
+                  "entity_id": 33,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 124,
+                      "incarnation": 2
+                    }
+                  },
+                  "display_id": 124,
+                  "label": "Llanowar Elves"
+                }
+              },
+              {
+                "clause": 0,
+                "object": {
+                  "entity_id": 58,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 127,
+                      "incarnation": 2
+                    }
+                  },
+                  "display_id": 127,
+                  "label": "Savannah Lions"
+                }
+              }
+            ],
+            "reserved_sacrifice": null,
+            "mana_cost": "{3}{W}",
+            "mana_progress": {
+              "remaining": "{3}{W}",
+              "floating": "{0}"
+            },
+            "chosen_mode": null,
+            "announcing": "spell"
+          },
+          "definition_names": {
+            "0": "Appeal to Eirdu",
+            "1": "Forest",
+            "2": "Healer's Hawk",
+            "3": "Llanowar Elves",
+            "4": "Plains",
+            "5": "Savannah Lions"
+          },
+          "game_over": false,
+          "won": false,
+          "turn": {
+            "turn_number": 11,
+            "phase": "PRECOMBAT_MAIN",
+            "step": "PRECOMBAT_MAIN_STEP",
+            "active_player_id": 0,
+            "agent_player_id": 0,
+            "last_turn_player_id": 1
+          },
+          "agent": {
+            "mana": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "lesson_mana": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "combat_mana": 0,
+            "player_index": 0,
+            "id": 0,
+            "is_active": true,
+            "is_agent": true,
+            "life": 20,
+            "zone_counts": {
+              "LIBRARY": 48,
+              "HAND": 2,
+              "BATTLEFIELD": 8,
+              "GRAVEYARD": 0,
+              "STACK": 2,
+              "EXILE": 0,
+              "COMMAND": 0
+            },
+            "library_count": 48,
+            "main_counts": {
+              "0": 14,
+              "1": 8,
+              "2": 4,
+              "3": 8,
+              "4": 14,
+              "5": 12
+            },
+            "unseen_counts": {
+              "0": 11,
+              "1": 6,
+              "2": 3,
+              "3": 7,
+              "4": 11,
+              "5": 10
+            },
+            "sideboard_counts": {},
+            "remaining_sideboard_counts": {},
+            "turn_history": {
+              "cards_drawn": 1,
+              "mana_spent_casting": 1
+            },
+            "spells_cast": 1,
+            "hand": [
+              {
+                "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nOne or two target creatures each get +2/+1 until end of turn.",
+                "id": 14,
+                "registry_key": 0,
+                "name": "Appeal to Eirdu",
+                "zone": "HAND",
+                "owner_id": 0,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 4,
+                "types": {
+                  "is_creature": false,
+                  "is_land": false,
+                  "is_spell": true,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nOne or two target creatures each get +2/+1 until end of turn.",
+                "id": 13,
+                "registry_key": 0,
+                "name": "Appeal to Eirdu",
+                "zone": "HAND",
+                "owner_id": 0,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 4,
+                "types": {
+                  "is_creature": false,
+                  "is_land": false,
+                  "is_spell": true,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              }
+            ],
+            "graveyard": [],
+            "exile": [],
+            "stack": [
+              {
+                "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nOne or two target creatures each get +2/+1 until end of turn.",
+                "id": 6,
+                "registry_key": 0,
+                "name": "Appeal to Eirdu",
+                "zone": "STACK",
+                "owner_id": 0,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 4,
+                "types": {
+                  "is_creature": false,
+                  "is_land": false,
+                  "is_spell": true,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "id": 61,
+                "registry_key": 5,
+                "name": "Savannah Lions",
+                "zone": "STACK",
+                "owner_id": 0,
+                "power": 2,
+                "toughness": 1,
+                "mana_value": 1,
+                "types": {
+                  "is_creature": true,
+                  "is_land": false,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              }
+            ],
+            "battlefield": [
+              {
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "({T}: Add {G}.)",
+                "id": 122,
+                "name": "Forest",
+                "controller_id": 0,
+                "tapped": false,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 0,
+                "toughness": 0,
+                "base_power": 0,
+                "base_toughness": 0,
+                "plus1_counters": 0
+              },
+              {
+                "types": {
+                  "is_creature": true,
+                  "is_land": false,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "{T}: Add {G}.",
+                "id": 124,
+                "name": "Llanowar Elves",
+                "controller_id": 0,
+                "tapped": false,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 1,
+                "toughness": 1,
+                "base_power": 1,
+                "base_toughness": 1,
+                "plus1_counters": 0
+              },
+              {
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "({T}: Add {W}.)",
+                "id": 125,
+                "name": "Plains",
+                "controller_id": 0,
+                "tapped": true,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 0,
+                "toughness": 0,
+                "base_power": 0,
+                "base_toughness": 0,
+                "plus1_counters": 0
+              },
+              {
+                "types": {
+                  "is_creature": true,
+                  "is_land": false,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "id": 127,
+                "name": "Savannah Lions",
+                "controller_id": 0,
+                "tapped": false,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 2,
+                "toughness": 1,
+                "base_power": 2,
+                "base_toughness": 1,
+                "plus1_counters": 0
+              },
+              {
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "({T}: Add {G}.)",
+                "id": 128,
+                "name": "Forest",
+                "controller_id": 0,
+                "tapped": false,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 0,
+                "toughness": 0,
+                "base_power": 0,
+                "base_toughness": 0,
+                "plus1_counters": 0
+              },
+              {
+                "keyword_grants": {},
+                "types": {
+                  "is_creature": true,
+                  "is_land": false,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "Flying\nLifelink (Damage dealt by this creature also causes you to gain that much life.)",
+                "id": 130,
+                "name": "Healer's Hawk",
+                "controller_id": 0,
+                "tapped": false,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 1,
+                "toughness": 1,
+                "base_power": 1,
+                "base_toughness": 1,
+                "plus1_counters": 0,
+                "keywords": [
+                  "flying",
+                  "lifelink"
+                ]
+              },
+              {
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "({T}: Add {W}.)",
+                "id": 131,
+                "name": "Plains",
+                "controller_id": 0,
+                "tapped": false,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 0,
+                "toughness": 0,
+                "base_power": 0,
+                "base_toughness": 0,
+                "plus1_counters": 0
+              },
+              {
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                },
+                "is_token": false,
+                "text_box": "({T}: Add {W}.)",
+                "id": 132,
+                "name": "Plains",
+                "controller_id": 0,
+                "tapped": false,
+                "damage": 0,
+                "summoning_sick": false,
+                "power": 0,
+                "toughness": 0,
+                "base_power": 0,
+                "base_toughness": 0,
+                "plus1_counters": 0
+              }
+            ]
+          },
+          "opponent": {
+            "mana": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "lesson_mana": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "combat_mana": 0,
+            "player_index": 1,
+            "id": 1,
+            "is_active": false,
+            "is_agent": false,
+            "life": 20,
+            "zone_counts": {
+              "LIBRARY": 48,
+              "HAND": 7,
+              "BATTLEFIELD": 0,
+              "GRAVEYARD": 5,
+              "STACK": 0,
+              "EXILE": 0,
+              "COMMAND": 0
+            },
+            "library_count": 48,
+            "main_counts": {
+              "1": 60
+            },
+            "unseen_counts": {
+              "1": 55
+            },
+            "sideboard_counts": {},
+            "remaining_sideboard_counts": {},
+            "hand_hidden_count": 7,
+            "hand": [],
+            "graveyard": [
+              {
+                "text_box": "({T}: Add {G}.)",
+                "id": 84,
+                "registry_key": 1,
+                "name": "Forest",
+                "zone": "GRAVEYARD",
+                "owner_id": 1,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 0,
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "({T}: Add {G}.)",
+                "id": 101,
+                "registry_key": 1,
+                "name": "Forest",
+                "zone": "GRAVEYARD",
+                "owner_id": 1,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 0,
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "({T}: Add {G}.)",
+                "id": 89,
+                "registry_key": 1,
+                "name": "Forest",
+                "zone": "GRAVEYARD",
+                "owner_id": 1,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 0,
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "({T}: Add {G}.)",
+                "id": 105,
+                "registry_key": 1,
+                "name": "Forest",
+                "zone": "GRAVEYARD",
+                "owner_id": 1,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 0,
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
+              {
+                "text_box": "({T}: Add {G}.)",
+                "id": 113,
+                "registry_key": 1,
+                "name": "Forest",
+                "zone": "GRAVEYARD",
+                "owner_id": 1,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 0,
+                "types": {
+                  "is_creature": false,
+                  "is_land": true,
+                  "is_spell": false,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              }
+            ],
+            "exile": [],
+            "stack": [],
+            "battlefield": []
+          }
+        },
+        "offers": [
+          {
+            "subjects": [
+              {
+                "role": "choice",
+                "object": {
+                  "entity_id": 21,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 122,
+                      "incarnation": 1
+                    }
+                  },
+                  "display_id": 122,
+                  "label": "Forest"
+                }
+              }
+            ],
+            "aliases": [
+              {
+                "kind": "object",
+                "id": {
+                  "entity": 128,
+                  "incarnation": 2
+                }
+              }
+            ],
+            "id": 0,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Tap Forest for {G}",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Tap Forest for {G}",
+            "action_type": "TAP_FOR_COST",
+            "focus": [
+              122
+            ]
+          },
+          {
+            "subjects": [
+              {
+                "role": "choice",
+                "object": {
+                  "entity_id": 33,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 124,
+                      "incarnation": 2
+                    }
+                  },
+                  "display_id": 124,
+                  "label": "Llanowar Elves"
+                }
+              }
+            ],
+            "id": 1,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Tap Llanowar Elves for {G}",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Tap Llanowar Elves for {G}",
+            "action_type": "TAP_FOR_COST",
+            "focus": [
+              124
+            ]
+          },
+          {
+            "subjects": [
+              {
+                "role": "choice",
+                "object": {
+                  "entity_id": 46,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 131,
+                      "incarnation": 2
+                    }
+                  },
+                  "display_id": 131,
+                  "label": "Plains"
+                }
+              }
+            ],
+            "aliases": [
+              {
+                "kind": "object",
+                "id": {
+                  "entity": 132,
+                  "incarnation": 2
+                }
+              }
+            ],
+            "id": 2,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Tap Plains for {W}",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Tap Plains for {W}",
+            "action_type": "TAP_FOR_COST",
+            "focus": [
+              131
+            ]
+          },
+          {
+            "subjects": [
+              {
+                "role": "choice",
+                "object": {
+                  "entity_id": 33,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 124,
+                      "incarnation": 2
+                    }
+                  },
+                  "display_id": 124,
+                  "label": "Llanowar Elves"
+                }
+              }
+            ],
+            "id": 3,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Tap Llanowar Elves to pay {1} (convoke)",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Tap Llanowar Elves to pay {1} (convoke)",
+            "action_type": "TAP_FOR_COST",
+            "focus": [
+              124
+            ]
+          },
+          {
+            "subjects": [
+              {
+                "role": "choice",
+                "object": {
+                  "entity_id": 58,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 127,
+                      "incarnation": 2
+                    }
+                  },
+                  "display_id": 127,
+                  "label": "Savannah Lions"
+                }
+              }
+            ],
+            "id": 4,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Tap Savannah Lions to pay {W} or {1} (convoke)",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Tap Savannah Lions to pay {W} or {1} (convoke)",
+            "action_type": "TAP_FOR_COST",
+            "focus": [
+              127
+            ]
+          },
+          {
+            "subjects": [
+              {
+                "role": "choice",
+                "object": {
+                  "entity_id": 24,
+                  "subject": {
+                    "kind": "object",
+                    "id": {
+                      "entity": 130,
+                      "incarnation": 2
+                    }
+                  },
+                  "display_id": 130,
+                  "label": "Healer's Hawk"
+                }
+              }
+            ],
+            "id": 5,
+            "actor": 0,
+            "verb": "choose",
+            "source": null,
+            "label": "Tap Healer's Hawk to pay {W} or {1} (convoke)",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Tap Healer's Hawk to pay {W} or {1} (convoke)",
+            "action_type": "TAP_FOR_COST",
+            "focus": [
+              130
+            ]
+          },
+          {
+            "id": 6,
+            "actor": 0,
+            "verb": "pay",
+            "source": null,
+            "label": "Pay the cost",
+            "help": null,
+            "choices": [],
+            "confirm_label": "Pay the cost",
+            "action_type": "PAY_COST",
+            "focus": []
+          }
+        ],
+        "winner": null,
+        "action_space": "PAY_OR_NOT",
+        "stops": {
+          "my": [
+            "main1",
+            "declare_attackers",
+            "declare_blockers",
+            "main2"
+          ],
+          "opponent": [
+            "declare_attackers",
+            "declare_blockers",
+            "end_step"
+          ],
+          "stop_on_stack": true,
+          "auto_pass": false
+        },
+        "deck_names": {
+          "hero": "Custom",
+          "villain": "Custom"
+        },
+        "frame_hash": "94f1aad833c1dd3c6c03ed95005b87733b1f4ab33176df0da9cdfae3eb0f2cf7"
+      }
+    }
+  },
+  "world": "w11",
+  "source_base_commit": "e8fd88eedf184a23079fe708e4da2056186d0f74"
+}

@@ -1,0 +1,26 @@
+[
+  {
+    "key": "all.false_demise",
+    "scryfall_id": "69773e2b-bfee-449d-b8e8-5646442f5487",
+    "name": "False Demise",
+    "mana_cost": "{2}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "Attached"},
+          "program": [{"effect": "Move", "what": "Triggering", "to": "Battlefield"}]
+        }
+      }
+    ],
+    "text_box": "Enchant creature\nWhen enchanted creature dies, return that card to the battlefield under your control."
+  }
+]

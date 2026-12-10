@@ -13,7 +13,7 @@ uses its bound checkpoint reader so tensor and metadata refusals appear in the l
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
 import json
@@ -23,6 +23,8 @@ from typing import Any, Literal
 from manabot.infra.config import ModelConfig
 from manabot.infra.identity import file_sha256
 from manabot.policy.protocol import CheckpointReader
+from manabot.scene.checkpoint import read_scene_checkpoint
+from manabot.scene.config import SceneConfig
 import managym
 
 CheckpointSource = Literal["path", "runs", "tournament"]
@@ -57,7 +59,9 @@ class CheckpointSummary:
     transitions: int | None = None
     supports_search: bool = False
     policy_input_version: int | None = None
+    policy_input: str | None = None
     search_reason: str | None = None
+    model_config: ModelConfig | SceneConfig | None = None
 
     @property
     def compatible(self) -> bool:
@@ -122,6 +126,32 @@ def _inspect_cached(
     config = checkpoint["hypers"]
     step = checkpoint.get("global_step")
     search_reason = checkpoint_search_incompatibility(checkpoint)
+    family = checkpoint.get("policy_input")
+    model_config = None
+    scene = None
+    incompatibility = None
+    try:
+        if family is None:
+            model_config = backend.read_policy(path).model
+        else:
+            scene = read_scene_checkpoint(Path(path), checkpoint)
+            model_config = scene.model
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        RuntimeError,
+        managym.AgentError,
+    ) as error:
+        incompatibility = str(error)
+    except BaseException as error:
+        # Invalid retained native setups may raise a PyO3 panic.
+        if isinstance(error, (KeyboardInterrupt, SystemExit, GeneratorExit)):
+            raise
+        incompatibility = (
+            "its deck setup or observation settings no longer build in this engine"
+        )
     return CheckpointSummary(
         path=Path(path),
         sha256=file_sha256(path),
@@ -129,8 +159,12 @@ def _inspect_cached(
         label=_default_label(Path(path)),
         source="path",
         producer=_producer(checkpoint),
-        model=_model_shape(config.get("agent_hypers")),
-        parameters=(checkpoint.get("architecture") or {})
+        model=f"Scene, width {scene.model.width}, {scene.model.depth} attention layers"
+        if scene is not None
+        else _model_shape(config.get("agent_hypers")),
+        parameters=sum(p.size for p in scene.parameters.values())
+        if scene is not None
+        else (checkpoint.get("architecture") or {})
         .get("parameters", {})
         .get("total", checkpoint.get("parameter_count", 0)),
         step=step if isinstance(step, int) and step > 0 else None,
@@ -138,10 +172,12 @@ def _inspect_cached(
         stage=_text(checkpoint.get("bc"), "stage_id"),
         weights=_text(checkpoint.get("bc"), "weights"),
         setups=_setups(checkpoint.get("world_binding")),
-        incompatibility=refusal(lambda: backend.read_policy(path)),
+        incompatibility=incompatibility,
+        model_config=model_config,
         policy_input_version=config.get("observation_hypers", {}).get(
             "policy_input_version", 1
         ),
+        policy_input=family,
         supports_search=search_reason is None,
         search_reason=search_reason,
     )
@@ -149,6 +185,8 @@ def _inspect_cached(
 
 def checkpoint_search_incompatibility(checkpoint: Mapping[str, object]) -> str | None:
     """Explain baseline search admission from the same declared capabilities."""
+    if checkpoint.get("policy_input") == "scene":
+        return "Search does not support Scene checkpoints."
     hypers = checkpoint.get("hypers")
     agent = hypers.get("agent_hypers") if isinstance(hypers, Mapping) else None
     if not isinstance(agent, Mapping):
@@ -163,27 +201,6 @@ def checkpoint_search_incompatibility(checkpoint: Mapping[str, object]) -> str |
         return "Search requires evaluation from the current view alone, without policy history."
     if agent.get("belief_count_buckets"):
         return "Search requires evaluation without belief-model inputs."
-    return None
-
-
-def refusal(admit: Callable[[], object]) -> str | None:
-    """Run an admission and return its refusal as a sentence instead of raising."""
-    try:
-        admit()
-    except (
-        ValueError,
-        TypeError,
-        KeyError,
-        IndexError,
-        RuntimeError,
-        managym.AgentError,
-    ) as error:
-        return str(error)
-    except BaseException as error:
-        # Invalid retained native setups may raise a PyO3 panic.
-        if isinstance(error, (KeyboardInterrupt, SystemExit, GeneratorExit)):
-            raise
-        return "its deck setup or observation settings no longer build in this engine"
     return None
 
 

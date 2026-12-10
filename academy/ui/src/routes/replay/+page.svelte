@@ -4,9 +4,7 @@
    * transport bar where live play has its input and the decision strip under
    * it. At a recorded choice the board draws that choice's own frame, every
    * offer on its card and row with the recorded policy beside it; elsewhere
-   * the recorded board. "Try another line" opens Study on the same board: the
-   * historical offers become live against an isolated rules branch, and Return
-   * restores the recorded decision. At an analysed decision "See its line"
+   * the recorded board. At an analysed decision "See its line"
    * draws the analysing policy's own line from there (its first choice, then
    * the policy and the game's opponent to the end of the next turn) on the
    * same board, and "Next key moment" walks the analysis's key moments.
@@ -14,7 +12,7 @@
    * The address is the state: `trace`, `position`, `near` (0, 1 or chooser),
    * `view` (acting or spectator), plus `review` to start from the first
    * position. Without a `trace` there is nothing to replay: History opens.
-   * The read cursor, Watch production and Study authority are the stores';
+   * The replay store owns the read cursor and Watch production;
    * this page only binds them to the board.
    */
   import { recordedDeckLabel } from '$lib/decks';
@@ -22,7 +20,6 @@
   import { page } from '$app/state';
   import { tick, untrack } from 'svelte';
   import WorkStatus from '$lib/components/WorkStatus.svelte';
-  import StudyPanel from '$lib/components/StudyPanel.svelte';
   import Board from '$lib/board/Board.svelte';
   import Transport from '$lib/board/Transport.svelte';
   import { buildHistory, hasTrackHistory, legacyMoveHistory, type HistoryTurn } from '$lib/board/history';
@@ -34,21 +31,13 @@
   import { analysisStatus, byEvent, keyMoments, scoreName, type AgentLine, type Analysis, type AnalysisChoices } from '$lib/analysis';
   import { agreement, duration, estimateArc, numberRows, playOrDraw, seatColumnLabel, type GameNumbers } from '$lib/numbers';
   import { createReplayStore } from '$lib/replay.svelte';
-  import type { RecordedPosition } from '$lib/recording';
-  import { createStudyStore } from '$lib/study.svelte';
   import { createPresentationPlayer } from '$lib/presentation.svelte';
-  import { mergePresentationLabels, presentationLabelsFromFrame, presentationLabelsFromObservation } from '$lib/presentation';
   import type { PlayerIdentity } from '$lib/player-identity';
-  import type { RestoredReplayDecision } from '$lib/replay-index';
-  import type { ExperienceFrame, InteractionOffer } from '$lib/types';
-  import type { StudySource, StudyRetryResponse, StudyRevealResponse, StudyPlanKind, StudyPlanPreviewResponse } from '$lib/study-runtime';
+  import type { ExperienceFrame } from '$lib/types';
 
   const replayStore = createReplayStore();
-  const studyStore = createStudyStore();
   const presentation = createPresentationPlayer();
-  let studyButton = $state<HTMLButtonElement | null>(null);
   let perspective = $state<Perspective>(0);
-  let revealBeforeStudy: boolean | null = null;
   let stripOpen = $state(false);
   let loaded = '';
   let lastHistoryKey = '';
@@ -62,12 +51,11 @@
   const selectedKey = $derived(positions[replayStore.selected]?.key ?? current?.key ?? '');
   const retrySearch = $derived(!!index?.mirror_retry && (index.mirror_retry.code.startsWith('search_') || index.mirror_retry.code.startsWith('mirror_')));
   const atLiveEdge = $derived(replayStore.selected === positions.length - 1 && current?.key === selectedKey);
-  const inStudy = $derived(studyStore.phase !== 'score');
   // The analysing policy's line from one decision, drawn in place of the recording.
   let line = $state.raw<{ line: AgentLine; base: ExperienceFrame; from: number } | null>(null);
   let lineAt = $state(0);
   let lineBusy = $state(false);
-  const locked = $derived(inStudy || studyStore.busy || !!line || lineBusy);
+  const locked = $derived(!!line || lineBusy);
 
   // ———————————————— Seats and names
 
@@ -108,39 +96,26 @@
   // ———————————————— What the board draws
 
   const transitionBoardsState = $derived(
-    !inStudy && current && index
+    current && index
       ? reviewTransitionBoards(current, bottom, index.winner)
       : { boards: [], error: null as string | null },
   );
   const recorded = $derived(current && index ? recordedFrame(current, index, bottom) : null);
-  // Study draws the restored decision live, then the branch it played, on the same board.
-  const studyFrame = $derived.by<ExperienceFrame | null>(() => {
-    const restored = studyStore.restored;
-    if (!inStudy || !restored) return null;
-    const branch = studyStore.preview?.projection ?? studyStore.branchObservation;
-    return branch ? { ...restored.frame, projection: branch, offers: [], prompt: null } : restored.frame;
-  });
   const lineFrame = $derived.by<ExperienceFrame | null>(() => {
     const step = line?.line.steps[lineAt];
     return line && step ? { ...line.base, projection: step.projection, offers: [], prompt: null } : null;
   });
-  const frame = $derived(studyFrame ?? lineFrame ?? recorded);
-  // Which line the board draws: each Study attempt, plan preview and policy line is its own.
+  const frame = $derived(lineFrame ?? recorded);
   let linesRead = $state(0);
-  const branch = $derived(
-    lineFrame !== null ? `line:${linesRead}`
-      : studyFrame !== null ? `study:${studyStore.restored?.address ?? ''}:${studyStore.attemptId ?? ''}:${studyStore.preview?.plan ?? ''}`
-        : 'recorded');
-  const studying = $derived(studyFrame !== null);
-  const branched = $derived(studying || lineFrame !== null);
+  const branched = $derived(lineFrame !== null);
+  const branch = $derived(branched ? `line:${linesRead}` : 'recorded');
   const viewerSeat = $derived<0 | 1>(branched ? (frame!.projection.agent.player_index === 1 ? 1 : 0) : bottom);
-  // Who is marked as choosing, and whose hand is out, at the recorded position; Study marks nobody.
+  // Who is marked as choosing, and whose hand is out, at the recorded position.
   const gameOver = $derived(frame?.projection.game_over ?? false);
   const seatChoosing = $derived(branched || gameOver ? null : choosingSeat(positions, replayStore.selected));
   // On a policy's line the hand out is its own while the move shown is its own.
   const seatActing = $derived(
-    studying ? null
-      : lineFrame !== null ? (line?.line.steps[lineAt]?.actor === 'agent' ? viewerSeat : null)
+    branched ? (line?.line.steps[lineAt]?.actor === 'agent' ? viewerSeat : null)
       : activeRibbonSeat(positions, replayStore.selected, gameOver));
   // ———————————————— Analysis: a policy's reading of your decisions
 
@@ -162,7 +137,6 @@
   const evidence = $derived(!branched && current?.decision && recorded
     ? analysedHere ? analysedEvidence(recorded, analysedHere, current.decision.offer_id, analysisName) : offerEvidence(recorded, current.outputs, current.decision.offer_id)
     : null);
-  const canRetry = $derived(studyStore.phase === 'restored' && !studyStore.busy);
 
   // ———————————————— The game in numbers
 
@@ -183,24 +157,14 @@
 
   const EMPTY_LABELS = { objects: {}, players: {}, stacks: {} };
   const useTrack = $derived(
-    !studying && (
-      (index?.watch
-        ? (index.track_history ?? hasTrackHistory(presentation.events))
-        : hasTrackHistory(index?.history ?? []))
-    ),
+    index?.watch
+      ? (index.track_history ?? hasTrackHistory(presentation.events))
+      : hasTrackHistory(index?.history ?? []),
   );
   const entries = $derived(useTrack ? [] : replayLog(positions, startingHeroSeat, saidAt, seatSwaps));
   const history = $derived.by((): { turns: HistoryTurn[]; scope: string } => {
     const recording = `replay:${index?.id ?? ''}`;
     const players = { youSeat: heroSeat, you: saidOf(heroSeat), opponent: saidOf(1 - heroSeat) };
-    if (studying) {
-      const turns = buildHistory(presentation.events, i => presentation.labelsAt(i), {
-        youSeat: viewerSeat,
-        you: saidAt(viewerSeat),
-        opponent: saidAt(otherSeat(viewerSeat)),
-      });
-      return { turns, scope: presentation.scope };
-    }
     if (useTrack) {
       const trackEvents = index?.watch ? presentation.events : (index?.history ?? []);
       const labelsFor = index?.watch
@@ -265,7 +229,7 @@
   const marks = $derived(analysis ? analysedMarks(baseMarks, positions, analysed) : baseMarks);
   const marksByMove = $derived(useTrack ? historyMoveMarks(history.turns, positions, startingHeroSeat, analysed, seatSwaps) : moveMarks(entries, positions, analysed));
   const shownMoves = $derived(useTrack ? historyAnalysisShown(history.turns, positions, startingHeroSeat, seatSwaps) : analysisShownMoves(entries, positions));
-  const since = $derived(studying ? studyStore.restored?.revision ?? null : line ? null : sinceRevision(positions, replayStore.selected));
+  const since = $derived(line ? null : sinceRevision(positions, replayStore.selected));
 
   // ———————————————— Key moments and its line
 
@@ -315,7 +279,7 @@
   const status = $derived(!index ? ''
     : replayStore.busy ? 'Reading saved recording…'
       : index.record_stop?.status === 'diverged' ? `Stopped at decision ${index.record_stop.index} · saved recording only`
-        : index.status === 'completed' ? `Finished · ${index.winner === null ? 'Draw' : `${saidOf(index.winner)} wins`}`
+        : index.status === 'completed' ? `Finished · ${index.winner === null ? 'Draw' : saidOf(index.winner) === 'You' ? 'You win' : `${saidOf(index.winner)} wins`}`
           : index.status === 'active' ? index.watch ? atLiveEdge ? 'Waiting at the live edge' : 'Live Watch · reading saved recording' : 'In progress · the moves so far'
             : 'Stopped · saved recording only');
   const sourceLabel = $derived(index?.source_kind === 'mtg_arena_log' ? 'MTG Arena log' : index?.source_kind === 'play' ? 'Recorded Play game' : index?.source_kind === 'training' ? 'Training game'
@@ -337,7 +301,7 @@
   });
 
   async function open(id: string): Promise<void> {
-    studyStore.resetSelection(); lastHistoryKey = '';
+    lastHistoryKey = '';
     clearTimeout(analysisPoll);
     line = null; lineAt = 0; lineBusy = false;
     analyses = null; analysisChoices = null; analysisChoice = null; analyseWith = ''; analysisError = '';
@@ -368,7 +332,7 @@
     if (!index || index.id !== id || index.watch) { analyses = null; analysisChoices = null; return; }
     const path = `/api/traces/${encodeURIComponent(id)}/analyses`;
     try {
-      const choices = opening ? await replayStore.api<AnalysisChoices>(`${path}/policies`) : analysisChoices;
+      const choices = opening ? await replayStore.api<AnalysisChoices>(`/api/traces/${encodeURIComponent(id)}/analyses/policies`) : analysisChoices;
       let list = (await replayStore.api<{ analyses: Analysis[] }>(path)).analyses;
       if (opening && !list.length && choices?.default && played && index.status === 'completed') {
         await replayStore.api(path, { policy: choices.default });
@@ -394,7 +358,7 @@
 
   // The presentation track up to this position: the acting viewer's recorded history.
   $effect(() => {
-    if (!current || !index || inStudy) return;
+    if (!current || !index) return;
     untrack(() => {
       if (current.key === lastHistoryKey) return;
       lastHistoryKey = current.key;
@@ -412,7 +376,7 @@
 
   // The address follows the position, the perspective and the view.
   $effect(() => {
-    if (!current || !index || inStudy) return;
+    if (!current || !index) return;
     const saved = { key: selectedKey, near: perspective, reveal: replayStore.reveal };
     untrack(() => {
       sessionStorage.setItem(`etude.replay.${index.id}`, JSON.stringify(saved));
@@ -428,14 +392,14 @@
 
   // Playback advances one position per beat; the board's motion draws each change.
   $effect(() => {
-    if (!replayStore.playing || replayStore.busy || (replayStore.producing && atLiveEdge) || inStudy) return;
+    if (!replayStore.playing || replayStore.busy || (replayStore.producing && atLiveEdge)) return;
     const timer = setTimeout(() => { void replayStore.next(true); }, 1000 / replayStore.speed);
     return () => clearTimeout(timer);
   });
   $effect(() => () => replayStore.cancelReads());
 
   function seek(selected: number, keepPending = false): void {
-    if (inStudy || !positions.length) return;
+    if (!positions.length) return;
     if (!keepPending) { subCursor = null; pendingSubCursor = null; }
     void replayStore.seek(Math.max(0, Math.min(positions.length - 1, selected)));
   }
@@ -498,144 +462,6 @@
   function setPerspective(value: string): void {
     perspective = value === 'chooser' ? 'chooser' : value === '1' ? 1 : 0;
   }
-  // ———————————————— Study: try another line on the same board
-
-  async function responseError(response: Response, fallback: string): Promise<string> {
-    try {
-      const payload = (await response.json()) as { detail?: string };
-      const messages: Record<string, string> = {
-        study_branch_unavailable: 'Retry is unavailable because this recording no longer has its retained rules root.',
-        study_command_not_structured: 'That historical offer is not yet available through the exact Retry authority.',
-        study_command_identity_mismatch: 'The Retry offer no longer matches this recorded decision.',
-        study_attempt_active: 'Return from the current Study attempt before starting another.',
-        study_evidence_unavailable: 'Study evidence is unavailable for this recording.',
-        study_evidence_not_revealed: 'Reveal the plans before previewing them.',
-        study_attempt_not_found: 'This Study attempt expired. Return to the score and open the decision again.',
-      };
-      return payload.detail ? (messages[payload.detail] ?? payload.detail.replaceAll('_', ' ')) : fallback;
-    } catch {
-      return fallback;
-    }
-  }
-
-  async function openStudyDecision(): Promise<void> {
-    const decisionRow = replayStore.current?.decision;
-    const traceId = replayStore.index?.id;
-    if (!decisionRow || !traceId) return;
-    replayStore.cancelReads();
-    studyStore.setBusy(true); studyStore.setError(null);
-    try {
-      const selected = await replayStore.api<RecordedPosition & { study_source: StudySource }>(`/api/traces/${traceId}/positions/${encodeURIComponent(decisionRow.address)}?study=true`);
-      const restored = await replayStore.api<RestoredReplayDecision>(`/api/traces/${traceId}/decisions/${encodeURIComponent(decisionRow.address)}`);
-      if (replayStore.current?.key !== decisionRow.address) throw new Error('The selected choice changed while opening Study.');
-      studyStore.restore(selected.study_source, decisionRow, restored);
-      // Study is the acting view; the view shown before it comes back on Return.
-      revealBeforeStudy = replayStore.reveal;
-      replayStore.reveal = false;
-      if (replayStore.current) replayStore.current = { ...replayStore.current, observation: decisionRow.frame.projection, revealed: false };
-    } catch (reason) { studyStore.setError(reason instanceof Error ? reason.message : String(reason)); }
-    finally { studyStore.setBusy(false); }
-  }
-
-  async function retryStudyOffer(offer: InteractionOffer): Promise<void> {
-    const traceId = replayStore.index?.id;
-    const restored = studyStore.restored;
-    if (!traceId || !restored || !restored.frame.prompt || !canRetry) return;
-    studyStore.setBusy(true);
-    studyStore.setError(null);
-    try {
-      const command = {
-        command_id: `study.${crypto.randomUUID()}`,
-        match_id: restored.frame.match_id,
-        expected_revision: restored.revision,
-        prompt_id: restored.frame.prompt.id,
-        offer_id: offer.id,
-        answers: [],
-      };
-      const response = await replayStore.request(`/api/traces/${traceId}/decisions/${encodeURIComponent(restored.address)}/retry`, {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ command }),
-      });
-      if (!response.ok) throw new Error(await responseError(response, 'Retry failed.'));
-      const payload = (await response.json()) as StudyRetryResponse;
-      studyStore.acceptRetry(payload);
-      presentation.loadEvents(payload.retry.presentation,
-        mergePresentationLabels(presentationLabelsFromFrame(restored.frame), presentationLabelsFromObservation(payload.retry.projection)),
-        `replay:${traceId}:study:${payload.attempt_id}:retry`);
-    } catch (error) {
-      studyStore.setError(error instanceof Error ? error.message : 'Retry failed.');
-    } finally {
-      studyStore.setBusy(false);
-    }
-  }
-
-  async function revealStudy(): Promise<void> {
-    if (!studyStore.attemptId) return;
-    studyStore.setBusy(true);
-    studyStore.setError(null);
-    try {
-      const response = await replayStore.request(`/api/study-attempts/${studyStore.attemptId}/reveal`, { method: 'POST' });
-      if (!response.ok) throw new Error(await responseError(response, 'Reveal failed.'));
-      studyStore.reveal((await response.json()) as StudyRevealResponse);
-      await previewStudyPlan('played');
-    } catch (error) {
-      studyStore.setError(error instanceof Error ? error.message : 'Reveal failed.');
-    } finally {
-      studyStore.setBusy(false);
-    }
-  }
-
-  async function previewStudyPlan(plan: StudyPlanKind): Promise<void> {
-    if (!studyStore.attemptId) return;
-    studyStore.setBusy(true);
-    studyStore.setError(null);
-    try {
-      const response = await replayStore.request(`/api/study-attempts/${studyStore.attemptId}/preview`, {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ plan }),
-      });
-      if (!response.ok) throw new Error(await responseError(response, 'Plan preview failed.'));
-      const payload = (await response.json()) as StudyPlanPreviewResponse;
-      studyStore.acceptPreview(payload);
-      const restored = studyStore.restored;
-      presentation.loadEvents(payload.presentation,
-        restored ? mergePresentationLabels(presentationLabelsFromFrame(restored.frame), presentationLabelsFromObservation(payload.projection))
-          : presentationLabelsFromObservation(payload.projection),
-        `replay:${replayStore.index?.id}:study:${studyStore.attemptId}:${plan}`);
-    } catch (error) {
-      studyStore.setError(error instanceof Error ? error.message : 'Plan preview failed.');
-    } finally {
-      studyStore.setBusy(false);
-    }
-  }
-
-  async function returnToScore(): Promise<void> {
-    studyStore.setBusy(true);
-    const attemptId = studyStore.attemptId;
-    let restoreFocus = false;
-    try {
-      let returned = studyStore.restored;
-      if (attemptId) {
-        const response = await replayStore.request(`/api/study-attempts/${attemptId}/return`, { method: 'POST' });
-        if (!response.ok) throw new Error(await responseError(response, 'Return failed.'));
-        returned = (await response.json()) as RestoredReplayDecision;
-        const expected = studyStore.restored;
-        if (!expected || JSON.stringify(returned) !== JSON.stringify(expected)) throw new Error('Returned decision differs from canonical replay.');
-      }
-      if (!returned) throw new Error('The canonical Study decision is unavailable.');
-      studyStore.returnToScore(returned);
-      lastHistoryKey = '';
-      restoreFocus = true;
-      if (revealBeforeStudy) { replayStore.reveal = true; await replayStore.seek(replayStore.selected); }
-      revealBeforeStudy = null;
-    } catch (error) {
-      studyStore.setError(error instanceof Error ? error.message : 'Return failed.');
-    } finally {
-      studyStore.setBusy(false);
-      if (restoreFocus) {
-        await tick();
-        studyButton?.focus();
-      }
-    }
-  }
 </script>
 
 <svelte:window onkeydown={onKeydown} />
@@ -678,14 +504,10 @@
         <button class="btn btn-secondary btn-sm" data-testid="line-return" onclick={() => void returnFromLine()}>Return to the game</button>
       </p>
     </section>
-  {:else if studying && studyStore.restored}
-    <StudyPanel phase={studyStore.phase} restored={studyStore.restored} plans={studyStore.plans} selectedPlan={studyStore.selectedPlan} busy={studyStore.busy}
-      errorMessage={studyStore.errorMessage} onReveal={() => void revealStudy()} onReturn={() => void returnToScore()} onPreview={plan => void previewStudyPlan(plan)} />
   {:else if current}
-    {#if studyStore.errorMessage}<p role="alert" class="notice error">{studyStore.errorMessage}</p>{/if}
     {#if current.description}<p class="type-caption text-ink-2" data-testid="position-description">After · {current.description}</p>{/if}
     {#if momentHere}<p class="type-caption text-ink-2" data-testid="key-moment">Key moment · {momentHere.reason}</p>{/if}
-    {#if analysedHere || playOnHref || (current.decision && index?.can_study)}
+    {#if analysedHere || playOnHref}
       <p class="analysis-actions">
         {#if analysedHere && analysis}
           <button class="btn btn-secondary btn-sm" data-testid="see-line" disabled={lineBusy || replayStore.busy} onclick={() => void seeLine()}>{lineBusy ? 'Playing its line…' : 'See its line'}</button>
@@ -693,14 +515,10 @@
         {#if playOnHref}
           <a class="btn btn-secondary btn-sm" data-testid="play-on" href={playOnHref}>Play on from here</a>
         {/if}
-        {#if current.decision && index?.can_study}
-          <button class="btn btn-secondary btn-sm" data-testid="study-open" disabled={studyStore.busy || replayStore.busy || !!index.mirror_retry}
-            onclick={() => void openStudyDecision()} bind:this={studyButton}>Try another line</button>
-        {/if}
       </p>
     {/if}
     {#if !current.decision && current.kind === 'choice'}
-      <p class="type-caption text-ink-3">Legal offers and Study not recorded.</p>
+      <p class="type-caption text-ink-3">Legal offers not recorded.</p>
     {/if}
     {#if !current.consequences_recorded}<p class="type-caption text-ink-3">Consequences not recorded.</p>{/if}
     {#if current.views_stopped}<p class="type-caption text-ink-3" data-testid="views-stopped">{current.views_stopped}</p>{/if}
@@ -819,9 +637,8 @@
   <Board
     {frame}
     {branch}
-    interaction={studying && canRetry ? 'study' : 'read-only'}
-    yourHand={studying ? 'out' : 'tucked'}
-    status={replayStore.busy || atLiveEdge || studying ? status : ''}
+    yourHand="tucked"
+    status={replayStore.busy || atLiveEdge ? status : ''}
     you={{ name: nameOf(pilotAt(viewerSeat)), deck: deckOf(viewerSeat) }}
     opponent={{ name: nameOf(pilotAt(otherSeat(viewerSeat))), deck: deckOf(otherSeat(viewerSeat)), description: identity(pilotAt(otherSeat(viewerSeat))).description }}
     stops={frame.stops}
@@ -832,14 +649,12 @@
     ribbonSeat={seatActing}
     workStarted={null}
     interrupted={false}
-    onact={offer => void retryStudyOffer(offer)}
     {since}
     heading={branched || !current ? null : positionHeading(current, saidAt, frame.projection.game_over, index?.winner ?? null)}
     {history}
     onjump={locked ? undefined : jump}
-    readOnly={!studying}
     {currentMove}
-    cursorSeq={studying ? null : subCursor}
+    cursorSeq={subCursor}
     stepBoards={transitionBoardsState.boards}
     stepBoardsError={transitionBoardsState.error}
     onclearcursor={() => { subCursor = null; }}

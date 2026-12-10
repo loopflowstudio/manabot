@@ -31,9 +31,10 @@ fn dispute_sacrifices_before_responses_draws_two_and_makes_live_treasure() {
     spend_colorless(&mut s);
     assert_ne!(zone_of(&s, food_card), Some(ZoneType::Battlefield));
     settle(&mut s);
+    // Deadly Dispute left the hand as it was announced (CR 601.2a).
     assert_eq!(
         s.game().state.zones.size(ZoneType::Hand, PlayerId(0)),
-        hand + 1
+        hand + 2
     );
     let treasure = permanent_named(&s, "Treasure Token");
     let stack = s.game().state.stack_objects.len();
@@ -43,6 +44,81 @@ fn dispute_sacrifices_before_responses_draws_two_and_makes_live_treasure() {
     assert!(s
         .battlefield_permanents_named(0, "Treasure Token")
         .is_empty());
+}
+
+#[test]
+fn deadly_dispute_additional_sacrifice_uses_delve_from_teval() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_from_library},
+        inspect::{card_of, now, offered_cards, top_spell},
+        play::cast_card,
+    };
+    use managym::state::payment::{How, Toward};
+    let mut s = five_color_unfunded_setup(&[
+        "Deadly Dispute",
+        "Teval, Arbiter of Virtue",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre = card_of(&s, ogre);
+    s.force_permanent_on_battlefield(0, "Swamp");
+    let dispute = force_new_card_in_hand(&mut s, 0, "Deadly Dispute");
+    let giant = move_from_library(&mut s, 0, "Hill Giant", ZoneType::Graveyard);
+    cast_card(&mut s, dispute);
+    select_card(&mut s, ogre);
+    // The Ogre the cost sacrifices can be delved too (CR 601.2h).
+    assert_eq!(offered_cards(&s), [giant, ogre]);
+    select_card(&mut s, giant);
+    let spell = top_spell(&s);
+    assert_eq!(spell.spent.total(), 1);
+    assert_eq!(
+        spell
+            .spent
+            .contributed(How::Exiled, Toward::Delve)
+            .collect::<Vec<_>>(),
+        [now(&s, giant)]
+    );
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+/// With an empty graveyard, Deadly Dispute ({1}{B}, sacrifice an artifact
+/// or creature) under Teval delves the creature its own cost sacrifices: the
+/// costs are paid in any order once mana abilities are done (CR 601.2g-h,
+/// 702.66a). Picking the Ogre for delve sacrifices it first.
+#[test]
+fn deadly_dispute_delves_the_creature_it_sacrifices() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{card_of, now, offered_cards, top_spell},
+        play::{cast_card, castable},
+    };
+    use managym::state::payment::{How, Toward};
+    let mut s =
+        five_color_unfunded_setup(&["Deadly Dispute", "Teval, Arbiter of Virtue", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+    s.force_permanent_on_battlefield(0, "Swamp");
+    let dispute = force_new_card_in_hand(&mut s, 0, "Deadly Dispute");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre = card_of(&s, ogre);
+    assert!(castable(&mut s, dispute));
+    cast_card(&mut s, dispute);
+    select_card(&mut s, ogre);
+    // Chosen, not yet sacrificed: mana abilities come first (CR 601.2g).
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+    assert_eq!(offered_cards(&s), [ogre]);
+    select_card(&mut s, ogre);
+    let spell = top_spell(&s);
+    assert_eq!(spell.spent.total(), 1);
+    assert_eq!(
+        spell
+            .spent
+            .contributed(How::Exiled, Toward::Delve)
+            .collect::<Vec<_>>(),
+        [now(&s, ogre)]
+    );
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
 }
 
 #[test]
@@ -212,4 +288,84 @@ fn cr_111_4_minsc_names_the_hamster_boo() {
     assert!(changed.creature_types.contains("Hamster"));
     assert!(changed.creature_types.contains("Giant"));
     assert_eq!(changed.pt(), (3, 3));
+}
+
+/// A changeling has every creature type, Angel, Demon and Dragon included,
+/// so it is never a legal Power Word Kill target.
+#[test]
+fn power_word_kill_cannot_target_a_changeling() {
+    use crate::support::{game::move_to_hand, play::castable};
+    let mut s = five_color_setup(&["Power Word Kill", "Taurean Mauler", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Taurean Mauler");
+    let kill = move_to_hand(&mut s, "Power Word Kill");
+    assert!(!castable(&mut s, kill));
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert!(castable(&mut s, kill));
+}
+
+#[test]
+fn minsc_sets_new_base_power_below_pumps_and_counters() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, set_counters, until_end_of_turn},
+        play::{activate, choose_mode, pay_rest, settle},
+    };
+    use managym::state::{effect::Modification, game_object::Target, permanent::CounterKind};
+
+    let mut s = five_color_unfunded_setup(&["Minsc, Beloved Ranger", "Gray Ogre"]);
+    let minsc = s.force_permanent_on_battlefield(0, "Minsc, Beloved Ranger");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::SetBasePt {
+            power: Some(7),
+            toughness: Some(7),
+        },
+    );
+    until_end_of_turn(&mut s, ogre, Modification::pump(2, 3));
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(s.game().characteristics(ogre).pt(), (10, 11));
+    s.set_player_mana_pool(0, "4");
+    activate(&mut s, minsc, 0);
+    choose_mode(&mut s, 4);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (7, 8));
+}
+
+#[test]
+fn teleportation_circle_blinks_a_target_at_your_end_step_or_nothing() {
+    use crate::support::{
+        game::set_counters,
+        inspect::{counters_of, now, permanent},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::permanent::CounterKind,
+    };
+    for decline in [false, true] {
+        let mut s = five_color_setup(&["Teleportation Circle", "Gray Ogre", "Plains"]);
+        s.force_permanent_on_battlefield(0, "Teleportation Circle");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+        let before = s.game().state.permanents[ogre].as_ref().unwrap().object;
+        // Lands are neither artifacts nor creatures.
+        s.force_permanent_on_battlefield(0, "Plains");
+        s.advance_to_step(StepKind::End);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        if decline {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            settle(&mut s);
+            assert_eq!(now(&s, before), before, "up to one: no target, no blink");
+            assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+        } else {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            settle(&mut s);
+            let returned = now(&s, before);
+            assert_ne!(returned, before, "exiled and returned as a new object");
+            let id = s.game().state.permanent_of(returned).unwrap();
+            assert_eq!(permanent(&s, id).controller, PlayerId(0));
+            assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 0);
+        }
+    }
 }

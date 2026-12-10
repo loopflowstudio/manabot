@@ -140,7 +140,7 @@ impl Game {
             Target::Permanent(p) => SubjectRef::Object {
                 id: self.named_object(self.permanent_or_lki_object(p)?, viewer, labels)?,
             },
-            Target::GraveyardCard(card) => SubjectRef::Object {
+            Target::GraveyardCard(card) | Target::ExiledCard(card) => SubjectRef::Object {
                 id: self.named_object(card, viewer, labels)?,
             },
             Target::StackSpell(spell) => SubjectRef::Stack {
@@ -266,7 +266,9 @@ impl Game {
         resolving: bool,
     ) -> Vec<PresentationLine> {
         let mut labels = PresentationLabels::default();
-        let object = stacked.source_object();
+        let Some(object) = stacked.source_object() else {
+            return vec![];
+        };
         let kind = if matches!(stacked, StackObject::Spell(_)) {
             let Some(stack) = self.named_spell(object, &mut labels) else {
                 return vec![];
@@ -301,7 +303,9 @@ impl Game {
     ) -> Vec<PresentationLine> {
         let mut labels = PresentationLabels::default();
         let stack = StackRenderId(stacked.id().0.into());
-        self.name_stack_source(stacked.source_object(), stack, viewer, &mut labels);
+        if let Some(object) = stacked.source_object() {
+            self.name_stack_source(object, stack, viewer, &mut labels);
+        }
         vec![labels.line(Kind::Countered { stack })]
     }
 
@@ -472,6 +476,7 @@ impl Game {
             PermanentSacrificed {
                 object_id,
                 controller,
+                ..
             } => {
                 let Some(object) = self.named_object(*object_id, viewer, &mut labels) else {
                     return vec![];
@@ -488,10 +493,14 @@ impl Game {
                 player: seat(*player),
                 action: LookAction::Scry,
             },
+            Proliferated { .. } => return vec![],
+            CoinFlipped { .. } => return vec![],
+            Connived { .. } => return vec![],
             Surveilled { player } => Kind::Looked {
                 player: seat(*player),
                 action: LookAction::Surveil,
             },
+            DayNightChanged { to, .. } => Kind::DayNight { to: *to },
             TurnStarted {
                 player,
                 turn_number,
@@ -505,9 +514,8 @@ impl Game {
                 departed,
                 to,
                 controller,
-                discarded: _,
                 face_down: false,
-                visible: _,
+                ..
             } => {
                 if from.is_none() && *to == ZoneType::Battlefield {
                     if self.state[*object_id].kind() != ObjectKind::Token {
@@ -577,6 +585,9 @@ impl Game {
                 ability,
                 ..
             } => {
+                let Some(source_object) = source_object else {
+                    return vec![];
+                };
                 let Some(source) = self.named_object(*source_object, viewer, &mut labels) else {
                     return vec![];
                 };

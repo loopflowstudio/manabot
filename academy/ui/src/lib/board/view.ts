@@ -24,7 +24,7 @@ import type {
   StackEntryView,
 } from '$lib/types';
 import { badgesOf } from './badges';
-import { targetNamer } from './recent';
+import { subjectNamer } from './recent';
 
 // ———————————————————————————————————————— Types
 
@@ -50,6 +50,9 @@ export interface PermanentItem {
   attached: PermanentItem[];
   /** What it has committed to the pending cost: "tapped to crew". */
   paid: string | null;
+  /** The player this Aura enchants, by name ("you", "Opponent"); it is drawn
+   *  first in that player's support row, beside their plate (CR 303.4). */
+  enchanting: string | null;
 }
 
 /** Identical permanents fanned as one pile; each copy stays its own control. */
@@ -62,7 +65,8 @@ export interface SideView {
   player: PlayerState;
   /** Creatures: the row nearest the centre line. */
   creatures: Pile[];
-  /** Lands, then other noncreature permanents: the row nearest the player. */
+  /** Auras enchanting this player, then lands, then other noncreature
+   *  permanents: the row nearest the player. */
   support: Pile[];
   offers: PlacedOffer[];
   /** The hand cards this viewer sees, less a spell being announced (drawn on the stack). */
@@ -89,6 +93,8 @@ export interface StackItem {
    *  ("you", a player, a permanent or another entry), so a replayed stop
    *  names what was there then. */
   targets: string[];
+  /** The player or planeswalker a sneaked creature spell will enter attacking. */
+  sneakDefender?: string;
   offers: PlacedOffer[];
   /** The spell or ability the person is casting or activating now: on the
    *  stack by the rules while its targets and costs are chosen. */
@@ -129,13 +135,15 @@ const DECLINE_TYPES = new Set(['DECLINE_CHOICE', 'NO_ATTACK', 'NO_BLOCK']);
 const COMBAT_VERBS = new Set(['declare_attackers', 'declare_blockers']);
 const ROLE_ORDER = ['target', 'source', 'choice'];
 
-/** Ids of every card the board draws, by the zone it is drawn in. */
-function drawnObjects(frame: ExperienceFrame): Set<number> {
-  const { agent, opponent } = frame.projection;
-  return new Set([
-    ...agent.hand, ...opponent.hand, ...agent.stack, ...opponent.stack,
-    ...agent.battlefield, ...opponent.battlefield,
-  ].map(card => card.id));
+/** Hand cards the rules let this viewer identify, including an inspected hand. */
+function visibleHand(player: PlayerState, players: PlayerState[]): CardState[] {
+  const hand = new Map(player.hand.map(card => [card.id, card]));
+  for (const holder of players) {
+    for (const card of holder.inspected ?? []) {
+      if (card.zone === 'HAND' && card.owner_id === player.id) hand.set(card.id, card);
+    }
+  }
+  return [...hand.values()];
 }
 
 function anchorOf(offer: InteractionOffer, frame: ExperienceFrame, drawn: Set<number>): Anchor {
@@ -253,7 +261,7 @@ function isLand(permanent: PermanentState): boolean {
 /** Everything a person could tell two permanents apart by, plus their offers. */
 function pileKey(item: PermanentItem): string {
   const p = item.permanent;
-  if (item.paid || item.attached.length || p.attacking || p.first_strike_participant || p.blocking !== undefined || p.effects?.length || p.copy_of) return `#${p.id}`;
+  if (item.paid || item.enchanting || item.attached.length || p.attacking || p.first_strike_participant || p.blocking !== undefined || p.effects?.length || p.copy_of) return `#${p.id}`;
   return JSON.stringify([p.name, p.controller_id, p.power, p.toughness, p.face_down ?? false,
     p.summoning_sick, p.printed_loyalty ?? null, badgesOf(p),
     item.offers.map(placed => placed.offer.label)]);
@@ -270,10 +278,18 @@ function piles(items: PermanentItem[]): Pile[] {
   return [...byKey.values()];
 }
 
-/** Every permanent on the battlefield by id, each host holding its attachments, whoever controls them. */
-function attachedItems(players: readonly PlayerState[], offersAt: (anchor: Anchor) => PlacedOffer[], paid: ReadonlyMap<number, string>): Map<number, PermanentItem> {
+/**
+ * Every permanent on the battlefield by id, each host holding its attachments,
+ * whoever controls them. An Aura attached to a player names that player's id,
+ * which shares the object reference space (CR 303.4), and is marked with whom
+ * it enchants.
+ */
+function attachedItems(players: readonly PlayerState[], names: PlayerNames, agent: PlayerState, offersAt: (anchor: Anchor) => PlacedOffer[], paid: ReadonlyMap<number, string>): Map<number, PermanentItem> {
+  const enchanted = new Map(players.map(player => [player.id, player.player_index === agent.player_index
+    ? (names.you === 'You' ? 'you' : names.you) : names.opponent] as const));
   const items = new Map<number, PermanentItem>(players.flatMap(player => player.battlefield).map(permanent => [permanent.id,
-    { permanent, offers: offersAt({ kind: 'object', id: permanent.id }), attached: [], paid: paid.get(permanent.id) ?? null }]));
+    { permanent, offers: offersAt({ kind: 'object', id: permanent.id }), attached: [], paid: paid.get(permanent.id) ?? null,
+      enchanting: permanent.attached_to === undefined ? null : enchanted.get(permanent.attached_to) ?? null }]));
   for (const item of items.values()) {
     const host = item.permanent.attached_to === undefined ? undefined : items.get(item.permanent.attached_to);
     if (host && host !== item) host.attached.push(item);
@@ -281,22 +297,30 @@ function attachedItems(players: readonly PlayerState[], offersAt: (anchor: Ancho
   return items;
 }
 
-/** One player's rows; its hand is filled in once the stack is known. An Aura or Equipment sits with its host, on the host's side (an opponent's Aura on your creature is drawn with your creature). */
-function side(player: PlayerState, items: ReadonlyMap<number, PermanentItem>, offersAt: (anchor: Anchor) => PlacedOffer[]): SideView {
+/**
+ * Auras and Equipment are drawn with their host, even across the table; an
+ * Aura enchanting a player leads that player's support row, whoever controls it.
+ */
+function side(
+  player: PlayerState, hand: CardState[], onStack: ReadonlySet<number | undefined>,
+  items: ReadonlyMap<number, PermanentItem>, offersAt: (anchor: Anchor) => PlacedOffer[],
+): SideView {
   const hosts = player.battlefield.map(permanent => items.get(permanent.id)!).filter(item => {
     const host = item.permanent.attached_to === undefined ? undefined : items.get(item.permanent.attached_to);
-    return !host || host === item;
+    return (!host || host === item) && item.enchanting === null;
   });
+  const enchanting = [...items.values()].filter(item => item.enchanting !== null && item.permanent.attached_to === player.id);
   const creatures = hosts.filter(item => isCreature(item.permanent));
   const rest = hosts.filter(item => !isCreature(item.permanent));
-  const support = [...rest.filter(item => isLand(item.permanent)), ...rest.filter(item => !isLand(item.permanent))];
+  const support = [...enchanting, ...rest.filter(item => isLand(item.permanent)), ...rest.filter(item => !isLand(item.permanent))];
   return {
     player,
     creatures: piles(creatures),
     support: piles(support),
     offers: offersAt({ kind: 'player', index: player.player_index }),
-    hand: [],
-    hiddenHand: Math.max(0, (player.zone_counts.HAND ?? player.hand.length + (player.hand_hidden_count ?? 0)) - player.hand.length),
+    hand: hand.filter(card => !onStack.has(card.id))
+      .map(card => ({ card, offers: offersAt({ kind: 'object', id: card.id }) })),
+    hiddenHand: Math.max(0, (player.zone_counts.HAND ?? player.hand.length + (player.hand_hidden_count ?? 0)) - hand.length),
   };
 }
 
@@ -396,7 +420,7 @@ function stackItems(frame: ExperienceFrame, names: PlayerNames, offersAt: (ancho
   const { agent, opponent } = frame.projection;
   const players = [agent, opponent];
   // Rows speak to the viewing seat: its own targets read "you".
-  const targets = targetNamer(frame, { you: 'You', opponent: names.opponent });
+  const subjectName = subjectNamer(frame, { you: 'You', opponent: names.opponent });
   const cards = [...agent.stack, ...opponent.stack];
   // `projection.stack_objects` is already top-first (managym observation.rs iterates stack_objects.rev()).
   const entries = frame.projection.stack_objects ?? [];
@@ -407,14 +431,22 @@ function stackItems(frame: ExperienceFrame, names: PlayerNames, offersAt: (ancho
     ? entries.map(entry => {
       const card = spellCard(entry, entries, cards);
       const offers = [...offersAt({ kind: 'stack', id: entry.id }), ...(card ? offersAt({ kind: 'object', id: card.id }) : [])];
-      return { entry, card, source: abilitySource(entry, sources), targets: targets(entry), offers };
+      const sneakDefender = entry.sneak_defender ? subjectName(entry.sneak_defender) : undefined;
+      return { entry, card, source: abilitySource(entry, sources), targets: (entry.targets ?? []).map(subjectName), sneakDefender, offers };
     })
     : cards.map(card => ({ entry: { id: -card.id - 1, kind: 'spell', controller: card.owner_id, label: card.name }, card,
       source: null, targets: [], offers: offersAt({ kind: 'object', id: card.id }) })).reverse();
   const announced = announcement(frame);
   if (announced) {
     const { source, kind } = announced;
-    // A spell's card is drawn here rather than in its zone (hand, graveyard, exile); an ability's source stays where it is.
+    // A spell is on the stack from its announcement (CR 601.2a): its own row says it is still being cast.
+    const stacked = kind === 'spell' ? items.find(item => item.entry.kind === 'spell' && item.card?.id === source.display_id) : undefined;
+    if (stacked) {
+      stacked.announcing = kind;
+      return items;
+    }
+    // A recording made before spells were announced onto the stack draws the card here rather than in its zone
+    // (hand, graveyard, exile); an ability's source stays where it is.
     const card = kind === 'spell' ? inspectableCards(players).find(candidate => candidate.id === source.display_id) ?? null : null;
     const entry: StackEntryView = { id: -source.display_id - 1, kind, controller: frame.projection.decision_context!.actor, label: source.label,
       ...(kind === 'activated_ability' ? { source_permanent: source.display_id, source_object: source.display_id } : {}) };
@@ -435,9 +467,9 @@ export function possessive(name: string): string {
   return /s$/i.test(name) ? `${name}'` : `${name}'s`;
 }
 
-/** How a spell was cast, when its exit differs: "prepared" (its copies are not), "flashback". */
-export function stackProvenance(entry: StackEntryView): string[] {
-  return [entry.from_prepared && 'prepared', entry.flashback && 'flashback'].filter((tag): tag is string => Boolean(tag));
+/** Stack badges for prepare-spell identity and the flashback exit replacement. */
+export function stackProvenance(entry: StackEntryView, sneakDefender?: string): string[] {
+  return [entry.sneak_defender && (sneakDefender ? `sneak → ${sneakDefender}` : 'sneak'), entry.from_prepared && 'prepare spell', entry.flashback && 'flashback'].filter((tag): tag is string => Boolean(tag));
 }
 
 /**
@@ -515,7 +547,12 @@ export function namedOffer(offer: InteractionOffer, frame: ExperienceFrame, play
 }
 
 export function boardView(frame: ExperienceFrame, players: PlayerNames): BoardView {
-  const drawn = drawnObjects(frame);
+  const { agent, opponent } = frame.projection;
+  const seats = [agent, opponent];
+  const [yourHand, theirHand] = seats.map(player => visibleHand(player, seats));
+  const drawn = new Set([
+    ...yourHand, ...theirHand, ...agent.stack, ...opponent.stack, ...agent.battlefield, ...opponent.battlefield,
+  ].map(card => card.id));
   const list: PlacedOffer[] = frame.offers.map((offer, index) =>
     ({ offer: namedOffer(offer, frame, players), number: index + 1, anchor: anchorOf(offer, frame, drawn) }));
   const at = new Map<string, PlacedOffer[]>();
@@ -549,20 +586,15 @@ export function boardView(frame: ExperienceFrame, players: PlayerNames): BoardVi
     return found;
   };
 
-  const { agent, opponent } = frame.projection;
   // What the pending cost has already taken, by the object as it is now.
   const paid = new Map((frame.projection.decision_context?.paid ?? [])
     .flatMap(entry => (entry.object ? [[entry.object.display_id, entry.phrase] as const] : [])));
-  const items = attachedItems([agent, opponent], offersAt, paid);
-  const you = side(agent, items, offersAt);
-  const them = side(opponent, items, offersAt);
-  alignCombatRows(you, them);
+  const items = attachedItems(seats, players, agent, offersAt, paid);
   const stack = stackItems(frame, players, offersAt);
   const onStack = new Set(stack.map(item => item.card?.id));
-  for (const drawn of [you, them]) {
-    drawn.hand = drawn.player.hand.filter(card => !onStack.has(card.id))
-      .map(card => ({ card, offers: offersAt({ kind: 'object', id: card.id }) }));
-  }
+  const you = side(agent, yourHand, onStack, items, offersAt);
+  const them = side(opponent, theirHand, onStack, items, offersAt);
+  alignCombatRows(you, them);
 
   const buttons = offersAt({ kind: 'button' });
   // Anything anchored to something not drawn falls back to the tray.

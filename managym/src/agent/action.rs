@@ -43,7 +43,7 @@ pub enum Action {
     },
     PlayLand {
         /// The land face played: a modal card's back face enters back face
-        /// up (CR 712.14). Serialized under `CastSpell`'s profile key.
+        /// up (CR 712.9). Serialized under `CastSpell`'s profile key.
         #[serde(rename = "adventure", skip_serializing_if = "SpellProfile::is_front")]
         profile: SpellProfile,
         player: PlayerId,
@@ -188,6 +188,14 @@ impl Action {
             | Action::ChooseMode { player, .. }
             | Action::WaterbendTap { player, .. }
             | Action::TapForMana { player, .. } => *player,
+        }
+    }
+
+    pub(crate) fn declared(&self) -> Option<bool> {
+        match self {
+            Self::DeclareAttacker { attack, .. } => Some(attack.is_some()),
+            Self::DeclareBlocker { attacker, .. } => Some(attacker.is_some()),
+            _ => None,
         }
     }
 

@@ -6,7 +6,7 @@
 //! their digest, so witness generation never copies the whole vocabulary.
 
 use crate::state::card::CardDefId;
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[cfg_attr(feature = "python", pyo3::pyclass(frozen))]
@@ -46,12 +46,24 @@ pub struct NameVocabulary {
     digest: String,
     #[serde(skip)]
     entries: Vec<NameCandidate>,
+    #[serde(skip)]
+    artifacts: Vec<usize>,
+    #[serde(skip)]
+    nonlands: Vec<usize>,
 }
 
 impl NameVocabulary {
     /// Bind an already validated source. This enforces representation invariants,
     /// not Oracle legality; provenance and the accepted universe belong to callers.
-    pub fn new(mut entries: Vec<NameCandidate>) -> Arc<Self> {
+    pub fn new(entries: Vec<NameCandidate>) -> Arc<Self> {
+        Self::with_subsets(entries, &BTreeSet::new(), &BTreeSet::new())
+    }
+
+    pub(super) fn with_subsets(
+        mut entries: Vec<NameCandidate>,
+        artifact_names: &BTreeSet<&str>,
+        nonland_names: &BTreeSet<&str>,
+    ) -> Arc<Self> {
         entries.sort_by(|a, b| a.name.cmp(&b.name));
         assert!(!entries.is_empty(), "empty naming vocabulary");
         assert!(
@@ -65,7 +77,22 @@ impl NameVocabulary {
         let digest = blake3::hash(&serde_json::to_vec(&entries).expect("names serialize"))
             .to_hex()
             .to_string();
-        Arc::new(Self { digest, entries })
+        let artifacts = entries
+            .iter()
+            .enumerate()
+            .filter_map(|(row, entry)| artifact_names.contains(entry.name.as_str()).then_some(row))
+            .collect();
+        let nonlands = entries
+            .iter()
+            .enumerate()
+            .filter_map(|(row, entry)| nonland_names.contains(entry.name.as_str()).then_some(row))
+            .collect();
+        Arc::new(Self {
+            digest,
+            entries,
+            artifacts,
+            nonlands,
+        })
     }
 
     pub fn len(&self) -> usize {
@@ -82,22 +109,45 @@ impl NameVocabulary {
     }
 
     pub(crate) fn contains(&self, name: &str) -> bool {
+        self.find(name).is_some()
+    }
+
+    pub(crate) fn find(&self, name: &str) -> Option<&NameCandidate> {
         self.entries
             .binary_search_by(|entry| entry.name.as_str().cmp(name))
-            .is_ok()
+            .ok()
+            .map(|row| &self.entries[row])
     }
 }
 
 /// Most options a naming prompt offers. Larger scopes publish groups first.
 pub const NAME_BRANCHING: usize = 64;
 
-/// A contiguous span of vocabulary rows, `start..end` in sorted name order.
-/// Sorting makes every span a public, viewer-safe set: its first and last names
-/// identify all members.
+/// Which catalog names a naming prompt may offer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
+pub enum NameFilter {
+    #[default]
+    Any,
+    /// Artifact card names.
+    ArtifactOnly,
+    /// Names of cards that are not lands (CR 201.4).
+    Nonland,
+}
+
+impl NameFilter {
+    fn is_any(&self) -> bool {
+        *self == Self::Any
+    }
+}
+
+/// A span of eligible names in sorted order. Filtered scopes index the
+/// catalog's matching subset while published offers use global catalog rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct NameScope {
     pub start: usize,
     pub end: usize,
+    #[serde(skip_serializing_if = "NameFilter::is_any")]
+    pub filter: NameFilter,
 }
 
 /// One option of a naming prompt: a narrower group, or a vocabulary row.
@@ -108,6 +158,14 @@ pub enum NameOption {
 }
 
 impl NameScope {
+    pub fn artifact_only(&self) -> bool {
+        self.filter == NameFilter::ArtifactOnly
+    }
+
+    pub fn nonland_only(&self) -> bool {
+        self.filter == NameFilter::Nonland
+    }
+
     pub fn len(&self) -> usize {
         self.end - self.start
     }
@@ -162,6 +220,7 @@ impl NameScope {
             NameOption::Group(NameScope {
                 start: self.start + index * len / count,
                 end: self.start + (index + 1) * len / count,
+                filter: self.filter,
             })
         })
     }
@@ -173,6 +232,51 @@ impl NameVocabulary {
         NameScope {
             start: 0,
             end: self.len(),
+            filter: NameFilter::Any,
         }
+    }
+
+    pub(crate) fn artifact_scope(&self) -> NameScope {
+        NameScope {
+            start: 0,
+            end: self.artifacts.len(),
+            filter: NameFilter::ArtifactOnly,
+        }
+    }
+
+    pub(crate) fn nonland_scope(&self) -> NameScope {
+        NameScope {
+            start: 0,
+            end: self.nonlands.len(),
+            filter: NameFilter::Nonland,
+        }
+    }
+
+    /// Global name rows eligible for artifact-only naming, in catalog order.
+    #[cfg(feature = "python")]
+    pub fn artifact_rows(&self) -> &[usize] {
+        &self.artifacts
+    }
+
+    fn catalog_row(&self, scope: NameScope, row: usize) -> usize {
+        match scope.filter {
+            NameFilter::Any => row,
+            NameFilter::ArtifactOnly => self.artifacts[row],
+            NameFilter::Nonland => self.nonlands[row],
+        }
+    }
+
+    pub(crate) fn option(&self, scope: NameScope, index: usize) -> Option<NameOption> {
+        Some(match scope.option(index)? {
+            NameOption::Name(row) => NameOption::Name(self.catalog_row(scope, row)),
+            group => group,
+        })
+    }
+
+    pub(crate) fn bounds(&self, scope: NameScope) -> [usize; 2] {
+        [
+            self.catalog_row(scope, scope.start),
+            self.catalog_row(scope, scope.end - 1),
+        ]
     }
 }

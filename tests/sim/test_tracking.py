@@ -18,6 +18,7 @@ from manabot.backends.torch.checkpoint import (
     save_checkpoint,
 )
 from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
 from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace
 from manabot.infra import artifacts
@@ -28,7 +29,6 @@ from manabot.infra.config import (
     SimulationConfig,
 )
 from manabot.policy.protocol import BackendPolicy
-from manabot.reports import training
 from manabot.sim import sim
 from manabot.sim.player import ModelPlayer, RandomPlayer
 from tests.fixtures.training_records import recording
@@ -55,14 +55,16 @@ def test_simulation_admits_exact_etude_checkpoint(
     record.write_text(
         read(directory, "fixture", "producer").checkpoints[0].model_dump_json()
     )
-    retained = Path(unquote(urlsplit(reference.uri).path))
+    retained = Path(unquote(urlsplit(reference.artifact.uri).path))
     if remote:
         storage = DirectoryStorage(tmp_path / "bucket")
         storage.put_file("policy.pt", retained)
-        reference = reference.model_copy(update={"uri": "s3://fixture/policy.pt"})
+        artifact = reference.artifact.model_copy(
+            update={"uri": "s3://fixture/policy.pt"}
+        )
         stored = CheckpointRecord.model_validate_json(record.read_bytes())
         record.write_text(
-            stored.model_copy(update={"artifact": reference}).model_dump_json()
+            stored.model_copy(update={"artifact": artifact}).model_dump_json()
         )
         monkeypatch.setattr(artifacts, "storage_from_uri", lambda _: storage)
         retained = tmp_path / "bucket/policy.pt"
@@ -104,36 +106,6 @@ def test_simulation_records_game_results_in_etude(
     assert runs[0].outcome is not None and runs[0].outcome.state == "finished"
 
 
-def test_dashboard_delivery_failure_retries_without_duplicate_rows(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-
-    dashboard = training.Dashboard(
-        run_id="fixture", config={}, summary={}, rows=[{"rl/loss": 0.5}]
-    )
-    destination = DirectoryStorage(tmp_path / "destination")
-    original = destination.put
-
-    def fail(key: str, data: bytes) -> None:
-        raise ConnectionError("offline")
-
-    monkeypatch.setattr(destination, "put", fail)
-    monkeypatch.setattr(training, "storage_from_uri", lambda _: destination)
-    with pytest.raises(RuntimeError, match="delivery incomplete"):
-        training.publish_dashboard(dashboard, tmp_path, destination="fixture")
-    monkeypatch.setattr(destination, "put", original)
-    training.publish_dashboard(dashboard, tmp_path, destination="fixture")
-    copied = read(destination, "manabot-monitoring", dashboard.run_id)
-    assert list(copied.points("rl/loss", "observation").y) == [0.5]
-    settled = [
-        table.row(index)
-        for table in copied.columns
-        for index in range(table.rows)
-        if "projection/row_sha256" in table.row(index).values
-    ]
-    assert len(settled) == 1
-
-
 def test_simulation_encodes_with_the_models_policy_input() -> None:
     def model(**fields: object) -> ModelPlayer:
         space = ObservationSpace(ObservationConfig(**fields))
@@ -141,12 +113,15 @@ def test_simulation_encodes_with_the_models_policy_input() -> None:
         return ModelPlayer("model", cast(BackendPolicy, agent))
 
     player = model(max_actions=64, max_facts=512)
-    assert sim._shared_observation_config(player, player).max_actions == 64
-    assert sim._shared_observation_config(RandomPlayer("r"), RandomPlayer("r")) is None
+    assert sim._game_input(player, player).settings.max_actions == 64
+    assert (
+        sim._game_input(RandomPlayer("r"), RandomPlayer("r")).settings.max_actions
+        == ObservationConfig().max_actions
+    )
     # Row budgets differ between checkpoint generations; the environment takes the larger.
     wider = model(max_actions=64, max_facts=2048)
-    assert sim._shared_observation_config(player, wider).max_facts == 2048
-    assert sim._shared_observation_config(wider, player).max_facts == 2048
+    assert sim._game_input(player, wider).replay_config().max_facts == 2048
+    assert sim._game_input(wider, player).replay_config().max_facts == 2048
     for field, value in (
         ("max_actions", 128),
         ("max_stack_objects", 64),
@@ -156,7 +131,7 @@ def test_simulation_encodes_with_the_models_policy_input() -> None:
         with pytest.raises(
             ValueError, match=rf"different observation layouts \({field}\)"
         ):
-            sim._shared_observation_config(player, other)
+            sim._game_input(player, other)
 
 
 @pytest.mark.parametrize("fail_game", [False, True])
@@ -187,6 +162,30 @@ def test_simulation_reuses_the_catalog_across_workers_and_seats(
             assert all(game.steps == 4 for game in games)
         encode.assert_called_once()
     assert agent._program_cache is None
+
+
+def test_simulation_closes_each_scene_catalog_when_players_share_weights() -> None:
+    agent = ScenePolicy(16, 2, depth=1).eval()
+    hero = ModelPlayer("hero", agent)
+    villain = ModelPlayer("villain", agent)
+    config = SimulationConfig(num_games=1, num_threads=1, max_steps=4)
+    assert isinstance(hero.catalog_owner, SceneInference)
+    assert isinstance(villain.catalog_owner, SceneInference)
+    assert hero.catalog_owner is not villain.catalog_owner
+
+    with (
+        patch.object(
+            hero.catalog_owner, "close", wraps=hero.catalog_owner.close
+        ) as close_hero,
+        patch.object(
+            villain.catalog_owner, "close", wraps=villain.catalog_owner.close
+        ) as close_villain,
+    ):
+        (game,) = sim.simulate_models(hero, villain, config)
+
+    assert game.steps == 4
+    close_hero.assert_called_once_with()
+    close_villain.assert_called_once_with()
 
 
 @pytest.mark.parametrize("failure", ["policy", "environment"])

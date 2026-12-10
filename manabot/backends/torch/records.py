@@ -7,7 +7,7 @@ record independently with a GRU; no temporal state survives a forward.
 import torch
 from torch import nn
 
-from manabot.backends.torch.packed_gru import packed_gru
+from manabot.backends.torch.packed_gru import packed_gru_schedule
 from manabot.policy.prepare import Packed
 
 
@@ -33,7 +33,6 @@ class RecordReducer(nn.Module):
         self, tokens: torch.Tensor, schedule: Packed[torch.Tensor]
     ) -> torch.Tensor:
         """Reduce prepared sequences without rediscovering their routes on device."""
-        data = tokens[schedule.gather]
-        _, hidden = packed_gru(self.gru, data, schedule.sizes)
+        _, hidden = packed_gru_schedule(self.gru, tokens, schedule)
         pooled = hidden[schedule.restore]
         return self.output(torch.tanh(pooled))

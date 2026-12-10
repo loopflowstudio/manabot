@@ -32,7 +32,7 @@ import torch
 import torch.nn as nn
 
 from manabot.backends.torch.numerics import embedding_rows
-from manabot.backends.torch.packed_gru import packed_gru
+from manabot.backends.torch.packed_gru import packed_gru_schedule
 from manabot.backends.torch.records import program_number
 from manabot.backends.torch.semantic_cards import SemanticCardEncoder
 from manabot.env.observation import FACT_KINDS
@@ -104,10 +104,10 @@ class FactEncoder(nn.Module):
             tokens = hidden.flatten(0, 1)[program.rows] + self.program_numeric(
                 program_number(program.numbers).unsqueeze(-1)
             )
-            packed, _ = packed_gru(
+            packed, _ = packed_gru_schedule(
                 self.program_sequence,
-                tokens[program.schedule.gather],
-                program.schedule.sizes,
+                tokens,
+                program.schedule,
             )
             sequence = packed[program.schedule.unpack]
             hidden = hidden.masked_scatter(

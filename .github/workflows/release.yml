@@ -33,10 +33,10 @@ jobs:
   preflight:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           python-version: '3.13'
       - name: Validate versions and release tag
@@ -50,7 +50,7 @@ jobs:
           else
             uv run --no-project python scripts/release/check.py
           fi
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
       - name: Build Academy once for all engine artifacts
@@ -66,7 +66,7 @@ jobs:
           tar -xzf dist/manabot-*.tar.gz -C bot-source --strip-components=1
           uv build --no-sources --wheel bot-source --out-dir dist
           uv run --no-project --with twine twine check --strict dist/*
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-sources
           path: dist/*
@@ -85,11 +85,11 @@ jobs:
           - { runner: macos-15, target: aarch64 }
     runs-on: ${{ matrix.platform.runner }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           python-version: ${{ matrix.python }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: release-sources
           path: source
@@ -98,13 +98,13 @@ jobs:
           mkdir wheel-source
           tar -xzf source/managym-*.tar.gz -C wheel-source --strip-components=1
       - name: Build managym wheel from its sdist
-        uses: PyO3/maturin-action@v1
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1
         with:
           target: ${{ matrix.platform.target }}
           manylinux: '2_28'
           args: --release --locked -m wheel-source/managym/Cargo.toml -i python${{ matrix.python }} --out dist
       - run: uv run --no-project --with twine twine check --strict dist/*
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-engine-${{ matrix.platform.target }}-${{ matrix.python }}
           path: dist/*.whl
@@ -121,15 +121,15 @@ jobs:
           - { runner: macos-15, target: aarch64 }
     runs-on: ${{ matrix.platform.runner }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           python-version: ${{ matrix.python }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: release-engine-${{ matrix.platform.target }}-${{ matrix.python }}
           path: dist
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: release-sources
           path: dist
@@ -161,7 +161,7 @@ jobs:
           cd "$RUNNER_TEMP"
           unset PYTHONPATH
           PATH="$RUNNER_TEMP/no-rust:$PATH" uv run --no-project --python "$RUNNER_TEMP/release-venv/bin/python" academy_smoke.py
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         if: matrix.python == '3.13' && matrix.platform.target == 'x86_64'
         with:
           node-version: '22'
@@ -193,13 +193,13 @@ jobs:
           unset PYTHONPATH
           uv run --no-project --python "$RUNNER_TEMP/release-venv/bin/python" python -c 'import managym.academy.server; import manabot.reports.time_sources; import transformers; import httpx'
           uv run --no-project --python "$RUNNER_TEMP/release-venv/bin/python" python -m manabot.eval.cards --help
-          uv run --no-project --python "$RUNNER_TEMP/release-venv/bin/python" python -m manabot.sim.replay --help
+          uv run --no-project --python "$RUNNER_TEMP/release-venv/bin/python" python -m managym.replay --help
           uv run --no-project --python "$RUNNER_TEMP/release-venv/bin/python" manabot --help
           uv pip check --python "$RUNNER_TEMP/release-venv/bin/python"
       - name: Exercise latest compatible Torch with the pinned Etude client
         shell: bash
         run: |
-          uv pip install --python "$RUNNER_TEMP/release-venv/bin/python" --upgrade --torch-backend cpu 'torch>=2.15.0' 'etude-sdk[eval,s3]==0.5.1'
+          uv pip install --python "$RUNNER_TEMP/release-venv/bin/python" --upgrade --torch-backend cpu 'torch>=2.15.0' 'etude-sdk==0.7.0'
           uv pip check --python "$RUNNER_TEMP/release-venv/bin/python"
           cd "$RUNNER_TEMP"
           rm -rf release-smoke
@@ -210,11 +210,11 @@ jobs:
     needs: install
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           python-version: '3.13'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: release-*
           merge-multiple: true
@@ -233,11 +233,11 @@ jobs:
       id-token: write
       contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           python-version: '3.13'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: release-*
           merge-multiple: true
@@ -256,7 +256,7 @@ jobs:
           cp dist/manabot-* bot-dist/
       - name: Publish managym with PyPI attestations
         if: steps.publication.outputs.managym == 'true'
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         with:
           packages-dir: engine-dist/
       - name: Require the complete engine inventory before training upload
@@ -265,7 +265,7 @@ jobs:
         run: uv run --no-project python scripts/release/complete.py dist --tag "$RELEASE_TAG" --require-engine --wait 300
       - name: Publish manabot with PyPI attestations
         if: steps.publication.outputs.manabot == 'true'
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         with:
           packages-dir: bot-dist/
 
@@ -276,11 +276,11 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           python-version: '3.13'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: release-*
           merge-multiple: true

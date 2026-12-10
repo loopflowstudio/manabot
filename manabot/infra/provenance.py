@@ -16,6 +16,8 @@ from manabot.env.match import Match
 from manabot.env.observation import ActionEnum, ObservationSpace
 from manabot.infra.config import MatchConfig
 from manabot.infra.identity import canonical_sha256, file_sha256
+from manabot.policy.game_input import GamePolicyInput, PolicySpace
+from manabot.scene.rows import SceneSpace
 from manabot.verify.games import INTERACTIVE_DECK
 import managym
 from managym.experience import UNVERSIONED_CONTENT_HASH
@@ -101,22 +103,42 @@ def arena_source_sha256() -> str:
 def runtime_fingerprints(
     *,
     match_config: MatchConfig | None = None,
-    observation_space: ObservationSpace | None = None,
+    observation_space: PolicySpace | None = None,
+    game: GamePolicyInput | None = None,
 ) -> dict[str, Any]:
     """Bind the process identity to the requested matchup and input ABI."""
-    obs_space = observation_space or ObservationSpace()
+    obs_space = (
+        game.v11 if game is not None else observation_space or ObservationSpace()
+    )
     matchup = (match_config or default_matchup()).model_dump()
-    observation_schema = {
-        name: {"shape": list(shape), "dtype": "float32"}
-        for name, shape in sorted(obs_space.shapes.items())
-    }
-    action_abi = {
+    action_abi: dict[str, object] = {
         "enum": {member.name: int(member.value) for member in ActionEnum},
-        "max_actions": obs_space.config.max_actions,
-        "actions_shape": list(obs_space.shapes["actions"]),
-        "action_focus_shape": list(obs_space.shapes["action_focus"]),
-        "actions_valid_shape": list(obs_space.shapes["actions_valid"]),
     }
+    if obs_space is None or isinstance(obs_space, SceneSpace):
+        from managym._managym import _Scene
+
+        settings = game.settings if game is not None else obs_space.settings
+        observation_schema = {
+            "policy_input": "scene",
+            # Both Scene layouts read prefixes of this projection contract.
+            # Checkpoint metadata binds the exact columns each policy reads.
+            "columns": _Scene.columns(True),
+            "edge_labels": "separate",
+            "node_attention": "log_count",
+        }
+        action_abi["max_actions"] = settings.max_actions
+    else:
+        shapes = obs_space.shapes
+        observation_schema = {
+            name: {"shape": list(shape), "dtype": "float32"}
+            for name, shape in sorted(shapes.items())
+        }
+        action_abi.update(
+            max_actions=obs_space.config.max_actions,
+            actions_shape=list(shapes["actions"]),
+            action_focus_shape=list(shapes["action_focus"]),
+            actions_valid_shape=list(shapes["actions_valid"]),
+        )
     return {
         **process_fingerprints(),
         "observation_abi_sha256": canonical_sha256(observation_schema),

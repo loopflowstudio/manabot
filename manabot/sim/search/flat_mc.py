@@ -19,7 +19,6 @@ players.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-import math
 import time
 from typing import Any, Protocol
 
@@ -27,13 +26,16 @@ import numpy as np
 
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace, encode_policy_batch, shared_space
+from manabot.env.observation import ObservationSpace, shared_space
+from manabot.infra.confidence import wilson_interval
 from manabot.infra.config import (
     MatchConfig,
     RewardConfig,
 )
+from manabot.policy.game_input import PolicySpace, require_search_space
 from manabot.policy.protocol import BackendPolicy, PolicyLoader
 from manabot.sim.anchors import RandomMatchupPlayer
+from manabot.sim.player import ModelPlayer, SceneDecisionPolicy
 from manabot.sim.search.runtime import DEFAULT_MAX_PLAYOUT_STEPS, SearchStats
 from manabot.verify.games import INTERACTIVE_DECK, winner_from_info_or_obs
 import managym
@@ -59,21 +61,6 @@ ACTION_SPACE_KIND_NAMES = {
     12: "legend_rule",
     13: "order_triggers",
 }
-
-
-def wilson_interval(wins: int, total: int, z: float = 1.96) -> tuple[float, float]:
-    """Two-sided Wilson score interval for a Bernoulli rate."""
-
-    if total <= 0:
-        return (0.0, 1.0)
-    p = wins / total
-    denom = 1.0 + (z**2) / total
-    center = p + (z**2) / (2 * total)
-    margin = z * math.sqrt((p * (1 - p) + (z**2) / (4 * total)) / total)
-    return (
-        max(0.0, (center - margin) / denom),
-        min(1.0, (center + margin) / denom),
-    )
 
 
 # -----------------------------------------------------------------------------
@@ -137,23 +124,23 @@ class FlatMCPlayer:
         return int(np.argmax(scores))
 
 
-class AgentMatchupPlayer:
+class AgentMatchupPlayer(ModelPlayer):
     """Trained policy player (stochastic, as in prior seat-balanced evals)."""
 
     def __init__(
         self,
-        agent: BackendPolicy,
+        agent: BackendPolicy | SceneDecisionPolicy,
         deterministic: bool = False,
         *,
         allow_deck_repetition: bool = False,
         blank_decision_memory: bool = False,
     ) -> None:
-        self.agent = agent
+        super().__init__("checkpoint", agent, deterministic)
         self.allow_deck_repetition = allow_deck_repetition
-        self.deterministic = deterministic
         self.blank_decision_memory = blank_decision_memory
-        agent.eval()
-        agent.cache_programs()
+        if not isinstance(agent, SceneDecisionPolicy):
+            agent.eval()
+            agent.cache_programs()
 
     def act(self, env: Env, obs: managym.Observation) -> int:
         from manabot.model.world import validate_agent_setup
@@ -163,16 +150,12 @@ class AgentMatchupPlayer:
             env.match.to_rust(),
             allow_deck_repetition=self.allow_deck_repetition,
         )
-        buffers = encode_policy_batch(
-            env.obs_space,
-            [obs],
+        return self.get_action(
+            obs,
+            space=env.obs_space,
+            engine=env._engine,
             blank_decision_memory=self.blank_decision_memory,
         )
-        batch = self.agent.prepare(
-            buffers,
-            inference=True,
-        )
-        return int(self.agent.sample(batch, deterministic=self.deterministic)[0])
 
 
 # -----------------------------------------------------------------------------
@@ -182,7 +165,7 @@ class AgentMatchupPlayer:
 
 def make_player(
     spec: dict[str, Any], seed: int, *, backend: PolicyLoader | None = None
-) -> tuple[MatchupPlayer, ObservationSpace | None]:
+) -> tuple[MatchupPlayer, PolicySpace | None]:
     """Build a player from a picklable spec.
 
     Specs:
@@ -286,6 +269,7 @@ def make_player(
         if str(spec.get("device", "cpu")) != "cpu":
             raise ValueError("agent_puct inference is CPU-only")
         agent, obs_space = backend.load_policy(spec["checkpoint"])
+        require_search_space(obs_space)
         return (
             DeterminizedPuctPlayer(
                 int(spec["sims"]),
@@ -307,6 +291,7 @@ def make_player(
         from manabot.sim.rollout import BatchedSampler, PolicyRolloutMCPlayer
 
         agent, obs_space = backend.load_policy(spec["checkpoint"])
+        require_search_space(obs_space)
         sampler = BatchedSampler(
             agent,
             epsilon=float(spec.get("epsilon", 0.1)),
@@ -394,8 +379,11 @@ def make_player(
         from manabot.belief.runtime import ManabotPlayer
 
         agent, obs_space = backend.load_policy(spec["path"])
-        binding = getattr(agent, "belief_binding", None)
-        if agent.belief_count_buckets > 0:
+        scene = isinstance(agent, SceneDecisionPolicy)
+        if scene and spec.get("blank_decision_memory"):
+            raise ValueError("Scene does not support decision-memory ablation")
+        if not scene and agent.belief_count_buckets > 0:
+            binding = getattr(agent, "belief_binding", None)
             if spec.get("blank_decision_memory"):
                 raise ValueError("memory blanking requires an ordinary checkpoint")
             if spec.get("allow_deck_repetition"):
@@ -504,7 +492,9 @@ def play_games(
         villain_spec, seed=seed * 2 + 2, backend=backend
     )
     spaces = [
-        space for space in (hero_obs_space, villain_obs_space) if space is not None
+        require_search_space(space)
+        for space in (hero_obs_space, villain_obs_space)
+        if space is not None
     ]
     obs_space = shared_space(*spaces, seat_mana=False) if spaces else ObservationSpace()
 

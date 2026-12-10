@@ -29,8 +29,6 @@ from managym.settings_fit import (
     distributions_from_counts,
 )
 
-from . import advice
-
 BUILTIN_OPPONENTS: tuple[dict[str, Any], ...] = (
     {
         "id": "random",
@@ -222,7 +220,6 @@ def opponent_catalog(registry: PolicyRegistry | None = None) -> dict[str, Any]:
         "builtins": list(BUILTIN_OPPONENTS),
         "default_opponent": default_id,
         "catalog_error": error,
-        "advice_available": advice.FIXTURE_PATH.is_file(),
         "extension": ", ".join(provider_names) or None,
         "watch_players": ["random", "search"],
     }

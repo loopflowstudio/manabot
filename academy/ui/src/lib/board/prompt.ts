@@ -46,16 +46,29 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
   const creature = askedCreature(frame, view);
   const source = context?.source?.label ?? null;
   const top = topOfStack(frame, view);
+  const progress = context?.mana_progress;
+  const balance = progress && progress.floating !== '{0}'
+    ? `${progress.remaining} left · ${progress.floating} floating`
+    : null;
   switch (frame.action_space) {
     case 'PRIORITY':
       if (top) return `${capitalized(top)} is on the stack. Respond, or ${keys ? 'Space to ' : ''}pass priority`;
       if (!anyCards(view)) return keys ? 'Nothing to play. Space passes' : 'Nothing to play';
       return `${yourMain(frame) ? 'Play a land or cast a spell' : 'Cast or activate now'}, or ${keys ? 'Space to ' : ''}pass`;
     case 'PAY_OR_NOT':
+    case 'WATERBEND':
+      if (balance) return `${source ? `Pay for ${source} · ` : ''}${balance}`;
       return context?.mana_cost
         ? `Pay ${context.mana_cost}${source ? ` for ${source}` : ''}`
         : `Pay the cost${source ? ` of ${source}` : ''}, or decline`;
     case 'CHOOSE_TARGET':
+      if (context?.retarget) {
+        const { subject, chosen } = context.retarget;
+        const label = subject.kind === 'stack'
+          ? `${subject.label} · #${subject.id}`
+          : `a copy of ${subject.label}${subject.original == null ? '' : ` · #${subject.original}`}`;
+        return `Choose target ${chosen.length + 1} for ${label}`;
+      }
       return `Choose a target${source ? ` for ${source}` : ''}`;
     case 'DECLARE_ATTACKER':
       return creature ? `Attack with ${creature}?` : 'Choose attackers';
@@ -70,16 +83,20 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
     case 'SCRY':
       return 'Scry: keep each card on top, or put it on the bottom';
     case 'LOOK_AND_SELECT':
-      return `Choose from the revealed cards${source ? ` (${source})` : ''}`;
+      // One family serves private looks, costs and public choices: say which.
+      if (context?.stage === 'private_inspection') return `Choose from the cards you looked at${source ? ` (${source})` : ''}`;
+      if (context?.stage === 'additional_cost') return `Choose what to pay${source ? ` for ${source}` : ''}`;
+      return `Choose from the offered cards${source ? ` (${source})` : ''}`;
     case 'MODAL':
       // Mid-payment, a modal choice is what a tap pays, not a mode of the spell.
-      if (context?.stage === 'payment') return `Choose what the tap pays${source ? ` for ${source}` : ''}`;
+      if (context?.stage === 'payment') return `Choose what the tap pays${source ? ` for ${source}` : ''}${balance ? ` · ${balance}` : ''}`;
+      if (context?.stage === 'mana_spend') return `Choose which mana to spend${balance ? ` · ${balance}` : ''}`;
       // A mana ability's color choice belongs to the tapped source, not the spell being paid.
       if (context?.stage === 'mana_color') return 'Choose the mana to add';
       if (context?.stage === 'assign_combat_damage') return 'Assign combat damage';
       if (context?.stage === 'choose_creature_type') return 'Choose a creature type';
       if (context?.stage === 'order_replacement') return 'Choose which replacement applies next';
-      if (context?.stage === 'target_shares') return `Divide among targets${source ? ` for ${source}` : ''}`;
+      if (context?.stage === 'divide') return `Divide among targets${source ? ` for ${source}` : ''}`;
       if (context?.stage === 'entry_choice') return `Choose as ${source ?? 'the permanent'} enters`;
       if (context?.stage === 'order_entry_choices') return 'Choose which entering permanent to decide next';
       if (context?.stage === 'partition_piles') return `Put each card into the face-up or face-down pile${source ? ` (${source})` : ''}`;
@@ -97,14 +114,6 @@ export function promptHint(frame: ExperienceFrame, view: BoardView): string | nu
   if (frame.action_space !== 'PAY_OR_NOT' || !frame.projection.decision_context?.mana_cost) return null;
   if (!view.primary) return 'Click lands to tap them yourself';
   return 'Space pays automatically, or click lands to tap them yourself';
-}
-
-/**
- * What is committed to the cost being paid, in the engine's words and order:
- * a chosen sacrifice has not left yet.
- */
-export function committed(frame: ExperienceFrame): string[] {
-  return (frame.projection.decision_context?.paid ?? []).map(entry => entry.phrase);
 }
 
 /** Where passing priority on an empty stack leads: the next step, in words. */
@@ -203,7 +212,8 @@ export function primaryLabel(frame: ExperienceFrame, view: BoardView, preview: P
   const offer = primary.offer.label;
   if (primary.offer.verb === 'pay') {
     // The plan is the automatic payer's, read for this offer; without one the button keeps the cost.
-    const full = payLabel(frame.projection.decision_context?.mana_cost ?? null, paymentPlan(preview, frame), preview);
+    const context = frame.projection.decision_context;
+    const full = payLabel(context?.mana_progress?.remaining ?? context?.mana_cost ?? null, paymentPlan(preview, frame), preview);
     // The button says the price on one line; the lands it taps are drawn on
     // the board and named in its accessible name.
     if (full) return { text: full.split(' · ')[0], description: `${offer}: ${full.slice('Auto pay '.length)}` };

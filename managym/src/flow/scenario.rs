@@ -4,9 +4,8 @@
 // FOR TEST AND MEASUREMENT HARNESSES ONLY — these methods mutate zones and
 // player state directly, bypassing the rules engine (no events, no triggers,
 // no costs). They mirror the Scenario helpers in managym/tests/rules/
-// helpers.rs so the Python competency harness (manabot/verify/competency.py)
-// can construct mid-game positions and score agents against known-correct
-// lines. Injection clears derived history: there is no authentic transition
+// helpers.rs so Python harnesses (manabot/env/target_practice.py) can
+// construct mid-game positions. Injection clears derived history: there is no authentic transition
 // into an injected position. Never call these from gameplay code paths.
 
 use std::{
@@ -61,12 +60,26 @@ pub(crate) fn naming_fixture_vocabulary() -> Arc<NameVocabulary> {
 }
 
 impl Game {
+    /// Install an already allocated appearance without executing a zone move.
+    pub(super) fn place_injected_permanent(
+        &mut self,
+        object: ObjectId,
+        controller: PlayerId,
+        entry: ZoneEntry,
+        turn: u32,
+        sick: bool,
+    ) -> PermanentId {
+        self.state
+            .place_object(object, controller, ZoneType::Battlefield);
+        self.install_permanent(object, controller, entry, turn, sick)
+    }
+
     /// Replace only a pending naming decision with the validated large fixture.
     /// This is an injected root, not a legal transition or production vocabulary.
     pub fn scenario_naming_vocabulary(&mut self) -> Result<Arc<NameVocabulary>, AgentError> {
         let Some(Decision::NameCard { names, scope, .. }) = self
             .state
-            .suspended_decision
+            .suspended_decision_mut()
             .as_mut()
             .map(|pending| &mut pending.decision)
         else {
@@ -90,7 +103,17 @@ impl Game {
     pub fn scenario_set_life(&mut self, player: PlayerId, life: i32) {
         self.policy_history = Default::default();
         self.decision_memory = Default::default();
-        self.state.players[player.0].life = life;
+        if let Some(slot) = self.state.life_mut(player) {
+            *slot = life;
+        }
+    }
+
+    /// Make it day or night (CR 732.2); daybound and nightbound permanents
+    /// turn over as through the rules.
+    pub fn scenario_set_day_night(&mut self, to: crate::state::ability::DayNight) {
+        self.policy_history = Default::default();
+        self.decision_memory = Default::default();
+        self.set_day_night(to);
     }
 
     /// Direct placement bypasses the knowledge hooks of ordinary zone moves;
@@ -114,7 +137,8 @@ impl Game {
             self.state.place_object(object, player, ZoneType::Library);
             // move_object pushes to the top (end); rotate to the bottom so the
             // cleared hand is not immediately drawn back.
-            self.reposition_library_object(player, object, 0);
+            let appearance = self.latest_appearance(object).expect("placed library card");
+            self.reposition_library_object(player, appearance, 0);
         }
     }
 
@@ -177,10 +201,7 @@ impl Game {
         self.scenario_forget_knowledge(player);
         self.policy_history = Default::default();
         self.decision_memory = Default::default();
-        self.state
-            .place_object(object_id, player, ZoneType::Battlefield);
-
-        Ok(self.install_permanent(object_id, player, ZoneEntry::default(), 0, !ready))
+        Ok(self.place_injected_permanent(object_id, player, ZoneEntry::default(), 0, !ready))
     }
 
     /// Recompute the current priority action space after state injection.
@@ -210,7 +231,9 @@ impl Game {
             })?;
         self.clear_staged_announced_actions();
         self.refresh_control();
-        self.refresh_visible_library_tops();
+        self.sync_enduring_story();
+        self.sync_start_your_engines();
+        self.refresh_visible_cards();
         self.publish_action_space(self.priority_action_space(player));
         Ok(())
     }

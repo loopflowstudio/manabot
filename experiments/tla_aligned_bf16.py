@@ -10,12 +10,15 @@ checkpoints at equal updates and equal active training time.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from copy import deepcopy
 from dataclasses import dataclass
 from decimal import Decimal
 import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
+from unittest.mock import patch
 
 from etude.checkpoints import CheckpointRecord
 from etude.eval.records import (
@@ -48,6 +51,13 @@ from manabot.training.panels import ML, PERF
 from manabot.training.report import behaviour_curves, head_to_head
 
 if TYPE_CHECKING:
+    from torch import Tensor
+
+    from manabot.backends.torch.learner import Learner
+    from manabot.backends.torch.policy import ActorCritic
+    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.env.observation import ObservationSpace
+    from manabot.policy.prepare import Prepared
     from manabot.training.loops.self_play import SelfPlay
 
 
@@ -347,7 +357,7 @@ def settings(config: Config) -> "SelfPlay":
         resolved_precision = config.precision
     else:
         resolved_precision = recommended_training_precision(
-            config.device, resolved_model, backend="torch"
+            config.device, resolved_model
         )
     return base.model_copy(
         update={
@@ -371,7 +381,9 @@ def settings(config: Config) -> "SelfPlay":
     )
 
 
-def _assert_5x32_matches_8x20_params(space: Any, candidate: ModelConfig) -> None:
+def _assert_5x32_matches_8x20_params(
+    space: ObservationSpace, candidate: ModelConfig
+) -> None:
     """Confirm pinned 5x32 (ffn=1280) matches incumbent 8x20 parameter count."""
     from manabot.backends.torch.policy import ActorCritic
 
@@ -386,31 +398,8 @@ def _assert_5x32_matches_8x20_params(space: Any, candidate: ModelConfig) -> None
         )
 
 
-def _bind_compiled_forward(agent: Any, *, device: str) -> None:
-    """Bench-only wrapper compiling the post-guard body of `forward_distribution`.
-
-    Bound on `agent`'s instance dict so `named_parameters()`, `state_dict()`,
-    checkpoint export, and `deepcopy(ema)` remain untouched.
-    """
-    import torch
-
-    original_body = agent._forward_distribution_body
-    backend = "inductor" if device == "cuda" else "eager"
-    compiled_body = torch.compile(original_body, backend=backend, dynamic=True)
-
-    class _CompiledBody:
-        def __call__(self, obs: Any, programs: Any) -> Any:
-            return compiled_body(obs, programs)
-
-        def __deepcopy__(self, memo: dict[int, Any]) -> Any:
-            # EMA copies keep the uncompiled bound method on the cloned module.
-            return None
-
-    agent.__dict__["_forward_distribution_body"] = _CompiledBody()
-
-
 def _attach_sdpa_receipt(
-    agent: Any,
+    agent: ActorCritic,
     *,
     out: Path,
     config: Config,
@@ -428,7 +417,7 @@ def _attach_sdpa_receipt(
     param_count = sum(p.numel() for p in agent.parameters())
 
     class _ReceiptForward:
-        def __call__(self, obs: Any) -> Any:
+        def __call__(self, obs: Prepared[Tensor]) -> tuple[Tensor, Tensor]:
             if state["done"] or not torch.is_grad_enabled():
                 return original_forward(obs)
             state["calls"] += 1
@@ -470,107 +459,70 @@ def _attach_sdpa_receipt(
             )
             return result
 
-        def __deepcopy__(self, memo: dict[int, Any]) -> Any:
-            return None
+        def __deepcopy__(self, memo: dict[int, Any]) -> object:
+            # The EMA uses its own weights and does not produce a receipt.
+            return deepcopy(original_forward, memo)
 
     agent.__dict__["forward_distribution"] = _ReceiptForward()
 
 
-class _BenchRuntime:
-    """Delegates to Torch runtime while wiring bench-only fused Adam, compile, and receipt."""
+@contextmanager
+def bench_learner(config: Config, out: Path, resolved: SelfPlay) -> Iterator[None]:
+    """Apply the arm's optimizer and forward choices within this training run."""
+    from manabot.backends.torch.learner import Learner
+    from manabot.backends.torch.policy import ActorCritic
+    from manabot.training.loops import self_play as loop
 
-    def __init__(
-        self,
-        base: Any,
-        *,
-        config: Config,
-        resolved_precision: Precision,
-        live_tokens: bool,
-        bucketed_shapes: bool,
-        out: Path,
-    ) -> None:
-        self._base = base
-        self._config = config
-        self._resolved_precision = resolved_precision
-        self._live_tokens = live_tokens
-        self._bucketed_shapes = bucketed_shapes
-        self._out = out
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._base, name)
-
-    def create_learner(
-        self,
-        agent: Any,
+    def build(
+        agent: ActorCritic | ScenePolicy,
         device: str,
         *,
         minibatch_rows: int,
-        precision: Precision = "float32",
-        execution_rows: int | None = None,
-        bootstrap_rows: int | None = None,
-    ) -> Any:
-        learner = self._base.create_learner(
+        precision: Precision,
+        execution_rows: int | None,
+        bootstrap_rows: int | None,
+    ) -> Learner[ActorCritic | ScenePolicy]:
+        learner = Learner(
             agent,
             device,
             minibatch_rows=minibatch_rows,
             precision=precision,
             execution_rows=execution_rows,
             bootstrap_rows=bootstrap_rows,
-            fused_adam=self._config.fused_adam,
+            fused_adam=config.fused_adam,
+            compile_forward=config.compile_forward,
         )
-        if self._config.compile_forward:
-            _bind_compiled_forward(learner.agent, device=device)
-        if self._config.record_sdpa_receipt:
-            target_call = (
-                2 if self._config.compile_forward and self._config.updates > 1 else 1
-            )
+        if config.record_sdpa_receipt:
+            assert isinstance(learner.agent, ActorCritic)
+            layout = loop.collection_layout(resolved)
+            assert layout is not None
             _attach_sdpa_receipt(
                 learner.agent,
-                out=self._out,
-                config=self._config,
-                resolved_precision=self._resolved_precision,
-                live_tokens=self._live_tokens,
-                bucketed_shapes=self._bucketed_shapes,
-                target_call=target_call,
+                out=out,
+                config=config,
+                resolved_precision=resolved.precision,
+                live_tokens=layout.attention == "live_tokens",
+                bucketed_shapes=layout.bucketed_shapes,
+                target_call=2 if config.compile_forward and config.updates > 1 else 1,
             )
         return learner
 
-
-class _BenchBackend:
-    """Thin TorchBackend wrapper for bench-only instrumentation."""
-
-    def __init__(self, base: Any, runtime: _BenchRuntime) -> None:
-        self._base = base
-        self.runtime = runtime
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._base, name)
+    with patch.object(loop, "Learner", build):
+        yield
 
 
 def train(config: Config) -> None:
-    from manabot.backends import resolve
     from manabot.env.observation import ObservationSpace
     from manabot.training.loops.self_play import CLOCKS, self_play
 
-    torch_backend = resolve("torch")
     resolved = settings(config)
     if config.hidden_dim == 160 and config.num_attention_heads == 5:
         _assert_5x32_matches_8x20_params(
             ObservationSpace(resolved.observation), resolved.model
         )
     with track(clocks=CLOCKS, config=config) as run:
-        backend: Any = torch_backend
-        if config.fused_adam or config.compile_forward or config.record_sdpa_receipt:
-            runtime = _BenchRuntime(
-                torch_backend.runtime,
-                config=config,
-                resolved_precision=resolved.precision,
-                live_tokens=resolved.live_tokens,
-                bucketed_shapes=resolved.bucketed_shapes,
-                out=run.out,
-            )
-            backend = _BenchBackend(torch_backend, runtime)
-        self_play(resolved, run, updates=config.updates, backend=backend)
+        with bench_learner(config, run.out, resolved):
+            self_play(resolved, run, updates=config.updates)
 
 
 def _bench_job(

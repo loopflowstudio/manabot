@@ -244,6 +244,8 @@ describe('experience protocol v1 conformance', () => {
       StackEntryView: 'StackEntryView',
       DecisionObjectView: 'DecisionObjectView',
       DecisionTargetView: 'DecisionTargetView',
+      KeepTargetView: 'KeepTargetView',
+      RetargetView: 'RetargetView',
       PaidView: 'PaidView',
       OfferSubjectView: 'OfferSubjectView',
       LegacyCardTypesView: 'CardTypes',
@@ -252,6 +254,7 @@ describe('experience protocol v1 conformance', () => {
       AbilityGrantView: 'AbilityGrantView',
       KeywordAbilityView: 'KeywordAbilityView',
       RestrictionView: 'RestrictionView',
+      ContinuousEffectView: 'ContinuousEffect',
       LegacyPermanentView: 'PermanentState',
       LegacyPlayerView: 'PlayerState',
       ObjectRenderId: 'ObjectRenderId',
@@ -281,6 +284,7 @@ describe('experience protocol v1 conformance', () => {
 
     for (const name of [
       'SubjectRef',
+      'RetargetSubjectView',
       'CandidateValue',
       'ChoiceStep',
       'ChoiceAnswer',

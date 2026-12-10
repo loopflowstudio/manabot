@@ -1,54 +1,57 @@
 """A current-world, untrained smoke checkpoint exercises the real provider."""
 
-from dataclasses import asdict
-import math
+from dataclasses import asdict, replace
 from pathlib import Path
-from typing import cast
+import subprocess
+import sys
+from unittest.mock import Mock
 
+import numpy as np
 import pytest
-import torch
 
-from manabot.backends.torch.checkpoint import save_checkpoint
+from manabot.backends import inference
+from manabot.backends.inference import mlx_available
+from manabot.backends.torch import policy as torch_policy
 from manabot.backends.torch.policy import ActorCritic
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ModelConfig
-from manabot.sim.policy_provider import BaselineFactory, BaselineSession
+from manabot.sim.policy_provider import (
+    BaselineFactory,
+    BaselineSession,
+    baseline_device,
+)
 import managym
 from managym.academy import server
 from managym.academy.opponent import set_policy_registry
-from managym.academy.watch import WatchRequest, create_watch, inspect_watch, step_watch
+from managym.academy.watch import WatchRequest, create_watch, step_watch
 from managym.bots import passive_policy
-from managym.policy import PolicyRegistry, PolicySpec, PolicyView
+from managym.policy import PolicyRegistry, PolicySpec
 from managym.search import SearchConfig
+from tests.academy.recordings import choice_at
+from tests.academy.socket_messages import commit_action_index
+from tests.fixtures.search_checkpoint import write_search_checkpoint
 
 
-def write_search_checkpoint(path: Path) -> None:
-    torch.set_num_threads(1)
-    torch.manual_seed(15)
-    space = ObservationSpace()
-    agent = ActorCritic(
-        space,
-        ModelConfig(
-            hidden_dim=8,
-            num_attention_heads=2,
-            value_kind="categorical_wdl",
-            world="ur-lessons-vs-gw-allies",
-        ),
+def test_baseline_uses_cpu_when_mlx_is_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
+    monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
+    monkeypatch.setattr(inference, "mlx_available", lambda: False)
+    monkeypatch.setattr(
+        inference, "device_available", lambda target: target in {"cpu", "mps"}
     )
-    save_checkpoint(
-        agent,
-        space,
-        path,
-        player_configs=[
-            managym.authored_deck_setup("ur-lessons-vs-gw-allies", key)
-            for key in ("ur_lessons", "gw_allies")
-        ],
-    )
+    assert baseline_device() == "cpu"
+    monkeypatch.setenv("ETUDE_EVAL_DEVICE", "metal")
+    assert baseline_device() == "cpu"
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "mps")
+    assert baseline_device() == "mps"
 
 
 def test_baseline_provider_search_runs_in_play_and_either_watch_seat(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
+    forward = Mock(wraps=torch_policy.forward_inference)
+    monkeypatch.setattr(torch_policy, "forward_inference", forward)
     monkeypatch.setattr(server.trace_store, "TRACES_DIR", tmp_path / "traces")
     path = tmp_path / "untrained-smoke.pt"
     write_search_checkpoint(path)
@@ -75,12 +78,14 @@ def test_baseline_provider_search_runs_in_play_and_either_watch_seat(
             )
             if any(event.bot_decision is not None for event in game.trace.events):
                 break
-            game.hero_action(passive_policy(game.env, game.obs))
+            commit_action_index(game, passive_policy(game.env, game.obs))
         assert game.trace is not None
         assert any(
             event.bot_decision and event.bot_decision.mirror
             for event in game.trace.events
         )
+        assert forward.call_count > 0
+        forward.reset_mock()
         created = create_watch(
             WatchRequest(
                 players=[f"policy:{key}", f"policy:{key}"], mirror=[spec, spec], seed=42
@@ -90,7 +95,7 @@ def test_baseline_provider_search_runs_in_play_and_either_watch_seat(
             actors: set[int] = set()
             for revision in range(8):
                 step_watch(created["id"], revision)
-                row = inspect_watch(created["id"], revision)
+                row = choice_at(created["id"], revision)
                 assert row["outputs"]["mirror"]["worlds"] == 1
                 assert row["outputs"]["mirror"]["depth"] == 1
                 assert len(row["outputs"]["probabilities"]) == len(
@@ -100,6 +105,7 @@ def test_baseline_provider_search_runs_in_play_and_either_watch_seat(
                 if actors == {0, 1}:
                     break
             assert actors == {0, 1}
+            assert forward.call_count > 0
         finally:
             server.end_game(created["id"], "test")
     finally:
@@ -108,13 +114,19 @@ def test_baseline_provider_search_runs_in_play_and_either_watch_seat(
 
 
 def test_baseline_session_encodes_the_card_catalog_once_per_loaded_policy(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Search evaluates many forks; re-encoding every card program per call
-    made one-world, depth-one decisions exceed the 30-second ceiling."""
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
     path = tmp_path / "untrained-smoke.pt"
     write_search_checkpoint(path)
-    session = BaselineSession(PolicySpec("manabot", str(path)), seed=0)
+    spec = PolicySpec("manabot", str(path))
+    session = BaselineFactory(spec).load(seat=0, seed=0)
+    assert isinstance(session, BaselineSession)
+    assert session.runner_identity == BaselineFactory(spec).describe().runner
+    assert session.runner_identity.endswith(":cpu:float32")
+    assert session.evaluator is not None
+    agent = session.evaluator.policy
+    assert isinstance(agent, ActorCritic)
     env = managym.Env(seed=3, skip_trivial=True)
     obs, _ = env.reset(
         [
@@ -122,24 +134,77 @@ def test_baseline_session_encodes_the_card_catalog_once_per_loaded_policy(
             for key in ("ur_lessons", "gw_allies")
         ]
     )
-    view = PolicyView(
-        obs,
-        int(obs.agent.player_index),
-        "binding",
-        tuple(str(i) for i in range(len(obs.action_space.actions))),
-    )
-    assert session.agent is not None
-    expected = session.evaluate(view)
-    cache = session.agent._program_cache
+    batch = managym.encode_observation_batch([obs, obs], session.observation_layout())
+    cache = agent._program_cache
     assert cache is not None
-    branch = session.fork(seed=1)
-    assert branch.evaluate(view) == expected
-    assert session.agent._program_cache is cache
-    branch.close()
-    assert session.evaluate(view) == expected
-    agent = session.agent
+    projected = session.evaluator.prepare(batch)
+    assert projected.programs is None
+    reference = session.evaluator.forward(agent.prepare(batch, inference=True))
+    actual = session.evaluator.forward(projected)
+    np.testing.assert_array_equal(actual[0], reference[0])
+    np.testing.assert_array_equal(actual[1], reference[1])
+    before = session.evaluate(batch)
+    after = session.evaluate(batch)
+    np.testing.assert_array_equal(after[0], before[0])
+    np.testing.assert_array_equal(after[1], before[1])
+    assert agent._program_cache is cache
     session.close()
-    assert agent._program_cache is None
+    with pytest.raises(ValueError, match="closed"):
+        session.evaluate(batch)
+
+
+def test_baseline_loads_without_the_training_package(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
+    path = tmp_path / "inference-only.safetensors"
+    write_search_checkpoint(path)
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+import sys
+sys.modules["manabot.training"] = None
+from manabot.sim.policy_provider import BaselineSession
+from managym.policy import PolicySpec
+session = BaselineSession(PolicySpec("manabot", sys.argv[1]), seed=0)
+session.close()
+""",
+            str(path),
+        ],
+        check=True,
+    )
+
+
+@pytest.mark.skipif(not mlx_available(), reason="MLX Metal is unavailable")
+def test_baseline_session_records_mlx_bf16(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "mlx")
+    path = tmp_path / "bf16-smoke.safetensors"
+    write_search_checkpoint(path, hidden_dim=160)
+    factory = BaselineFactory(PolicySpec("manabot", str(path)))
+    session = BaselineSession(factory.spec, seed=0)
+    try:
+        assert ":mlx/" in session.runner_identity
+        assert session.runner_identity.endswith(":mlx:bf16")
+        assert factory.describe().runner == session.runner_identity
+        env = managym.Env(seed=3)
+        obs, _ = env.reset(
+            [
+                managym.authored_deck_setup("ur-lessons-vs-gw-allies", key)
+                for key in ("ur_lessons", "gw_allies")
+            ]
+        )
+        batch = managym.encode_observation_batch(
+            [obs, obs], session.observation_layout()
+        )
+        logits, values = session.evaluate(batch)
+        assert logits.dtype == values.dtype == np.float32
+        assert np.all(np.abs(values) <= 1)
+    finally:
+        session.close()
 
 
 @pytest.mark.parametrize(
@@ -148,27 +213,35 @@ def test_baseline_session_encodes_the_card_catalog_once_per_loaded_policy(
 def test_baseline_session_projects_signed_outcome_estimates_onto_their_range(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, estimate: float
 ) -> None:
-    """A scalar head declared signed_outcome can overshoot; search must not
-    fail the decision (and end a Play game) on a -1.01 estimate."""
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
     path = tmp_path / "untrained-smoke.pt"
     write_search_checkpoint(path)
-    session = BaselineSession(PolicySpec("manabot", str(path)), seed=0)
-    monkeypatch.setattr(
-        "manabot.backends.torch.bot.evaluate_observation",
-        lambda scope, space, observation: ((1.0,), estimate),
+    session = BaselineFactory(PolicySpec("manabot", str(path))).load(seat=0, seed=0)
+    assert isinstance(session, BaselineSession)
+    assert session.evaluator is not None
+    env = managym.Env(seed=3)
+    obs, _ = env.reset(
+        [
+            managym.authored_deck_setup("ur-lessons-vs-gw-allies", key)
+            for key in ("ur_lessons", "gw_allies")
+        ]
     )
-    view = PolicyView(cast(managym.Observation, None), 1, "binding", ("0",))
+    batch = managym.encode_observation_batch([obs], session.observation_layout())
+
+    original = session.evaluator.run
+    session.evaluator = replace(
+        session.evaluator,
+        run=lambda prepared, values: (
+            original(prepared, values)[0],
+            np.array([estimate]),
+        ),
+    )
     try:
-        if not math.isfinite(estimate):
+        if not np.isfinite(estimate):
             with pytest.raises(ValueError, match="nonfinite value estimate"):
-                session.evaluate(view)
+                session.evaluate(batch)
         else:
-            value = session.evaluate(view).value
-            expected = -1.0 if estimate < 0 else 1.0
-            assert (value.value, value.seat, value.semantic) == (
-                expected,
-                1,
-                "signed_outcome",
-            )
+            _, values = session.evaluate(batch)
+            assert values[0] == (-1 if estimate < 0 else 1)
     finally:
         session.close()

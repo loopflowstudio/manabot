@@ -5,11 +5,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import numpy as np
+import torch
+from torch import Tensor
+
+from manabot.backends.torch import arrays, rl
 
 if TYPE_CHECKING:
     from manabot.training.rollout.collection import RolloutBatch
-    from manabot.training.updates.backend import Arrays, Device
-    from manabot.training.updates.objective import Array, LossTerms
 
 
 def batch_weights(
@@ -48,9 +50,8 @@ def logical_weights(
     normalized: np.ndarray | None,
     rows: np.ndarray,
     actor_count: int,
-    arrays: Arrays,
-    device: Device,
-) -> Array | None:
+    device: torch.device,
+) -> Tensor | None:
     """Transfer the two coefficients per trained row once, before execution splits."""
     if normalized is None:
         return None
@@ -59,17 +60,15 @@ def logical_weights(
 
 
 def actor_term(
-    rl: LossTerms, values: Array, mask: Array, share: float, weights: Array | None
-) -> Array:
+    values: Tensor, mask: Tensor, share: float, weights: Tensor | None
+) -> Tensor:
     """This execution chunk's contribution to the logical actor mean."""
     if weights is None:
         return rl.selected_mean(values, mask) * share
     return rl.weighted_sum(values, weights[:, 0])
 
 
-def critic_term(
-    rl: LossTerms, values: Array, share: float, weights: Array | None
-) -> Array:
+def critic_term(values: Tensor, share: float, weights: Tensor | None) -> Tensor:
     """This execution chunk's contribution to the logical critic mean."""
     if weights is None:
         return values.mean() * share

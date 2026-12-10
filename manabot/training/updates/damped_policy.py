@@ -6,34 +6,30 @@ likelihoods and the magnet are constants. Only current policy/critic logits
 receive gradients. MTG uses same-viewer transitions and an action-type magnet;
 see docs/learning.md#fidelity-to-the-sources for the fidelity boundary and unresolved source details.
 
-The update is written once over a backend module (`manabot.backends.torch`,
-`manabot.backends.mlx`; the surface it calls is
-`manabot.training.updates.backend.UpdateBackend`): array math goes through
-`backend.rl`, `backend.learner` and `backend.arrays`, observations are
-admitted by `backend.rollout`, and row bookkeeping and diagnostics (which rows train,
-minibatch indexes, selection groups, value scale) are NumPy. The minibatch
-loss is `minibatch_objective`, equation (6) in `updates.objective.damped_policy_loss`
-plus the critic's loss; the learner differentiates it as a closure over the
-policy forward (`Learner.loss`), which is how a functional framework takes a
-gradient.
+The minibatch loss is `minibatch_objective`, equation (6) in `updates.objective.damped_policy_loss`
+plus the critic's loss. The learner backpropagates each execution chunk's
+contribution to the logical minibatch.
 """
+
+from __future__ import annotations
 
 from functools import partial
 
 import numpy as np
+import torch
+from torch import Tensor
 
+from manabot.backends.torch import rl, rollout
+from manabot.backends.torch.arrays import from_numpy, to_numpy
+from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.rollout import AdmittedRollout
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.observation import ACTION_TYPE_DIM
 from manabot.policy.prepare import reference_distribution
+from manabot.policy.spans import ObservationSelection
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.rollout.collection import RolloutBatch
-from manabot.training.updates.backend import (
-    AdmittedRollout,
-    Array,
-    Learner,
-    Observations,
-    Policy,
-    UpdateBackend,
-)
 from manabot.training.updates.decision_weights import (
     actor_term,
     batch_weights,
@@ -53,43 +49,44 @@ from manabot.training.updates.health import (
 from manabot.training.updates.objective import check_damped_inputs, minibatch_objective
 from manabot.training.updates.selection import (
     UpdateDiagnostics,
+    cast_timing_diagnostics,
+    fresh_critic_brier,
     selection_diagnostics,
+    source_diagnostics,
     value_scale,
 )
 from manabot.training.updates.targets import BatchTargets, compute_batch_targets
 
 
 def _teacher_targets(
-    backend: UpdateBackend,
-    learner: Learner,
-    teacher: Policy,
+    learner: Learner[ActorCritic | ScenePolicy],
+    teacher: ActorCritic,
     teacher_admitted: AdmittedRollout,
     rows_host: np.ndarray,
-    valid: Array,
+    valid: Tensor,
     checks: list[CheckSet],
     *,
     categorical: bool,
     policy_weight: float,
     value_weight: float,
     actor_positions: np.ndarray | None = None,
-    behavior_logs: Array | None = None,
-) -> tuple[Array | None, Array | None]:
+    behavior_logs: Tensor | None = None,
+) -> tuple[Tensor | None, Tensor | None]:
     """Frozen teacher log-policy and value targets for one execution chunk."""
     if actor_positions is not None and not actor_positions.size:
         # A critic-only chunk contributes no teacher policy loss.
         return behavior_logs, None
-    rl, float32 = backend.rl, backend.arrays.float32
-    with learner.profiler.track("Teacher forward"), backend.learner.no_grad():
+    with learner.profiler.track("Teacher forward"), torch.no_grad():
         positions = slice(None)
         if actor_positions is not None:
-            positions = backend.arrays.from_numpy(actor_positions, learner.device)
+            positions = from_numpy(actor_positions, learner.device)
             rows_host = rows_host[actor_positions]
         teacher_obs, _ = teacher_admitted.rows(rows_host, learner.device)
         teacher_valid = rl.legal_mask(teacher_admitted.legal(teacher_obs))
         expected = valid[positions]
         width = min(expected.shape[1], teacher_valid.shape[1])
 
-        def check_mask(check: Require[Array]) -> None:
+        def check_mask(check: Require) -> None:
             if actor_positions is None:
                 check(
                     teacher_valid == valid,
@@ -112,9 +109,9 @@ def _teacher_targets(
         checks.append(check_mask)
         with learner.forward_precision():
             raw_logits, raw_values = teacher.forward_distribution(teacher_obs)
-        raw_logits, raw_values = float32(raw_logits), float32(raw_values)
+        raw_logits, raw_values = raw_logits.float(), raw_values.float()
         teacher_logs = (
-            rl.constant(rl.policy_logs(raw_logits, teacher_valid, check_numerics=False))
+            rl.policy_logs(raw_logits, teacher_valid, check_numerics=False)
             if policy_weight > 0.0
             else None
         )
@@ -126,15 +123,15 @@ def _teacher_targets(
                 assert behavior_logs is not None
                 # Unselected rows have zero actor weight. Behavior logs supply
                 # a legal normalized distribution there for the row-wise KL.
-                aligned = behavior_logs * 1.0
+                aligned = behavior_logs.clone()
                 aligned[positions, :width] = teacher_logs[:, :width]
                 teacher_logs = aligned
         teacher_value_targets = None
         if value_weight > 0.0:
 
-            def check_values(check: Require[Array]) -> None:
+            def check_values(check: Require) -> None:
                 check(
-                    raw_values.abs() < float("inf"),
+                    torch.isfinite(raw_values),
                     "nonfinite_teacher_values",
                     values=raw_values,
                 )
@@ -146,33 +143,30 @@ def _teacher_targets(
                         "teacher value distillation for a categorical_wdl student "
                         "requires a categorical_wdl teacher"
                     )
-                teacher_value_targets = rl.constant(
+                teacher_value_targets = rl.outcome_probabilities(raw_values)
+            elif teacher.config.value_kind == "categorical_wdl":
+                teacher_value_targets = rl.expected_outcome(
                     rl.outcome_probabilities(raw_values)
                 )
-            elif teacher.config.value_kind == "categorical_wdl":
-                teacher_value_targets = rl.constant(
-                    rl.expected_outcome(rl.outcome_probabilities(raw_values))
-                )
             else:
-                teacher_value_targets = rl.constant(raw_values.squeeze(-1))
+                teacher_value_targets = raw_values.squeeze(-1)
         return teacher_logs, teacher_value_targets
 
 
 def update_damped_iteration(
-    backend: UpdateBackend,
-    learner: Learner,
+    learner: Learner[ActorCritic | ScenePolicy],
     batch: RolloutBatch,
     learning: DampedPolicyLearning,
     iteration: int,
     *,
-    bootstrap_agent: Policy | None = None,
-    teacher: Policy | None = None,
+    bootstrap_agent: ActorCritic | ScenePolicy | None = None,
+    teacher: ActorCritic | None = None,
     learner_transitions: int | None = None,
     targets: BatchTargets | None = None,
 ) -> UpdateDiagnostics:
     """`learning.epochs` passes (default 1) grouped by native stream count, with frozen targets.
 
-    `backend` is the module whose arrays `learner` holds. EMA belongs to the calling stage and advances
+    EMA belongs to the calling stage and advances
     once even on an empty filter. No batch shuffling, advantage normalization,
     replay or hidden truth. Scalar value is an explicit MSE ablation;
     categorical uses equation (5).
@@ -180,25 +174,30 @@ def update_damped_iteration(
     Timed phases end where the code already reads device values (the behavior
     checks, target and diagnostic floats, the objective and gradient checks).
     """
-    rl, to_device = backend.rl, backend.arrays.from_numpy
-    to_host, float32 = backend.arrays.to_numpy, backend.arrays.float32
     device = learner.device
     categorical = learner.agent.config.value_kind == "categorical_wdl"
     track = learner.profiler.track
     with track("Batch transfer and behavior checks"):
-        batch.check_behavior(backend.rollout)
-        admitted = backend.rollout.AdmittedRollout(learner.agent, batch)
-        actions = to_device(batch.actions, device)
+        batch.check_behavior(rollout)
+        admitted = AdmittedRollout(learner.agent, batch)
+        actions = from_numpy(batch.actions, device)
     with track("Targets"):
         if targets is None:
             targets = compute_batch_targets(
-                backend, learner, admitted, learning, bootstrap_agent
+                learner, admitted, learning, bootstrap_agent
             )
         else:
             targets.check(batch, learning)
         advantage_abs_mean = float(targets.advantages.abs().mean())
     # Which rows the actor trains on, [T,E] on the host.
-    actor_rows = to_host(targets.selected)
+    actor_rows = targets.selected
+    if learning.filter_scope == "actor":
+        trained = targets.positive_weight
+    elif learning.snapshot_critic_scope == "all" and batch.episode_source is not None:
+        trained = actor_rows | (targets.positive_weight & (batch.episode_source == 1))
+    else:
+        trained = actor_rows
+    training_rows = np.flatnonzero(trained)
     rate, tau = learning.rates(iteration, learner_transitions=learner_transitions)
     teacher_policy_weight = 0.0
     teacher_value_weight = 0.0
@@ -214,9 +213,9 @@ def update_damped_iteration(
         "value_kind": learner.agent.config.value_kind,
         "rows": batch.actions.size,
         "retained": int(actor_rows.sum()),
-        "source_selection": {
-            s.source: s.diagnostics() for s in targets.source_selection
-        },
+        "source_selection": source_diagnostics(
+            targets.source_selection, batch.episode_source, training_rows
+        ),
         "optimizer_exposures": 0,
         "actor_exposures": 0,
         "critic_exposures": 0,
@@ -232,7 +231,8 @@ def update_damped_iteration(
         ),
         "reference": learning.reference,
         "advantage_abs_mean": advantage_abs_mean,
-        "bootstrapped_tail_fraction": batch.bootstrapped_tail_fraction(),
+        "advantage_scale": learning.advantage_scale,
+        "bootstrapped_tail_fraction": targets.boundaries.bootstrapped_tail_fraction,
     }
     if learning.kickstart is not None:
         diagnostics["teacher_policy_weight"] = teacher_policy_weight
@@ -243,27 +243,40 @@ def update_damped_iteration(
             1.0, learner_transitions / learning.decision_schedule.transitions
         )
     with track("Selection and health diagnostics"):
-        advantage_rows = to_host(targets.advantages)
+        brier = fresh_critic_brier(
+            batch.values, batch.rewards, targets.boundaries, batch.episode_source
+        )
+        if brier is not None:
+            diagnostics["fresh_critic_brier"] = brier
+        advantage_rows = to_numpy(targets.advantages)
+        if diagnostics["retained"]:
+            diagnostics["actor_advantage_abs_mean"] = learning.advantage_scale * float(
+                np.abs(advantage_rows[actor_rows]).mean()
+            )
         health = batch_health(
             batch.action_data,
             advantage_rows,
             actor_rows,
-            actor_only=learning.filter_scope == "actor",
+            critic_rows=len(training_rows),
         )
         diagnostics["numerical"] = health
-        observer = OptimizerHealth(health, iteration, learner.profiler, backend=backend)
-        expected_rows = to_host(targets.expected_targets)
-        residuals = to_host(targets.residuals)
+        observer = OptimizerHealth(health, iteration, learner.profiler)
+        expected_rows = to_numpy(targets.expected_targets)
+        residuals = to_numpy(targets.residuals)
         if batch.assignments is not None:
             batch.target_residuals = residuals
+        action_types = batch.selected_action_types(ACTION_TYPE_DIM)
         diagnostics["selection_groups"] = selection_diagnostics(
             advantage_rows,
             residuals,
             actor_rows,
-            batch.dones,
-            batch.selected_action_types(ACTION_TYPE_DIM),
-            batch.segment_ends(),
+            targets.boundaries,
+            action_types,
         )
+        if isinstance(batch.observation_selection, ObservationSelection):
+            diagnostics["cast_timing"] = cast_timing_diagnostics(
+                batch.observation_selection, advantage_rows, actor_rows, action_types
+            )
         diagnostics["value_scale"] = value_scale(
             batch.values,
             expected_rows,
@@ -283,10 +296,7 @@ def update_damped_iteration(
     advantages = targets.advantages.flatten(0, 1)
     value_targets = targets.value_targets.flatten(0, 1)
     actor_rows = actor_rows.reshape(-1)
-    actor_critic = learning.filter_scope == "actor_critic"
-    trained = actor_rows if actor_critic else targets.positive_weight.ravel()
-    health["critic_rows"] = int(trained.sum())
-    if not trained.any():
+    if not training_rows.size:
         diagnostics["skipped"] = targets.empty_filter_reason
         if diagnostics["skipped"] == "empty advantage filter":
             learner.set_learning_rate(rate)
@@ -296,20 +306,21 @@ def update_damped_iteration(
             else learning.epochs * ((len(actor_rows) + width - 1) // width)
         )
         return diagnostics
-    # Rows each minibatch trains: the actor's under actor_critic scope, else all.
     used_learner_weights = bootstrap_agent is None or bootstrap_agent is learner.agent
     batch_actions_host = batch.actions.reshape(-1)
-    training_rows = np.flatnonzero(trained)
+    mask = from_numpy(actor_rows, device)
     normalized = batch_weights(
         batch, training_rows, actor_rows, learning.root_actor_weight
     )
     teacher_admitted = (
-        backend.rollout.AdmittedRollout(teacher, batch)
+        AdmittedRollout(teacher, batch)
         if teacher_active and teacher is not None
         else None
     )
-    actor_teacher_only = teacher_value_weight == 0.0 and not actor_critic
-    teacher_targets: dict[int, tuple[Array | None, Array | None]] | None = (
+    actor_teacher_only = (
+        teacher_value_weight == 0.0 and training_rows.size > diagnostics["retained"]
+    )
+    teacher_targets: dict[int, tuple[Tensor | None, Tensor | None]] | None = (
         {} if teacher_admitted is not None and learning.epochs > 1 else None
     )
     with track("Minibatches"):
@@ -341,10 +352,8 @@ def update_damped_iteration(
                 track_behavior_ratio = (
                     used_learner_weights and health["optimizer_steps"] == 0
                 )
-                weights = logical_weights(
-                    normalized, logical_rows, actor_count, backend.arrays, device
-                )
-                readback = MinibatchReadback(backend)
+                weights = logical_weights(normalized, logical_rows, actor_count, device)
+                readback = MinibatchReadback()
                 for offset in range(0, len(logical_rows), execution_rows):
                     rows_host = logical_rows[offset : offset + execution_rows]
                     with track("Forward and loss"):
@@ -353,26 +362,27 @@ def update_damped_iteration(
                             if weights is None
                             else weights[offset : offset + execution_rows]
                         )
-                        indexes = to_device(rows_host, device)
+                        indexes = from_numpy(rows_host, device)
                         minibatch_actions = actions[indexes]
                         minibatch_advantages = advantages[indexes]
                         minibatch_targets = value_targets[indexes]
-                        obs, rows = admitted.rows(rows_host, device)
+                        with track("Preparation and transfer"):
+                            obs, rows = admitted.rows(rows_host, device)
                         valid = rl.legal_mask(admitted.legal(obs))
-                        behavior_logs = to_device(rows.log_probabilities, device)
-                        reference = to_device(
+                        behavior_logs = from_numpy(rows.log_probabilities, device)
+                        reference = from_numpy(
                             reference_distribution(
                                 rows.observation, learning.reference
                             ),
                             device,
                         )
                         actor_selected = actor_rows[rows_host]
-                        actor_mask = targets.selected.reshape(-1)[indexes]
-                        # Actor and critic have different denominators under actor-only filtering.
+                        actor_mask = mask[indexes]
+                        # Normalize each head over its own logical minibatch rows.
                         policy_weight = int(actor_selected.sum()) / max(1, actor_count)
                         value_weight = len(rows_host) / len(logical_rows)
-                        teacher_logs: Array | None = None
-                        teacher_value_targets: Array | None = None
+                        teacher_logs: Tensor | None = None
+                        teacher_value_targets: Tensor | None = None
                         checks: list[CheckSet] = []
                         if teacher_targets is not None and epoch > 0:
                             teacher_logs, teacher_value_targets = teacher_targets[
@@ -386,7 +396,6 @@ def update_damped_iteration(
                                 else None
                             )
                             teacher_logs, teacher_value_targets = _teacher_targets(
-                                backend,
                                 learner,
                                 teacher,
                                 teacher_admitted,
@@ -405,70 +414,49 @@ def update_damped_iteration(
                                     teacher_value_targets,
                                 )
 
-                        def _objective(
-                            obs: Observations = obs,
-                            teacher_logs: Array | None = teacher_logs,
-                            teacher_value_targets: Array | None = teacher_value_targets,
-                        ) -> tuple[Array, ...]:
-                            with learner.forward_precision():
-                                logits, value_logits = (
-                                    learner.agent.forward_distribution(obs)
-                                )
-                            logits, value_logits = (
-                                float32(logits),
-                                float32(value_logits),
+                        with learner.forward_precision():
+                            logits, value_logits = learner.agent.forward_distribution(
+                                obs
                             )
-                            logs, log_partition = rl.policy_logs_and_partition(
-                                logits, valid, check_numerics=False
-                            )
-                            return (
-                                *minibatch_objective(
-                                    rl,
-                                    logits,
-                                    value_logits,
-                                    valid,
-                                    actions=minibatch_actions,
-                                    advantages=minibatch_advantages,
-                                    value_targets=minibatch_targets,
-                                    behavior_logs=behavior_logs,
-                                    reference=reference,
-                                    actor_mask=actor_mask,
-                                    categorical=categorical,
-                                    clip=learning.clip,
-                                    collection_kl=learning.collection_kl,
-                                    tau=tau,
-                                    reference_forward_kl=learning.reference_forward_kl,
-                                    logit_z_loss=learning.logit_z_loss,
-                                    teacher_logs=teacher_logs,
-                                    teacher_policy_weight=teacher_policy_weight,
-                                    teacher_value_targets=teacher_value_targets,
-                                    teacher_value_weight=teacher_value_weight,
-                                    policy_weight=policy_weight,
-                                    value_weight=value_weight,
-                                    weights=coefficients,
-                                    logs=logs,
-                                    log_partition=log_partition,
-                                    check_numerics=False,
-                                ),
-                                logits,
-                                value_logits,
-                                logs,
-                                log_partition,
-                            )
-
-                        (
-                            loss,
-                            policy_loss,
-                            value_loss,
+                        logits, value_logits = (
+                            logits.float(),
+                            value_logits.float(),
+                        )
+                        logs, log_partition = rl.policy_logs_and_partition(
+                            logits, valid, check_numerics=False
+                        )
+                        loss, policy_loss, value_loss = minibatch_objective(
                             logits,
                             value_logits,
-                            logs,
-                            log_partition,
-                        ) = learner.loss(_objective)
+                            valid=valid,
+                            actions=minibatch_actions,
+                            advantages=minibatch_advantages,
+                            value_targets=minibatch_targets,
+                            behavior_logs=behavior_logs,
+                            reference=reference,
+                            actor_mask=actor_mask,
+                            categorical=categorical,
+                            clip=learning.clip,
+                            collection_kl=learning.collection_kl,
+                            tau=tau,
+                            reference_forward_kl=learning.reference_forward_kl,
+                            logit_z_loss=learning.logit_z_loss,
+                            advantage_scale=learning.advantage_scale,
+                            teacher_logs=teacher_logs,
+                            teacher_policy_weight=teacher_policy_weight,
+                            teacher_value_targets=teacher_value_targets,
+                            teacher_value_weight=teacher_value_weight,
+                            policy_weight=policy_weight,
+                            value_weight=value_weight,
+                            weights=coefficients,
+                            logs=logs,
+                            log_partition=log_partition,
+                            check_numerics=False,
+                        )
 
-                    with track("Minibatch diagnostics"), backend.learner.no_grad():
+                    with track("Minibatch diagnostics"), torch.no_grad():
                         logits, value_logits, logs, log_partition = map(
-                            rl.constant, (logits, value_logits, logs, log_partition)
+                            Tensor.detach, (logits, value_logits, logs, log_partition)
                         )
                         evidence = partial(
                             minibatch_evidence,
@@ -489,7 +477,6 @@ def update_damped_iteration(
                         checks.append(
                             partial(
                                 check_damped_inputs,
-                                rl,
                                 behavior_logs,
                                 reference,
                                 valid,
@@ -507,9 +494,7 @@ def update_damped_iteration(
                         )
                         if teacher_logs is not None:
                             checks.append(partial(rl.check_logs, teacher_logs, valid))
-                        checks.append(
-                            partial(check_finite_objective, rl.constant(loss))
-                        )
+                        checks.append(partial(check_finite_objective, loss.detach()))
                         if track_behavior_ratio:
                             readback.add_behavior(
                                 logs,
@@ -522,8 +507,8 @@ def update_damped_iteration(
                         if learning.max_log_ratio is not None:
 
                             def check_log_ratio(
-                                check: Require[Array],
-                                log_ratio: Array = action_log_ratio,
+                                check: Require,
+                                log_ratio: Tensor = action_log_ratio,
                                 limit: float = learning.max_log_ratio,
                             ) -> None:
                                 check(
@@ -539,14 +524,12 @@ def update_damped_iteration(
                             value_loss=value_loss,
                             policy_loss=policy_loss,
                             reference_forward_kl=actor_term(
-                                rl,
                                 rl.forward_kl(logs, magnet_logs, valid),
                                 actor_mask,
                                 policy_weight,
                                 coefficients,
                             ),
                             logit_z_loss=actor_term(
-                                rl,
                                 log_partition * log_partition,
                                 actor_mask,
                                 policy_weight,
@@ -555,7 +538,6 @@ def update_damped_iteration(
                         )
                         if teacher_logs is not None:
                             metrics["teacher_policy_kl"] = actor_term(
-                                rl,
                                 rl.forward_kl(logs, teacher_logs, valid),
                                 actor_mask,
                                 policy_weight,
@@ -572,7 +554,7 @@ def update_damped_iteration(
                                 )
                             )
                             metrics["teacher_value_loss"] = critic_term(
-                                rl, teacher_value_rows, value_weight, coefficients
+                                teacher_value_rows, value_weight, coefficients
                             )
                         readback.add(
                             checks,
@@ -592,7 +574,7 @@ def update_damped_iteration(
                             ),
                             row_weight=value_weight,
                         )
-                    with failure_tensors(evidence, rl.NumericalError):
+                    with failure_tensors(evidence):
                         if split:
                             with observer.rejecting():
                                 learner.accumulate(loss, first=offset == 0)
@@ -602,6 +584,7 @@ def update_damped_iteration(
                                 loss,
                                 learning.max_grad_norm,
                                 recorder=observer,
+                                separate_critic_clip=learning.separate_critic_clip,
                                 accumulated=split,
                                 validate=partial(readback.finish, health=health),
                                 learning_rate=(
@@ -622,7 +605,6 @@ def update_damped_iteration(
                         log_partition,
                         teacher_logs,
                         teacher_value_targets,
-                        _objective,
                         evidence,
                         checks,
                         metrics,

@@ -234,8 +234,13 @@ impl VectorEnv {
         if requests.is_empty() {
             return Ok(Vec::new());
         }
-        self.validate_ready_for_step()
-            .map_err(|error| SlotLoadError::Write(error.into()))?;
+        if requests
+            .iter()
+            .any(|request| matches!(request, SlotLoad::Fresh(..)))
+        {
+            self.validate_ready_for_step()
+                .map_err(|error| SlotLoadError::Write(error.into()))?;
+        }
         let mut seen = HashSet::with_capacity(requests.len());
         for request in requests {
             let slot = request.slot();
@@ -373,7 +378,8 @@ impl SlotLoadContext<'_> {
                     )
                     .into());
                 }
-                let env = source.restore_checked(options.clone())?;
+                let mut env = source.restore_checked(options.clone())?;
+                env.retain_slot_root(source.clone(), options.clone());
                 let obs = env.observation_for_player(env.current_agent_index().unwrap_or(0))?;
                 if rewind {
                     next_seed = previous.reset_seed();

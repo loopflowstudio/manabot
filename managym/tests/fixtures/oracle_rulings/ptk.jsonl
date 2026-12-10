@@ -1,0 +1,1 @@
+{"card":"ptk.diaochan_artful_beauty","published_at":"2013-09-20","ruling_hash":"3e6758acc5a9","summary":"Diaochan may activate before attackers in the first combat, not at the beginning of an additional one.","status":"tested","test":"cards::ptk::diaochan_is_not_offered_at_the_beginning_of_an_additional_combat"}

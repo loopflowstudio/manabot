@@ -1,10 +1,131 @@
-use managym::state::{
-    game_object::{ObjectLookupError, PlayerId},
-    zone::ZoneType,
+use managym::{
+    agent::action::ActionSpaceKind,
+    flow::turn::StepKind,
+    state::{
+        game_object::{ObjectLookupError, PlayerId, Target},
+        zone::ZoneType,
+    },
 };
 
 use crate::support::game::*;
-use crate::support::inspect::{missing_object, owned_card};
+use crate::support::inspect::{
+    card_of, counters, missing_object, now, owned_card, permanent, permanent_of, tapped, zone_of,
+};
+use crate::support::play::{
+    activate, bolt, cast_card, earthbend_forest, flicker_permanent, pass_until, resolve_top,
+    settle, spend_colorless,
+};
+
+/// CR 400.7e/603.6: the death trigger finds the graveyard appearance only.
+#[test]
+fn cr_400_7e_earthbend_return_does_not_follow_graveyard_exile() {
+    let mut s = five_color_setup(&["Badgermole Cub", "Lightning Bolt", "Scavenging Ooze"]);
+    let ooze = s.force_permanent_on_battlefield(0, "Scavenging Ooze");
+    let forest = earthbend_forest(&mut s);
+    let battlefield = card_of(&s, forest);
+    bolt(&mut s, forest);
+    let graveyard = now(&s, battlefield);
+    assert_eq!(zone_of(&s, graveyard), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.stack_objects.len(), 1, "earthbend return");
+
+    activate(&mut s, ooze, 0);
+    assert!(s.choose_target(Target::GraveyardCard(graveyard)));
+    resolve_top(&mut s);
+    let exile = now(&s, graveyard);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "earthbend still waiting"
+    );
+
+    settle(&mut s);
+    assert_eq!(s.game().state.zones.zone_of(exile), Some(ZoneType::Exile));
+}
+
+/// CR 400.7e/610.3: whichever return happens first makes the other lose
+/// the exile appearance, even though both returns name the same card.
+#[test]
+fn cr_400_7e_earthbend_and_banisher_priest_each_return_only_the_exiled_object() {
+    let mut s = five_color_setup(&["Badgermole Cub", "Banisher Priest", "Lightning Bolt"]);
+    let forest = earthbend_forest(&mut s);
+    let battlefield = card_of(&s, forest);
+    let card = s.game().state.card_of(battlefield).unwrap();
+    let old_public = permanent(&s, forest).id;
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "1WW");
+    let priest = move_from_library(&mut s, 1, "Banisher Priest", ZoneType::Hand);
+    cast_card(&mut s, priest);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(forest)));
+    resolve_top(&mut s);
+    let priest = permanent_of(&s, priest).unwrap();
+    let exile = now(&s, battlefield);
+    assert_eq!(zone_of(&s, exile), Some(ZoneType::Exile));
+    assert_eq!(s.game().state.stack_objects.len(), 1, "earthbend return");
+
+    let mut priest_first = s.clone();
+    priest_first.pass_priority();
+    bolt(&mut priest_first, priest);
+    let returned = permanent_of(&priest_first, exile).unwrap();
+    assert!(
+        !tapped(&priest_first, returned),
+        "Priest returns it untapped"
+    );
+    settle(&mut priest_first);
+    assert_eq!(permanent_of(&priest_first, exile), Some(returned));
+    assert!(!tapped(&priest_first, returned));
+
+    settle(&mut s);
+    let returned = permanent_of(&s, exile).expect("earthbend returns the Forest from exile");
+    let fresh = permanent(&s, returned);
+    assert_ne!(returned, forest);
+    assert_ne!(fresh.id, old_public);
+    assert_eq!(s.game().state.card_of(fresh.object), Some(card));
+    assert!(fresh.tapped, "earthbend returns it tapped");
+    assert!(!s.game().characteristics(returned).is_animated);
+    assert_eq!(counters(&s, returned), 0);
+    for stale in [battlefield, exile] {
+        assert_eq!(
+            s.game().lookup_current_permanent(stale),
+            Err(ObjectLookupError::Stale)
+        );
+    }
+    assert!(s.game().state.delayed_triggers.is_empty());
+
+    s.pass_priority();
+    bolt(&mut s, priest);
+    settle(&mut s);
+    assert_eq!(permanent_of(&s, exile), Some(returned));
+    assert!(tapped(&s, returned));
+
+    move_card(&mut s, exile, ZoneType::Graveyard);
+    s.pass_priority();
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, exile), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn cr_400_7e_earthbend_return_ignores_later_appearance_in_same_graveyard() {
+    let mut s = five_color_setup(&["Badgermole Cub", "Lightning Bolt"]);
+    let forest = earthbend_forest(&mut s);
+    let battlefield = card_of(&s, forest);
+    bolt(&mut s, forest);
+    let graveyard = now(&s, battlefield);
+    assert_eq!(zone_of(&s, graveyard), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.stack_objects.len(), 1, "earthbend return");
+
+    // The physical card is back in the expected zone, two moves later.
+    let reentered = s.game_mut().move_object(graveyard, ZoneType::Battlefield);
+    let later_graveyard = s.game_mut().move_object(reentered, ZoneType::Graveyard);
+    assert_ne!(later_graveyard, graveyard);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.zones.zone_of(later_graveyard),
+        Some(ZoneType::Graveyard)
+    );
+}
 
 #[test]
 fn cr_400_7_leave_and_reenter_keeps_the_card_but_makes_new_objects() {
@@ -247,7 +368,7 @@ fn card_ids_narrow_kind_and_keep_numeric_wire_identity() {
 }
 
 /// Ordered zones keep their physical order and RNG consumption. Card-only
-/// readers exclude visitors, while observations and moves still see them.
+/// readers exclude visitors, while observations still see them.
 #[test]
 fn card_zone_readers_preserve_transient_token_occupants() {
     use managym::agent::observation::Observation;
@@ -289,25 +410,21 @@ fn card_zone_readers_preserve_transient_token_occupants() {
                 .any(|row| row.id == s.game().state[token].id.0 as i32));
         }
         if zone == ZoneType::Library {
+            // CR 111.8: a token that left the battlefield can't change
+            // zones, so drawing it leaves it on top until it ceases to exist.
             let mut drawn = s.game().clone();
-            let history = drawn.state.turn.history[player.0].cards_drawn;
+            let hand = drawn.state.zones.size(ZoneType::Hand, player);
             drawn.draw_cards(player, 1);
-            let drawn_token = drawn.state.zones.top(ZoneType::Hand, player).unwrap();
-            assert_eq!(drawn.state.zones.zone_of(token), None);
-            assert_eq!(drawn.state[drawn_token].id, s.game().state[token].id);
-            assert_eq!(drawn.state.turn.history[player.0].cards_drawn, history + 1);
+            assert_eq!(drawn.state.zones.zone_of(token), Some(ZoneType::Library));
+            assert_eq!(drawn.state.zones.size(ZoneType::Hand, player), hand);
             assert_eq!(
-                drawn.state.zones.size(ZoneType::Library, player),
-                before.len() - 1
+                drawn
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Library, player)
+                    .to_vec(),
+                before
             );
-            assert_eq!(
-                drawn.state.zones.top(ZoneType::Library, player),
-                before.get(before.len() - 2).copied()
-            );
-            assert!(drawn
-                .state
-                .zone_cards(ZoneType::Hand, player)
-                .all(|card| drawn.state.object_of(card) != drawn_token));
         }
         let mut expected = before;
         let mut expected_rng = ChaCha8Rng::seed_from_u64(400_710);
@@ -606,7 +723,7 @@ fn cr_400_7_permanent_spell_and_copy_mint_distinct_appearances() {
         .push(Ability::Triggered {
             condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
             intervening_if: None,
-            effects: vec![Effect::CopyTriggeringObject],
+            program: vec![Effect::CopyTriggeringObject].into(),
         });
     let roster_size = s.game().state.cards.len();
     cast(&mut s, "Gray Ogre");
@@ -768,4 +885,22 @@ fn cr_400_battlefield_traversal_preserves_empty_and_both_seat_order() {
             .zone_objects(ZoneType::Battlefield, player)
             .iter()));
     }
+}
+
+#[test]
+fn cr_400_7_self_pump_does_not_reach_a_returned_source() {
+    let mut s = response_priority_setup(&["Shivan Dragon", "Unsummon"]);
+    let source = s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    let card = card_of(&s, source);
+    activate(&mut s, source, 0);
+
+    let mut live = s.clone();
+    resolve_top(&mut live);
+    assert_eq!(live.game().characteristics(source).power, 6);
+
+    flicker_permanent(&mut s, source);
+    let returned = permanent_of(&s, card).expect("returned creature");
+    assert_ne!(returned, source);
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(returned).power, 5);
 }

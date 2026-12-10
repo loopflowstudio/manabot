@@ -715,6 +715,7 @@ impl DecisionGroupKind for PartitionPilesGroup {
             looked,
             next,
             face_up,
+            public,
         } = &game.state.suspended_decision.as_ref()?.decision
         else {
             return None;
@@ -733,6 +734,7 @@ impl DecisionGroupKind for PartitionPilesGroup {
         );
         Some(DecisionSpec::PartitionPiles {
             items: group_cards(game, remaining.iter().copied()),
+            public: *public,
             committed_face_up,
             committed_face_down,
         })
@@ -744,6 +746,7 @@ impl DecisionGroupKind for PartitionPilesGroup {
                 items,
                 committed_face_up,
                 committed_face_down,
+                ..
             },
             DecisionChoice::PartitionPiles { face_up },
         ) = (spec, choice)
@@ -835,6 +838,7 @@ impl DecisionGroupKind for PartitionPilesGroup {
                 items,
                 committed_face_up,
                 committed_face_down,
+                ..
             },
             DecisionChoice::PartitionPiles { face_up },
         ) = (spec, choice)

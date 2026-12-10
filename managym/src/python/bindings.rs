@@ -46,7 +46,8 @@ use crate::{
     flow::{
         search::DeterminizeError,
         state_edit::{
-            validate_edit_card, validate_edit_token, GameStateEdit, PermanentDestination,
+            validate_edit_card, validate_edit_card_name, validate_edit_token,
+            validate_move_card_zones, CardDestination, GameStateEdit, PermanentDestination,
             SourceZone,
         },
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
@@ -55,6 +56,8 @@ use crate::{
     python::convert::info_dict_to_pydict,
     search_state::SearchStateWitness,
     state::{
+        ability::DayNight,
+        card::{Keyword, Keywords},
         deck::Deck,
         mana::ManaCost,
         permanent::CounterKind,
@@ -144,6 +147,20 @@ impl PyGameStateEdit {
                 literal(ready)?,
                 literal(tapped)?,
                 literal(attached_to)?
+            ),
+            GameStateEdit::ClearHand { player } => {
+                format!("GameStateEdit.clear_hand({player})")
+            }
+            GameStateEdit::MoveCard {
+                player,
+                name,
+                to,
+                zone,
+            } => format!(
+                "GameStateEdit.move_card({player}, {}, to='{}', zone={})",
+                literal(name)?,
+                to.as_str(),
+                literal(&zone.map(SourceZone::as_str))?
             ),
         })
     }
@@ -242,6 +259,34 @@ impl PyGameStateEdit {
         Ok(Self(GameStateEdit::SetLife {
             player: Self::seat(player, "player")?,
             life,
+        }))
+    }
+
+    #[staticmethod]
+    fn clear_hand(player: isize) -> PyResult<Self> {
+        Ok(Self(GameStateEdit::ClearHand {
+            player: Self::seat(player, "player")?,
+        }))
+    }
+
+    #[staticmethod]
+    #[pyo3(signature = (player, name, to="hand", zone=None))]
+    fn move_card(player: isize, name: String, to: &str, zone: Option<&str>) -> PyResult<Self> {
+        let to = CardDestination::deserialize(StrDeserializer::<ValueError>::new(to))
+            .map_err(|err| map_agent_err(AgentError(format!("game state edits: {err}"))))?;
+        let zone = zone
+            .map(|zone| SourceZone::deserialize(StrDeserializer::<ValueError>::new(zone)))
+            .transpose()
+            .map_err(|err| {
+                map_agent_err(AgentError(format!("game state edits: invalid zone: {err}")))
+            })?;
+        validate_move_card_zones(to, zone).map_err(map_agent_err)?;
+        validate_edit_card_name(default_content_pack(), &name).map_err(map_agent_err)?;
+        Ok(Self(GameStateEdit::MoveCard {
+            player: Self::seat(player, "player")?,
+            name,
+            to,
+            zone,
         }))
     }
 }
@@ -968,11 +1013,19 @@ pub struct PyPlayer {
     #[pyo3(get, set)]
     pub spells_cast: u32,
     #[pyo3(get, set)]
+    pub spells_cast_last_turn: u32,
+    #[pyo3(get, set)]
     pub extra_turns: u32,
     #[pyo3(get, set)]
     pub additional_combats: u32,
     #[pyo3(get, set)]
+    pub additional_end_steps: u32,
+    #[pyo3(get, set)]
     pub no_maximum_hand_size: bool,
+    #[pyo3(get, set)]
+    pub enduring_story: bool,
+    #[pyo3(get, set)]
+    pub speed: u8,
     #[pyo3(get, set)]
     pub hexproof: bool,
     #[pyo3(get, set)]
@@ -987,6 +1040,10 @@ pub struct PyPlayer {
     #[pyo3(get)]
     pub pooled_mana_classes: Vec<PyPooledManaClass>,
     spent_graveyard_types: Vec<(u32, crate::state::card::CardType)>,
+    /// Each source that dealt this player combat damage this turn, as it was
+    /// then: its shown definition's registry key and whether it was legendary.
+    #[pyo3(get)]
+    pub combat_damage_sources: Vec<(Option<i32>, bool)>,
     /// Player id whose next turn ends this player's hand-only casting.
     #[pyo3(get)]
     pub hand_only_until: Option<i32>,
@@ -1230,10 +1287,14 @@ impl From<PlayerData> for PyPlayer {
             turn_history: value.turn_history,
             noncombat_damage_taken_last_turn: value.noncombat_damage_taken_last_turn,
             spells_cast: value.spells_cast,
+            spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
             additional_combats: value.additional_combats,
+            additional_end_steps: value.additional_end_steps,
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
+            enduring_story: value.enduring_story,
+            speed: value.speed,
             combat_mana: value.combat_mana,
             mana: value.mana,
             lesson_mana: value.lesson_mana,
@@ -1244,6 +1305,7 @@ impl From<PlayerData> for PyPlayer {
                 .map(Into::into)
                 .collect(),
             spent_graveyard_types: value.spent_graveyard_types,
+            combat_damage_sources: value.combat_damage_sources,
             hand_only_until: value.hand_only_until,
             effects: value.effects.into_iter().map(Into::into).collect(),
         }
@@ -1276,10 +1338,14 @@ impl From<PyPlayer> for PlayerData {
             turn_history: value.turn_history,
             noncombat_damage_taken_last_turn: value.noncombat_damage_taken_last_turn,
             spells_cast: value.spells_cast,
+            spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
             additional_combats: value.additional_combats,
+            additional_end_steps: value.additional_end_steps,
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
+            enduring_story: value.enduring_story,
+            speed: value.speed,
             combat_mana: value.combat_mana,
             mana: value.mana,
             lesson_mana: value.lesson_mana,
@@ -1290,6 +1356,7 @@ impl From<PyPlayer> for PlayerData {
                 .map(Into::into)
                 .collect(),
             spent_graveyard_types: value.spent_graveyard_types,
+            combat_damage_sources: value.combat_damage_sources,
             hand_only_until: value.hand_only_until,
             effects: value.effects.into_iter().map(Into::into).collect(),
         }
@@ -1301,6 +1368,9 @@ impl From<PyPlayer> for PlayerData {
 pub struct PyTurn {
     #[pyo3(get, set)]
     pub creature_died_this_turn: bool,
+    /// Read and written as `"day"`, `"night"`, or None while it is neither
+    /// (CR 732.1).
+    pub day_night: Option<DayNight>,
     #[pyo3(get, set)]
     pub turn_number: i32,
     #[pyo3(get, set)]
@@ -1311,17 +1381,43 @@ pub struct PyTurn {
     pub active_player_id: i32,
     #[pyo3(get, set)]
     pub agent_player_id: i32,
+    #[pyo3(get, set)]
+    pub last_turn_player_id: Option<i32>,
+}
+
+#[pymethods]
+impl PyTurn {
+    #[getter]
+    fn day_night(&self) -> Option<&'static str> {
+        self.day_night.map(DayNight::name)
+    }
+
+    #[setter]
+    fn set_day_night(&mut self, value: Option<String>) -> PyResult<()> {
+        self.day_night = value
+            .map(|name| {
+                DayNight::from_name(&name).ok_or_else(|| {
+                    PyValueError::new_err(format!(
+                        "day_night must be \"day\", \"night\" or None, not {name:?}"
+                    ))
+                })
+            })
+            .transpose()?;
+        Ok(())
+    }
 }
 
 impl From<TurnData> for PyTurn {
     fn from(value: TurnData) -> Self {
         Self {
             creature_died_this_turn: value.creature_died_this_turn,
+            day_night: value.day_night,
             turn_number: value.turn_number as i32,
             phase: value.phase.into(),
             step: value.step.into(),
             active_player_id: value.active_player_id,
             agent_player_id: value.agent_player_id,
+            last_turn_player_id: value.last_turn_player_id,
         }
     }
 }
@@ -1330,11 +1426,13 @@ impl From<PyTurn> for TurnData {
     fn from(value: PyTurn) -> Self {
         Self {
             creature_died_this_turn: value.creature_died_this_turn,
+            day_night: value.day_night,
             turn_number: value.turn_number.max(0) as u32,
             phase: value.phase.into(),
             step: value.step.into(),
             active_player_id: value.active_player_id,
             agent_player_id: value.agent_player_id,
+            last_turn_player_id: value.last_turn_player_id,
         }
     }
 }
@@ -1387,61 +1485,40 @@ impl From<CardTypeData> for PyCardTypes {
     }
 }
 
-#[pyclass(name = "Keywords")]
-#[derive(Clone)]
-pub struct PyKeywords {
-    #[pyo3(get, set)]
-    pub flying: bool,
-    #[pyo3(get, set)]
-    pub reach: bool,
-    #[pyo3(get, set)]
-    pub haste: bool,
-    #[pyo3(get, set)]
-    pub flash: bool,
-    #[pyo3(get, set)]
-    pub vigilance: bool,
-    #[pyo3(get, set)]
-    pub trample: bool,
-    #[pyo3(get, set)]
-    pub first_strike: bool,
-    #[pyo3(get, set)]
-    pub double_strike: bool,
-    #[pyo3(get, set)]
-    pub deathtouch: bool,
-    #[pyo3(get, set)]
-    pub lifelink: bool,
-    #[pyo3(get, set)]
-    pub defender: bool,
-    #[pyo3(get, set)]
-    pub menace: bool,
-    #[pyo3(get, set)]
-    pub hexproof: bool,
-    #[pyo3(get, set)]
-    pub indestructible: bool,
-    #[pyo3(get, set)]
-    pub changeling: bool,
-}
-
-impl From<KeywordData> for PyKeywords {
-    fn from(value: KeywordData) -> Self {
-        Self {
-            flying: value.flying,
-            reach: value.reach,
-            haste: value.haste,
-            flash: value.flash,
-            vigilance: value.vigilance,
-            trample: value.trample,
-            first_strike: value.first_strike,
-            double_strike: value.double_strike,
-            deathtouch: value.deathtouch,
-            lifelink: value.lifelink,
-            defender: value.defender,
-            menace: value.menace,
-            hexproof: value.hexproof,
-            indestructible: value.indestructible,
-            changeling: value.changeling,
+// One getter/setter per keyword, expanded from the keyword declaration.
+macro_rules! py_keywords {
+    ($( $(#[$meta:meta])* $variant:ident => $name:ident ),+ $(,)?) => {
+        #[pyclass(name = "Keywords")]
+        #[derive(Clone)]
+        pub struct PyKeywords {
+            $( $(#[$meta])* #[pyo3(get, set)] pub $name: bool, )+
         }
-    }
+
+        impl From<KeywordData> for PyKeywords {
+            fn from(value: KeywordData) -> Self {
+                Self { $( $name: value.has(Keyword::$variant), )+ }
+            }
+        }
+
+        impl From<PyKeywords> for KeywordData {
+            fn from(value: PyKeywords) -> Self {
+                let mut keywords = Keywords::default();
+                $( if value.$name { keywords.insert(Keyword::$variant); } )+
+                KeywordData(keywords)
+            }
+        }
+    };
+}
+crate::state::for_each_keyword!(py_keywords);
+
+/// Every keyword's serialized name in declaration order, and how many lead
+/// with fixed policy columns; the rest are open keyword facts.
+#[pyfunction]
+fn _keyword_names() -> (Vec<&'static str>, usize) {
+    (
+        Keyword::NAMES.to_vec(),
+        crate::agent::observation::KEYWORD_COUNT,
+    )
 }
 
 #[pyclass(name = "ManaCost")]
@@ -1449,6 +1526,12 @@ impl From<KeywordData> for PyKeywords {
 pub struct PyManaCost {
     #[pyo3(get)]
     pub hybrid: Vec<(u8, u8)>,
+    #[pyo3(get)]
+    pub monocolored_hybrid: Vec<u8>,
+    #[pyo3(get)]
+    pub phyrexian: [u8; 5],
+    #[pyo3(get)]
+    pub phyrexian_any: u8,
     #[pyo3(get, set)]
     pub cost: Vec<i32>,
     #[pyo3(get, set)]
@@ -1461,6 +1544,11 @@ pub struct PyManaCost {
 impl From<ManaCost> for PyManaCost {
     fn from(value: ManaCost) -> Self {
         Self {
+            monocolored_hybrid: value
+                .monocolored_hybrid()
+                .iter()
+                .map(|&color| color as u8)
+                .collect(),
             hybrid: value
                 .hybrid
                 .iter()
@@ -1468,6 +1556,8 @@ impl From<ManaCost> for PyManaCost {
                 .collect(),
             cost: value.cost[..6].iter().map(|v| i32::from(*v)).collect(),
             mana_value: i32::from(value.mana_value),
+            phyrexian: value.phyrexian,
+            phyrexian_any: value.phyrexian_any,
             x: value.x,
         }
     }
@@ -1485,8 +1575,8 @@ impl PyObservationCharacteristics {
         self.data.name.clone()
     }
     #[getter]
-    fn text_box(&self) -> String {
-        self.data.text_box.clone()
+    fn text_box(&self) -> &str {
+        &self.data.text_box
     }
     #[getter]
     fn power(&self) -> i32 {
@@ -1631,6 +1721,14 @@ impl PyCard {
     fn set_put_into_graveyard_this_turn(&mut self, value: bool) {
         self.data.put_into_graveyard_this_turn = value;
     }
+    #[getter]
+    fn discarded_this_turn(&self) -> bool {
+        self.data.discarded_this_turn
+    }
+    #[setter]
+    fn set_discarded_this_turn(&mut self, value: bool) {
+        self.data.discarded_this_turn = value;
+    }
     /// Counters on the card off the battlefield, by kind name.
     #[getter]
     fn counters(&self) -> BTreeMap<String, i32> {
@@ -1687,6 +1785,14 @@ pub struct PyCastPermission {
     #[pyo3(get)]
     pub play_lands: bool,
     #[pyo3(get)]
+    pub pay_life: bool,
+    #[pyo3(get)]
+    pub put_lore_counter_on_source: bool,
+    #[pyo3(get)]
+    pub until_your_next_end_step: bool,
+    #[pyo3(get)]
+    pub one_of: bool,
+    #[pyo3(get)]
     pub condition: Option<String>,
 }
 
@@ -1710,6 +1816,10 @@ impl From<CastPermissionData> for PyCastPermission {
             prepared: value.prepared,
             face_down: value.face_down,
             play_lands: value.play_lands,
+            pay_life: value.pay_life,
+            put_lore_counter_on_source: value.put_lore_counter_on_source,
+            until_your_next_end_step: value.until_your_next_end_step,
+            one_of: value.one_of,
             condition: value.condition,
         }
     }
@@ -1724,28 +1834,6 @@ impl From<CardData> for PyCard {
 impl From<PyCard> for CardData {
     fn from(value: PyCard) -> Self {
         value.data
-    }
-}
-
-impl From<PyKeywords> for KeywordData {
-    fn from(value: PyKeywords) -> Self {
-        Self {
-            flying: value.flying,
-            reach: value.reach,
-            haste: value.haste,
-            flash: value.flash,
-            vigilance: value.vigilance,
-            trample: value.trample,
-            first_strike: value.first_strike,
-            double_strike: value.double_strike,
-            deathtouch: value.deathtouch,
-            lifelink: value.lifelink,
-            defender: value.defender,
-            menace: value.menace,
-            hexproof: value.hexproof,
-            indestructible: value.indestructible,
-            changeling: value.changeling,
-        }
     }
 }
 
@@ -1775,6 +1863,14 @@ impl PyPermanent {
     #[setter]
     fn set_keyword_counter_timestamps(&mut self, value: BTreeMap<String, i32>) {
         self.data.keyword_counter_timestamps = value;
+    }
+    #[getter]
+    fn back_face_up(&self) -> Option<bool> {
+        self.data.back_face_up
+    }
+    #[setter]
+    fn set_back_face_up(&mut self, value: Option<bool>) {
+        self.data.back_face_up = value;
     }
     #[getter]
     fn transforms(&self) -> u32 {
@@ -1897,12 +1993,70 @@ impl PyPermanent {
         self.data.attacking = value;
     }
     #[getter]
+    fn counters_put_this_turn(&self) -> Vec<String> {
+        self.data.counters_put_this_turn.clone()
+    }
+    #[setter]
+    fn set_counters_put_this_turn(&mut self, value: Vec<String>) {
+        self.data.counters_put_this_turn = value;
+    }
+    #[getter]
     fn exhausted_abilities(&self) -> i32 {
         self.data.exhausted_abilities
     }
     #[setter]
     fn set_exhausted_abilities(&mut self, value: i32) {
         self.data.exhausted_abilities = value;
+    }
+
+    #[getter]
+    fn power_up_activations(&self) -> u32 {
+        self.data.power_up_activations
+    }
+
+    #[setter]
+    fn set_power_up_activations(&mut self, value: u32) {
+        self.data.power_up_activations = value;
+    }
+
+    #[getter]
+    fn phased_out(&self) -> bool {
+        self.data.phased_out
+    }
+
+    #[setter]
+    fn set_phased_out(&mut self, value: bool) {
+        self.data.phased_out = value;
+    }
+
+    #[getter]
+    fn designations(&self) -> Vec<String> {
+        self.data.designations.clone()
+    }
+
+    #[setter]
+    fn set_designations(&mut self, value: Vec<String>) {
+        self.data.designations = value;
+    }
+
+    #[getter]
+    fn class_level(&self) -> u8 {
+        self.data.class_level
+    }
+
+    #[setter]
+    fn set_class_level(&mut self, value: u8) {
+        self.data.class_level = value;
+    }
+
+    #[getter]
+    fn chosen_modes(&self) -> Vec<usize> {
+        self.data.chosen_modes.clone()
+    }
+
+    #[setter]
+    fn set_chosen_modes(&mut self, value: Vec<usize>) {
+        self.data.chosen_modes = value;
     }
     #[getter]
     fn loyalty_activated_this_turn(&self) -> bool {
@@ -1931,6 +2085,16 @@ impl PyPermanent {
             EntryChoice::Color(c) => format!("color {c:?}"),
             EntryChoice::CreatureType(s) => format!("creature type {s}"),
             EntryChoice::CardName(s) => format!("card name {s}"),
+            EntryChoice::CardType(t) => format!("card type {t:?}"),
+            EntryChoice::BasicLandType(s) => format!("basic land type {s}"),
+            EntryChoice::Opponent(player) => format!("opponent (seat {})", player.0 + 1),
+            EntryChoice::Number(number) => format!("number {number}"),
+            // Never projected here: see `chosen_permanents`.
+            EntryChoice::Objects(_) => "creatures".into(),
+            EntryChoice::Parity(parity) => match parity {
+                crate::state::permanent::Parity::Odd => "odd".into(),
+                crate::state::permanent::Parity::Even => "even".into(),
+            },
         })
     }
     #[getter]
@@ -2026,8 +2190,20 @@ impl PyPermanent {
         self.data.damaged_permanents.clone()
     }
     #[getter]
+    fn crewed_vehicles(&self) -> Vec<i32> {
+        self.data.crewed_vehicles.clone()
+    }
+    #[getter]
+    fn chosen_permanents(&self) -> Vec<i32> {
+        self.data.chosen_permanents.clone()
+    }
+    #[getter]
     fn ability_resolutions(&self) -> Vec<(usize, u32)> {
         self.data.ability_resolutions.clone()
+    }
+    #[getter]
+    fn activation_resolutions(&self) -> Vec<(usize, u32)> {
+        self.data.activation_resolutions.clone()
     }
     #[getter]
     fn used_abilities(&self) -> Vec<usize> {
@@ -2040,6 +2216,14 @@ impl PyPermanent {
     #[getter]
     fn attacked_this_turn(&self) -> bool {
         self.data.attacked_this_turn
+    }
+    #[getter]
+    fn kicked(&self) -> bool {
+        self.data.kicked
+    }
+    #[getter]
+    fn cast_with(&self) -> Option<String> {
+        self.data.cast_with.clone()
     }
     #[getter]
     fn entered_this_turn(&self) -> bool {
@@ -2134,6 +2318,8 @@ pub struct PyAction {
     /// First and last vocabulary rows of a naming group choice.
     #[pyo3(get, set)]
     pub name_group: Option<[usize; 2]>,
+    #[pyo3(get, set)]
+    pub name_group_artifact_only: bool,
     #[pyo3(get, set)]
     pub ability_index: Option<usize>,
     #[pyo3(get)]
@@ -2267,6 +2453,7 @@ impl From<ActionOption> for PyAction {
             name_definition: value.name_definition,
             name_index: value.name_index,
             name_group: value.name_group,
+            name_group_artifact_only: value.name_group_artifact_only,
             ability_index: value.ability_index,
             continuation_index: value.continuation_index,
             pays_directly: value.pays_directly,
@@ -2292,6 +2479,7 @@ impl From<PyAction> for ActionOption {
             name_definition: value.name_definition,
             name_index: value.name_index,
             name_group: value.name_group,
+            name_group_artifact_only: value.name_group_artifact_only,
             ability_index: value.ability_index,
             continuation_index: value.continuation_index,
             pays_directly: value.pays_directly,
@@ -2486,7 +2674,7 @@ impl PyStackObject {
     }
     #[setter]
     fn set_x(&mut self, value: i32) {
-        self.data.x = value;
+        self.data.set_x(value);
     }
     #[getter]
     fn granted_keywords(&self) -> Option<PyKeywords> {
@@ -2510,6 +2698,14 @@ impl PyStackObject {
     #[setter]
     fn set_kicked(&mut self, value: bool) {
         self.data.kicked = value;
+    }
+    #[getter]
+    fn cast_with(&self) -> Option<String> {
+        self.data.cast_with.clone()
+    }
+    #[getter]
+    fn sneak_defender(&self) -> Option<i32> {
+        self.data.sneak_defender
     }
     #[getter(from_prepared)]
     fn prepared_origin(&self) -> bool {
@@ -2576,8 +2772,15 @@ pub struct PySideboardCard {
     pub registry_key: i32,
     #[pyo3(get)]
     pub name: String,
-    #[pyo3(get)]
-    pub text_box: String,
+    text_box: Arc<str>,
+}
+
+#[pymethods]
+impl PySideboardCard {
+    #[getter]
+    fn text_box(&self) -> &str {
+        &self.text_box
+    }
 }
 
 impl From<SideboardCardData> for PySideboardCard {
@@ -2820,11 +3023,84 @@ impl PyDecisionCapture {
     }
 }
 
+#[pyfunction]
+#[pyo3(signature = (env, offer_limit=None, *, card_frames=false))]
+fn _scene(env: &PyEnv, offer_limit: Option<usize>, card_frames: bool) -> PyResult<crate::Scene> {
+    let env = env
+        .inner
+        .lock()
+        .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+    env.scene(offer_limit.unwrap_or(usize::MAX), card_frames)
+        .map_err(|error| map_agent_err(AgentError(error.to_string())))
+}
+
 #[pyclass(name = "Env")]
 pub struct PyEnv {
     pub(crate) inner: Arc<Mutex<Env>>,
     selected_guard: bool,
     prepared_lease: Option<PreparedBranchLease>,
+}
+
+#[pyfunction]
+#[pyo3(signature = (decision, setup=None, *, seed=0))]
+fn _build_external_position(
+    py: Python<'_>,
+    decision: &Bound<'_, PyAny>,
+    setup: Option<&Bound<'_, PyAny>>,
+    seed: u64,
+) -> PyResult<(
+    PyEnv,
+    crate::flow::external_position::PositionPublicIds,
+    crate::flow::external_position::PositionLoss,
+)> {
+    if let Ok(source) = decision.extract::<PyRef<'_, PyEnv>>() {
+        if setup.is_some() {
+            return Err(PyValueError::new_err(
+                "a live Env supplies its own deck setup",
+            ));
+        }
+        let source = Arc::clone(&source.inner);
+        let (env, ids, loss) = py.allow_threads(|| {
+            source
+                .lock()
+                .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?
+                .reconstruct_external_decision(seed)
+                .map_err(map_agent_err)
+        })?;
+        return Ok((PyEnv::from_live(env), ids, loss));
+    }
+    let decision = decision.extract::<String>()?;
+    if decision.len() > 4 * 1024 * 1024 {
+        return Err(PyValueError::new_err("external decision exceeds 4 MiB"));
+    }
+    let setup = game_setup(
+        setup.ok_or_else(|| PyValueError::new_err("a Forge decision needs a deck setup"))?,
+    )?;
+    let (env, ids, loss) = py.allow_threads(|| {
+        let decision = serde_json::from_str(&decision).map_err(|error| {
+            PyAgentError::new_err(format!("invalid external decision: {error}"))
+        })?;
+        Env::from_external_position(decision, setup, seed).map_err(map_agent_err)
+    })?;
+    Ok((PyEnv::from_live(env), ids, loss))
+}
+
+#[pyfunction]
+fn _external_announced(env: &PyEnv, stack_id: u32) -> PyResult<(usize, Vec<usize>, Vec<usize>)> {
+    let env = env
+        .inner
+        .lock()
+        .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+    crate::agent::env::external_announced(&env, stack_id).map_err(map_agent_err)
+}
+
+#[pyfunction]
+fn _external_placed_triggers(env: &PyEnv) -> PyResult<Option<Vec<(u32, u32)>>> {
+    let env = env
+        .inner
+        .lock()
+        .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+    Ok(crate::agent::env::external_placed_triggers(&env))
 }
 
 #[derive(Debug, Default)]
@@ -3337,7 +3613,6 @@ impl PySelectedBranchRuntime {
         };
         let submission = DecisionSubmission {
             offer_id: DecisionOptionId(command.offer_id.0),
-            answers: Vec::new(),
         };
         #[cfg(feature = "benchmark")]
         drop(validation_timer);
@@ -3458,6 +3733,20 @@ impl PySelectedBranchRuntime {
         }))
         .map_err(|error| PyRuntimeError::new_err(error.to_string()))
     }
+}
+
+#[pyfunction]
+fn _observation_for_player_with_events(
+    env: &PyEnv,
+    player_index: usize,
+) -> PyResult<PyObservation> {
+    let env = env
+        .inner
+        .lock()
+        .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+    env.observation_for_player_with_events(player_index)
+        .map(PyObservation::from)
+        .map_err(map_agent_err)
 }
 
 #[pymethods]
@@ -3827,6 +4116,14 @@ impl PyEnv {
             .lock()
             .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
         Ok(env.current_agent_index())
+    }
+
+    fn _acting_player_clocks(&self) -> PyResult<Option<[i64; 3]>> {
+        let env = self
+            .inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+        Ok(env.acting_player_clocks())
     }
 
     /// Detached authoritative hand contents, including hidden information.
@@ -4411,7 +4708,7 @@ impl PyEnv {
     //
     // FOR TEST AND MEASUREMENT HARNESSES ONLY — they mutate state directly,
     // bypassing the rules engine (no events, no triggers, no costs). Used by
-    // manabot/verify/competency.py to construct scored mid-game positions.
+    // manabot/env/target_practice.py to construct mid-game positions.
     // Priority injections need scenario_refresh() once. The naming fixture
     // instead requires a pending name decision and republishes it directly.
     // ------------------------------------------------------------------
@@ -4769,6 +5066,18 @@ fn card_definitions_json() -> PyResult<String> {
     serde_json::to_string(&definitions).map_err(|error| PyValueError::new_err(error.to_string()))
 }
 
+/// Stable digest of the referenced card, token, and emblem definitions.
+#[pyfunction]
+fn definitions_digest(names: &Bound<'_, PyAny>) -> PyResult<String> {
+    let names = names
+        .iter()?
+        .map(|name| name?.extract::<String>())
+        .collect::<PyResult<Vec<_>>>()?;
+    default_content_pack()
+        .definitions_digest_for(names.iter().map(String::as_str))
+        .map_err(|name| PyValueError::new_err(format!("unknown card definition: {name}")))
+}
+
 /// The stable token value the learning catalog uses for a Rust name
 /// (`"Effect::DealDamage"`, a field, or a printed category such as `"Ally"`).
 #[pyfunction]
@@ -4876,7 +5185,7 @@ fn token_definitions(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
         item.set_item("supertypes", &token.supertypes)?;
         item.set_item("subtypes", &token.subtypes)?;
         item.set_item("keywords", token.keywords.names())?;
-        item.set_item("text_box", &token.text_box)?;
+        item.set_item("text_box", token.text_box.as_ref())?;
         definitions.append(item)?;
     }
     Ok(definitions)
@@ -5103,6 +5412,7 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(naming_catalog, m)?)?;
     m.add_class::<crate::cards::names::NameCandidate>()?;
     m.add_function(wrap_pyfunction!(card_definitions_json, m)?)?;
+    m.add_function(wrap_pyfunction!(definitions_digest, m)?)?;
     m.add_function(wrap_pyfunction!(reduce_card_capture_json, m)?)?;
     m.add_function(wrap_pyfunction!(catalog_token_value, m)?)?;
     m.add_function(wrap_pyfunction!(catalog_token_renames, m)?)?;
@@ -5120,6 +5430,7 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<crate::agent::continuation::ClauseTarget>()?;
     m.add_class::<crate::agent::continuation::ManaOutput>()?;
     m.add_class::<crate::agent::continuation::ContinuationFrame>()?;
+    m.add_class::<crate::agent::continuation::UnfundedMana>()?;
     m.add_class::<PyPlayer>()?;
     m.add_class::<PyTurn>()?;
     m.add_class::<PyCard>()?;
@@ -5158,6 +5469,27 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ObservationRead>()?;
     crate::python::vector_env_bindings::register_vector_env_bindings(m)?;
     super::policy_input_bindings::register(m)?;
+    super::scene_input_bindings::register(m)?;
+    // add_function also appends to __all__, which managym re-exports.
+    m.setattr("_Scene", py.get_type_bound::<crate::Scene>())?;
+    m.setattr("_scene", wrap_pyfunction!(_scene, m)?)?;
+    m.setattr(
+        "_build_external_position",
+        wrap_pyfunction!(_build_external_position, m)?,
+    )?;
+    m.setattr(
+        "_external_announced",
+        wrap_pyfunction!(_external_announced, m)?,
+    )?;
+    m.setattr(
+        "_external_placed_triggers",
+        wrap_pyfunction!(_external_placed_triggers, m)?,
+    )?;
+    m.setattr("_keyword_names", wrap_pyfunction!(_keyword_names, m)?)?;
+    m.setattr(
+        "_observation_for_player_with_events",
+        wrap_pyfunction!(_observation_for_player_with_events, m)?,
+    )?;
     Ok(())
 }
 

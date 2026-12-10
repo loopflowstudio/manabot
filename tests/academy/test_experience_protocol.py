@@ -30,6 +30,9 @@ STRUCT_MODELS = (
     "ExperienceFrame",
     "ScheduleView",
     "CombatView",
+    "DecisionContextView",
+    "RetargetView",
+    "KeepTargetView",
     "InteractionOffer",
     "LegacyCardTypesView",
     "LegacyCardView",
@@ -38,6 +41,7 @@ STRUCT_MODELS = (
     "AbilityGrantView",
     "KeywordAbilityView",
     "RestrictionView",
+    "ContinuousEffectView",
     "LegacyPermanentView",
     "LegacyPlayerView",
     "PooledManaView",
@@ -47,6 +51,7 @@ STRUCT_MODELS = (
     "PresentationLabels",
     "PromptView",
     "RecoveryEnvelope",
+    "StackEntryView",
     "StopsConfig",
 )
 
@@ -59,6 +64,7 @@ ENUM_MODELS = (
 )
 
 UNION_VARIANTS = {
+    "RetargetSubjectView": ("RetargetStackView", "RetargetCopyView"),
     "SubjectRef": ("ObjectSubject", "StackSubject", "PlayerSubject"),
     "CandidateValue": (
         "SubjectCandidateValue",
@@ -106,6 +112,7 @@ UNION_VARIANTS = {
         "LostPresentation",
         "LifePresentation",
         "ExiledPresentation",
+        "DayNightPresentation",
         "TokenCreatedPresentation",
         "PtChangedPresentation",
         "ControlChangedPresentation",
@@ -247,6 +254,20 @@ def test_optional_fields_may_be_absent_or_round_trip_when_present():
         {"kind": "object", "id": {"entity": 99, "incarnation": 0}}
     ]
 
+    agent = frame["projection"]["agent"]
+    agent["effects"] = [
+        {"modification": "PreventDamageTo", "duration": "EndOfTurn", "timestamp": 1},
+        {
+            "modification": "ModifyDamage",
+            "description": "Prevent all damage to creatures they control",
+            "duration": "EndOfTurn",
+            "timestamp": 2,
+        },
+    ]
+    agent["turn_history"] = {"exhaust_abilities_activated": 1}
+    agent["spells_cast_last_turn"] = 2
+    frame["projection"]["turn"]["last_turn_player_id"] = 0
+
     RUST_VALIDATOR.validate(enriched)
     bundle = ProtocolV1ConformanceBundle.model_validate(enriched)
     assert bundle.model_dump(mode="json", exclude_unset=True) == enriched
@@ -264,3 +285,19 @@ def test_version_unknown_field_and_presentation_discriminant_drift_are_rejected(
     unknown_presentation = deepcopy(FIXTURE)
     unknown_presentation["recovery"]["presentation_tail"][0]["kind"]["kind"] = "opaque"
     _assert_both_reject(unknown_presentation)
+
+
+def test_day_night_is_day_night_or_absent_on_both_sides():
+    turn = deepcopy(FIXTURE)
+    turn["recovery"]["frame"]["projection"]["turn"]["day_night"] = "night"
+    RUST_VALIDATOR.validate(turn)
+    ProtocolV1ConformanceBundle.model_validate(turn)
+    turn["recovery"]["frame"]["projection"]["turn"]["day_night"] = "dusk"
+    _assert_both_reject(turn)
+
+    told = deepcopy(FIXTURE)
+    told["recovery"]["presentation_tail"][0]["kind"] = {"kind": "day_night", "to": "day"}
+    RUST_VALIDATOR.validate(told)
+    ProtocolV1ConformanceBundle.model_validate(told)
+    told["recovery"]["presentation_tail"][0]["kind"]["to"] = "dusk"
+    _assert_both_reject(told)

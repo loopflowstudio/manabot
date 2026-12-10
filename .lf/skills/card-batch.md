@@ -1,65 +1,17 @@
 ---
 requires: a card or mechanic cohort and the interactions it must support
-produces: a slice-ordered implementation plan in `scratch/plan.md`
+produces: a slice-ordered implementation plan in `.lf/scratch/plan.md`
 action_style: procedural
 ---
-Plan the batch in `scratch/plan.md`. Each cohort tests the engine's vocabulary.
-Aim for faithful cards and a clear, simple, elegant, performant engine. Plan a
-unification slice whenever the cohort extends a split vocabulary or edits a
-cramped owner.
+Plan the cohort in `.lf/scratch/plan.md` so every card is CR-faithful, composes from orthogonal engine primitives, and is tested against the edge cases other engines already hit.
 
-1. Read the cohort, its interaction examples and the set ledger. Check each
-   card against the native rules types (`managym/state/`) and catalog
-   (`managym/cards/`), not the ledger's tags. Sort the batch into cards that
-   compose from today's types, cards waiting on a small shared primitive, and
-   cards waiting on an authority another Task owns. Mark the last group
-   pending in the ledger with the missing authority; write no one-off
-   shortcuts for them.
-2. For each new or reshaped shared mechanism, name the Comprehensive Rule,
-   its single engine owner, and its wire and observation shapes. Compose selectors, conditions,
-   triggers, effects and replacements independently. Reshape an existing type
-   when it forces a card to combine unrelated rules in one variant.
-
-   Before choosing the representation, inspect the closest precedent and its
-   regression tests in [Phase](https://github.com/phase-rs/phase),
-   [Forge](https://github.com/Card-Forge/forge) or [XMage](https://github.com/magefree/mage).
-   In Phase, start with `crates/engine/src/game/{casting,mana_payment,payment_transaction,layers,static_source_index,trigger_index,triggers,ledger,replacement}.rs`
-   or `crates/engine/src/types/{mana,game_state_size}.rs`. Consult another engine
-   only for an open rules or scaling question. Look for missed interactions,
-   scaling costs and clearer rule ownership. Judge fit by RL and self-play throughput,
-   fast exact search forks, compact inline `Game` and `ManaCost`, complete
-   sequential offers with low branching under `skip_trivial`, catalog-keyed identities and
-   learnable append-only v11 observations. Skip parser, IR and storage rewrites.
-
-   Under `## Shared mechanisms`, give each mechanism one note. Cite the peer
-   source or regression, explain why to adopt or diverge, identify the affected
-   workload and name the directed Rust test. Give its source scenario and the
-   rules outcome it should assert with managym's fixtures.
-3. Cut the buildable cards into mechanism-ordered slices sized for roughly
-   30–50 minutes of implementation each (one shared primitive with every card
-   in the batch it unlocks, or 10–30 cards that already compose). Avoid tiny
-   one-card slices (unless one card alone exercises a new primitive) and avoid
-   oversized multi-primitive slices that saturate context. List the slices in
-   build order, riskiest primitive first.
-4. For each slice, list the
-   [card test roots](../../managym/cards/tests/cards/README.md) for changed set
-   files and the focused `cargo test` filters for any engine or state tests.
-   Name the interactions that show its cards working together and any native,
-   Python, LLM-text or learning-token surfaces it changes.
-   Preserve complete offers, replay and fork identity, viewer privacy and
-   frozen input versions.
-   Under `## Stress shapes`, give each potentially expensive board one line
-   for `card-perf` naming the cards, the decision or step reached, and what
-   grows (copies or distinct choices). Link any affected mechanism's note to that
-   line. Keep both sections outside slice summaries.
-   Identify cache ownership and the work that grows with board size. Include
-   the [handoff checks](../../docs/development.md#card-batch-handoff-checks)
-   in the final slice.
-5. List obsolete symbols each slice deletes (no invented deletion for a pure
-   addition) and record the author's synergies and interaction checks in
-   `scratch/plan.md`. Card authors don't choose experiment decks or launch
-   training; known bugs stay scoped defects, not support gates.
-
-Run again on an existing plan, keep finished slices and change only what the
-code now contradicts. A cross-Task handoff names a committed revision and
-paths, never just a path in another checkout.
+1. **Audit against real engine types, not ledger tags.** For target lists, run `uv run python scripts/cards/coverage.py report --set <list> --missing` to see the judgment for each card. Check each card against `managym/state/` and `managym/cards/`: cards that compose today, cards needing one shared primitive, and cards waiting on another Task's authority (record that Task in the plan; never shortcut). Use the reported Oracle ID to update rules judgments in `.lf/wave/coverage/review.jsonl`. Plan a unification slice whenever the cohort extends a split vocabulary or cramped owner, or would make a flag, register, or enum stand for a second CR rule (`kicked` for a new cost keyword, `x` for a count, `Modal` for a yes/no).
+2. **Learn from engines that already hit the hard cases.** Phase, Forge, and XMage have built most mechanics, and their tests record the interactions that broke them — sticking points a reading of Oracle text misses. Read their implementations for rule ownership and scaling, and **their tests for the scenarios our batch cards and mechanics must get right**:
+   - [Phase](https://github.com/phase-rs/phase) — `crates/engine/src/game/{casting,mana_payment,payment_transaction,layers,static_source_index,trigger_index,triggers,ledger,replacement}.rs`, `crates/engine/src/types/{mana,game_state_size}.rs` (plus engine tests)
+   - [Forge](https://github.com/Card-Forge/forge) — `forge-game/src/main/java/forge/game/{trigger,replacement,staticability,cost,combat}/`, `forge-gui/res/cardsfolder/`, `forge-gui-desktop/src/test/java/forge/`
+   - [XMage](https://github.com/magefree/mage) — `Mage/src/main/java/mage/abilities/keyword/`, `Mage.Sets/src/mage/cards/`, `Mage.Tests/src/test/java/org/mage/test/cards/`
+   Judge fit for managym by self-play speed, fast exact forks, compact state, complete offers under `skip_trivial`, and end-to-end projection across every active consumer (`Observation`, `Scene`, `text_observation`, and rendered `Academy` state, plus `known_decklist` when hidden info is involved; leave legacy `v11` frozen for `0.4.0` removal, skip parser/IR rewrites). Under `## Shared mechanisms`, write one note per new or reshaped mechanism citing each engine's implementation and tests (or "no precedent"), the CR rule and its noun for the concept, single owner (if that type names another CR concept, plan the rename or a variant under the right owner; a compact encoding names the hot path it serves), managym choice, consumer projection, and the test scenarios our Rust fixtures will reproduce. For batch cards built from existing primitives, note their non-trivial XMage/Forge test scenarios in their slice.
+3. **Slice riskiest primitive first.** Cut coherent slices (one primitive + unlocked cards, or 10–30 composing cards), naming [card test roots](../../managym/cards/tests/cards/README.md), focused `cargo test` filters, deleted symbols, and [card-batch handoff checks](../../docs/development.md#card-batch-handoff-checks) on the final slice. Under `## Stress shapes` (for `card-perf`), list any board that can grow copies or choices (cards, step, growth axis).
+4. **Never trade rules accuracy for convenience.** Keep offers complete, replay/fork identity intact, viewer privacy strict, and frozen inputs untouched. Ask a person before breaking `scripts/pinned_pilot.py`, public API, or `scripts/engine_budget.py`.
+5. **Plan the authoritative rulings.** Read the cohort's Wizards rulings from Scryfall. Once the catalog and printing metadata include the cards, run `uv run --no-project python scripts/rulings_census.py --set <set> --dump-missing` to join authored cards and reprints to their rulings. Plan a Rust witness for each in-scope ruling using its text and the CR for expected behavior. Other engines supply scenarios, not the expected outcome. See the [Oracle rulings ledger](../../managym/README.md#oracle-rulings-ledger).
+6. **Close the set's Limited target with its collation.** A Limited set is done when `scripts/cards/refresh_collation.py` generates `managym/cards/src/collation/<set>.json`, `scripts/cards/coverage.py report --set <set> --close <set>` exits 0 (promoting `<set>` into `CLOSED_LIMITED_SETS` and `CLOSED_COLLATIONS`), and `scripts/cards/validate_collation.py --table --set <set>` passes and is pasted into the closing PR ([Limited collation closure](../../docs/development.md#card-batch-handoff-checks)).

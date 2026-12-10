@@ -22,6 +22,7 @@ import secrets
 import sqlite3
 import threading
 from typing import Any, Callable, Literal, TypedDict
+from urllib.parse import urlparse
 
 from fastapi import (
     FastAPI,
@@ -36,14 +37,13 @@ from pydantic import BaseModel, ConfigDict, NonNegativeInt, TypeAdapter, Validat
 from starlette.websockets import WebSocketState
 
 import managym
+from managym._managym import _observation_for_player_with_events
 from managym.academy.card_art import card_art
 from managym.academy.card_faces import CardFace, NameRequest, card_faces
 from managym.bots import BotDecision, BotPolicy, FlatSearchPolicy, choose_bot
 from managym.decision import (
     Command as SemanticCommand,
-    DecisionFrame as SemanticDecisionFrame,
     SemanticTransition,
-    TransitionReceipt,
 )
 from managym.decision_group import (
     Decision,
@@ -58,7 +58,6 @@ from managym.decision_group import (
 )
 from managym.enums import (
     ActionSpaceEnum,
-    EventTypeEnum,
     StepEnum,
 )
 from managym.experience import (
@@ -66,14 +65,11 @@ from managym.experience import (
     UNVERSIONED_CONTENT_HASH,
     Command,
     ExperienceFrame,
-    PresentationEvent,
 )
 from managym.experience_projection import (
     decision_surface_view,
     enum_name,
-    object_records,
-    observation_definition_id,
-    observation_object_id,
+    label_target_offers,
     offer_verb,
     redact_observation,
     serialize_observation,
@@ -88,13 +84,6 @@ from managym.search import (
 )
 
 from . import trace as trace_store, villain as villain_module
-from .advice import (
-    AdviceRequest,
-    AdvisorUnavailable,
-    advice_meta,
-    request_advice,
-    request_versioned_fixture_advice,
-)
 from .analysis import (
     AnalysedDecision,
     AnalysisChoices,
@@ -107,7 +96,7 @@ from .analysis import (
     policy_admissions,
     run_analysis,
 )
-from .append_json import encode_list, splice
+from .append_json import encode_value
 from .attempts import (
     CLOSED_DECK,
     HUMAN_PLAYER_ID,
@@ -150,12 +139,12 @@ from .opponent import (
 from .play_protocol import (
     REQUEST_ADAPTER,
     REQUEST_TYPES,
-    ActionMessage,
     CommandMessage,
     DecisionGroupCommand,
     DecisionGroupCommandMessage,
     NewGameMessage,
     PassTurnMessage,
+    PlayRequest,
     RematchMessage,
     ResumeMessage,
     RetryMirrorMessage,
@@ -166,45 +155,12 @@ from .play_protocol import (
 )
 from .presentation import PresentationProjector
 from .recording import Recording, person_board, read_cache, record_of, step_matches
-from .replay_index import (
-    CANONICAL_REPLAY_VERSION,
-    CanonicalReplayProjectionV1,
-    CanonicalReplayUnavailableError,
-    CanonicalReplayV1,
-    DecisionAddressV2,
-    DecisionNotFoundError,
-    DecisionSource,
-    InvalidAddressError,
-    ReplayDecision,
-    RestoredReplayDecision,
-    ViewerPresentationTrack,
-    canonical_projection_sha256,
-    load_canonical_replay,
-    parse_decision_address,
-    play_decisions_with_addresses,
-    project_replay,
-    projection_with_addresses,
-    restore_decision,
-)
-from .step_boards import MAX_STEP_BOARDS, StepBoard, WireStepBoard, wire_boards
-from .study_branch import StudyBranch, StudyBranchUnavailableError, StudyForkProvider
-from .study_runtime import (
-    HistoricalStudyEvidenceProvider,
-    HistoricalStudyEvidenceRequest,
-    JoinedStudyEvidence,
-    StudyEvidenceMismatchError,
-    StudyEvidenceUnavailableError,
-    StudyPlanKind,
-    StudyPlanUnavailableError,
-    UnavailableHistoricalStudyEvidenceProvider,
-    join_historical_study_evidence,
-    select_study_plan,
-)
+from .step_boards import MAX_STEP_BOARDS, StepBoard, wire_boards
 from .trace import GameConfig, PlayedFrom, Trace, TraceEvent
 from .villain import build_villain_policy
 from .work import Work, WorkStatus
 
-# Interactive remains a lightweight mirror of manabot.verify.util. Curated
+# Interactive is a small fixed deck. Curated
 # manifests are checked against the compiled rules setup without importing torch.
 INTERACTIVE_DECK = {
     "Island": 12,
@@ -281,8 +237,8 @@ ENGINE_STEP_TO_STOP_STEP = {
     "COMBAT_FIRST_STRIKE_DAMAGE": "combat_damage",
 }
 STOP_SIDES = ("my", "opponent")
-# Combat steps whose stops only hold while at least one creature is attacking,
-# matching Arena and CR 508.8 without altering engine step progression.
+# These stops only hold while a creature is attacking. The engine separately
+# skips declare blockers and combat damage when nobody attacked (CR 508.8).
 ACTIVE_COMBAT_STOP_STEPS = frozenset({"declare_attackers", "declare_blockers"})
 # Arena-style defaults: act in your own main phases, pause in active combat
 # steps when you have a non-mana play, hold instants at the opponent's end
@@ -291,7 +247,9 @@ DEFAULT_STOPS: dict[str, list[str]] = {
     "my": ["main1", "declare_attackers", "declare_blockers", "main2"],
     "opponent": ["declare_attackers", "declare_blockers", "end_step"],
 }
-app = FastAPI(title="Academy")
+# FastAPI 0.165.1 calls the OpenTelemetry logger API with positional arguments
+# that OpenTelemetry 1.46 rejects. Academy already logs request errors locally.
+app = FastAPI(title="Academy", telemetry={"logs": False})
 
 # Capture loaded runtime identity at process startup, before later source edits
 # can be mistaken for the code that actually served a retained game.
@@ -359,179 +317,16 @@ LAUNCH_GAMES: dict[str, str] = {}
 
 @dataclass(frozen=True)
 class DecisionContext:
-    """One immutable actor-safe frame and its engine lowering map."""
+    """One actor-safe frame. Each offer ID is its native action index."""
 
     viewer: int
     revision: int
     prompt_id: int
     action_space: str
-    action_by_offer: dict[int, int]
     actions: list[dict[str, Any]]
     offers: list[dict[str, Any]]
     frame: dict[str, Any]
     active_decision: Decision | None = None
-
-
-@dataclass(frozen=True)
-class PendingCanonicalDecision:
-    """Prompt-level canonical identity and retained root before selection."""
-
-    address: DecisionAddressV2
-    frame: ExperienceFrame
-    root: managym.Env
-
-
-# Transitional name retained for type references in downstream tests.
-PublishedPrompt = DecisionContext
-
-
-@dataclass(frozen=True)
-class AuthorityTransition:
-    """Authority-private evidence for one exact engine transition."""
-
-    actor: int
-    source: str | None
-    automatic: bool
-    from_revision: int
-    to_revision: int
-    action_space: str
-    action_type: str
-    legal_action_count: int
-    offer_count: int
-    prompt_id: int | None
-    offer: dict[str, Any] | None
-    command: dict[str, Any] | None
-    semantic_receipt: TransitionReceipt | None
-    state_before: str
-    state_after: str
-    semantic_events: list[dict[str, Any]]
-    presentation_events: list[dict[str, Any]]
-    viewer_presentation_events: tuple[list[dict[str, Any]], list[dict[str, Any]]]
-    encountered_definition_ids: list[int]
-
-
-class StudyAttemptNotFoundError(ValueError):
-    """No live Study attempt exists under this authority session."""
-
-
-class StudyCommandUnavailableError(ValueError):
-    """A canonical replay offer cannot lower through the retained Study fork."""
-
-
-@dataclass
-class StudyAttempt:
-    attempt_id: str
-    trace_id: str
-    address: str
-    projection: CanonicalReplayProjectionV1
-    restored: RestoredReplayDecision
-    branch: StudyBranch
-    retry_command: Command
-    retry_projection: dict[str, Any]
-    retry_presentation: list[dict[str, Any]]
-    evidence: JoinedStudyEvidence | None = None
-
-
-def _definition_ids_by_object(obs: managym.Observation) -> dict[int, int]:
-    """Resolve live card, permanent, and stack identities to typed definitions."""
-
-    result = {
-        observation_object_id(card): observation_definition_id(card)
-        for card in object_records(obs)
-    }
-    for permanent in (*obs.agent_permanents, *obs.opponent_permanents):
-        if permanent.object_id is not None:
-            result[int(permanent.id)] = int(permanent.registry_key)
-    for stack_object in obs.stack_objects:
-        result[int(stack_object.stack_object_id)] = int(
-            stack_object.source_card_registry_key
-        )
-    return result
-
-
-def _semantic_event_payload(
-    event: managym.EventData,
-    definition_ids: dict[int, int],
-) -> dict[str, Any]:
-    related_definitions: set[int] = set()
-    for kind, identity in (
-        (event.source_kind, int(event.source_id)),
-        (event.target_kind, int(event.target_id)),
-    ):
-        if kind == managym.EventEntityKindEnum.DEFINITION:
-            related_definitions.add(identity)
-        elif (
-            kind
-            in (
-                managym.EventEntityKindEnum.CARD,
-                managym.EventEntityKindEnum.PERMANENT,
-                managym.EventEntityKindEnum.OBJECT,
-            )
-            and identity in definition_ids
-        ):
-            related_definitions.add(definition_ids[identity])
-    return {
-        "event_type": enum_name(EventTypeEnum, event.event_type),
-        "source_kind": int(event.source_kind),
-        "source_id": int(event.source_id),
-        "source_incarnation": int(event.source_incarnation),
-        "target_kind": int(event.target_kind),
-        "target_id": int(event.target_id),
-        "target_incarnation": int(event.target_incarnation),
-        "amount": int(event.amount),
-        "controller_id": int(event.controller_id),
-        "from_zone": int(event.from_zone),
-        "to_zone": int(event.to_zone),
-        "definition_ids": sorted(related_definitions),
-    }
-
-
-def _encountered_definition_ids(
-    before: managym.Observation,
-    after: managym.Observation,
-    action: dict[str, Any],
-    semantic_events: list[dict[str, Any]],
-) -> list[int]:
-    before_ids = _definition_ids_by_object(before)
-    after_ids = _definition_ids_by_object(after)
-    identities = {
-        int(identity)
-        for identity in action.get("focus", [])
-        if isinstance(identity, int)
-    }
-    definitions = {
-        mapping[identity]
-        for mapping in (before_ids, after_ids)
-        for identity in identities
-        if identity in mapping
-    }
-    definitions.update(
-        definition_id
-        for event in semantic_events
-        for definition_id in event["definition_ids"]
-    )
-    definitions.update(
-        int(stack_object.source_card_registry_key)
-        for stack_object in [*before.stack_objects, *after.stack_objects]
-    )
-
-    before_taps: dict[int, tuple[int, bool]] = {}
-    after_taps: dict[int, tuple[int, bool]] = {}
-    for observation, target in ((before, before_taps), (after, after_taps)):
-        for permanent in (
-            *observation.agent_permanents,
-            *observation.opponent_permanents,
-        ):
-            if permanent.object_id is not None:
-                target[int(permanent.id)] = (
-                    int(permanent.registry_key),
-                    bool(permanent.tapped),
-                )
-    for identity, (definition_id, was_tapped) in before_taps.items():
-        current = after_taps.get(identity)
-        if current is not None and not was_tapped and current[1]:
-            definitions.add(definition_id)
-    return sorted(definitions)
 
 
 def viewer_view(
@@ -595,10 +390,10 @@ def _hero_is_active_player(obs: managym.Observation, human_seat: int = 0) -> boo
     return int(obs.turn.active_player_id) == int(hero.id)
 
 
-def _pass_priority_index(actions: list[dict[str, Any]]) -> int | None:
-    for action in actions:
-        if action["type"] == "PRIORITY_PASS_PRIORITY":
-            return int(action["index"])
+def _pass_priority_index(obs: managym.Observation) -> int | None:
+    for index, action in enumerate(obs.action_space.actions):
+        if action.action_type == managym.ActionEnum.PRIORITY_PASS_PRIORITY:
+            return index
     return None
 
 
@@ -968,8 +763,7 @@ def observe_policies(
             if int(obs.agent.player_index) == policy.seat:
                 view_obs = obs
             else:
-                view_obs = env.observation_for_player(policy.seat)
-                view_obs.recent_events = list(obs.recent_events)
+                view_obs = _observation_for_player_with_events(env, policy.seat)
             policy.observe(view_obs)
 
 
@@ -988,6 +782,10 @@ class RecordDiverged(Exception):
         self.step = step
 
 
+def _digest_matches(env: managym.Env, retained: str | None) -> bool:
+    return retained is None or env.state_digest() == retained
+
+
 def replay_stored_steps(
     env: managym.Env,
     obs: managym.Observation,
@@ -997,33 +795,32 @@ def replay_stored_steps(
     projectors: tuple[PresentationProjector, PresentationProjector],
     *,
     seat_swaps: Sequence[int] = (),
-) -> tuple[managym.Observation, dict[int, managym.Env]]:
+) -> managym.Observation:
     """Step `env` (in place) through a played game's stored steps, recording nothing.
 
-    Each step must be the stored one (`step_matches`: the same seat acts and
-    the stored action has its stored description), else RecordDiverged. The
-    opponent is shown every position and, where it keeps memory between
+    Each step must match the recorded acting seat, action description and
+    any retained digest. A mismatch raises RecordDiverged. The opponent
+    is shown every position and, where it keeps memory between
     decisions, asked at each of its own, so it holds the history it had.
     `projectors` consume each step's presentation facts and are left at each
     viewer's next address, with the ancestry a later step's events refer to.
-    Returns the observation after the last step and a Study root per
-    deliberate decision, by decision ordinal: the position before it.
+    Returns the observation after the last recorded step.
     """
-    roots: dict[int, managym.Env] = {}
     final_bot_seat = 1 - (human_seat ^ (len(seat_swaps) & 1))
     for index, event in enumerate(events):
         step_human_seat = human_seat ^ (sum(1 for s in seat_swaps if s <= index) & 1)
-        if not step_matches(obs, event, step_human_seat):
+        if not step_matches(obs, event, step_human_seat) or not _digest_matches(
+            env, event.get("digest")
+        ):
             raise RecordDiverged(index)
         try:
-            if not event.get("auto"):
-                if (
-                    int(obs.agent.player_index) == final_bot_seat
-                    and isinstance(policy, PolicyRunner)
-                    and policy.base_descriptor.recurrent
-                ):
-                    choose_bot(policy, env, obs)
-                roots[len(roots)] = env.clone_env()
+            if (
+                not event.get("auto")
+                and int(obs.agent.player_index) == final_bot_seat
+                and isinstance(policy, PolicyRunner)
+                and policy.base_descriptor.recurrent
+            ):
+                choose_bot(policy, env, obs)
             obs = env.step(int(event["action"]))[0]
         except (ValueError, managym.AgentError) as exc:
             raise RecordDiverged(index) from exc
@@ -1036,7 +833,7 @@ def replay_stored_steps(
             )
         env.take_presentation_positions()
         observe_policies((policy,), env, obs)
-    return obs, roots
+    return obs
 
 
 class PendingBotDecision(TypedDict):
@@ -1054,9 +851,6 @@ class GameSession:
         id_factory: Callable[[str], str] | None = None,
         clock: Callable[[], str] | None = None,
         villain_offer_policy: Callable[[DecisionContext], int] | None = None,
-        capture_authority_evidence: bool = False,
-        historical_evidence_provider: HistoricalStudyEvidenceProvider | None = None,
-        allow_fixture_study_evidence: bool = False,
         watch_mode: bool = False,
     ) -> None:
         self.trace_dir = trace_dir or trace_store.TRACES_DIR
@@ -1079,11 +873,6 @@ class GameSession:
         self.attempt_store = AttemptStore(self.trace_dir / "play.sqlite")
         self.record_players: list[RecordedPlayer] | None = None
         self._villain_offer_policy = villain_offer_policy
-        self._capture_authority_evidence = capture_authority_evidence
-        self._historical_evidence_provider = (
-            historical_evidence_provider or UnavailableHistoricalStudyEvidenceProvider()
-        )
-        self._allow_fixture_study_evidence = allow_fixture_study_evidence
         self.env: managym.Env | None = None
         self.obs: managym.Observation | None = None
         self.villain_policy: BotPolicy | None = None
@@ -1105,13 +894,12 @@ class GameSession:
         # the same frame again (recovery caches, the committed boundary, the
         # settled reply) does not rewrite the whole trace.
         self._persisted: tuple[str, int, int] | None = None
-        # Each trace event's, decision's and presentation event's JSON, so a
+        # Each trace and presentation event's JSON, so a
         # save encodes only what the last step added (`append_json`).
         self._encoded_events: list[tuple[TraceEvent, str]] = []
-        self._encoded_decisions: list[tuple[ReplayDecision, str]] = []
-        self._encoded_presentation: dict[int, list[tuple[dict[str, Any], str]]] = {
-            0: [],
-            1: [],
+        self._encoded_presentation: dict[str, list[tuple[dict[str, Any], str]]] = {
+            "0": [],
+            "1": [],
         }
         # The person's board after each step since the last surfaced message (`step_boards`).
         self._step_boards: list[StepBoard] = []
@@ -1132,33 +920,12 @@ class GameSession:
         self.match_id = self._id_factory("match")
         self.revision = 0
         self._next_prompt_id = 1
-        self.published_prompt: PublishedPrompt | None = None
-        self._live_decision_group_cache: (
-            tuple[tuple[int, int, str], dict[str, Any] | None] | None
-        ) = None
+        self.published_prompt: DecisionContext | None = None
         self.accepted_commands: dict[str, dict[str, Any]] = {}
         self.presentation = (PresentationProjector(), PresentationProjector())
         self.presentation_events: list[dict[str, Any]] = []
         self._last_presentation_cursor = 0
-        # Durable replay truth is unbounded by the live reconnect ledger.
-        self.canonical_decisions: list[ReplayDecision] = []
-        self.canonical_presentation: dict[int, list[dict[str, Any]]] = {
-            0: [],
-            1: [],
-        }
         self._authority_command_seq = 0
-        self._study_roots: dict[int, managym.Env] = {}
-        self._pending_decision: PendingCanonicalDecision | None = None
-        self._study_provider: StudyForkProvider | None = None
-        self.authority_transitions: list[AuthorityTransition] = []
-        self.authority_fallback_counters = {
-            "legacy_fixed_action": 0,
-            "card_name_dispatch": 0,
-            "candidate_cap": 0,
-            "client_legality": 0,
-        }
-        self._study_attempts: dict[str, StudyAttempt] = {}
-        self._study_attempt_seq = 0
 
     def new_game(self, raw_config: Any) -> dict[str, Any]:
         """Deal the game `raw_config` asks for and play it to its first
@@ -1205,7 +972,7 @@ class GameSession:
         self._demo_name = demo_name
         self._persist_attempt()
         # A checked demo prefix is setup, not a sequence of surfaced human
-        # decisions. Retain every Command and Study root in memory, then persist
+        # decisions. Retain every Command in memory, then persist
         # its complete final snapshot once instead of rewriting the growing
         # replay at each internal setup step.
         self._preparing_demo = demo is not None or played_from is not None
@@ -1219,7 +986,9 @@ class GameSession:
             self._last_presentation_cursor = self.presentation[self.human_seat].next_seq
             update = self._wire_message(reason="initial_connect")
             if demo is not None:
-                replay_checked_prefix(self, update, demo, demo_name)
+                replay_checked_prefix(
+                    self, update["recovery"]["frame"], demo, demo_name
+                )
         finally:
             self._preparing_demo = False
         if demo is not None or played_from is not None:
@@ -1349,12 +1118,17 @@ class GameSession:
             end_reason="active",
             timestamp=timestamp,
             played_from=played_from,
+            frame_identity={
+                "match_id": match_id,
+                "content_hash": self.content_hash,
+                "asset_manifest_hash": self.asset_manifest_hash,
+                **({"asset_pack": self.asset_pack} if self.asset_pack else {}),
+            },
         )
         self._trace_saved = False
         self._persisted = None
         self._encoded_events = []
-        self._encoded_decisions = []
-        self._encoded_presentation = {0: [], 1: []}
+        self._encoded_presentation = {"0": [], "1": []}
         self._step_boards = []
         self.stops = {
             side: list(steps) for side, steps in (config.stops or DEFAULT_STOPS).items()
@@ -1367,27 +1141,13 @@ class GameSession:
         self.revision = 0
         self._next_prompt_id = 1
         self.published_prompt = None
-        self._live_decision_group_cache = None
         self.accepted_commands = {}
         self._swap_receipts = {}
         self._live_analysis_publish = None
         self.presentation = (PresentationProjector(), PresentationProjector())
         self.presentation_events = []
         self._last_presentation_cursor = 0
-        self.canonical_decisions = []
-        self.canonical_presentation = {0: [], 1: []}
         self._authority_command_seq = 0
-        self._study_roots = {}
-        self._pending_decision = None
-        self._study_provider = None
-        self.authority_transitions = []
-        self.authority_fallback_counters = {
-            "legacy_fixed_action": 0,
-            "card_name_dispatch": 0,
-            "candidate_cap": 0,
-            "client_legality": 0,
-        }
-        self._study_attempt_seq = 0
 
     def resume(self, game: str) -> dict[str, Any]:
         """Take up an unfinished played game from its stored record.
@@ -1420,20 +1180,16 @@ class GameSession:
         if retained is None:
             raise ValueError("game_stopped: That game stopped and cannot be resumed.")
         source = retained.trace
-        replay = source.get("canonical_replay")
+        tracks = source.get("presentation_tracks")
         config = GameConfig(**source["config"])
-        if config.watch_players is not None or config.seed is None or replay is None:
+        if config.watch_players is not None or config.seed is None or tracks is None:
             raise ValueError("game_stopped: That game has no record to resume.")
         seat_swaps = list(source.get("seat_swaps") or ())
         final_human_seat = trace_store.human_seat_at(source, None)
         env, obs, policy = self._open_game(config, bot_seat=1 - final_human_seat)
-        tracks = {
-            int(track["viewer"]): track["events"]
-            for track in replay["presentation_tracks"]
-        }
         projectors = (PresentationProjector(), PresentationProjector())
         try:
-            obs, roots = replay_stored_steps(
+            obs = replay_stored_steps(
                 env,
                 obs,
                 source["events"],
@@ -1442,8 +1198,13 @@ class GameSession:
                 projectors,
                 seat_swaps=seat_swaps,
             )
-            if len(roots) != len(replay["decisions"]) or any(
-                projector.next_seq != len(tracks.get(viewer, []))
+            if not _digest_matches(env, source.get("final_digest")):
+                raise RecordDiverged(len(source["events"]))
+            if any(
+                bool(event.get("decision")) == bool(event.get("auto"))
+                for event in source["events"]
+            ) or any(
+                projector.next_seq != len(tracks[str(viewer)])
                 for viewer, projector in enumerate(projectors)
             ):
                 raise RecordDiverged(len(source["events"]))
@@ -1481,35 +1242,31 @@ class GameSession:
         events = [trace_store.stored_event(record) for record in source["events"]]
         self.trace.events = events
         self._encoded_events = [
-            (event, json.dumps(record))
+            (event, encode_value(record))
             for event, record in zip(events, source["events"], strict=True)
         ]
-        self.canonical_decisions = [
-            ReplayDecision.model_validate(row) for row in replay["decisions"]
-        ]
-        self._encoded_decisions = [
-            (row, json.dumps(record))
-            for row, record in zip(
-                self.canonical_decisions, replay["decisions"], strict=True
-            )
-        ]
-        for viewer in (0, 1):
-            track = tracks.get(viewer, [])
-            self.canonical_presentation[viewer] = track
-            self._encoded_presentation[viewer] = [
-                (event, json.dumps(event)) for event in track
-            ]
+        self.trace.presentation_tracks = tracks
+        if source.get("frame_identity"):
+            self.trace.frame_identity = source["frame_identity"]
+        self._encoded_presentation = {
+            viewer: [(event, encode_value(event)) for event in track]
+            for viewer, track in tracks.items()
+        }
         self.presentation = projectors
-        self.presentation_events = list(
-            self.canonical_presentation[self.human_seat][-MAX_PRESENTATION_EVENTS:]
-        )
-        self._study_roots = roots
+        self.presentation_events = tracks[str(self.human_seat)][
+            -MAX_PRESENTATION_EVENTS:
+        ]
         # Taking a game up is a new revision, stored with the reopening, so a
         # Command held from before it is stale wherever the game was rebuilt.
         self.revision = store.reopen(game)
         # Above every id the record holds, so nothing recorded is named twice.
         self._next_prompt_id = 1 + max(
-            (row.prompt_id for row in self.canonical_decisions), default=0
+            (
+                event.decision["command"]["prompt_id"]
+                for event in events
+                if event.decision is not None
+            ),
+            default=0,
         )
         self._authority_command_seq = len(events)
         # From the stored setup: the store's reading of the players leaves a
@@ -1593,30 +1350,25 @@ class GameSession:
                     swap_pos += 1
                 self._advance()
 
-        def recorded(actor: str, context: DecisionContext) -> int:
+        def recorded(actor: str) -> int:
             index = len(self.trace.events)
             event = events[index] if index < upto else None
-            offers = [
-                offer
-                for offer, engine in context.action_by_offer.items()
-                if event is not None and engine == int(event["action"])
-            ]
             if (
                 event is None
                 or event["actor"] != actor
-                or len(offers) != 1
                 or not step_matches(self.obs, event, self.human_seat)
+                or not _digest_matches(self.env, event.get("digest"))
             ):
                 raise ValueError(
                     f"played_from_diverged: Step {index + 1} no longer plays as recorded."
                 )
-            return offers[0]
+            return event["action"]
 
-        def opponent(context: DecisionContext) -> int:
+        def opponent(_context: DecisionContext) -> int:
             policy = self.villain_policy
             if isinstance(policy, PolicyRunner) and policy.base_descriptor.recurrent:
                 choose_bot(policy, self.env, self.obs)
-            return recorded("villain", context)
+            return recorded("villain")
 
         saved = self._villain_offer_policy, self.auto_pass
         self._villain_offer_policy, self.auto_pass = opponent, False
@@ -1633,7 +1385,7 @@ class GameSession:
                         "match_id": self.match_id,
                         "expected_revision": context.revision,
                         "prompt_id": context.prompt_id,
-                        "offer_id": recorded("hero", context),
+                        "offer_id": recorded("hero"),
                         "answers": [],
                     }
                 )
@@ -1649,6 +1401,10 @@ class GameSession:
         self.published_prompt = None
         if len(self.trace.events) != upto or self._publish_current_prompt() is None:
             raise ValueError("played_from_diverged: The decision was not reached.")
+        if not _digest_matches(self.env, events[upto].get("digest")):
+            raise ValueError(
+                f"played_from_diverged: Step {upto + 1} no longer plays as recorded."
+            )
         # A prefix decision was made as its source records it, with the bot's
         # hand in view or not, however this game is set now.
         for mine, theirs in zip(self.trace.events, events):
@@ -1688,7 +1444,7 @@ class GameSession:
         self._step_boards = []
         self.presentation_events = [
             deepcopy(event)
-            for event in self.canonical_presentation[self.human_seat][
+            for event in self.trace.presentation_tracks[str(self.human_seat)][
                 -MAX_PRESENTATION_EVENTS:
             ]
         ]
@@ -1728,6 +1484,7 @@ class GameSession:
                     "auto": event.auto,
                     "action": event.action,
                     "action_description": event.action_description,
+                    "digest": event.digest,
                 }
                 for event in self.trace.events
             ],
@@ -1788,10 +1545,6 @@ class GameSession:
             raise ValueError(
                 "swap_unavailable: Resolve the pending bot decision before swapping sides."
             )
-        if self._study_attempts:
-            raise ValueError(
-                "swap_unavailable: Return from Study before swapping sides."
-            )
         if match_id != self.match_id or expected_revision != self.revision:
             raise ValueError(
                 "swap_unavailable: The game changed; recover before swapping sides."
@@ -1840,47 +1593,9 @@ class GameSession:
                 live.decide(len(self.trace.events), self.revision)
         return self._wire_message(reason="explicit_resync")
 
-    def hero_action(self, raw_index: Any) -> dict[str, Any]:
-        if self.env is None or self.obs is None or self.trace is None:
-            raise ValueError("No active game session. Send new_game first.")
-        if self.obs.game_over:
-            raise ValueError("Game is already over. Start a new game.")
-        if not _is_hero_turn(self.obs, self.human_seat):
-            raise ValueError("Cannot accept hero action: waiting on villain auto-play.")
-
-        try:
-            action_index = int(raw_index)
-        except Exception as exc:
-            raise ValueError("Action index must be an integer.") from exc
-
-        context = self._publish_current_prompt()
-        if context is None:
-            raise ValueError("No current decision is available.")
-        if action_index < 0 or action_index >= len(context.actions):
-            raise ValueError(f"Action index out of range: {action_index}")
-
-        selected = next(
-            (
-                offer_id
-                for offer_id, engine_index in context.action_by_offer.items()
-                if engine_index == action_index
-            ),
-            None,
-        )
-        if selected is None:
-            raise RuntimeError("Hero action has no unique authority offer.")
-        self.authority_fallback_counters["legacy_fixed_action"] += 1
-        self.authority_fallback_counters["client_legality"] += 1
-        command = self._authority_command(context, selected, "compat")
-        batch_cursor = self.presentation[self.human_seat].next_seq
-        self._apply_bound_command(context, command, source="client")
-        self._advance()
-        self._last_presentation_cursor = batch_cursor
-        return self._wire_message()
-
     def _validate_submission_header(
         self, raw: Any
-    ) -> tuple[str, PublishedPrompt] | dict[str, Any]:
+    ) -> tuple[str, DecisionContext] | dict[str, Any]:
         """Validate session, command_id, duplicate receipt, match, revision and prompt."""
         if self.env is None or self.obs is None or self.trace is None:
             raise ValueError("No active game session. Send new_game first.")
@@ -1952,8 +1667,7 @@ class GameSession:
     ) -> dict[str, Any]:
         """Validate and apply one revision-bound protocol-v1 command.
 
-        Offer IDs are lowered through ``PublishedPrompt``. The client never
-        chooses or replays a raw engine action index on this path.
+        The published prompt binds its action-aligned offers to this revision.
         """
         validated = self._validate_submission_header(raw)
         if isinstance(validated, dict):
@@ -1962,7 +1676,7 @@ class GameSession:
         assert self.obs is not None
 
         offer_id = raw.get("offer_id")
-        if context.action_by_offer.get(offer_id) is None:
+        if offer_id not in range(len(context.actions)):
             return self._reject_command(raw, "unknown_offer", recover=True)
         if raw.get("answers") != []:
             return self._reject_command(raw, "invalid_selection", recover=False)
@@ -1972,7 +1686,7 @@ class GameSession:
             return self._reject_command(raw, "not_actor", recover=False)
 
         try:
-            command = Command.model_validate(raw).model_dump(mode="json")
+            command = Command.model_validate(raw)
         except Exception:
             return self._reject_command(raw, "invalid_command", recover=False)
 
@@ -1999,23 +1713,10 @@ class GameSession:
             or context.viewer != self.human_seat
         ):
             return None
-        cache_key = (
-            context.revision,
-            context.prompt_id,
-            str(context.frame["frame_hash"]),
-        )
-        if (
-            self._live_decision_group_cache is not None
-            and self._live_decision_group_cache[0] == cache_key
-        ):
-            return deepcopy(self._live_decision_group_cache[1])
         active = context.active_decision
-        if active is None:
-            active = self.env.decision(viewer=self.human_seat)
         if active is None or isinstance(active, SingleDecision):
-            self._live_decision_group_cache = (cache_key, None)
             return None
-        descriptor: dict[str, Any] = {
+        return {
             "match_id": self.match_id,
             "revision": context.revision,
             "prompt_id": context.prompt_id,
@@ -2024,8 +1725,6 @@ class GameSession:
                 mode="json", exclude={"address", "offers"}, exclude_none=True
             ),
         }
-        self._live_decision_group_cache = (cache_key, descriptor)
-        return deepcopy(descriptor)
 
     def hero_decision_group(
         self, raw: Any, *, committed: Callable[[dict[str, Any]], None] | None = None
@@ -2037,13 +1736,10 @@ class GameSession:
         command_id, context = validated
         assert self.env is not None and self.obs is not None
 
-        pending = self._pending_decision
-        if pending is None:
+        active = context.active_decision
+        if active is None:
             return self._reject_command(raw, "authority_busy", recover=True)
-        if (
-            raw.get("frame_hash") != context.frame["frame_hash"]
-            or pending.frame.frame_hash != context.frame["frame_hash"]
-        ):
+        if raw.get("frame_hash") != context.frame["frame_hash"]:
             return self._reject_command(raw, "stale_revision", recover=True)
         if self.obs.game_over:
             return self._reject_command(raw, "authority_busy", recover=True)
@@ -2055,9 +1751,8 @@ class GameSession:
         except Exception:
             return self._reject_command(raw, "invalid_command", recover=False)
 
-        address = _pending_decision_address(context, pending)
         try:
-            preview = self.env.preview(group_command.plan, at=address)
+            preview = self.env.preview(group_command.plan, at=active.address)
         except managym.AgentError:
             return self._reject_command(raw, "stale_revision", recover=True)
 
@@ -2081,31 +1776,26 @@ class GameSession:
         batch_cursor = self.presentation[self.human_seat].next_seq
         for step_index, step in enumerate(preview.steps):
             step_context = self._publish_current_prompt()
-            step_pending = self._pending_decision
-            if step_context is None or step_pending is None:
+            if step_context is None or step_context.active_decision is None:
                 raise RuntimeError(
                     f"Grouped step {step_index} lost its live decision prompt."
                 )
-            step_native = SemanticDecisionFrame.from_json(
-                step_pending.root.semantic_decision_frame_json()
-            )
+            address = step_context.active_decision.address
             if (
-                step_native.revision != step.revision
-                or step_native.fingerprint != step.fingerprint
-                or step_context.action_by_offer.get(step.action_index)
-                != step.action_index
+                address.revision != step.revision
+                or address.fingerprint != step.fingerprint
             ):
                 raise RuntimeError(
                     f"Grouped step {step_index} diverged from compiled native preview."
                 )
-            step_command = {
-                "command_id": f"authority.decision_group.{command_id}.{step_index}",
-                "match_id": self.match_id,
-                "expected_revision": step_context.revision,
-                "prompt_id": step_context.prompt_id,
-                "offer_id": step.action_index,
-                "answers": [],
-            }
+            step_command = Command(
+                command_id=f"authority.decision_group.{command_id}.{step_index}",
+                match_id=self.match_id,
+                expected_revision=step_context.revision,
+                prompt_id=step_context.prompt_id,
+                offer_id=step.action_index,
+                answers=[],
+            )
             self._apply_bound_command(step_context, step_command, source="client")
 
         return self._finish_client_command(
@@ -2222,206 +1912,98 @@ class GameSession:
         context: DecisionContext,
         offer_id: int,
         namespace: str,
-    ) -> dict[str, Any]:
-        """Create a collision-free authority-local bound command."""
+        native_command: SemanticCommand | None = None,
+    ) -> Command:
+        """Bind the chosen offer to this prompt, retaining an imported command's ID."""
         self._authority_command_seq += 1
-        return {
-            "command_id": (
-                f"authority.{namespace}.{self.match_id}.{self._authority_command_seq}"
-            ),
-            "match_id": self.match_id,
-            "expected_revision": context.revision,
-            "prompt_id": context.prompt_id,
-            "offer_id": offer_id,
-            "answers": [],
-        }
+        return Command(
+            command_id=native_command.command_id
+            if native_command is not None
+            else f"authority.{namespace}.{self.match_id}.{self._authority_command_seq}",
+            match_id=self.match_id,
+            expected_revision=context.revision,
+            prompt_id=context.prompt_id,
+            offer_id=offer_id,
+            answers=list(native_command.answers) if native_command is not None else [],
+        )
 
     def _apply_bound_command(
         self,
         context: DecisionContext,
-        raw_command: dict[str, Any],
+        command: Command,
         *,
-        source: str,
+        source: Literal["client", "policy", "auto"],
         native_command: SemanticCommand | None = None,
         native_random: bool = False,
     ) -> None:
-        """Validate, capture, and lower one deliberate authority command."""
-        command = Command.model_validate(raw_command)
+        """Commit one bound command and record the transition for its acting seat."""
+        if self.env is None or self.obs is None or self.trace is None:
+            raise RuntimeError("Cannot step without an active game.")
         if (
             command.match_id != self.match_id
             or command.expected_revision != context.revision
             or command.prompt_id != context.prompt_id
         ):
             raise RuntimeError("Bound command identity differs from decision context.")
-        action_index = context.action_by_offer.get(command.offer_id)
-        matching_offers = [
-            offer for offer in context.offers if int(offer["id"]) == command.offer_id
-        ]
-        if action_index is None or len(matching_offers) != 1:
-            raise RuntimeError("Bound command does not lower through one exact offer.")
-        actor = "hero" if context.viewer == self.human_seat else "villain"
-        self._step_and_record(
-            actor=actor,
-            action_index=action_index,
-            actions=context.actions,
-            context=context,
-            command=command.model_dump(mode="json"),
-            source=source,
-            native_command=native_command,
-            native_random=native_random,
-        )
-
-    def _step_and_record(
-        self,
-        actor: str,
-        action_index: int,
-        actions: list[dict[str, Any]],
-        auto: bool = False,
-        context: DecisionContext | None = None,
-        command: dict[str, Any] | None = None,
-        source: str | None = None,
-        native_command: SemanticCommand | None = None,
-        native_random: bool = False,
-    ) -> None:
-        if self.env is None or self.obs is None or self.trace is None:
-            raise RuntimeError("Cannot step without an active game.")
-
-        observation = decision_surface_view(self.env, int(self.obs.agent.player_index))
-        analysis_observation = None
-        if self.watch_mode:
-            analysis_observation = deepcopy(observation)
-            analysis_observation["opponent"]["hand"] = self._seat_hand(
-                1 - int(self.obs.agent.player_index)
-            )
-            analysis_observation["opponent"]["hand_hidden_count"] = 0
-        before_observation = self.obs
-        state_before = (
-            self.env.state_digest() if self._capture_authority_evidence else None
-        )
-        actor_index = self.human_seat if actor == "hero" else 1 - self.human_seat
-        selected_offer: dict[str, Any] | None = None
-        if auto:
-            if context is None:
-                # Unrecorded auto-step; skip decision/alias projection.
-                context = self._build_decision_context(
-                    self.obs,
-                    viewer=actor_index,
-                    include_decision=False,
-                )
-            matching_offer_ids = [
-                offer_id
-                for offer_id, engine_index in context.action_by_offer.items()
-                if engine_index == action_index
-            ]
-            if len(matching_offer_ids) != 1:
-                raise RuntimeError("Automatic action has no unique authority offer.")
-            command = self._authority_command(
-                context,
-                matching_offer_ids[0],
-                "auto",
-            )
-            source = "auto"
-        else:
-            if context is None or command is None or source not in {"client", "policy"}:
-                raise RuntimeError("Deliberate engine actions require a bound command.")
-            if context.viewer != actor_index:
-                raise RuntimeError("Decision context actor differs from engine actor.")
-        assert context is not None and command is not None
-        offer_id = int(command["offer_id"])
-        selected_offer = next(
-            offer for offer in context.offers if int(offer["id"]) == offer_id
-        )
+        actor_index = context.viewer
+        if actor_index != int(self.obs.agent.player_index):
+            raise RuntimeError("Decision context actor differs from engine actor.")
+        actor = "hero" if actor_index == self.human_seat else "villain"
+        actions = context.actions
+        action_index = command.offer_id
+        if not 0 <= action_index < len(actions):
+            raise RuntimeError("Bound command selects an unknown offer.")
+        auto = source == "auto"
+        opponent_hand = self._seat_hand(1 - actor_index) if self.watch_mode else None
         recorded_command = (
             native_command.to_json() if native_command is not None else None
         )
+        decision = None
+        observation = context.frame["projection"]
         if not auto:
-            row = ReplayDecision.model_validate(
-                {
-                    "ordinal": len(self.canonical_decisions),
-                    "viewer": actor_index,
-                    "source": source,
-                    "revision": context.revision,
-                    "prompt_id": context.prompt_id,
-                    "offer_id": offer_id,
-                    "command_id": command["command_id"],
-                    "presentation_cursor": len(
-                        self.canonical_presentation[actor_index]
-                    ),
-                    "frame": context.frame,
-                    "offer": selected_offer,
-                    "command": command,
-                    "native_command": recorded_command,
-                }
-            )
-            retained_root = self.env.clone_env()
-            if actor_index == self.human_seat:
-                pending = self._pending_decision
-                if pending is None:
-                    raise RuntimeError(
-                        "Hero command has no pending canonical decision."
-                    )
-                committed_address = DecisionAddressV2.from_row(
-                    replay_id=f"replay.{self.match_id}",
-                    match_id=self.match_id,
-                    row=row,
-                )
-                if committed_address != pending.address:
-                    raise RuntimeError(
-                        "Committed decision identity drifted from live prompt."
-                    )
-                retained_root = pending.root.clone_env()
-            self._study_roots[int(row.ordinal)] = retained_root
-            self.canonical_decisions.append(row)
+            if actor_index == self.human_seat and context is not self.published_prompt:
+                raise RuntimeError("Committed decision differs from the live prompt.")
+            assert self.trace.frame_identity is not None
+            decision = {
+                "source": source,
+                "presentation_cursor": self.presentation[actor_index].next_seq,
+                "command": command.model_dump(mode="json"),
+                "frame": trace_store.stored_frame(
+                    context.frame, self.trace.frame_identity
+                ),
+            }
+            if recorded_command is not None:
+                decision["native_command"] = recorded_command
         action_description = actions[action_index]["description"]
         from_revision = self.revision
         semantic_frame = json.loads(self.env.semantic_decision_frame_json())
         if (
             int(semantic_frame["actor"]) != actor_index
             or len(semantic_frame["offers"]) != len(actions)
-            or int(semantic_frame["offers"][action_index]["id"])
-            != int(command["offer_id"])
+            or int(semantic_frame["offers"][action_index]["id"]) != action_index
         ):
             raise RuntimeError("Academy decision drifted from semantic authority.")
         semantic_command = native_command or SemanticCommand(
-            command_id=str(command["command_id"]),
+            command_id=command.command_id,
             expected_revision=int(semantic_frame["revision"]),
-            offer_id=int(command["offer_id"]),
-            answers=tuple(command["answers"]),
+            offer_id=action_index,
         )
-        # A recorded native random choice consumed the rules RNG. Keep the
-        # Study root before that draw, at the decision shown to the viewer.
+        observe_commit = self._observe_step(self.env, context)
+        digest = None if self.watch_mode else self.env.state_digest()
+        # Reproduce the recorded draw from the rules RNG before committing.
         if native_random and self.env.random_action_index() != action_index:
             raise ValueError("recorded native random action differs")
         transition_json, next_obs, reward, _, _, _ = self.env.step_semantic_command(
             recorded_command or semantic_command.to_json()
         )
         semantic_transition = SemanticTransition.from_json(transition_json)
-        if semantic_transition.receipt.command_id != str(command["command_id"]):
+        if semantic_transition.receipt.command_id != command.command_id:
             raise RuntimeError("Semantic receipt command identity drifted.")
         if (
             semantic_transition.receipt.before_revision
             != semantic_command.expected_revision
         ):
             raise RuntimeError("Semantic receipt source revision drifted.")
-        state_after: str | None = None
-        semantic_events: list[dict[str, Any]] = []
-        encountered_definition_ids: list[int] = []
-        if self._capture_authority_evidence:
-            state_after = self.env.state_digest()
-            definition_ids = {
-                **_definition_ids_by_object(before_observation),
-                **_definition_ids_by_object(next_obs),
-            }
-            semantic_events = [
-                _semantic_event_payload(event, definition_ids)
-                for event in next_obs.recent_events
-            ]
-            encountered_definition_ids = _encountered_definition_ids(
-                before_observation,
-                next_obs,
-                actions[action_index],
-                semantic_events,
-            )
         self.trace.events.append(
             TraceEvent(
                 actor=actor,
@@ -2432,7 +2014,9 @@ class GameSession:
                 reward=float(reward),
                 auto=auto,
                 bot_decision=self._bot_decision,
-                analysis_observation=analysis_observation,
+                opponent_hand=opponent_hand,
+                revision=from_revision,
+                decision=decision,
                 committed_at=trace_store.utc_now_iso(),
                 analysis_shown=(
                     actor == "hero"
@@ -2441,6 +2025,7 @@ class GameSession:
                     and self._live_analysis.shown(len(self.trace.events))
                 ),
                 open_hands=actor == "hero" and not auto and self.open_hands,
+                digest=digest,
             )
         )
         if self._live_analysis is not None:
@@ -2448,59 +2033,26 @@ class GameSession:
         self.obs = next_obs
         self._bot_decision = None
         self._advance_protocol_revision()
-        caused_by = None if command is None or auto else str(command["command_id"])
-        viewer_presentation_events = self._commit_step_presentation(
+        caused_by = None if auto else command.command_id
+        self._commit_step_presentation(
             from_revision=from_revision,
             actor=actor_index,
             caused_by=caused_by,
         )
-        if self._capture_authority_evidence:
-            assert state_before is not None and state_after is not None
-            self.authority_transitions.append(
-                AuthorityTransition(
-                    actor=actor_index,
-                    source=source,
-                    automatic=auto,
-                    from_revision=from_revision,
-                    to_revision=self.revision,
-                    action_space=(
-                        context.action_space
-                        if context is not None
-                        else enum_name(
-                            ActionSpaceEnum,
-                            before_observation.action_space.action_space_type,
-                        )
-                    ),
-                    action_type=str(actions[action_index]["type"]),
-                    legal_action_count=len(actions),
-                    offer_count=0 if context is None else len(context.offers),
-                    prompt_id=None if context is None else context.prompt_id,
-                    offer=deepcopy(selected_offer),
-                    command=deepcopy(command),
-                    semantic_receipt=(
-                        None
-                        if semantic_transition is None
-                        else semantic_transition.receipt
-                    ),
-                    state_before=state_before,
-                    state_after=state_after,
-                    semantic_events=semantic_events,
-                    presentation_events=deepcopy(
-                        viewer_presentation_events[self.human_seat]
-                    ),
-                    viewer_presentation_events=(
-                        deepcopy(viewer_presentation_events[0]),
-                        deepcopy(viewer_presentation_events[1]),
-                    ),
-                    encountered_definition_ids=encountered_definition_ids,
-                )
-            )
+        if observe_commit is not None:
+            observe_commit(self.trace.events[-1])
 
         try:
             self._observe_policies()
         finally:
             if next_obs.game_over:
                 self._close_policies()
+
+    def _observe_step(
+        self, env_before: managym.Env, context: DecisionContext
+    ) -> Callable[[TraceEvent], None] | None:
+        """Let checkout conformance observe both sides of a committed step."""
+        return None
 
     def _choose_bot(self, policy: BotPolicy) -> BotDecision | None:
         """Retain failed proposals on the same native decision and policy session.
@@ -2559,31 +2111,19 @@ class GameSession:
             context = self._build_decision_context(self.obs, viewer=1 - self.human_seat)
             if self._villain_offer_policy is not None:
                 offer_id = int(self._villain_offer_policy(context))
-                action_index = context.action_by_offer.get(offer_id)
-                if action_index is None:
+                if not 0 <= offer_id < len(context.actions):
                     raise RuntimeError(
                         f"Villain offer policy selected unknown offer: {offer_id}"
                     )
             else:
-                self.authority_fallback_counters["legacy_fixed_action"] += 1
                 proposal = self._choose_bot(self.villain_policy)
                 if proposal is None:
                     return
-                action_index = proposal.action
-                if action_index < 0 or action_index >= len(context.actions):
+                offer_id = proposal.action
+                if not 0 <= offer_id < len(context.actions):
                     raise RuntimeError(
-                        f"Villain policy selected invalid action index: {action_index}"
+                        f"Villain policy selected invalid action index: {offer_id}"
                     )
-                matching = [
-                    candidate_offer_id
-                    for candidate_offer_id, engine_index in context.action_by_offer.items()
-                    if engine_index == action_index
-                ]
-                if len(matching) != 1:
-                    raise RuntimeError(
-                        "Villain policy action does not map to one authority offer."
-                    )
-                offer_id = matching[0]
             command = self._authority_command(context, offer_id, "policy")
             self._apply_bound_command(
                 context,
@@ -2627,16 +2167,14 @@ class GameSession:
                 raise RuntimeError("Hero automatic play exceeded safety step limit.")
             hero_steps += 1
 
-            actions = trace_store.academy_actions(self.obs, self.human_seat)
-            action_index = _pass_priority_index(actions)
+            action_index = _pass_priority_index(self.obs)
             if action_index is None:
                 return
-            self._step_and_record(
-                actor="hero",
-                action_index=action_index,
-                actions=actions,
-                auto=True,
+            context = self._build_decision_context(
+                self.obs, viewer=self.human_seat, include_decision=False
             )
+            command = self._authority_command(context, action_index, "auto")
+            self._apply_bound_command(context, command, source="auto")
             self._auto_passed_since_surface += 1
 
     def _maybe_clear_f6(self) -> None:
@@ -2711,8 +2249,6 @@ class GameSession:
         if self.mirror_retry is not None:
             self.mirror_retry["expected_revision"] = self.revision
         self.published_prompt = None
-        self._live_decision_group_cache = None
-        self._pending_decision = None
 
     def _commit_step_presentation(
         self,
@@ -2720,7 +2256,7 @@ class GameSession:
         from_revision: int,
         actor: int,
         caused_by: str | None,
-    ) -> list[list[dict[str, Any]]]:
+    ) -> None:
         """Commit one engine step into both authorized semantic tracks."""
         assert self.env is not None
         viewer_events = [
@@ -2733,8 +2269,9 @@ class GameSession:
             for viewer, projector in enumerate(self.presentation)
         ]
         positions = self.env.take_presentation_positions()
+        assert self.trace is not None
         for viewer, events in enumerate(viewer_events):
-            self.canonical_presentation[viewer].extend(events)
+            self.trace.presentation_tracks[str(viewer)].extend(events)
 
         live_events = viewer_events[self.human_seat]
         self.presentation_events.extend(live_events)
@@ -2743,27 +2280,20 @@ class GameSession:
             self.presentation_events = self.presentation_events[
                 -MAX_PRESENTATION_EVENTS:
             ]
-        if live_events and self.trace is not None and self.trace.events:
-            trace_boards: list[WireStepBoard] = []
-            if step_boards and self.obs is not None:
-                post_viewer = (
-                    self.human_seat
-                    if self.obs.game_over
-                    else int(self.obs.agent.player_index)
-                )
-                post_board = person_board(
-                    decision_surface_view(self.env, post_viewer),
-                    self.human_seat,
-                    winner=self.env.winner_index() if self.obs.game_over else None,
-                )
-                trace_boards = wire_boards(step_boards, post_board)
-            index = len(self.trace.events) - 1
-            self.trace.events[index] = replace(
-                self.trace.events[index],
-                presentation=deepcopy(live_events),
-                boards=trace_boards,
+        if step_boards and self.trace.events and self.obs is not None:
+            post_viewer = (
+                self.human_seat
+                if self.obs.game_over
+                else int(self.obs.agent.player_index)
             )
-        return viewer_events
+            post_board = person_board(
+                decision_surface_view(self.env, post_viewer),
+                self.human_seat,
+                winner=self.env.winner_index() if self.obs.game_over else None,
+            )
+            self.trace.events[-1] = replace(
+                self.trace.events[-1], boards=wire_boards(step_boards, post_board)
+            )
 
     def _keep_step_board(
         self, events: list[dict[str, Any]], positions: list[managym.Env]
@@ -2801,7 +2331,7 @@ class GameSession:
         del self._step_boards[:-MAX_STEP_BOARDS]
         return kept
 
-    def _publish_current_prompt(self) -> PublishedPrompt | None:
+    def _publish_current_prompt(self) -> DecisionContext | None:
         if self.obs is None or self.obs.game_over:
             self.published_prompt = None
             return None
@@ -2811,20 +2341,6 @@ class GameSession:
         self.published_prompt = self._build_decision_context(
             self.obs,
             viewer=self.human_seat,
-        )
-        frame = ExperienceFrame.model_validate(self.published_prompt.frame)
-        address = DecisionAddressV2.from_frame(
-            replay_id=f"replay.{self.match_id}",
-            match_id=self.match_id,
-            ordinal=len(self.canonical_decisions),
-            viewer=self.human_seat,
-            frame=frame,
-            presentation_cursor=len(self.canonical_presentation[self.human_seat]),
-        )
-        self._pending_decision = PendingCanonicalDecision(
-            address=address,
-            frame=frame,
-            root=self.env.clone_env(),
         )
         if self._live_analysis is not None and self.trace is not None:
             self._live_analysis.decide(len(self.trace.events), self.revision)
@@ -2837,16 +2353,13 @@ class GameSession:
         viewer: int,
         include_decision: bool = True,
     ) -> DecisionContext:
-        """Build one exact actor-safe frame and raw-action lowering map."""
+        """Build the viewer's frame in native action order."""
         actions = trace_store.academy_actions(obs, self.human_seat)
         action_space = enum_name(
             ActionSpaceEnum, int(obs.action_space.action_space_type)
         )
         prompt_id = self._next_prompt_id
         self._next_prompt_id += 1
-        action_by_offer = {
-            offer_id: int(action["index"]) for offer_id, action in enumerate(actions)
-        }
         subjects = json.loads(self.env.decision_offer_subjects_json(viewer))
         active_decision = self.env.decision(viewer=viewer) if include_decision else None
         decision_offers = active_decision.offers if active_decision is not None else []
@@ -2885,8 +2398,6 @@ class GameSession:
             }
             for offer_id, action in enumerate(actions)
         ]
-        if len(offers) != len(actions):
-            self.authority_fallback_counters["candidate_cap"] += 1
         prompt_view = {
             "id": prompt_id,
             "actor": viewer,
@@ -2908,7 +2419,6 @@ class GameSession:
             revision=self.revision,
             prompt_id=prompt_id,
             action_space=action_space,
-            action_by_offer=action_by_offer,
             actions=actions,
             offers=offers,
             frame=frame,
@@ -2938,6 +2448,7 @@ class GameSession:
         projection = decision_surface_view(self.env, viewer)
         context = projection.get("decision_context")
         if context is not None and prompt is not None:
+            label_target_offers(offers, context)
             prompt = {
                 **prompt,
                 "instruction": context["instruction"],
@@ -2978,32 +2489,12 @@ class GameSession:
         if self.obs is None:
             raise RuntimeError("No observation available.")
 
-        if not self.obs.game_over and not _is_hero_turn(self.obs, self.human_seat):
-            # The pending choice belongs to the bot. Publish the human's view
-            # without a human prompt or any of the bot's private legal offers.
+        if self.obs.game_over or not _is_hero_turn(self.obs, self.human_seat):
+            # A bot's pending offers are private even when its policy failed.
             self.published_prompt = None
-            self._persist_attempt()
-            return self._build_frame(
-                self.obs,
-                viewer=self.human_seat,
-                prompt=None,
-                offers=[],
-                action_space="",
+            self._persist_attempt(
+                end_reason="game_over" if self.obs.game_over else None
             )
-
-        if self.obs.game_over:
-            self._persist_attempt(end_reason="game_over")
-            return self._build_frame(
-                self.obs,
-                viewer=self.human_seat,
-                prompt=None,
-                offers=[],
-                action_space="",
-            )
-        if not _is_hero_turn(self.obs, self.human_seat):
-            # A policy failure can leave a committed command awaiting another
-            # seat. Recovery must never publish that seat's private offers.
-            self._persist_attempt()
             return self._build_frame(
                 self.obs,
                 viewer=self.human_seat,
@@ -3070,39 +2561,16 @@ class GameSession:
         reason: str = "explicit_resync",
         presentation_cursor: int | None = None,
     ) -> dict[str, Any]:
-        """Compatibility wrapper carrying the protocol recovery envelope.
-
-        Existing GUI/table consumers retain their observation fields while the
-        protocol client reads the nested atomic frame. This wrapper disappears
-        when semantic projection replaces the legacy table shape.
-        """
         recovery = self.current_recovery(
             reason,
             self._last_presentation_cursor
             if presentation_cursor is None
             else presentation_cursor,
         )
-        frame = recovery["frame"]
-        prompt = self.published_prompt
-        transient = self._drain_surface_metadata(frame["projection"])
-        payload: dict[str, Any] = {
-            "type": "game_over" if frame["projection"]["game_over"] else "observation",
-            "data": frame["projection"],
-            "winner": frame["winner"],
-            "actions": [] if prompt is None else prompt.actions,
-            "action_space": frame["action_space"],
-            "stops": frame["stops"],
-            "protocol": PROTOCOL_VERSION,
-            "frame": frame,
-            "recovery": recovery,
-        }
-        if "deck_names" in frame:
-            payload["deck_names"] = frame["deck_names"]
-        if "asset_pack" in frame:
-            payload["asset_pack"] = frame["asset_pack"]
+        payload = _observation_message(recovery)
         if self._live_analysis is not None:
             payload["analysis"] = {"policy": self._live_analysis.policy}
-        payload.update(transient)
+        payload.update(self._drain_surface_metadata(recovery["frame"]["projection"]))
         payload["mirror_retry"] = self.mirror_retry
         return payload
 
@@ -3160,10 +2628,6 @@ class GameSession:
         if not finished and not config_changed and written == self._persisted:
             return
 
-        canonical = self._canonical_replay_snapshot()
-        study_provider = (
-            StudyForkProvider(canonical, self._study_roots) if finished else None
-        )
         retained = replace(
             self.trace,
             final_observation=decision_surface_view(self.env, self.human_seat),
@@ -3172,8 +2636,7 @@ class GameSession:
             else None,
             winner=self.env.winner_index() if self.obs.game_over else None,
             end_reason=end_reason if finished else self.trace.end_reason,
-            # Only a finished trace is kept; a live save encodes the replay incrementally.
-            canonical_replay=canonical.model_dump(mode="json") if finished else None,
+            final_digest=None if self.watch_mode else self.env.state_digest(),
         )
         if finished:
             self.trace = retained
@@ -3182,13 +2645,14 @@ class GameSession:
             "rules_binary_sha256": RULES_BINARY_SHA256,
             "experience_source_sha256": PLAY_SOURCE_SHA256,
         }
+        record = retained.to_record()
         self.attempt_store.save(
             self.match_id,
             self.revision,
             world,
-            retained.to_record(),
+            record,
             trace_json=retained.to_json(
-                self._encoded_events, self._canonical_replay_json(canonical)
+                self._encoded_events, self._encoded_presentation, record
             ),
             finished=finished,
             players=self.record_players,
@@ -3202,314 +2666,13 @@ class GameSession:
         )
         self._persisted = written
         if finished:
-            self._study_provider = study_provider
             self._trace_saved = True
             if not self.watch_mode:
                 save_game_numbers(
                     self.attempt_store,
                     self.match_id,
-                    RetainedAttempt(retained.to_record(), json.dumps(world)),
+                    RetainedAttempt(record, json.dumps(world)),
                 )
-
-    def canonical_replay(self) -> CanonicalReplayV1:
-        """Project the canonical decisions committed so far.
-
-        The same replay and row identities are persisted when the game ends;
-        no unplayed prompt is assigned an address.
-        """
-        return self._canonical_replay_snapshot().model_copy(deep=True)
-
-    def _canonical_replay_snapshot(self) -> CanonicalReplayV1:
-        """Internal snapshot of append-only records; callers never mutate rows.
-
-        Persistence serializes this directly. Public consumers receive a deep
-        copy so they cannot change retained frames, offers or Command bindings.
-        """
-        return CanonicalReplayV1(
-            version=CANONICAL_REPLAY_VERSION,
-            replay_id=f"replay.{self.match_id}",
-            match_id=self.match_id,
-            content_hash=self.content_hash,
-            asset_manifest_hash=self.asset_manifest_hash,
-            decisions=list(self.canonical_decisions),
-            presentation_tracks=[
-                ViewerPresentationTrack(
-                    viewer=viewer,
-                    head=len(events),
-                    events=list(events),
-                )
-                for viewer, events in sorted(self.canonical_presentation.items())
-            ],
-        )
-
-    def _canonical_replay_json(self, canonical: CanonicalReplayV1) -> str:
-        """`json.dumps(canonical.model_dump(mode="json"))`, encoding only new rows.
-
-        Decisions and presentation events are append-only, so each is encoded
-        once. Decision rows are the snapshot's own objects; a track's events
-        are validated from `canonical_presentation`'s dicts, so they are
-        encoded from those dicts through the same model.
-        """
-        head = canonical.model_dump(
-            mode="json", exclude={"decisions", "presentation_tracks"}
-        )
-        tracks = [
-            splice(
-                {"viewer": viewer, "head": len(events)},
-                {
-                    "events": encode_list(
-                        events,
-                        self._encoded_presentation.setdefault(viewer, []),
-                        lambda event: json.dumps(
-                            PresentationEvent.model_validate(event).model_dump(
-                                mode="json"
-                            )
-                        ),
-                    )
-                },
-            )
-            for viewer, events in sorted(self.canonical_presentation.items())
-        ]
-        return splice(
-            head,
-            {
-                "decisions": encode_list(
-                    canonical.decisions,
-                    self._encoded_decisions,
-                    lambda row: json.dumps(row.model_dump(mode="json")),
-                ),
-                "presentation_tracks": "[" + ", ".join(tracks) + "]",
-            },
-        )
-
-    def study_fork_provider(self) -> StudyForkProvider:
-        """Expose Game's validated retained-root capability to consumers.
-
-        The provider owns replay lookup and isolated root cloning. Callers do
-        not receive or inspect ``GameSession``'s retained-root storage.
-        """
-
-        if self._study_provider is not None:
-            return self._study_provider
-        return StudyForkProvider(self.canonical_replay(), self._study_roots)
-
-    def fork_study(self, raw_address: str) -> StudyBranch:
-        """Fork an authorized acting-player decision for ephemeral Study."""
-        provider = self.study_fork_provider()
-        viewer = _authorized_decision_viewer(
-            self._canonical_replay_snapshot(),
-            raw_address,
-            watch_mode=self.watch_mode,
-            fallback_seat=self.human_seat,
-        )
-        return provider.fork(raw_address, viewer)
-
-    def retry_study(
-        self,
-        *,
-        trace_id: str,
-        replay: CanonicalReplayV1,
-        raw_address: str,
-        raw_command: Any,
-    ) -> dict[str, Any]:
-        """Commit one canonical command on an exact retained Study fork. A
-        game has one Study attempt at a time."""
-        live_trace_id = self.trace_id or f"live.{self.match_id}"
-        if live_trace_id != trace_id:
-            raise StudyBranchUnavailableError(
-                "Study roots are unavailable for this recording."
-            )
-        if self._study_attempts:
-            raise StudyCommandUnavailableError("study_attempt_active")
-        viewer = _authorized_decision_viewer(
-            replay,
-            raw_address,
-            watch_mode=self.watch_mode,
-            fallback_seat=self.human_seat,
-        )
-        projection = project_replay(replay, viewer)
-        restored = restore_decision(replay, raw_address, viewer)
-        command = Command.model_validate(raw_command)
-        prompt = restored.frame.prompt
-        if (
-            not command.command_id
-            or prompt is None
-            or command.match_id != restored.frame.match_id
-            or command.expected_revision != restored.revision
-            or command.prompt_id != prompt.id
-            or not any(offer.id == command.offer_id for offer in restored.frame.offers)
-        ):
-            raise StudyCommandUnavailableError("study_command_identity_mismatch")
-
-        branch = self.fork_study(raw_address)
-        try:
-            retry_projection, presentation = self._execute_study_command(
-                branch,
-                restored,
-                command,
-            )
-        except Exception:
-            with suppress(StudyBranchUnavailableError):
-                branch.return_to_recorded()
-            raise
-
-        self._study_attempt_seq += 1
-        attempt_id = self._id_factory(f"study-attempt-{self._study_attempt_seq}")
-        while not attempt_id or attempt_id in self._study_attempts:
-            attempt_id = secrets.token_urlsafe(18)
-        attempt = StudyAttempt(
-            attempt_id=attempt_id,
-            trace_id=trace_id,
-            address=raw_address,
-            projection=projection,
-            restored=restored,
-            branch=branch,
-            retry_command=command,
-            retry_projection=retry_projection,
-            retry_presentation=presentation,
-        )
-        self._study_attempts[attempt_id] = attempt
-        return {
-            "attempt_id": attempt_id,
-            "trace_id": trace_id,
-            "address": raw_address,
-            "retry": {
-                "command": command.model_dump(mode="json"),
-                "projection": deepcopy(retry_projection),
-                "presentation": deepcopy(presentation),
-            },
-            "return_to": {
-                "address": raw_address,
-                "ordinal": restored.ordinal,
-                "presentation_cursor": restored.presentation_cursor,
-            },
-        }
-
-    def reveal_study(self, attempt_id: str) -> dict[str, Any]:
-        """Release evidence only after the attempt owns an accepted Retry."""
-        attempt = self._require_study_attempt(attempt_id)
-        request = HistoricalStudyEvidenceRequest(
-            projection=attempt.projection.model_copy(deep=True),
-            source_replay_sha256=canonical_projection_sha256(attempt.projection),
-            address=attempt.address,
-            restored=attempt.restored.model_copy(deep=True),
-        )
-        raw_artifact = self._historical_evidence_provider.artifact_for(request)
-        joined = join_historical_study_evidence(
-            request,
-            raw_artifact,
-            allow_fixture_evidence=self._allow_fixture_study_evidence,
-        )
-        attempt.evidence = joined
-        return {
-            "attempt_id": attempt_id,
-            "artifact": joined.artifact.model_dump(mode="json"),
-        }
-
-    def preview_study_plan(
-        self,
-        attempt_id: str,
-        kind: StudyPlanKind,
-    ) -> dict[str, Any]:
-        """Project one labelled plan without reusing the player's Retry fork."""
-        attempt = self._require_study_attempt(attempt_id)
-        if attempt.evidence is None:
-            raise StudyEvidenceUnavailableError("study_evidence_not_revealed")
-        selection = select_study_plan(attempt.evidence.landmark, kind)
-
-        if kind == "played":
-            projection = self._recorded_continuation_projection(attempt)
-            presentation = [
-                event.model_dump(mode="json") for event in attempt.restored.continuation
-            ]
-        else:
-            preview = self.fork_study(attempt.address)
-            try:
-                projection, presentation = self._execute_study_command(
-                    preview,
-                    attempt.restored,
-                    selection.command,
-                )
-            finally:
-                with suppress(StudyBranchUnavailableError):
-                    preview.return_to_recorded()
-
-        return {
-            "attempt_id": attempt_id,
-            "plan": kind,
-            "alternative_id": selection.alternative_id,
-            "command": selection.command.model_dump(mode="json"),
-            "offer": selection.offer.model_dump(mode="json"),
-            "projection": deepcopy(projection),
-            "presentation": deepcopy(presentation),
-            "return_to": {
-                "address": attempt.address,
-                "ordinal": attempt.restored.ordinal,
-                "presentation_cursor": attempt.restored.presentation_cursor,
-            },
-        }
-
-    def return_from_study(self, attempt_id: str) -> dict[str, Any]:
-        """Close one branch and restore the exact canonical decision."""
-        attempt = self._require_study_attempt(attempt_id)
-        self._study_attempts.pop(attempt_id)
-        receipt = attempt.branch.return_to_recorded()
-        restored = RestoredReplayDecision.model_validate(
-            receipt.model_dump(mode="python", exclude={"source_digest", "execution"})
-        )
-        if restored != attempt.restored:
-            raise RuntimeError("Study return identity drifted.")
-        return restored.model_dump(mode="json")
-
-    def has_study_attempt(self, attempt_id: str) -> bool:
-        return attempt_id in self._study_attempts
-
-    def _require_study_attempt(self, attempt_id: str) -> StudyAttempt:
-        attempt = self._study_attempts.get(attempt_id)
-        if attempt is None:
-            raise StudyAttemptNotFoundError("study_attempt_not_found")
-        return attempt
-
-    def _execute_study_command(
-        self,
-        branch: StudyBranch,
-        restored: RestoredReplayDecision,
-        command: Command,
-    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-        if not any(offer.id == command.offer_id for offer in restored.frame.offers):
-            raise StudyCommandUnavailableError("study_command_offer_missing")
-        try:
-            branch.submit_semantic(command)
-        except (managym.AgentError, StudyBranchUnavailableError) as exc:
-            raise StudyCommandUnavailableError("study_command_rejected") from exc
-        presentation = PresentationProjector().project(
-            branch.presentation_facts(),
-            from_revision=restored.revision,
-            to_revision=restored.revision + 1,
-            caused_by=command.command_id,
-        )
-        return branch.current_projection(), presentation
-
-    @staticmethod
-    def _recorded_continuation_projection(
-        attempt: StudyAttempt,
-    ) -> dict[str, Any]:
-        later = next(
-            (
-                row
-                for row in attempt.projection.decisions
-                if row.ordinal > attempt.restored.ordinal
-            ),
-            None,
-        )
-        frame = attempt.restored.frame if later is None else later.frame
-        return deepcopy(frame.projection.model_dump(mode="json"))
-
-    def _close_study_attempts(self) -> None:
-        for attempt in self._study_attempts.values():
-            with suppress(StudyBranchUnavailableError):
-                attempt.branch.return_to_recorded()
-        self._study_attempts = {}
 
     def _observe_policies(self) -> None:
         if self.env is not None and self.obs is not None:
@@ -3627,7 +2790,6 @@ class GameSession:
     def close(self, end_reason: str) -> None:
         """End the game with `end_reason` and release it."""
         try:
-            self._close_study_attempts()
             self._persist_attempt(end_reason=end_reason)
         finally:
             self.release()
@@ -3636,40 +2798,16 @@ class GameSession:
         """Free the Env and policies, ending nothing: the record is already
         saved, and a played game is taken up again from it (`resume`)."""
         try:
-            self._close_study_attempts()
             self._close_policies()
         finally:
             self._live_analysis_publish = None
+            self.published_prompt = None
             self.env = None
             self.obs = None
             self.villain_policy = None
             self.watch_policies = None
             self._bot_decision = None
             self.mirror_retry = None
-
-
-def _authorized_decision_viewer(
-    replay: CanonicalReplayV1,
-    raw_address: str,
-    *,
-    watch_mode: bool,
-    fallback_seat: int,
-) -> int:
-    """Resolve the authorized viewer seat for restoring one decision address.
-
-    In Watch mode every acting viewer is authorized; in Play mode every
-    client-sourced decision (`DecisionSource.CLIENT`) of the game is authorized
-    in whichever seat the person piloted when they made it.
-    """
-    address = parse_decision_address(raw_address)
-    if watch_mode:
-        return int(address.viewer)
-    if 0 <= address.ordinal < len(replay.decisions):
-        row = replay.decisions[address.ordinal]
-        if row.source == DecisionSource.CLIENT:
-            return int(row.viewer)
-        raise DecisionNotFoundError("decision not found")
-    return fallback_seat
 
 
 def _error_message(message: str) -> dict[str, str]:
@@ -3837,7 +2975,7 @@ def _detach_websocket(game_id: str | None, websocket: WebSocket) -> None:
         live.touch()
 
 
-def _parse_request(raw: Any) -> Any:
+def _parse_request(raw: Any) -> PlayRequest:
     if not isinstance(raw, dict):
         raise PlayRequestError(
             "invalid_message", "WebSocket payload must be a JSON object."
@@ -3880,8 +3018,6 @@ def _dispatch_request(
         return game.hero_command(
             request.command.model_dump(mode="json"), committed=committed
         )
-    if isinstance(request, ActionMessage):
-        return game.hero_action(request.index)
     if isinstance(request, PassTurnMessage):
         return game.pass_turn()
     if isinstance(request, RetryMirrorMessage):
@@ -3956,24 +3092,23 @@ def _start_config(request: NewGameMessage | RematchMessage) -> dict[str, Any]:
     return continuation_config(setup_draft(played), request.config, request.intent)
 
 
+def _observation_message(recovery: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "type": "game_over"
+        if recovery["frame"]["projection"]["game_over"]
+        else "observation",
+        "recovery": recovery,
+    }
+
+
 def _cache_recovery(live: LiveGame) -> None:
     """Project the game once at a safe worker boundary, for a connection that
     arrives while its next request is still running."""
     if live.game.obs is None:
         live.published = None
         return
-    recovery = live.game.current_recovery("reconnect")
-    frame = recovery["frame"]
     live.published = _reply(
-        live,
-        {
-            "type": "game_over" if frame["projection"]["game_over"] else "observation",
-            "data": frame["projection"],
-            "actions": [],
-            "winner": frame["winner"],
-            "frame": frame,
-            "recovery": recovery,
-        },
+        live, _observation_message(live.game.current_recovery("reconnect"))
     )
 
 
@@ -4078,8 +3213,28 @@ async def _start_game(
     return live
 
 
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def _is_allowed_ws_origin(websocket: WebSocket) -> bool:
+    origin = websocket.headers.get("origin")
+    if not origin:
+        return True
+    parsed = urlparse(origin)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return False
+    origin_host = parsed.hostname.lower()
+    if origin_host in _LOOPBACK_HOSTS:
+        return True
+    request_host = (websocket.headers.get("host") or "").split(":")[0].lower()
+    return bool(request_host) and origin_host == request_host
+
+
 @app.websocket("/ws/play")
 async def play_socket(websocket: WebSocket) -> None:
+    if not _is_allowed_ws_origin(websocket):
+        await websocket.close(code=1008)
+        return
     _cleanup_expired_games()
     await websocket.accept()
     # The game this connection last took up or started.
@@ -4140,7 +3295,7 @@ async def play_socket(websocket: WebSocket) -> None:
                     if previous != attached:
                         # The game left behind stays as it is, in memory until
                         # it idles out: unfinished and resumable, or finished
-                        # and still open to Study.
+                        # and still readable in Replay.
                         _detach_websocket(previous, websocket)
                     continue
 
@@ -4456,39 +3611,14 @@ def get_game_numbers(trace_id: str) -> dict[str, Any]:
     return {"numbers": save_game_numbers(store, trace_id, attempt)}
 
 
-def _load_trace_replay(trace_id: str) -> CanonicalReplayV1:
-    try:
-        return load_canonical_replay(trace_store.load_trace(trace_id))
-    except ValueError as exc:
-        if isinstance(exc, CanonicalReplayUnavailableError):
-            raise HTTPException(
-                status_code=409,
-                detail="canonical_replay_unavailable",
-            ) from exc
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="decision_not_found") from exc
-
-
 def _live_game_for_trace(trace_id: str) -> LiveGame:
-    """The game in memory, which holds the Study roots its forks start from."""
+    """Find and touch the game held in memory."""
     _cleanup_expired_games()
     live = LIVE_GAMES.get(trace_id)
     if live is None:
-        raise HTTPException(status_code=409, detail="study_branch_unavailable")
+        raise HTTPException(status_code=409, detail="watch_stopped")
     live.touch()
     return live
-
-
-def _live_game_for_attempt(attempt_id: str) -> LiveGame:
-    _cleanup_expired_games()
-    matches = [
-        live for live in LIVE_GAMES.values() if live.game.has_study_attempt(attempt_id)
-    ]
-    if len(matches) != 1:
-        raise HTTPException(status_code=404, detail="study_attempt_not_found")
-    matches[0].touch()
-    return matches[0]
 
 
 def _recording_read(trace_id: str) -> tuple["Recording", dict[str, Any]]:
@@ -4556,7 +3686,7 @@ def get_recording_index(
     _cleanup_expired_games()
     recording, metadata = _recording_read(trace_id)
     payload = recording.payload
-    # Study forks and a watched game's next step need the game in memory.
+    # A watched game's next step needs the game in memory.
     producer = LIVE_GAMES.get(trace_id)
     finished = payload.get("end_reason") == "game_over" and bool(
         payload["final_observation"].get("game_over")
@@ -4568,8 +3698,7 @@ def get_recording_index(
         and producer.game.watch_policies is not None
     )
     opponent = payload["config"].get("opponent") or {}
-    # Seat 2's configured checkpoint identity and provenance, as the full trace
-    # read redacts them: the checkpoint path stays private.
+    # Give Replay the configured checkpoint's public provenance.
     provenance = payload["config"].get("opponent_checkpoint")
     if isinstance(provenance, dict):
         provenance = {k: v for k, v in provenance.items() if k != "checkpoint"}
@@ -4617,7 +3746,6 @@ def get_recording_index(
         "can_produce": available,
         "mirror": _recorded_mirrors(players),
         "mirror_retry": producer.game.mirror_retry if available and producer else None,
-        "can_study": producer is not None,
         "winner": payload.get("winner") if finished else None,
         "players": players,
         "starting_human_seat": int(payload["config"].get("human_seat", 0)),
@@ -4650,7 +3778,6 @@ def get_recording_position(
     trace_id: str,
     key: str,
     reveal: bool = False,
-    study: bool = False,
     before: int | None = None,
 ) -> dict[str, Any]:
     recording, _ = _recording_read(trace_id)
@@ -4659,10 +3786,7 @@ def get_recording_position(
     if before is not None and before < 0:
         raise HTTPException(400, "invalid_history_cursor")
     try:
-        position = recording.read(key, reveal=reveal, before=before)
-        if study:
-            position["study_source"] = recording.study_source(key)
-        return position
+        return recording.read(key, reveal=reveal, before=before)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
 
@@ -4824,162 +3948,6 @@ def see_line(trace_id: str, analysis_id: str, request: LineRequest) -> dict[str,
     return line.model_dump(mode="json")
 
 
-@app.get("/api/traces/{trace_id}/decisions")
-async def get_trace_decisions(trace_id: str) -> dict[str, Any]:
-    replay = _load_trace_replay(trace_id)
-    payload = trace_store.load_trace(trace_id)
-    viewer = trace_store.human_seat_at(payload)
-    if bool(payload["config"].get("watch_players")):
-        return projection_with_addresses(project_replay(replay, viewer))
-    return play_decisions_with_addresses(replay, viewer)
-
-
-@app.get("/api/traces/{trace_id}/decisions/{address}")
-async def get_trace_decision(trace_id: str, address: str) -> dict[str, Any]:
-    replay = _load_trace_replay(trace_id)
-    payload = trace_store.load_trace(trace_id)
-    watch_mode = bool(payload["config"].get("watch_players"))
-    try:
-        viewer = _authorized_decision_viewer(
-            replay,
-            address,
-            watch_mode=watch_mode,
-            fallback_seat=trace_store.human_seat_at(payload),
-        )
-        restored = restore_decision(replay, address, viewer)
-    except InvalidAddressError as exc:
-        raise HTTPException(status_code=400, detail="invalid_address") from exc
-    except DecisionNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="decision_not_found") from exc
-    return restored.model_dump(mode="json")
-
-
-@app.post("/api/traces/{trace_id}/decisions/{address}/retry")
-async def retry_trace_decision(
-    trace_id: str,
-    address: str,
-    payload: dict[str, Any],
-) -> dict[str, Any]:
-    replay = _load_trace_replay(trace_id)
-    live = _live_game_for_trace(trace_id)
-    try:
-        return live.game.retry_study(
-            trace_id=trace_id,
-            replay=replay,
-            raw_address=address,
-            raw_command=payload.get("command"),
-        )
-    except InvalidAddressError as exc:
-        raise HTTPException(status_code=400, detail="invalid_address") from exc
-    except DecisionNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="decision_not_found") from exc
-    except StudyBranchUnavailableError as exc:
-        raise HTTPException(status_code=409, detail="study_branch_unavailable") from exc
-    except StudyCommandUnavailableError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail="study_command_invalid") from exc
-
-
-@app.post("/api/study-attempts/{attempt_id}/reveal")
-async def reveal_study_attempt(attempt_id: str) -> dict[str, Any]:
-    live = _live_game_for_attempt(attempt_id)
-    try:
-        return live.game.reveal_study(attempt_id)
-    except StudyEvidenceUnavailableError as exc:
-        raise HTTPException(
-            status_code=409,
-            detail="study_evidence_unavailable",
-        ) from exc
-    except StudyEvidenceMismatchError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-
-
-@app.post("/api/study-attempts/{attempt_id}/preview")
-async def preview_study_attempt(
-    attempt_id: str,
-    payload: dict[str, Any],
-) -> dict[str, Any]:
-    raw_plan = payload.get("plan")
-    if raw_plan not in {"played", "policy", "search"}:
-        raise HTTPException(status_code=400, detail="study_plan_invalid")
-    live = _live_game_for_attempt(attempt_id)
-    try:
-        return live.game.preview_study_plan(attempt_id, raw_plan)
-    except StudyEvidenceUnavailableError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except (StudyPlanUnavailableError, StudyCommandUnavailableError) as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-
-
-@app.post("/api/study-attempts/{attempt_id}/return")
-async def return_from_study_attempt(attempt_id: str) -> dict[str, Any]:
-    live = _live_game_for_attempt(attempt_id)
-    try:
-        return live.game.return_from_study(attempt_id)
-    except StudyAttemptNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="study_attempt_not_found") from exc
-
-
-@app.get("/api/traces/{trace_id}")
-async def get_trace(trace_id: str, reveal_hidden: bool = False) -> dict[str, Any]:
-    try:
-        payload = trace_store.load_trace(trace_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-    payload = trace_store.prepare_trace_payload(payload, reveal_hidden=reveal_hidden)
-    payload["id"] = trace_id
-    payload.update(
-        AttemptStore(trace_store.TRACES_DIR / "play.sqlite").metadata(trace_id)
-    )
-    return payload
-
-
-@app.get("/api/advice")
-async def get_advice_meta() -> dict[str, Any]:
-    """Bootstrap for the shared decision-advice surface.
-
-    Returns the compatibility bootstrap plus the checked advice-v1 comparison
-    request consumed by both live play and Study.
-    """
-    try:
-        return advice_meta().model_dump(mode="json")
-    except AdvisorUnavailable as exc:
-        raise HTTPException(404, "advice_unavailable") from exc
-
-
-@app.post("/api/advice", response_model=None)
-async def post_advice(payload: AdviceRequest) -> dict[str, Any] | Response:
-    """Serve legacy GAM-6 or canonical advice-v1 through one endpoint.
-
-    Versioned success bytes are returned from the provider serializer without
-    framework re-encoding. Domain incompatibilities remain typed unavailable;
-    malformed request bodies use ordinary transport validation.
-    """
-    if not payload.is_legacy:
-        return Response(
-            content=request_versioned_fixture_advice(payload),
-            media_type="application/json",
-        )
-    assert payload.scenario_id is not None
-    assert payload.identity is not None
-    response = request_advice(payload.address, payload.scenario_id, payload.identity)
-    return response.model_dump(mode="json")
-
-
-@app.post("/api/watch")
-def create_bot_watch(payload: dict[str, Any]) -> dict[str, Any]:
-    from .watch import WatchRequest, create_watch
-
-    try:
-        return create_watch(WatchRequest.model_validate(payload))
-    except ValueError as exc:
-        raise HTTPException(400, str(exc)) from exc
-
-
 @app.post("/api/watch/setups/{handle}")
 def start_watch_setup(handle: str, payload: dict[str, Any]) -> dict[str, Any]:
     from .watch import WatchRequest, start_setup
@@ -5021,24 +3989,6 @@ def watch_work(trace_id: str) -> dict[str, Any]:
     from .watch import live_watch
 
     return {"work": live_watch(trace_id).game.work.payload()}
-
-
-@app.get("/api/watch/{trace_id}/decisions/{ordinal}")
-def inspect_bot_watch(
-    trace_id: str,
-    ordinal: int,
-    reveal: bool = False,
-) -> dict[str, Any]:
-    from .watch import inspect_watch
-
-    if ordinal < -1:
-        raise HTTPException(400, "invalid_ordinal")
-    try:
-        return inspect_watch(trace_id, ordinal, reveal)
-    except FileNotFoundError as exc:
-        raise HTTPException(404, "watch_not_found") from exc
-    except ValueError as exc:
-        raise HTTPException(400, "watch_record_invalid") from exc
 
 
 @app.post("/api/watch/import")
@@ -5149,29 +4099,21 @@ class DecisionGroupPreviewRequest(PreviewAddress):
 
 def _preview_decision(
     game: GameSession, payload: PreviewAddress, stale: str
-) -> tuple[DecisionContext, SemanticDecisionFrame]:
-    """Validate the person's current decision coordinates and load its native
-    semantic frame. Raises 409 `stale` on any mismatch or opponent prompt."""
+) -> tuple[DecisionContext, DecisionAddress]:
+    """Resolve the published prompt to its native address under the game lock."""
     context = game.published_prompt
-    pending = game._pending_decision
-    if context is None or pending is None or game.env is None:
-        raise HTTPException(409, stale)
-    # Only the person's own decision is previewed, never the opponent's.
-    if context.viewer != game.human_seat:
-        raise HTTPException(409, stale)
-    frame = pending.frame
     if (
-        game.match_id != payload.match_id
-        or frame.revision != payload.revision
-        or frame.prompt is None
-        or frame.prompt.id != payload.prompt_id
-        or frame.frame_hash != payload.frame_hash
-        or frame.frame_hash != context.frame["frame_hash"]
+        context is None
+        or context.active_decision is None
+        or context.viewer != game.human_seat
+        or game.env is None
+        or game.match_id != payload.match_id
+        or context.revision != payload.revision
+        or context.prompt_id != payload.prompt_id
+        or context.frame["frame_hash"] != payload.frame_hash
     ):
         raise HTTPException(409, stale)
-    return context, SemanticDecisionFrame.from_json(
-        pending.root.semantic_decision_frame_json()
-    )
+    return context, context.active_decision.address
 
 
 @app.post("/api/games/{game_id}/payment-preview")
@@ -5182,17 +4124,17 @@ async def get_payment_preview(
     live = _previewed_game(game_id, "payment_preview_stale")
     async with live.lock:
         game = live.game
-        context, native = _preview_decision(game, payload, "payment_preview_stale")
-        if payload.offer_id not in context.action_by_offer:
+        context, address = _preview_decision(game, payload, "payment_preview_stale")
+        if not 0 <= payload.offer_id < len(context.actions):
             raise HTTPException(409, "payment_preview_stale")
         assert game.env is not None
         try:
             preview = preview_payment(
                 game.env,
                 viewer=context.viewer,
-                revision=native.revision,
-                fingerprint=native.fingerprint,
-                action_index=context.action_by_offer[payload.offer_id],
+                revision=address.revision,
+                fingerprint=address.fingerprint,
+                action_index=payload.offer_id,
             )
         except managym.AgentError as exc:
             raise HTTPException(409, "payment_preview_stale") from exc
@@ -5201,19 +4143,6 @@ async def get_payment_preview(
             "viewer": context.viewer,
             "preview": preview.model_dump(mode="json"),
         }
-
-
-def _pending_decision_address(
-    context: DecisionContext, pending: PendingCanonicalDecision
-) -> DecisionAddress:
-    native = SemanticDecisionFrame.from_json(
-        pending.root.semantic_decision_frame_json()
-    )
-    return DecisionAddress(
-        viewer=context.viewer,
-        revision=native.revision,
-        fingerprint=native.fingerprint,
-    )
 
 
 def _incomplete_decision_group_message(
@@ -5252,7 +4181,7 @@ async def get_decision_group_preview(
     live = _previewed_game(game_id, "decision_group_preview_stale")
     async with live.lock:
         game = live.game
-        context, native = _preview_decision(
+        context, address = _preview_decision(
             game, payload, "decision_group_preview_stale"
         )
         if game.watch_mode:
@@ -5260,20 +4189,10 @@ async def get_decision_group_preview(
         if game.live_decision_group() is None:
             raise HTTPException(409, "decision_group_preview_unavailable")
         assert game.env is not None
-        address = DecisionAddress(
-            viewer=context.viewer,
-            revision=native.revision,
-            fingerprint=native.fingerprint,
-        )
         try:
             preview = game.env.preview(payload.plan, at=address)
         except managym.AgentError as exc:
             raise HTTPException(409, "decision_group_preview_stale") from exc
-        if preview.steps and (
-            context.action_by_offer.get(preview.steps[0].action_index)
-            != preview.steps[0].action_index
-        ):
-            raise RuntimeError("Academy group offers no longer enumerate actions.")
         return {
             "match_id": payload.match_id,
             "revision": payload.revision,

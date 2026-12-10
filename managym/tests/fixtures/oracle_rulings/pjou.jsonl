@@ -1,0 +1,2 @@
+{"card":"pjou.heroes_bane","published_at":"2024-11-08","ruling_hash":"425d93b12219","status":"tested","summary":"Heroes' Bane puts on zero counters if its power is below zero when its ability resolves.","test":"cards::pjou::heroes_bane_uses_its_power_once_on_resolution_and_floors_it_at_zero"}
+{"card":"pjou.heroes_bane","published_at":"2024-11-08","ruling_hash":"cccd1b2635a6","status":"tested","summary":"Heroes' Bane reads its power once on resolution before placing all the counters.","test":"cards::pjou::heroes_bane_uses_its_power_once_on_resolution_and_floors_it_at_zero"}

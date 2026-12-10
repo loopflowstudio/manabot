@@ -1,8 +1,6 @@
 """Reusable settings for current self-play recipes. No builder executes training."""
 
-from typing import Literal, Self
-
-from pydantic import Field, model_validator
+from typing import Literal
 
 from manabot.infra.config import (
     MatchConfig,
@@ -11,7 +9,6 @@ from manabot.infra.config import (
     validate_training_model,
 )
 from manabot.infra.run_settings import RunSettings
-from manabot.policy.protocol import BackendName
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import DampedPolicyLearning, IterationSchedule, Learning
 from manabot.training.loops.self_play import SelfPlay
@@ -45,16 +42,7 @@ def fitted_horizon(wall_seconds: float, seconds_per_update: float) -> int:
 class SelfPlayRecipe(RunSettings):
     """Validate the execution device before Etude opens the named run."""
 
-    backend: BackendName = Field(
-        default="torch", exclude_if=lambda value: value == "torch"
-    )
     device: Literal["cpu", "mps", "cuda"] = "cpu"
-
-    @model_validator(mode="after")
-    def backend_runs_on_device(self) -> Self:
-        if self.backend == "mlx" and self.device == "cuda":
-            raise ValueError("backend 'mlx' runs on device 'mps' or 'cpu', not 'cuda'")
-        return self
 
 
 # ---------------------------------------------------------------------------
@@ -105,8 +93,6 @@ def sampled_self_play(
         game_errors=GameErrorPolicy(threshold=0.25, recover_capacity=True),
         device="cuda",
         workers=workers,
-        bucketed_shapes=True,
-        live_tokens=True,
     )
 
 

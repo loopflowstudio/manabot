@@ -5,6 +5,7 @@ from typing import Any
 
 from managym.academy.server import GameSession
 from managym.experience import ExperienceFrame, InteractionOffer, ObjectSubject
+from tests.academy.recordings import choices
 
 
 def _setup(
@@ -35,7 +36,7 @@ def _setup(
                 "seed": 347,
                 "auto_pass": False,
             }
-        )["frame"]
+        )["recovery"]["frame"]
     )
     if frame.action_space == "MODAL":
         keep = next(offer for offer in frame.offers if offer.label == "Keep hand")
@@ -48,7 +49,9 @@ def _setup(
         session.env.scenario_force_battlefield(0, land, ready=True)
     session.obs = session.env.scenario_refresh()
     session.published_prompt = None
-    return session, ExperienceFrame.model_validate(session._wire_message()["frame"])
+    return session, ExperienceFrame.model_validate(
+        session._wire_message()["recovery"]["frame"]
+    )
 
 
 def _send_command(
@@ -186,13 +189,18 @@ def test_dual_land_plus_three_plains_folds_with_aliases_replays_and_rejects_stal
     )
     assert session.env is not None
     expected_digest = session.env.state_digest()
-    assert session.canonical_decisions
-    last_decision = session.canonical_decisions[-1]
-    assert last_decision.offer.label == "Pay the cost"
+    selected = [
+        next(
+            offer
+            for offer in step.decision["frame"]["offers"]
+            if offer["id"] == step.decision["command"]["offer_id"]
+        )
+        for step in choices(session)
+    ]
+    assert selected[-1]["label"] == "Pay the cost"
     assert any(
-        decision.offer.label == "Tap Plains for {W}"
-        and len(decision.offer.aliases) == 2
-        for decision in session.canonical_decisions
+        offer["label"] == "Tap Plains for {W}" and len(offer["aliases"]) == 2
+        for offer in selected
     )
 
     # Replay the exact same prefix from scratch to confirm determinism.
@@ -238,7 +246,7 @@ def test_server_projects_each_recorded_decision_once(
                 "seed": 11,
                 "auto_pass": False,
             }
-        )["frame"]
+        )["recovery"]["frame"]
     )
     # Initial hero prompt computed once; live_decision_group reuses it without re-projecting.
     assert parse_calls == [session.human_seat]
@@ -257,7 +265,9 @@ def test_server_projects_each_recorded_decision_once(
     assert parse_calls.count(session.human_seat) == 1
     assert set(parse_calls) == {session.human_seat, villain}
     assert parse_calls.count(villain) == sum(
-        1 for decision in session.canonical_decisions if decision.viewer == villain
+        1
+        for decision in choices(session)
+        if decision.observation["agent"]["player_index"] == villain
     )
     projected = len(parse_calls)
     assert session.live_decision_group() is None

@@ -10,8 +10,9 @@ use rand_chacha::ChaCha8Rng;
 use crate::{
     agent::action::{ActionSpace, ActionSpaceKind, AgentError},
     flow::{
-        decision::{Decision, FrameCompletion, ResolutionRef, SpendCompletion},
+        decision::{Decision, FrameCompletion, ResolutionRef, SelectionDomain, SpendCompletion},
         game::{Game, PendingChoice},
+        proposed_event::LibraryDeparture,
         selection_sampling::HiddenCommitments,
     },
     known_decklist::SamplingExhausted,
@@ -85,9 +86,7 @@ impl Game {
                 .collect();
             for i in (1..slots.len()).rev() {
                 let j = rng.gen_range(0..=i);
-                self.state
-                    .zones
-                    .swap(ZoneType::Library, owner, slots[i], slots[j]);
+                self.state.swap_library(owner, slots[i], slots[j]);
             }
         }
     }
@@ -107,8 +106,7 @@ impl Game {
                             fixed.extend(inspected);
                         }
                         let searched = match decision {
-                            Decision::SearchNamed { owner, .. }
-                            | Decision::SearchDistinctNames { player: owner, .. } => Some(*owner),
+                            Decision::SearchNamed { owner, .. } => Some(*owner),
                             Decision::SelectCards {
                                 from,
                                 candidates,
@@ -118,6 +116,7 @@ impl Game {
                                 fixed.extend(candidates);
                                 fixed.extend(selected);
                                 from.as_ref()
+                                    .and_then(SelectionDomain::whole_zone)
                                     .filter(|s| s.zone == ZoneType::Library)
                                     .map(|s| s.owner)
                             }
@@ -223,16 +222,13 @@ impl Game {
     ) {
         let viewer = commitments.viewer;
         let slots = commitments.hidden_slots(self, owner);
-        let known_hand = self.shares_information(viewer, owner)
-            || self.inspects_zone(viewer, owner, ZoneType::Hand);
+        let known_hand = self.sees_entire_hand(viewer, owner);
         let library_only = known_hand && slots.len() == 0;
         if library_only
             && self.state.suspended_decision.is_none()
             && self.library_facts(owner, viewer).is_empty()
         {
-            self.state
-                .zones
-                .shuffle_canonical(ZoneType::Library, owner, rng);
+            self.state.shuffle_library_canonical(owner, rng);
             return;
         }
 
@@ -290,11 +286,9 @@ impl Game {
                                 | Decision::ManifestDread { .. }
                                 | Decision::PartitionPiles { .. }
                                 | Decision::Surveil { .. }
-                                | Decision::LookAndSelect { .. }
                                 | Decision::OrderLibrary { .. }
                                 | Decision::Learn { .. }
                                 | Decision::Discard { .. }
-                                | Decision::SearchDistinctNames { .. }
                                 | Decision::SearchNamed { .. }
                                 | Decision::CastDuringResolution { .. }
                         )
@@ -331,11 +325,31 @@ impl Game {
             {
                 self.publish_folded_action_space(space, aliases);
             } else if let Some(decision) = self.published_decision.as_mut() {
-                decision.aliases = aliases;
+                if decision.aliases != aliases {
+                    std::sync::Arc::make_mut(decision).aliases = aliases;
+                }
             }
         } else if opponent_chooses {
-            let current = self.published_decision.clone().expect("active chooser");
-            self.publish_folded_action_space(current.space, current.aliases);
+            self.assert_library_knowledge();
+            self.decision_epoch = self
+                .decision_epoch
+                .checked_add(1)
+                .expect("decision epoch exhausted");
+            let player = self
+                .published_decision
+                .as_ref()
+                .expect("active chooser")
+                .space
+                .actions
+                .first()
+                .map(|action| action.player())
+                .map(|player| self.decision_controller(player));
+            self.remember_player_information(self.state.suspended_decision.is_some());
+            if let Some(decision) = self.published_decision.as_mut() {
+                if decision.space.player != player {
+                    std::sync::Arc::make_mut(decision).space.player = player;
+                }
+            }
         }
     }
 
@@ -391,21 +405,13 @@ impl Game {
                     }
                     _ => {}
                 },
-                ResolutionRef::Decision(Decision::SearchDistinctNames {
-                    player, selected, ..
-                }) if private_choices && *player == opponent && !selected.is_empty() => {
-                    return Err(AgentError(
-                        "cannot sample after the opponent has selected distinct names in a private search"
-                            .into(),
-                    ));
-                }
                 ResolutionRef::Frame(frame) => {
                     let mut completion = &frame.completion;
                     while let FrameCompletion::StateBased { next } = completion {
                         completion = next;
                     }
                     let retains_payment = match completion {
-                        FrameCompletion::DiscardPayment(_) => frame.controller == opponent,
+                        FrameCompletion::CostStep { .. } => frame.controller == opponent,
                         FrameCompletion::Paid { player, .. } => *player == opponent,
                         FrameCompletion::Activated { ability, .. } => {
                             ability.controller == opponent
@@ -427,7 +433,7 @@ impl Game {
                             };
                             hidden
                                 && (!entry.is_face_down()
-                                    || entry.inspected_library_departure
+                                    || entry.library_departure == LibraryDeparture::Inspected
                                     || from == ZoneType::Exile)
                                 && self.state.zones.contains(object, from, opponent)
                                 && pinned
@@ -520,11 +526,24 @@ impl Game {
             // This is constrained sampling placement, preserving the facts
             // already checked while binding each inspection slot.
             for object in objects.iter().rev() {
-                self.state
-                    .zones
-                    .reposition(ZoneType::Library, owner, *object, usize::MAX);
+                self.state.reposition_library(owner, *object, usize::MAX);
             }
         }
+    }
+
+    /// Return the winner and whether the private playout reached its step cap.
+    pub(crate) fn action_playout(
+        &self,
+        action: usize,
+        seed: u64,
+        max_steps: usize,
+    ) -> Result<(Option<usize>, bool), AgentError> {
+        let mut sim = self.fork_unobserved();
+        sim.reseed(seed);
+        sim.step(action)?;
+        let mut hit_cap = false;
+        let winner = sim.random_playout(max_steps, Some(&mut hit_cap))?;
+        Ok((winner, hit_cap))
     }
 
     /// Play both sides uniformly-random-legal to terminal.

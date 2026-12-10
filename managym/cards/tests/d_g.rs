@@ -10,6 +10,8 @@ mod dgm;
 mod dis;
 #[path = "cards/dka.rs"]
 mod dka;
+#[path = "cards/dmc.rs"]
+mod dmc;
 #[path = "cards/dmu.rs"]
 mod dmu;
 #[path = "cards/dom.rs"]
@@ -40,5 +42,7 @@ mod fut;
 mod gpt;
 #[path = "cards/grn.rs"]
 mod grn;
+#[path = "cards/gs1.rs"]
+mod gs1;
 #[path = "cards/gtc.rs"]
 mod gtc;

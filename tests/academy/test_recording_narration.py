@@ -25,7 +25,7 @@ def play_passing(
     for index in range(commands):
         if stop_when is not None and stop_when():
             return
-        frame = game.current_message()["frame"]
+        frame = game.current_message()["recovery"]["frame"]
         if frame["status"] == "game_over":
             return
         offer = next(

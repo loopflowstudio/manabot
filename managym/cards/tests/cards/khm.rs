@@ -117,8 +117,10 @@ fn fynn_poison_and_herald_loss_protection() {
             s.game_mut().state.players[1].drew_when_empty = true;
             s.pass_priority();
             assert!(!s.game().state.players[1].drew_when_empty);
-            let object = s.game().state.permanents[herald].as_ref().unwrap().object;
-            s.game_mut().move_object(object, ZoneType::Exile);
+            for permanent in [fynn, herald] {
+                let object = s.game().permanent_object(permanent).unwrap();
+                s.game_mut().move_object(object, ZoneType::Exile);
+            }
             s.pass_priority();
         }
         s.assert_winner(0);
@@ -205,6 +207,33 @@ fn immersturm_predator_grows_when_it_becomes_tapped_unless_its_one_target_is_gon
     select_card(&mut s, fodder[1]);
     settle(&mut s);
     assert_eq!(counters_of(&s, predator, PlusOnePlusOne), 1);
+}
+
+#[test]
+fn immersturm_predator_does_not_tap_itself_to_use_its_trigger() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{counters, tapped},
+        play::{attack_with, offers_ability},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Immersturm Predator"]);
+    let predator = s.force_permanent_on_battlefield(0, "Immersturm Predator");
+    assert!(
+        !offers_ability(&mut s, predator, 0),
+        "no other creature to sacrifice"
+    );
+    s.pass_priority();
+    settle(&mut s);
+    assert!(!tapped(&s, predator));
+    assert_eq!(counters(&s, predator), 0);
+
+    clear_summoning_sickness(&mut s, predator);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, predator);
+    assert!(tapped(&s, predator));
+    settle(&mut s);
+    assert_eq!(counters(&s, predator), 1);
 }
 
 #[test]
@@ -342,4 +371,393 @@ fn cr_111_4_dwarven_reinforcements_unnamed_token_name() {
         "Dwarf Berserker token"
     );
     assert_eq!(content.token_noun("token.boo"), "Boo token");
+}
+
+#[test]
+fn cr_613_7a_rune_keeps_its_flying_grant_after_the_hammer_reattaches() {
+    rune_keeps_its_flying_grant_after_hammer_reattaches(false);
+}
+
+#[test]
+fn cr_613_7a_rune_keeps_its_flying_grant_in_a_lower_slot() {
+    rune_keeps_its_flying_grant_after_hammer_reattaches(true);
+}
+
+fn rune_keeps_its_flying_grant_after_hammer_reattaches(invert_slots: bool) {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, hand, keywords, observed, permanent_named},
+        play::{cast, equip_hammer, settle, spend_colorless},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+
+    let mut s = five_color_setup(&[
+        "Rune of Flight",
+        "Colossus Hammer",
+        "Spectral Sailor",
+        "Gray Ogre",
+    ]);
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    let sailor = s.force_permanent_on_battlefield(0, "Spectral Sailor");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    equip_hammer(&mut s, hammer, sailor);
+    assert!(!keywords(&s, sailor).has(Keyword::Flying));
+    assert_eq!(observed(&s, sailor).power, 11);
+
+    s.set_player_mana_pool(0, "1U");
+    let hand_before = hand(&s, 0).len();
+    cast(&mut s, "Rune of Flight");
+    assert!(s.choose_target(Target::Permanent(hammer)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+    assert!(keywords(&s, sailor).has(Keyword::Flying));
+
+    let hammer = if invert_slots {
+        // Battlefield slots are append-only. Permute the fixture's storage
+        // without changing its appearances, attachments or timestamps.
+        let rune = permanent_named(&s, "Rune of Flight");
+        let rune_object = card_of(&s, rune);
+        let hammer_object = card_of(&s, hammer);
+        let state = &mut s.game_mut().state;
+        state.permanents.swap(rune.0, hammer.0);
+        state.object_to_permanent[rune_object.slot()] = Some(hammer);
+        state.object_to_permanent[hammer_object.slot()] = Some(rune);
+        assert!(hammer.0 < rune.0);
+        rune
+    } else {
+        hammer
+    };
+    equip_hammer(&mut s, hammer, ogre);
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+    assert_eq!(observed(&s, ogre).power, 12);
+    assert_eq!(observed(&s, sailor).power, 1);
+}
+
+#[test]
+fn rune_grants_flying_directly_to_an_enchanted_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+    let mut s = five_color_setup(&["Rune of Flight", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Rune of Flight");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+}
+
+#[test]
+fn koma_remains_on_stack_when_a_counterspell_draws_its_card() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::top_spell,
+        play::{cast_card, resolve_top},
+    };
+    use managym::state::{player::ManaPayment, zone::ZoneType};
+    let mut s = five_color_setup(&["Koma, Cosmos Serpent", "Sublime Epiphany"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let koma = force_new_card_in_hand(&mut s, 0, "Koma, Cosmos Serpent");
+    cast_card(&mut s, koma);
+    let koma = top_spell(&s).object;
+    let epiphany = force_new_card_in_hand(&mut s, 1, "Sublime Epiphany");
+    s.set_player_mana_pool(1, "4UU");
+    s.pass_priority();
+    cast_card(&mut s, epiphany);
+    crate::support::play::choose_mode(&mut s, 0);
+    crate::support::play::choose_mode(&mut s, 4);
+    assert!(s.choose_target(Target::StackSpell(koma)));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let hand = s.zone_size(1, ZoneType::Hand);
+    resolve_top(&mut s);
+    s.assert_zone_size(1, ZoneType::Hand, hand + 1);
+    assert_eq!(top_spell(&s).object, koma);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Koma, Cosmos Serpent")
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn koma_locks_mana_abilities_of_a_tapped_permanent_but_keeps_its_static_and_trigger() {
+    use crate::support::{game::clear_summoning_sickness, inspect::permanent};
+    use managym::state::{
+        ability::{Ability, Actor, Effect, TriggerCondition, TurnStep},
+        card::ActivatedAbilityDefinition,
+        mana::Mana,
+    };
+
+    let mut s = five_color_setup(&["Koma, Cosmos Serpent", "Elvish Archdruid", "Llanowar Elves"]);
+    let koma = s.force_permanent_on_battlefield(0, "Koma, Cosmos Serpent");
+    let elves = s.force_permanent_on_battlefield(0, "Elvish Archdruid");
+    let other = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let object = permanent(&s, elves).object;
+    s.game_mut().state[object]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: vec![Effect::add_mana(Mana::parse("G"))],
+            ..Default::default()
+        });
+    s.game_mut().state[object].abilities = vec![Ability::Triggered {
+        condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+        intervening_if: None,
+        program: vec![Effect::gain_life(1)].into(),
+    }];
+    clear_summoning_sickness(&mut s, elves);
+    s.game_mut().state.permanents[elves]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    s.game_mut().create_token("token.komas_coil", PlayerId(0));
+    assert!(offers_ability(&mut s, elves, 1));
+    activate(&mut s, koma, 0);
+    assert!(s.choose_target(Target::Permanent(elves)));
+    settle(&mut s);
+    assert!(!offers_ability(&mut s, elves, 1));
+    assert_eq!(s.game().characteristics(other).power, 2);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    s.assert_life(0, 21);
+}
+
+#[test]
+fn rune_of_flight_waits_for_its_vehicle_to_crew_and_cannot_enter_on_an_illegal_target() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{card_of, hand, keywords, zone_of},
+        play::{activate, cast_card, pay_rest, select_card, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Rune of Flight",
+        "Cultivator's Caravan",
+        "Hill Giant",
+        "Disenchant",
+    ]);
+    let caravan = s.force_permanent_on_battlefield(0, "Cultivator's Caravan");
+    let pilot = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let rune = force_new_card_in_hand(&mut s, 0, "Rune of Flight");
+    let disenchant = force_new_card_in_hand(&mut s, 1, "Disenchant");
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, rune);
+    assert!(s.choose_target(Target::Permanent(caravan)));
+    pay_rest(&mut s);
+    let before = hand(&s, 0).len();
+    let mut illegal = s.clone();
+    illegal.pass_priority();
+    illegal.set_player_mana_pool(1, "1W");
+    cast_card(&mut illegal, disenchant);
+    assert!(illegal.choose_target(Target::Permanent(caravan)));
+    pay_rest(&mut illegal);
+    settle(&mut illegal);
+    assert_eq!(zone_of(&illegal, rune), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&illegal, 0).len(), before, "no entry trigger");
+
+    settle(&mut s);
+    assert_eq!(zone_of(&s, rune), Some(ZoneType::Battlefield));
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    assert!(!s.game().characteristics(caravan).is_creature());
+    assert!(!keywords(&s, caravan).has(Keyword::Flying));
+    activate(&mut s, caravan, 1);
+    let pilot = card_of(&s, pilot);
+    select_card(&mut s, pilot);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.game().characteristics(caravan).is_creature());
+    assert!(keywords(&s, caravan).has(Keyword::Flying));
+}
+
+/// Varragoth's boast needs an attack by Varragoth itself, once per turn; the
+/// targeted player searches their own library and the chosen card ends on top.
+#[test]
+fn varragoth_boasts_only_after_attacking_and_tutors_for_the_target() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{can_activate, library_card, library_top},
+        play::{attack_with, select_card},
+    };
+
+    let mut s = five_color_setup(&["Varragoth, Bloodsky Sire", "Gray Ogre", "Craw Wurm"]);
+    let varragoth = s.force_permanent_on_battlefield(0, "Varragoth, Bloodsky Sire");
+    let _bystander = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, varragoth);
+    s.set_player_mana_pool(0, "20BB");
+    assert!(!can_activate(&s, varragoth), "boast before attacking");
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, varragoth);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "20BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, varragoth));
+    activate(&mut s, varragoth, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    // Boast costs {1}; pay it with the floating colorless.
+    crate::support::play::spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    let wurm = library_card(&s, 1, "Craw Wurm");
+    select_card(&mut s, wurm);
+    settle(&mut s);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(
+        s.game().state[library_top(&s, 1)].name,
+        "Craw Wurm",
+        "the opponent's chosen card is on top of their library"
+    );
+    assert!(!can_activate(&s, varragoth), "once each turn");
+}
+
+/// Another creature attacking does not enable Varragoth's boast; only Varragoth
+/// itself having attacked this turn does.
+#[test]
+fn varragoth_boast_stays_off_when_only_another_creature_attacked() {
+    use crate::support::{
+        game::clear_summoning_sickness, inspect::can_activate, play::attack_with,
+    };
+
+    let mut s = five_color_setup(&["Varragoth, Bloodsky Sire", "Gray Ogre"]);
+    let varragoth = s.force_permanent_on_battlefield(0, "Varragoth, Bloodsky Sire");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, varragoth);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "20BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, varragoth));
+}
+
+/// Boast is once per turn per permanent, even across an additional combat
+/// phase: Varragoth attacks in both combats but boasts only once.
+#[test]
+fn varragoth_boasts_once_across_an_additional_combat() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::can_activate,
+        play::{attack_with_group, select_card, spend_colorless},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&["Varragoth, Bloodsky Sire", "Aurelia, the Warleader"]);
+    let varragoth = s.force_permanent_on_battlefield(0, "Varragoth, Bloodsky Sire");
+    let aurelia = s.force_permanent_on_battlefield(0, "Aurelia, the Warleader");
+    clear_summoning_sickness(&mut s, varragoth);
+    clear_summoning_sickness(&mut s, aurelia);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[varragoth, aurelia]);
+    settle(&mut s);
+    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+    s.set_player_mana_pool(0, "20BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, varragoth), "first combat boast");
+    activate(&mut s, varragoth, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    let card = crate::support::inspect::library_card(&s, 1, "Varragoth, Bloodsky Sire");
+    select_card(&mut s, card);
+    settle(&mut s);
+
+    s.advance_until(
+        |sc| sc.action_space().kind == ActionSpaceKind::DeclareAttacker,
+        "the additional declare-attackers decision".into(),
+    );
+    attack_with_group(&mut s, &[varragoth, aurelia]);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "20BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !can_activate(&s, varragoth),
+        "attacking again in the extra combat does not refresh boast"
+    );
+}
+
+/// A token copy that enters attacking never was declared as an attacker, so
+/// it cannot boast, while the declared original can.
+#[test]
+fn varragoth_copy_put_onto_the_battlefield_attacking_cannot_boast() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::can_activate,
+        play::{attack_with_group, select_card},
+    };
+    use managym::flow::zones::TransformCause;
+
+    let mut s = five_color_setup(&["Varragoth, Bloodsky Sire", "Runo Stromkirk"]);
+    let varragoth = s.force_permanent_on_battlefield(0, "Varragoth, Bloodsky Sire");
+    let runo = s.force_permanent_on_battlefield(0, "Runo Stromkirk");
+    clear_summoning_sickness(&mut s, varragoth);
+    clear_summoning_sickness(&mut s, runo);
+    s.game_mut()
+        .transform_permanent(runo, TransformCause::Instruction);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[varragoth, runo]);
+    assert!(s.choose_target(Target::Permanent(varragoth)));
+    crate::support::play::resolve_top(&mut s);
+    // The legend rule sees the original and the copy; keep the copy.
+    assert_eq!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::LegendRule
+    );
+    let original = crate::support::inspect::card_of(&s, varragoth);
+    let kept = crate::support::inspect::offered_cards(&s)
+        .into_iter()
+        .find(|card| *card != original)
+        .expect("the token copy is offered");
+    select_card(&mut s, kept);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "20BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let copies = s.battlefield_permanents_named(0, "Varragoth, Bloodsky Sire");
+    assert_eq!(copies.len(), 1, "only the copy survived the legend rule");
+    let token = copies[0];
+    assert!(
+        !can_activate(&s, token),
+        "a copy that entered attacking was never declared as an attacker"
+    );
+}
+
+/// Boast tracks the permanent, not its controller: an opponent who gains
+/// control of a Varragoth that already attacked this turn may boast with it.
+#[test]
+fn varragoth_that_already_attacked_boasts_for_its_new_controller() {
+    use crate::support::{
+        game::clear_summoning_sickness, inspect::can_activate, play::attack_with,
+    };
+
+    let mut s = five_color_setup(&["Varragoth, Bloodsky Sire", "Harmless Offering"]);
+    let varragoth = s.force_permanent_on_battlefield(0, "Varragoth, Bloodsky Sire");
+    clear_summoning_sickness(&mut s, varragoth);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, varragoth);
+    settle(&mut s);
+    s.advance_until(
+        |sc| sc.current_phase() == managym::flow::turn::PhaseKind::PostcombatMain,
+        "postcombat main".into(),
+    );
+    s.force_card_in_hand(0, "Harmless Offering");
+    s.set_player_mana_pool(0, "2R");
+    crate::support::play::cast(&mut s, "Harmless Offering");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(varragoth)));
+    crate::support::play::resolve_top(&mut s);
+    assert_eq!(
+        s.game().state.permanents[varragoth]
+            .as_ref()
+            .unwrap()
+            .controller,
+        PlayerId(1)
+    );
+    s.set_player_mana_pool(1, "20BB");
+    s.pass_priority();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, varragoth), "the new controller may boast");
 }

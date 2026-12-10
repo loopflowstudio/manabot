@@ -10,7 +10,6 @@ from pydantic import TypeAdapter
 import pytest
 import torch
 
-import manabot.backends.torch as torch_backend
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.checkpoint import load_checkpoint, save_checkpoint
 from manabot.backends.torch.collection import CollectionSession
@@ -22,6 +21,7 @@ from manabot.env.memory_store import gather_memory
 from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
 from manabot.policy.admission import admit
+from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import RecordNamespace, record_key
 from manabot.policy.spans import ObservationSelection
 from manabot.training.learning import DampedPolicyLearning
@@ -38,6 +38,7 @@ from managym.decision_memory import (
     DecisionReference,
     PublicChoice,
 )
+from tests.fixtures.layouts import layout
 from tests.fixtures.memory_rows import MemoryRows, memory_rows, retained
 
 
@@ -127,8 +128,6 @@ def policy(
     encoder: Literal["transformer", "gru"],
     summaries: int,
     *,
-    live: bool = False,
-    bucketed: bool = False,
     aggregation: str = "masked_mean",
 ) -> ActorCritic:
     torch.set_num_threads(1)
@@ -147,8 +146,6 @@ def policy(
                 "value_aggregation": aggregation,
             }
         ),
-        live_tokens=live,
-        bucketed_shapes=bucketed,
     )
     # FiLM starts at zero to preserve the incumbent's initial function. Exercise
     # its learned path so objectless action sensitivity cannot pass via focus.
@@ -162,9 +159,13 @@ def policy(
 
 
 def forward(
-    model: ActorCritic, obs: MemoryInput, *, objectless: bool = False
+    model: ActorCritic,
+    obs: MemoryInput,
+    *,
+    objectless: bool = False,
+    layout: InferenceLayout | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    prepared = model.prepare(obs)
+    prepared = model.prepare(obs, layout=layout)
     if objectless:
         prepared = replace(prepared, focus_mask=np.zeros_like(prepared.focus_mask))
     return model.forward_distribution(on_device(prepared, "cpu"))
@@ -219,16 +220,11 @@ def test_decision_memory_live_compact_buckets_and_empty_rows_agree(
     reference = policy(space, encoder, summaries, aggregation=aggregation).eval()
     expected = forward(reference, mixed)
     for live, bucketed in ((False, True), (True, False), (True, True)):
-        candidate = policy(
-            space,
-            encoder,
-            summaries,
-            live=live,
-            bucketed=bucketed,
-            aggregation=aggregation,
-        ).eval()
+        candidate = policy(space, encoder, summaries, aggregation=aggregation).eval()
         candidate.load_state_dict(reference.state_dict())
-        actual = forward(candidate, mixed)
+        actual = forward(
+            candidate, mixed, layout=layout(bucketed=bucketed, live_tokens=live)
+        )
         for a, b in zip(actual, expected, strict=True):
             torch.testing.assert_close(a, b, atol=1e-5, rtol=1e-5)
     prepared = on_device(reference.prepare(mixed), "cpu")
@@ -258,12 +254,13 @@ def test_decision_memory_checkpoint_round_trip(
     expected = forward(model, obs)
     path = tmp_path / "memory.safetensors"
     save_checkpoint(model, space, path, player_configs=Match().to_rust())
-    restored, restored_space = load_checkpoint(
-        str(path), live_tokens=True, bucketed_shapes=True
-    )
+    restored, restored_space = load_checkpoint(str(path))
     assert restored_space == space
     assert restored.config.decision_memory == encoder
-    for a, b in zip(forward(restored.eval(), obs), expected, strict=True):
+    served = layout(bucketed=True, live_tokens=True)
+    for a, b in zip(
+        forward(restored.eval(), obs, layout=served), expected, strict=True
+    ):
         torch.testing.assert_close(a, b, atol=1e-5, rtol=1e-5)
 
 
@@ -321,7 +318,6 @@ def test_decision_memory_collects_bootstraps_and_learns_from_real_prefixes(
         }
         learner = Learner(model, "cpu", minibatch_rows=16)
         diagnostics = update_damped_iteration(
-            torch_backend,
             learner,
             batch,
             DampedPolicyLearning(
@@ -339,7 +335,6 @@ def test_decision_memory_collects_bootstraps_and_learns_from_real_prefixes(
         )
         assert any(value != 0 for value in model.memory_gates().values())
         update_damped_iteration(
-            torch_backend,
             learner,
             batch,
             DampedPolicyLearning(
@@ -492,6 +487,21 @@ def test_decision_memory_distinguishes_previously_colliding_bindings(
         changed["decision_records"][0, 16] = 1
         changed["decision_members"][2] = 0
     model = policy(space, "gru", 1)
+    if change == "numeric_binding":
+        assert model.decision_memory is not None
+        first, _, second, _ = model.decision_memory.detail_map
+        # Put ordinal + log(value + 1) through GELU's transition before
+        # pooling. A random projection can bury the 1/128 ordinal signal
+        # below float32 precision after pooling and recurrence.
+        with torch.no_grad():
+            first.weight.zero_()
+            first.bias.zero_()
+            first.weight[0, -4] = 128  # undo the program ordinal scale
+            first.weight[0, -1] = 1  # signed log of the number
+            first.bias[0] = -2.5
+            second.weight.zero_()
+            second.bias.zero_()
+            second.weight[0, 0] = 32  # keep the signal visible through the GRU
 
     def summary(rows: MemoryRows) -> torch.Tensor:
         raw = retained(space, [(batch, 0)], [rows])

@@ -3,6 +3,7 @@
 from copy import deepcopy
 from dataclasses import asdict, replace
 from functools import lru_cache
+from typing import cast
 from unittest.mock import patch
 
 import numpy as np
@@ -28,6 +29,8 @@ from manabot.policy.prepare import (
     OBJECT_KEYS,
     OBJECT_VALIDITY_KEYS,
     AttentionLayout,
+    FactLayout,
+    PackedOptions,
     Prepared,
     prepare,
 )
@@ -38,11 +41,12 @@ from manabot.policy.spans import (
     batch_layout,
     observation_spans,
 )
-from manabot.verify.representation import shared_effect_root
 from manabot.verify.text_observation import priority_root
 import managym
 from scripts.bench_policy_input import tla_batch
+from tests.fixtures.layouts import layout
 from tests.fixtures.observation_rows import packed_batch
+from tests.fixtures.representation import shared_effect_root
 from tests.model.prepared_routes import device_input
 
 
@@ -113,10 +117,12 @@ def test_prepared_joins_match_admitted_rows(kind: str, bucketed: bool) -> None:
         attention_layers=2 if kind == "two_layers" else 1,
         record_vocabulary="hashed" if kind == "hashed" else "catalog",
     )
-    agent = ActorCritic(space, config, bucketed_shapes=bucketed)
+    agent = ActorCritic(space, config)
     spec = agent._admission_spec()
     tables = spec.tables
-    device_input(agent, obs)
+    device_input(
+        agent, obs, layout(bucketed=bucketed, attention_on=config.attention_on)
+    )
     measured = admit(obs, spec, bucketed=bucketed)
     assert (measured.buckets is not None) == bucketed
     assert "tables" not in vars(measured)
@@ -200,7 +206,7 @@ def test_prepared_joins_match_admitted_rows(kind: str, bucketed: bool) -> None:
     assert prepared.binding == spec.binding
 
 
-def test_compact_attention_places_live_objects_and_masks_shorter_boards() -> None:
+def test_live_tokens_keep_flat_coordinates_on_unequal_boards() -> None:
     space = ObservationSpace()
     obs = encode_policy_batch(
         space,
@@ -219,35 +225,56 @@ def test_compact_attention_places_live_objects_and_masks_shorter_boards() -> Non
         attention="live_tokens",
         value_token=True,
     )
-    compact = prepared.compact_attention
-    assert compact is not None and prepared.live_index is not None
+    assert prepared.live_index is not None and prepared.live_offsets is not None
     assert all(
         array.flags.c_contiguous
         for array in (
             prepared.relation_rows,
             prepared.name_rows,
             prepared.group_last,
-            compact.batches,
-            compact.slots,
+            prepared.live_index,
+            prepared.live_offsets,
         )
     )
 
     # A value token follows the last object slot, even on the shorter board.
     present = np.pad(prepared.validity, ((0, 0), (0, 1)), constant_values=1)
-    expected = [np.flatnonzero(row) + b * len(row) for b, row in enumerate(present)]
-    longest = max(map(len, expected))
-    assert len(expected[0]) < longest
-    slots = np.full((obs.batch_size, longest), -1)
-    slots[compact.batches, compact.slots] = prepared.live_index
-    np.testing.assert_array_equal(
-        slots,
-        [np.pad(row, (0, longest - len(row)), constant_values=-1) for row in expected],
+    counts = present.astype(bool).sum(axis=1)
+    assert counts[0] < counts[1]
+    np.testing.assert_array_equal(prepared.live_index, np.flatnonzero(present))
+    np.testing.assert_array_equal(prepared.live_offsets, np.r_[0, counts.cumsum()])
+
+
+@pytest.mark.parametrize(
+    ("attention", "facts", "message"),
+    [
+        (cast(AttentionLayout, "packed_groups"), "padded", "unknown attention layout"),
+        ("padded", cast(FactLayout, "live_rows"), "unknown fact layout"),
+    ],
+)
+def test_retired_preparation_layouts_are_rejected(
+    attention: AttentionLayout, facts: FactLayout, message: str
+) -> None:
+    space, obs = _observations(False)
+    plan = (
+        ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2))
+        ._admission_spec()
+        .packed_input
     )
-    np.testing.assert_array_equal(
-        compact.key_mask, np.where(slots >= 0, 0.0, -np.inf)[:, None, None, :]
+    with pytest.raises(ValueError, match=message):
+        prepare(_spans(obs, space), plan, attention=attention, facts=facts)
+
+    options = PackedOptions(
+        capacities={},
+        remap=None,
+        attention=attention,
+        facts=facts,
+        value_token=False,
+        select_programs=False,
+        belief=None,
     )
-    assert on_device(prepared, "cpu").compact_attention is compact
-    assert prepare(spans, spec.packed_input).compact_attention is None
+    with pytest.raises(ValueError, match=message):
+        plan.native.prepare(obs, options, False)
 
 
 def test_padded_numeric_features_match_dense_readings_at_each_slot() -> None:
@@ -359,9 +386,9 @@ def test_bucketed_prepare_translates_only_extracted_joins(legacy: bool) -> None:
     )
     readings = legacy_readings(space) if legacy else fresh_readings(space)
     padded = ActorCritic(space, config, readings=readings)
-    agent = ActorCritic(space, config, bucketed_shapes=True, readings=readings)
+    agent = ActorCritic(space, config, readings=readings)
     expected = padded.prepare(obs)
-    actual = agent.prepare(obs)
+    actual = agent.prepare(obs, layout=layout(bucketed=True))
     measured = _spans(obs, space, bucketed=True)
     assert measured.buckets is not None and measured.buckets.trims_objects
     slots = kept_object_slots(space, measured)
@@ -493,7 +520,6 @@ def test_object_buckets_keep_turn_rows_aligned() -> None:
         ModelConfig(
             hidden_dim=8, num_attention_heads=2, value_aggregation="masked_mean"
         ),
-        bucketed_shapes=True,
     )
     measured = _marked_turn_state(_spans(obs, space, bucketed=True))
     assert measured.buckets is not None and measured.buckets.trims_objects
@@ -521,7 +547,7 @@ def test_masked_mean_forward_and_gradients_survive_object_buckets(
     )
     torch.manual_seed(76)
     padded = ActorCritic(space, config).eval()
-    bucketed = ActorCritic(space, config, bucketed_shapes=True).eval()
+    bucketed = ActorCritic(space, config).eval()
     bucketed.load_state_dict(padded.state_dict())
     legal = torch.from_numpy(_spans(obs, space).dense("actions_valid")).bool()
 
@@ -530,7 +556,7 @@ def test_masked_mean_forward_and_gradients_survive_object_buckets(
             _spans(
                 obs,
                 space,
-                bucketed=model.bucketed_shapes,
+                bucketed=model is bucketed,
                 objects=model.object_trimming(),
             )
         )
@@ -558,7 +584,7 @@ def test_masked_mean_forward_and_gradients_survive_object_buckets(
     with torch.no_grad():
         for left, right in zip(
             padded(device_input(padded, obs)),
-            bucketed(device_input(bucketed, obs)),
+            bucketed(device_input(bucketed, obs, layout(bucketed=True))),
             strict=True,
         ):
             torch.testing.assert_close(left, right, atol=1e-6, rtol=1e-5)
@@ -583,8 +609,6 @@ def test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition(
             world=managym.WORLD_SETUP,
             recent_events=history,
         ),
-        bucketed_shapes=bucketed,
-        live_tokens=True,
     )
     with pytest.raises(ValueError, match="layout differs"):
         other = ActorCritic(
@@ -704,7 +728,7 @@ def test_native_transfer_moves_each_slab_once() -> None:
     host = array_fields(prepared, np.ndarray)
     moved, size, copies = transfer(prepared, "mps")
     device = array_fields(moved, torch.Tensor)
-    assert copies == 3  # No packed attention groups in this layout, so no int32 slab.
+    assert copies == 3  # One each for floats, indexes, and masks.
     slabs = {id(array.base): memoryview(array.base).nbytes for array in host.values()}
     assert size == sum(slabs.values())
     assert host.keys() == device.keys()
@@ -796,7 +820,7 @@ def test_torch_learners_and_dense_attention_prepare_no_columns() -> None:
         ModelConfig(hidden_dim=8, num_attention_heads=2, attention_on=False),
     )
     assert off.prepare(obs, inference=True).attention_columns is None
-    live = ActorCritic(space, config, live_tokens=True).prepare(obs, inference=True)
+    live = agent.prepare(obs, inference=True, layout=layout(live_tokens=True))
     assert live.attention_columns is None and live.live_index is not None
     if torch.backends.mps.is_available():
         columns = agent.to("mps").prepare(obs, inference=True).attention_columns
@@ -839,7 +863,7 @@ def test_bucketed_columns_keep_logits_and_values(kind: str, device: str) -> None
         belief_count_buckets=2 if kind == "belief" else 0,
         belief_card_vocab_size=3 if kind == "belief" else 0,
     )
-    agent = ActorCritic(space, config, bucketed_shapes=kind == "bucketed_shapes")
+    agent = ActorCritic(space, config)
     spec = agent._admission_spec()
     agent.to(device)
     rows = _spans(

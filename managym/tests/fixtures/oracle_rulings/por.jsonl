@@ -1,0 +1,1 @@
+{"card":"por.wood_elves","published_at":"2004-10-04","ruling_hash":"f7b88c8075da","status":"tested","test":"cards::por::wood_elves_puts_any_forest_card_onto_the_battlefield_untapped","summary":"A player may fail to find a Forest in a qualified library search even when one is present."}

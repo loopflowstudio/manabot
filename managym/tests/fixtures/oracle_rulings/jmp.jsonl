@@ -1,0 +1,1 @@
+{"card":"jmp.corsair_captain","published_at":"2020-06-23","ruling_hash":"5898bd68a489","status":"tested","summary":"Marked damage can become lethal to another Pirate when Corsair Captain leaves and stops increasing its toughness.","test":"cards::jmp::corsair_captain_leaving_makes_marked_damage_lethal"}

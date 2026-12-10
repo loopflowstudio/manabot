@@ -47,6 +47,7 @@ from manabot.training.rollout.collection import (
     collect,
     collect_pair,
     open_collector,
+    trajectory_boundaries,
 )
 from manabot.training.updates.targets import grouped_roots
 import managym
@@ -466,16 +467,15 @@ def test_rectangular_batch_view_preserves_seats_and_bootstrap_credit() -> None:
     assert_same_inputs(agent, selection, expected.observation)
     tail = np.array([0.4, -0.2], np.float32)
     advantages, _ = transition_gae(
-        legacy.rewards, legacy.values, legacy.dones, tail, 0.99, 0.95
+        legacy.rewards, legacy.values, trajectory_boundaries(legacy), tail, 0.99, 0.95
     )
     packed_advantages, _ = transition_gae(
         flat.rewards,
         flat.values,
-        flat.dones,
+        trajectory_boundaries(flat),
         tail,
         0.99,
         0.95,
-        flat.bootstrap_indexes(),
     )
     np.testing.assert_array_equal(packed_advantages[:, 0], advantages.ravel()[order])
 
@@ -551,7 +551,7 @@ def test_concatenate_snapshot_trajectories(
         1,
         -1,
     ]
-    assert [[s.start for s in group] for group in grouped_roots(merged)] == [
+    assert grouped_roots(merged) == [
         [0, 1],
         [3, 4],
         [6, 7],

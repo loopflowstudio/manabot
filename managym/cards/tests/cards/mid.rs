@@ -8,16 +8,104 @@ use crate::support::{
 use managym::state::zone::ZoneType;
 
 #[test]
-fn consider_surveils_one_then_draws() {
-    let mut s = five_color_setup(&["Consider"]);
-    cast(&mut s, "Consider");
-    let hand = s.zone_size(0, ZoneType::Hand);
-    let library = s.zone_size(0, ZoneType::Library);
+fn cr_723_3c_croaking_counterpart_prepares_the_original_jump() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::{offered_targets, permanent},
+        play::{attack_with, cast_card},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            game_object::{ObjectKind, PlayerId, Target},
+            mana::Color,
+        },
+    };
+
+    let mut s =
+        five_color_unfunded_setup(&["Croaking Counterpart", "Encouraging Aviator", "Hill Giant"]);
+    let aviator = s.force_permanent_on_battlefield(0, "Encouraging Aviator");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.set_player_mana_pool(0, "1GU");
+    let counterpart = cast(&mut s, "Croaking Counterpart");
+    assert!(s.choose_target(Target::Permanent(aviator)));
     settle(&mut s);
-    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
-    let milled = s.zone_size(0, ZoneType::Graveyard) - 1;
-    assert!(milled <= 1);
-    s.assert_zone_size(0, ZoneType::Library, library - 1 - milled);
+    let frog = s
+        .battlefield_permanents_named(0, "Encouraging Aviator")
+        .into_iter()
+        .find(|id| *id != aviator)
+        .unwrap();
+    let view = s.game().characteristics(frog);
+    assert_eq!(
+        s.game().state[permanent(&s, frog).object].kind(),
+        ObjectKind::Token
+    );
+    assert_eq!((view.power, view.toughness), (1, 1));
+    assert_eq!(
+        view.colors.iter().copied().collect::<Vec<_>>(),
+        [Color::Green]
+    );
+    assert!(view.has_subtype("Frog") && !view.has_subtype("Bird") && !view.has_subtype("Wizard"));
+    s.assert_zone_size(0, ZoneType::Exile, 0);
+
+    clear_summoning_sickness(&mut s, frog);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, frog);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Exile, 1);
+    let jump = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))[0];
+    let spell = &s.game().state[jump];
+    assert_eq!(spell.name, "Jump");
+    assert!(spell.types.is_instant());
+    assert_eq!(
+        spell.colors().into_iter().collect::<Vec<_>>(),
+        [Color::Blue]
+    );
+    assert_eq!((spell.power, spell.toughness), (None, None));
+    assert!(!spell.has_subtype("Frog"));
+
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, jump);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert!(s
+        .game()
+        .characteristics(giant)
+        .keywords
+        .has(Keyword::Flying));
+    s.assert_zone_size(0, ZoneType::Exile, 0);
+
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "3GU");
+    cast_card(&mut s, counterpart);
+    assert!(!offered_targets(&s).contains(&Target::Permanent(frog)));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, counterpart), Some(ZoneType::Exile));
+}
+
+#[test]
+fn consider_surveils_one_then_draws() {
+    use crate::support::{
+        game::pin_top,
+        inspect::hand,
+        play::{resolve_top, select_card},
+    };
+
+    let mut s = five_color_setup(&["Consider"]);
+    let [top, second] = pin_top(&mut s, &["Forest", "Mountain"]).try_into().unwrap();
+    cast(&mut s, "Consider");
+    resolve_top(&mut s);
+    assert!(!hand(&s, 0).contains(&top) && !hand(&s, 0).contains(&second));
+    select_card(&mut s, top);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Hand));
 }
 
 #[test]
@@ -51,13 +139,10 @@ fn cathar_commando_sacrifices_itself_to_destroy_an_artifact_and_has_flash() {
 fn eaten_alive_takes_a_sacrificed_creature_or_three_and_a_black_more() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_lands, force_new_card_in_hand},
-        inspect::{card_of, has_action, top_spell, zone_of},
-        play::{cast_card, choose, select_card, settle},
+        inspect::{card_of, top_spell, zone_of},
+        play::{cast_card, choose_mode, select_card, settle},
     };
-    use managym::{
-        agent::action::Action,
-        state::{game_object::Target, player::ManaPayment, zone::ZoneType},
-    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
     for sacrifice in [false, true] {
         let mut s = five_color_unfunded_setup(&["Eaten Alive", "Gray Ogre", "Hill Giant"]);
         force_lands(&mut s, 0, "Swamp", if sacrifice { 1 } else { 5 });
@@ -69,16 +154,14 @@ fn eaten_alive_takes_a_sacrificed_creature_or_three_and_a_black_more() {
         let eaten = force_new_card_in_hand(&mut s, 0, "Eaten Alive");
         s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut s, eaten);
+        // One Swamp cannot pay {3}{B}{B}: the sacrifice is the only way
+        // announced, so targeting follows at once.
+        if !sacrifice {
+            choose_mode(&mut s, 1);
+        }
         assert!(s.choose_target(Target::Permanent(giant)));
-        // One Swamp cannot pay {3}{B}{B}: only the sacrifice is offered.
-        assert_eq!(
-            has_action(&s, |a| matches!(a, Action::PayCost { .. })),
-            !sacrifice
-        );
         if sacrifice {
             select_card(&mut s, ogre_card);
-        } else {
-            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
         }
         assert_eq!(top_spell(&s).spent.total(), if sacrifice { 1 } else { 5 });
         settle(&mut s);
@@ -94,16 +177,27 @@ fn eaten_alive_takes_a_sacrificed_creature_or_three_and_a_black_more() {
     }
 }
 
-/// Bolt the opponent, then let the given setup run on player 0's turn.
-fn opponent_loses_life(s: &mut crate::support::game::Scenario) {
+/// Raise the opponent's life by four, then make them lose three.
+fn opponent_loses_life(s: &mut crate::support::game::Scenario, loses_life: bool) {
     use crate::support::{
-        game::force_new_card_in_hand,
-        play::{cast_card, target_opponent},
+        game::{enters_battlefield_with_triggers, force_new_card_in_hand},
+        play::{cast_card, choose_mode, pass_until, stack_departures, target_opponent},
     };
+    use managym::agent::action::ActionSpaceKind;
+    enters_battlefield_with_triggers(s, 1, "Apothecary Stomper");
+    stack_departures(s);
+    pass_until(s, ActionSpaceKind::Modal);
+    choose_mode(s, 1);
+    settle(s);
+    if !loses_life {
+        s.assert_life(1, 24);
+        return;
+    }
     let bolt = force_new_card_in_hand(s, 0, "Lightning Bolt");
     cast_card(s, bolt);
     target_opponent(s);
     settle(s);
+    s.assert_life(1, 21);
 }
 
 #[test]
@@ -111,11 +205,13 @@ fn stromkirk_bloodthief_counts_only_after_an_opponent_lost_life() {
     use crate::support::inspect::counters;
     use managym::flow::turn::StepKind;
     for lost in [false, true] {
-        let mut s = five_color_setup(&["Stromkirk Bloodthief", "Lightning Bolt"]);
+        let mut s = five_color_setup(&[
+            "Stromkirk Bloodthief",
+            "Lightning Bolt",
+            "Apothecary Stomper",
+        ]);
         let thief = s.force_permanent_on_battlefield(0, "Stromkirk Bloodthief");
-        if lost {
-            opponent_loses_life(&mut s);
-        }
+        opponent_loses_life(&mut s, lost);
         s.advance_to_active_step(0, StepKind::End);
         settle(&mut s);
         assert_eq!(counters(&s, thief), i32::from(lost), "lost life: {lost}");
@@ -130,15 +226,52 @@ fn stromkirk_bloodthief_counts_only_after_an_opponent_lost_life() {
 fn bloodtithe_collector_makes_each_opponent_discard_after_a_loss() {
     use crate::support::play::enter_and_settle;
     for lost in [false, true] {
-        let mut s = five_color_setup(&["Bloodtithe Collector", "Lightning Bolt"]);
+        let mut s = five_color_setup(&[
+            "Bloodtithe Collector",
+            "Lightning Bolt",
+            "Apothecary Stomper",
+        ]);
         s.force_card_in_hand(1, "Lightning Bolt");
-        if lost {
-            opponent_loses_life(&mut s);
-        }
+        opponent_loses_life(&mut s, lost);
         let hand = s.zone_size(1, ZoneType::Hand);
         enter_and_settle(&mut s, "Bloodtithe Collector");
         s.assert_zone_size(1, ZoneType::Hand, hand - usize::from(lost));
     }
+}
+
+#[test]
+fn slow_lands_count_only_preexisting_lands_you_control() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_lands},
+        inspect::tapped,
+        play::play_and_settle,
+    };
+    for name in [
+        "Deserted Beach",
+        "Haunted Ridge",
+        "Overgrown Farmland",
+        "Rockfall Vale",
+        "Shipwreck Marsh",
+    ] {
+        for existing in 0..=2 {
+            let mut s = five_color_unfunded_setup(&[name]);
+            force_lands(&mut s, 0, "Mountain", existing);
+            force_lands(&mut s, 1, "Island", 2);
+            play_and_settle(&mut s, name);
+            assert_eq!(
+                tapped(&s, s.battlefield_permanents_named(0, name)[0]),
+                existing < 2
+            );
+        }
+    }
+}
+
+#[test]
+fn slow_lands_do_not_count_their_simultaneous_entrants() {
+    crate::support::cards::slow_lands_ignore_simultaneous_entrants([
+        "Deserted Beach",
+        "Haunted Ridge",
+    ]);
 }
 
 #[test]
@@ -180,4 +313,50 @@ fn cr_608_2i_search_party_captain_counts_attacker_that_lost_creature_type() {
     cast_card(&mut s, captain);
     spend_colorless(&mut s);
     assert_eq!(top_spell(&s).spent.total(), 3);
+}
+
+/// The entry trigger attaches after the Armor resolves, without equipping.
+#[test]
+fn bramble_armor_attaches_as_it_enters() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, permanent, permanent_of},
+        play::{pass_until, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::game_object::Target,
+    };
+    let mut empty = five_color_setup(&["Bramble Armor"]);
+    let armor = cast(&mut empty, "Bramble Armor");
+    spend_colorless(&mut empty);
+    settle(&mut empty);
+    let armor = permanent_of(&empty, armor).expect("castable without a creature");
+    assert_eq!(permanent(&empty, armor).attached_to, None);
+
+    let mut s = five_color_setup(&["Bramble Armor", "Gray Ogre", "High Fae Trickster"]);
+    s.force_permanent_on_battlefield(0, "High Fae Trickster");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_active_step(1, StepKind::End);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "1G");
+    let armor = cast(&mut s, "Bramble Armor");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let armor = permanent_of(&s, armor).expect("the spell has resolved");
+    assert_eq!(permanent(&s, armor).attached_to, None);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+
+    let mut removed = s.clone();
+    let victim = card_of(&removed, ogre);
+    move_card(&mut removed, victim, ZoneType::Hand);
+    settle(&mut removed);
+    assert_eq!(permanent(&removed, armor).attached_to, None);
+
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    assert_eq!(
+        s.game().characteristics(ogre).pt(),
+        (4, 3),
+        "free, on the opponent's turn"
+    );
 }

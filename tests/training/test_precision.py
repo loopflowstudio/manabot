@@ -8,8 +8,7 @@ import numpy as np
 import pytest
 import torch
 
-import manabot.backends.torch as torch_backend
-from manabot.backends.torch import learner as torch_learner
+from manabot.backends.torch import precision as torch_precision
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
@@ -23,19 +22,17 @@ from manabot.training.rollout.collection import close_collector, collect, open_c
 from manabot.training.updates.damped_policy import update_damped_iteration
 
 
-def test_tf32_sets_both_switches_and_float32_restores_the_process_defaults() -> None:
+def test_tf32_switches_follow_training_precision() -> None:
     before = (torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32)
     try:
-        torch_learner.apply_matmul_precision("tf32")
+        torch_precision.apply_matmul_precision("tf32")
         assert torch.backends.cuda.matmul.allow_tf32
         assert torch.backends.cudnn.allow_tf32
-        torch_learner.apply_matmul_precision("bf16")
-        assert (
-            torch.backends.cuda.matmul.allow_tf32,
-            torch.backends.cudnn.allow_tf32,
-        ) == before
+        torch_precision.apply_matmul_precision("bf16")
+        assert torch.backends.cuda.matmul.allow_tf32 == before[0]
+        assert not torch.backends.cudnn.allow_tf32
     finally:
-        torch_learner.apply_matmul_precision("float32")
+        torch_precision.apply_matmul_precision("float32")
     assert (
         torch.backends.cuda.matmul.allow_tf32,
         torch.backends.cudnn.allow_tf32,
@@ -44,7 +41,7 @@ def test_tf32_sets_both_switches_and_float32_restores_the_process_defaults() -> 
 
 @pytest.mark.parametrize("declared", ["float32", "tf32"])
 def test_only_bf16_autocasts(declared: Precision) -> None:
-    with torch_learner.forward_precision(declared, torch.device("cuda")):
+    with torch_precision.forward_precision(declared, torch.device("cuda")):
         assert not torch.is_autocast_enabled("cuda")
 
 
@@ -57,7 +54,7 @@ def test_bf16_configures_gpu_autocast(
     autocast = Mock(return_value=context)
     monkeypatch.setattr(torch, "autocast", autocast)
 
-    assert torch_learner.forward_precision("bf16", torch.device(device)) is context
+    assert torch_precision.forward_precision("bf16", torch.device(device)) is context
     autocast.assert_called_once_with(device, dtype=torch.bfloat16)
 
 
@@ -65,7 +62,7 @@ def test_bf16_configures_gpu_autocast(
 def test_cpu_refuses_unsupported_torch_precision(precision: str) -> None:
     declared = cast(Precision, precision)  # unchecked input from a caller
     with pytest.raises(ValueError, match="precision"):
-        torch_learner.forward_precision(declared, torch.device("cpu"))
+        torch_precision.forward_precision(declared, torch.device("cpu"))
     agent = ActorCritic(
         ObservationSpace(), ModelConfig(hidden_dim=8, num_attention_heads=2)
     )
@@ -76,9 +73,9 @@ def test_cpu_refuses_unsupported_torch_precision(precision: str) -> None:
 @pytest.mark.parametrize("device", ["cpu", "mps"])
 def test_tf32_requires_cuda(device: str) -> None:
     with pytest.raises(ValueError, match="precision tf32 requires CUDA"):
-        torch_learner.validate_precision("tf32", torch.device(device))
+        torch_precision.validate_precision("tf32", torch.device(device))
     with pytest.raises(ValueError, match="precision tf32 requires CUDA"):
-        torch_learner.forward_precision("tf32", torch.device(device))
+        torch_precision.forward_precision("tf32", torch.device(device))
 
 
 @pytest.mark.parametrize("kind", ["scalar", "categorical_wdl"])
@@ -109,7 +106,7 @@ def test_bf16_wraps_exactly_the_policy_forwards_and_keeps_float32_outputs(
             return _method(*args)  # type: ignore[operator]
 
         monkeypatch.setattr(agent, name, tracked)
-    real = torch_learner.forward_precision
+    real = torch_precision.forward_precision
 
     def recorded(
         declared: Precision, device: torch.device
@@ -136,7 +133,6 @@ def test_bf16_wraps_exactly_the_policy_forwards_and_keeps_float32_outputs(
     batch = collect(collector, agent, 1)
     learner = Learner(agent, device, minibatch_rows=2, precision="bf16")
     result = update_damped_iteration(
-        torch_backend,
         learner,
         batch,
         DampedPolicyLearning(

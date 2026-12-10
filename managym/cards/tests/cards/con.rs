@@ -36,12 +36,14 @@ fn progenitus_protection_covers_targets_blocks_damage_and_attachments() {
         attached.game_mut().state.permanents[id]
             .as_mut()
             .unwrap()
-            .attached_to = Some(object);
+            .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
+            object,
+        ));
     }
     attached.game_mut().scenario_refresh_priority().unwrap();
     attached.pass_priority();
     assert_eq!(zone_of(&attached, aura_card), Some(ZoneType::Graveyard));
-    assert!(permanent(&attached, equipment).attached_to.is_none());
+    assert!(permanent(&attached, equipment).attached_object().is_none());
 
     cast(&mut s, "Pyroclasm");
     settle(&mut s);
@@ -137,4 +139,73 @@ fn progenitus_ignores_confiscate_and_required_blocks_and_shuffles_past_militant(
     cast(&mut s, "Fumigate");
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+}
+
+/// Path to Exile exiles the target and its controller may fetch a basic
+/// land tapped; declining leaves their library unshuffled. A target that is
+/// illegal on resolution (hexproof-style recheck) fizzles with no search.
+#[test]
+fn path_to_exile_exiles_and_lets_its_controller_fetch_a_tapped_basic() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library, permanent_of, tapped},
+        play::{choose_mode, pass_until, select_card},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::game_object::PlayerId};
+    let mut s = five_color_setup(&["Path to Exile", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    s.set_player_mana_pool(0, "W");
+    cast(&mut s, "Path to Exile");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Exile));
+
+    let order = library(&s, 1);
+    let mut decline = s.clone();
+    choose_mode(&mut decline, 1);
+    settle(&mut decline);
+    assert_eq!(library(&decline, 1), order, "declining does not shuffle");
+
+    choose_mode(&mut s, 0);
+    let found = crate::support::inspect::offered_cards(&s)[0];
+    select_card(&mut s, found);
+    settle(&mut s);
+    let land = permanent_of(&s, found).expect("on the battlefield");
+    assert!(tapped(&s, land));
+    assert_eq!(
+        s.game().state.permanents[land].as_ref().unwrap().controller,
+        PlayerId(1)
+    );
+    assert_eq!(library(&s, 1).len(), order.len() - 1);
+}
+
+/// A target that gained hexproof before resolution is illegal: Path to Exile
+/// does nothing and its controller is never offered a search.
+#[test]
+fn path_to_exile_fizzles_against_a_target_that_became_illegal() {
+    use crate::support::{
+        game::{five_color_setup, until_end_of_turn},
+        inspect::{library, permanent_of},
+        play::resolve_everything,
+    };
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+    let mut s = five_color_setup(&["Path to Exile", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "W");
+    cast(&mut s, "Path to Exile");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    let order = library(&s, 1);
+    until_end_of_turn(
+        &mut s,
+        giant,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+    );
+    resolve_everything(&mut s);
+    assert!(permanent_of(&s, card_of(&s, giant)).is_some());
+    assert_eq!(library(&s, 1), order);
 }

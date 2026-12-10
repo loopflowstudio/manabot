@@ -161,9 +161,10 @@ impl DeckEvidence {
             }
         }
         let mut exact_objects = BTreeSet::new();
-        let exposed_hand = game.exposed_opponent_hand(viewer);
-        let exposed_library = game.exposed_library(viewer, owner);
-        for &card in player.deck.iter().chain(&player.sideboard) {
+        let visible_objects = game.visible_objects(viewer);
+        let exposed_hand = visible_objects.opponent_hand();
+        let exposed_library = visible_objects.library(owner);
+        for &card in player.deck.iter().chain(player.sideboard.iter()) {
             let object = game.state.object_of(card);
             let Some(zone) = game.state.zones.zone_of(object) else {
                 continue;
@@ -228,7 +229,7 @@ impl VisibleDeck {
         let mut hidden = Vec::new();
         let mut outside = Vec::new();
         let player = &game.state.players[owner.0];
-        for &card in player.deck.iter().chain(&player.sideboard) {
+        for &card in player.deck.iter().chain(player.sideboard.iter()) {
             let object = game.state.object_of(card);
             if game.state.zones.zone_of(object).is_none() {
                 outside.push(object);
@@ -430,6 +431,9 @@ impl Game {
     /// Save the lower bounds at a visibility boundary. Explicit reveals
     /// join the current evidence before their objects move or are shuffled.
     pub(crate) fn remember_decklist(&mut self, owner: PlayerId, revealed: &[ObjectId]) {
+        if !self.record_viewer_history {
+            return;
+        }
         let viewer = PlayerId(1 - owner.0);
         let empty = SeenLedger::default();
         let seen = self.seen.as_ref().map_or(&empty, |seen| &seen[viewer.0]);
@@ -467,6 +471,9 @@ impl Game {
     }
 
     pub(crate) fn remember_sideboard_card(&mut self, owner: PlayerId, definition: CardDefId) {
+        if !self.record_viewer_history {
+            return;
+        }
         self.remember_decklist(owner, &[]);
         let viewer = PlayerId(1 - owner.0);
         let seen = self.seen.get_or_insert_with(Default::default);
@@ -624,7 +631,7 @@ impl Game {
         *self.payment_cache.get_mut() = Default::default();
         self.semantic_object_candidates
             .get_mut()
-            .retain(|address, _| fingerprint == Some(address.decision_fingerprint.as_str()));
+            .retain(|address| fingerprint == Some(address.decision_fingerprint.as_str()));
         self.reseed(seed);
     }
 
@@ -645,7 +652,7 @@ impl Game {
         let mut cards: Vec<_> = player
             .deck
             .iter()
-            .chain(&player.sideboard)
+            .chain(player.sideboard.iter())
             .copied()
             .collect();
         cards.sort_unstable();
@@ -667,8 +674,8 @@ impl Game {
             }
         }
         let player = &mut self.state.players[owner.0];
-        player.deck = deck;
-        player.sideboard = sideboard;
+        player.deck = deck.into();
+        player.sideboard = sideboard.into();
     }
 }
 

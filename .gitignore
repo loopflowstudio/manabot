@@ -21,6 +21,7 @@ academy/ui/.svelte-kit/
 academy/ui/build/
 academy/ui/.vite/
 .runs/
+/manabot/tactics/admitted.lock
 
 # claude-code session worktrees (local harness artifacts)
 .claude/worktrees/
@@ -28,8 +29,10 @@ academy/ui/.vite/
 # raw experiment data stays local (reports carry the summaries)
 scratch/*.json
 
-# Generated Loopflow context and runtime state stay local.
+# Generated Loopflow context, runtime state and scratch notes stay local.
 .lf/tmp/
+.lf/scratch/
+/scratch/
 
 # Experiment data lives in S3, recorded by experiments/data.manifest.json.
 # Fetch it with `uv run --extra artifacts python -m manabot.data fetch`.

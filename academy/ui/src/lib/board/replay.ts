@@ -171,6 +171,7 @@ export interface SearchRow {
   label: string;
   prior: number | null;
   score: number | null;
+  pruned: boolean;
   updated: number | null;
 }
 
@@ -197,7 +198,10 @@ export function offerEvidence(frame: ExperienceFrame, outputs: BotDecision | nul
   if (!outputs || !probability.size) summary.push('Policy not retained');
   if (outputs?.mirror) {
     const m = outputs.mirror;
-    summary.push(`Search ${m.worlds} worlds × depth ${m.depth} · ${m.rollouts} rollouts · ${m.seconds.toFixed(2)} s`);
+    const searched = m.searched_actions?.length ?? m.rollouts / m.worlds;
+    summary.push(m.rollouts === 0
+      ? `Search skipped · 0 rollouts · 1 of ${frame.offers.length} legal offers retained · ${m.seconds.toFixed(2)} s`
+      : `Search ${m.rollouts} rollouts · ${m.worlds} worlds × ${searched} of ${frame.offers.length} legal offers · depth ${m.depth} · ${m.seconds.toFixed(2)} s`);
   }
   if (outputs?.unavailable) summary.push(outputs.unavailable);
   const scored = !!outputs && (!!outputs.mirror || outputs.search_scores.some(score => score !== null));
@@ -206,6 +210,7 @@ export function offerEvidence(frame: ExperienceFrame, outputs: BotDecision | nul
     label: offer.label,
     prior: outputs!.mirror?.prior[i] ?? null,
     score: outputs!.search_scores[i] ?? null,
+    pruned: outputs!.mirror?.searched_actions?.includes(i) === false && outputs!.mirror.prior[i] > 0,
     updated: outputs!.probabilities[i] ?? null,
   })) : null;
   const provenance: string[] = [];

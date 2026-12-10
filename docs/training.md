@@ -68,7 +68,7 @@ written under `~/.etude/track` (moved by `ETUDE_HOME`):
         continuation.json live game roots/prefixes, opponent RNG, minibatch and Python/NumPy RNGs
         learner.safetensors  canonical float32 raw and EMA weights, Adam state and per-parameter steps, and integrity manifest
         sampling.safetensors backend sampling RNG state, keyed by sampling domain
-    policies/             raw and EMA policies, named by update and never rewritten
+    policies/             raw policies, EMA policies when enabled, and learner milestones by default, named by update and never rewritten
     game-attempts/        append-only ledgers when game-error handling is configured
     failures/             private replay evidence, created when a game fails
 ```
@@ -181,17 +181,9 @@ installs 2.15; with an older Torch, an MPS run stops before training with a
 message naming both versions. An unavailable device fails explicitly. Float64
 loss and diagnostic arithmetic runs on the host with gradients preserved; no
 automatic operator fallback is enabled. Precision is declared per recipe
-([reduced precision](#reduced-precision)); TF32 is CUDA-only. Belief
-inputs and frozen opponents are unsupported on MPS. Training monitoring and
-search use CPU. Managed Etude evaluation selects its own
-[inference device](evaluation.md#etude-evaluation). On Apple Silicon, the local,
-baseline, Elemental, `belief_policy` and
-`belief_sampler` recipes accept `backend="mlx"` for tracked damped and PPO
-self-play and belief sampler fitting. They read and write the same portable
-policy (`.safetensors`) and belief sampler (`belief.safetensors`) containers,
-preserve live streams and RNGs across stops between updates in the
-[portable training save](../manabot/backends/mlx.md#tracked-training-and-recovery),
-and verify baseline runs through the selected backend in explicit CPU float32.
+([reduced precision](#reduced-precision)); TF32 is CUDA-only. Belief inputs and frozen opponents are unsupported on MPS. Search uses Torch CPU. Local head-to-head and managed Etude evaluation select their [inference device](evaluation.md#etude-evaluation) (preferring
+MLX on Apple Silicon Metal for supported v11 checkpoints; see
+[MLX Metal evaluation](../manabot/backends/mlx.md)).
 
 ### Run record
 
@@ -237,6 +229,12 @@ The first committed attempt fixes the model, observation settings, learning
 objective, decks, warm-start and teacher policies, policy input contract, and
 rollout behavior even before the first save. `inputs.collection` binds the
 learning seats, batch closure, games per stream and matchup curriculum.
+Live training weights use `CollectionScope` for collection. It shares the
+backend's `forward_inference` and the `InferenceLayout.fastest` table with the
+`PolicyEvaluator` that serves fixed weights. For v11, `collection_inference`
+records the attempt's layout (the table's entry for the stream count and
+device, which learners also prepare the rollout's rows under), precision,
+backend and device alongside the recipe settings.
 `inputs.decks` binds their deck source. The policy input contract records the
 named readings and lookup-buffer digests. The attempt and portable save carry
 the same setup. The transition quota, target and compatible execution settings
@@ -258,7 +256,10 @@ or digest before using it.
 - **`attempts/<start_update>.json`** holds that attempt's full resolved
   settings and input references, its `target_updates` after applying `--until`,
   and the producing `source_commit` and `source_dirty` marker. An attempt
-  that restores state records `restored_state_sha256`. A retry at the same
+  that restores state records `restored_state_sha256`. A fresh run started from
+  a learner file records the parent's learning settings in
+  `learning_fork.parent_learning` and the sorted keys the arm changed in
+  `learning_fork.changed`. The first attempt also supplies `config.json`. A retry at the same
   starting update keeps earlier attempts of that run in `prior_attempts`, oldest
   first. Same-run retries follow Etude's rolling save retention.
 - **`out/inputs/`** holds content-addressed companions.
@@ -287,13 +288,13 @@ or digest before using it.
     settings = config["settings"] | {"deck_source": decks}
     ```
 
-  - **Pretrained and teacher policies.** When a recipe supplies a policy,
+  - **Pretrained and teacher inputs.** When a recipe supplies a checkpoint,
     the saved settings omit its worker path. Read the reference from
     `inputs.pretrained` or `inputs.teacher`. It records the SHA-256 of the bytes the
     learner loads, their `path` relative to the consuming run's `out/`
     (`inputs/policy-<sha256>.safetensors`), and any known producer
     experiment, run and update. A verified local Etude source also records
-    its exact raw or EMA `Input` in `artifact`.
+    its exact raw, EMA or learner `Input` in `artifact`.
 
     To recreate the run, fetch each policy with `etude fetch RUN NAME` using
     its recorded `path` as `NAME`. Verify the SHA-256 and set `pretrained` or
@@ -496,14 +497,12 @@ The pieces that are manabot's:
 | `learn` | The update the learning record selects: `update_damped_iteration` for `DampedPolicyLearning`, `update_iteration` for `Learning` ([training loops](training-loop.md#the-updates-we-maintain)), then the EMA. Rates come from the completed update count alone and never from the target ([schedules and clocks](#schedules-and-clocks)). |
 | `publish(settings, run, learner, ema, counts)` | Writes raw and EMA policies at this update into `run.out / "policies"` (`NNNNNNNN-raw.safetensors`, `-ema.safetensors`), each carrying `checkpoint_source`, and records the one the loop returns with `run.checkpoint(path)`. A file is written once; publishing an update again keeps its file and its one record. |
 
-For a single fresh collect/update iteration, pass the same settings, a configured
-backend, a seed and a new output directory to `fresh_iteration`. It returns the
-live policies, the metric row, counts and the selected portable checkpoint.
-The tracked loop also registers its state with Etude for continuation.
-See the [MLX example](../manabot/backends/mlx.md#what-the-backend-covers).
-For a smaller tracked example,
-[`loops/minimal.py`](training-loop.md#a-complete-self-play-loop) is a whole
-resumable loop in about ninety lines to copy from.
+For a single fresh collect/update iteration, pass the same settings, a seed
+and a new output directory to `fresh_iteration`. It returns the live policies,
+the metric row, counts and the selected portable checkpoint. The tracked loop
+also registers its state with Etude for continuation. For a smaller tracked
+example, [`loops/minimal.py`](training-loop.md#a-complete-self-play-loop) is a
+whole resumable loop in about ninety lines to copy from.
 
 ## A recipe that starts from another run
 
@@ -564,14 +563,11 @@ the sampler reads it with `run.input("start")`.
 
 `belief_policy.py` is an ordinary self-play recipe: PPO self-play on the Gray
 Ogre match, whose rates follow the horizon the recipe states
-(`gray_ogre_self_play(horizon=config.updates)`). Both `PolicyConfig` and
-`BeliefConfig` accept `backend="mlx"` (default `"torch"`) on Apple Silicon.
+(`gray_ogre_self_play(horizon=config.updates)`).
 
 ```bash
-uv run etude launch experiments/belief.py --rent l4   # the policy; again once it finishes, the sampler
+uv run etude launch experiments/belief.py --rent l40s   # the policy; again once it finishes, the sampler
 uv run etude train experiments/belief.py              # the same jobs on this computer
-uv run --extra mlx etude train experiments/belief.py --experiment belief-mlx --job policy --config '{"backend":"mlx","device":"mps"}'
-uv run --extra mlx etude train experiments/belief.py --experiment belief-mlx --job sampler --config '{"backend":"mlx"}'
 ```
 
 On this computer the first `etude train experiments/belief.py` trains the
@@ -591,12 +587,11 @@ sampler. Each job's files are in its own run:
 ~/.etude/track/belief/sampler@0/out/belief.safetensors
 ```
 
-`belief.safetensors` is a portable safetensors container written by both Torch
-and MLX (`manabot.belief.checkpoint`), validated by exact bytes, schema,
-dataset, policy and world identities. A sampler saved by one backend loads on
-the other with matching `log_prob`. Only the `belief.safetensors` container is
+`belief.safetensors` is a portable safetensors container
+(`manabot.belief.checkpoint`), validated by exact bytes, schema, dataset,
+policy and world identities. Only the `belief.safetensors` container is
 accepted; legacy `.pt` archives or other non-safetensors payloads are refused
-on both backends with `ValueError("unknown sampler checkpoint format: expected a
+with `ValueError("unknown sampler checkpoint format: expected a
 belief.safetensors container; fit .pt samplers again with the sampler job, or
 read them with manabot 0.2.5")`.
 
@@ -607,7 +602,7 @@ the later checkpoint; its earlier evidence stays unchanged.
 `collect_belief` (`manabot.belief.collect`) plays `games` complete games with a
 frozen policy and writes each viewer's history with its private hand label;
 `train_belief` (`manabot.belief.train`) fits the sampler on them through
-`backend.belief_fit` and admits the written container through `backend.belief`.
+the PyTorch fitter and admits the written container through the PyTorch sampler codec.
 Neither changes the policy, and neither keeps state: an interrupted sampler run
 collects and fits again when resumed. Loading the start policy checks that it
 belongs to this world and these model and observation configs.
@@ -642,13 +637,16 @@ Torch threads independently. `sampled_self_play()` defaults to four producers,
 a damping horizon fitted to the expected updates and `recover_capacity`. The
 matched GPU comparison for a fixed matchup is in
 [worker-scaling run019](../experiments/reports/worker-scaling.md#persistent-production-producers-run019).
-A collector opened directly with `open_collector` must be closed with `close_collector`. `bucketed_shapes`
-selects [bucketed padding](observation-and-model.md#bucketed-padding)
-and `live_tokens` selects
-[live-token attention](observation-and-model.md#live-token-attention)
-for collection and learning. Both default to off in `SelfPlay`. The recipes
-check the device before opening an Etude run. Torch admits live tokens on
-CUDA, and MLX admits them on `mps` and `cpu`.
+A collector opened directly with `open_collector` must be closed with `close_collector`. Collection
+and learning use [bucketed padding](observation-and-model.md#bucketed-padding)
+on every device and
+[live-token attention](observation-and-model.md#live-token-attention) on
+CUDA; the loop derives both from `SelfPlay.device`. The recipes check the
+device before opening an Etude run. The attempt records the resolved attention
+and fact layouts alongside the shape bucketing.
+Collection borrows the current behavior policy for each scope and uses the
+same backend forward as checkpoint evaluation. It joins the chunk outputs on
+the device and draws once for each original row group.
 
 The policy reads only the acting viewer's tensors; private labels are never
 model inputs. Learner and behavior weights are raw; EMA is a separately named
@@ -656,6 +654,39 @@ evaluation output with its own clock. The selection rule is
 `last-complete-raw`, never the best seed or best evaluation.
 
 ### Schedules and clocks
+
+`DampedPolicyLearning` defaults to `ema=0.99` (~69-update half-life,
+100-update effective window) with `ema_warmup=True`, while the PPO `Learning`
+control keeps `ema=None` and `ema_warmup=False`. With `ema_warmup=True` and
+`n` completed EMA updates (`counts.ema_updates()`), `ema_decay(learning, n)`
+returns `min(learning.ema, (1 + n) / (10 + n))`, ramping from 10% on the first
+blend to `0.99` once 890 outer updates have completed (the window stays near 10% of
+training age until then). Set `ema_warmup=False`
+to use a flat decay from update 1, or `ema=None` to disable EMA.
+
+```python
+from manabot.training.learning import DampedPolicyLearning, ema_decay
+
+learning = DampedPolicyLearning(gradient="damped_policy")
+for completed in (0, 10, 50, 890):
+    print(completed, ema_decay(learning, completed))
+# 0 0.1
+# 10 0.55
+# 50 0.85
+# 890 0.99
+```
+
+Resuming uses the saved `counts.updates` and optional `counts.ema_update_offset`.
+A warm fork from a learner milestone with EMA weights inherits the parent's
+`ema_updates` count as `ema_update_offset` (falling back to the milestone's
+`update` on older milestones), so the fork does not reset decay to 10% and
+overwrite restored EMA weights. A fresh run, cold start from a published
+policy, or fork from a milestone without EMA keeps `ema_update_offset=None`
+and ramps from 10%. If a fork changes `ema`, it still inherits the parent's
+averaged weights and blends them out at the new rate — at `ema=0.99`, the
+inherited parent average makes up 60.5% of the fork's EMA at update 50, 36.6% at
+update 100, and 4.9% at update 300. Forks of `0.999` champions therefore
+publish EMA checkpoints weaker than raw for their first ~300 updates.
 
 The target (`updates`, or `--until updates=N` on a new, resumed or continued run) says where
 training stops and nothing else. Rates are set by the learning record, so the
@@ -668,9 +699,17 @@ Learning(horizon=64)
 DampedPolicyLearning(gradient="damped_policy", iteration_schedule=IterationSchedule(steps=3200))
 # Damped policy on learner decisions: the same curves over 8.8M collected rows.
 DampedPolicyLearning(gradient="damped_policy", decision_schedule=LearnerDecisionSchedule(transitions=8_800_000))
+# Linear LR warmup for a weight-only warm start (update 1 at LR 0, full rate at update 21).
+DampedPolicyLearning(gradient="damped_policy", warmup_updates=20)
 ```
 
 To advance the learning rate and τ by one reference iteration per batch of B learner decisions, set `transitions = B × (reference_steps − 1)`.
+
+With `warmup_updates=N`, update `k` scales the clamped learning rate by
+`(k − 1) / N` for the first `N` updates. Update 1 fills Adam's moments at
+zero learning rate. Update `N + 1` uses the full scheduled rate. The default
+of zero skips warmup. τ follows its usual schedule, and a resumed run keeps
+its place.
 
 | Learning record | What its rates read | Past the horizon |
 | --- | --- | --- |
@@ -696,6 +735,109 @@ many learner decisions; it requires the decision schedule, and the launch's
 Evaluation is outside training and does not consume the training clock. Saved
 regimes with `schedule_clock="run_elapsed_budget"` divided elapsed wall time by
 a budget; they run only from the revision [saved regimes](#saved-regimes) names.
+
+### Deck schedules
+
+Pair a grouped `UniformDecks` source with `SelfPlay.deck_schedule` to change the
+mix of fresh games during training. The schedule types are internal to manabot.
+The learner, optimizer and iteration schedule continue across stage boundaries.
+
+```python
+from manabot.training.deck_schedule import (
+    DeckSchedule,
+    DeckStage,
+    active_group_weights,
+)
+from manabot.training.decks import UniformDecks
+from managym import Deck
+
+fdn = (Deck({"Plains": 40}), Deck({"Mountain": 40}))
+vow = (Deck({"Island": 40}), Deck({"Swamp": 40}))
+source = UniformDecks(
+    decks=fdn + vow,
+    sampling="uniform-independent-v1",
+    group_sizes=(len(fdn), len(vow)),
+    decklists="closed",
+)
+schedule = DeckSchedule(
+    groups=("fdn", "vow"),
+    stages=(
+        DeckStage(name="fdn", weights=(1.0, 0.0), updates=200),
+        DeckStage(name="fdn-vow", weights=(0.25, 0.75), updates=None, blend_updates=10),
+    ),
+    same_group_prob=1.0,
+)
+for update in (200, 201, 205, 210):
+    print(update, [round(w, 4) for w in active_group_weights(schedule, update)])
+# 200 [1.0, 0.0]
+# 201 [0.925, 0.075]
+# 205 [0.625, 0.375]
+# 210 [0.25, 0.75]
+```
+
+Pass `deck_source=source` and `deck_schedule=schedule` to `SelfPlay`. The source
+owns the decks and uses `uniform-independent-v1` sampling. The schedule names
+each source group in roster order. Its `same_group_prob` defaults to 1, which
+pairs both seats within a group. Use 0 for independent seat draws.
+[Weighted roster sampling](engine-python.md#weighted-and-matched-group-deck-rosters)
+
+Each stage gives one nonnegative finite weight per group with a finite positive
+sum. Only the last stage has `updates=None` and continues indefinitely.
+The first stage uses its normalized target immediately. Each later stage
+interpolates between normalized targets over its first `blend_updates` updates
+(default 10, at most the stage length). Zero switches immediately.
+
+The update row records the zero-based `deck_schedule/stage` and target
+`deck_schedule/weight/<group>`. Realized exposure follows the decks actually in
+play. A game's first attempted decision counts one ordered `deck_schedule/pairs/<seat0>/<seat1>`
+and two seat starts under `deck_schedule/started/<group>`. Each nontrivial
+attempt counts toward the acting seat's `deck_schedule/decisions/<group>`,
+including recovered failures. Replay and snapshot branches are excluded.
+Group labels are URL-escaped.
+
+The saved update clock determines the next weights. Saving deals any settled
+slots at the upcoming mix. Resume replays retained games with their original
+decks before installing that mix for fresh deals. An opening saved before its
+first decision counts as a start when played. Resume refuses an added,
+removed or changed schedule.
+
+#### Automated guild curricula
+
+The internal `build_2x2_curriculum` builds a `DeckSchedule` and roster groups
+from complete-deck profiles. Supply four sets in expansion order, each with
+one row per deck from `summarize(deck_stats(cards), counts)`.
+
+```python
+from manabot.training.deck_schedule import active_group_weights
+from manabot.training.guild_curriculum import build_2x2_curriculum
+
+plan = build_2x2_curriculum("expand-piecewise", profiles_by_set, updates=600)
+print(plan.guild_order)
+# ('UW', 'BU', 'UR', 'GU', 'GR', 'BG', 'RW', 'GW', 'WB', 'BR')
+weights = active_group_weights(plan.schedule, 110)
+print([name for name, weight in zip(plan.schedule.groups, weights) if weight])
+# ['FDN-k3', 'VOW-k3']
+```
+
+`guild_labels` takes each deck's two largest positive pip shares, breaking
+ties in WUBRG order. A mono-color deck joins its set's largest natural guild
+containing that color, breaking ties by guild name. A raw all-zero row joins
+the largest local guild. A zero-pip deck processed by `summarize` has uniform
+pip shares and therefore joins UW.
+
+`order_guilds` starts with the highest equal-set mean share. It adds the guild
+whose centroid is closest to any active guild's centroid, breaking distance
+ties by higher share, then guild name. Centroids average each set's mean in
+the 12 dimensions formed by `pips / 0.2` and `macro / MACRO_SCALES`.
+
+`expand-set` adds sets, `expand-archetype` widens the guild prefix (1, 3, 6,
+then all 10), and `expand-piecewise` does both. Each group holds the member
+indices for one set and guild prefix. Both seats draw from the same group,
+so different guilds can meet within a set. The ten-update blends start after
+updates `i * max(updates, 400) // 6` for `i = 1, 2, 3`. The combined arm
+multiplies the marginal weights at each update. All three converge to the
+`flat-all` control's equal mix of the four full sets. Empty groups raise
+`ValueError`.
 
 ### Learning from both seats
 
@@ -784,7 +926,9 @@ Each update logs collection and optimization time separately from
 evaluation, with complete games, environment decisions, `learner_transitions`,
 `optimizer_updates` (completed `optimizer.step()` calls) and
 `optimizer_exposures` (sample uses across minibatches); `updates` is the
-absolute completed update count. An empty-filter iteration is a completed
+absolute completed update count. A fresh run forked from a learner file starts
+`updates` and `learner_transitions` at `0`, while `optimizer_updates` starts at
+the parent's saved Adam step. An empty-filter iteration is a completed
 update with zero optimizer calls. Hours and dollars are Etude's: they span every
 attempt of a run, including work repeated after an interruption. Reproducibility
 relies on the config, seed, the revision that wrote each checkpoint (and its
@@ -802,11 +946,11 @@ that record compound fields remain readable.
 
 ### Selection diagnostics
 
-`collect_selection(policy, out, population, match=..., backend=resolve("torch"))` (`manabot.training.rollout.selection_data`)
+`collect_selection(policy, out, population, match=...)` (`manabot.training.rollout.selection_data`)
 freezes a checkpoint's raw or EMA policy and collects a declared population
 with unique seeds and whole-game development/held-out splits; no weights
 change. It returns at once when `out` binds the same policy, population, match,
-reference and step cap; a different request refuses. Each backend draws offers
+reference and step cap; a different request refuses. Collection draws offers
 from its game-local action seed. The journal records the drawn offer's
 probability, policy entropy in nats and KL(policy || reference) over legal offers.
 Scalar and categorical values are supported; belief-input policies are not.
@@ -827,20 +971,131 @@ histories = collect_belief(Path("inputs/producer-ema.safetensors"), run.out / "h
 ```
 
 `load_checkpoint` reads a checkpoint's own model and observation
-configuration and binds its learned rows to the running card catalog, so a
-policy published before cards were added still loads
-([what refuses one](observation-and-model.md#what-a-checkpoint-is-bound-to)).
+configuration and binds its learned rows to the running card catalog. Policies
+with a catalog binding can load after cards are added.
 An EMA policy never loads as raw.
 
-`SelfPlay.pretrained` (a checkpoint path) starts self-play from a published
-policy instead of random weights. Only the policy is inherited: Adam, EMA,
-streams and the schedule start fresh, so choose a schedule meant for a trained
-policy. To continue a run with its Adam and EMA, continue the run
-([recovery](#recovery)). The published model must equal the run's, with one
-exception: a control that keeps the decision log may seed a memory encoder
-([starting from a control trunk](observation-and-model.md#starting-from-a-control-trunk)).
-A fresh learner uses the checkpoint's weights and readings with the run's row
-budgets. [Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
+`SelfPlay.pretrained` starts a fresh run from either file below. Updates
+and learner decisions start at zero, and the new seed sets the game streams.
+
+| Starting file | What the arm inherits |
+| --- | --- |
+| Published raw or EMA policy | Weights (and saved v11 input readings). Adam starts fresh. The arm uses its own row budgets and initializes any EMA from the loaded weights. |
+| Learner milestone | Raw weights, saved v11 input readings, EMA and its `ema_updates` age when present (older milestones fall back to `update`), and Adam's moments and per-parameter step counts (`param_steps`). `optimizer_updates` starts at the parent's Adam step. An arm that enables EMA initializes it from raw with EMA age 0 if the parent had none. |
+
+A published policy must match the arm's model, except that a control with a
+decision log can seed a decision-memory encoder. For a weight-only start, set
+`warmup_updates` on the arm's damped-policy learning settings to let Adam
+accumulate moments before weights move.
+[Starting from a control trunk](observation-and-model.md#starting-from-a-control-trunk) ·
+[Schedules and clocks](#schedules-and-clocks)
+
+By default, both v11 and Scene self-play write
+`out/policies/NNNNNNNN-learner.safetensors` at each milestone. You can fork from
+that file after Etude rotates the rolling save. Alongside the inherited tensors,
+the file holds the parent's policy record, including its world binding and
+writer catalog. v11 milestones also carry column readings, fact kinds and
+lookup buffers.
+Evaluation, Academy and kickstart teachers use the sibling raw or EMA policy.
+
+Set `checkpoint_learner=False` on `SelfPlay` to save disk. Budget about 260 MB
+per positive milestone for v11 `w384l8` (including about 11.6 MB for lookup
+buffers at the measured catalog size), and about 372 MB without EMA (about
+496 MB with EMA) for a 31M-parameter Scene model — roughly 3–4 GB across a
+`MEDIUM` run (`checkpoint_every=100`, 8 milestones) and 7–10 GB across a `LARGE`
+run (`checkpoint_every=200`, 20 milestones). The setting affects only exports. A
+run that started without learner milestones can resume with the default. It
+fills in a missing learner file when resuming on the checkpoint grid and writes
+learner files at later milestones. The `learner_digest` stays the same.
+
+At update zero, the fork's raw policy gives the same outputs as its sibling
+raw checkpoint. For v11, both read the parent's saved column prefixes and fact
+kinds. A sized reading that grew (such as `actions.play_route` from `one_hot:10`
+to `one_hot:11`) stays at the parent's width, with values above its saved size
+setting the overflow flag.
+
+For a catalog-bound v11 milestone, the fork keeps the parent's stored programs
+for cards in its saved catalog. New cards use current programs. The fork binds
+learned rows through the same catalog binding as `load_checkpoint`. Retained
+rows keep their weights and Adam moments. New keys start at the mean of the
+table's learned rows (`raw` and `ema`) with zero moments. Rows seeded from a
+renamed name text copy weights with zero moments.
+
+The same input rules apply to v11 milestones that record exact decks (`setups`
+and `content_manifest`). The content manifest, naming vocabulary and other
+binding fields outside the input schema must match. A catalog addition that
+changes any of those fields prevents the fork.
+[Checkpoint binding rules](observation-and-model.md#what-a-checkpoint-is-bound-to)
+
+A v11 learner fork requires matching `ModelConfig` and `ObservationConfig`. It
+refuses removed, renamed or reordered input columns, missing referenced card
+definitions or learned naming rows, unexplained token removals, and catalog
+drift under `record_vocabulary="hashed"`. Belief-input models
+(`belief_count_buckets > 0`) start fresh.
+For a learner milestone written before policy records, start from the sibling
+`NNNNNNNN-raw.safetensors` with `warmup_updates`.
+
+Scene accepts learner milestones and published raw or EMA policies from the
+same family on `SelfPlay.pretrained`. Scene learner forks require matching
+`SceneConfig`, `ObservationConfig`, node columns and architecture receipt.
+Retained words keep their raw weights, EMA weights and Adam moments. New words
+start at zero in all four tables. A parent trained with `deck_source` can fork
+onto any admitted decks. A fixed-`match` parent binds the fork to its saved
+setups. Kickstart teachers require v11.
+
+For a local fork, pass the milestone path directly to `SelfPlay.pretrained`.
+For a shipped Etude run, declare the same input on each arm's
+training job and use `run.input("start")` inside its training function.
+
+```python
+# In the experiment declaration, with a shipped parent at update 400
+start = parent.out.file("policies/00000400-learner.safetensors").input("start")
+arm_job = TrainingJob(
+    name="actor-only",
+    train=train_arm,
+    config=ArmConfig(filter_scope="actor"),
+    inputs=(start,),
+    seeds=(parent.seed,),
+    max_hours=6,
+    max_usd=Decimal(5),
+)
+```
+
+**Schedule position.** Each arm reads its own update from 1 for the learning
+rate, τ, kickstart fade and LR `warmup_updates`. Even an arm with identical
+learning settings restarts those schedules. (EMA warmup is the exception when
+the milestone carries EMA weights: the arm inherits the parent's EMA age via
+`counts.ema_update_offset` so restored EMA weights are not overwritten on
+update 1; see [schedules and clocks](#schedules-and-clocks).) To hold the
+parent's rates at the fork point, compute the rates for its next update and
+use them in every arm, including the control. For a decision schedule, also
+pass the parent's completed `learner_transitions` to `rates`.
+
+```python
+# Inside train_arm, using the parent's damped-policy settings as the base
+lr, tau = base.learning.rates(401)
+learning = base.learning.model_copy(update={
+    "learning_rate_min": lr,
+    "learning_rate_max": lr,
+    "warmup_updates": 0,
+    "tau_scale": tau,
+    "tau_power": 0.0,
+    "filter_scope": config.filter_scope,
+})
+arm = base.model_copy(update={"pretrained": run.input("start"), "learning": learning})
+self_play(arm, run, updates=800)
+```
+
+At update zero, the arm reproduces the parent's sibling raw policy, starts
+`optimizer_updates` at the parent's Adam step, and carries the parent's EMA
+update count when EMA weights were restored. Its `config.json` and
+`attempts/0.json` record `learning_fork` with `parent_learning` and every
+changed learning key in `changed`, including keys used to hold rates fixed. A
+retry before the first save reloads the retained input even if the staged path
+disappears. After that save, ordinary recovery restores the arm and checks its
+learning settings.
+[Run record](#run-record) · [Recovery](#recovery) ·
+[Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
 
 ## Experiments
 
@@ -899,7 +1154,7 @@ that to `TrainingJob`.
 
 ```sh
 uv run etude smoke experiments/elemental.py --step train --revision COMMIT --updates 3200 --hours 11.9 --usd-per-run 9
-uv run etude launch experiments/elemental.py --revision COMMIT --updates 3200 --hours 11.9 --usd-per-run 9 --rent l4
+uv run etude launch experiments/elemental.py --revision COMMIT --updates 3200 --hours 11.9 --usd-per-run 9 --rent l40s
 uv run etude status
 uv run etude report experiments/elemental.py --source r2://manabot/jobs --open
 ```
@@ -926,11 +1181,6 @@ and refuses to train if it fails. The committed dependency requirements and
 setup. Refresh it only through the
 [explicit dependency update workflow](development.md#environment-and-commands)
 before freezing a new run; never upgrade dependencies inside a training attempt.
-
-The launcher keeps its records in `~/.etude/launcher.sqlite`, which only
-`uv run etude database upgrade` creates or migrates; run it once after the
-locked Etude revision moves
-([launcher database](experiments.md#what-an-experiment-is)).
 
 Pick the machine at launch (`--pool`, `--rent`); read progress with
 `etude status`, `etude logs` and `etude usage`. A provider can report stock
@@ -983,10 +1233,10 @@ Rows use flat names: `loss`, `numerical/...`, `combat/...`,
 `time/combat_probe`), CUDA per-update tensor peak
 (`memory/peak_allocated_cuda_bytes`), Torch MPS current tensor/driver
 allocations (`memory/allocated_mps_bytes`,
-`memory/driver_allocated_mps_bytes`), MLX GPU current active allocation
-(`memory/active_mlx_bytes`), process RSS (`coordinates/rss_bytes`), per-update
+`memory/driver_allocated_mps_bytes`), process RSS (`coordinates/rss_bytes`), per-update
 peak device memory (`coordinates/vram_peak_bytes`), one-minute host load
-(`coordinates/host_load_1m`) and
+(`coordinates/host_load_1m`), target weights and realized exposure for
+[deck schedules](#deck-schedules), and
 `selection_groups/<action type>/<terminal distance>/rows`. Completed self-play
 outcomes are a row table, logged once per update with Etude's
 `run.log_table("self_play_outcomes", rows, **clocks(counts))`. Each row has `deck`
@@ -1056,8 +1306,6 @@ attempts retried in the same process, counts toward the next completed update.
   the CUDA context and can fall between updates when PyTorch releases cached
   blocks. `memory/peak_allocated_cuda_bytes` tracks the live tensor peak over
   the same interval. [PyTorch CUDA memory management](https://docs.pytorch.org/docs/stable/notes/cuda.html#memory-management)
-- **MLX GPU** (`mps` or `gpu`) records peak live-array bytes, excluding MLX's
-  buffer cache. CUDA's reserved-byte limit applies only to CUDA runs.
 - **CPU and Torch MPS** omit the coordinate. Torch MPS exposes current
   allocations only.
 
@@ -1101,50 +1349,39 @@ values and measured cost, see [Combat probe](experiment-metrics.md#combat-probe)
 ### Checkpoint cadence
 
 `SelfPlay.checkpoint_every` (`n`) makes the loop publish a policy at absolute
-updates n, 2n, … with `run.checkpoint`. The loop always
-publishes the untrained policy at update 0 and its last update. A run's final
-checkpoint is the last one of a finished run, including after extension.
+updates n, 2n, … with `run.checkpoint`. The loop always publishes the starting
+policy at update 0 and the policy at its last update. A run's final checkpoint
+is the last one of a finished run, including after extension.
 Elemental uses a 50-update grid, chosen by the recipe rather than estimated
 from wall time. The grid is absolute: a run taken further from 26,000 with
-`checkpoint_every=1000` publishes 27,000 next. A published policy carries raw
-or EMA weights only; `state/` carries what resuming needs. A failed write
-fails the update rather than leaving a silent gap. `run.checkpoints()` lists
-what a run has published, oldest first, the same records evaluation reads.
+`checkpoint_every=1000` publishes 27,000 next. A failed milestone write
+fails the update. `run.checkpoints()` lists the raw or EMA policies available
+for evaluation, oldest first. Their sibling learner files are
+[available for forks](#reuse-a-published-policy).
 
 ### Checkpoint evaluation
 
 Checkpoints are evaluated by Etude, in their own jobs whose compute is
 counted apart from training. An experiment file's `eval_jobs(state)` returns the
-benchmarks it wants for the checkpoints its runs have recorded, played by
-a synchronous `play(match)` callback or the batched `play_batch(matches, emit)`
-callback used for TLA trophies. Each pass plays only
-the matches that are new. The file's eval jobs that can
+benchmarks it wants for the checkpoints its runs have recorded, played by a
+batched `play_batch(matches, emit)` callback (`manabot.eval.batch_play.play_deals`).
+Each pass plays only the matches that are new. The file's eval jobs that can
 share a machine play together as one run, `EXPERIMENT/evals-DIGEST`
 ([experiments](experiments.md#what-an-experiment-is)):
 
 ```bash
 uv run etude eval experiments/elemental.py --source r2://manabot/jobs
+uv run etude report experiments/elemental.py --source r2://manabot/jobs --open
 ```
 
-The default benchmark, `MonitorProtocol`
-(`manabot.eval.monitor`), is 100 games: 25 reserved deals
-(`1910101000`–`1910101024`), four seat/deck legs each, against source-pinned
-scripted greedy. Exclude these deals from scientific cohorts. An experiment's `eval_jobs(state)`
-may return a frozen custom protocol instead. Arena owns game execution, timeouts, legal
-Commands and exact replay. Any failed or missing leg makes aggregate rates
-unavailable; complete cohorts report 95% bootstrap intervals over whole
-four-leg deals, which are conditional on the checkpoint and say nothing about
-training-seed variation. Etude records each evaluation job's wall time, CPU,
-RSS and cost.
-
-Saved results can be published without new games:
-
-```bash
-uv run python -m manabot.reports.training --evaluations a/monitor.json b/monitor.json --out .runs/monitor-dashboard
-```
-
-For `manabot.reports.training`, `--destination` (directory or
-`s3://bucket/prefix`) and `--experiment` select delivery; settled rows are never rewritten and a changed prefix is rejected.
+For quick local checkpoint comparisons (and the nightly baseline learning check
+in `manabot/recipes/baseline.py`), `manabot.eval.head_to_head` runs the same
+vectorized `eval/vector.py` runner and Etude `evaluating(..., resume=True)`
+store locally ([quick local evaluation](evaluation.md#quick-local-evaluation)).
+Any failed or missing leg makes aggregate rates unavailable; complete cohorts
+report 95% bootstrap intervals over whole paired deals, which are conditional
+on the checkpoint and say nothing about training-seed variation. Etude records
+each evaluation job's wall time, CPU, RSS and cost.
 
 ### Stored bytes
 
@@ -1210,10 +1447,11 @@ float64. The PPO-style learner uses the same contract (no `1e-12` KL clamp).
 | `forced_rows`, `zero_advantage_rows`, `empty_actor_batch` | Forced decisions have zero policy gradient but critic/shared updates can still move parameters. |
 | `behavior_log_ratio_abs_max`, `behavior_log_ratio_abs_p99`, `behavior_log_ratio_abs_mean` | Maximum, 99th-percentile and mean absolute log-ratio (nats) over legal actions on the first trained logical minibatch before the first optimizer step, when collection used `learner.agent` (`current-self` or `random`). Padding is excluded before subtracting. Absent for `ema-self` and updates with no trained rows. |
 | `behavior_log_ratio_selected_abs_max` | Maximum absolute log-ratio (nats) over the sampled actions of that first trained logical minibatch, directly comparable with `clip`. Same eligibility as the three legal-action summaries. |
-| `gradient_norm_before`, `gradient_norm_after` | Global L2 norm around clipping on the sampled step. |
+| `gradient_norm_before`, `gradient_norm_after` | Global L2 norm around clipping on the sampled step (`gradient_norm_before` stays global even when `separate_critic_clip=True`). |
+| `gradient_norm_critic_readout` | Pre-clip L2 gradient norm over critic-readout parameters (`critic_readout_parameter`: `value_head.*` / `value_readout.*` on v11, `value.*` / `value_node.*` on Scene; excludes shared `value_token`). With `separate_critic_clip=True`, this exact group is clipped independently from the remaining parameters. |
 | `module_parameter_norm/<module>` | Pre-step L2 parameter norm for each policy module on the sampled step. Squares sum to the pre-step total parameter norm squared. |
 | `module_gradient_norm/<module>` | Pre-clip L2 gradient norm for each policy module on the sampled step. Squares sum to `gradient_norm_before²`. Seeded from all parameters so a module whose tensors have no gradient reports `0.0`. |
-| `gradient_missing_tensors`, `gradient_zero_tensors`, `gradient_nonzero_tensors`, `frozen_parameter_tensors` | Trainable tensors with a missing, all-zero or nonzero gradient, and frozen tensors. MLX supplies explicit zeros for unused trainable leaves. Torch rejects all-missing gradients and detached objectives. |
+| `gradient_missing_tensors`, `gradient_zero_tensors`, `gradient_nonzero_tensors`, `frozen_parameter_tensors` | Trainable tensors with a missing, all-zero or nonzero gradient, and frozen tensors. Torch rejects all-missing gradients and detached objectives. |
 | `parameter_delta_l2`, `parameter_relative_delta`, `module_parameter_relative_delta_max` | Actual global and worst-module parameter movement on the sampled step. Adam momentum can move parameters with zero gradient; `module_parameter_relative_delta_max` flags a single-module collapse or jump even when the global norm barely moves. |
 | `optimizer_steps`, `skipped_steps` | Completed optimizer calls and skipped minibatches per update. |
 | `rejected_steps`, `rejected_updates` | Terminal failures, separate from completed diagnostics. |
@@ -1286,7 +1524,7 @@ measure optimizer steps in isolation.
 (`"float32"`, `"tf32"`, or `"bf16"`, defaulting to `"float32"`). There is no
 `"auto"` value on `SelfPlay`, so every run's serialized config and resume check
 records the exact precision used. Recipes call
-`recommended_training_precision(device, model, backend=...)`
+`recommended_training_precision(device, model)`
 (`manabot.training.learning`) when building settings off-GPU:
 
 ```python
@@ -1296,45 +1534,39 @@ from manabot.training.learning import recommended_training_precision
 aligned = ModelConfig(hidden_dim=160, attention_layers=8, num_attention_heads=5)
 unaligned = ModelConfig(hidden_dim=160, attention_layers=8, num_attention_heads=8)
 
-recommended_training_precision("cuda", aligned)                  # "bf16"
-recommended_training_precision("cuda", unaligned)                # "float32" (20-wide heads)
-recommended_training_precision("mps", aligned, backend="mlx")    # "bf16"
-recommended_training_precision("mps", aligned, backend="torch")  # "float32"
-recommended_training_precision("cpu", aligned, backend="mlx")    # "float32"
+recommended_training_precision("cuda", aligned)    # "bf16"
+recommended_training_precision("cuda", unaligned)  # "float32" (20-wide heads)
+recommended_training_precision("mps", aligned)     # "float32"
+recommended_training_precision("cpu", aligned)     # "float32"
 
 settings = settings.model_copy(
     update={
         "device": config.device,
-        "precision": recommended_training_precision(
-            config.device, settings.model, backend=config.backend
-        ),
-        "bucketed_shapes": True,
-        "live_tokens": True,
+        "precision": recommended_training_precision(config.device, settings.model),
     }
 )
 ```
 
-Training precision selection is separate from MLX's unconfigured policy default
-and from managed evaluation:
+Training precision selection is separate from managed evaluation:
 
 | Context | Rule |
 | --- | --- |
-| CUDA training (`backend="torch"`, `device="cuda"`) | `"bf16"` when attention is on, `hidden_dim >= 160` (`BF16_MIN_HIDDEN_DIM`), and head width (`hidden_dim // num_attention_heads`) is divisible by 8; else `"float32"`. Never selects `"tf32"`. |
-| MLX training (`backend="mlx"`, `device="mps"`) | `"bf16"` when `hidden_dim >= 160` (`BF16_MIN_HIDDEN_DIM`); else `"float32"`. |
-| Torch MPS and any CPU training | `"float32"`. (`backend="mlx"` with `device="cuda"` raises `ValueError`.) |
+| CUDA training (`device="cuda"`) | `"bf16"` when attention is on, `hidden_dim >= 160` (`BF16_MIN_HIDDEN_DIM`), and head width (`hidden_dim // num_attention_heads`) is divisible by 8; else `"float32"`. Never selects `"tf32"`. |
+| MPS and CPU training | `"float32"`. |
 | Managed evaluation | `recommended_eval_precision` ([Evaluation precision](evaluation.md#etude-evaluation)). |
-| Unconfigured MLX policies | `manabot.backends.mlx.arrays.default_precision` (`bfloat16` from width 160). |
 
 | `precision` | What changes |
 | --- | --- |
 | `float32` (default) | Nothing; the process's own TF32 switches are left as they were. |
 | `tf32` | For the loop, CUDA matmul and cuDNN may use TF32 tensor cores (`torch.backends.cuda.matmul.allow_tf32`, `torch.backends.cudnn.allow_tf32`). Every tensor stays float32. Always explicit. |
-| `bf16` | Torch uses autocast (keeping packed GRUs at their parameters' float32 dtype on CPU, MPS and CUDA) and MLX temporarily casts the policy weights for collection, bootstrap and learner forwards. Forward outputs, behavior log-probabilities, targets, losses, master weights and Adam state stay float32. |
+| `bf16` | Torch uses autocast (keeping packed GRUs at their parameters' float32 dtype on CPU, MPS and CUDA) for collection, bootstrap and learner forwards. Forward outputs, behavior log-probabilities, targets, losses, master weights and Adam state stay float32. |
 
 Self-play TF32 requires CUDA. Self-play BF16 requires CUDA (with
-`torch.cuda.is_bf16_supported()`, checked at learner startup) or MPS. The field
-is serialized in every `SelfPlay`, so a run's recorded config names the
-precision it trained under. Declare reduced-precision variants as new recipes.
+`torch.cuda.is_bf16_supported()`, checked at learner startup) or MPS.
+CUDA BF16 training disables cuDNN TF32 for the duration of the stage.
+The precision field is serialized in every `SelfPlay`, so a run's recorded
+config names the precision it trained under. Declare reduced-precision
+variants as new recipes.
 Precision changes no `ModelConfig` field, checkpoint or world
 binding: a checkpoint trained in any precision loads and runs in any other.
 Under reduced precision, watch `numerical/behavior_log_ratio_*`
@@ -1390,15 +1622,14 @@ update and update health in its error, and writes a private
 `numerical-incident/<failure>/` directory under `run.out`: `incident.json` (identities, shapes,
 extrema, counts), `tensors.pt` (up to 16 offending rows and 32 MiB, plus the
 triggering minibatch for optimizer failures) and `state.pt` (learner, Adam,
-EMA, gradients and RNGs, up to 512 MiB). On a sampled step, Torch and MLX record module norms
+EMA, gradients and RNGs, up to 512 MiB). On a sampled step, the learner records module norms
 after the gradient finiteness check and before the optimizer runs. A
 `nonfinite_parameters_after_step` incident therefore retains that sample.
 A `nonfinite_gradients` incident skips the failing step's sample.
 Incident files may contain invalid state. They
 never become admitted policies or recovery snapshots and cannot replay the
 whole iteration. The last valid checkpoint is unchanged. Collection and
-learning timers settle in `finally`. MLX writes `tensors.safetensors` and
-`state.safetensors` under the same evidence and state tensor byte limits.
+learning timers settle in `finally`.
 
 ### Validation
 
@@ -1418,7 +1649,7 @@ is `experiments/data/etu126/cuda-admission-20261008.json` in the artifact store.
 There is one recovery contract: a run carries on from the last state it saved,
 and Etude does the saving, the carrying and the calling again. The loop
 calls `run.save()` every update through Etude's `run.resume(export=, restore=, extra=)`
-API. Every backend writes the same four files into `out/state/save-NNNNNNNN/`:
+API. Tracked runs write four files into `out/state/save-NNNNNNNN/`:
 
 - `state.json` — Etude's clocks, seed, commit, file inventory and cumulative `Counts`
   (updates, transitions, optimizer steps, saved model settings, learning
@@ -1431,19 +1662,18 @@ API. Every backend writes the same four files into `out/state/save-NNNNNNNN/`:
   `precision`, `has_ema`, per-parameter `param_steps`, observation
   config, admitted setup with input readings and lookup-buffer digests, and SHA-256
   digests binding `Counts`, `continuation.json` and `sampling.safetensors`);
-- `sampling.safetensors` — backend sampling RNG arrays keyed by `sampling_domain`
-  (`mlx`, `torch:cpu`, `torch:cuda`, `torch:mps`).
+- `sampling.safetensors` — Torch sampling RNG arrays keyed by `sampling_domain`
+  (`torch:cpu`, `torch:cuda`, `torch:mps`).
 
-The target backend must support the saved model and precision.
-[Cross-backend continuation](../manabot/backends/README.md#continuing-a-run) ·
-[Tracked MLX training](../manabot/backends/mlx.md#tracked-training-and-recovery)
+The target device must support the saved model and precision.
+[Portable continuation](../manabot/backends/README.md#continuing-a-run)
 
 | The run | What carries it on |
 | --- | --- |
 | lost its machine, reached its deadline or was asked to stop, under a launch | Nothing to do: the launcher calls `train` again as another attempt, with the same `run.out`, until the run finishes or uses up its hours, dollars or attempts. |
 | ended unfinished: it failed and the bug is fixed, ran out of hours, was cancelled, or was interrupted locally | `uv run etude train RECIPE --resume` here, `uv run etude launch FILE --resume` on machines: another attempt of the same run on the current code. |
 | should go further than its target, finished or not | The same commands with `--until updates=N`: another attempt of the same run to a later target. A finished run is unfinished again until it reaches it. |
-| should branch, switch `backend` or `device`, or train further while preserving the parent | `uv run etude continue --run RUN --until updates=N` creates a child. Use `--config JSON` to change compatible execution settings ([portable learner continuation](#portable-learner-continuation)). |
+| should branch, switch `device`, or train further while preserving the parent | `uv run etude continue --run RUN --until updates=N` creates a child. Use `--config JSON` to change compatible execution settings ([portable learner continuation](#portable-learner-continuation)). |
 
 For a file declaring multiple runs, select one with `--job` and `--seed`
 before a launched resume. `etude continue` operates on launched runs; for an
@@ -1461,7 +1691,7 @@ its rows replace the earlier attempt's, so the record reads as one run.
 
 | Kept across a resume | Started again |
 | --- | --- |
-| Raw weights, EMA, Adam moments and per-parameter step counts, the completed update count and the other cumulative counts, the schedules that follow the update count, every published checkpoint, committed stream roots and action prefixes, host/minibatch RNGs, and — within the same sampling domain (`mlx`, `torch:cpu`, `torch:cuda`, `torch:mps`) — collector and framework sampling RNGs | Any uncommitted work after the last save; across sampling domains (Torch ↔ MLX or Torch across CUDA/MPS/CPU), sampling RNG reseeds deterministically from `(run.seed, counts.updates)` and logs `run/sampling_reseeded=1` on the first resumed update |
+| Raw weights, EMA, Adam moments and per-parameter step counts, the completed update count and the other cumulative counts, the schedules that follow the update count, every published checkpoint, committed stream roots and action prefixes, host/minibatch RNGs, and — within the same sampling domain (`torch:cpu`, `torch:cuda`, `torch:mps`) — collector and Torch sampling RNGs | Any uncommitted work after the last save; across sampling domains (Torch across CUDA/MPS/CPU), sampling RNG reseeds deterministically from `(run.seed, counts.updates)` and logs `run/sampling_reseeded=1` on the first resumed update |
 
 Work after the last save repeats, and Etude charges its hours and dollars to
 the run. Etude writes a save five minutes after the last one and always on the
@@ -1475,12 +1705,18 @@ at that starting update or later. If a save folder or a positive policy
 milestone survives but `out/state/current.json` is missing, self-play stops
 before writing a new attempt and reports the surviving output.
 
-Published policy milestones (`out/policies/NNNNNNNN-{raw,ema}.safetensors`)
-stay separate from `out/state/save-NNNNNNNN/`. Milestones are forward-compatible
-evaluation and warm-start artifacts with `world_binding`, `checkpoint_source`
-and catalog rebinding ([what refuses one](observation-and-model.md#what-a-checkpoint-is-bound-to)).
-Before installing the learner tensors, resume validates
-model settings, learning settings (`Counts.learning`), saved column readings,
+Etude rotates `out/state/save-NNNNNNNN/` and retains the milestones in
+`out/policies/`. Raw and EMA policies carry `world_binding` and
+`checkpoint_source` and support catalog rebinding for evaluation and warm
+starts. Learner milestones carry the same policy record (and v11 lookup buffers)
+for warm-Adam forks.
+[Checkpoint binding rules](observation-and-model.md#what-a-checkpoint-is-bound-to)
+
+Before installing the learner tensors from a rolling save, resume validates
+model settings, learning settings (`Counts.learning`, read through the learning
+schema so older saves receive defaults for omitted fields), admitted collection
+settings (including `deck_schedule`, refusing an added, removed, or modified
+schedule), saved column readings,
 observation settings (compared semantically through
 `ObservationConfig.from_checkpoint` so older saves that omitted default
 observation fields still match), precision, EMA presence, lookup-buffer
@@ -1489,7 +1725,9 @@ digests, parameter and Adam shapes/dtypes/finiteness, step bounds,
 `sampling.safetensors` digests. A save with `updates > 0` that predates
 `Counts.learning` is refused so a resumed run cannot silently pick up changed
 learning defaults (such as `logit_z_loss`). Resume it from the revision that
-started the run. Older portable saves can carry readings in `Counts` and
+started the run. A save whose `Counts.learning` omits `warmup_updates` resumes
+when the current run keeps `warmup_updates=0` and is refused when
+`warmup_updates > 0`. Older portable saves can carry readings in `Counts` and
 lookup-buffer digests in the learner header. The collector then replays and
 verifies the native game roots before the loop can commit the run record,
 publish a milestone or advance the saved update.
@@ -1518,18 +1756,15 @@ precision or lookup buffers fails when the saved state loads.
 - **Bit-identical trajectories across GPUs or sampling domains.** Stopping at a
   safe update boundary (`--until`, `--seconds`, or `ETUDE_STOP_FILE`) and
   resuming in the same sampling domain replays the same committed streams and
-  RNGs. On CPU float32, bounded Torch and MLX runs reproduce the uninterrupted
+  RNGs. On CPU float32, bounded Torch runs reproduce the uninterrupted
   learner tensors, optimizer clocks, native decisions and RNG state exactly.
   Each attempt measures its own training time. On accelerators, the saved
   arrays and stream state restore exactly, and subsequent arithmetic follows
   the device's float32/bf16 repeatability. Resuming across sampling domains
-  (Torch ↔ MLX, or Torch across CUDA/MPS/CPU) still verifies
+  (Torch across CUDA/MPS/CPU) still verifies
   `sampling.safetensors`'s digest, reseeds sampling deterministically from
   `(run.seed, counts.updates)`, and logs `run/sampling_reseeded=1` on the first
-  resumed update. On Torch → MLX, a conditional parameter can have fewer Adam
-  updates than the global step. MLX restores its moments and uses its saved
-  update count for bias correction. The first resumed update reports how many
-  parameter clocks trailed the global step in `run/adam_steps_aligned`.
+  resumed update.
 - **A check that a fix is compatible.** After a bug fix, `--resume` runs the
   current code as another attempt of the same run; `--source-repair-reason`
   is gone. Each attempt records its commit, existing checkpoints stay as
@@ -1542,15 +1777,14 @@ precision or lookup buffers fails when the saved state loads.
 A run continued with `etude continue --run RUN --until updates=N` is a new run
 that starts from a copy of its parent's `run.out`, so from its saved state with
 Adam, EMA, counts and live game streams: the same learner trained further, with
-the parent and its directory unchanged. Because both backends write the same
-four-file continuation layout, you can also switch `backend` or `device` (for
-example, continuing a CUDA Torch run on Apple Silicon MLX, or moving Torch
-between CUDA, MPS and CPU) as long as the precision matches and the target
-backend supports the model. Etude queues the child in the parent's pool,
-which must have a worker with the requested device and backend.
+the parent and its directory unchanged. Because saves use the portable
+four-file continuation layout, you can also switch `device` (for example,
+moving Torch between CUDA, MPS and CPU) as long as the precision matches and
+the target device supports the model. Etude queues the child in the parent's
+pool, which must have a worker with the requested device.
 
 ```bash
-uv run etude continue --run RUN --until updates=6400 --config '{"backend":"mlx","device":"mps"}'
+uv run etude continue --run RUN --until updates=6400 --config '{"device":"mps"}'
 ```
 
 The child runs the parent's job and seed, and keeps the saved model, learning
@@ -1558,12 +1792,13 @@ settings, policy input contract, rollout behavior and collection procedure.
 Its inherited save binds the authored match or sampled deck population and identifies retained
 pretrained and teacher policies to load. Saves written before these fields
 were recorded use the recipe settings and verify the fields the save carries.
-Use a fresh run warm-started from a published policy to change the learning
-objective. The child applies compatible `--config JSON`
+Use a fresh run started via `SelfPlay.pretrained` — from a milestone learner
+file to keep warm Adam and EMA, or from a published policy with
+`warmup_updates` — to change the learning objective
+([reuse a published policy](#reuse-a-published-policy)). The child applies compatible `--config JSON`
 overrides and `run.steps` counts to the new target. On its first update in
-the new sampling domain, the child logs `run/sampling_reseeded=1` (and
-`run/adam_steps_aligned` on Torch → MLX if any conditional parameter's step
-needed alignment). Use `etude continue` to branch or switch backend/device. A
+the new sampling domain, the child logs `run/sampling_reseeded=1`. Use
+`etude continue` to branch or switch device. A
 run that should simply go further with the same config is resumed with `--resume
 --until updates=N` and stays one run. Rates do not move with the target
 ([schedules and clocks](#schedules-and-clocks)). A parent at 26,000 updates can
@@ -1572,17 +1807,21 @@ rates keep their absolute formulas (update 26,001 uses LR
 `6.957944302072213e-6`, tau `0.0023684978179155515` under the default
 schedule).
 
-Pre-portable saves are refused on both Torch and MLX before model/reading
-diffing or tensor loading, leaving the save bytes and live weights untouched. A
-legacy Torch save holding `learner.pt` fails with:
+Retired and pre-portable saves are refused before model/reading diffing or
+tensor loading, leaving the save bytes and live weights untouched:
+
+- A retired MLX continuation save (`sampling_domain == "mlx"`) raises a
+  `ValueError` stating that MLX training was removed and to start a fresh run
+  warm-started from the run's published policy checkpoint.
+- A legacy Torch save holding `learner.pt` fails with:
 
 ```text
 ValueError: state.json: this save holds learner.pt, written before portable saves; resume it with manabot 0.2.5, or start a new run warm-started from the run's published policy
 ```
 
-A pre-portable MLX save holding `training.safetensors` fails with
-`ValueError: training.safetensors: unsupported pre-portable MLX save`; resume
-it on the revision that wrote it.
+- A pre-portable MLX save holding `training.safetensors` fails with
+  `ValueError: training.safetensors: unsupported pre-portable MLX save`; resume
+  it on the revision that wrote it.
 
 ## Game failures
 
@@ -1602,6 +1841,14 @@ observation-capacity failures during active steps, recorded as `resource_limit`
 separately from engine errors. This option defaults to false and is omitted
 from serialization when false, preserving frozen configurations.
 
+Scene training records an `unreadable` game when the native projection fails
+or returns a word outside the input vocabulary. `unreadable_threshold` sets
+an additional allowance as a fraction of the full window, enforced from the
+first game. At `0.01` with `window=100`, one unreadable game can be replaced
+and a second in that window stops the run with its word or projection site.
+The default zero stops on the first unreadable game. Run state counts these
+receipts by token key or native projection site.
+
 Recovery discards only the affected game's uncommitted samples from both seats;
 earlier completed games, committed updates and other streams survive. Other
 active streams advance once. Replacement uses the native next seed and declared
@@ -1614,7 +1861,8 @@ replacement rows until the batch again holds `streams × transitions`
 ([batch closure](#batch-closure)).
 
 The rolling window counts completed games, engine failures, resource limits,
-truncations and action limits once per settled native game. Run interruptions
+unreadable decisions, truncations and action limits once per settled native
+game. Run interruptions
 are Etude attempts, outside that denominator. Each attempt appends to its own
 ledger under `game-attempts/` and starts by counting every earlier one, so a
 resumed run keeps counting from where it stopped, including games after the
@@ -1626,7 +1874,7 @@ recovery with threshold `0.25`, window `100` and warmup `100`: 25/100 continues,
 26/100 stops. These are pilot settings, not changed global defaults.
 
 Setup/reset, malformed buffers, invalid provenance, numerical and infrastructure
-failures remain fatal. An unencodable replacement root stops the run; process
+failures remain fatal. A v11 replacement root that exceeds its buffers stops the run. Process
 aborts, OOM and hangs belong to the external supervisor. Evaluation retains
 failed/incomplete games in their original scheduled slots, never replacing them
 with successful games. Training replacement biases learning toward games that
@@ -1635,9 +1883,12 @@ fit the declared limits.
 Each `game-attempts/NNNN.jsonl` is a private, append-only, fsynced ledger.
 A failure receipt retains the setup, seed, stream, seat, action prefix through
 the rejected action, native pre-command frame and error. Resource-limit
-receipts also retain the observation configuration. When the ledger opens, it
-binds the engine build and writes it in the top-level `identities` object on
-each subsequent non-completed line.
+receipts also retain the observation configuration. An unreadable receipt
+keeps the Scene decision settings, card-frame layout and pending frame after
+all retained actions. Replay uses the recorded layout, or the default
+20-column layout for older receipts that omit it. Each
+non-completed line writes the engine build bound at ledger open in its
+`identities` object.
 
 Replay a receipt by its one-based line number. Selecting a completed game
 exits with code 2.
@@ -1663,14 +1914,13 @@ under the run's `run.out / "failures"` or `.runs/game-failures/`
 elsewhere. Failure evidence is immutable, mode 0600 and fsynced; a storage failure is
 attached to the original exception. Coverage includes strict self-play,
 `sim.rollout` and vector environments, search players (flat-MC and rollout
-pool roots), selection journals, and arena evaluation, which journals
-each pending Command under `failures/` before execution (pass
-`keep_game_logs=True` to keep journals of successful games).
+pool roots), selection journals, and evaluation, which keeps each invalid
+leg's game record under `<out>/arena/<match key>/failures/` (pass
+`keep_game_logs=True` to keep every leg).
 
 ```sh
 uv run python -m manabot.training.state.game_errors RUN_DIR/out/failures/ID.jsonl --attempt 1 --seconds 30
-uv run python -m manabot.sim.replay .runs/arena/traces/CELL.commands.jsonl.gz --game 1 --seconds 30
-uv run python -m manabot.sim.replay .runs/arena/failures/CELL.SEED.LEG.jsonl --game 1 --seconds 30
+uv run python -m managym.replay OUT/arena/MATCH/failures/DEAL.LEG.jsonl --seconds 30
 ```
 
 Failure replay runs in a bounded subprocess. Game records require matching

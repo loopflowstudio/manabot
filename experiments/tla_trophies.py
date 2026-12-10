@@ -88,8 +88,6 @@ def settings(config: Config) -> "SelfPlay":
         transitions=1 if local else 64,
         workers=1,
         precision="float32",
-        bucketed_shapes=True,
-        live_tokens=not local,
         bootstrap_rows=config.rows,
         learner_rows=config.rows,
         checkpoint_every=config.checkpoint_every,

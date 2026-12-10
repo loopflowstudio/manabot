@@ -15,7 +15,6 @@ import argparse
 
 import torch
 
-import manabot.backends.torch as torch_backend
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
@@ -58,11 +57,11 @@ def _report(
 ) -> None:
     batch = batch.as_trajectories()
     targets = compute_batch_targets(
-        torch_backend, learner, AdmittedRollout(learner.agent, batch), learning
+        learner, AdmittedRollout(learner.agent, batch), learning
     )
     advantages = targets.advantages.flatten().numpy()
     value_targets = targets.expected_targets.flatten().numpy()
-    kept = targets.selected.flatten().numpy()
+    kept = targets.selected.ravel()
     values = batch.values.flatten()
     rewards = batch.rewards.flatten()
     ends = batch.dones.flatten()
@@ -117,7 +116,7 @@ def main() -> None:
     try:
         for iteration in range(1, args.updates + 1):
             batch = collect(collector, agent, 64)
-            update_damped_iteration(torch_backend, learner, batch, learning, iteration)
+            update_damped_iteration(learner, batch, learning, iteration)
         _report(collect(collector, agent, 64), learner, learning, args.rows)
     finally:
         close_collector(collector)

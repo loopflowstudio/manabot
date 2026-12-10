@@ -4,8 +4,8 @@ from collections.abc import Callable
 from typing import Protocol
 
 from manabot.env.env import Env
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig
+from manabot.policy.game_input import PolicySpace
 import managym
 
 type GameChoice = Callable[[Env, managym.Observation, int], int]
@@ -13,7 +13,7 @@ type GameChoice = Callable[[Env, managym.Observation, int], int]
 
 class GamePlayer(Protocol):
     @property
-    def space(self) -> ObservationSpace | None: ...
+    def space(self) -> PolicySpace | None: ...
 
     def admit(self, match: MatchConfig) -> None: ...
 

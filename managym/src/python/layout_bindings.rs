@@ -87,7 +87,7 @@ pub struct PackedTableLayout {
 }
 
 impl PackedTableLayout {
-    fn new(key: &str, array: &ArrayLayout) -> PyResult<Self> {
+    pub(super) fn new(key: &str, array: &ArrayLayout) -> PyResult<Self> {
         let seat_axis = array.packed_seat_axis(key);
         let axis = usize::from(seat_axis);
         let capacity = array.shape[axis].expect("resolved capacity");

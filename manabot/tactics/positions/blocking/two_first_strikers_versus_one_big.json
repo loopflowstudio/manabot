@@ -1,0 +1,47 @@
+{
+  "name": "two_first_strikers_versus_one_big",
+  "category": "blocking",
+  "note": "Double-block with first strike so both blockers survive the Rhino. A solo block leaves too little power for lethal on the next attack.",
+  "decks": {
+    "hero": {"Mai, Scornful Striker": 1, "Master Piandao": 1, "Plains": 38},
+    "villain": {"Plains": 39, "Rough Rhino Cavalry": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "battlefield": [
+        {"name": "Master Piandao"},
+        {"name": "Mai, Scornful Striker"}
+      ]
+    },
+    "villain": {
+      "life": 6,
+      "battlefield": [
+        {"name": "Rough Rhino Cavalry"}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "decline"},
+    {"kind": "decline"},
+    {"kind": "pass"},
+    {"kind": "attack", "card": "Rough Rhino Cavalry"}
+  ],
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "block", "card": "Mai, Scornful Striker", "attacker": "Rough Rhino Cavalry"},
+    {"kind": "block", "card": "Master Piandao", "attacker": "Rough Rhino Cavalry"},
+    {"kind": "pass"},
+    {"kind": "play_land", "card": "Plains"},
+    {"kind": "attack", "card": "Mai, Scornful Striker"},
+    {"kind": "attack", "card": "Master Piandao"}
+  ],
+  "traps": [
+    [{"kind": "decline"}],
+    [
+      {"kind": "block", "card": "Mai, Scornful Striker", "attacker": "Rough Rhino Cavalry"},
+      {"kind": "decline"}
+    ]
+  ],
+  "win_by": 3
+}

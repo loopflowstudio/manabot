@@ -135,7 +135,7 @@ def main() -> None:
                 )
                 payload = _settled_message(ws)
                 assert payload["launch"] == launch_id
-                assert payload["frame"]["prompt"]
+                assert payload["recovery"]["frame"]["prompt"]
                 ws.send(
                     json.dumps(
                         {
@@ -151,7 +151,7 @@ def main() -> None:
                     )
                 )
                 payload = _settled_message(ws)
-                frame = payload["frame"]
+                frame = payload["recovery"]["frame"]
                 for step in range(300):
                     if frame["projection"]["game_over"]:
                         break
@@ -179,8 +179,15 @@ def main() -> None:
             traces = json.loads(get("/api/traces"))
             assert isinstance(traces, list) and traces
             trace_id = traces[0]["id"]
-            replay = json.loads(get(f"/api/traces/{trace_id}/decisions"))
-            assert replay
+            route = f"/api/traces/{trace_id}"
+            index = json.loads(get(f"{route}/recording"))
+            key = next(
+                position["key"]
+                for position in index["positions"]
+                if position["kind"] == "choice"
+            )
+            choice = json.loads(get(f"{route}/positions/{key}"))
+            assert choice["decision"]["frame"]["offers"]
         finally:
             process.send_signal(signal.SIGINT)
             try:

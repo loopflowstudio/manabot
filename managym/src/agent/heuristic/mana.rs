@@ -1,6 +1,7 @@
 //! Estimate which printed costs the visible pool and untapped sources can cover.
 
 use super::{knowledge::profile, value, Board};
+use crate::state::card::Keyword;
 use crate::state::mana::{Color, ManaCost};
 
 #[derive(Default)]
@@ -25,7 +26,9 @@ impl Mana {
         for p in board.permanents(own).iter().filter(|p| {
             !p.tapped
                 && !p.abilities_lost
-                && (!value::is_creature(p) || !p.is_summoning_sick || p.keywords.haste)
+                && (!value::is_creature(p)
+                    || !p.is_summoning_sick
+                    || p.keywords.has(Keyword::Haste))
         }) {
             let colors = profile(p.registry_key, 0).map_or(0, |p| p.mana_colors);
             if colors != 0 || p.card_types.is_land {
@@ -49,7 +52,10 @@ impl Mana {
             costs
                 .iter()
                 .flatten()
-                .map(|cost| i32::from(cost.cost[color]))
+                .map(|cost| {
+                    i32::from(cost.cost[color])
+                        + i32::from(cost.phyrexian.get(color).copied().unwrap_or_default())
+                })
                 .sum()
         });
         let hybrid = || {

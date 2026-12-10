@@ -1,1 +1,1 @@
-"""Academy experience server package: authoritative play, presentation, study."""
+"""Academy experience server for authoritative play, presentation and replay."""

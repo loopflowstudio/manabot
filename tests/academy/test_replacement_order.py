@@ -72,7 +72,7 @@ def test_damage_replacement_offers_reach_policy_text_and_academy(
             "mana_payment": "auto",
             "seed": 1,
         }
-    )["frame"]
+    )["recovery"]["frame"]
     assert game.env is not None and game.trace is not None
     sources = {
         "Crystal Barricade": "Prevent all damage",

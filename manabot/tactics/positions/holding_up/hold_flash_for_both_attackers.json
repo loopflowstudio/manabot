@@ -1,0 +1,52 @@
+{
+  "name": "hold_flash_for_both_attackers",
+  "category": "holding_up",
+  "note": "Keep mana for Aang to airbend one attacker and help cover the other. Tapping out for the Freedom Fighters lets the two attackers finish the game.",
+  "decks": {
+    "hero": {"Aang, Swift Savior": 1, "Earth Kingdom Soldier": 1, "Island": 35, "Mountain": 1, "Plains": 1, "Treetop Freedom Fighters": 1},
+    "villain": {"Fire Nation Raider": 1, "Plains": 38, "Wind Drake": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Aang, Swift Savior", "Treetop Freedom Fighters"],
+      "battlefield": [
+        {"name": "Earth Kingdom Soldier"},
+        {"name": "Island"},
+        {"name": "Plains"},
+        {"name": "Mountain"}
+      ]
+    },
+    "villain": {
+      "life": 5,
+      "battlefield": [
+        {"name": "Fire Nation Raider"},
+        {"name": "Wind Drake"}
+      ]
+    }
+  },
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "pass"},
+    {"kind": "cast", "card": "Aang, Swift Savior"},
+    {"kind": "target", "side": "villain", "card": "Fire Nation Raider"},
+    {"kind": "attack", "card": "Earth Kingdom Soldier"},
+    {"kind": "decline"},
+    {"kind": "pass"},
+    {"kind": "decline"},
+    {"kind": "pass"},
+    {"kind": "cast", "card": "Treetop Freedom Fighters"},
+    {"kind": "play_land", "card": "Island"},
+    {"kind": "attack", "card": "Treetop Freedom Fighters"},
+    {"kind": "attack", "card": "Aang, Swift Savior"},
+    {"kind": "attack", "card": "Earth Kingdom Soldier"},
+    {"kind": "decline"}
+  ],
+  "allow_prefixes": [
+    [{"kind": "cast", "card": "Aang, Swift Savior"}]
+  ],
+  "traps": [
+    [{"kind": "cast", "card": "Treetop Freedom Fighters"}]
+  ],
+  "win_by": 3
+}

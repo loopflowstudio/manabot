@@ -48,12 +48,18 @@ def test_configured_search_executes_learn_without_moving_source(reverse):
 def test_same_tape_parity_and_tampered_persisted_command():
     receipt = attempt(0, True)
     assert receipt["status"] == "passed", receipt.get("error")
+    wrong_checkpoint = deepcopy(receipt)
+    wrong_checkpoint["checkpoints"][0]["semantic_event_cursor"] += 1
+    with pytest.raises(
+        RuntimeError, match="surface=headless from_revision=0 field=checkpoint"
+    ):
+        verify_attempt(wrong_checkpoint)
     wrong_seed = deepcopy(receipt)
     wrong_seed["seed"] = 17
     with pytest.raises(RuntimeError, match="seed"):
         verify_attempt(wrong_seed)
     changed = deepcopy(receipt)
-    changed["replay"]["decisions"][0]["command"]["offer_id"] = "forged"
+    changed["recording"]["events"][0]["decision"]["command"]["offer_id"] = "forged"
     with pytest.raises((ValueError, RuntimeError)):
         verify_attempt(changed)
 
@@ -70,7 +76,7 @@ def test_total_command_cap_includes_opponent_turns():
 )
 def test_learn_rejections_preserve_full_root(tmp_path, field, value):
     session = GameSession(trace_dir=tmp_path)
-    frame = session.new_game({"demo": "learn"})["frame"]
+    frame = session.new_game({"demo": "learn"})["recovery"]["frame"]
     command = {
         "command_id": "invalid-learn",
         "match_id": frame["match_id"],
@@ -89,5 +95,10 @@ def test_learn_rejections_preserve_full_root(tmp_path, field, value):
 
 def test_source_identity_includes_relocated_evidence_producer() -> None:
     paths = {row["path"] for row in source_identity()["files"]}
+    assert (
+        "conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0.json" in paths
+    )
+    assert "conformance/authority_probe.py" in paths
     assert "conformance/learn_lesson_evidence.py" in paths
     assert "managym/academy/server.py" in paths
+    assert "managym/src/decision.rs" in paths

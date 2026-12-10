@@ -1,0 +1,18 @@
+#!/bin/sh
+
+set -eu
+
+if [ "$#" -ne 0 ]; then
+    echo 'usage: ./scripts/record-conformance' >&2
+    exit 2
+fi
+
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$ROOT"
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
+
+uv sync --locked --inexact --extra dev --extra play --no-install-package managym
+uv run --no-sync python scripts/build_managym_extension.py
+cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- record --root conformance/semantic-kernel-w17-v6
+uv run --no-sync python -m scripts.generate_authored_match_receipt
+uv run --no-sync python -m conformance.authored_match_parity write

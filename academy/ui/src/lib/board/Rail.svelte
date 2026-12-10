@@ -10,10 +10,10 @@
    */
   import { tick, type Snippet } from 'svelte';
   import { decisionGroupDisclosureCopy, type DecisionGroupKind } from '$lib/decision-group';
-  import type { ExperienceFrame } from '$lib/types';
+  import type { DecisionObjectView, ExperienceFrame } from '$lib/types';
   import type { InspectChoice } from './inspect';
   import type { HistoryLine, HistoryTurn } from './history';
-  import { committed, offerChoiceLabel, offerText, type PrimaryLabel } from './prompt';
+  import { offerChoiceLabel, offerText, type PrimaryLabel } from './prompt';
   import { formatProbability, type OfferEvidence } from './replay';
   import { formatScore, markText, type DecisionMark } from '$lib/analysis';
   import ManaText from './ManaText.svelte';
@@ -108,7 +108,25 @@
   const choosers = (placed: PlacedOffer): string => [isChosen(placed) ? 'you' : '', isFirst(placed) ? 'its choice' : ''].filter(Boolean).join(' · ');
 
   const context = $derived(frame.projection.decision_context);
-  const paid = $derived(committed(frame));
+  const targetStackIds = $derived.by(() => {
+    const ids = new Set<number>();
+    const assignment = context?.retarget;
+    if (assignment) {
+      const subject = assignment.subject.kind === 'stack' ? assignment.subject.id : assignment.subject.original;
+      if (subject != null) ids.add(subject);
+      for (const target of [...assignment.chosen, assignment.keep?.target]) {
+        if (target?.subject.kind === 'stack') ids.add(target.subject.id);
+      }
+    }
+    for (const offer of frame.offers) {
+      for (const { object, role } of offer.subjects ?? []) {
+        if (role === 'target' && object.subject.kind === 'stack') ids.add(object.subject.id);
+      }
+    }
+    return ids;
+  });
+  const paid = $derived(context?.paid ?? []);
+  const battlefield = $derived([...view.you.player.battlefield, ...view.opponent.player.battlefield]);
   const detail = $derived(context?.instruction ?? frame.prompt?.instruction ?? '');
   const secondary = $derived(view.buttons.filter(placed => placed !== view.primary));
   const mine = (controller: number): boolean => controller === frame.projection.agent.player_index;
@@ -125,6 +143,7 @@
   });
 
   let logList = $state<HTMLElement | null>(null);
+  let stackList = $state<HTMLOListElement | null>(null);
   let expanded = $state<Set<string>>(new Set());
   let choicesOpen = $state(true);
   const hasChoicesBlock = $derived((!over && !recording) || frame.offers.length > 0);
@@ -317,11 +336,12 @@
     {#if stack.length}
       <section use:region={{ across: !onjump }} class="stack" aria-label="Stack">
         <h3><span class="type-heading stack-heading">On the stack · {stack.length}</span></h3>
-        <ol>
+        <ol bind:this={stackList}>
           {#each stack as item, index (item.entry.id)}
+            {@const referenced = targetStackIds.has(item.entry.id)}
             {@const hitPlayers = item.entry.combat_damage_to_players?.map(seat => mine(seat) ? 'you' : opponentName).join(' and ')}
             {@const damageHistory = hitPlayers ? `Source dealt combat damage to ${hitPlayers} this turn` : ''}
-            {@const provenance = stackProvenance(item.entry)}
+            {@const provenance = stackProvenance(item.entry, item.sneakDefender)}
             <li>
               <button type="button" class="stack-entry" class:legal={live && item.offers.length > 0} class:top={index === 0}
                 data-testid="stack-entry" data-stack-entry={item.entry.id} data-connect-source={stackSources?.has(item.entry.id) || undefined} data-drop={drop === item.entry.id || undefined}
@@ -331,13 +351,14 @@
                 data-travel-source={item.entry.source_permanent !== undefined ? `perm:${item.entry.source_permanent}` : undefined}
                 data-travel-side={mine(item.entry.controller) ? 'you' : 'opponent'}
                 data-travel-name={stackSubjectName(item) ?? stackName(item)}
-                aria-label={`${stackAccessibleName(item)}${provenance.map(tag => `, ${tag}`).join('')}${item.targets.length ? `, targeting ${item.targets.join(' and ')}` : ''}${damageHistory ? `. ${damageHistory}` : ''}, ${mine(item.entry.controller) ? 'yours' : opponentName + "'s"}${item.offers.length ? ` — ${item.offers.map(placed => placed.offer.label).join('; ')}` : ''}`}
+                aria-label={`${stackAccessibleName(item)}${referenced ? ` · #${item.entry.id}` : ''}${provenance.map(tag => `, ${tag}`).join('')}${item.targets.length ? `, targeting ${item.targets.join(' and ')}` : ''}${damageHistory ? `. ${damageHistory}` : ''}, ${mine(item.entry.controller) ? 'yours' : opponentName + "'s"}${item.offers.length ? ` — ${item.offers.map(placed => placed.offer.label).join('; ')}` : ''}`}
                 onclick={event => onstack(item, event.currentTarget)}
                 {...hover({ kind: 'stack', entry: item.entry.id })}>
                 <Thumb name={stackSubjectName(item)} />
                 <span class="entry-text">
                   <span class="entry-title">
                     <span class="truncate entry-name" title={stackName(item)}><ManaText text={stackName(item)} size={13} /></span>
+                    {#if referenced}<span class="tag type-caption">#{item.entry.id}</span>{/if}
                     {#each provenance as tag (tag)}<span class="tag type-caption" data-testid="stack-provenance">{tag}</span>{/each}
                   </span>
                   {#if item.targets.length}<span class="type-caption targets" data-testid="stack-targets">→ {item.targets.join(', ')}</span>{/if}
@@ -394,10 +415,70 @@
           <p class="type-body text-ink-2" data-testid="decision-prompt">The live session is unavailable. These choices belong to the last recorded decision and cannot be submitted.</p>
         {:else if frame.prompt}
           <p class="type-prompt text-ink" data-testid="decision-prompt" data-kind={frame.action_space}><ManaText text={line} size={16} /></p>
+          {#snippet inspectPermanent(id: number, label: string)}
+            {@const choice = { kind: 'permanent', id } as const}
+            <button type="button" class="card-ref" data-inspect-permanent={id}
+              onclick={event => oninspect(choice, event.currentTarget)} {...hover(choice)}>
+              <ManaText text={label} size={13} />
+            </button>
+          {/snippet}
+          {#snippet targetReference(target: DecisionObjectView | null)}
+            {#if !target}
+              <span>Target unavailable</span>
+            {:else if target.subject.kind === 'stack'}
+              {@const id = target.subject.id}
+              {@const label = `${target.label} · #${id}`}
+              {#if stack.some(item => item.entry.id === id)}
+                <button type="button" class="card-ref" onclick={() => stackList?.querySelector<HTMLElement>(`[data-stack-entry="${id}"]`)?.focus()}
+                  aria-label={`Inspect ${label} on the stack`}>
+                  <ManaText text={label} size={13} />
+                </button>
+              {:else}
+                <ManaText text={label} size={13} />
+              {/if}
+            {:else if target.subject.kind === 'object' && battlefield.some(permanent => permanent.id === target.display_id)}
+              {@const sameName = battlefield.some(permanent => permanent.name === target.label && permanent.id !== target.display_id)}
+              {@render inspectPermanent(target.display_id, sameName ? `${target.label} · #${target.display_id}` : target.label)}
+            {:else}
+              <ManaText text={target.label} size={13} />
+            {/if}
+          {/snippet}
           {#if paid.length}
             <div class="committed" data-testid="decision-committed">
               <h3 class="type-caption text-ink-3">Committed to this cost</h3>
-              <ol>{#each paid as phrase, at (at)}<li class="type-body text-ink"><ManaText text={phrase} size={13} /></li>{/each}</ol>
+              <ol>
+                {#each paid as { phrase, object }, at (at)}
+                  <li class="type-body text-ink">
+                    {#if object && battlefield.some(permanent => permanent.id === object.display_id)}
+                      {@render inspectPermanent(object.display_id, phrase)}
+                    {:else}
+                      <ManaText text={phrase} size={13} />
+                    {/if}
+                  </li>
+                {/each}
+              </ol>
+            </div>
+          {/if}
+          {#if context?.copy_order?.length}
+            <div class="copy-order" data-testid="copy-order">
+              <h3 class="type-caption text-ink-3">Copies to resolve in this order</h3>
+              <ol>
+                {#each context.copy_order as recipient (recipient.display_id)}
+                  <li class="type-body text-ink">
+                    {@render targetReference(recipient)}
+                  </li>
+                {/each}
+              </ol>
+            </div>
+          {/if}
+          {#if context?.retarget?.chosen.length}
+            <div class="target-order" data-testid="retarget-chosen">
+              <h3 class="type-caption text-ink-3">Selected targets</h3>
+              <ol>
+                {#each context.retarget.chosen as target, slot (slot)}
+                  <li class="type-body text-ink">{@render targetReference(target)}</li>
+                {/each}
+              </ol>
             </div>
           {/if}
           {#if hint}<p class="type-caption text-ink-3 hint" data-testid="decision-hint">{hint}</p>{/if}
@@ -416,7 +497,7 @@
                         <tr class:chosen={row.id === evidence.chosen}>
                           <td>{row.id === evidence.chosen ? '✓ ' : ''}<ManaText text={row.label} size={12} /></td>
                           {#if evidence.search.some(candidate => candidate.prior !== null)}<td>{row.prior === null ? '—' : formatProbability(row.prior)}</td>{/if}
-                          <td>{row.score === null ? '—' : row.score.toFixed(3)}</td>
+                          <td>{row.pruned ? 'Not searched' : row.score === null ? '—' : row.score.toFixed(3)}</td>
                           <td>{row.updated === null ? '—' : formatProbability(row.updated)}</td>
                         </tr>
                       {/each}
@@ -566,6 +647,8 @@
   .committed ol { list-style: none; margin: 2px 0 0; padding: 0; }
   .committed li { padding-left: 10px; border-left: 2px solid var(--planned); line-height: 20px; }
   .committed li + li { margin-top: 2px; }
+  .copy-order ol, .target-order ol { list-style: decimal; margin: 2px 0 0; padding-left: 1.5rem; }
+  .card-ref { text-align: left; text-decoration: underline; text-underline-offset: 2px; }
   .primary:disabled { background: var(--bg-muted); color: var(--text-secondary); opacity: 1; }
   .secondary { width: 100%; height: auto; min-height: 32px; padding-block: 5px; justify-content: flex-start; text-align: left; white-space: normal; }
   .pass-turn { flex: none; display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; padding: 0 8px; height: 38px; }

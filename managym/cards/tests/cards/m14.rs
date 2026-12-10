@@ -52,6 +52,28 @@ fn mindsparker_burns_opponents_casting_white_or_blue_instants_and_sorceries() {
 }
 
 #[test]
+fn mindsparker_triggers_once_for_a_white_blue_spell_and_survives_its_countering() {
+    use crate::support::play::{cast, choose_mode, resolve_top};
+
+    let mut s = five_color_setup(&["Mindsparker", "Fatehold Charm", "Counterspell"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.force_permanent_on_battlefield(1, "Mindsparker");
+    s.set_player_mana_pool(1, "UU");
+    let spell = cast(&mut s, "Fatehold Charm");
+    choose_mode(&mut s, 0);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    let mut countered = s.clone();
+    crate::counter_pending_spell(&mut countered, spell, 1);
+    resolve_top(&mut countered);
+    countered.assert_life(0, 18);
+    assert!(countered.game().state.stack_objects.is_empty());
+
+    resolve_top(&mut s);
+    s.assert_life(0, 18);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
+}
+
+#[test]
 fn token_producer_primeval_bounty() {
     let mut s = five_color_setup(&["Primeval Bounty", "Gray Ogre", "Sol Ring"]);
     enter_and_settle(&mut s, "Primeval Bounty");
@@ -76,6 +98,34 @@ fn token_producer_primeval_bounty() {
 }
 
 #[test]
+fn primeval_bounty_resolves_each_cast_trigger_independently_of_its_spell() {
+    use crate::support::play::resolve_top;
+    for creature in [true, false] {
+        let mut s = five_color_setup(&["Primeval Bounty", "Gray Ogre", "Sol Ring", "Counterspell"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.set_player_mana_pool(1, "UU");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Primeval Bounty");
+        let spell = cast_owned(&mut s, if creature { "Gray Ogre" } else { "Sol Ring" });
+        if !creature {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        assert_eq!(s.game().state.stack_objects.len(), 2);
+        let mut countered = s.clone();
+        crate::counter_pending_spell(&mut countered, spell, 1);
+        for branch in [&mut s, &mut countered] {
+            resolve_top(branch);
+            assert_eq!(
+                branch.battlefield_permanents_named(0, "Beast Token").len(),
+                usize::from(creature)
+            );
+            assert_eq!(counters(branch, ogre), if creature { 0 } else { 3 });
+        }
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
+    }
+}
+
+#[test]
 fn rise_of_the_dark_realms_takes_every_graveyard_creature_under_the_caster() {
     let (s, moved) = crate::return_from_two_graveyards("Rise of the Dark Realms");
     let state = &s.game().state;
@@ -94,4 +144,154 @@ fn rise_of_the_dark_realms_takes_every_graveyard_creature_under_the_caster() {
         4,
         "both Sailors and the Drake entered with Momo under one controller"
     );
+}
+
+#[test]
+fn cr_610_3d_banisher_priests_return_both_cards_together() {
+    use crate::support::{
+        game::{five_color_setup, inject_ability},
+        inspect::{card_of, zone_of},
+        play::{cast, enter_until_target, settle, spend_colorless},
+    };
+    use managym::state::{
+        ability::{Ability, Condition, Effect, ObjectSelector, TriggerCondition, TriggerSubject},
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_setup(&[
+        "Banisher Priest",
+        "Day of Judgment",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let targets = ["Gray Ogre", "Hill Giant"].map(|name| s.force_permanent_on_battlefield(1, name));
+    let cards = targets.map(|id| card_of(&s, id));
+    // Each returning creature checks that the other is already on the battlefield.
+    for card in cards {
+        inject_ability(
+            &mut s,
+            card,
+            Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
+                },
+                intervening_if: Some(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::creature()).count(),
+                    2,
+                )),
+                program: vec![Effect::draw_cards(1.into())].into(),
+            },
+        );
+    }
+    let priests = targets.map(|target| {
+        let priest = enter_until_target(&mut s, "Banisher Priest");
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        priest
+    });
+    for card in cards {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
+    let hand = s.zone_size(1, ZoneType::Hand);
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    for card in priests {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+    for card in cards {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    }
+    assert_eq!(s.zone_size(1, ZoneType::Hand), hand + 2);
+}
+
+/// A Banisher Priest that leaves before its entry trigger resolves exiles
+/// nothing (CR 610.3c), and a creature returning when Priest dies was not on
+/// the battlefield to see it die (CR 603.10a).
+#[test]
+fn banisher_priest_leaving_early_exiles_nothing_and_the_returned_card_misses_its_death() {
+    use crate::support::{
+        game::inject_ability,
+        inspect::card_of,
+        play::{bolt, enter_until_target},
+    };
+    use managym::state::{
+        ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+        predicate::CardPredicate,
+    };
+
+    for early in [true, false] {
+        let mut s = five_color_setup(&["Banisher Priest", "Gray Ogre", "Lightning Bolt"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        inject_ability(
+            &mut s,
+            ogre_card,
+            Ability::Triggered {
+                condition: TriggerCondition::dies(TriggerSubject::another(
+                    CardPredicate::creature(),
+                )),
+                intervening_if: None,
+                program: vec![Effect::draw_cards(1.into())].into(),
+            },
+        );
+        let priest_card = enter_until_target(&mut s, "Banisher Priest");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        if !early {
+            settle(&mut s);
+            assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+        }
+        let hand = s.zone_size(1, ZoneType::Hand);
+        let priest = permanent_of(&s, priest_card).unwrap();
+        if early {
+            s.pass_priority(); // the trigger was placed while player 1 held priority
+        }
+        bolt(&mut s, priest);
+        settle(&mut s);
+        assert!(permanent_of(&s, priest_card).is_none());
+        assert!(permanent_of(&s, ogre_card).is_some());
+        let drawn = if early { 1 } else { 0 };
+        assert_eq!(s.zone_size(1, ZoneType::Hand), hand + drawn);
+    }
+}
+
+/// A token copy of Banisher Priest returns its exiled card when the token is
+/// exiled at the next end step. Splinter Twin stands in for Seance.
+#[test]
+fn banisher_priest_token_returns_its_card_when_the_token_is_exiled() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::card_of,
+        play::{activate, cast},
+    };
+
+    let mut s = five_color_setup(&["Banisher Priest", "Splinter Twin", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let priest = s.force_permanent_on_battlefield(0, "Banisher Priest");
+    clear_summoning_sickness(&mut s, priest);
+    cast(&mut s, "Splinter Twin");
+    assert!(s.choose_target(Target::Permanent(priest)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    activate(&mut s, priest, 0);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Banisher Priest").len(),
+        2
+    );
+
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Banisher Priest").len(),
+        1
+    );
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
 }

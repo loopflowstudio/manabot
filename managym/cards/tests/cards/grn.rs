@@ -47,6 +47,25 @@ fn printed_creature_swiftblade_vindicator() {
     );
 }
 
+#[test]
+fn swiftblade_vindicator_tramples_after_its_blocker_dies_in_first_strike() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, pass_until},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+    let mut s = five_color_setup(&["Swiftblade Vindicator", "Healer's Hawk"]);
+    let swiftblade = s.force_permanent_on_battlefield(0, "Swiftblade Vindicator");
+    s.force_permanent_on_battlefield(1, "Healer's Hawk");
+    clear_summoning_sickness(&mut s, swiftblade);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, swiftblade);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 19);
+}
+
 /// "When this creature enters, each opponent discards a card": the opponent
 /// chooses among only their own cards, without a target, and the
 /// controller's hand is untouched.
@@ -207,7 +226,7 @@ fn foundations_stack_copy_storm_counts_only_earlier_matching_casts() {
                 16 - prior
             );
             assert_eq!(
-                state.game().state.turn.spells_cast[0].len(),
+                state.game().state.turn.casts.this_turn[0].len(),
                 prior + 2 + usize::from(counter_original)
             );
         }
@@ -234,14 +253,23 @@ fn affectionate_indrik_fights_only_when_accepted_and_both_creatures_remain() {
     let indrik = enter_until_target(&mut s, "Affectionate Indrik");
     assert!(s.choose_target(Target::Permanent(wurm)));
     let root = s.snapshot();
-    for (accept, gone) in [(false, false), (true, false), (true, true)] {
+    for (accept, source_gone, target_gone) in [
+        (false, false, false),
+        (true, false, false),
+        (true, true, false),
+        (true, false, true),
+    ] {
         s.restore(&root);
-        if gone {
-            let current = crate::support::inspect::now(&s, indrik);
+        if source_gone {
+            let current = now(&s, indrik);
+            move_card(&mut s, current, ZoneType::Hand);
+        }
+        if target_gone {
+            let current = crate::support::inspect::card_of(&s, wurm);
             move_card(&mut s, current, ZoneType::Hand);
         }
         resolve_top(&mut s);
-        if gone {
+        if source_gone || target_gone {
             assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
         } else {
             assert_eq!(
@@ -257,14 +285,16 @@ fn affectionate_indrik_fights_only_when_accepted_and_both_creatures_remain() {
             }
         }
         settle(&mut s);
-        if accept && !gone {
+        if accept && !source_gone && !target_gone {
             assert_eq!(zone_of(&s, indrik), Some(ZoneType::Graveyard));
             assert!(s.game().state.permanents[wurm].is_none());
         } else {
-            assert_eq!(permanent(&s, wurm).damage, 0);
+            if !target_gone {
+                assert_eq!(permanent(&s, wurm).damage, 0);
+            }
             assert_eq!(
                 zone_of(&s, indrik),
-                Some(if gone {
+                Some(if source_gone {
                     ZoneType::Hand
                 } else {
                     ZoneType::Battlefield
@@ -272,4 +302,203 @@ fn affectionate_indrik_fights_only_when_accepted_and_both_creatures_remain() {
             );
         }
     }
+}
+
+/// Cast a Lightning Bolt from `player`'s hand at the other player, keeping
+/// every copy on that target, and return how many copies dealt damage.
+fn storm_bolt(s: &mut crate::support::game::Scenario, player: usize) -> i32 {
+    use crate::support::{
+        game::move_card,
+        inspect::{find_owned_card_off_battlefield, zone_of},
+        play::{cast_card, choose},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let other = 1 - player;
+    let mut bolt = find_owned_card_off_battlefield(s, player, "Lightning Bolt");
+    if zone_of(s, bolt) != Some(ZoneType::Hand) {
+        bolt = move_card(s, bolt, ZoneType::Hand);
+    }
+    s.set_player_mana_pool(player, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..10 {
+        if s.action_space().kind == ActionSpaceKind::Priority
+            && s.action_space().player == Some(PlayerId(player))
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    let life = s.life(other);
+    cast_card(s, bolt);
+    for _ in 0..100 {
+        let space = s.action_space();
+        match space.kind {
+            // A copy's new-target choice offers only other targets beside
+            // keeping the current one.
+            ActionSpaceKind::ChooseTarget => {
+                let keep = |a: &Action| matches!(a, Action::ChooseTarget { target: Target::Player(p), .. } if p.0 == other);
+                if space.actions.iter().any(keep) {
+                    choose(s, keep)
+                } else {
+                    choose(s, |a| matches!(a, Action::Decline { .. }))
+                }
+            }
+            ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => {
+                return (life - s.life(other)) / 3 - 1;
+            }
+            _ => {
+                let index = space
+                    .actions
+                    .iter()
+                    .position(|a| matches!(a, Action::PassPriority { .. }))
+                    .unwrap_or(0);
+                s.step_action(index);
+            }
+        }
+    }
+    panic!("the bolt did not resolve")
+}
+
+fn storm_setup() -> crate::support::game::Scenario {
+    let mut s = five_color_setup(&[
+        "Thousand-Year Storm",
+        "Lightning Bolt",
+        "Agent of Treachery",
+    ]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    for player in 0..2 {
+        s.game_mut().state.players[player].life = 100;
+    }
+    s
+}
+
+/// Instants cast before Storm arrived count, whether they resolved before it
+/// was cast or were cast in response to it (XMage `test_CalcBeforeStorm`,
+/// `test_CalcStackBefore`, `test_CalcStackAfter`).
+#[test]
+fn thousand_year_storm_counts_casts_from_before_it_arrived() {
+    for respond in [false, true] {
+        let mut s = storm_setup();
+        if !respond {
+            assert_eq!(storm_bolt(&mut s, 0), 0, "no Storm, no copies");
+        }
+        s.set_player_mana_pool(0, "4UR");
+        cast(&mut s, "Thousand-Year Storm");
+        if respond {
+            assert_eq!(storm_bolt(&mut s, 0), 0);
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Thousand-Year Storm")
+                .len(),
+            1
+        );
+        assert_eq!(storm_bolt(&mut s, 0), 1, "respond={respond}");
+    }
+}
+
+/// Copies grow with each instant its controller casts this turn, across steps,
+/// and the count restarts on the next turn (XMage `test_CalcAfterStormOnSameStep`,
+/// `test_CalcAfterStormOnDiffStep`, `test_OwnCounts`).
+#[test]
+fn thousand_year_storm_counts_grow_across_steps_and_reset_each_turn() {
+    use managym::flow::turn::StepKind;
+
+    let mut s = storm_setup();
+    assert_eq!(storm_bolt(&mut s, 0), 0);
+    s.force_permanent_on_battlefield(0, "Thousand-Year Storm");
+    assert_eq!(storm_bolt(&mut s, 0), 1);
+    assert_eq!(storm_bolt(&mut s, 0), 2);
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    assert_eq!(storm_bolt(&mut s, 0), 3);
+    s.advance_to_step(StepKind::PostcombatMain);
+    assert_eq!(storm_bolt(&mut s, 0), 4);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(storm_bolt(&mut s, 0), 0);
+    assert_eq!(storm_bolt(&mut s, 0), 1);
+    s.advance_to_step(StepKind::PostcombatMain);
+    assert_eq!(storm_bolt(&mut s, 0), 2);
+}
+
+/// Opponents' spells neither trigger Storm nor count, and after a control
+/// change it counts only its new controller's spells (XMage
+/// `test_OpponentDontCounts`, `test_GetControlNotCounts`; Agent of Treachery
+/// stands in for Lay Claim).
+#[test]
+fn thousand_year_storm_counts_only_its_controllers_spells() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::permanent,
+        play::{cast_card, pass_until},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = storm_setup();
+    let storm = s.force_permanent_on_battlefield(0, "Thousand-Year Storm");
+    assert_eq!(storm_bolt(&mut s, 0), 0);
+    assert_eq!(storm_bolt(&mut s, 1), 0);
+    assert_eq!(storm_bolt(&mut s, 0), 1);
+    assert_eq!(storm_bolt(&mut s, 1), 0);
+
+    let agent = move_from_library(&mut s, 1, "Agent of Treachery", ZoneType::Hand);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "5UU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, agent);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(storm)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, storm).controller, PlayerId(1));
+    // Player 0's earlier instants this turn neither count for nor trigger it.
+    assert_eq!(storm_bolt(&mut s, 0), 0);
+    assert_eq!(storm_bolt(&mut s, 0), 0);
+    assert_eq!(storm_bolt(&mut s, 1), 0);
+    assert_eq!(storm_bolt(&mut s, 1), 1);
+}
+
+/// Healer's Hawk is a 1/1 flying lifelinker that connects and gains life.
+#[test]
+fn healers_hawk_connects_in_the_air_and_gains_life() {
+    use managym::state::card::Keyword;
+    crate::printed_creature_combat("Healer's Hawk", 1, 1, &[Keyword::Flying, Keyword::Lifelink]);
+}
+
+#[test]
+fn thousand_year_storm_counts_countered_casts_and_copies_a_targetless_spell() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::{hand, top_spell, zone_of},
+        play::{cast_card, resolve_top},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Thousand-Year Storm", "Divination", "Counterspell"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let counter = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
+    let first = cast(&mut s, "Divination");
+    let first_stack = top_spell(&s).object;
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(first_stack)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Graveyard));
+    s.force_permanent_on_battlefield(0, "Thousand-Year Storm");
+    let second = cast(&mut s, "Divination");
+    let before = hand(&s, 0).len();
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 2);
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Stack));
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 4);
 }

@@ -186,6 +186,74 @@ fn tokens_sharing_a_printed_name_stay_distinct_by_key() {
     assert_eq!(pack.definition(printed).unwrap().statics.len(), 2);
     assert!(pack.definition(plain).unwrap().statics.is_empty());
     assert_eq!(pack.definition(plain).unwrap().scryfall_id, None);
+
+    let spirit_keys = pack
+        .definitions()
+        .filter(|definition| definition.registry_name() == "Spirit Token")
+        .map(|definition| definition.key);
+    assert_eq!(
+        pack.definitions_digest_for(["Spirit Token"]),
+        pack.definitions_digest_for(spirit_keys)
+    );
+}
+
+#[test]
+fn named_definition_digest_binds_both_faces_and_ignores_shifted_ids() {
+    let mut first = default_content_pack().clone();
+    let mut shifted = first.clone();
+    shifted.register_card(managym::state::card::CardDefinition {
+        printed: PrintedCharacteristics {
+            name: "Unreferenced Digest Fixture".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    let paired = managym::state::card::CardDefinition {
+        key: "fixture.digest_front",
+        printed: PrintedCharacteristics {
+            name: "Digest Front".into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Digest Back".into(),
+            power: Some(2),
+            ..Default::default()
+        })),
+        ..Default::default()
+    };
+    first.register_card(paired.clone());
+    let mut revised = shifted.clone();
+    shifted.register_card(paired.clone());
+    let mut changed = paired;
+    changed.back_face.as_mut().unwrap().power = Some(3);
+    revised.register_card(changed);
+
+    assert_ne!(
+        first.definition_id("Digest Front"),
+        shifted.definition_id("Digest Front")
+    );
+    let references = ["Digest Front", "token.clue", "emblem.sephiroth"];
+    let digest = first.definitions_digest_for(references).unwrap();
+    assert_eq!(shifted.definitions_digest_for(references).unwrap(), digest);
+    assert_eq!(
+        shifted.definitions_digest_for([
+            "Emblem — Sephiroth, One-Winged Angel",
+            "Clue Token",
+            "Digest Back"
+        ]),
+        Ok(digest.clone())
+    );
+    assert_eq!(
+        shifted.definitions_digest_for([
+            "fixture.digest_front",
+            "Digest Back",
+            "token.clue",
+            "emblem.sephiroth"
+        ]),
+        Ok(digest.clone())
+    );
+    assert_ne!(revised.definitions_digest_for(references).unwrap(), digest);
+    assert_eq!(first.definitions_digest_for([""]), Err(""));
 }
 
 #[test]

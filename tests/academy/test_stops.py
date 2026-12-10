@@ -17,7 +17,7 @@ from managym.academy import server, trace as trace_store
 from managym.academy.server import app
 
 # Local imports
-from tests.academy.socket_messages import settled_message
+from tests.academy.socket_messages import play_frame, send_offer, settled_message
 
 MAX_HERO_MOVES = 3000
 
@@ -46,7 +46,7 @@ def isolated_traces(monkeypatch, tmp_path):
 
 
 def _action_types(payload: dict) -> set[str]:
-    return {action["type"] for action in payload["actions"]}
+    return {action["action_type"] for action in play_frame(payload)["offers"]}
 
 
 def _is_priority_window(payload: dict) -> bool:
@@ -55,36 +55,38 @@ def _is_priority_window(payload: dict) -> bool:
 
 
 def _turn_side(payload: dict) -> str:
-    data = payload["data"]
+    data = play_frame(payload)["projection"]
     is_my_turn = data["turn"]["active_player_id"] == data["agent"]["id"]
     return "my" if is_my_turn else "opponent"
 
 
 def _stack_cards(payload: dict) -> list[str]:
-    data = payload["data"]
+    data = play_frame(payload)["projection"]
     return [card["name"] for card in data["agent"]["stack"] + data["opponent"]["stack"]]
 
 
 def _stop_key(payload: dict) -> str | None:
-    return server.ENGINE_STEP_TO_STOP_STEP.get(payload["data"]["turn"]["step"])
+    return server.ENGINE_STEP_TO_STOP_STEP.get(
+        play_frame(payload)["projection"]["turn"]["step"]
+    )
 
 
 def _pass_index(payload: dict) -> int:
-    for action in payload["actions"]:
-        if action["type"] == "PRIORITY_PASS_PRIORITY":
-            return action["index"]
+    for action in play_frame(payload)["offers"]:
+        if action["action_type"] == "PRIORITY_PASS_PRIORITY":
+            return action["id"]
     raise AssertionError("Expected a pass-priority action")
 
 
 def _lands_then_pass_policy(payload: dict) -> int:
     """Scripted human: develop mana, otherwise pass. Deterministic."""
-    for action in payload["actions"]:
-        if action["type"] == "PRIORITY_PLAY_LAND":
-            return action["index"]
-    for action in payload["actions"]:
-        if action["type"] == "PRIORITY_PASS_PRIORITY":
-            return action["index"]
-    return payload["actions"][0]["index"]
+    for action in play_frame(payload)["offers"]:
+        if action["action_type"] == "PRIORITY_PLAY_LAND":
+            return action["id"]
+    for action in play_frame(payload)["offers"]:
+        if action["action_type"] == "PRIORITY_PASS_PRIORITY":
+            return action["id"]
+    return play_frame(payload)["offers"][0]["id"]
 
 
 def _play_game(websocket, config: dict, policy, on_payload=None) -> dict:
@@ -92,12 +94,11 @@ def _play_game(websocket, config: dict, policy, on_payload=None) -> dict:
     websocket.send_json({"type": "new_game", "config": config})
     payload = settled_message(websocket)
     for _ in range(MAX_HERO_MOVES):
-        assert payload["type"] in {"observation", "game_over"}, payload
         if on_payload is not None:
             on_payload(payload)
-        if payload["type"] == "game_over":
+        if play_frame(payload)["projection"]["game_over"]:
             return payload
-        websocket.send_json({"type": "action", "index": policy(payload)})
+        send_offer(websocket, payload, policy(payload))
         payload = settled_message(websocket)
     pytest.fail("Game did not reach a terminal state within the move budget")
 
@@ -116,9 +117,11 @@ def test_default_stops_surface_only_configured_windows(isolated_traces):
     surfaced_decisions = []
 
     def observe(payload):
-        if payload["type"] == "observation":
-            surfaced_decisions.append(payload["action_space"])
-        if payload["type"] == "observation" and _is_priority_window(payload):
+        if not play_frame(payload)["projection"]["game_over"]:
+            surfaced_decisions.append(play_frame(payload)["action_space"])
+        if not play_frame(payload)["projection"]["game_over"] and _is_priority_window(
+            payload
+        ):
             surfaced.append((_turn_side(payload), _stop_key(payload)))
 
     with TestClient(app) as client:
@@ -134,7 +137,7 @@ def test_default_stops_surface_only_configured_windows(isolated_traces):
                 _lands_then_pass_policy,
                 on_payload=observe,
             )
-    assert payload["type"] == "game_over"
+    assert play_frame(payload)["projection"]["game_over"]
 
     assert surfaced, "Expected surfaced priority windows"
     # BOLT_DECK has no creatures, so active-combat stops auto-pass on empty boards.
@@ -177,7 +180,7 @@ def test_disabling_auto_pass_surfaces_every_window(isolated_traces):
 
         def observe(payload):
             nonlocal surfaced
-            if payload["type"] == "observation":
+            if not play_frame(payload)["projection"]["game_over"]:
                 surfaced += 1
 
         with TestClient(app) as client:
@@ -220,7 +223,7 @@ def test_stack_nonempty_forces_surfacing(isolated_traces):
         stack_windows: list[dict] = []
 
         def observe(payload):
-            if payload["type"] != "observation":
+            if play_frame(payload)["projection"]["game_over"]:
                 return
             if not _is_priority_window(payload):
                 return
@@ -233,8 +236,8 @@ def test_stack_nonempty_forces_surfacing(isolated_traces):
                     {
                         "stack": _stack_cards(payload),
                         "can_counter": any(
-                            a["description"] == "Cast Counterspell"
-                            for a in payload["actions"]
+                            a["label"] == "Cast Counterspell"
+                            for a in play_frame(payload)["offers"]
                         ),
                     }
                 )
@@ -280,13 +283,16 @@ def test_set_stops_mid_game_takes_effect(isolated_traces):
                 }
             )
             payload = settled_message(websocket)
-            assert payload["type"] == "observation"
-            if payload["data"]["turn"]["turn_number"] == 0:
-                websocket.send_json({"type": "action", "index": 0})
+            assert not play_frame(payload)["projection"]["game_over"]
+            if play_frame(payload)["projection"]["turn"]["turn_number"] == 0:
+                send_offer(websocket, payload, 0)
                 payload = settled_message(websocket)
             # Default stops: game opens at my main1, with the config echoed.
-            assert payload["data"]["turn"]["step"] == "PRECOMBAT_MAIN_STEP"
-            assert payload["stops"] == {
+            assert (
+                play_frame(payload)["projection"]["turn"]["step"]
+                == "PRECOMBAT_MAIN_STEP"
+            )
+            assert play_frame(payload)["stops"] == {
                 "my": ["main1", "declare_attackers", "declare_blockers", "main2"],
                 "opponent": ["declare_attackers", "declare_blockers", "end_step"],
                 "stop_on_stack": True,
@@ -296,11 +302,12 @@ def test_set_stops_mid_game_takes_effect(isolated_traces):
             # Develop a land so the hero holds castable bolts: the engine only
             # offers priority windows when there is something to do, and a
             # stop without a window never surfaces.
-            websocket.send_json(
-                {"type": "action", "index": _lands_then_pass_policy(payload)}
-            )
+            send_offer(websocket, payload, _lands_then_pass_policy(payload))
             payload = settled_message(websocket)
-            assert payload["data"]["turn"]["step"] == "PRECOMBAT_MAIN_STEP"
+            assert (
+                play_frame(payload)["projection"]["turn"]["step"]
+                == "PRECOMBAT_MAIN_STEP"
+            )
 
             # Drop the main stops mid-window: the server fast-forwards off the
             # now-unstopped main1 window straight to the end step.
@@ -311,20 +318,20 @@ def test_set_stops_mid_game_takes_effect(isolated_traces):
                 }
             )
             payload = settled_message(websocket)
-            assert payload["type"] == "observation"
-            assert payload["stops"]["my"] == ["end_step"]
-            assert payload["stops"]["opponent"] == []
-            assert payload["stops"]["stop_on_stack"] is True
-            assert payload["data"]["turn"]["turn_number"] == 1
-            assert payload["data"]["turn"]["step"] == "ENDING_END"
+            assert not play_frame(payload)["projection"]["game_over"]
+            assert play_frame(payload)["stops"]["my"] == ["end_step"]
+            assert play_frame(payload)["stops"]["opponent"] == []
+            assert play_frame(payload)["stops"]["stop_on_stack"] is True
+            assert play_frame(payload)["projection"]["turn"]["turn_number"] == 1
+            assert play_frame(payload)["projection"]["turn"]["step"] == "ENDING_END"
             assert _turn_side(payload) == "my"
             assert payload.get("auto_passed", 0) > 0
 
             # Partial update: only stop_on_stack; the stop set is preserved.
             websocket.send_json({"type": "set_stops", "stop_on_stack": False})
             payload = settled_message(websocket)
-            assert payload["stops"]["my"] == ["end_step"]
-            assert payload["stops"]["stop_on_stack"] is False
+            assert play_frame(payload)["stops"]["my"] == ["end_step"]
+            assert play_frame(payload)["stops"]["stop_on_stack"] is False
 
             # Validation errors leave the session playable.
             websocket.send_json({"type": "set_stops", "stops": {"my": ["untap"]}})
@@ -353,36 +360,43 @@ def test_pass_turn_yields_until_end_of_turn(isolated_traces):
                 }
             )
             payload = settled_message(websocket)
-            if payload["data"]["turn"]["turn_number"] == 0:
-                websocket.send_json({"type": "action", "index": 0})
+            if play_frame(payload)["projection"]["turn"]["turn_number"] == 0:
+                send_offer(websocket, payload, 0)
                 payload = settled_message(websocket)
-            assert payload["data"]["turn"]["turn_number"] == 1
-            assert payload["data"]["turn"]["step"] == "PRECOMBAT_MAIN_STEP"
+            assert play_frame(payload)["projection"]["turn"]["turn_number"] == 1
+            assert (
+                play_frame(payload)["projection"]["turn"]["step"]
+                == "PRECOMBAT_MAIN_STEP"
+            )
 
             # Develop a land so the hero holds castable bolts (the engine only
             # offers windows when there is something to do).
-            websocket.send_json(
-                {"type": "action", "index": _lands_then_pass_policy(payload)}
-            )
+            send_offer(websocket, payload, _lands_then_pass_policy(payload))
             payload = settled_message(websocket)
-            assert payload["data"]["turn"]["step"] == "PRECOMBAT_MAIN_STEP"
+            assert (
+                play_frame(payload)["projection"]["turn"]["step"]
+                == "PRECOMBAT_MAIN_STEP"
+            )
 
             # F6: skips the rest of MY turn — through the my-main2 stop — and
             # clears at the turn boundary, so the next surfaced window is the
             # opponent-end-step stop of turn 2.
             websocket.send_json({"type": "pass_turn"})
             payload = settled_message(websocket)
-            assert payload["type"] == "observation"
-            assert payload["data"]["turn"]["turn_number"] == 2
-            assert payload["data"]["turn"]["step"] == "ENDING_END"
+            assert not play_frame(payload)["projection"]["game_over"]
+            assert play_frame(payload)["projection"]["turn"]["turn_number"] == 2
+            assert play_frame(payload)["projection"]["turn"]["step"] == "ENDING_END"
             assert _turn_side(payload) == "opponent"
             assert payload["auto_passed"] > 0
 
             # F6 cleared: normal stops apply again on turn 3.
-            websocket.send_json({"type": "action", "index": _pass_index(payload)})
+            send_offer(websocket, payload, _pass_index(payload))
             payload = settled_message(websocket)
-            assert payload["data"]["turn"]["turn_number"] == 3
-            assert payload["data"]["turn"]["step"] == "PRECOMBAT_MAIN_STEP"
+            assert play_frame(payload)["projection"]["turn"]["turn_number"] == 3
+            assert (
+                play_frame(payload)["projection"]["turn"]["step"]
+                == "PRECOMBAT_MAIN_STEP"
+            )
             assert _turn_side(payload) == "my"
 
     # The game is still live (no trace file yet) — inspect the session trace.
@@ -400,14 +414,16 @@ def test_non_priority_spaces_always_surface(isolated_traces):
     surfaced_types: set[str] = set()
 
     def observe(payload):
-        if payload["type"] == "observation" and not _is_priority_window(payload):
+        if not play_frame(payload)["projection"][
+            "game_over"
+        ] and not _is_priority_window(payload):
             surfaced_types.update(_action_types(payload))
 
     def policy(payload):
-        for action in payload["actions"]:
-            if action["type"] in {"PRIORITY_PLAY_LAND", "PRIORITY_CAST_SPELL"}:
-                return action["index"]
-        return payload["actions"][0]["index"]
+        for action in play_frame(payload)["offers"]:
+            if action["action_type"] in {"PRIORITY_PLAY_LAND", "PRIORITY_CAST_SPELL"}:
+                return action["id"]
+        return play_frame(payload)["offers"][0]["id"]
 
     with TestClient(app) as client:
         with client.websocket_connect("/ws/play") as websocket:
@@ -429,7 +445,7 @@ def test_non_priority_spaces_always_surface(isolated_traces):
                 policy,
                 on_payload=observe,
             )
-    assert payload["type"] == "game_over"
+    assert play_frame(payload)["projection"]["game_over"]
     assert "DECLARE_ATTACKER" in surfaced_types
     assert "CHOOSE_TARGET" in surfaced_types
 
@@ -481,29 +497,29 @@ def _make_razor_rings_policy(*, attack: bool) -> Callable[[dict[str, Any]], int]
     attacker_phrase = "Attack" if attack else "Don't"
 
     def policy(payload: dict[str, Any]) -> int:
-        for action in payload["actions"]:
-            if action["type"] == "PRIORITY_PLAY_LAND":
-                return action["index"]
-        for action in payload["actions"]:
-            if action["type"] == "PRIORITY_CAST_SPELL" and "Savannah Lions" in (
-                action.get("description") or ""
+        for action in play_frame(payload)["offers"]:
+            if action["action_type"] == "PRIORITY_PLAY_LAND":
+                return action["id"]
+        for action in play_frame(payload)["offers"]:
+            if action["action_type"] == "PRIORITY_CAST_SPELL" and "Savannah Lions" in (
+                action.get("label") or ""
             ):
-                return action["index"]
-        for action in payload["actions"]:
-            if action["type"] == "DECLARE_ATTACKER" and attacker_phrase in (
-                action.get("description") or ""
+                return action["id"]
+        for action in play_frame(payload)["offers"]:
+            if action["action_type"] == "DECLARE_ATTACKER" and attacker_phrase in (
+                action.get("label") or ""
             ):
-                return action["index"]
+                return action["id"]
         if not attack:
-            for action in payload["actions"]:
-                if action["type"] == "DECLARE_BLOCKER" and "Don't" in (
-                    action.get("description") or ""
+            for action in play_frame(payload)["offers"]:
+                if action["action_type"] == "DECLARE_BLOCKER" and "Don't" in (
+                    action.get("label") or ""
                 ):
-                    return action["index"]
-        for action in payload["actions"]:
-            if action["type"] == "PRIORITY_PASS_PRIORITY":
-                return action["index"]
-        return payload["actions"][0]["index"]
+                    return action["id"]
+        for action in play_frame(payload)["offers"]:
+            if action["action_type"] == "PRIORITY_PASS_PRIORITY":
+                return action["id"]
+        return play_frame(payload)["offers"][0]["id"]
 
     return policy
 
@@ -514,14 +530,16 @@ def _combat_window_recorder(
     windows: list[tuple[str, list[str]]] = []
 
     def observe(payload: dict[str, Any]) -> None:
-        if payload["type"] != "observation" or not _is_priority_window(payload):
+        if play_frame(payload)["projection"]["game_over"] or not _is_priority_window(
+            payload
+        ):
             return
-        step = payload["data"]["turn"]["step"]
+        step = play_frame(payload)["projection"]["turn"]["step"]
         if step in ACTIVE_COMBAT_ENGINE_STEPS and (
             side is None or _turn_side(payload) == side
         ):
             windows.append(
-                (step, [a.get("description") or "" for a in payload["actions"]])
+                (step, [a.get("label") or "" for a in play_frame(payload)["offers"]])
             )
 
     return windows, observe
@@ -540,7 +558,7 @@ def test_active_combat_stop_surfaces_razor_rings_for_attacker(isolated_traces):
         _make_razor_rings_policy(attack=True),
         on_payload=observe,
     )
-    assert payload["type"] == "game_over"
+    assert play_frame(payload)["projection"]["game_over"]
     assert any(
         step == "COMBAT_DECLARE_ATTACKERS"
         and any("Cast Razor Rings" in desc for desc in descs)
@@ -561,7 +579,7 @@ def test_active_combat_stops_surface_razor_rings_for_defender(isolated_traces):
         _make_razor_rings_policy(attack=False),
         on_payload=observe,
     )
-    assert payload["type"] == "game_over"
+    assert play_frame(payload)["projection"]["game_over"]
     defender_steps = {
         step
         for step, descs in combat_windows
@@ -579,9 +597,9 @@ def test_active_combat_with_no_instant_surfaces_no_combat_priority_window(
 
     def observe(payload: dict) -> None:
         nonlocal declared_attack
-        if payload["type"] == "observation" and "DECLARE_ATTACKER" in _action_types(
-            payload
-        ):
+        if not play_frame(payload)["projection"][
+            "game_over"
+        ] and "DECLARE_ATTACKER" in _action_types(payload):
             declared_attack = True
         record_combat(payload)
 
@@ -595,7 +613,7 @@ def test_active_combat_with_no_instant_surfaces_no_combat_priority_window(
         _make_razor_rings_policy(attack=True),
         on_payload=observe,
     )
-    assert payload["type"] == "game_over"
+    assert play_frame(payload)["projection"]["game_over"]
     assert declared_attack, "Expected combat with attacking creatures"
     assert combat_windows == []
 
@@ -623,10 +641,15 @@ def test_mana_abilities_alone_auto_pass_under_auto_pass_and_surface_in_full_cont
         mana_only_windows: list[dict] = []
 
         def observe(payload: dict) -> None:
-            if payload["type"] != "observation" or not _is_priority_window(payload):
+            if play_frame(payload)["projection"][
+                "game_over"
+            ] or not _is_priority_window(payload):
                 return
             types = _action_types(payload)
-            if payload["data"]["turn"]["step"] in ACTIVE_COMBAT_ENGINE_STEPS:
+            if (
+                play_frame(payload)["projection"]["turn"]["step"]
+                in ACTIVE_COMBAT_ENGINE_STEPS
+            ):
                 combat_windows.append(payload)
             # Exclude Kyoshi Village's "{4}, {T}, Sacrifice: Draw a card" non-mana ability.
             if types <= {
@@ -634,7 +657,7 @@ def test_mana_abilities_alone_auto_pass_under_auto_pass_and_surface_in_full_cont
                 "TAP_FOR_COST",
                 "PRIORITY_ACTIVATE_ABILITY",
             } and not any(
-                "Draw" in (a.get("description") or "") for a in payload["actions"]
+                "Draw" in (a.get("label") or "") for a in play_frame(payload)["offers"]
             ):
                 mana_only_windows.append(payload)
 
@@ -643,7 +666,7 @@ def test_mana_abilities_alone_auto_pass_under_auto_pass_and_surface_in_full_cont
             _make_razor_rings_policy(attack=True),
             on_payload=observe,
         )
-        assert payload["type"] == "game_over"
+        assert play_frame(payload)["projection"]["game_over"]
         return combat_windows, mana_only_windows
 
     auto_combat, auto_mana_only = run(auto_pass=True)
@@ -677,7 +700,7 @@ def test_turning_off_combat_stops_skips_razor_rings_window(isolated_traces):
         _make_razor_rings_policy(attack=True),
         on_payload=observe,
     )
-    assert payload["type"] == "game_over"
+    assert play_frame(payload)["projection"]["game_over"]
     assert combat_windows == []
     trace = _load_single_trace(isolated_traces)
     assert any(e["actor"] == "hero" and e["auto"] for e in trace["events"])
@@ -702,23 +725,29 @@ def test_f6_yields_through_active_combat_stops(isolated_traces):
             payload = settled_message(websocket)
             combat_turn: int | None = None
             for _ in range(200):
-                assert payload["type"] == "observation"
+                assert not play_frame(payload)["projection"]["game_over"]
                 if (
                     _is_priority_window(payload)
-                    and payload["data"]["turn"]["step"] == "COMBAT_DECLARE_ATTACKERS"
+                    and play_frame(payload)["projection"]["turn"]["step"]
+                    == "COMBAT_DECLARE_ATTACKERS"
                     and any(
-                        "Cast Razor Rings" in (a.get("description") or "")
-                        for a in payload["actions"]
+                        "Cast Razor Rings" in (a.get("label") or "")
+                        for a in play_frame(payload)["offers"]
                     )
                 ):
-                    combat_turn = int(payload["data"]["turn"]["turn_number"])
+                    combat_turn = int(
+                        play_frame(payload)["projection"]["turn"]["turn_number"]
+                    )
                     break
-                websocket.send_json({"type": "action", "index": policy(payload)})
+                send_offer(websocket, payload, policy(payload))
                 payload = settled_message(websocket)
             assert combat_turn is not None, "Expected Razor Rings window in combat"
 
             websocket.send_json({"type": "pass_turn"})
             after_f6 = settled_message(websocket)
             assert after_f6["type"] == "observation"
-            assert int(after_f6["data"]["turn"]["turn_number"]) > combat_turn
+            assert (
+                int(play_frame(after_f6)["projection"]["turn"]["turn_number"])
+                > combat_turn
+            )
             assert after_f6.get("auto_passed", 0) > 0

@@ -18,9 +18,9 @@ from manabot.sim.rollout import BatchedSampler
 from manabot.sim.search.value import ValueScorer
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
 from manabot.verify.choice_inputs import reorder_objects
-from manabot.verify.representation import shared_effect_root
 import managym
 from tests.fixtures.observation_rows import observation_arrays
+from tests.fixtures.representation import shared_effect_root
 from tests.fixtures.training_records import recording
 from tests.model.prepared_routes import device_input, effect_rows
 
@@ -221,8 +221,10 @@ def test_batched_effect_routing_matches_independent_gradients(device: str) -> No
         ]
     )
     torch.testing.assert_close(actual, expected)
-    actual.square().sum().backward()
-    expected.square().sum().backward()
+    # Normalize the loss so float32 gradients stay at unit scale instead of
+    # magnifying roundoff across 4,848 output entries and 140 memberships.
+    actual.square().mean().backward()
+    expected.square().mean().backward()
     torch.testing.assert_close(objects.grad, independent_objects.grad)
     for parameter, reference in zip(
         encoder.parameters(), independent.parameters(), strict=True
@@ -251,7 +253,7 @@ def test_batched_effect_routing_matches_independent_gradients(device: str) -> No
             for i in range(3)
         ]
     )
-    precise.square().sum().backward()
+    precise.square().mean().backward()
 
     def compare_precise(value: torch.Tensor, reference: torch.Tensor) -> None:
         torch.testing.assert_close(

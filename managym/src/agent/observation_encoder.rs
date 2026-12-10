@@ -2,11 +2,13 @@
 //! Writes live rows through a `RowWriter` (`PackedRows` for policies,
 //! `InputRows` for engine tests).
 
+use super::observation::permanent::{Detail, PermanentData as ObservedPermanent};
 use super::observation_layout::{
     action, card, decklist, event, fact, name, permanent, player, relation, stack, turn_state,
     ObservationLayoutConfig,
 };
 use super::observation_rows::{Cell, RowWriter, Table};
+use super::play_grant::PlayGrantTerms;
 use Cell::{Integer, Scalar, Word};
 
 use std::{
@@ -17,12 +19,23 @@ use std::{
 
 use crate::{
     agent::observation::{
-        CardData, CastPermissionData, ContinuousEffectData, EventData, Observation, PermanentData,
-        PlayerData, RestrictedManaData, StackObjectData, StackObjectKindData, TurnData,
+        ward_life, ward_program, ward_value, CardData, CardTypeData, CastPermissionData,
+        ContinuousEffectData, EventData, KeywordData, Observation, PlayerData, RestrictedManaData,
+        StackObjectData, StackObjectKindData, TurnData, VisibleCard,
     },
-    cards::{content_pack::default_content_pack, tokens::name_value},
+    cards::{
+        content_pack::default_content_pack,
+        tokens::{name_value, name_value_fmt, quality_token, TokenKind},
+    },
     flow::turn::{PhaseKind, StepKind},
-    state::mana::{ManaCost, ManaRestriction},
+    state::{
+        ability::DayNight,
+        card::{Keyword, SourceQuality},
+        game_object::ObjectId,
+        mana::ManaRestriction,
+        predicate::GraveyardArrival,
+        zone::ZoneType,
+    },
 };
 
 // Feature widths. Column indices, names and value encodings live in
@@ -79,6 +92,15 @@ pub enum FactKind {
     ChosenColor = 18,
     ChosenSubtype = 19,
     ChosenName = 20,
+    ChosenOpponent = 21,
+    ChosenParity = 22,
+    /// A source that dealt a player combat damage this turn, joined to the
+    /// player, as it was then (CR 510.2): source_definition its shown
+    /// definition, value 1 if it was legendary.
+    CombatDamageSource = 23,
+    /// A counter kind (id) its controller put on this permanent's current
+    /// appearance this turn (CR 122.6); value: 1.
+    CounterPutThisTurn = 24,
 }
 
 impl FactKind {
@@ -90,7 +112,7 @@ impl FactKind {
         }
     }
 
-    pub const ALL: [FactKind; 19] = [
+    pub const ALL: [FactKind; 23] = [
         FactKind::Counter,
         FactKind::AddedSubtype,
         FactKind::SetName,
@@ -110,6 +132,10 @@ impl FactKind {
         FactKind::ChosenColor,
         FactKind::ChosenSubtype,
         FactKind::ChosenName,
+        FactKind::ChosenOpponent,
+        FactKind::ChosenParity,
+        FactKind::CombatDamageSource,
+        FactKind::CounterPutThisTurn,
     ];
 }
 
@@ -213,9 +239,47 @@ impl fmt::Display for ObservationEncodeError {
 
 impl std::error::Error for ObservationEncodeError {}
 
+/// Only visible sideboard identities occupy card slots, after the viewer's
+/// in-game cards. Their features distinguish an opponent's revealed candidate.
+#[derive(Clone, Copy)]
+pub(super) struct SideboardSlot {
+    pub candidate_id: i32,
+    pub registry_key: i32,
+    pub is_mine: bool,
+}
+
+fn observed_sideboard(
+    obs: &Observation,
+) -> impl ExactSizeIterator<Item = SideboardSlot> + Clone + '_ {
+    obs.agent_sideboard.iter().map(|card| SideboardSlot {
+        candidate_id: card.candidate_id,
+        registry_key: card.registry_key,
+        is_mine: card.owner_id == obs.agent.id,
+    })
+}
+
+#[cfg(any(feature = "python", test))]
 pub(super) fn object_coordinates(
     obs: &Observation,
     limits: super::observation_limits::ObservationLimits,
+) -> Result<HashMap<i32, i32>, ObservationEncodeError> {
+    board_coordinates(
+        obs,
+        limits,
+        [&obs.agent_cards[..], &obs.opponent_cards[..]],
+        [&obs.agent_permanents, &obs.opponent_permanents],
+        observed_sideboard(obs),
+    )
+}
+
+type Battlefield<'a, D> = [&'a [ObservedPermanent<D>]; 2];
+
+fn board_coordinates(
+    obs: &Observation,
+    limits: super::observation_limits::ObservationLimits,
+    cards: [&[impl EncodingCard]; 2],
+    permanents: Battlefield<'_, impl Detail>,
+    sideboard: impl ExactSizeIterator<Item = SideboardSlot> + Clone,
 ) -> Result<HashMap<i32, i32>, ObservationEncodeError> {
     // Every link addresses the checkpoint's configured object coordinates, even
     // when its destination stores only live rows.
@@ -227,23 +291,22 @@ pub(super) fn object_coordinates(
         .saturating_add(limits.stack_objects);
     check_capacity("object coordinates", object_capacity, i32::MAX as usize)?;
     let mut objects = HashMap::with_capacity(
-        2 + obs.agent_cards.len()
-            + obs.agent_sideboard.len()
-            + obs.opponent_cards.len()
-            + 2 * (obs.agent_permanents.len()
-                + obs.opponent_permanents.len()
-                + obs.stack_objects.len()),
+        2 + cards[0].len()
+            + sideboard.len()
+            + cards[1].len()
+            + 2 * (permanents[0].len() + permanents[1].len() + obs.stack_objects.len()),
     );
     let permanent_start = 2 + 2 * limits.cards_per_player;
     let stack_start = permanent_start + 2 * limits.permanents_per_player;
-    let seats = [
-        (&obs.agent, &obs.agent_cards, &obs.agent_permanents),
-        (&obs.opponent, &obs.opponent_cards, &obs.opponent_permanents),
-    ];
-    for (seat, &(player, cards, permanents)) in seats.iter().enumerate() {
+    let seats = [(&obs.agent, permanents[0]), (&obs.opponent, permanents[1])];
+    let agent_cards = cards[0].len();
+    for (seat, ((player, permanents), cards)) in seats.into_iter().zip(cards).enumerate() {
         objects.insert(player.id, seat as i32);
         for (i, card) in cards.iter().enumerate() {
-            objects.insert(card.id, (2 + seat * limits.cards_per_player + i) as i32);
+            objects.insert(
+                card.facts().id,
+                (2 + seat * limits.cards_per_player + i) as i32,
+            );
         }
         for (i, permanent) in permanents.iter().enumerate() {
             let index = (permanent_start + seat * limits.permanents_per_player + i) as i32;
@@ -253,8 +316,8 @@ pub(super) fn object_coordinates(
             }
         }
     }
-    for (i, card) in obs.agent_sideboard.iter().enumerate() {
-        objects.insert(card.candidate_id, (2 + obs.agent_cards.len() + i) as i32);
+    for (i, card) in sideboard.enumerate() {
+        objects.insert(card.candidate_id, (2 + agent_cards + i) as i32);
     }
     for (i, object) in obs.stack_objects.iter().enumerate() {
         let index = (stack_start + i) as i32;
@@ -270,6 +333,42 @@ pub fn encode_rows(
     obs: &Observation,
     config: &ObservationEncoderConfig,
     out: &mut impl RowWriter,
+) -> Result<(), ObservationEncodeError> {
+    encode_board_rows(
+        obs,
+        [&obs.agent_cards[..], &obs.opponent_cards[..]],
+        [&obs.agent_permanents, &obs.opponent_permanents],
+        observed_sideboard(obs),
+        config,
+        out,
+        |_, player| {
+            let maps = [
+                &player.main_counts,
+                &player.unseen_counts,
+                &player.sideboard_counts,
+                &player.remaining_sideboard_counts,
+            ];
+            let mut rows = DecklistRows::new();
+            for (column, counts) in maps.into_iter().enumerate() {
+                for (&definition, &count) in counts.iter().flatten() {
+                    rows.entry(definition).or_default()[column] = count;
+                }
+            }
+            rows
+        },
+    )
+}
+
+pub(super) type DecklistRows = BTreeMap<u32, [u32; 4]>;
+
+pub(super) fn encode_board_rows(
+    obs: &Observation,
+    cards: [&[impl EncodingCard]; 2],
+    permanents: Battlefield<'_, impl Detail>,
+    sideboard: impl ExactSizeIterator<Item = SideboardSlot> + Clone,
+    config: &ObservationEncoderConfig,
+    out: &mut impl RowWriter,
+    mut decklist_rows: impl FnMut(usize, &PlayerData) -> DecklistRows,
 ) -> Result<(), ObservationEncodeError> {
     let layout = &config.layout;
     let limits = layout.limits;
@@ -287,22 +386,18 @@ pub fn encode_rows(
     for (field, actual, capacity) in [
         (
             "agent_cards plus sideboard",
-            obs.agent_cards.len() + obs.agent_sideboard.len(),
+            cards[0].len() + sideboard.len(),
             limits.cards_per_player,
         ),
-        (
-            "opponent_cards",
-            obs.opponent_cards.len(),
-            limits.cards_per_player,
-        ),
+        ("opponent_cards", cards[1].len(), limits.cards_per_player),
         (
             "agent_permanents",
-            obs.agent_permanents.len(),
+            permanents[0].len(),
             limits.permanents_per_player,
         ),
         (
             "opponent_permanents",
-            obs.opponent_permanents.len(),
+            permanents[1].len(),
             limits.permanents_per_player,
         ),
         ("stack", obs.stack_objects.len(), limits.stack_objects),
@@ -310,6 +405,13 @@ pub fn encode_rows(
         check_capacity(field, actual, capacity)?;
     }
     for action in obs.action_space.actions.iter().take(action_count) {
+        if action.name_group_artifact_only
+            && (action.name_group.is_none() || action.name_index.is_some())
+        {
+            return Err(ObservationEncodeError::InvalidName(
+                "artifact scope requires a name group",
+            ));
+        }
         if let Some(definition) = action.name_definition {
             if action.name_index.is_none() || definition as usize > MAX_ACTION_SELECTOR {
                 return Err(ObservationEncodeError::InvalidName(
@@ -373,20 +475,18 @@ pub fn encode_rows(
         super::decision_memory::write(log, out)?;
     }
 
-    let objects = object_coordinates(obs, limits)?;
+    let objects = board_coordinates(obs, limits, cards, permanents, sideboard.clone())?;
     let seats = [
         (
             &obs.agent,
-            &obs.agent_cards,
-            &obs.agent_permanents,
+            permanents[0],
             Table::AgentPlayer,
             Table::AgentCards,
             Table::AgentPermanents,
         ),
         (
             &obs.opponent,
-            &obs.opponent_cards,
-            &obs.opponent_permanents,
+            permanents[1],
             Table::OpponentPlayer,
             Table::OpponentCards,
             Table::OpponentPermanents,
@@ -398,7 +498,8 @@ pub fn encode_rows(
                 .map_or(0, |n| i64::from(*n) + 1),
         )
     };
-    let ranks = timestamp_ranks(obs);
+    let stamps = observation_timestamps(obs, permanents);
+    let rank = |stamp| stamps.binary_search(&stamp).ok().map(|i| i as i64 + 1);
     let combat_damage_flags = |seats: &[usize]| {
         [obs.agent.player_index, obs.opponent.player_index]
             .map(|seat| flag(seats.contains(&(seat as usize))))
@@ -407,38 +508,41 @@ pub fn encode_rows(
         viewer_id: obs.agent.id,
         turn_number: obs.turn.turn_number,
     };
-    for (seat, (player, cards, permanents, player_table, card_table, permanent_table)) in
-        seats.into_iter().enumerate()
+    for (seat, ((player, permanents, player_table, card_table, permanent_table), seat_cards)) in
+        seats.into_iter().zip(cards).enumerate()
     {
         let mine = flag(seat == 0);
         let mut row = [Cell::ZERO; PLAYER_DIM];
         encode_player_features(player, &obs.turn, &mut row);
         row[player::DECKLISTS_OPEN] = flag(!obs.decklists_closed);
         out.write(player_table, 0, 0, &row)?;
-        let row = turn_state_row(player);
+        let row = turn_state_row(player, &obs.turn);
         out.write(Table::PlayerTurnState, 0, seat, &row)?;
-        for (slot, card) in cards.iter().enumerate() {
+        let card_count = seat_cards.len();
+        for (slot, card) in seat_cards.iter().enumerate() {
+            let columns = card.columns();
             let mut row = [Cell::ZERO; CARD_DIM];
-            encode_card_features(card, mine, &context, &mut row);
+            encode_card_features(&columns, card.facts().grants, mine, &context, &mut row);
             out.write(card_table, 0, slot, &row)?;
             out.write(
                 Table::SemanticCards,
                 seat,
                 slot,
-                &[Integer(i64::from(card.registry_key) + 1)],
+                &[Integer(i64::from(columns.registry_key) + 1)],
             )?;
             out.write(
                 Table::CardTurnState,
                 seat,
                 slot,
-                &[flag(card.from_battlefield_this_turn)],
+                &[flag(columns.from_battlefield_this_turn)],
             )?;
         }
         if seat == 0 {
-            for (i, card) in obs.agent_sideboard.iter().enumerate() {
-                let slot = cards.len() + i;
+            for (i, card) in sideboard.clone().enumerate() {
+                let slot = card_count + i;
                 let mut row = [Cell::ZERO; CARD_DIM];
-                for column in [card::IS_MINE, card::OUTSIDE, card::VALID] {
+                row[card::IS_MINE] = flag(card.is_mine);
+                for column in [card::OUTSIDE, card::VALID] {
                     row[column] = Integer(1);
                 }
                 out.write(card_table, 0, slot, &row)?;
@@ -460,8 +564,16 @@ pub fn encode_rows(
             ] = combat_damage_flags(&permanent.combat_damage_to_players);
             row[permanent::ATTACKED_PERMANENT] = link(permanent.attacked_permanent);
             row[permanent::ATTACHED_TO] = link(permanent.attached_to);
+            // Player ids share the object reference space; the flags say
+            // which seat an enchanted player is relative to the viewer.
+            row[permanent::ATTACHED_TO_ME] = flag(permanent.attached_to == Some(obs.agent.id));
+            row[permanent::ATTACHED_TO_OPPONENT] =
+                flag(permanent.attached_to == Some(obs.opponent.id));
+            row[permanent::KICKED] = flag(permanent.kicked);
             row[permanent::BLOCKING] = link(permanent.blocking);
-            row[permanent::TIMESTAMP] = Integer(ranks[&permanent.timestamp()]);
+            row[permanent::TIMESTAMP] = Integer(rank(permanent.timestamp()).ok_or(
+                ObservationEncodeError::InvalidShared("missing permanent timestamp"),
+            )?);
             out.write(permanent_table, 0, slot, &row)?;
         }
         check_capacity(
@@ -493,10 +605,13 @@ pub fn encode_rows(
                 ],
             )?;
         }
-        let deck = decklist_rows(player);
+        let deck = decklist_rows(seat, player);
         check_capacity("decklist definitions", deck.len(), limits.cards_per_player)?;
-        for (i, row) in deck.iter().enumerate() {
-            out.write(Table::Decklists, seat, i, row)?;
+        for (i, (definition, counts)) in deck.into_iter().enumerate() {
+            let mut row = [Cell::ZERO; DECKLIST_DIM];
+            row[decklist::DEFINITION] = Integer(i64::from(definition) + 1);
+            row[decklist::MAIN..].copy_from_slice(&counts.map(|count| Integer(i64::from(count))));
+            out.write(Table::Decklists, seat, i, &row)?;
         }
     }
     for (slot, object) in obs.stack_objects.iter().enumerate() {
@@ -507,10 +622,19 @@ pub fn encode_rows(
             row[stack::COMBAT_DAMAGE_TO_OPPONENT],
         ] = combat_damage_flags(&object.combat_damage_to_players);
         row[stack::SOURCE] = link(object.source_permanent_id);
+        row[stack::SNEAK_DEFENDER] = link(object.sneak_defender);
         out.write(Table::Stack, 0, slot, &row)?;
     }
-    encode_facts(obs, &objects, &ranks, limits.facts, out)?;
-    super::shared_effects::encode(obs, &objects, &ranks, limits, out)?;
+    encode_facts(
+        obs,
+        cards.into_iter().flatten().map(EncodingCard::facts),
+        permanents,
+        &objects,
+        rank,
+        limits.facts,
+        out,
+    )?;
+    super::shared_effects::encode_with_ranks(obs, &objects, rank, limits, out)?;
     let continuation_rows = super::continuation::write_rows(
         &obs.continuation,
         obs.agent.player_index as usize,
@@ -520,14 +644,17 @@ pub fn encode_rows(
     )?;
 
     let mut next = continuation_rows;
-    for source in obs.agent_permanents.iter().chain(&obs.opponent_permanents) {
-        for &target in &source.damaged_permanents {
-            check_capacity("damage relations", next + 1, limits.relations)?;
+    for source in permanents.into_iter().flatten() {
+        let pairs = (source.damaged_permanents.iter().map(|&target| (11, target)))
+            .chain(source.crewed_vehicles.iter().map(|&vehicle| (12, vehicle)))
+            .chain(source.chosen_permanents.iter().map(|&chosen| (13, chosen)));
+        for (kind, target) in pairs {
+            check_capacity("turn history relations", next + 1, limits.relations)?;
             let mut row = [Cell::ZERO; relation::WIDTH];
             // A standalone pair owns its pooling group, separate from pending work.
             row[relation::FRAME] =
                 Integer((obs.continuation.len() + next - continuation_rows + 1) as i64);
-            row[relation::KIND] = Integer(11);
+            row[relation::KIND] = Integer(kind);
             row[relation::SOURCE] = link(Some(source.id));
             row[relation::REFERENCE] = link(Some(target));
             row[relation::VALID] = Integer(1);
@@ -563,7 +690,7 @@ pub(super) fn check_capacity(
     }
 }
 
-fn turn_state_row(player: &PlayerData) -> [Cell; TURN_STATE_DIM] {
+fn turn_state_row(player: &PlayerData, turn: &TurnData) -> [Cell; TURN_STATE_DIM] {
     let mut row = [Cell::ZERO; TURN_STATE_DIM];
     let history = &player.turn_history;
     row[turn_state::LIFE_GAINS] = Integer(i64::from(history.life_gains));
@@ -575,17 +702,32 @@ fn turn_state_row(player: &PlayerData) -> [Cell; TURN_STATE_DIM] {
     row[turn_state::WARPED_THIS_TURN] = flag(history.warped_this_turn);
     row[turn_state::LOYALTY_ABILITIES_ACTIVATED] =
         Integer(i64::from(history.loyalty_abilities_activated));
+    row[turn_state::EXHAUST_ABILITIES_ACTIVATED] =
+        Integer(i64::from(history.exhaust_abilities_activated));
     row[turn_state::CARDS_DISCARDED] = Integer(i64::from(history.cards_discarded));
     row[turn_state::CARDS_FROM_LIBRARY_TO_GRAVEYARD] =
         Integer(i64::from(history.cards_from_library_to_graveyard));
     row[turn_state::SCRIED] = flag(history.scried);
     row[turn_state::SURVEILLED] = flag(history.surveilled);
+    row[turn_state::PROLIFERATED] = flag(history.proliferated);
+    row[turn_state::PLUS_ONE_COUNTERS_PUT_ON_CREATURES] =
+        Integer(i64::from(history.plus_one_counters_put_on_creatures));
     row[turn_state::SEARCHED_LIBRARY] = flag(history.searched_library);
     row[turn_state::NONCOMBAT_DAMAGE_TAKEN] = Integer(i64::from(history.noncombat_damage_taken));
+    row[turn_state::COMBAT_DAMAGE_TAKEN] = Integer(i64::from(history.combat_damage_taken));
+    row[turn_state::EQUIP_ABILITIES_ACTIVATED] =
+        Integer(i64::from(history.equip_abilities_activated));
+    row[turn_state::MAX_ATTACK_BATCH_POWER] = Integer(i64::from(history.max_attack_batch_power));
+    row[turn_state::COMBAT_PHASES] = Integer(i64::from(history.combat_phases));
+    row[turn_state::END_STEPS] = Integer(i64::from(history.end_steps));
+    row[turn_state::FLIPPED_COIN] = flag(history.flipped_coin);
+    row[turn_state::PLAYS_OUTSIDE_HAND] = Integer(i64::from(history.plays_outside_hand));
     row[turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN] =
         Integer(i64::from(player.noncombat_damage_taken_last_turn));
     row[turn_state::LIFE_LOST] = Scalar(player.turn_history.life_lost as f32 / 20.0);
     row[turn_state::SPELLS_CAST] = Scalar(player.spells_cast as f32 / 10.0);
+    row[turn_state::SPELLS_CAST_LAST_TURN] = Integer(i64::from(player.spells_cast_last_turn));
+    row[turn_state::WAS_ACTIVE_LAST_TURN] = flag(turn.last_turn_player_id == Some(player.id));
     for class in player
         .restricted_mana
         .iter()
@@ -632,31 +774,6 @@ pub fn unrepresentable_state(obs: &Observation) -> Option<String> {
         .map(|restriction| format!("mana restricted to {}", restriction.describe()))
 }
 
-/// One row per definition in the union of a known player's main deck and
-/// sideboard, sorted by definition id; none for a closed decklist. Unseen
-/// counts are a subset of the main deck's definitions plus retrieved
-/// sideboard copies, so the union covers every count map.
-fn decklist_rows(player: &PlayerData) -> Vec<[Cell; DECKLIST_DIM]> {
-    let maps = [
-        &player.main_counts,
-        &player.unseen_counts,
-        &player.sideboard_counts,
-        &player.remaining_sideboard_counts,
-    ];
-    let mut rows: std::collections::BTreeMap<u32, [Cell; DECKLIST_DIM]> = Default::default();
-    for (column, counts) in maps.into_iter().enumerate() {
-        for (definition, count) in counts.iter().flatten() {
-            let row = rows.entry(*definition).or_insert_with(|| {
-                let mut row = [Cell::ZERO; DECKLIST_DIM];
-                row[decklist::DEFINITION] = Integer(i64::from(*definition) + 1);
-                row
-            });
-            row[column + decklist::MAIN] = Integer(*count as i64);
-        }
-    }
-    rows.into_values().collect()
-}
-
 fn encode_player_features(player: &PlayerData, turn: &TurnData, out: &mut [Cell]) {
     out[player::LIFE] = Scalar(player.life as f32 / 20.0);
     out[player::IS_ACTIVE] = flag(player.is_active);
@@ -699,9 +816,12 @@ fn encode_player_features(player: &PlayerData, turn: &TurnData, out: &mut [Cell]
     out[player::HAND_ONLY] = flag(player.hand_only_until.is_some());
     out[player::HEXPROOF] = flag(player.hexproof);
     out[player::NO_MAXIMUM_HAND_SIZE] = flag(player.no_maximum_hand_size);
+    out[player::ENDURING_STORY] = flag(player.enduring_story);
     out[player::STEP_FIRST_STRIKE_COMBAT_DAMAGE] =
         flag(turn.step == StepKind::FirstStrikeCombatDamage);
     out[player::TURN] = Scalar(turn.turn_number as f32 / 20.0);
+    out[player::IS_DAY] = flag(turn.day_night == Some(DayNight::Day));
+    out[player::IS_NIGHT] = flag(turn.day_night == Some(DayNight::Night));
     // Seat 0 is on the play.
     out[player::SEAT] = Integer(player.player_index as i64);
     out[player::KEEPS_RED_MANA] = flag(player.keeps_red_mana);
@@ -715,15 +835,155 @@ fn encode_player_features(player: &PlayerData, turn: &TurnData, out: &mut [Cell]
     }
     out[player::EXTRA_TURNS] = Integer(player.extra_turns as i64);
     out[player::ADDITIONAL_COMBATS] = Integer(player.additional_combats as i64);
+    out[player::ADDITIONAL_END_STEPS] = Integer(i64::from(player.additional_end_steps));
 }
 
-/// Facts every card row of one observation reads.
+/// Only the visible card values consumed by policy columns and their joins.
+#[derive(Clone)]
+pub(super) struct CardColumns {
+    registry_key: i32,
+    zone: ZoneType,
+    power: i32,
+    toughness: i32,
+    printed_loyalty: Option<i32>,
+    mana_value: u8,
+    card_types: CardTypeData,
+    keywords: KeywordData,
+    is_token: bool,
+    is_ally: bool,
+    is_lesson: bool,
+    is_legendary: bool,
+    has_ward: bool,
+    ward_cost: i32,
+    kicker_cost: i32,
+    x: Option<i32>,
+    from_battlefield_this_turn: bool,
+    put_into_graveyard_this_turn: bool,
+}
+
+/// Sparse card facts and their public object join. Coordinate and fact passes
+/// can read these without reconstructing a row of numeric features.
+pub(super) struct CardFacts<'a> {
+    id: i32,
+    keywords: KeywordData,
+    grants: &'a [CastPermissionData],
+    counters: &'a BTreeMap<String, i32>,
+}
+
+pub(super) trait EncodingCard {
+    fn facts(&self) -> CardFacts<'_>;
+    fn columns(&self) -> CardColumns;
+}
+
+pub(super) struct ProjectedCard {
+    id: i32,
+    columns: CardColumns,
+    grants: Vec<CastPermissionData>,
+    counters: BTreeMap<String, i32>,
+}
+
+impl ProjectedCard {
+    pub fn project(
+        game: &crate::flow::game::Game,
+        id: ObjectId,
+        zone: ZoneType,
+        card: VisibleCard,
+    ) -> Self {
+        let face = &game.state[id];
+        let ward = face.ward();
+        let ward_cost = ward_value(ward);
+        let columns = CardColumns {
+            registry_key: card.registry_key,
+            zone,
+            power: card.power_toughness.0,
+            toughness: card.power_toughness.1,
+            printed_loyalty: face.loyalty,
+            mana_value: face.mana_cost.as_ref().map_or(0, |cost| cost.mana_value),
+            card_types: CardTypeData::from_types(&face.types),
+            keywords: KeywordData::from_keywords(&face.keywords),
+            is_token: card.is_token,
+            is_ally: face.has_subtype("Ally"),
+            is_lesson: card.is_lesson,
+            is_legendary: face.is_legendary(),
+            has_ward: ward_cost > 0 || ward_life(ward) > 0 || !ward_program(ward).is_empty(),
+            ward_cost,
+            kicker_cost: face
+                .optional_cost()
+                .map_or(0, |cost| i32::from(cost.mana_value)),
+            x: None,
+            from_battlefield_this_turn: card.arrival == Some(GraveyardArrival::Battlefield),
+            put_into_graveyard_this_turn: card.arrival.is_some(),
+        };
+        Self {
+            id: card.id,
+            columns,
+            grants: card.cast_permissions,
+            counters: card.counters,
+        }
+    }
+}
+
+impl EncodingCard for ProjectedCard {
+    fn facts(&self) -> CardFacts<'_> {
+        CardFacts {
+            id: self.id,
+            keywords: self.columns.keywords,
+            grants: &self.grants,
+            counters: &self.counters,
+        }
+    }
+
+    fn columns(&self) -> CardColumns {
+        self.columns.clone()
+    }
+}
+
+impl EncodingCard for CardData {
+    fn facts(&self) -> CardFacts<'_> {
+        CardFacts {
+            id: self.id,
+            keywords: self.keywords,
+            grants: &self.cast_permissions,
+            counters: &self.counters,
+        }
+    }
+
+    fn columns(&self) -> CardColumns {
+        CardColumns {
+            registry_key: self.registry_key,
+            zone: self.zone,
+            power: self.power,
+            toughness: self.toughness,
+            printed_loyalty: self.printed_loyalty,
+            mana_value: self.mana_cost.mana_value,
+            card_types: self.card_types.clone(),
+            keywords: self.keywords,
+            is_token: self.is_token,
+            is_ally: self.is_ally,
+            is_lesson: self.is_lesson,
+            is_legendary: self.is_legendary,
+            has_ward: self.ward_cost > 0 || self.ward_life > 0 || !self.ward_program.is_empty(),
+            ward_cost: self.ward_cost,
+            kicker_cost: self.kicker_cost,
+            x: self.x,
+            from_battlefield_this_turn: self.from_battlefield_this_turn,
+            put_into_graveyard_this_turn: self.put_into_graveyard_this_turn,
+        }
+    }
+}
+
 struct CardContext {
     viewer_id: i32,
     turn_number: u32,
 }
 
-fn encode_card_features(card: &CardData, is_mine: Cell, context: &CardContext, out: &mut [Cell]) {
+fn encode_card_features(
+    card: &CardColumns,
+    grants: &[CastPermissionData],
+    is_mine: Cell,
+    context: &CardContext,
+    out: &mut [Cell],
+) {
     let zone_index = (card.zone as i32 & 0xFF) as usize;
     if zone_index < ZONE_DIM {
         out[card::ZONE_LIBRARY + zone_index] = Integer(1);
@@ -731,37 +991,36 @@ fn encode_card_features(card: &CardData, is_mine: Cell, context: &CardContext, o
     out[card::IS_MINE] = is_mine;
     out[card::POWER] = Scalar(card.power as f32 / 10.0);
     out[card::TOUGHNESS] = Scalar(card.toughness as f32 / 10.0);
-    out[card::MANA_VALUE] = Scalar(card.mana_cost.mana_value as f32 / 10.0);
+    out[card::MANA_VALUE] = Scalar(card.mana_value as f32 / 10.0);
     out[card::IS_LAND] = flag(card.card_types.is_land);
     out[card::IS_CREATURE] = flag(card.card_types.is_creature);
     out[card::IS_ARTIFACT] = flag(card.card_types.is_artifact);
     out[card::IS_ENCHANTMENT] = flag(card.card_types.is_enchantment);
     out[card::IS_PLANESWALKER] = flag(card.card_types.is_planeswalker);
     out[card::IS_BATTLE] = flag(card.card_types.is_battle);
-    out[card::FLYING] = flag(card.keywords.flying);
-    out[card::REACH] = flag(card.keywords.reach);
-    out[card::HASTE] = flag(card.keywords.haste);
-    out[card::VIGILANCE] = flag(card.keywords.vigilance);
-    out[card::TRAMPLE] = flag(card.keywords.trample);
-    out[card::FIRST_STRIKE] = flag(card.keywords.first_strike);
-    out[card::DOUBLE_STRIKE] = flag(card.keywords.double_strike);
-    out[card::DEATHTOUCH] = flag(card.keywords.deathtouch);
-    out[card::LIFELINK] = flag(card.keywords.lifelink);
-    out[card::DEFENDER] = flag(card.keywords.defender);
-    out[card::MENACE] = flag(card.keywords.menace);
-    out[card::FLASH] = flag(card.keywords.flash);
+    out[card::FLYING] = flag(card.keywords.has(Keyword::Flying));
+    out[card::REACH] = flag(card.keywords.has(Keyword::Reach));
+    out[card::HASTE] = flag(card.keywords.has(Keyword::Haste));
+    out[card::VIGILANCE] = flag(card.keywords.has(Keyword::Vigilance));
+    out[card::TRAMPLE] = flag(card.keywords.has(Keyword::Trample));
+    out[card::FIRST_STRIKE] = flag(card.keywords.has(Keyword::FirstStrike));
+    out[card::DOUBLE_STRIKE] = flag(card.keywords.has(Keyword::DoubleStrike));
+    out[card::DEATHTOUCH] = flag(card.keywords.has(Keyword::Deathtouch));
+    out[card::LIFELINK] = flag(card.keywords.has(Keyword::Lifelink));
+    out[card::DEFENDER] = flag(card.keywords.has(Keyword::Defender));
+    out[card::MENACE] = flag(card.keywords.has(Keyword::Menace));
+    out[card::FLASH] = flag(card.keywords.has(Keyword::Flash));
     out[card::IS_TOKEN] = flag(card.is_token);
     out[card::IS_ALLY] = flag(card.is_ally);
     out[card::IS_LESSON] = flag(card.is_lesson);
-    out[card::HAS_WARD] =
-        flag(card.ward_cost > 0 || !card.ward_program.is_empty() || card.ward_life > 0);
+    out[card::HAS_WARD] = flag(card.has_ward);
     out[card::WARD_COST] = Scalar(card.ward_cost as f32 / 10.0);
     out[card::HAS_KICKER] = flag(card.kicker_cost > 0);
     out[card::KICKER_COST] = Scalar(card.kicker_cost as f32 / 10.0);
-    out[card::HEXPROOF] = flag(card.keywords.hexproof);
-    out[card::INDESTRUCTIBLE] = flag(card.keywords.indestructible);
+    out[card::HEXPROOF] = flag(card.keywords.has(Keyword::Hexproof));
+    out[card::INDESTRUCTIBLE] = flag(card.keywords.has(Keyword::Indestructible));
     out[card::IS_LEGENDARY] = flag(card.is_legendary);
-    if let Some(permission) = card.cast_permissions.first() {
+    if let Some(permission) = grants.first() {
         out[card::PERMISSION] = Integer(1);
         out[card::PERMISSION_IS_MINE] = flag(permission.player_id == context.viewer_id);
         if let Some(cost) = &permission.cost {
@@ -793,34 +1052,39 @@ fn encode_card_features(card: &CardData, is_mine: Cell, context: &CardContext, o
     out[card::PRINTED_LOYALTY] = Integer(i64::from(card.printed_loyalty.unwrap_or_default()));
 }
 
-fn encode_permanent_features(permanent: &PermanentData, is_mine: Cell, out: &mut [Cell]) {
+fn encode_permanent_features(
+    permanent: &ObservedPermanent<impl Detail>,
+    is_mine: Cell,
+    out: &mut [Cell],
+) {
+    let card = &permanent.characteristics;
     out[permanent::IS_MINE] = is_mine;
     out[permanent::TAPPED] = flag(permanent.tapped);
     out[permanent::DAMAGE] = Scalar(permanent.damage as f32 / 10.0);
     out[permanent::SUMMONING_SICK] = flag(permanent.is_summoning_sick);
     out[permanent::PLUS_ONE_COUNTERS] = Scalar(permanent.plus1_counters as f32 / 10.0);
     out[permanent::CANT_BE_BLOCKED_THIS_TURN] = flag(permanent.cant_be_blocked_this_turn);
-    out[permanent::POWER] = Scalar(permanent.power as f32 / 10.0);
-    out[permanent::TOUGHNESS] = Scalar(permanent.toughness as f32 / 10.0);
+    out[permanent::POWER] = Scalar(card.power as f32 / 10.0);
+    out[permanent::TOUGHNESS] = Scalar(card.toughness as f32 / 10.0);
     out[permanent::ANIMATED] = flag(permanent.is_animated);
     out[permanent::HAS_EXILE_LINK] = flag(permanent.has_exile_link);
     // Effective keywords (printed + until-EOT grants) — agents see what the
     // permanent can do right now, not just what's printed on the card.
-    out[permanent::FLYING] = flag(permanent.keywords.flying);
-    out[permanent::REACH] = flag(permanent.keywords.reach);
-    out[permanent::HASTE] = flag(permanent.keywords.haste);
-    out[permanent::FLASH] = flag(permanent.keywords.flash);
-    out[permanent::VIGILANCE] = flag(permanent.keywords.vigilance);
-    out[permanent::TRAMPLE] = flag(permanent.keywords.trample);
-    out[permanent::FIRST_STRIKE] = flag(permanent.keywords.first_strike);
-    out[permanent::DOUBLE_STRIKE] = flag(permanent.keywords.double_strike);
-    out[permanent::DEATHTOUCH] = flag(permanent.keywords.deathtouch);
-    out[permanent::LIFELINK] = flag(permanent.keywords.lifelink);
-    out[permanent::DEFENDER] = flag(permanent.keywords.defender);
-    out[permanent::MENACE] = flag(permanent.keywords.menace);
-    out[permanent::HEXPROOF] = flag(permanent.keywords.hexproof);
+    out[permanent::FLYING] = flag(card.keywords.has(Keyword::Flying));
+    out[permanent::REACH] = flag(card.keywords.has(Keyword::Reach));
+    out[permanent::HASTE] = flag(card.keywords.has(Keyword::Haste));
+    out[permanent::FLASH] = flag(card.keywords.has(Keyword::Flash));
+    out[permanent::VIGILANCE] = flag(card.keywords.has(Keyword::Vigilance));
+    out[permanent::TRAMPLE] = flag(card.keywords.has(Keyword::Trample));
+    out[permanent::FIRST_STRIKE] = flag(card.keywords.has(Keyword::FirstStrike));
+    out[permanent::DOUBLE_STRIKE] = flag(card.keywords.has(Keyword::DoubleStrike));
+    out[permanent::DEATHTOUCH] = flag(card.keywords.has(Keyword::Deathtouch));
+    out[permanent::LIFELINK] = flag(card.keywords.has(Keyword::Lifelink));
+    out[permanent::DEFENDER] = flag(card.keywords.has(Keyword::Defender));
+    out[permanent::MENACE] = flag(card.keywords.has(Keyword::Menace));
+    out[permanent::HEXPROOF] = flag(card.keywords.has(Keyword::Hexproof));
     out[permanent::EXILE_IF_DIES_THIS_TURN] = flag(permanent.exile_if_dies_this_turn);
-    out[permanent::INDESTRUCTIBLE] = flag(permanent.keywords.indestructible);
+    out[permanent::INDESTRUCTIBLE] = flag(card.keywords.has(Keyword::Indestructible));
     out[permanent::ADDED_AVATAR] = flag(permanent.temp_subtypes.iter().any(|s| s == "Avatar"));
     out[permanent::ATTACKING] = flag(permanent.attacking);
     out[permanent::DEFINITION] = Integer(i64::from(permanent.registry_key) + 1);
@@ -833,12 +1097,17 @@ fn encode_permanent_features(permanent: &PermanentData, is_mine: Cell, out: &mut
     out[permanent::GRANTED_LAND] = flag(permanent.is_granted_land);
     out[permanent::ABILITIES_LOST] = flag(permanent.abilities_lost);
     out[permanent::DEALT_DAMAGE_THIS_TURN] = flag(permanent.dealt_damage_this_turn);
-    let card = &permanent.characteristics;
     out[permanent::PRINTED_LOYALTY] = Integer(i64::from(card.printed_loyalty.unwrap_or_default()));
     out[permanent::LOYALTY_ACTIVATED_THIS_TURN] = flag(permanent.loyalty_activated_this_turn);
     out[permanent::ATTACKED_THIS_TURN] = flag(permanent.attacked_this_turn);
     out[permanent::ENTERED_THIS_TURN] = flag(permanent.entered_this_turn);
     out[permanent::MANA_VALUE] = Scalar(f32::from(permanent.mana_value()) / 10.0);
+    out[permanent::DOUBLE_FACED_ORIENTATION] =
+        Integer(
+            permanent
+                .back_face_up
+                .map_or(0, |back| if back { 2 } else { 1 }),
+        );
     out[permanent::IS_LAND] = flag(card.card_types.is_land);
     out[permanent::IS_CREATURE] = flag(card.card_types.is_creature);
     out[permanent::IS_ARTIFACT] = flag(card.card_types.is_artifact);
@@ -945,14 +1214,34 @@ struct Fact {
     id: i32,
     detail: i32,
     values: [i64; 2],
-    effect: Option<(i64, i32, Option<i32>)>,
+    /// Duration code and timestamp of the effect that states this fact.
+    effect: Option<(i64, i32)>,
+    /// Registry key of the definition the fact cites.
+    source_definition: Option<i32>,
 }
 
 /// The facts `PlayerData`, `CardData` and `PermanentData` state as open
 /// vocabularies, in object order (agent, opponent, agent cards, opponent
 /// cards, agent permanents, opponent permanents).
-fn facts(obs: &Observation) -> Vec<Fact> {
+fn facts<'a>(
+    obs: &Observation,
+    cards: impl Iterator<Item = CardFacts<'a>> + Clone,
+    battlefield: Battlefield<'_, impl Detail>,
+) -> Vec<Fact> {
     let mut out = Vec::new();
+    for player in [&obs.agent, &obs.opponent] {
+        for &(definition, legendary) in &player.combat_damage_sources {
+            out.push(Fact {
+                object: player.id,
+                kind: FactKind::CombatDamageSource,
+                id: 0,
+                detail: 0,
+                values: [i64::from(legendary), 0],
+                effect: None,
+                source_definition: definition,
+            });
+        }
+    }
     let mut push = |object: i32, kind: FactKind, id: i32, value: i64| {
         out.push(Fact {
             object,
@@ -961,6 +1250,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
             detail: 0,
             values: [value, 0],
             effect: None,
+            source_definition: None,
         })
     };
     for player in [&obs.agent, &obs.opponent] {
@@ -968,48 +1258,47 @@ fn facts(obs: &Observation) -> Vec<Fact> {
             push(
                 player.id,
                 FactKind::Counter,
-                name_value(&format!("CounterKind::{kind}")),
+                name_value_fmt(format_args!("CounterKind::{kind}")),
                 i64::from(*count),
             );
         }
     }
     for item in &obs.stack_objects {
-        if item
+        let mut names: Vec<&str> = item
             .spell
-            .as_ref()
-            .is_some_and(|spell| spell.keywords.changeling)
-            || item
-                .granted_keywords
-                .as_ref()
-                .is_some_and(|keywords| keywords.changeling)
-        {
-            push(
-                item.stack_object_id,
-                FactKind::Keyword,
-                name_value("changeling"),
-                1,
-            );
+            .iter()
+            .flat_map(|spell| spell.keywords.open_keywords())
+            .chain(
+                item.granted_keywords
+                    .iter()
+                    .flat_map(|keywords| keywords.open_keywords()),
+            )
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        for name in names {
+            push(item.stack_object_id, FactKind::Keyword, name_value(name), 1);
         }
     }
-    // Counters and changeling on a visible card off the battlefield.
-    for card in obs.agent_cards.iter().chain(&obs.opponent_cards) {
-        if card.keywords.changeling {
-            push(card.id, FactKind::Keyword, name_value("changeling"), 1);
+    // Counters and open keywords on a visible card off the battlefield.
+    for card in cards.clone() {
+        for name in card.keywords.open_keywords() {
+            push(card.id, FactKind::Keyword, name_value(name), 1);
         }
-        for (kind, count) in &card.counters {
+        for (kind, count) in card.counters {
             push(
                 card.id,
                 FactKind::Counter,
-                name_value(&format!("CounterKind::{kind}")),
+                name_value_fmt(format_args!("CounterKind::{kind}")),
                 i64::from(*count),
             );
         }
     }
-    let permanents = || obs.agent_permanents.iter().chain(&obs.opponent_permanents);
+    let permanents = || battlefield.into_iter().flatten();
     for permanent in permanents() {
         let object = permanent.id;
-        if permanent.keywords.changeling {
-            push(object, FactKind::Keyword, name_value("changeling"), 1);
+        for name in permanent.characteristics.keywords.open_keywords() {
+            push(object, FactKind::Keyword, name_value(name), 1);
         }
         if permanent.plus1_counters > 0 {
             push(
@@ -1023,8 +1312,16 @@ fn facts(obs: &Observation) -> Vec<Fact> {
             push(
                 object,
                 FactKind::Counter,
-                name_value(&format!("CounterKind::{kind}")),
+                name_value_fmt(format_args!("CounterKind::{kind}")),
                 i64::from(*count),
+            );
+        }
+        for kind in &permanent.counters_put_this_turn {
+            push(
+                object,
+                FactKind::CounterPutThisTurn,
+                name_value_fmt(format_args!("CounterKind::{kind}")),
+                1,
             );
         }
         if let Some(colors) = &permanent.colors {
@@ -1040,7 +1337,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                 push(
                     object,
                     FactKind::EffectiveColor,
-                    name_value(&format!("Color::{color}")),
+                    name_value_fmt(format_args!("Color::{color}")),
                     1,
                 );
             }
@@ -1048,13 +1345,36 @@ fn facts(obs: &Observation) -> Vec<Fact> {
         if let Some(choice) = permanent.chosen.as_ref() {
             use crate::state::permanent::EntryChoice;
             let fact = match choice {
-                EntryChoice::Color(c) => {
-                    Some((FactKind::ChosenColor, name_value(&format!("Color::{c:?}"))))
+                EntryChoice::Color(c) => Some((
+                    FactKind::ChosenColor,
+                    name_value_fmt(format_args!("Color::{c:?}")),
+                )),
+                EntryChoice::CreatureType(s) | EntryChoice::BasicLandType(s) => {
+                    Some((FactKind::ChosenSubtype, name_value(s)))
                 }
-                EntryChoice::CreatureType(s) => Some((FactKind::ChosenSubtype, name_value(s))),
+                EntryChoice::CardType(t) => Some((
+                    FactKind::ChosenSubtype,
+                    name_value_fmt(format_args!("CardType::{t:?}")),
+                )),
+                EntryChoice::Opponent(player) => Some((
+                    FactKind::ChosenOpponent,
+                    name_value(if player.0 as i32 == obs.agent.player_index {
+                        "ChosenOpponent::Viewer"
+                    } else {
+                        "ChosenOpponent::OtherPlayer"
+                    }),
+                )),
+                EntryChoice::Parity(parity) => Some((
+                    FactKind::ChosenParity,
+                    name_value_fmt(format_args!("Parity::{parity:?}")),
+                )),
                 EntryChoice::CardName(s) => default_content_pack()
                     .catalog_name(s)
                     .map(|name| (FactKind::ChosenName, name_value(name))),
+                // A number is chosen only while an instruction resolves
+                // (`Effect::ChooseValue`); no permanent records one. Chosen
+                // objects are relation rows (`chosen_permanents`).
+                EntryChoice::Number(_) | EntryChoice::Objects(_) => None,
             };
             if let Some((kind, id)) = fact {
                 push(object, kind, id, 1);
@@ -1126,6 +1446,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                     detail: value,
                     values: [kind as i64, ordinal as i64],
                     effect: None,
+                    source_definition: None,
                 });
             }
         }
@@ -1137,6 +1458,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                 detail: name_value(attackers),
                 values: [0; 2],
                 effect: None,
+                source_definition: None,
             });
         }
     }
@@ -1150,7 +1472,8 @@ fn facts(obs: &Observation) -> Vec<Fact> {
             id: name_value("CopyEffect"),
             detail: 0,
             values: [0; 2],
-            effect: Some((2, permanent.timestamp(), Some(copy.registry_key))),
+            effect: Some((2, permanent.timestamp())),
+            source_definition: Some(copy.registry_key),
         });
         for exception in &copy.exceptions {
             copy_exception_facts(permanent.id, exception, &mut out);
@@ -1161,10 +1484,11 @@ fn facts(obs: &Observation) -> Vec<Fact> {
             out.push(Fact {
                 object: permanent.id,
                 kind: FactKind::KeywordCounterTimestamp,
-                id: name_value(&format!("CounterKind::{kind}")),
+                id: name_value_fmt(format_args!("CounterKind::{kind}")),
                 detail: 0,
                 values: [0; 2],
-                effect: Some((0, timestamp, None)),
+                effect: Some((0, timestamp)),
+                source_definition: None,
             });
         }
     }
@@ -1178,6 +1502,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                 detail: value,
                 values: [kind as i64, ordinal as i64],
                 effect: None,
+                source_definition: None,
             });
         }
     }
@@ -1187,24 +1512,23 @@ fn facts(obs: &Observation) -> Vec<Fact> {
             ("StaticAbility::Protection", &permanent.protection_from),
         ] {
             for (ordinal, quality) in qualities.iter().enumerate() {
-                let token = crate::state::card::SourceQuality::from_wire_name(quality)
-                    .map(crate::state::card::SourceQuality::token_name);
-                let detail = token.as_deref().unwrap_or(quality.as_str());
+                let leaf = SourceQuality::from_wire_name(quality).map(SourceQuality::token_leaf);
+                let (token_kind, detail) = leaf
+                    .as_ref()
+                    .map_or((TokenKind::Variant, quality.as_str()), quality_token);
                 out.push(Fact {
                     object: permanent.id,
                     kind: FactKind::EffectProgram,
                     id: name_value(ability),
                     detail: name_value(detail),
-                    values: [
-                        crate::cards::tokens::TokenKind::Variant as i64,
-                        ordinal as i64,
-                    ],
+                    values: [token_kind as i64, ordinal as i64],
                     effect: None,
+                    source_definition: None,
                 });
             }
         }
     }
-    permission_facts(obs, &mut out);
+    permission_facts(obs, cards, &mut out);
     // Spend effects and combat expiry: one program per pooled class on its player.
     for player in [&obs.agent, &obs.opponent] {
         for class in &player.pooled_mana_classes {
@@ -1216,6 +1540,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                     detail: value,
                     values: [kind as i64, ordinal as i64],
                     effect: None,
+                    source_definition: None,
                 });
             }
         }
@@ -1223,123 +1548,11 @@ fn facts(obs: &Observation) -> Vec<Fact> {
     out
 }
 
-/// One play grant's terms as learning tokens. The TLA terms are a fixed
-/// tuple; later terms follow it only when set, in a stable order (adventure,
-/// source-controller, flashback), and the named [`PlayGrantExtension`]
-/// closes the sequence, so a grant without later terms keeps the tokens it
-/// had when those terms did not exist.
-struct PlayGrantTerms<'a> {
-    terms: PlayGrantBase<'a>,
-    on_adventure: bool,
-    follows_source_controller: bool,
-    flashback: bool,
-    extension: Option<PlayGrantExtension<'a>>,
-}
-
-type PlayGrantBase<'a> = (
-    bool,
-    &'a Option<ManaCost>,
-    bool,
-    bool,
-    bool,
-    Option<u32>,
-    bool,
-    bool,
-    bool,
-    bool,
-    bool,
-);
-
-/// Grant terms added after the positional tuple, each omitted when unset.
-#[derive(serde::Serialize)]
-struct PlayGrantExtension<'a> {
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    prepared: bool,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    face_down: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    condition: Option<&'a str>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    play_lands: bool,
-}
-
-impl<'a> PlayGrantTerms<'a> {
-    fn of(grant: &'a CastPermissionData, viewer: i32) -> Self {
-        let extension =
-            (grant.prepared || grant.face_down || grant.condition.is_some() || grant.play_lands)
-                .then_some(PlayGrantExtension {
-                    prepared: grant.prepared,
-                    face_down: grant.face_down,
-                    condition: grant.condition.as_deref(),
-                    play_lands: grant.play_lands,
-                });
-        Self {
-            terms: (
-                grant.player_id == viewer,
-                &grant.cost,
-                grant.this_turn,
-                grant.through_next_turn,
-                grant.own_turn_only,
-                grant.after_turn,
-                grant.source_permanent_id.is_some(),
-                grant.flash,
-                grant.any_mana,
-                grant.waterbend,
-                grant.foretold,
-            ),
-            on_adventure: grant.on_adventure,
-            follows_source_controller: grant.follows_source_controller,
-            flashback: grant.flashback,
-            extension,
-        }
-    }
-
-    /// How many later terms follow the TLA tuple.
-    fn tail(&self) -> usize {
-        if self.extension.is_some() {
-            4
-        } else if self.flashback {
-            3
-        } else if self.follows_source_controller {
-            2
-        } else {
-            usize::from(self.on_adventure)
-        }
-    }
-
-    /// Whether the grant carries terms the card columns do not.
-    fn has_tail(&self) -> bool {
-        self.tail() > 0
-    }
-}
-
-impl serde::Serialize for PlayGrantTerms<'_> {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        use serde::ser::SerializeTuple;
-        let tail = self.tail();
-        if tail == 0 {
-            return self.terms.serialize(serializer);
-        }
-        let mut tuple = serializer.serialize_tuple(tail + 1)?;
-        tuple.serialize_element(&self.terms)?;
-        for flag in [
-            self.on_adventure,
-            self.follows_source_controller,
-            self.flashback,
-        ]
-        .into_iter()
-        .take(tail.min(3))
-        {
-            tuple.serialize_element(&flag)?;
-        }
-        if let Some(extension) = &self.extension {
-            tuple.serialize_element(extension)?;
-        }
-        tuple.end()
-    }
-}
-
-fn permission_facts(obs: &Observation, out: &mut Vec<Fact>) {
+fn permission_facts<'a>(
+    obs: &Observation,
+    cards: impl Iterator<Item = CardFacts<'a>>,
+    out: &mut Vec<Fact>,
+) {
     // Each occurrence starts at ordinal zero. The owner join identifies the
     // card or granting permanent; player terms are relative to this viewer.
     let mut program = |object, label, tokens: &[(u16, i32)]| {
@@ -1351,13 +1564,14 @@ fn permission_facts(obs: &Observation, out: &mut Vec<Fact>) {
                 detail: value,
                 values: [i64::from(kind), ordinal as i64],
                 effect: None,
+                source_definition: None,
             });
         }
     };
     let pack = crate::cards::content_pack::default_content_pack;
-    for card in obs.agent_cards.iter().chain(&obs.opponent_cards) {
-        for grant in &card.cast_permissions {
-            let overlapping = card.cast_permissions.len() > 1;
+    for card in cards {
+        for grant in card.grants {
+            let overlapping = card.grants.len() > 1;
             let terms = PlayGrantTerms::of(grant, obs.agent.id);
             if !overlapping && grant.source_permanent_id.is_none() && !terms.has_tail() {
                 continue;
@@ -1389,7 +1603,7 @@ fn permission_facts(obs: &Observation, out: &mut Vec<Fact>) {
 /// shared-effect rows.
 fn copy_exception_facts(object: i32, effect: &ContinuousEffectData, out: &mut Vec<Fact>) {
     let kind = FactKind::CopyException;
-    let id = name_value(&format!("Modification::{}", effect.modification));
+    let id = name_value_fmt(format_args!("Modification::{}", effect.modification));
     let duration = super::shared_effects::duration_code(&effect.duration).unwrap_or(2);
     let values = [
         i64::from(effect.power.or(effect.amount).unwrap_or(0)),
@@ -1404,7 +1618,7 @@ fn copy_exception_facts(object: i32, effect: &ContinuousEffectData, out: &mut Ve
             effect
                 .color
                 .iter()
-                .map(|color| name_value(&format!("Color::{color}"))),
+                .map(|color| name_value_fmt(format_args!("Color::{color}"))),
         )
         .collect();
     for (ordinal, &(token_kind, token_value)) in effect.program.iter().enumerate() {
@@ -1414,7 +1628,8 @@ fn copy_exception_facts(object: i32, effect: &ContinuousEffectData, out: &mut Ve
             id,
             detail: token_value,
             values: [token_kind as i64, ordinal as i64],
-            effect: Some((duration, effect.timestamp, effect.source_registry_key)),
+            effect: Some((duration, effect.timestamp)),
+            source_definition: effect.source_registry_key,
         });
     }
     for detail in if details.is_empty() { vec![0] } else { details } {
@@ -1424,16 +1639,22 @@ fn copy_exception_facts(object: i32, effect: &ContinuousEffectData, out: &mut Ve
             id,
             detail,
             values,
-            effect: Some((duration, effect.timestamp, effect.source_registry_key)),
+            effect: Some((duration, effect.timestamp)),
+            source_definition: effect.source_registry_key,
         });
     }
 }
 
-/// Rank of each timestamp among the observation's permanents and effect
-/// records (1-based), so order is visible without exposing raw ids.
-fn timestamp_ranks(obs: &Observation) -> BTreeMap<i32, i64> {
-    let permanents = obs.agent_permanents.iter().chain(&obs.opponent_permanents);
-    let mut stamps: Vec<i32> = permanents.map(PermanentData::timestamp).collect();
+/// Sorted distinct timestamps. Their one-based positions express order without exposing raw IDs.
+fn observation_timestamps(
+    obs: &Observation,
+    battlefield: Battlefield<'_, impl Detail>,
+) -> Vec<i32> {
+    let mut stamps: Vec<i32> = battlefield
+        .into_iter()
+        .flatten()
+        .map(ObservedPermanent::timestamp)
+        .collect();
     stamps.extend(
         obs.shared_effects
             .iter()
@@ -1441,28 +1662,26 @@ fn timestamp_ranks(obs: &Observation) -> BTreeMap<i32, i64> {
             .map(|record| record.effect.timestamp),
     );
     stamps.extend(
-        obs.agent_permanents
-            .iter()
-            .chain(&obs.opponent_permanents)
+        battlefield
+            .into_iter()
+            .flatten()
             .flat_map(|p| p.keyword_counter_timestamps.values().copied()),
     );
     stamps.sort_unstable();
     stamps.dedup();
     stamps
-        .into_iter()
-        .enumerate()
-        .map(|(rank, stamp)| (stamp, (rank + 1) as i64))
-        .collect()
 }
 
-fn encode_facts(
+fn encode_facts<'a>(
     obs: &Observation,
+    cards: impl Iterator<Item = CardFacts<'a>> + Clone,
+    permanents: Battlefield<'_, impl Detail>,
     object_to_index: &HashMap<i32, i32>,
-    ranks: &BTreeMap<i32, i64>,
+    rank: impl Fn(i32) -> Option<i64>,
     capacity: usize,
     out: &mut impl RowWriter,
 ) -> Result<(), ObservationEncodeError> {
-    let facts = facts(obs);
+    let facts = facts(obs, cards, permanents);
     check_capacity("facts", facts.len(), capacity)?;
     for (slot, fact) in facts.iter().enumerate() {
         let mut row = [Cell::ZERO; FACT_DIM];
@@ -1479,11 +1698,14 @@ fn encode_facts(
                 .values
                 .map(|n| Cell::Payload(n, fact.kind.payload_divisor())),
         );
-        if let Some((duration, timestamp, source)) = fact.effect {
+        if let Some((duration, timestamp)) = fact.effect {
             row[fact::DURATION] = Integer(duration);
-            row[fact::TIMESTAMP] = Integer(ranks[&timestamp]);
-            row[fact::SOURCE_DEFINITION] = Integer(source.map_or(0, |key| i64::from(key) + 1));
+            row[fact::TIMESTAMP] = Integer(rank(timestamp).ok_or(
+                ObservationEncodeError::InvalidShared("missing fact timestamp"),
+            )?);
         }
+        row[fact::SOURCE_DEFINITION] =
+            Integer(fact.source_definition.map_or(0, |key| i64::from(key) + 1));
         row[fact::VALID] = Integer(1);
         out.write(Table::Facts, 0, slot, &row)?;
     }
@@ -1496,7 +1718,7 @@ fn encode_actions(
     out: &mut impl RowWriter,
     object_to_index: &HashMap<i32, i32>,
 ) -> Result<(), ObservationEncodeError> {
-    let mut focus = vec![Integer(-1); layout.focus_objects];
+    let mut focus = smallvec::SmallVec::<[Cell; 8]>::from_elem(Integer(-1), layout.focus_objects);
     for (action_index, action) in obs
         .action_space
         .actions
@@ -1522,6 +1744,7 @@ fn encode_actions(
             (_, Some([first, last])) => {
                 name_row[name::GROUP_FIRST] = Integer(first as i64 + 1);
                 name_row[name::GROUP_LAST] = Integer(last as i64 + 1);
+                name_row[name::ARTIFACT_ONLY] = flag(action.name_group_artifact_only);
             }
             _ => {
                 row[action::MODE] = Integer(action.mode_index.map_or(0, |index| index as i64 + 1));
@@ -1642,6 +1865,258 @@ mod tests {
         InputRows::read(obs, config)
     }
 
+    fn focus_game() -> crate::flow::game::Game {
+        use crate::{flow::game::Game, state::player::PlayerConfig};
+        let deck =
+            std::collections::BTreeMap::from([("Mountain".into(), 20), ("Gray Ogre".into(), 20)]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("first", deck.clone()),
+                PlayerConfig::new("second", deck),
+            ],
+            31,
+            false,
+        );
+        game.keep_opening_hands();
+        game
+    }
+
+    fn step_focus_action(
+        game: &mut crate::flow::game::Game,
+        matches: impl Fn(&crate::agent::action::Action) -> bool,
+    ) {
+        let space = game.action_space().unwrap();
+        let index = space
+            .actions
+            .iter()
+            .position(matches)
+            .unwrap_or_else(|| panic!("expected action in {space:?}"));
+        game.step(index).unwrap();
+    }
+
+    #[test]
+    fn pending_ability_focus_after_sacrificing_food() {
+        use crate::{
+            agent::action::Action,
+            flow::decision::Decision,
+            state::{
+                ability::{Actor, Effect},
+                card::ReplacementEffect,
+                mana::Mana,
+                player::ManaFloats,
+            },
+        };
+
+        for (modal, mana) in [(false, false), (true, false), (false, true)] {
+            let mut game = focus_game();
+            let player = game.state.priority.holder;
+            let food = game.create_token("token.food", player).unwrap();
+            let source = game.permanent_object(food).unwrap();
+            let source_id = game.state[source].id.0 as i32;
+            let mut replacements = Vec::new();
+            if mana {
+                let activation = &mut game.state[source].activated_abilities[0];
+                activation.mana_cost = ManaCost::default();
+                activation.effects = vec![Effect::add_mana(Mana::parse("R")), Effect::gain_life(3)];
+                game.mana_floats[player.0] = ManaFloats::All;
+            }
+            if modal {
+                game.state[source].activated_abilities[0].effects = vec![Effect::choose_one(vec![
+                    vec![Effect::gain_life(1)],
+                    vec![Effect::gain_life(2)],
+                ])];
+            } else {
+                for (name, additional) in [("Gray Ogre", 1), ("Mountain", 2)] {
+                    let permanent = game.scenario_force_battlefield(player, name, true).unwrap();
+                    let object = game.permanent_object(permanent).unwrap();
+                    game.state[object].replacement_effects =
+                        vec![ReplacementEffect::ModifyLifeGain {
+                            who: Actor::You,
+                            multiplier: 1,
+                            additional,
+                        }];
+                    replacements
+                        .push(game.state.permanents[permanent].as_ref().unwrap().id.0 as i32);
+                }
+            }
+            game.state
+                .mana_pool_mut(player)
+                .add(&Mana::parse("RR"), None);
+            game.refresh_priority_actions(player);
+            step_focus_action(&mut game, |action| {
+                matches!(action,
+                Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == food)
+            });
+            if game.pending_choice.is_some() {
+                step_focus_action(&mut game, |action| matches!(action, Action::PayCost { .. }));
+            }
+            assert!(
+                game.state.live(source).is_none(),
+                "Food was sacrificed as a cost"
+            );
+            let ability = game
+                .state
+                .stack_objects
+                .last()
+                .map(|entry| entry.id().0 as i32);
+            assert_eq!(ability.is_none(), mana);
+            if !mana {
+                for _ in 0..2 {
+                    step_focus_action(&mut game, |action| {
+                        matches!(action, Action::PassPriority { .. })
+                    });
+                }
+            }
+            let decision = &game.state.suspended_decision.as_ref().unwrap().decision;
+            assert!(if modal {
+                matches!(decision, Decision::Modal { .. })
+            } else {
+                matches!(decision, Decision::OrderReplacement { .. })
+            });
+            let obs = Observation::for_player(&game, player);
+            assert_eq!(obs.action_space.focus, ability.as_slice());
+            let config = ObservationEncoderConfig::default();
+            let coordinates = super::object_coordinates(&obs, config.layout.limits).unwrap();
+            if !mana {
+                assert!(
+                    !coordinates.contains_key(&source_id),
+                    "SBA retired Food's graveyard appearance before priority"
+                );
+            }
+            let rows = encode(&obs, &config).unwrap();
+            assert_eq!(obs.action_space.actions.len(), 2);
+            let mut focused = Vec::new();
+            for (index, option) in obs.action_space.actions.iter().enumerate() {
+                let [target] = option.focus[..] else {
+                    panic!("expected a single focus row, got {option:?}");
+                };
+                assert_eq!(
+                    rows.row("action_focus", index)[0],
+                    coordinates[&target] as f32
+                );
+                focused.push(target);
+            }
+            if modal {
+                let ability = ability.unwrap();
+                assert_eq!(focused, [ability, ability]);
+            } else {
+                focused.sort_unstable();
+                assert_eq!(focused, replacements);
+            }
+            crate::scene::project(&game).unwrap();
+            game.step(0).unwrap();
+            assert!(game.state.stack_objects.is_empty());
+        }
+    }
+
+    #[test]
+    fn pending_ability_focus_respects_the_chooser_and_has_no_off_stack_fallback() {
+        use crate::{
+            flow::{decision::EffectFrame, turn::PlayerControl},
+            state::{
+                ability::{Effect, PlayerControlDuration},
+                game_object::PlayerId,
+            },
+        };
+        let (player, owner) = (PlayerId(0), PlayerId(1));
+        let mut game = focus_game();
+        let source = game.state.zones.zone_objects(ZoneType::Hand, owner)[0];
+        let id = game.state[source].id.0 as i32;
+        let mut frame = EffectFrame::new(
+            player,
+            vec![Effect::choose_one(vec![
+                vec![Effect::gain_life(1)],
+                vec![Effect::gain_life(2)],
+            ])],
+        );
+        frame.bind_source(Some(source), Some(source));
+        game.run_frame(frame);
+
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        let hidden = Observation::for_player(&game, player);
+        assert!(hidden.action_space.focus.is_empty());
+        assert!(hidden
+            .action_space
+            .actions
+            .iter()
+            .all(|action| action.focus.is_empty()));
+        assert!(!super::object_coordinates(
+            &hidden,
+            ObservationEncoderConfig::default().layout.limits
+        )
+        .unwrap()
+        .contains_key(&id));
+
+        game.state.turn.player_controls.push(PlayerControl {
+            player,
+            controller: owner,
+            duration: PlayerControlDuration::NextTurn,
+            active: true,
+        });
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        assert_eq!(game.action_space().unwrap().player, Some(owner));
+        let visible = Observation::for_player(&game, owner);
+        assert_eq!(visible.action_space.focus, [id]);
+        assert_eq!(visible.action_space.actions.len(), 2);
+        assert!(visible
+            .action_space
+            .actions
+            .iter()
+            .all(|action| action.focus == [id]));
+        assert!(Observation::for_player(&game, player)
+            .action_space
+            .actions
+            .is_empty());
+    }
+
+    #[test]
+    fn pending_ability_focus_does_not_name_an_unplaced_token_entrant() {
+        use crate::{
+            agent::action::Action,
+            flow::{
+                decision::{Decision, EffectFrame},
+                proposed_event::{EventBinding, ZoneEntry},
+            },
+            state::{
+                ability::ObjectClause,
+                card::{EntryCopyScope, ReplacementEffect},
+            },
+        };
+        let mut game = focus_game();
+        let player = game.active_player();
+        game.scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let token = game.prepare_token("token.food", player, None).unwrap();
+        game.state.entry_object_mut(token).replacement_effects =
+            vec![ReplacementEffect::EntersAsCopy {
+                on: EntryCopyScope::This(ObjectClause::creature()),
+                exceptions: Vec::new(),
+                additional_counters: None,
+                then: Vec::new(),
+            }];
+        let entry = game.zone_move_proposal(token, ZoneType::Battlefield, ZoneEntry::default());
+        let mut frame = EffectFrame::new(player, Vec::new());
+        frame.batch = Some(game.event_batch(EventBinding::None, [entry]));
+        game.run_frame(frame);
+        assert!(matches!(
+            game.state.suspended_decision.as_ref().unwrap().decision,
+            Decision::EnterAsCopy { object_id, .. } if object_id == token
+        ));
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        let obs = Observation::for_player(&game, player);
+        assert!(obs.action_space.focus.is_empty());
+        let decline = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .position(|action| matches!(action, Action::Decline { .. }))
+            .unwrap();
+        assert!(obs.action_space.actions[decline].focus.is_empty());
+        game.step(decline).unwrap();
+        assert!(game.state.permanent_of(game.state.now(token)).is_some());
+    }
+
     #[test]
     fn selector_encoding_is_exact_and_rejects_overflow() {
         use super::MAX_ACTION_SELECTOR;
@@ -1672,6 +2147,7 @@ mod tests {
     fn packed_rows_preserve_full_signed_words_and_event_ids() {
         use crate::agent::{observation_layout::configured_arrays, observation_rows::PackedRows};
         let mut obs = sample_observation();
+        obs.opponent.spells_cast_last_turn = 2;
         obs.agent_permanents[0].characteristics.ward_program =
             vec![(4, -16_777_217), (4, i32::MIN)];
         obs.recent_events[0].source_id = 16_777_217;
@@ -1694,7 +2170,8 @@ mod tests {
                 };
             }
             let offset = offset.unwrap();
-            batch.tables[table]
+            batch
+                .table(table)
                 .values
                 .chunks_exact(width)
                 .map(|row| i32::from_ne_bytes(row[offset..offset + 4].try_into().unwrap()))
@@ -1702,9 +2179,33 @@ mod tests {
         };
         assert_eq!(words("facts", "detail"), [-16_777_217, i32::MIN]);
         assert_eq!(words("events", "source_id")[0], 16_777_217);
-        assert_eq!(batch.tables["facts"].offsets, [0, 2]);
-        assert_eq!(batch.tables["card_turn_state"].offsets, [0, 1, 2]);
-        assert_eq!(batch.tables["card_turn_state"].values, [0, 0]);
+        assert_eq!(words("player_turn_state", "spells_cast_last_turn"), [0, 2]);
+        assert_eq!(batch.table("facts").offsets, [0, 2]);
+        assert_eq!(batch.table("card_turn_state").offsets, [0, 1, 2]);
+        assert_eq!(batch.table("card_turn_state").values, [0, 0]);
+    }
+
+    #[test]
+    fn effect_provenance_and_cited_definitions_fill_separate_fact_columns() {
+        let mut obs = sample_observation();
+        obs.agent_permanents[0].keyword_counter_timestamps = [("Trample".into(), 7)].into();
+        obs.opponent.combat_damage_sources = vec![(Some(4), true)];
+        let encoded = encode(&obs, &ObservationEncoderConfig::default()).unwrap();
+        let rows = encoded.rows("facts");
+        let of_kind = |kind: super::FactKind| {
+            rows.iter()
+                .find(|row| row[fact::KIND] == f32::from(kind as u8))
+                .unwrap()
+        };
+        let counter = of_kind(super::FactKind::KeywordCounterTimestamp);
+        assert!(
+            counter[fact::TIMESTAMP] > 0.0,
+            "a counter keeps its timestamp rank"
+        );
+        assert_eq!(counter[fact::SOURCE_DEFINITION], 0.0);
+        let hit = of_kind(super::FactKind::CombatDamageSource);
+        assert_eq!(hit[fact::TIMESTAMP], 0.0);
+        assert_eq!(hit[fact::SOURCE_DEFINITION], 5.0, "registry key + 1");
     }
 
     #[test]
@@ -1744,11 +2245,13 @@ mod tests {
             won: false,
             turn: TurnData {
                 creature_died_this_turn: false,
+                day_night: None,
                 turn_number: 1,
                 phase: PhaseKind::Combat,
                 step: StepKind::DeclareAttackers,
                 active_player_id: 10,
                 agent_player_id: 10,
+                last_turn_player_id: None,
             },
             action_space: ActionSpaceData {
                 action_space_type: ActionSpaceKind::Priority,
@@ -1762,6 +2265,7 @@ mod tests {
                         name_definition: None,
                         name_index: None,
                         name_group: None,
+                        name_group_artifact_only: false,
                         ability_index: None,
                         continuation_index: None,
                         pays_directly: false,
@@ -1782,6 +2286,7 @@ mod tests {
                         name_definition: None,
                         name_index: None,
                         name_group: None,
+                        name_group_artifact_only: false,
                         ability_index: None,
                         continuation_index: None,
                         pays_directly: false,
@@ -1802,6 +2307,7 @@ mod tests {
                         name_definition: None,
                         name_index: None,
                         name_group: None,
+                        name_group_artifact_only: false,
                         ability_index: None,
                         continuation_index: None,
                         pays_directly: false,
@@ -1834,8 +2340,10 @@ mod tests {
                 turn_history: Default::default(),
                 noncombat_damage_taken_last_turn: 0,
                 spells_cast: 0,
+                spells_cast_last_turn: 0,
                 extra_turns: 0,
                 additional_combats: 0,
+                additional_end_steps: 0,
                 combat_mana: 0,
                 mana: [0; 6],
                 lesson_mana: [0; 6],
@@ -1843,9 +2351,12 @@ mod tests {
                 pooled_mana_classes: Vec::new(),
                 hand_only_until: None,
                 spent_graveyard_types: vec![],
+                combat_damage_sources: vec![],
                 counters: Default::default(),
                 hexproof: false,
                 no_maximum_hand_size: false,
+                enduring_story: false,
+                speed: 0,
                 effects: Vec::new(),
             },
             agent_sideboard: Vec::new(),
@@ -1876,8 +2387,10 @@ mod tests {
                 turn_history: Default::default(),
                 noncombat_damage_taken_last_turn: 0,
                 spells_cast: 0,
+                spells_cast_last_turn: 0,
                 extra_turns: 0,
                 additional_combats: 0,
+                additional_end_steps: 0,
                 combat_mana: 0,
                 mana: [0; 6],
                 lesson_mana: [0; 6],
@@ -1885,9 +2398,12 @@ mod tests {
                 pooled_mana_classes: Vec::new(),
                 hand_only_until: None,
                 spent_graveyard_types: vec![],
+                combat_damage_sources: vec![],
                 counters: Default::default(),
                 hexproof: false,
                 no_maximum_hand_size: false,
+                enduring_story: false,
+                speed: 0,
                 effects: Vec::new(),
             },
             opponent_cards: vec![make_card(221, ZoneType::Hand, false, 1, 1, 1)],
@@ -1959,6 +2475,7 @@ mod tests {
                 name_definition: None,
                 name_index: None,
                 name_group: None,
+                name_group_artifact_only: false,
                 ability_index: None,
                 continuation_index: None,
                 pays_directly: false,
@@ -1994,7 +2511,7 @@ mod tests {
             characteristics: crate::agent::observation::CharacteristicsData {
                 name: format!("Card {id}"),
                 printed_loyalty: None,
-                text_box: String::new(),
+                text_box: Default::default(),
                 power,
                 toughness,
                 is_legendary: false,
@@ -2020,11 +2537,8 @@ mod tests {
                 },
                 keywords: KeywordData::default(),
                 mana_cost: ManaCost {
-                    purpose: Default::default(),
-                    cost: [0; 7],
                     mana_value,
-                    hybrid: Vec::new(),
-                    x: 0,
+                    ..Default::default()
                 },
             },
             zone,
@@ -2037,6 +2551,7 @@ mod tests {
             x: None,
             from_battlefield_this_turn: false,
             put_into_graveyard_this_turn: false,
+            discarded_this_turn: false,
             counters: Default::default(),
         }
     }
@@ -2064,6 +2579,50 @@ mod tests {
             exile_if_dies_this_turn: false,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_shared_effect_whose_source_left_the_board_joins_to_no_source() {
+        use crate::agent::{
+            observation::ContinuousEffectData,
+            observation_layout::effect,
+            shared_effects::{EffectMembership, EffectObject, SharedEffectData},
+        };
+        let mut obs = sample_observation();
+        let player = EffectObject {
+            object_id: Some(obs.agent.id),
+            incarnation: None,
+        };
+        obs.shared_effects = Some(vec![SharedEffectData {
+            effect: ContinuousEffectData {
+                program: Vec::new(),
+                description: None,
+                modification: "MultiplyTokens".into(),
+                power: None,
+                toughness: None,
+                amount: None,
+                keywords: Vec::new(),
+                subtypes: Vec::new(),
+                color: None,
+                duration: "EndOfTurn".into(),
+                source_registry_key: Some(1203),
+                source_name: None,
+                timestamp: 1,
+            },
+            controller_id: obs.agent.id,
+            source: Some(EffectObject {
+                object_id: None,
+                incarnation: Some(3),
+            }),
+            members: vec![EffectMembership {
+                target: player,
+                order: 0,
+            }],
+        }]);
+        let encoded = encode(&obs, &ObservationEncoderConfig::default()).unwrap();
+        let row = encoded.row("effects", 0);
+        assert_eq!(row[effect::SOURCE], 0.0);
+        assert_eq!(row[effect::VALID], 1.0);
     }
 
     #[test]
@@ -2113,6 +2672,22 @@ mod tests {
     }
 
     #[test]
+    fn action_focus_preserves_the_full_layout_width_and_clears_unused_slots() {
+        let mut obs = sample_observation();
+        let mut config = ObservationEncoderConfig::default();
+        for width in [8, 9] {
+            config.layout.focus_objects = width;
+            obs.action_space.actions[0].focus = vec![obs.agent.id; width];
+            obs.action_space.actions[1].focus = vec![obs.opponent.id];
+            let rows = encode(&obs, &config).unwrap();
+            assert_eq!(rows.row("action_focus", 0), vec![0.0; width]);
+            let mut second = vec![-1.0; width];
+            second[0] = 1.0;
+            assert_eq!(rows.row("action_focus", 1), second);
+        }
+    }
+
+    #[test]
     fn a_battlefield_object_and_a_spell_are_one_row_each() {
         use super::{stack, StackObjectData, StackObjectKindData};
         let mut obs = sample_observation();
@@ -2136,10 +2711,12 @@ mod tests {
                 x: 0,
                 granted_keywords: None,
                 kicked: true,
+                cast_with: None,
+                sneak_defender: None,
                 from_prepared: true,
                 flashback: false,
                 spell: Some(crate::agent::observation::SpellData::from_legacy_card(
-                    spell,
+                    spell, 0,
                 )),
             },
             StackObjectData {
@@ -2160,6 +2737,8 @@ mod tests {
                 x: 0,
                 granted_keywords: None,
                 kicked: false,
+                cast_with: None,
+                sneak_defender: None,
                 from_prepared: false,
                 flashback: false,
                 spell: None,
@@ -2222,7 +2801,7 @@ mod tests {
                 owner_id: obs.agent.id,
                 registry_key: 7,
                 name: "Accumulate Wisdom".into(),
-                text_box: String::new(),
+                text_box: Default::default(),
             })
             .collect();
         obs.action_space.actions = obs
@@ -2237,6 +2816,7 @@ mod tests {
                 name_definition: None,
                 name_index: None,
                 name_group: None,
+                name_group_artifact_only: false,
                 ability_index: None,
                 continuation_index: None,
                 pays_directly: false,

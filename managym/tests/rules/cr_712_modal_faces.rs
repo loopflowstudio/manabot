@@ -1,9 +1,11 @@
-//! CR 712.12 — a modal double-faced card is played or cast as the face its
+//! CR 712.8b, 712.9 — a modal double-faced card is played or cast as the face its
 //! player chooses. One `(object, profile, route)` names each play: the zone
 //! and permissions open routes, and the selected face decides which route
 //! permits it. The rules fixtures `Tidal Errand // Tidal Haven` (sorcery //
 //! land) and `Kelp Hollow // Kelp Warden` (land // creature) exercise both
 //! directions.
+
+use managym::state::permission::{PlayDuration, PlayTerms};
 
 use managym::{
     agent::action::Action,
@@ -103,13 +105,22 @@ fn spell_land_back_face_is_played_back_face_up_once() {
 
     // Omniscience adds a free route for the sorcery only. Routes are named
     // per face: the land face keeps its lone, unnamed hand route, like Island.
-    s.force_permanent_on_battlefield(0, "Omniscience");
+    let omni = s.force_permanent_on_battlefield(0, "Omniscience");
     refresh(&mut s);
     assert_eq!(
         plays(&s, errand),
         [
             ("cast", SpellProfile::Front, Some(PlayRoute::Hand)),
-            ("cast", SpellProfile::Front, Some(PlayRoute::FreeFromHand)),
+            (
+                "cast",
+                SpellProfile::Front,
+                Some(PlayRoute::Static {
+                    source: s.game().state.permanents[omni].as_ref().unwrap().object,
+                    permanent_id: s.game().state.permanents[omni].as_ref().unwrap().id,
+                    slot: 0,
+                    kind: None
+                })
+            ),
             ("play", SpellProfile::BackFace, None),
         ]
     );
@@ -157,7 +168,7 @@ fn land_creature_back_face_reaches_spell_permissions() {
         "Muldrotha, the Gravetide",
         "Vizier of the Menagerie",
     ]);
-    s.force_permanent_on_battlefield(0, "Omniscience");
+    let omni = s.force_permanent_on_battlefield(0, "Omniscience");
     let hollow = move_from_library(&mut s, 0, "Kelp Hollow", ZoneType::Hand);
     refresh(&mut s);
     assert_eq!(
@@ -167,7 +178,12 @@ fn land_creature_back_face_reaches_spell_permissions() {
             (
                 "cast",
                 SpellProfile::BackFace,
-                Some(PlayRoute::FreeFromHand)
+                Some(PlayRoute::Static {
+                    source: s.game().state.permanents[omni].as_ref().unwrap().object,
+                    permanent_id: s.game().state.permanents[omni].as_ref().unwrap().id,
+                    slot: 0,
+                    kind: None
+                })
             ),
         ],
         "the free route casts only the creature; {{2}}{{U}} is unaffordable"
@@ -224,10 +240,15 @@ fn cast_only_grant_never_plays_a_land_face() {
     for play_lands in [false, true] {
         let mut s = five_color_unfunded_setup(&["Tidal Errand"]);
         let errand = move_from_library(&mut s, 0, "Tidal Errand", ZoneType::Exile);
-        s.game_mut().state.cast_permissions.grant(PlayGrant {
-            play_lands,
-            ..PlayGrant::new(errand, PlayerId(0))
-        });
+        s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+            errand,
+            PlayerId(0),
+            PlayDuration::WhileInZone,
+            PlayTerms {
+                play_lands,
+                ..PlayTerms::default()
+            },
+        ));
         s.set_player_mana_pool(0, "1U");
         refresh(&mut s);
         let mut expected = vec![("cast", SpellProfile::Front, None)];
@@ -255,4 +276,21 @@ fn a_land_creature_uses_only_muldrothas_land_permission() {
         ),
         "{labels:?}"
     );
+}
+
+/// CR 712.11: a modal card put onto the battlefield without being cast is
+/// judged by its front face and enters front face up.
+#[test]
+fn a_modal_card_put_onto_the_battlefield_enters_front_face_up() {
+    use crate::support::inspect::zone_of;
+
+    let mut s = five_color_unfunded_setup(&["Kelp Hollow", "Tidal Errand"]);
+    let hollow = move_from_library(&mut s, 0, "Kelp Hollow", ZoneType::Battlefield);
+    assert!(permanent_of(&s, hollow).is_some());
+    assert_eq!(current_object(&s, hollow).name, "Kelp Hollow");
+
+    let errand = move_from_library(&mut s, 0, "Tidal Errand", ZoneType::Hand);
+    move_card(&mut s, errand, ZoneType::Battlefield);
+    assert_eq!(zone_of(&s, errand), Some(ZoneType::Hand));
+    assert!(permanent_of(&s, errand).is_none());
 }

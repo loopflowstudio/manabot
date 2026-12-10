@@ -6,6 +6,7 @@ Each marker is a distinct acting-viewer observation, never a hidden-state input.
 """
 
 from collections.abc import Iterator
+import json
 from typing import Literal
 
 import numpy as np
@@ -21,22 +22,33 @@ from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
+from manabot.env.observation import ObservationSpace, encode_policy_batch
+from manabot.eval.behaviour import CastTiming, Play
 from manabot.infra.config import ModelConfig, RewardConfig
 from manabot.policy.prepare import Prepared
-from manabot.policy.spans import BatchRow
-from manabot.training.learning import BatchClosure, DampedPolicyLearning
-from manabot.training.rollout.actions import ActionRows
+from manabot.policy.spans import BatchRow, ObservationSelection
+from manabot.training.learning import BatchClosure, DampedPolicyLearning, Kickstart
+from manabot.training.rollout.actions import ActionRows, PackedActions
 from manabot.training.rollout.collection import (
     Collector,
     RolloutBatch,
+    close_collector,
     collect,
     collect_pair,
     open_collector,
 )
+from manabot.training.update_metrics import metric_row
 from manabot.training.updates.damped_policy import update_damped_iteration
+from manabot.training.updates.selection import select_sources, source_diagnostics
 from manabot.training.updates.targets import compute_batch_targets
+import managym
 from managym import SlotLoad
+from managym.enums import (
+    ActionEnum as Action,
+    ActionSpaceEnum as Space,
+    PhaseEnum as Phase,
+)
+from managym.replay import RecordedDecision
 from tests.fixtures.rollout_arrays import trajectory_field, trajectory_rows
 from tests.fixtures.scripted_decisions import marked_rows
 
@@ -153,6 +165,9 @@ class CreditGames:
             self.positions[request.slot] = 0
             self.episodes[request.slot] += 1
 
+    def _acting_player_clocks(self, slots: list[int]) -> list[list[int]]:
+        return [[1, 0, 1] for _ in slots]
+
     def current_agent_indices(self) -> list[int]:
         return [
             (seats[pos] ^ self.swapped) if pos < len(seats) else -1
@@ -248,7 +263,7 @@ def test_complete_game_targets_and_actual_loss_gradients(
     trainer = Learner(agent, "cpu", minibatch_rows=collector.num_envs)
     rule = learning()
     targets = compute_batch_targets(
-        torch_backend, trainer, AdmittedRollout(trainer.agent, batch), rule
+        trainer, AdmittedRollout(trainer.agent, batch), rule
     )
     torch.testing.assert_close(
         targets.advantages[:, 0], torch.tensor([ADVANTAGES[i] for i in ids])
@@ -286,7 +301,7 @@ def test_complete_game_targets_and_actual_loss_gradients(
         agent.offers.register_hook(capture_policy),
         agent.predictions.register_hook(capture_value),
     ]
-    result = update_damped_iteration(torch_backend, trainer, batch, rule, 1)
+    result = update_damped_iteration(trainer, batch, rule, 1)
     assert result["actor_exposures"] == result["critic_exposures"] == len(ids)
     for row, marker in enumerate(ids):
         n = min(2, len(ids) - (row // 2) * 2)
@@ -314,6 +329,40 @@ def test_complete_game_targets_and_actual_loss_gradients(
         hook.remove()
 
 
+def test_kickstart_adds_teacher_gradient_on_fixed_rollout() -> None:
+    student = TableAgent("scalar")
+    teacher = TableAgent("scalar")
+    with torch.no_grad():
+        teacher.offers[:, :2] = torch.tensor([0.75, 0.25]).log()
+    collector = collector_for(student, "both")
+    batch = collect(collector, student, 1)
+    ids = markers(batch)
+    trainer = Learner(student, "cpu", minibatch_rows=len(ids))
+    rule = learning(kickstart=Kickstart(policy_weight=0.5, fade_updates=1))
+
+    gradients = []
+    hook = student.offers.register_hook(gradients.append)
+    try:
+        result = update_damped_iteration(trainer, batch, rule, 1, teacher=teacher)
+    finally:
+        hook.remove()
+
+    assert result["numerical"]["optimizer_steps"] == 1
+    (actual,) = gradients
+    expected = torch.zeros_like(actual)
+    for row, marker in enumerate(ids):
+        if marker % 10 == 1:  # A single legal action has no policy gradient.
+            continue
+        p = torch.tensor([0.25, 0.75])
+        taken = torch.nn.functional.one_hot(torch.tensor(batch.actions[row, 0]), 2)
+        # Add the forward-KL gradient to the regular advantage gradient.
+        expected[marker, :2] = (
+            ADVANTAGES[marker] * (p - taken) + 0.5 * (p - p.flip(0))
+        ) / len(ids)
+    torch.testing.assert_close(actual, expected)
+    assert teacher.offers.grad is None
+
+
 @pytest.mark.parametrize("kind", ["scalar", "categorical_wdl"])
 def test_exact_quota_uses_same_player_paused_value_and_resamples(
     kind: Kind,
@@ -331,7 +380,6 @@ def test_exact_quota_uses_same_player_paused_value_and_resamples(
     assert not any(collector._pending) and not any(collector._streams)
     trainer = Learner(agent, "cpu", minibatch_rows=collector.num_envs)
     targets = compute_batch_targets(
-        torch_backend,
         trainer,
         AdmittedRollout(trainer.agent, batch),
         learning(),
@@ -365,7 +413,6 @@ def test_draw_reset_has_no_previous_game_credit(seats: Seats) -> None:
     batch = collect(collector, agent, 1)
     trainer = Learner(agent, "cpu", minibatch_rows=collector.num_envs)
     targets = compute_batch_targets(
-        torch_backend,
         trainer,
         AdmittedRollout(trainer.agent, batch),
         learning(policy_lambda=1.0, value_lambda=1.0),
@@ -406,7 +453,6 @@ def test_distinct_policies_use_their_own_predictions_and_never_each_others_gradi
     # Its B win gives A4=1.6 and A2=-.6-.4+.5*1.6=-.2;
     # its stream-1 A loss gives A11=-1.6.
     target = compute_batch_targets(
-        torch_backend,
         trainers[1],
         AdmittedRollout(trainers[1].agent, b),
         learning(),
@@ -421,11 +467,11 @@ def test_distinct_policies_use_their_own_predictions_and_never_each_others_gradi
         target.value_targets[:, 0], torch.tensor(expected, dtype=torch.float32)
     )
     before_second = second.predictions.detach().clone()
-    update_damped_iteration(torch_backend, trainers[0], a, learning(), 1)
+    update_damped_iteration(trainers[0], a, learning(), 1)
     assert second.predictions.grad is None
     torch.testing.assert_close(second.predictions, before_second)
     before_first = first.predictions.detach().clone()
-    update_damped_iteration(torch_backend, trainers[1], b, learning(), 1)
+    update_damped_iteration(trainers[1], b, learning(), 1)
     torch.testing.assert_close(first.predictions, before_first)
     assert not torch.equal(second.predictions, before_second)
 
@@ -438,9 +484,9 @@ def test_filter_retains_negative_credit_and_critic_coverage(
     collector = collector_for(agent, "both")
     batch = collect(collector, agent, 1)
     trainer = Learner(agent, "cpu", minibatch_rows=collector.num_envs)
-    rule = learning(min_advantage=0.6, filter_scope=scope)
+    rule = learning(min_advantage=0.6, filter_scope=scope, advantage_scale=0.5)
     targets = compute_batch_targets(
-        torch_backend, trainer, AdmittedRollout(trainer.agent, batch), rule
+        trainer, AdmittedRollout(trainer.agent, batch), rule
     )
     # Magnitude selection includes the losing player's -1.4, not just winners.
     np.testing.assert_array_equal(targets.selected[:, 0], [0, 0, 1, 1, 0, 0, 0, 1])
@@ -448,15 +494,121 @@ def test_filter_retains_negative_credit_and_critic_coverage(
         agent.offers.detach().clone(),
         agent.predictions.detach().clone(),
     )
-    result = update_damped_iteration(torch_backend, trainer, batch, rule, 1)
+    result = update_damped_iteration(trainer, batch, rule, 1)
     assert result["actor_exposures"] == 3
     assert result["critic_exposures"] == (8 if scope == "actor" else 3)
+    metrics = metric_row(result)
+    assert metrics["actor_advantage_abs_mean"] == pytest.approx(
+        0.5 * (1.4 + 1.2 + 0.7) / 3
+    )
+    assert metrics["actor_advantage_abs_mean"] != pytest.approx(
+        metrics["advantage_abs_mean"]
+    )
     for marker in markers(batch):
         selected = marker in (3, 2, 12)
         assert bool((old_policy[marker] != agent.offers[marker]).any()) == selected
         assert bool((old_values[marker] != agent.predictions[marker]).any()) == (
             selected or scope == "actor"
         )
+
+
+def test_cast_timing_metrics_agree_with_replay_offers() -> None:
+    agent = TableAgent("scalar")
+    space = agent.observation_space
+    env = managym.Env(seed=3)
+    env.reset(Match().to_rust())
+    opening = env.observation_for_player(0)
+    cast, passing = Action.PRIORITY_CAST_SPELL, Action.PRIORITY_PASS_PRIORITY
+    cases = [
+        (True, Phase.PRECOMBAT_MAIN, (cast, passing), 1, -0.75),
+        (True, Phase.PRECOMBAT_MAIN, (cast, passing), 1, 0.25),
+        (True, Phase.PRECOMBAT_MAIN, (cast, passing), 0, 0.875),
+        (True, Phase.POSTCOMBAT_MAIN, (cast, passing), 1, -0.125),
+        (False, Phase.COMBAT, (cast, passing), 1, 0.5),
+        (True, Phase.COMBAT, (cast, passing), 1, -1.0),
+        (True, Phase.PRECOMBAT_MAIN, (Action.PRIORITY_PLAY_LAND, passing), 1, 1.0),
+        (True, Phase.POSTCOMBAT_MAIN, (cast, Action.PRIORITY_ACTIVATE_ABILITY), 0, 1.0),
+    ]
+    play = Play()
+    play.start([])
+    observations = []
+    for is_active, phase, offers, chosen, _ in cases:
+        view = json.loads(opening.toJSON())
+        view["agent"]["is_active"] = is_active
+        view["agent"]["life"] = 20
+        view["opponent"]["is_active"] = not is_active
+        view["turn"]["active_player_id"] = int(not is_active)
+        view["turn"]["phase"] = int(phase)
+        view["action_space"] = {
+            "type": Space.PRIORITY,
+            "actions": [
+                {
+                    "type": offer,
+                    "mode_index": None,
+                    "continuation_index": None,
+                    "ability_index": None,
+                    "declared": None,
+                    "focus": [],
+                }
+                for offer in offers
+            ],
+        }
+        obs = managym.Observation.from_json(json.dumps(view))
+        play.decision(RecordedDecision(0, obs, chosen, None))
+        observations.append(obs)
+    assert play.seats[0].cast_timing == CastTiming(
+        main1_offers=3, main1_casts=1, main2_offers=1, opponent_turn_offers=1
+    )
+
+    # The rollout interleaves observations from different native source batches.
+    sources = [
+        encode_policy_batch(space, observations[offset::2]) for offset in range(2)
+    ]
+    selection = ObservationSelection(
+        space, tuple((sources[row % 2], row // 2) for row in range(len(cases)))
+    )
+    actions = np.array([chosen for _, _, _, chosen, _ in cases]).reshape(-1, 1)
+    logs = np.full((len(cases), space.config.max_actions), -np.inf, dtype=np.float32)
+    logs[:, :2] = -np.log(2.0)
+    batch = RolloutBatch(
+        observation_selection=selection,
+        actions=actions,
+        logprobs=logs[:, :1].copy(),
+        rewards=np.array([reward for *_, reward in cases], np.float32).reshape(-1, 1),
+        values=np.zeros_like(actions, dtype=np.float32),
+        dones=np.ones_like(actions, dtype=bool),
+        next_obs=selection.select(slice(-1, None)),
+        next_done=np.ones(1, dtype=bool),
+        action_data=PackedActions.pack(
+            selection, logs, validator=torch_backend.rollout
+        ),
+    )
+    diagnostics = update_damped_iteration(
+        Learner(agent, "cpu", minibatch_rows=4),
+        batch,
+        learning(min_advantage=0.4, advantage_scale=0.5),
+        1,
+    )
+    assert {
+        key: value
+        for key, value in metric_row(diagnostics).items()
+        if key.startswith("cast_timing/")
+    } == {
+        "cast_timing/main1/rows": 2,
+        "cast_timing/main1/retained": 1,
+        "cast_timing/main1/retention_rate": 0.5,
+        "cast_timing/main1/advantage_mean": -0.25,
+        "cast_timing/main1/retained_advantage_mean": -0.75,
+        "cast_timing/main2/rows": 1,
+        "cast_timing/main2/retained": 0,
+        "cast_timing/main2/retention_rate": 0.0,
+        "cast_timing/main2/advantage_mean": -0.125,
+        "cast_timing/opponent_turn/rows": 1,
+        "cast_timing/opponent_turn/retained": 1,
+        "cast_timing/opponent_turn/retention_rate": 1.0,
+        "cast_timing/opponent_turn/advantage_mean": 0.5,
+        "cast_timing/opponent_turn/retained_advantage_mean": 0.5,
+    }
 
 
 @pytest.mark.parametrize("mode", ["random", "frozen"])
@@ -480,7 +632,7 @@ def test_off_policy_actions_never_enter_batch_or_receive_gradients(
     assert markers(batch) == [0, 1, 3, 10, 12]
     trainer = Learner(agent, "cpu", minibatch_rows=collector.num_envs)
     before = opponent.offers.detach().clone()
-    update_damped_iteration(torch_backend, trainer, batch, learning(), 1)
+    update_damped_iteration(trainer, batch, learning(), 1)
     assert opponent.offers.grad is None
     torch.testing.assert_close(opponent.offers, before)
     assert collector.stats.opponent_decisions == 3
@@ -502,7 +654,115 @@ def test_damped_learning_materializes_only_selected_rows(
 
     monkeypatch.setattr(RolloutBatch, "observations", materialize)
     update_damped_iteration(
-        torch_backend, Learner(agent, "cpu", minibatch_rows=2), batch, learning(), 1
+        Learner(agent, "cpu", minibatch_rows=2), batch, learning(), 1
     )
     # Admission reads every row once; minibatches re-read only selected rows.
     assert seen and sum(seen) <= 2 * batch.actions.size
+
+
+@pytest.mark.parametrize("kind", ["scalar", "categorical_wdl"])
+@pytest.mark.parametrize("policy_rounds", [True, False])
+def test_policy_and_value_choose_independent_clocks(
+    kind: Kind, policy_rounds: bool
+) -> None:
+    agent = TableAgent(kind)
+    collector = collector_for(agent, "both")
+    batch = collect(collector, agent, 1)
+    trainer = Learner(agent, "cpu", minibatch_rows=collector.num_envs)
+    rule = learning(
+        policy_lambda_clock="own-turn" if policy_rounds else "decision",
+        value_lambda_clock="decision" if policy_rounds else "own-turn",
+    )
+    targets = compute_batch_targets(trainer, AdmittedRollout(agent, batch), rule)
+    # The scripted decisions are all in one round. A round-clock estimator
+    # reaches terminal, while a decision-clock estimator retains its bootstraps.
+    ids = markers(batch)
+    terminal = torch.tensor([-1, -1, -1, 1, 1, -1, 1, 1], dtype=torch.float32)
+    expected_actor = (
+        terminal - torch.from_numpy(batch.values[:, 0])
+        if policy_rounds
+        else torch.tensor([ADVANTAGES[i] for i in ids])
+    )
+    expected_critic = (
+        torch.tensor([RETURNS[i] for i in ids]) if policy_rounds else terminal
+    )
+    torch.testing.assert_close(targets.advantages[:, 0], expected_actor)
+    torch.testing.assert_close(targets.expected_targets[:, 0], expected_critic)
+    close_collector(collector)
+
+
+def test_selection_trace_ranks_one_clock_and_trains_on_another() -> None:
+    agent = TableAgent("scalar")
+    collector = collector_for(agent, "both")
+    batch = collect(collector, agent, 1)
+    trainer = Learner(agent, "cpu", minibatch_rows=collector.num_envs)
+    admitted = AdmittedRollout(agent, batch)
+    control = learning(min_advantage=0.6, filter_scope="actor")
+    round_clock = control.model_copy(
+        update={"policy_lambda_clock": "own-turn", "policy_lambda": 0.0}
+    )
+    decoupled = round_clock.model_copy(
+        update={"selection_lambda_clock": "decision", "selection_lambda": 0.5}
+    )
+    decision = compute_batch_targets(trainer, admitted, control)
+    own_turn = compute_batch_targets(trainer, admitted, round_clock)
+    targets = compute_batch_targets(trainer, admitted, decoupled)
+    assert targets.retained.tolist() == decision.retained.tolist() == [2, 3, 7]
+    assert len(own_turn.retained) > len(targets.retained)
+    torch.testing.assert_close(targets.advantages, own_turn.advantages)
+    torch.testing.assert_close(targets.value_targets, decision.value_targets)
+    close_collector(collector)
+
+
+@pytest.mark.parametrize("kind", ["top_count", "quantile"])
+def test_action_type_stratification_keeps_passes_within_each_source(
+    kind: Literal["top_count", "quantile"],
+) -> None:
+    advantages = torch.tensor(
+        [[9.0], [8.0], [-0.3], [0.1], [6.0], [5.0], [-0.4], [0.2]]
+    )
+    action_types = np.tile([1, 1, 2, 2], 2)[:, None]
+    sources = np.repeat([0, 1], 4)[:, None]
+    eligible = np.ones_like(sources, dtype=bool)
+    eligible[6] = False
+    kept, summaries = select_sources(
+        advantages,
+        eligible,
+        sources,
+        kind,
+        0.5,
+        0.0,
+        action_types=action_types,
+    )
+    assert kept.tolist() == [0, 2, 4, 7]
+    assert source_diagnostics(summaries, sources, kept) == {
+        "fresh": {
+            "eligible": 4,
+            "retained": 2,
+            "critic_rows": 2,
+            "retention_rate": 0.5,
+        },
+        "snapshot": {
+            "eligible": 3,
+            "retained": 2,
+            "critic_rows": 2,
+            "retention_rate": 2 / 3,
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"selection_lambda": 0.5},
+        {"selection_lambda_clock": "decision"},
+        {"selection_lambda": -0.1, "selection_lambda_clock": "decision"},
+        {"selection_lambda": 0.5, "selection_lambda_clock": "combat"},
+        {"advantage_scale": 0.0},
+        {"advantage_scale": float("inf")},
+        {"filter_stratify": "phase"},
+    ],
+)
+def test_credit_assignment_controls_are_validated(settings: dict[str, object]) -> None:
+    with pytest.raises(ValueError):
+        DampedPolicyLearning.model_validate({"gradient": "damped_policy", **settings})

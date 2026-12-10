@@ -16,9 +16,10 @@ from manabot.env.observation import (
     encode_policy_batch,
 )
 from manabot.infra.identity import file_sha256
+from manabot.policy.game_input import PolicySpace, require_search_space
 from manabot.policy.protocol import BackendPolicy, PolicyLoader
 from manabot.sim.players import CODE_PLAYER_KINDS, build_code_player
-from manabot.sim.registration import PlayerRegistration
+from manabot.sim.registration import ETUDE_COMPUTE_CLASSES, PlayerRegistration
 from manabot.sim.search import local_update
 from manabot.sim.search.flat_mc import MatchupPlayer, make_player
 from manabot.sim.search.local_update_receipt import LocalSearchConfig
@@ -104,7 +105,7 @@ def build_registered_player(
     seed: int,
     checkpoint_path: str | None = None,
     backend: PolicyLoader | None = None,
-) -> tuple[MatchupPlayer, ObservationSpace | None]:
+) -> tuple[MatchupPlayer, PolicySpace | None]:
     """Resolve the additive prior-only candidate or delegate unchanged kinds."""
 
     spec = dict(registration.player_spec)
@@ -121,6 +122,7 @@ def build_registered_player(
     if backend is None:
         raise ValueError("a checkpoint player requires an injected backend")
     agent, observation_space = backend.load_policy(checkpoint_path)
+    require_search_space(observation_space)
     evaluator = PolicyPriorRandomLeafEvaluator(agent, observation_space)
     player = DeterminizedPuctPlayer(
         int(spec["sims"]),
@@ -152,7 +154,7 @@ def _build_policy_player(
     seed: int,
     checkpoint_path: str | None = None,
     backend: PolicyLoader | None = None,
-) -> tuple[MatchupPlayer, ObservationSpace | None]:
+) -> tuple[MatchupPlayer, PolicySpace | None]:
     spec = dict(registration.player_spec)
     if registration.runner_kind == "checkpoint":
         if checkpoint_path is None:
@@ -168,6 +170,10 @@ def _build_policy_player(
                 raise ValueError("agent PUCT checkpoint byte identity drift")
             spec["checkpoint"] = checkpoint_path
         if spec["kind"] == "local_update":
+            if registration.compute_class_id in ETUDE_COMPUTE_CLASSES:
+                raise ValueError(
+                    "pooled local-update registrations require play_pairings"
+                )
             if (
                 local_update.local_search_source_sha256()
                 != spec["implementation_source_sha256"]

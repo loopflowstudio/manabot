@@ -1,10 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
 
+import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 
 import type { ExperienceFrame } from '$lib/types';
-import { committed, offerChoiceLabel, primaryLabel, promptHint, promptLine } from './prompt';
+import { offerChoiceLabel, primaryLabel, promptHint, promptLine } from './prompt';
 import { boardView } from './view';
+import Rail from './Rail.svelte';
 
 const PLAYERS = { you: 'You', opponent: 'Heuristic' };
 
@@ -42,6 +44,19 @@ describe('promptLine', () => {
     }
   });
 
+  it('names a card choice for what it is: a private look, a cost or a public choice', () => {
+    const base = structuredClone(frames[0]);
+    base.action_space = 'LOOK_AND_SELECT';
+    const line = (stage: string) => {
+      const frame = { ...base, projection: { ...base.projection, decision_context: { ...base.projection.decision_context!, stage } } };
+      return promptLine(frame, boardView(frame, PLAYERS));
+    };
+    expect(line('private_inspection')).toMatch(/^Choose from the cards you looked at/);
+    expect(line('additional_cost')).toMatch(/^Choose what to pay/);
+    expect(line('select_cards')).toMatch(/^Choose from the offered cards/);
+    for (const stage of ['private_inspection', 'additional_cost', 'select_cards']) expect(line(stage)).not.toMatch(/reveal/i);
+  });
+
   it('asks for the cost in the line and says how Space pays it in the hint', () => {
     const pay = frames.find(frame => frame.action_space === 'PAY_OR_NOT' && frame.projection.decision_context?.mana_cost);
     expect(pay).toBeDefined();
@@ -50,13 +65,24 @@ describe('promptLine', () => {
     expect(promptHint(pay!, view)).toMatch(/^Space pays automatically/);
   });
 
-  it('lists what is committed to the cost, in order, apart from the line', () => {
+  it('keeps committed costs out of the payment prompt', () => {
     const pay = frames.find(frame => frame.action_space === 'PAY_OR_NOT' && frame.projection.decision_context?.mana_cost)!;
     const paying = { ...pay, projection: { ...pay.projection, decision_context: { ...pay.projection.decision_context!,
       paid: [{ phrase: 'Gray Ogre, sacrificed when the payment completes' }, { phrase: 'tapped Hill Giant to crew' }] } } };
-    expect(committed(paying)).toEqual(['Gray Ogre, sacrificed when the payment completes', 'tapped Hill Giant to crew']);
     expect(promptLine(paying, boardView(paying, PLAYERS))).toBe(promptLine(pay, boardView(pay, PLAYERS)));
-    expect(committed(pay)).toEqual([]);
+  });
+
+  it('shows the native balance without recomputing it from the pool', () => {
+    const pay = structuredClone(frames.find(frame => frame.action_space === 'PAY_OR_NOT' && frame.projection.decision_context?.mana_cost)!);
+    const context = pay.projection.decision_context!;
+    context.mana_cost = '{1}{R}';
+    context.mana_progress = { remaining: '{1}', floating: '{R}' };
+    const view = boardView(pay, PLAYERS);
+    expect(promptLine(pay, view)).toContain('{1} left · {R} floating');
+    expect(primaryLabel(pay, view)?.text).toBe('Auto pay {1}');
+    delete context.mana_progress;
+    expect(promptLine(pay, view)).toMatch(/^Pay \{1\}\{R\}/);
+    expect(primaryLabel(pay, view)?.text).toBe('Auto pay {1}{R}');
   });
 
   it('names a tap-pays choice, a mana color, combat damage and replacement order by what they ask, other modal choices as modes', () => {
@@ -70,7 +96,7 @@ describe('promptLine', () => {
     expect(line(modal('assign_combat_damage'))).toBe('Assign combat damage');
     expect(line(modal('choose_creature_type'))).toBe('Choose a creature type');
     expect(line(modal('order_replacement'))).toBe('Choose which replacement applies next');
-    expect(line(modal('target_shares'))).toBe('Divide among targets for Appeal to Eirdu');
+    expect(line(modal('divide'))).toBe('Divide among targets for Appeal to Eirdu');
     expect(line(modal('entry_choice'))).toBe('Choose as Appeal to Eirdu enters');
     expect(line(modal('order_entry_choices'))).toBe('Choose which entering permanent to decide next');
     expect(line(modal('partition_piles'))).toBe('Put each card into the face-up or face-down pile (Appeal to Eirdu)');
@@ -83,6 +109,21 @@ describe('promptLine', () => {
     frame.projection.stack_objects = [];
     frame.projection.turn.active_player_id = frame.projection.opponent.id;
     expect(promptLine(frame, boardView(frame, PLAYERS))).not.toMatch(/Play a land/);
+  });
+
+  it('asks about the original stack entry or the pending copy', () => {
+    const frame = structuredClone(frames.find(candidate => candidate.action_space === 'CHOOSE_TARGET')!);
+    const context = frame.projection.decision_context!;
+    const line = (): string => promptLine(frame, boardView(frame, PLAYERS));
+    context.retarget = { subject: { kind: 'stack', label: 'Arc Trail', id: 291 }, chosen: [null] };
+    expect(line()).toBe('Choose target 2 for Arc Trail · #291');
+    frame.projection.stack_objects = [213, 214].map(id => ({
+      id, kind: 'activated_ability', controller: 0, label: 'Deal 2 damage to target any target',
+    }));
+    context.retarget = { subject: { kind: 'stack', label: 'Ability of Weaponize the Monsters', id: 213 }, chosen: [] };
+    expect(line()).toBe('Choose target 1 for Ability of Weaponize the Monsters · #213');
+    context.retarget = { subject: { kind: 'copy', label: 'Lightning Bolt' }, chosen: [] };
+    expect(line()).toBe('Choose target 1 for a copy of Lightning Bolt');
   });
 });
 
@@ -127,28 +168,32 @@ describe('stack names in the prompt', () => {
 });
 
 describe('primaryLabel', () => {
-  const PROTOCOL = new URL('../../../../../protocol/fixtures/', import.meta.url);
-  const priority = readdirSync(PROTOCOL).filter(name => name.endsWith('.json'))
-    .flatMap(name => framesIn(JSON.parse(readFileSync(new URL(name, PROTOCOL), 'utf8'))))
-    .filter(frame => frame.offers.some(offer => offer.verb === 'pass_priority'));
-
-  it('has priority frames to check', () => expect(priority.length).toBeGreaterThan(0));
-
-  it.each(priority.map(frame => [frame.projection.turn.step, frame] as const))('%s: says what passing does next', (_, frame) => {
-    const view = boardView(frame, PLAYERS);
-    const label = primaryLabel(frame, view)!;
-    if (view.stack.length) expect(label.text).toBe('Pass priority');
-    else expect(label.text).toMatch(/^To /);
-    expect(label.description).toContain('Pass priority');
-  });
-
   function emptyStack(): ExperienceFrame {
-    const frame = structuredClone(priority[0]);
+    const frame = structuredClone(frames[0]);
+    frame.action_space = 'PRIORITY';
+    frame.projection.decision_context = undefined;
     frame.projection.stack_objects = [];
     frame.projection.agent.stack = [];
     frame.projection.opponent.stack = [];
+    frame.offers = [{
+      id: 0, actor: frame.projection.agent.player_index, verb: 'pass_priority',
+      label: 'Pass priority', confirm_label: 'Pass priority', action_type: 'PASS_PRIORITY',
+      source: null, help: null, choices: [], focus: [],
+    }];
     return frame;
   }
+
+  it.each([
+    ['BEGINNING_UPKEEP', 'To draw'],
+    ['PRECOMBAT_MAIN_STEP', 'To combat'],
+    ['POSTCOMBAT_MAIN_STEP', 'To end step'],
+  ])('%s: says what passing does next', (step, text) => {
+    const frame = emptyStack();
+    frame.projection.turn.step = step;
+    const label = primaryLabel(frame, boardView(frame, PLAYERS));
+    expect(label?.text).toBe(text);
+    expect(label?.description).toContain('Pass priority');
+  });
 
   it('names the next damage step while the stack is empty', () => {
     const frame = emptyStack();
@@ -244,4 +289,35 @@ describe('offerChoiceLabel', () => {
     expect(offerChoiceLabel(handList[0], handList, base.projection)).toBe('Play Island');
     expect(offerChoiceLabel(handList[1], handList, base.projection)).toBe('Play Island');
   });
+});
+
+it('inspects the exact same-name creature reserved to crew', () => {
+  const frame = structuredClone(frames.find(candidate =>
+    candidate.projection.decision_context && candidate.projection.agent.battlefield.length > 0
+  )!);
+  const layer = frame.projection.agent.battlefield;
+  const first = { ...layer[0], name: 'Hill Giant' };
+  const second = { ...first, id: 99_002 };
+  frame.projection.agent.battlefield = [first, second];
+  const noop = (): void => {};
+  for (const giant of [first, second]) {
+    const phrase = `Hill Giant · #${giant.id} will tap when you finish`;
+    frame.projection.decision_context!.paid = [{
+      phrase,
+      object: {
+        label: 'Hill Giant', display_id: giant.id, entity_id: giant.id,
+        subject: { kind: 'object', id: { entity: giant.id, incarnation: 0 } },
+      },
+    }];
+    const { body } = render(Rail, { props: {
+      frame, view: boardView(frame, PLAYERS), line: 'Choose a creature to crew', hint: null,
+      live: true, primaryText: null, status: '', whose: 'Your choice', thinking: null,
+      opponentChoosing: false, workStarted: null, interrupted: false, canPassTurn: false,
+      history: [], opponentName: PLAYERS.opponent, onact: noop, onpassturn: noop, onstack: noop,
+      oninspect: noop, onpointoffer: noop, paymentNote: null,
+    } });
+    expect(body).toContain(`data-inspect-permanent="${giant.id}"`);
+    expect(body).toContain(phrase);
+    expect(body).not.toContain(`data-inspect-permanent="${giant.id === first.id ? second.id : first.id}"`);
+  }
 });

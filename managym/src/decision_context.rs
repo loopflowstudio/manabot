@@ -6,30 +6,67 @@
 //! typed continuation projection is shared with tensor and text inputs; the
 //! frozen semantic observation/digest contract stays intact.
 
-use crate::state::ability::LibraryEnd;
+use crate::flow::decision_group::LibraryEnd as OrderedEnd;
+use crate::flow::play::CastCostPrompt;
 use crate::{
     agent::{
-        ability_description::predicate_description,
+        ability_description::{cost_description, predicate_description},
+        action::AgentError,
         continuation::ContinuationFrame,
         effect_execution::{contribution_phrase, spent_mana_phrase},
         observation::spell_profile_code,
     },
     experience::{
-        DecisionContextView, DecisionObjectView, DecisionTargetView, OfferSubjectView, PaidView,
-        RequiredNullable, SubjectRef,
+        DecisionContextView, DecisionObjectView, DecisionTargetView, KeepTargetView,
+        ManaProgressView, OfferSubjectView, PaidView, RequiredNullable, RetargetSubjectView,
+        RetargetView, StackRenderId, SubjectRef,
     },
     flow::{
-        action::cost_label,
         decision::Decision,
         game::{Game, PendingChoice},
         payment::{CostComponent, Help},
+        retarget::Retargeted,
     },
     state::{
-        card::CastOption,
+        card::{AdditionalCost, AlternativeCost, SpellProfile},
         game_object::{ObjectId, PlayerId, Target},
         payment::{PaidWith, PaymentReceipt, Toward},
+        stack_object::StackObject,
     },
 };
+
+fn mana_symbols(
+    amounts: [u32; 7],
+    hybrids: &[[u8; 2]],
+    phyrexian: [u8; 5],
+    phyrexian_any: u8,
+) -> String {
+    let mut symbols = String::new();
+    let colors = ["W", "U", "B", "R", "G", "C", "2"];
+    if amounts[6] != 0 {
+        symbols.push_str(&format!("{{{}}}", amounts[6]));
+    }
+    for (amount, symbol) in amounts[..6].iter().zip(colors) {
+        for _ in 0..*amount {
+            symbols.push_str(&format!("{{{symbol}}}"));
+        }
+    }
+    for &[a, b] in hybrids {
+        symbols.push_str(&format!(
+            "{{{}/{}}}",
+            colors[a as usize], colors[b as usize]
+        ));
+    }
+    crate::agent::ability_description::append_phyrexian_symbols(
+        &mut symbols,
+        phyrexian,
+        phyrexian_any,
+    );
+    if symbols.is_empty() {
+        symbols.push_str("{0}");
+    }
+    symbols
+}
 
 impl Game {
     fn decision_object(&self, object: ObjectId) -> Option<DecisionObjectView> {
@@ -59,102 +96,196 @@ impl Game {
         self.decision_object(now)
     }
 
-    pub(crate) fn decision_target(&self, target: &Target) -> Option<DecisionObjectView> {
+    fn decision_player(&self, player: PlayerId) -> DecisionObjectView {
+        let id = self.state.players[player.0].id.0;
+        DecisionObjectView {
+            entity_id: id,
+            subject: SubjectRef::Player {
+                id: crate::experience::PlayerId(player.0 as u8),
+            },
+            display_id: id,
+            label: format!("Seat {}", player.0 + 1),
+        }
+    }
+
+    fn decision_target(&self, target: Target, viewer: PlayerId) -> Option<DecisionObjectView> {
+        let visible = self.visible_target(target, viewer);
+        if let Some(entry) = visible.stack {
+            return Some(self.decision_stack_entry(entry));
+        }
+        if let Some(player) = visible.reference.player {
+            return Some(self.decision_player(PlayerId(player)));
+        }
+        visible.reference.object?;
         match target {
-            Target::Player(player) => Some(DecisionObjectView {
-                entity_id: self.state.players[player.0].id.0,
-                subject: SubjectRef::Player {
-                    id: crate::experience::PlayerId(player.0 as u8),
-                },
-                display_id: self.state.players[player.0].id.0,
-                label: format!("Seat {}", player.0 + 1),
-            }),
-            Target::Permanent(permanent) => {
-                self.decision_object(self.permanent_object(*permanent)?)
+            Target::Permanent(permanent) => self.decision_object(self.permanent_object(permanent)?),
+            Target::GraveyardCard(object) | Target::ExiledCard(object) => {
+                self.decision_object(object)
             }
-            Target::StackSpell(object) | Target::GraveyardCard(object) => {
-                self.decision_object(*object)
+            _ => None,
+        }
+    }
+
+    pub(crate) fn stack_decision_label(&self, stacked: &StackObject) -> String {
+        match stacked {
+            StackObject::Spell(spell) => self.state[spell.object].name.clone(),
+            ability => match ability.source_object() {
+                Some(source) => format!("Ability of {}", self.observed_object_name(source)),
+                None => "Player ability".to_string(),
+            },
+        }
+    }
+
+    fn decision_stack_entry(&self, stacked: &StackObject) -> DecisionObjectView {
+        let id = stacked.id().0;
+        DecisionObjectView {
+            entity_id: id,
+            subject: SubjectRef::Stack {
+                id: StackRenderId(id.into()),
+            },
+            display_id: id,
+            label: self.stack_decision_label(stacked),
+        }
+    }
+
+    fn retarget_subject(&self, object: &Retargeted, viewer: PlayerId) -> RetargetSubjectView {
+        match object {
+            Retargeted::Stack(target) => {
+                let stacked = self
+                    .visible_target(*target, viewer)
+                    .stack
+                    .expect("a pending target change has a live stack entry");
+                RetargetSubjectView::Stack {
+                    id: StackRenderId(stacked.id().0.into()),
+                    label: self.stack_decision_label(stacked),
+                }
             }
-            Target::StackAbility(id) => self.decision_object(self.stack_ability_source(*id)?),
+            Retargeted::Copy(copy) => RetargetSubjectView::Copy {
+                label: copy.face.as_ref().map_or_else(
+                    || self.stack_decision_label(&copy.stacked),
+                    |face| face.name.clone(),
+                ),
+                original: self
+                    .visible_target(copy.original(), viewer)
+                    .stack
+                    .map(|entry| StackRenderId(entry.id().0.into())),
+            },
         }
     }
 
     /// Exact subjects for each one-action offer, in native offer order.
     /// Only already-visible focus objects are eligible for this projection.
     pub fn decision_offer_subjects(&self, viewer: PlayerId) -> Vec<Vec<OfferSubjectView>> {
+        self.try_decision_offer_subjects(viewer)
+            .expect("valid decision offer subjects")
+    }
+
+    pub(crate) fn try_decision_offer_subjects(
+        &self,
+        viewer: PlayerId,
+    ) -> Result<Vec<Vec<OfferSubjectView>>, AgentError> {
         use crate::agent::{action::Action, observation::Observation};
         let Some(space) = self.action_space() else {
-            return Vec::new();
+            return Ok(Vec::new());
         };
         if space.player != Some(viewer) {
-            return Vec::new();
+            return Ok(Vec::new());
         }
-        let observation = Observation::for_player(self, viewer);
-        space
-            .actions
-            .iter()
-            .map(|action| {
-                Observation::action_focus(self, action)
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(index, id)| {
-                        let object = if let Some(player) = self
-                            .state
-                            .players
-                            .iter()
-                            .position(|player| player.id == *id)
-                        {
-                            self.decision_target(&Target::Player(PlayerId(player)))
-                        } else if let Some((permanent, _)) = self
-                            .state
-                            .permanents
-                            .iter()
-                            .enumerate()
-                            .find(|(_, permanent)| {
-                                permanent
-                                    .as_ref()
-                                    .is_some_and(|permanent| permanent.id == *id)
-                            })
-                        {
-                            self.decision_target(&Target::Permanent(
-                                crate::state::game_object::PermanentId(permanent),
-                            ))
-                        } else {
-                            observation
-                                .object_records()
-                                .find(|card| card.id == id.0 as i32)
-                                .and_then(|_| {
-                                    self.state
-                                        .latest_objects()
-                                        .find(|(_, object)| object.id == *id)
-                                        .and_then(|(object, _)| self.decision_object(object))
-                                })
-                        }?;
-                        let role = match action {
-                            Action::PlayLand { .. }
-                            | Action::CastSpell { .. }
-                            | Action::ActivateAbility { .. }
-                            | Action::ActivateCardAbility { .. }
-                            | Action::TurnFaceUp { .. }
-                            | Action::Foretell { .. } => "source",
-                            Action::DeclareAttacker {
-                                attack: Some(_), ..
-                            } if index == 0 => "source",
-                            Action::DeclareAttacker {
-                                attack: Some(_), ..
-                            } => "target",
-                            Action::DeclareBlocker { .. } if index > 0 => "target",
-                            Action::ChooseTarget { .. } => "target",
-                            _ => "choice",
-                        };
-                        Some(OfferSubjectView {
-                            role: role.into(),
+        let pending = self.state.suspended_decision.as_ref().map(|s| &s.decision);
+        let mut observation: Option<Observation> = None;
+        let visible = self.visible_objects(viewer);
+        let mut subjects = Vec::with_capacity(space.actions.len());
+        for action in &space.actions {
+            let target = match (action, pending) {
+                (Action::ChooseTarget { target, .. }, _) => Some(Some(*target)),
+                (Action::Decline { .. }, Some(Decision::Retarget { object, chosen, .. })) => {
+                    Some(self.inherited_target(object, chosen.len()))
+                }
+                _ => None,
+            };
+            if let Some(target) = target {
+                subjects.push(
+                    target
+                        .and_then(|target| self.decision_target(target, viewer))
+                        .into_iter()
+                        .map(|object| OfferSubjectView {
+                            role: "target".into(),
                             object,
                         })
-                    })
-                    .collect()
-            })
-            .collect()
+                        .collect(),
+                );
+                continue;
+            }
+            let mut action_subjects = Vec::new();
+            for (index, id) in Observation::action_focus(&visible, action)
+                .iter()
+                .enumerate()
+            {
+                let object = if let Some(player) = self
+                    .state
+                    .players
+                    .iter()
+                    .position(|player| player.id == *id)
+                {
+                    Some(self.decision_player(PlayerId(player)))
+                } else if let Some((permanent, _)) =
+                    self.state
+                        .permanents
+                        .iter()
+                        .enumerate()
+                        .find(|(_, permanent)| {
+                            permanent
+                                .as_ref()
+                                .is_some_and(|permanent| permanent.id == *id)
+                        })
+                {
+                    self.decision_target(
+                        Target::Permanent(crate::state::game_object::PermanentId(permanent)),
+                        viewer,
+                    )
+                } else {
+                    if observation.is_none() {
+                        observation = Some(Observation::try_for_player(self, viewer)?);
+                    }
+                    observation
+                        .as_ref()
+                        .expect("initialized observation")
+                        .object_records()
+                        .find(|card| card.id == id.0 as i32)
+                        .and_then(|_| {
+                            self.state
+                                .latest_objects()
+                                .find(|(_, object)| object.id == *id)
+                                .and_then(|(object, _)| self.decision_object(object))
+                        })
+                };
+                let Some(object) = object else {
+                    continue;
+                };
+                let role = match action {
+                    Action::PlayLand { .. }
+                    | Action::CastSpell { .. }
+                    | Action::ActivateAbility { .. }
+                    | Action::ActivateCardAbility { .. }
+                    | Action::TurnFaceUp { .. }
+                    | Action::Foretell { .. } => "source",
+                    Action::DeclareAttacker {
+                        attack: Some(_), ..
+                    } if index == 0 => "source",
+                    Action::DeclareAttacker {
+                        attack: Some(_), ..
+                    } => "target",
+                    Action::DeclareBlocker { .. } if index > 0 => "target",
+                    _ => "choice",
+                };
+                action_subjects.push(OfferSubjectView {
+                    role: role.into(),
+                    object,
+                });
+            }
+            subjects.push(action_subjects);
+        }
+        Ok(subjects)
     }
 
     /// Viewer-safe live in-zone folded copies for each one-action offer, in
@@ -253,7 +384,9 @@ impl Game {
             if matches!(stacked, crate::state::stack_object::StackObject::Spell(_)) {
                 continue;
             }
-            let source = stacked.source_object();
+            let Some(source) = stacked.source_object() else {
+                continue;
+            };
             let public = self
                 .state
                 .zones
@@ -277,8 +410,18 @@ impl Game {
     /// Only the decision owner receives announcement/private continuation
     /// details. Other viewers receive the public owner/kind and committed facts.
     pub fn decision_context(&self, viewer: PlayerId) -> Option<DecisionContextView> {
-        let frames = self.build_continuation_frames(viewer, true);
-        let mut view = self.decision_context_from_frames(viewer, &frames)?;
+        self.try_decision_context(viewer)
+            .expect("valid decision context")
+    }
+
+    pub(crate) fn try_decision_context(
+        &self,
+        viewer: PlayerId,
+    ) -> Result<Option<DecisionContextView>, AgentError> {
+        let frames = self.try_build_continuation_frames(viewer, true)?;
+        let Some(mut view) = self.decision_context_from_frames(viewer, &frames) else {
+            return Ok(None);
+        };
         view.recent_facts = self
             .state
             .events
@@ -290,6 +433,7 @@ impl Game {
                     GameEvent::PermanentSacrificed {
                         object_id: object,
                         controller,
+                        ..
                     } => Some(format!(
                         "Seat {} sacrificed {}.",
                         controller.0 + 1,
@@ -311,7 +455,10 @@ impl Game {
                         "{} was countered.",
                         self.state.source_base(*object).1.name
                     )),
-                    GameEvent::AbilityCountered { source_object, .. } => Some(format!(
+                    GameEvent::AbilityCountered {
+                        source_object: Some(source_object),
+                        ..
+                    } => Some(format!(
                         "An ability of {} was countered.",
                         self.observed_object_name(*source_object)
                     )),
@@ -321,7 +468,7 @@ impl Game {
             .collect();
         let excess = view.recent_facts.len().saturating_sub(12);
         view.recent_facts.drain(..excess);
-        Some(view)
+        Ok(Some(view))
     }
 
     /// Project current facts without the presentation-only event suffix. Capture
@@ -346,10 +493,13 @@ impl Game {
             targets: Vec::new(),
             reserved_sacrifice: RequiredNullable(None),
             mana_cost: RequiredNullable(None),
+            mana_progress: None,
             chosen_mode: RequiredNullable(None),
             recent_facts: Vec::new(),
             announcing: None,
             paid: Vec::new(),
+            copy_order: Vec::new(),
+            retarget: None,
         };
         if let Some(opening) = self.state.opening() {
             let (stage, instruction) = opening.instruction();
@@ -363,7 +513,10 @@ impl Game {
         }
         if actor != viewer {
             view.stage = format!("{:?}", space.kind).to_lowercase();
-            view.instruction = format!("Waiting for Seat {}. Private continuation details are available only to that player.", actor.0 + 1);
+            view.instruction = format!(
+                "Waiting for Seat {}. Private continuation details are available only to that player.",
+                actor.0 + 1
+            );
             return Some(view);
         }
         for frame in frames.iter().filter(|frame| frame.triggering_amount > 0) {
@@ -387,12 +540,21 @@ impl Game {
         );
         // Presentation consumes the same typed current facts as the native
         // observation and policy tensors. Only labels and instructions live here.
-        if let Some(frame) = frames
-            .iter()
-            .find(|frame| frame.kind == 8)
-            .or_else(|| frames.iter().find(|frame| frame.kind == 4))
-            .or_else(|| frames.iter().find(|frame| frame.kind == 5))
-        {
+        // A mana ability being paid for names itself and its own cost (CR
+        // 605.3a); the spell or ability it pays toward stays its parent frame.
+        use crate::agent::continuation::{kind, obligation};
+        let mana_activation = frames.iter().rev().find(|frame| {
+            frame.kind == kind::OBLIGATION && frame.decision == obligation::MANA_UPFRONT
+        });
+        let subject = mana_activation
+            .or_else(|| {
+                frames
+                    .iter()
+                    .find(|frame| frame.kind == kind::PLACING_TRIGGER)
+            })
+            .or_else(|| frames.iter().find(|frame| frame.kind == kind::ANNOUNCEMENT))
+            .or_else(|| frames.iter().find(|frame| frame.kind == kind::RESOLUTION));
+        if let Some(frame) = subject {
             let live = |reference: crate::agent::continuation::VisibleReference| {
                 let display_id = reference.object? as u32;
                 self.state.latest_objects().find_map(|(object, _)| {
@@ -403,25 +565,37 @@ impl Game {
             };
             let object = |reference: crate::agent::continuation::VisibleReference| {
                 if let Some(player) = reference.player {
-                    return self.decision_target(&Target::Player(PlayerId(player)));
+                    return Some(self.decision_player(PlayerId(player)));
                 }
-                live(reference).map(|(_, view)| view)
+                let id = reference.object? as u32;
+                self.state
+                    .stack_objects
+                    .iter()
+                    .find(|entry| entry.id().0 == id)
+                    .map(|entry| self.decision_stack_entry(entry))
+                    .or_else(|| live(reference).map(|(_, view)| view))
             };
             view.source = RequiredNullable(
                 live(frame.source)
                     .map(|(source, mut view)| {
-                        // An announced inset spell is named for itself, not its card.
-                        if let Some(spell) = self.state[source]
-                            .spell_profiles()
-                            .find(|profile| {
-                                !profile.is_front()
-                                    && spell_profile_code(*profile) == frame.spell_profile
-                            })
-                            .and_then(|profile| {
-                                crate::cards::content_pack::default_content_pack()
-                                    .spell_definition(&self.state[source], profile)
-                            })
-                        {
+                        // An announced inset spell is named for itself, not its
+                        // card: on the stack it already shows that face (CR
+                        // 601.2a); a card still being offered names it by profile.
+                        let shown = if self.spell_on_stack(source).is_some() {
+                            self.state[source].front_or_inset(SpellProfile::Front)
+                        } else {
+                            self.state[source]
+                                .spell_profiles()
+                                .find(|profile| {
+                                    !profile.is_front()
+                                        && spell_profile_code(*profile) == frame.spell_profile
+                                })
+                                .and_then(|profile| {
+                                    crate::cards::content_pack::default_content_pack()
+                                        .spell_definition(&self.state[source], profile)
+                                })
+                        };
+                        if let Some(spell) = shown {
                             view.label = spell.name.clone();
                         }
                         view
@@ -440,8 +614,13 @@ impl Game {
                 .collect();
             view.reserved_sacrifice = RequiredNullable(frame.sacrifice.and_then(object));
             view.chosen_mode = RequiredNullable(frame.mode.map(|mode| mode as u32));
+            if frame.kind == 4 && frame.ability.is_none() {
+                if let Some(program) = &frame.program_description {
+                    view.pending.push(format!("Chosen modes: {program}"));
+                }
+            }
             // An announcement frame names the spell or ability being put on the stack.
-            if frame.kind == 4 && view.source.0.is_some() {
+            if frame.kind == kind::ANNOUNCEMENT && view.source.0.is_some() {
                 view.announcing = Some(
                     if frame.ability.is_some() {
                         "activated_ability"
@@ -451,74 +630,152 @@ impl Game {
                     .into(),
                 );
             }
-            if let Some(cost) = frame.cost {
-                let mut symbols = String::new();
-                if cost[6] > 0 {
-                    symbols.push_str(&format!("{{{}}}", cost[6]));
-                }
-                for (amount, symbol) in cost[..6].iter().zip(["W", "U", "B", "R", "G", "C"]) {
-                    for _ in 0..*amount {
-                        symbols.push_str(&format!("{{{symbol}}}"));
-                    }
-                }
-                for pair in &frame.hybrid {
-                    let colors = ["W", "U", "B", "R", "G", "C"];
-                    symbols.push_str(&format!(
-                        "{{{}/{}}}",
-                        colors[pair[0] as usize], colors[pair[1] as usize]
-                    ));
-                }
-                if symbols.is_empty() {
-                    symbols.push_str("{0}");
-                }
-                view.mana_cost = RequiredNullable(Some(symbols));
-            }
         }
-        // What is committed to the pending cost, for a cast, an activation
-        // and a resolving payment alike: each object and each unit of mana
-        // spent toward it as it was produced, in the order paid.
+        // A nested fee or spend has its own cost and payer.
+        let payment = frames
+            .iter()
+            .rev()
+            .find_map(|frame| Some((frame, frame.mana_remaining.as_ref()?)));
+        let cost_frame = if let Some((frame, remaining)) = payment {
+            let pool = self.state.players[frame.controller].mana_pool.mana();
+            let mut floating = [0_u32; 7];
+            for amounts in
+                std::iter::once(&pool.mana).chain(pool.classes().iter().map(|(_, amounts)| amounts))
+            {
+                for (total, &count) in floating.iter_mut().zip(amounts) {
+                    *total += u32::from(count);
+                }
+            }
+            view.mana_progress = Some(ManaProgressView {
+                remaining: mana_symbols(
+                    remaining.cost.map(u32::from),
+                    &remaining.hybrid,
+                    remaining.phyrexian,
+                    remaining.phyrexian_any,
+                ),
+                floating: mana_symbols(floating, &[], [0; 5], 0),
+            });
+            Some(frame)
+        } else {
+            subject
+        };
+        if let Some(frame) = cost_frame {
+            view.mana_cost = RequiredNullable(frame.cost.map(|cost| {
+                mana_symbols(
+                    cost.map(u32::from),
+                    &frame.hybrid,
+                    frame.phyrexian,
+                    frame.phyrexian_any,
+                )
+            }));
+        }
+        // Chosen objects and actually spent mana, in receipt order. Floating
+        // mana is not part of this receipt.
+        let visible = self.visible_objects(viewer);
         view.paid = self
             .pending_receipt()
             .iter()
             .flat_map(PaymentReceipt::in_order)
             .map(|paid| match paid {
                 PaidWith::Object(paid) => PaidView {
-                    phrase: contribution_phrase(self, viewer, paid),
+                    phrase: contribution_phrase(&visible, paid),
                     object: self.paid_object(paid.object, viewer),
                 },
                 PaidWith::Mana(unit) => PaidView {
-                    phrase: spent_mana_phrase(self, viewer, unit),
+                    phrase: spent_mana_phrase(&visible, unit),
                     object: unit
                         .source
                         .and_then(|origin| self.paid_object(origin.object, viewer)),
                 },
             })
             .collect();
-        // The one yes-or-no cost choice of a cast, named for what the card
-        // offers: `KickerChoice` asks bargain and alternative costs too.
+        if let Some((_, _, CostComponent::TapPower { selected, .. })) =
+            self.paying().filter(|_| mana_activation.is_none())
+        {
+            view.paid.extend(selected.iter().filter_map(|&selected| {
+                let object = self.paid_object(selected, viewer)?;
+                let duplicate = [PlayerId(0), PlayerId(1)]
+                    .into_iter()
+                    .flat_map(|player| self.iter_battlefield_permanents(player))
+                    .filter_map(|permanent| self.permanent_object(permanent))
+                    .any(|other| {
+                        other != selected && self.observed_object_name(other) == object.label
+                    });
+                let label = if duplicate {
+                    format!("{} · #{}", object.label, object.display_id)
+                } else {
+                    object.label.clone()
+                };
+                Some(PaidView {
+                    phrase: format!("{label} will tap when you finish"),
+                    object: Some(object),
+                })
+            }));
+        }
+        // The optional cost choice is named for what the card
+        // offers: `CastCostChoice` asks bargain and alternative costs too.
         let cast_option = match &self.pending_choice {
-            Some(PendingChoice::KickerChoice { object, cast, .. }) => match cast.spell(&self.state[*object]).cast_option() {
-                Some(CastOption::FlashSurcharge(cost)) => format!("Choose whether to pay {} more to cast as though it had flash.", cost_label(cost)),
-                Some(CastOption::ExileFromHand) => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
-                Some(CastOption::AlternativeMana(cost)) => format!("Choose whether to pay {} rather than the mana cost.", cost_label(cost)),
-                Some(CastOption::Bargain) => "Choose whether to bargain: sacrifice an artifact, enchantment or token as you cast this spell.".into(),
-                Some(CastOption::Kicker) | None => "Choose whether to pay the kicker cost.".into(),
-            },
+            Some(PendingChoice::CastCostChoice { object, cast, step, .. }) => self.describe_cast_cost(*object, *cast, *step, |prompt| match prompt {
+                Some(CastCostPrompt::Alternative(cost @ AlternativeCost::Pay { .. })) if cost.exile_from_hand().is_some() => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
+                Some(CastCostPrompt::Alternative(cost @ AlternativeCost::Pay { .. })) => format!("Choose whether to pay {} rather than the mana cost.", cost_description(&cost.mana())),
+                Some(CastCostPrompt::Alternative(AlternativeCost::WebSlinging(cost))) => format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(cost)),
+                Some(CastCostPrompt::Alternative(AlternativeCost::Evoke(cost))) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
+                Some(CastCostPrompt::Alternative(AlternativeCost::Sneak(cost))) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
+                Some(CastCostPrompt::Alternative(AlternativeCost::Cleave(_))) | None => String::new(),
+                Some(CastCostPrompt::Additional(AdditionalCost::FlashSurcharge(cost))) => format!("Choose whether to pay {} more to cast as though it had flash.", cost_description(cost)),
+                Some(CastCostPrompt::Additional(AdditionalCost::Bargain)) => "Choose whether to bargain: sacrifice an artifact, enchantment or token as you cast this spell.".into(),
+                Some(CastCostPrompt::Additional(AdditionalCost::Gift(gift))) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
+                Some(CastCostPrompt::Additional(AdditionalCost::Optional(crate::state::ability::PaymentCost::TapPower { power, toward: Toward::Teamwork }))) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
+                Some(CastCostPrompt::Additional(AdditionalCost::Kicker(_))) => "Choose whether to pay the kicker cost.".into(),
+                Some(CastCostPrompt::Additional(AdditionalCost::Optional(_))) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
+                Some(CastCostPrompt::Additional(AdditionalCost::Pay(_) | AdditionalCost::Replicate(_))) => String::new(),
+            }),
             _ => String::new(),
         };
         let discard_instruction;
+        let reservation_instruction;
         let (stage, instruction) = match &self.pending_choice {
             Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
-                CostComponent::Mana { help, .. } if *help != Help::default() =>
-                    ("payment", "Produce mana, pay part of the cost another way, or finish the announced payment. Mana produced now pays toward the cost as it is made; mana that cannot pay it, or is surplus, stays in the pool, and so does new mana when pooled mana of another class or color could pay the same pip, for the spend choice. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {1} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {1}. Each such payment commits immediately. The payment ends once no mana is owed."),
-                CostComponent::Mana { .. } =>
-                    ("payment", "Produce mana or finish the announced payment. Mana produced now pays toward the cost as it is made; mana that cannot pay it, or is surplus, stays in the pool, and so does new mana when pooled mana of another class or color could pay the same pip, for the spend choice. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. The payment ends once no mana is owed."),
-                CostComponent::ExileFromHand =>
-                    ("additional_cost", "Choose a card in hand to exile instead of paying the spell's mana cost."),
-                CostComponent::Discard if payment.operation.spell().is_some() =>
-                    ("additional_cost", "Choose another card in hand to discard as an additional cost to cast this spell."),
-                CostComponent::Discard =>
-                    ("additional_cost", "Choose a card to discard as an activation cost."),
+                CostComponent::Mana { help, .. } if *help != Help::default() => (
+                    "payment",
+                    "Produce mana, pay part of the cost another way, or finish the announced payment. Produced mana stays in the pool until spending. Unusable and surplus mana remain floating. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {1} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {1}. Each such payment commits immediately. The payment ends once no mana is owed.",
+                ),
+                CostComponent::Mana { .. } => (
+                    "payment",
+                    "Produce mana or finish the announced payment. Produced mana stays in the pool until spending. Unusable and surplus mana remain floating. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. The payment ends once no mana is owed.",
+                ),
+                CostComponent::Behold { exile: false, .. } => (
+                    "additional_cost",
+                    "Choose a permanent you control or reveal an eligible card from your hand.",
+                ),
+                CostComponent::Behold { exile: true, .. } => (
+                    "additional_cost",
+                    "Choose a permanent you control or an eligible card in your hand to exile as a cost.",
+                ),
+                CostComponent::Blight(count) => (
+                    "additional_cost",
+                    if *count == 1 {
+                        "Choose a creature you control to put a -1/-1 counter on as a cost."
+                    } else {
+                        "Choose a creature you control to put all the -1/-1 counters on as a cost."
+                    },
+                ),
+                CostComponent::Exile { .. } => {
+                    ("additional_cost", "Choose a card to exile as a cost.")
+                }
+                CostComponent::AnyOf(_) => ("additional_cost", "Choose how to pay the cost."),
+                CostComponent::ExileFromHand(_) => (
+                    "additional_cost",
+                    "Choose a card in hand to exile instead of paying the spell's mana cost.",
+                ),
+                CostComponent::Discard if payment.operation.spell().is_some() => (
+                    "additional_cost",
+                    "Choose another card in hand to discard as an additional cost to cast this spell.",
+                ),
+                CostComponent::Discard => (
+                    "additional_cost",
+                    "Choose a card to discard as an activation cost.",
+                ),
                 CostComponent::DiscardMatching(predicate) => {
                     discard_instruction = format!(
                         "Choose a {} to discard as an activation cost.",
@@ -526,97 +783,469 @@ impl Game {
                     );
                     ("additional_cost", discard_instruction.as_str())
                 }
-                CostComponent::Tap(_, Toward::Station) =>
-                    ("additional_cost", "Choose another untapped creature to tap to station. The ability puts charge counters equal to that creature's power on its source as it resolves."),
-                CostComponent::Tap(..) =>
-                    ("additional_cost", "Choose an untapped permanent to tap as an activation cost."),
-                CostComponent::Sacrifice(..) =>
-                    ("additional_cost", "Choose an additional cost. A sacrifice selection is reserved until the announced payment completes."),
-                CostComponent::Forage { .. } =>
-                    ("additional_cost", "Forage or pay the stated mana instead. To forage, sacrifice a Food, which is reserved until the announced payment completes, or exile three cards from your graveyard one at a time; the first card exiled commits to exiling three."),
-                CostComponent::RemoveCounters { choosing_from: None, .. } =>
-                    ("additional_cost", "Choose a creature you control to remove a counter from. Each removal commits immediately; the cost completes once the stated number of counters, of any kinds, are removed from among your creatures."),
-                CostComponent::RemoveCounters { .. } =>
-                    ("additional_cost", "Choose which kind of counter to remove from the chosen creature. Each mode is one counter kind on it."),
-                CostComponent::TapPays { .. } =>
-                    ("payment", "Choose what the permanent just tapped pays: an owed color or {1} by convoke, {1} by improvise, or {1} of the waterbend cost. Each mode names the same payment in every decision; only payable ones are offered."),
-                CostComponent::Life(_) | CostComponent::RemoveSourceCounters(..) | CostComponent::AddCounters(..) | CostComponent::Loyalty(_) | CostComponent::Source(_) | CostComponent::ExileGrantor(_) | CostComponent::TapGrantor(_) =>
-                    unreachable!("paid as the payment completes, after its mana"),
-                CostComponent::TapPower { toward: Toward::Saddle, .. } =>
-                    ("additional_cost", "Choose a creature to tap to saddle. Each tap commits immediately; the cost completes once the tapped creatures' total power reaches the saddle number."),
-                CostComponent::TapPower { .. } =>
-                    ("additional_cost", "Choose a creature to tap for crew. Each tap commits immediately; the cost completes once the tapped creatures' total power reaches the crew number."),
+                CostComponent::Tap(_, Toward::Station) => (
+                    "additional_cost",
+                    "Choose another untapped creature to tap to station. The ability puts charge counters equal to that creature's power on its source as it resolves.",
+                ),
+                CostComponent::Tap(..) => (
+                    "additional_cost",
+                    "Choose an untapped permanent to tap as an activation cost.",
+                ),
+                CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(..) => {
+                    let verb = if matches!(payment.owed[0], CostComponent::Sacrifice(..)) {
+                        "sacrifice"
+                    } else {
+                        "return to its owner's hand"
+                    };
+                    let balance = payment
+                        .reserved_remaining()
+                        .map_or_else(String::new, |(_, count)| {
+                            format!(" {count} still owed, including this one.")
+                        });
+                    reservation_instruction = format!(
+                        "Choose a permanent to {verb}.{balance} Each selection is reserved until the announced payment completes."
+                    );
+                    ("additional_cost", reservation_instruction.as_str())
+                }
+                CostComponent::Reveal(_) => (
+                    "additional_cost",
+                    "Choose a matching card from your hand to reveal.",
+                ),
+                CostComponent::Forage { .. } => (
+                    "additional_cost",
+                    "To forage, sacrifice a Food, which is reserved until the announced payment completes, or exile three cards from your graveyard one at a time; the first card chosen commits to exiling three. Chosen cards are reserved and exiled together as the payment completes.",
+                ),
+                CostComponent::ExileFromGraveyard { .. } => (
+                    "additional_cost",
+                    "Choose a card in your graveyard to exile as an activation cost. Chosen cards are reserved and exiled together, in one event, as the payment completes.",
+                ),
+                CostComponent::ExileFromGraveyardSymbols { .. } => (
+                    "additional_cost",
+                    "Choose cards in your graveyard to exile as an activation cost, one at a time. Once the chosen cards hold the required mana symbols you may finish paying or choose more. Chosen cards are reserved and exiled together, in one event, as the payment completes.",
+                ),
+                CostComponent::RemoveCounters {
+                    choosing_from: None,
+                    ..
+                } => (
+                    "additional_cost",
+                    "Choose a permanent to remove one of the stated counters from. Each removal commits immediately; the cost completes once the stated number of counters are removed from among the eligible permanents.",
+                ),
+                CostComponent::RemoveCounters { .. } => (
+                    "additional_cost",
+                    "Choose which kind of counter to remove from the chosen creature. Each mode is one counter kind on it.",
+                ),
+                CostComponent::TapPays { .. } => (
+                    "payment",
+                    "Choose what the permanent just tapped pays: an owed color or {1} by convoke, {1} by improvise, or {1} of the waterbend cost. Each mode names the same payment in every decision; only payable ones are offered.",
+                ),
+                CostComponent::Life(_)
+                | CostComponent::LifeForMana(_)
+                | CostComponent::RemoveSourceCounters(..)
+                | CostComponent::AddCounters(..)
+                | CostComponent::GetCounters(..)
+                | CostComponent::Loyalty(_)
+                | CostComponent::Source(_)
+                | CostComponent::ExileGrantor(_)
+                | CostComponent::TapGrantor(_) => {
+                    unreachable!("paid as the payment completes, after its mana")
+                }
+                CostComponent::TapPower {
+                    toward: Toward::Saddle,
+                    ..
+                } => (
+                    "additional_cost",
+                    "Choose creatures to saddle. When their total power is enough, you can finish or choose more. They tap together when you finish.",
+                ),
+                CostComponent::TapPower {
+                    toward: Toward::Teamwork,
+                    ..
+                } => (
+                    "additional_cost",
+                    "Choose creatures to tap for teamwork. When their total power is enough, you can finish or choose more. They tap together when you finish.",
+                ),
+                CostComponent::TapPower { .. } => (
+                    "additional_cost",
+                    "Choose creatures to crew. When their total power is enough, you can finish or choose more. They tap together when you finish.",
+                ),
             },
-            Some(PendingChoice::ChooseTargets { .. } | PendingChoice::ActivatedTarget(_)) =>
-                ("targets", "Choose a target for the current clause. Previously selected targets remain bound to their clauses."),
-            Some(PendingChoice::DivideAmount { .. }) =>
-                ("divide", "Assign damage to this target; each target receives at least 1, and the last target receives the remainder."),
-            Some(PendingChoice::DivideAmongTargets { .. }) => ("target_shares", "Assign the indicated target its share. Every target must receive at least one."),
+            Some(PendingChoice::ChooseTargets { .. } | PendingChoice::ActivatedTarget(_)) => (
+                "targets",
+                "Choose a target for the current clause. Previously selected targets remain bound to their clauses.",
+            ),
+            Some(PendingChoice::DivideAmount { .. }) => (
+                "divide",
+                "Assign this target's share; each target receives at least 1, and the last target receives the remainder.",
+            ),
+            Some(PendingChoice::AnnounceHybrid { .. }) => {
+                ("mode", "Choose how to pay the hybrid mana symbol.")
+            }
             Some(PendingChoice::SpellMode { .. }) => ("mode", "Choose a spell mode."),
-            Some(PendingChoice::ActivationX { .. }) => ("announcement", "Choose the value of X. Each choice is a value the announced total cost can pay."),
-            Some(PendingChoice::KickerChoice { .. }) => ("additional_cost", cast_option.as_str()),
-            Some(PendingChoice::AnnounceX { object: object_id, cast, .. }) if cast.spell(&self.state[*object_id]).replicate().is_some() => ("mode", "Announce how many times to pay the replicate cost; each offer's mode index is that count, and the spell is copied once per payment."),
-            Some(PendingChoice::AnnounceX { .. }) => ("mode", "Announce the value of X; each offer's mode index is that value."),
+            Some(PendingChoice::ActivationX { .. }) => (
+                "announcement",
+                "Choose the value of X. Each choice is a value the announced total cost can pay.",
+            ),
+            Some(PendingChoice::FreeCastChoice { .. }) => (
+                "additional_cost",
+                "Choose whether to cast this spell without paying its mana cost. Decline to continue with the other available costs.",
+            ),
+            Some(PendingChoice::CastCostChoice { .. }) => ("additional_cost", cast_option.as_str()),
+            Some(PendingChoice::AdditionalCost { .. }) => {
+                ("additional_cost", "Choose how to pay the additional cost.")
+            }
+            Some(PendingChoice::AnnounceX {
+                object: object_id,
+                cast,
+                ..
+            }) if cast.spell(&self.state[*object_id]).replicate().is_some() => (
+                "mode",
+                "Announce how many times to pay the replicate cost; each offer's mode index is that count, and the spell is copied once per payment.",
+            ),
+            Some(PendingChoice::AnnounceX { .. }) => (
+                "mode",
+                "Announce the value of X; each offer's mode index is that value.",
+            ),
             None => match space.kind {
-                crate::agent::action::ActionSpaceKind::DeclareAttacker => ("declare_attackers", "Choose each attack declaration, including the legal nonparticipation offers. Submitted declarations are committed."),
-                crate::agent::action::ActionSpaceKind::DeclareBlocker => ("declare_blockers", "Choose each block declaration, including the legal nonparticipation offers. Submitted declarations are committed."),
-                _ => ("priority", "Choose an explicit legal offer to commit one decision."),
+                crate::agent::action::ActionSpaceKind::DeclareAttacker => (
+                    "declare_attackers",
+                    "Choose each attack declaration, including the legal nonparticipation offers. Submitted declarations are committed.",
+                ),
+                crate::agent::action::ActionSpaceKind::DeclareBlocker => (
+                    "declare_blockers",
+                    "Choose each block declaration, including the legal nonparticipation offers. Submitted declarations are committed.",
+                ),
+                _ => (
+                    "priority",
+                    "Choose an explicit legal offer to commit one decision.",
+                ),
             },
         };
         view.stage = stage.into();
         view.instruction = instruction.into();
         if let Some(suspended) = &self.state.suspended_decision {
             let (stage, instruction) = match &suspended.decision {
-                Decision::EnterAttacking { .. } => ("resolution_choice", "Choose who or what the entering creature attacks."),
-                Decision::OrderEntryChoices { .. } => ("order_entry_choices", "Choose the entering permanent whose choice you want to make next."),
-                Decision::ChooseEntryValue { .. } => ("entry_choice", "Choose for the entering permanent."),
-                Decision::EnterAsCopy { .. } => ("resolution_choice", "Choose a creature for the entering permanent to enter as a copy of, or decline so it enters as itself."),
-                Decision::ManaUpfront { tap_remaining, .. } if *tap_remaining > 0 => ("tap_payment", "Choose an untapped permanent to pay the ability's tap cost. Each selection commits a tap; the continuation records the unpaid count."),
-                Decision::ManaUpfront { .. } => ("mana_payment", "Pay the mana ability activation cost before choosing its output."),
-                Decision::ManaChoice { production: crate::flow::decision::ManaProduction::Bonus { .. }, .. } => ("mana_color", "Choose the type of mana the source's triggered mana ability adds, one of the types the tapped permanent's mana ability produced. The tapping player chooses; the produced mana is already in the pool and this does not open priority."),
-                Decision::ManaSpend { .. } => ("mana_spend", "Choose one unit of mana to spend. Its color, restriction, spend effect and expiry are retained. Each offered choice can complete every saved payment; spent units cannot be undone."),
-                Decision::ManaChoice { .. } => ("mana_color", "Choose the mana to add. The mana ability's activation costs have already committed; this does not open priority."),
-                Decision::ChooseObject { .. } => ("resolution_choice", "Choose a permanent you control for the resolving instruction (sacrifice, tap, ...), not as an announcement cost."),
-                Decision::Learn { .. } => ("learn", "Take a Lesson, discard and draw, or decline Learn. Navigation does not commit a choice."),
-                Decision::LookAndSelect { .. } => ("private_inspection", "Choose from the inspected cards using the complete legal offers."),
+                Decision::EnterAttacking { .. } => (
+                    "resolution_choice",
+                    "Choose who or what the entering creature attacks.",
+                ),
+                Decision::OrderEntryChoices { .. } => (
+                    "order_entry_choices",
+                    "Choose the entering permanent whose choice you want to make next.",
+                ),
+                Decision::Behold(_) => (
+                    "behold",
+                    "Choose a permanent you control or reveal an eligible card from your hand. Decline when offered.",
+                ),
+                Decision::Proliferate { .. } => (
+                    "proliferate",
+                    "Choose permanents or players with counters, then finish to add one of each kind they already have.",
+                ),
+                Decision::ChooseEntryValue { question, .. } if question.object.is_none() => {
+                    ("resolution_choice", "Choose a value for this effect.")
+                }
+                Decision::ChooseEntryValue { .. } => {
+                    ("entry_choice", "Choose for the entering permanent.")
+                }
+                Decision::AttachOnEntry { .. } => (
+                    "attach_on_entry",
+                    "Choose what the Aura enters attached to.",
+                ),
+                Decision::EachPlayerMay { .. } => (
+                    "each_player_may",
+                    "Choose whether to take the optional effect.",
+                ),
+                Decision::EnterAsCopy { .. } => (
+                    "resolution_choice",
+                    "Choose a permanent or graveyard card to copy, or decline this copy replacement.",
+                ),
+                Decision::ManaUpfront {
+                    sacrifice_remaining,
+                    tap_remaining: 0,
+                    ..
+                } if *sacrifice_remaining > 0 => (
+                    "additional_cost",
+                    "Choose a permanent to sacrifice to pay the mana ability's cost. Each selection is reserved and sacrificed with the other costs; the continuation records the unpaid count.",
+                ),
+                Decision::ManaUpfront { tap_remaining, .. } if *tap_remaining > 0 => (
+                    "tap_payment",
+                    "Choose an untapped permanent to pay the ability's tap cost. Each selected tap is reserved until the mana ability pays its costs.",
+                ),
+                Decision::ManaUpfront { .. } => (
+                    "mana_payment",
+                    "Pay the mana ability activation cost before choosing its output.",
+                ),
+                Decision::ManaChoice {
+                    production: crate::flow::decision::ManaProduction::Bonus { .. },
+                    ..
+                } => (
+                    "mana_color",
+                    "Choose the type of mana the source's triggered mana ability adds, one of the types the tapped permanent's mana ability produced. The tapping player chooses; the produced mana is already in the pool and this does not open priority.",
+                ),
+                Decision::ManaSpend { .. } => (
+                    "mana_spend",
+                    "Choose one unit of mana to spend. Its color, restriction, spend effect and expiry are retained. Each offered choice can complete every saved payment; spent units cannot be undone.",
+                ),
+                Decision::ManaChoice { .. } => (
+                    "mana_color",
+                    "Choose the mana to add. The mana ability's activation costs have already committed; this does not open priority.",
+                ),
+                Decision::ChooseObject { .. } => (
+                    "resolution_choice",
+                    "Choose an eligible permanent for the resolving instruction (sacrifice, tap, ...), not as an announcement cost.",
+                ),
+                Decision::Learn { .. } => (
+                    "learn",
+                    "Take a Lesson, discard and draw, or decline Learn. Navigation does not commit a choice.",
+                ),
                 Decision::Scry { .. } => ("scry", "Choose the placement of the inspected cards."),
-                Decision::OrderLibrary { end: LibraryEnd::Bottom, .. } => ("order_library_bottom", "Choose which remaining card to draw first among these cards. The whole order goes on the bottom after the final choice."),
-                Decision::OrderLibrary { end: LibraryEnd::Top, .. } => ("order_library_top", "Choose which remaining card to draw next. Earlier choices stay above later choices; the last card is placed automatically."),
-                Decision::ManifestDread { .. } => ("manifest_dread", "Choose a card to manifest. Put the other into your graveyard."),
-                Decision::Surveil { .. } => ("surveil", "Choose inspected cards to put into your graveyard, then keep and order the rest on top."),
-                Decision::OrderMeldedCards { .. } => ("order_melded_cards", "Choose the relative order of the two cards leaving the battlefield."),
-                Decision::AssignCombatDamage { .. } => ("assign_combat_damage", "Assign combat damage from the attacker."),
-                Decision::OrderReplacement { .. } => ("order_replacement", "Choose the next replacement to apply to the proposed event."),
-                Decision::ChoosePaymentX { .. } => ("resolution_payment", "Choose X for the optional payment, or decline. Targets are chosen only after payment."),
-                Decision::SearchNamed { .. } => ("private_search", "Inspect the searched zones. Choose a matching card to exile, or stop and shuffle."),
-                Decision::Payment(progress) if matches!(progress.owed.first(), Some(CostComponent::Discard)) => ("resolution_payment", "Choose a card from your hand to discard, or decline."),
-                Decision::Payment(progress) if matches!(progress.owed.first(), Some(CostComponent::Life(_))) => ("resolution_payment", "Pay the stated life for the resolving effect, or decline. Paying is offered only when your life total is at least that amount, and the life is lost at once."),
-                Decision::Payment(_) => ("resolution_payment", "Choose a legal payment for the resolving effect, or decline when offered. Submitted costs remain committed."),
-                Decision::NameCard { scope, .. } if !scope.is_leaf() => ("name_card", "Choose the group of names containing the card name you want. Choosing a group names nothing and commits nothing; the next choice offers the group's names or smaller groups."),
-                Decision::NameCard { .. } => ("name_card", "Choose a card name from this group of the installed naming vocabulary."),
-                Decision::Modal { .. } => ("resolution_mode", "Choose a mode for the resolving effect."),
-                Decision::Discard { .. } => ("discard", "Choose a card to discard, or decline when offered."),
-                Decision::SelectCards { origin: crate::flow::decision::SelectionOrigin::Library, .. } => ("private_search", "Inspect the permitted library candidates. Choose a card, then finish searching when offered."),
-                Decision::SelectCards { .. } => ("select_cards", "Choose from the eligible cards, then finish selection when offered."),
-                Decision::LegendRule { .. } => ("legend_rule", "Choose which legendary permanent to keep."),
-                Decision::SearchDistinctNames { .. } => ("private_search", "Inspect the permitted library candidates. Choose a permitted card with a new name, or stop searching; chosen cards are revealed."),
-                Decision::DiscardFromRevealedHand { .. } => ("revealed_hand", "Choose a card from the revealed hand for its owner to discard."),
-                Decision::CastDuringResolution { paid: false, .. } => ("free_cast", "Choose a spell to cast without paying its mana cost, or decline."),
-                Decision::CastDuringResolution { paid: true, .. } => ("resolution_cast", "Choose a spell to cast now, paying its costs, or decline."),
-                Decision::DistributeCounters { .. } => ("distribute_counters", "Place the next counter on a tapped creature an opponent controls; each placement is one choice."),
-                Decision::Retarget { .. } => ("retarget", "Choose a new target for the spell or ability on the stack, or keep its target when offered."),
-                Decision::ChooseToExile { .. } => ("choose_to_exile", "Choose up to one permanent from among those the resolving ability's controller's opponents control; every chosen permanent is then exiled."),
-                Decision::KeepPermanents { limit: crate::flow::decision::KeepLimit::AllBut { .. }, .. } => ("keep_permanents", "Choose a permanent to keep. Each player sacrifices the required number of eligible permanents they did not keep."),
-                Decision::KeepPermanents { .. } => ("keep_permanents", "Choose another creature you control to keep within the total power, or stop; every creature not kept is then sacrificed."),
-                Decision::ExileLinked { .. } => ("linked_exile", "Choose a card to exile; the resolving ability's controller may later cast it as that ability allows."),
-                Decision::PartitionPiles { .. } => ("partition_piles", "Put the indicated card into the face-up or face-down pile. Your opponent sees the face-up cards once the piles are complete."),
-                Decision::ChoosePile { .. } => ("choose_pile", "Choose which pile its owner puts into their hand. The other pile goes to their graveyard."),
-                Decision::OpponentSplitsRevealed { .. } => ("split_revealed", "Choose revealed cards for their owner's graveyard; the rest enter the battlefield tapped."),
+                Decision::OrderLibrary { end, .. } => match OrderedEnd::from(*end) {
+                    OrderedEnd::Bottom => (
+                        "order_library_bottom",
+                        "Choose which remaining card to draw first among these cards. The whole order goes on the bottom after the final choice.",
+                    ),
+                    OrderedEnd::Top => (
+                        "order_library_top",
+                        "Choose which remaining card to draw next. Earlier choices stay above later choices; the last card is placed automatically.",
+                    ),
+                },
+                Decision::OrderSpellCopies {
+                    recipients, next, ..
+                } => {
+                    view.copy_order = recipients[..*next]
+                        .iter()
+                        .filter_map(|&recipient| {
+                            self.visible_reference(recipient, viewer).object?;
+                            self.decision_object(recipient)
+                        })
+                        .collect();
+                    (
+                        "order_spell_copies",
+                        "Choose which remaining target's copy should resolve next. All copies go on the stack when the order is complete.",
+                    )
+                }
+                Decision::ManifestDread { .. } => (
+                    "manifest_dread",
+                    "Choose a card to manifest. Put the other into your graveyard.",
+                ),
+                Decision::Surveil { .. } => (
+                    "surveil",
+                    "Choose inspected cards to put into your graveyard, then keep and order the rest on top.",
+                ),
+                Decision::ChooseConniver { .. } => (
+                    "choose_conniver",
+                    "Choose which of your permanents connives next.",
+                ),
+                Decision::OrderMeldedCards { .. } => (
+                    "order_melded_cards",
+                    "Choose the relative order of the two cards leaving the battlefield.",
+                ),
+                Decision::AssignCombatDamage { .. } => (
+                    "assign_combat_damage",
+                    "Assign combat damage from the attacker.",
+                ),
+                Decision::OrderReplacement { .. } => (
+                    "order_replacement",
+                    "Choose the next replacement to apply to the proposed event.",
+                ),
+                Decision::ChoosePaymentX { .. } => (
+                    "resolution_payment",
+                    "Choose X for the optional payment, or decline. Targets are chosen only after payment.",
+                ),
+                Decision::SearchNamed { name: None, .. } => (
+                    "private_search",
+                    "Inspect the searched zones, then stop and shuffle. There is no chosen name to match.",
+                ),
+                Decision::SearchNamed {
+                    owner,
+                    name,
+                    remaining,
+                    any_number,
+                    ..
+                } if !self.can_stop_named_search(
+                    *owner,
+                    name.as_deref(),
+                    *remaining,
+                    *any_number,
+                ) =>
+                {
+                    (
+                        "private_search",
+                        "Choose a matching card to exile. You must exile all graveyard matches before you can stop and shuffle.",
+                    )
+                }
+                Decision::SearchNamed { .. } => (
+                    "private_search",
+                    "Inspect the searched zones. Choose a matching card to exile, or stop and shuffle.",
+                ),
+                Decision::Payment(progress)
+                    if matches!(progress.owed.first(), Some(CostComponent::Discard)) =>
+                {
+                    (
+                        "resolution_payment",
+                        "Choose a card from your hand to discard, or decline.",
+                    )
+                }
+                Decision::Payment(progress)
+                    if matches!(progress.owed.first(), Some(CostComponent::GetCounters(..))) =>
+                {
+                    (
+                        "resolution_payment",
+                        "Get the stated counters for the resolving effect, or decline. The counters are put on you at once.",
+                    )
+                }
+                Decision::Payment(progress)
+                    if matches!(progress.owed.first(), Some(CostComponent::Life(_))) =>
+                {
+                    (
+                        "resolution_payment",
+                        "Pay the stated life for the resolving effect, or decline. Paying is offered only when your life total is at least that amount, and the life is lost at once.",
+                    )
+                }
+                Decision::Payment(_) => (
+                    "resolution_payment",
+                    "Choose a legal payment for the resolving effect, or decline when offered. Submitted costs remain committed.",
+                ),
+                Decision::NameCard { scope, .. } if scope.artifact_only() && !scope.is_leaf() => (
+                    "name_card",
+                    "Choose the group containing the artifact card name you want. Choosing a group only narrows the prompt.",
+                ),
+                Decision::NameCard { scope, .. } if scope.artifact_only() => {
+                    ("name_card", "Choose an artifact card name.")
+                }
+                Decision::NameCard { scope, .. } if scope.nonland_only() && !scope.is_leaf() => (
+                    "name_card",
+                    "Choose the group containing the nonland card name you want. Choosing a group only narrows the prompt.",
+                ),
+                Decision::NameCard { scope, .. } if scope.nonland_only() => {
+                    ("name_card", "Choose a nonland card name.")
+                }
+                Decision::NameCard { scope, .. } if !scope.is_leaf() => (
+                    "name_card",
+                    "Choose the group of names containing the card name you want. Choosing a group names nothing and commits nothing; the next choice offers the group's names or smaller groups.",
+                ),
+                Decision::NameCard { .. } => (
+                    "name_card",
+                    "Choose a card name from this group of the installed naming vocabulary.",
+                ),
+                Decision::Modal { .. } => {
+                    ("resolution_mode", "Choose a mode for the resolving effect.")
+                }
+                Decision::Discard { .. } => (
+                    "discard",
+                    "Choose a card to discard, or decline when offered.",
+                ),
+                Decision::SelectCards { .. }
+                    if suspended.decision.library_look()
+                        == Some(crate::flow::decision::LibraryLook::Private) =>
+                {
+                    (
+                        "private_inspection",
+                        "Choose from the library cards you looked at, or decline. Only you have seen them; a later instruction says whether a chosen card is revealed.",
+                    )
+                }
+                Decision::SelectCards { .. }
+                    if suspended.decision.library_look()
+                        == Some(crate::flow::decision::LibraryLook::Revealed) =>
+                {
+                    (
+                        "select_cards",
+                        "Choose from the library cards revealed to every player, or decline when offered. The resolving effect says where the chosen cards and the rest go.",
+                    )
+                }
+                Decision::SelectCards { walk: Some(_), .. } => (
+                    "each_player_chooses",
+                    "Choose from the eligible objects for yourself. Each player chooses in turn, then the resolving effect acts on every player's choices together.",
+                ),
+                Decision::SelectCards {
+                    origin: crate::flow::decision::SelectionOrigin::Library,
+                    ..
+                } => (
+                    "private_search",
+                    "Inspect the permitted library candidates. Choose a card, then finish searching when offered.",
+                ),
+                Decision::SelectCards { .. } => (
+                    "select_cards",
+                    "Choose from the eligible cards, then finish selection when offered.",
+                ),
+                Decision::LegendRule { .. } => {
+                    ("legend_rule", "Choose which legendary permanent to keep.")
+                }
+                Decision::DiscardFromRevealedHand { optional: true, .. } => (
+                    "revealed_hand",
+                    "You may choose a card from the revealed hand for its owner to discard, or decline.",
+                ),
+                Decision::DiscardFromRevealedHand { .. } => (
+                    "revealed_hand",
+                    "Choose a card from the revealed hand for its owner to discard.",
+                ),
+                Decision::CastDuringResolution { offer, .. } if offer.free => (
+                    "free_cast",
+                    "Choose a spell to cast without paying its mana cost, or decline.",
+                ),
+                Decision::CastDuringResolution { .. } => (
+                    "resolution_cast",
+                    "Choose a spell to cast now, paying its costs, or decline.",
+                ),
+                Decision::DistributeCounters { .. } => (
+                    "distribute_counters",
+                    "Place the next counter on a tapped creature an opponent controls; each placement is one choice.",
+                ),
+                Decision::Retarget { object, chosen, .. } => {
+                    let keep = space.actions.iter().any(|action| {
+                        matches!(action, crate::agent::action::Action::Decline { .. })
+                    });
+                    view.retarget = Some(RetargetView {
+                        subject: self.retarget_subject(object, viewer),
+                        chosen: chosen
+                            .iter()
+                            .map(|target| self.decision_target(*target, viewer))
+                            .collect(),
+                        keep: keep.then(|| KeepTargetView {
+                            target: RequiredNullable(
+                                self.inherited_target(object, chosen.len())
+                                    .and_then(|target| self.decision_target(target, viewer)),
+                            ),
+                        }),
+                    });
+                    let instruction = match object {
+                        Retargeted::Copy(_) => {
+                            "Choose new targets for the copy, or keep its targets when offered. The copy goes on the stack after you finish."
+                        }
+                        Retargeted::Stack(_) => {
+                            "Choose a new target for the spell or ability on the stack, or keep its target when offered."
+                        }
+                    };
+                    ("retarget", instruction)
+                }
+                Decision::ExileLinked { .. } => (
+                    "linked_exile",
+                    "Choose a card to exile; the resolving ability's controller may later cast it as that ability allows.",
+                ),
+                Decision::PartitionPiles { public: true, .. } => (
+                    "partition_piles",
+                    "Put the indicated card into one of the two revealed piles. The library's owner chooses which pile to put into their hand.",
+                ),
+                Decision::PartitionPiles { .. } => (
+                    "partition_piles",
+                    "Put the indicated card into the face-up or face-down pile. Your opponent sees the face-up cards once the piles are complete.",
+                ),
+                Decision::ChoosePile { .. } => (
+                    "choose_pile",
+                    "Choose which pile its owner puts into their hand. The other pile goes to their graveyard.",
+                ),
+                Decision::OpponentSplitsRevealed { .. } => (
+                    "choose_revealed",
+                    "Choose from the cards your opponent revealed; the resolving effect says where the chosen cards and the rest go.",
+                ),
             };
             view.stage = stage.into();
             view.instruction = instruction.into();
         }
-        if let Some(placement) = &self.state.trigger_placement {
+        if let Some(placement) = self
+            .state
+            .trigger_placement
+            .as_ref()
+            .filter(|_| self.pending_choice.is_none())
+        {
             let choosing_mode = placement
                 .placing
                 .as_ref()
@@ -633,9 +1262,13 @@ impl Game {
                 let description =
                     crate::agent::ability_description::pending_trigger_description(self, trigger)?;
                 if choosing_mode {
-                    format!("{description}. Choose this ability's mode, then its targets, before placing the next one.")
+                    format!(
+                        "{description}. Choose this ability's mode, then its targets, before placing the next one."
+                    )
                 } else {
-                    format!("{description}. Choose targets for this ability before placing the next one. Earlier placements and paid costs remain committed.")
+                    format!(
+                        "{description}. Choose targets for this ability before placing the next one. Earlier placements and paid costs remain committed."
+                    )
                 }
             } else {
                 "Choose the next ability to put on the stack. Later placements resolve first. Each selection commits immediately.".into()

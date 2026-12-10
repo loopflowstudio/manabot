@@ -7,7 +7,7 @@ The game process calls this importable bridge rather than importing a closure.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 from multiprocessing.connection import Client, Listener
 import os
 from pathlib import Path
@@ -18,11 +18,6 @@ from etude.eval.records import Match
 from etude.eval.result import EvalResult, Result, Tables
 from etude.eval.run import EvalRun
 import pytest
-
-from manabot.env.env import Env
-from manabot.infra.config import MatchConfig
-from manabot.sim.agent import GameChoice
-import managym
 
 
 def play_callback(match: Match) -> Tables | Result:
@@ -91,91 +86,3 @@ def bridge_callbacks(monkeypatch: pytest.MonkeyPatch) -> None:
             return original(run, play_callback, workers=workers)
 
     monkeypatch.setattr(EvalRun, "play", play)
-
-
-class PanicException(BaseException):
-    """Controlled PyO3-shaped panic for exercising BaseException retention."""
-
-
-def play_native_case(match: Match) -> Result:
-    """Run real native games with one injected player failure or clock expiry."""
-    import sys
-    import time
-    from types import SimpleNamespace
-    from unittest.mock import patch
-
-    from manabot.eval.agents import scalar_players
-    from manabot.eval.card_evaluation import verification_spec
-    from manabot.eval.match import play_cell
-    import managym
-
-    assert "torch" not in sys.modules, "the Etude game callback imported Torch"
-    spec = verification_spec(8)
-    case = str(match.config["case"])
-    first, second = scalar_players(match)
-
-    class Injected:
-        space = first.space
-        called = False
-
-        def admit(self, match: MatchConfig) -> None:
-            first.admit(match)
-
-        def open_game(self, seed: int) -> GameChoice:
-            choose = first.open_game(seed)
-
-            def inject(env: Env, obs: managym.Observation, decision_seed: int) -> int:
-                if not self.called:
-                    self.called = True
-                    if case == "agent":
-                        raise managym.AgentError("controlled agent failure")
-                    if case == "panic":
-                        raise PanicException("controlled native panic")
-                    if case == "retry":
-                        from etude.errors import RetryRequested
-
-                        raise RetryRequested("controlled agent transport failure")
-                return choose(env, obs, decision_seed)
-
-            return inject
-
-    built = {
-        spec.players[0].player_id: Injected(),
-        spec.players[1].player_id: second,
-    }
-    root = Path(os.environ["ETUDE_OUTPUT_DIR"]) / match.key
-    clock = SimpleNamespace(
-        monotonic=lambda: float("inf"), perf_counter=time.perf_counter
-    )
-    with (
-        patch("manabot.sim.native_game.time", clock)
-        if case == "timeout"
-        else nullcontext()
-    ):
-        rows, _, _ = play_cell(
-            key=spec.key,
-            player_a=spec.players[0],
-            player_b=spec.players[1],
-            deal_seeds=spec.deals,
-            out_dir=root,
-            game_seconds=spec.game_seconds,
-            max_commands=1 if case == "commands" else spec.max_commands,
-            authored_matchup=spec.authored_matchup,
-            matchup_mode="all",
-            agents=built,
-        )
-    assert "torch" not in sys.modules, "native game execution imported Torch"
-    return Result(
-        tables={
-            "scores": [
-                {
-                    "seat": 0,
-                    "game": row["leg"],
-                    "score": row["score_a"],
-                    "failure": row["failure"],
-                    "termination": row["termination_reason"],
-                }
-                for row in rows
-            ]
-        }
-    )

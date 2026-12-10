@@ -1,20 +1,28 @@
 //! Tests for cards filed in `src/ody.rs`, in card order.
 
+use managym::state::permission::LeaveStack;
+
 use crate::support::{
-    game::{clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, move_to_hand},
-    inspect::{card_of, has_action, library_card, now, offered_cards, top_spell, zone_of},
+    game::{
+        clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, move_to_hand,
+        Scenario,
+    },
+    inspect::{
+        card_of, has_action, library_card, now, offered_cards, stack_spell_card, top_spell, zone_of,
+    },
     play::{
         activate, cast, cast_card, cast_owned, castable, choose, choose_mode, select_card, settle,
-        spend_named,
+        spend_colorless, spend_named,
     },
 };
+use managym::state::payment::How;
 use managym::{
-    agent::action::{Action, ActionSpaceKind},
+    agent::action::{Action, ActionSpaceKind, ActionType},
     state::{
-        ability::Effect,
+        ability::{Effect, PaymentCost},
         card::ActivatedAbilityDefinition,
         effect::{Affected, EffectDuration, Modification},
-        game_object::{PermanentId, PlayerId},
+        game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, Mana, ManaCost},
         zone::ZoneType,
     },
@@ -78,13 +86,13 @@ fn cr_118_12_standstill_does_not_draw_after_exile() {
     let artifact = s.force_permanent_on_battlefield(0, "Forest");
     let source = card_of(&s, artifact);
     s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
-        effects: vec![Effect::exile(ObjectSelector::Target(
-            managym::state::ability::TargetSpec::Permanent {
-                predicate: managym::state::predicate::CardPredicate {
+        effects: vec![Effect::exile(ObjectSelector::target(
+            managym::state::ability::TargetSpec::permanent(
+                managym::state::predicate::CardPredicate {
                     card_type: Some(managym::state::card::CardType::Enchantment),
                     ..Default::default()
                 },
-            },
+            ),
         ))],
         ..Default::default()
     }];
@@ -343,7 +351,7 @@ fn heartbeat_modal_land() -> (crate::support::game::Scenario, PermanentId) {
     s.force_permanent_on_battlefield(0, "Heartbeat of Spring");
     let source = card_of(&s, citadel);
     s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::mana_choice(["UR", "UG"].map(Mana::parse))],
         ..Default::default()
     }];
@@ -351,7 +359,7 @@ fn heartbeat_modal_land() -> (crate::support::game::Scenario, PermanentId) {
 }
 
 #[test]
-fn heartbeat_bonuses_commit_the_original_output_with_its_source() {
+fn heartbeat_bonuses_leave_original_and_bonus_mana_in_the_pool_until_spending() {
     let (mut s, citadel) = heartbeat_modal_land();
     s.force_permanent_on_battlefield(0, "Heartbeat of Spring");
     s.set_player_mana_pool(0, "U");
@@ -363,7 +371,9 @@ fn heartbeat_bonuses_commit_the_original_output_with_its_source() {
     choose_mode(&mut s, 0); // Produce {U}{R}.
     choose_mode(&mut s, 1); // First Heartbeat adds {R}.
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("UURR"));
-    assert!(s.game().state.stack_objects.is_empty());
+    // Only the announced spell is on the stack (CR 601.2a); it is not cast.
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert!(s.game().state.turn.casts.this_turn[0].is_empty());
     assert_eq!(mana_modes(&s), [0, 1]);
     choose_mode(&mut s, 0); // Second Heartbeat adds {U}.
 
@@ -374,9 +384,12 @@ fn heartbeat_bonuses_commit_the_original_output_with_its_source() {
         spent.iter().map(|unit| unit.color).collect::<Vec<_>>(),
         [Color::Blue as u8, Color::Red as u8]
     );
-    assert!(spent
-        .iter()
-        .all(|unit| unit.source.is_some_and(|origin| origin.object == source)));
+    // The oldest blue was already floating before the cast. Red came from
+    // the Citadel, which produced it before Heartbeat added another red.
+    assert!(spent[0].source.is_none());
+    assert!(spent[1]
+        .source
+        .is_some_and(|origin| origin.object == source));
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("UUR"));
 }
 
@@ -405,8 +418,8 @@ fn the_great_henge_funds_an_announced_life_fee_after_canyon() {
     let henge = s.force_permanent_on_battlefield(0, "The Great Henge");
     let object = s.game().state.permanents[source].as_ref().unwrap().object;
     s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::Life(2)],
         mana_cost: ManaCost::parse("GGR"),
-        life_cost: 2,
         effects: vec![Effect::gain_life(1)],
         ..Default::default()
     }];
@@ -522,4 +535,145 @@ fn foundations_5e_zombify() {
     settle(&mut s);
     let returned = permanent_of(&s, ours).expect("returned");
     assert!(!permanent(&s, returned).tapped);
+}
+
+#[test]
+fn cr_701_24c_recoup_exiles_zenith_and_still_shuffles() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{library, top_spell, zone_of},
+        play::{cast, cast_card, choose_mode, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Recoup", "Black Sun's Zenith"]);
+    let zenith = plant_in_graveyard(&mut s, 0, "Black Sun's Zenith");
+    cast(&mut s, "Recoup");
+    assert!(s.choose_target(Target::GraveyardCard(zenith)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let before = library(&s, 0);
+    s.set_player_mana_pool(0, "1BB");
+    cast_card(&mut s, zenith);
+    choose_mode(&mut s, 1);
+    assert!((top_spell(&s).leave_stack == LeaveStack::Exile));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, zenith), Some(ZoneType::Exile));
+    let after = library(&s, 0);
+    assert_eq!(after.len(), before.len());
+    assert!(after != before, "the library must still shuffle");
+}
+
+#[test]
+fn cr_601_2c_flashback_spell_cannot_target_itself_in_the_graveyard() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        play::{cast, cast_card, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Recoup", "Black Sun's Zenith"]);
+    let zenith = plant_in_graveyard(&mut s, 0, "Black Sun's Zenith");
+    let recoup = plant_in_graveyard(&mut s, 0, "Recoup");
+    cast(&mut s, "Recoup");
+    assert!(s.choose_target(Target::GraveyardCard(recoup)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "3R");
+    cast_card(&mut s, recoup);
+    assert!(
+        !s.choose_target(Target::GraveyardCard(recoup)),
+        "the spell being cast has left the graveyard"
+    );
+    assert!(s.choose_target(Target::GraveyardCard(zenith)));
+}
+
+/// Player 0 casts `target`, then Syncopate with X = `x` on it, and Syncopate
+/// resolves with `spare` colorless left: the stop is the spell's
+/// controller's pay-{X}-or-not decision. Each payment uses an exact pool.
+fn syncopate_against(target: &str, pool: &str, x: usize, spare: usize) -> (Scenario, ObjectId) {
+    let mut s = five_color_unfunded_setup(&["Syncopate", target]);
+    s.set_player_mana_pool(0, pool);
+    let spell = move_to_hand(&mut s, target);
+    cast_card(&mut s, spell);
+    let spell = stack_spell_card(&s, target);
+    s.set_player_mana_pool(0, &format!("{x}U"));
+    cast(&mut s, "Syncopate");
+    choose_mode(&mut s, x);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    s.set_player_mana_pool(0, &spare.to_string());
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    (s, spell)
+}
+
+/// Syncopate's {X} is the value announced as it was cast (CR 107.3a), and a
+/// spell countered this way goes to exile, not its owner's graveyard.
+#[test]
+fn syncopate_counters_and_exiles_unless_x_is_paid() {
+    // Declined: countered into exile.
+    let (mut s, ogre) = syncopate_against("Gray Ogre", "2R", 2, 2);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    s.assert_zone_size(0, ZoneType::Graveyard, 1);
+
+    // Paid: the spell resolves.
+    let (mut s, _) = syncopate_against("Gray Ogre", "2R", 2, 2);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+
+    // One short of X = 2: declining is the only answer.
+    let (s, _) = syncopate_against("Gray Ogre", "2R", 2, 1);
+    let space = s.action_space();
+    assert_eq!(space.actions.len(), 1);
+    assert_eq!(space.actions[0].action_type(), ActionType::DeclineChoice);
+}
+
+/// With X = 0 the controller may still choose to pay {0} or decline
+/// (CR 118.5).
+#[test]
+fn syncopate_for_zero_is_still_a_choice() {
+    let (mut s, _) = syncopate_against("Gray Ogre", "2R", 0, 0);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+
+    let (mut s, ogre) = syncopate_against("Gray Ogre", "2R", 0, 0);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+}
+
+/// A spell that can't be countered isn't countered by declining, so it isn't
+/// exiled either (CR 101.2): it resolves.
+#[test]
+fn syncopate_cannot_exile_an_uncounterable_spell() {
+    let (mut s, _) = syncopate_against("Howlpack Piper", "3G", 1, 0);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Howlpack Piper").len(), 1);
+}
+
+#[test]
+fn standstill_sacrifices_only_for_the_first_trigger_to_resolve() {
+    use crate::support::play::{resolve_top, target_opponent};
+    let mut s = five_color_setup(&["Standstill", "Lightning Bolt"]);
+    let standstill = s.force_permanent_on_battlefield(0, "Standstill");
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    for _ in 0..2 {
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 4);
+    let hand = s.zone_size(1, ZoneType::Hand);
+    resolve_top(&mut s);
+    assert!(s.game().state.permanents[standstill].is_none());
+    s.assert_zone_size(1, ZoneType::Hand, hand + 3);
+    settle(&mut s);
+    s.assert_zone_size(1, ZoneType::Hand, hand + 3);
 }

@@ -6,7 +6,7 @@ update. The initial configuration is a view of the first attempt of the run.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 import json
 from pathlib import Path
 import re
@@ -16,10 +16,12 @@ from typing import TYPE_CHECKING, NotRequired, TypedDict
 from etude.carriage import save_number
 from pydantic import TypeAdapter, ValidationError
 
-from manabot.infra.config import MatchConfig
+from manabot.infra.config import MatchConfig, RewardConfig
 from manabot.infra.files import atomic_json, atomic_output
 from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
 from manabot.model.world import checkpoint_source
+from manabot.policy.inference import InferenceExecution, InferenceLayout
+from manabot.scene.config import SceneConfig
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import Learning
 from manabot.training.state.policy_sources import AdmittedPolicies, retain_policy
@@ -47,6 +49,7 @@ if TYPE_CHECKING:
         SnapshotBank,
         SnapshotScorer,
     )
+    from manabot.training.state.learner_checkpoint import LearningFork
 
 
 class SnapshotRequirement(TypedDict):
@@ -63,7 +66,8 @@ class SnapshotRequirements(TypedDict, total=False):
 
 
 class AdmittedSettings(TypedDict):
-    model: dict[str, object]
+    model: NotRequired[dict[str, object]]
+    scene: NotRequired[SceneConfig | None]
     observation: dict[str, object]
     learning: dict[str, object]
     # compatibility: remove in 0.4.0 (implicit training saves)
@@ -141,7 +145,9 @@ def require_recovery(
     ):
         raise ValueError(f"{missing} Save folder {folder} survives")
     for path in (out / "policies").glob("*.safetensors"):
-        milestone = re.fullmatch(r"([0-9]+)-(?:raw|ema)\.safetensors", path.name)
+        milestone = re.fullmatch(
+            r"([0-9]+)-(?:raw|ema|learner)\.safetensors", path.name
+        )
         if path.is_file() and milestone is not None and int(milestone[1]) > 0:
             raise ValueError(
                 f"{missing} Policy milestone {path} shows training progress"
@@ -203,7 +209,7 @@ def producer_name(value: object) -> str:
 
 
 def snapshot_requirements(
-    collector: Collector,
+    collector: Collector | None,
     *,
     vector: SnapshotVector | SnapshotVectorFactory | None,
     bank: SnapshotBank | None,
@@ -216,7 +222,7 @@ def snapshot_requirements(
         requirements["vector"] = SnapshotRequirement(producer=producer_name(vector))
     if bank is not None:
         reference = SnapshotRequirement(producer=producer_name(bank))
-        if collector.snapshot_bank is bank:
+        if collector is not None and collector.snapshot_bank is bank:
             reference["state_sha256"] = canonical_sha256(
                 bank.state().model_dump(mode="json")
             )
@@ -236,8 +242,13 @@ def resolved_settings(settings: SelfPlay) -> dict[str, object]:
     # Input references replace only populated sources. In particular, never
     # serialize a multi-megabyte sampled roster into the attempt.
     sources = {"match", "deck_source", "pretrained", "teacher"}
-    referenced = {name for name in sources if getattr(settings, name) is not None}
-    values = settings.model_dump(mode="json", exclude={"world"} | referenced)
+    excluded = {"world"} | {
+        name for name in sources if getattr(settings, name) is not None
+    }
+    if settings.scene is not None:
+        excluded.add("model")
+    values = settings.model_dump(mode="json", exclude=excluded)
+    values["learning"] = explicit_fields(settings.learning)
     values["run_settings"] = explicit_fields(settings.run_settings)
     if settings.game_errors is not None:
         values["game_errors"] = explicit_fields(settings.game_errors)
@@ -300,26 +311,28 @@ def commit_attempt(records: Path, attempt: dict[str, object]) -> None:
 def write_run_record(
     settings: SelfPlay,
     run: RunLocation,
-    backend: str,
-    collector: Collector,
+    collector: Collector | None,
     *,
     policies: AdmittedPolicies,
     setup: AdmittedSetup,
     settings_digest: str,
     start_update: int,
     target_updates: int,
+    layout: InferenceLayout | None,
     address: str | None = None,
     kind: str | None = None,
     recipe: str | None = None,
     restored_folder: Path | None = None,
     continuation: Continuation | None = None,
     snapshot: SnapshotRequirements | None = None,
+    learning_fork: LearningFork | None = None,
 ) -> None:
     """Commit an attempt after its inputs and game roots have been admitted."""
     if settings.deck_source is not None:
         decks = setup["decks"]
         assert not isinstance(decks, MatchConfig)
-        assert collector.decks_digest == decks["digest"]
+        if collector is not None:
+            assert collector.decks_digest == decks["digest"]
         retain_decks(run.out, settings.deck_source, decks)
     retain_policy(run.out, policies.pretrained)
     if policies.teacher is not policies.pretrained:
@@ -333,8 +346,10 @@ def write_run_record(
     source = checkpoint_source()
     attempt: dict[str, object] = {
         "settings": resolved_settings(settings),
-        "reward": collector.reward.config.model_dump(mode="json"),
-        "backend": backend,
+        "reward": (collector.reward.config if collector else RewardConfig()).model_dump(
+            mode="json"
+        ),
+        "backend": "torch",
         "seed": run.seed,
         "kind": kind,
         "recipe": recipe,
@@ -347,6 +362,17 @@ def write_run_record(
         "source_commit": source["commit"],
         "source_dirty": source["dirty"],
     }
+    if settings.scene is None:
+        attempt["collection_inference"] = asdict(
+            InferenceExecution(
+                "torch",
+                settings.device,
+                settings.precision,
+                layout,
+            )
+        )
+    if learning_fork is not None:
+        attempt["learning_fork"] = learning_fork
     if continuation is not None:
         assert restored_folder is not None
         manifest = json.loads((restored_folder / "manifest.json").read_bytes())

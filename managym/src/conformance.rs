@@ -15,7 +15,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
-    panic::{catch_unwind, AssertUnwindSafe},
     path::{Path, PathBuf},
 };
 
@@ -29,9 +28,18 @@ use crate::{
         content_pack::default_content_pack,
         setups::{authored_setup, AuthoredSetup},
     },
-    flow::{game::Game, search::mix_seed},
-    state::player::PlayerConfig,
+    flow::game::Game,
+    state::{card::CardDefId, hash::CardKeys, player::PlayerConfig},
 };
+
+mod bounded;
+mod coverage;
+mod differential;
+mod invariants;
+
+use bounded::replay_failure_receipt;
+pub use bounded::{fuzz, Case, FailureReceipt, Start, DEFAULT_CASE_TIMEOUT_MS};
+pub use coverage::{coverage, CoverageScope, CoverageSummary};
 
 pub const CONTRACT_ID: &str = "manabot.semantic-kernel-conformance.v1";
 pub const SCHEMA_VERSION: u32 = 2;
@@ -82,6 +90,18 @@ impl Orientation {
             Self::SacrificeLeftVsRight => ("sacrifice_left", "sacrifice_right"),
             Self::SacrificeRightVsLeft => ("sacrifice_right", "sacrifice_left"),
         }
+    }
+
+    fn definition_ids(self) -> Result<BTreeSet<CardDefId>, String> {
+        let pack = default_content_pack();
+        player_configs(self)?
+            .iter()
+            .flat_map(|player| player.deck.main.keys().chain(player.deck.sideboard.keys()))
+            .map(|name| {
+                pack.definition_id(name)
+                    .ok_or_else(|| format!("unknown matchup card {name}"))
+            })
+            .collect()
     }
 }
 
@@ -229,23 +249,6 @@ pub struct Evidence {
     pub phase_mismatches: Vec<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FailureReceipt {
-    pub schema_version: u32,
-    pub contract_id: String,
-    pub content_digest: String,
-    pub reference: String,
-    pub optimized: String,
-    pub orientation: Orientation,
-    pub game_seed: u64,
-    pub choice_seed: u64,
-    pub max_commands: usize,
-    pub failing_step: usize,
-    pub action_tape: Vec<Value>,
-    pub last_matching_checkpoint: Option<Checkpoint>,
-    pub error: String,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(untagged)]
 enum ReplayReceipt {
@@ -264,6 +267,7 @@ pub struct CheckSummary {
 pub struct FuzzSummary {
     pub cases: usize,
     pub commands: usize,
+    pub probe_samples: usize,
 }
 
 #[derive(Clone)]
@@ -274,7 +278,10 @@ struct ConformancePair {
 
 impl ConformancePair {
     fn new(orientation: Orientation, game_seed: u64) -> Result<Self, String> {
-        let configs = player_configs(orientation)?;
+        Self::from_configs(player_configs(orientation)?, game_seed)
+    }
+
+    fn from_configs(configs: Vec<PlayerConfig>, game_seed: u64) -> Result<Self, String> {
         let mut reference = Game::new(configs.clone(), game_seed, false);
         let optimized = Game::new(configs, game_seed, true);
         normalize_reference(&mut reference)?;
@@ -340,10 +347,13 @@ fn normalize_reference(game: &mut Game) -> Result<(), String> {
 }
 
 fn checkpoint(game: &Game) -> Result<Checkpoint, String> {
+    let keys = CardKeys::new(default_content_pack());
+    let action_space_digest = digest_serialized(&keys.encode(&game.action_space()))?;
+    let pending_choice_digest = digest_serialized(&keys.encode(&game.pending_choice))?;
     Ok(Checkpoint {
         state_hash: game.state.deterministic_hash().to_string(),
-        action_space_digest: digest_serialized(&game.action_space())?,
-        pending_choice_digest: digest_serialized(&game.pending_choice)?,
+        action_space_digest,
+        pending_choice_digest,
         event_boundary: [
             game.state.events.len(),
             game.state.pending_events.len(),
@@ -363,15 +373,14 @@ fn semantic_action_index(game: &Game, expected: &Value) -> Result<usize, String>
     let space = game
         .action_space()
         .ok_or_else(|| "game has no active action space".to_string())?;
-    let matches: Vec<_> = space
-        .actions
-        .iter()
-        .enumerate()
-        .filter_map(|(index, action)| {
-            let value = serde_json::to_value(action).ok()?;
-            (value == *expected).then_some(index)
-        })
-        .collect();
+    let keys = CardKeys::new(default_content_pack());
+    let mut matches = Vec::new();
+    for (index, action) in space.actions.iter().enumerate() {
+        let value = serde_json::to_value(keys.encode(action)).map_err(|error| error.to_string())?;
+        if value == *expected {
+            matches.push(index);
+        }
+    }
     match matches.as_slice() {
         [index] => Ok(*index),
         [] => Err(format!(
@@ -398,7 +407,8 @@ fn selected_action(game: &Game, index: usize) -> Result<(String, String, Value),
     Ok((
         format!("{:?}", space.kind),
         format!("{:?}", action.action_type()),
-        serde_json::to_value(action).map_err(|error| error.to_string())?,
+        serde_json::to_value(CardKeys::new(default_content_pack()).encode(action))
+            .map_err(|error| error.to_string())?,
     ))
 }
 
@@ -427,16 +437,11 @@ fn validate_spec(spec: &CaseSpec) -> Result<(), String> {
     Ok(())
 }
 
-fn generate_case_internal(
-    spec: &CaseSpec,
-    action_tape: &mut Vec<Value>,
-    last_matching_checkpoint: &mut Option<Checkpoint>,
-) -> Result<ReplayCase, String> {
+pub fn generate_case(spec: &CaseSpec) -> Result<ReplayCase, String> {
     validate_spec(spec)?;
     let setup = spec.orientation.setup()?;
     let mut pair = ConformancePair::new(spec.orientation, spec.game_seed)?;
     let initial_checkpoint = pair.checkpoint()?;
-    *last_matching_checkpoint = Some(initial_checkpoint.clone());
     let mut rng = ChaCha8Rng::seed_from_u64(spec.choice_seed);
     let mut commands = Vec::new();
 
@@ -453,9 +458,7 @@ fn generate_case_internal(
         let diagnostic_index = rng.gen_range(0..action_count);
         let (prompt_kind, action_type, action) =
             selected_action(&pair.optimized, diagnostic_index)?;
-        action_tape.push(action.clone());
         let checkpoint = pair.apply_semantic_action(&action)?;
-        *last_matching_checkpoint = Some(checkpoint.clone());
         commands.push(ReplayCommand {
             diagnostic_index,
             prompt_kind,
@@ -476,7 +479,8 @@ fn generate_case_internal(
         contract_id: CONTRACT_ID.to_string(),
         case_id: spec.id.clone(),
         matchup_pack_key: setup.pack_key.clone(),
-        content_digest: default_content_pack().content_digest(),
+        content_digest: default_content_pack()
+            .definitions_digest(&spec.orientation.definition_ids()?),
         reference: REFERENCE_ID.to_string(),
         optimized: OPTIMIZED_ID.to_string(),
         orientation: spec.orientation,
@@ -490,10 +494,6 @@ fn generate_case_internal(
     })
 }
 
-pub fn generate_case(spec: &CaseSpec) -> Result<ReplayCase, String> {
-    generate_case_internal(spec, &mut Vec::new(), &mut None)
-}
-
 pub fn replay_case(case: &ReplayCase) -> Result<(), String> {
     if case.schema_version != SCHEMA_VERSION || case.contract_id != CONTRACT_ID {
         return Err(format!(
@@ -501,7 +501,9 @@ pub fn replay_case(case: &ReplayCase) -> Result<(), String> {
             case.case_id
         ));
     }
-    if case.content_digest != default_content_pack().content_digest() {
+    if case.content_digest
+        != default_content_pack().definitions_digest(&case.orientation.definition_ids()?)
+    {
         return Err(format!("{} content digest drift", case.case_id));
     }
     if case.matchup_pack_key != case.orientation.setup()?.pack_key {
@@ -559,13 +561,15 @@ fn pretty_json<T: Serialize>(value: &T) -> Result<Vec<u8>, String> {
 }
 
 fn atomic_write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
-    let parent = path
-        .parent()
-        .ok_or_else(|| format!("{} has no parent directory", path.display()))?;
-    fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
-    let temporary = path.with_extension("json.tmp");
-    fs::write(&temporary, pretty_json(value)?)
-        .map_err(|error| format!("{}: {error}", temporary.display()))?;
+    atomic_write(path, &pretty_json(value)?)
+}
+
+fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
+    }
+    let temporary = path.with_added_extension("tmp");
+    fs::write(&temporary, bytes).map_err(|error| format!("{}: {error}", temporary.display()))?;
     fs::rename(&temporary, path).map_err(|error| {
         format!(
             "rename {} to {}: {error}",
@@ -675,7 +679,11 @@ pub fn validate_phase_matrix(matrix: &PhaseMatrix) -> Result<(), String> {
     Ok(())
 }
 
-fn build_evidence(manifest: &Manifest, cases: &[ReplayCase], matrix: &PhaseMatrix) -> Evidence {
+fn build_evidence(
+    manifest: &Manifest,
+    cases: &[ReplayCase],
+    matrix: &PhaseMatrix,
+) -> Result<Evidence, String> {
     let mut prompt_kinds = BTreeSet::new();
     let mut action_types = BTreeSet::new();
     for case in cases {
@@ -684,10 +692,14 @@ fn build_evidence(manifest: &Manifest, cases: &[ReplayCase], matrix: &PhaseMatri
             action_types.insert(command.action_type.clone());
         }
     }
-    Evidence {
+    let mut definitions = BTreeSet::new();
+    for case in cases {
+        definitions.extend(case.orientation.definition_ids()?);
+    }
+    Ok(Evidence {
         schema_version: SCHEMA_VERSION,
         contract_id: CONTRACT_ID.to_string(),
-        content_digest: default_content_pack().content_digest(),
+        content_digest: default_content_pack().definitions_digest(&definitions),
         reference: REFERENCE_ID.to_string(),
         optimized: OPTIMIZED_ID.to_string(),
         limitation: "Both executors share low-level rules/card primitives; this is not a second Comprehensive Rules engine.".to_string(),
@@ -719,7 +731,7 @@ fn build_evidence(manifest: &Manifest, cases: &[ReplayCase], matrix: &PhaseMatri
         phase_revision: matrix.phase_revision.clone(),
         phase_status_counts: phase_counts(matrix),
         phase_mismatches: matrix.mismatches.clone(),
-    }
+    })
 }
 
 fn regression_paths(root: &Path) -> Result<Vec<PathBuf>, String> {
@@ -761,7 +773,7 @@ pub fn record_root(root: &Path) -> Result<CheckSummary, String> {
     let matrix: PhaseMatrix = load_json(&root.join("phase-overlap.json"))?;
     validate_phase_matrix(&matrix)?;
     let cases = generate_cases(&manifest)?;
-    let evidence = build_evidence(&manifest, &cases, &matrix);
+    let evidence = build_evidence(&manifest, &cases, &matrix)?;
     atomic_write_json(&root.join("evidence.json"), &evidence)?;
     Ok(CheckSummary {
         replay_cases: cases.len(),
@@ -783,7 +795,7 @@ pub fn check_root(root: &Path) -> Result<CheckSummary, String> {
         let regression: ReplayCase = load_json(&path)?;
         replay_case(&regression)?;
     }
-    let derived = build_evidence(&manifest, &cases, &matrix);
+    let derived = build_evidence(&manifest, &cases, &matrix)?;
     let mut drifted = Vec::new();
     for (case, summary) in cases.iter().zip(&derived.replays) {
         if recorded.replays.iter().any(|expected| expected == summary) {
@@ -829,163 +841,6 @@ fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
     } else {
         "non-string panic payload".to_string()
     }
-}
-
-fn failure_path(directory: &Path, case_index: usize, receipt: &FailureReceipt) -> PathBuf {
-    directory.join(format!(
-        "case-{case_index:04}-game-{}-choice-{}.json",
-        receipt.game_seed, receipt.choice_seed
-    ))
-}
-
-fn persist_fuzz_failure(
-    failure_directory: &Path,
-    case_index: usize,
-    spec: &CaseSpec,
-    action_tape: Vec<Value>,
-    last_matching_checkpoint: Option<Checkpoint>,
-    message: String,
-) -> Result<String, String> {
-    let receipt = FailureReceipt {
-        schema_version: SCHEMA_VERSION,
-        contract_id: CONTRACT_ID.to_string(),
-        content_digest: default_content_pack().content_digest(),
-        reference: REFERENCE_ID.to_string(),
-        optimized: OPTIMIZED_ID.to_string(),
-        orientation: spec.orientation,
-        game_seed: spec.game_seed,
-        choice_seed: spec.choice_seed,
-        max_commands: spec.max_commands,
-        failing_step: action_tape.len().saturating_sub(1),
-        action_tape,
-        last_matching_checkpoint,
-        error: message.clone(),
-    };
-    let path = failure_path(failure_directory, case_index, &receipt);
-    atomic_write_json(&path, &receipt).map_err(|write_error| {
-        format!(
-            "fuzz case failed: {message}; additionally could not persist {}: {write_error}",
-            path.display()
-        )
-    })?;
-    Ok(format!(
-        "fuzz case {case_index} failed: {message}; replay {}",
-        path.display()
-    ))
-}
-
-pub fn fuzz(
-    seed: u64,
-    cases: usize,
-    max_commands: usize,
-    failure_directory: &Path,
-) -> Result<FuzzSummary, String> {
-    if cases == 0 || max_commands == 0 || max_commands > 2_000 {
-        return Err(
-            "fuzz cases and max_commands must be within bounded nonzero limits".to_string(),
-        );
-    }
-    let mut total_commands = 0;
-    for case_index in 0..cases {
-        let orientation = match case_index % 6 {
-            0 => Orientation::UrLessonsVsGwAllies,
-            1 => Orientation::GwAlliesVsUrLessons,
-            2 => Orientation::ElementalLeftVsRight,
-            3 => Orientation::ElementalRightVsLeft,
-            4 => Orientation::SacrificeLeftVsRight,
-            _ => Orientation::SacrificeRightVsLeft,
-        };
-        let spec = CaseSpec {
-            id: format!("fuzz-{case_index:04}"),
-            orientation,
-            game_seed: mix_seed(seed, case_index as u64 * 2),
-            choice_seed: mix_seed(seed, case_index as u64 * 2 + 1),
-            max_commands,
-        };
-        let mut action_tape = Vec::new();
-        let mut last_matching_checkpoint = None;
-        let result = catch_unwind(AssertUnwindSafe(|| {
-            generate_case_internal(&spec, &mut action_tape, &mut last_matching_checkpoint)
-        }));
-        match result {
-            Ok(Ok(case)) => total_commands += case.commands.len(),
-            Ok(Err(message)) => {
-                return Err(persist_fuzz_failure(
-                    failure_directory,
-                    case_index,
-                    &spec,
-                    action_tape,
-                    last_matching_checkpoint,
-                    message,
-                )?);
-            }
-            Err(payload) => {
-                return Err(persist_fuzz_failure(
-                    failure_directory,
-                    case_index,
-                    &spec,
-                    action_tape,
-                    last_matching_checkpoint,
-                    format!("panic: {}", panic_message(payload)),
-                )?);
-            }
-        }
-    }
-    Ok(FuzzSummary {
-        cases,
-        commands: total_commands,
-    })
-}
-
-fn replay_failure_receipt(path: &Path, receipt: &FailureReceipt) -> Result<String, String> {
-    if receipt.schema_version != SCHEMA_VERSION || receipt.contract_id != CONTRACT_ID {
-        return Err("unsupported failure receipt contract".to_string());
-    }
-    if receipt.content_digest != default_content_pack().content_digest()
-        || receipt.reference != REFERENCE_ID
-        || receipt.optimized != OPTIMIZED_ID
-    {
-        return Err("failure receipt content or executor identity drift".to_string());
-    }
-    let spec = CaseSpec {
-        id: "failure-replay".to_string(),
-        orientation: receipt.orientation,
-        game_seed: receipt.game_seed,
-        choice_seed: receipt.choice_seed,
-        max_commands: receipt.max_commands,
-    };
-    let mut action_tape = Vec::new();
-    let mut last_matching_checkpoint = None;
-    let result = catch_unwind(AssertUnwindSafe(|| {
-        generate_case_internal(&spec, &mut action_tape, &mut last_matching_checkpoint)
-    }));
-    let observed_error = match result {
-        Ok(Ok(_)) => {
-            return Err(format!(
-                "{} no longer reproduces: {}",
-                path.display(),
-                receipt.error
-            ));
-        }
-        Ok(Err(message)) => message,
-        Err(payload) => format!("panic: {}", panic_message(payload)),
-    };
-    let failing_step = action_tape.len().saturating_sub(1);
-    if action_tape != receipt.action_tape
-        || last_matching_checkpoint != receipt.last_matching_checkpoint
-        || failing_step != receipt.failing_step
-        || observed_error != receipt.error
-    {
-        return Err(format!(
-            "{} failure reproduction drifted\nexpected_step={}\nactual_step={failing_step}\nexpected_error={}\nactual_error={observed_error}",
-            path.display(),
-            receipt.failing_step,
-            receipt.error
-        ));
-    }
-    Ok(format!(
-        "reproduced fuzz failure at step {failing_step}: {observed_error}"
-    ))
 }
 
 pub fn replay_receipt(path: &Path) -> Result<String, String> {

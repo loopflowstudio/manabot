@@ -5,55 +5,48 @@ from pydantic import ValidationError
 import pytest
 
 from manabot.backends.torch.checkpoint import BACKEND as TORCH_BACKEND
-from manabot.eval.models import EvaluationKey
-from manabot.infra.identity import canonical_sha256, file_sha256
+from manabot.env.match import Match
+from manabot.env.observation import ObservationSpace
+from manabot.infra.config import ObservationConfig
+from manabot.infra.identity import canonical_sha256
+from manabot.infra.provenance import process_fingerprints, runtime_fingerprints
 from manabot.sim.guidance import build_registered_player
-from manabot.sim.registration import PlayerRegistration
-from tests.eval.arena_fixture import ARENA_FIXTURE, arena_fixture
+from manabot.sim.matchup import selected_match
+from manabot.sim.registration import EvalCompute, EvalComputeV1, PlayerRegistration
+import managym
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.mark.parametrize("label", ["w17", "w1"])
-def test_retained_world_label_round_trips_and_new_records_omit_it(label: str) -> None:
-    contract = arena_fixture()
-    key = contract.key.model_dump() | {"world": label}
-    player = contract.anchors[0].model_dump() | {"world": label}
-    assert EvaluationKey.model_validate(key).model_dump() == key
-    assert PlayerRegistration.model_validate(player).model_dump() == player
-    del key["world"], player["world"]
-    assert "world" not in EvaluationKey.model_validate(key).model_dump()
-    assert "world" not in PlayerRegistration.model_validate(player).model_dump()
-
-
-def test_checked_contract_has_exact_code_only_base() -> None:
-    assert file_sha256(ARENA_FIXTURE) == (
-        "fc9cb76c0d80ad64951455ac6fede94b1355f383dde2f2964d0e578f62671a71"
+def checkpoint_registration(**update: object) -> PlayerRegistration:
+    """A complete checkpoint registration whose bytes are not on disk."""
+    registration = PlayerRegistration(
+        player_id="fixture-checkpoint-v1",
+        display_name="fixture",
+        role="challenger",
+        runner_kind="checkpoint",
+        player_spec={
+            "kind": "checkpoint",
+            "deterministic": True,
+            "device": "cpu",
+            "batch_size": 1,
+        },
+        compute_class_id="policy-cpu-batch1-v1",
+        information_boundary="acting-viewer-history-only-v1",
+        world="w2",
+        content_suite="w2-interactive-mirror-v1",
+        observation_abi_sha256="a" * 64,
+        action_abi_sha256="c" * 64,
+        matchup_sha256="d" * 64,
+        checkpoint_sha256="b" * 64,
+        checkpoint_bytes=1,
+        parameter_count=1,
+        training_seed=1,
+        artifact_id="fixture-only",
+        evidence_class="fixture",
+        player_seed_derivation_id="arena-pair-deal-player-v1",
     )
-    contract = arena_fixture()
-    assert [player.player_id for player in contract.anchors] == [
-        "random-v1",
-        "scripted-greedy-v1",
-        "flat-mc-4-v1",
-        "flat-mc-16-v1",
-        "flat-mc-64-v1",
-    ]
-    assert all(player.runner_kind == "code" for player in contract.anchors)
-    assert contract.key.anchor_cohort_sha256 == (
-        "3a29f51662e37a02c493b1bffaf6e618a1f5b14322e701499160cf09ba659362"
-    )
-    assert canonical_sha256([player.model_dump() for player in contract.anchors]) == (
-        contract.key.anchor_cohort_sha256
-    )
-    assert {
-        player.player_id: player.identity_sha256 for player in contract.anchors
-    } == {
-        "random-v1": "d1bbcda218602bcab299f01dee0b64fd795cab0289a77d4a53acee834f59febb",
-        "scripted-greedy-v1": "7fad8c4167eb969bb6aa39393594893bab5ca3f56c1165c257029db8e20b4bc3",
-        "flat-mc-4-v1": "7afbd87ae0134a2cd448944b35c69cb8c5c798b35552771aa921a7a3bf2604ee",
-        "flat-mc-16-v1": "be11c9e146021a0b3c6121b3c9c63436bd51ac056ed8280b44e80bb818582e2e",
-        "flat-mc-64-v1": "a885d0f6a81979d1adea9c9d7822ac93837b22d7c67d040fadc20a3803b6ec76",
-    }
+    return registration.model_copy(update=update)
 
 
 def test_dpuct_registration_requires_every_effective_parameter() -> None:
@@ -82,31 +75,52 @@ def test_dpuct_registration_and_factory_echo_frozen_semantics() -> None:
 
 
 def test_checkpoint_candidate_missing_bytes_fails_closed() -> None:
-    registration = PlayerRegistration(
-        player_id="fixture-checkpoint-v1",
-        display_name="fixture",
-        role="challenger",
-        runner_kind="checkpoint",
-        player_spec={
-            "kind": "checkpoint",
-            "deterministic": True,
-            "device": "cpu",
-            "batch_size": 1,
-        },
-        compute_class_id="policy-cpu-batch1-v1",
-        information_boundary="acting-viewer-history-only-v1",
-        world="w2",
-        content_suite="w2-interactive-mirror-v1",
-        observation_abi_sha256="a" * 64,
-        action_abi_sha256="c" * 64,
-        matchup_sha256="d" * 64,
-        checkpoint_sha256="b" * 64,
-        checkpoint_bytes=1,
-        parameter_count=1,
-        training_seed=1,
-        artifact_id="fixture-only",
-        evidence_class="fixture",
-        player_seed_derivation_id="arena-pair-deal-player-v1",
-    )
+    registration = checkpoint_registration()
     with pytest.raises(FileNotFoundError, match="unavailable"):
         build_registered_player(registration, seed=1, backend=TORCH_BACKEND)
+
+
+def test_frozen_compute_and_player_identity_stays_readable() -> None:
+    player = checkpoint_registration()
+    v1 = EvalComputeV1(
+        version="shared-eval-v1",
+        device="cpu",
+        dtype="float32",
+        max_active_games=64,
+        max_batch_rows=64,
+        max_delay_seconds=0.005,
+        resident_model_bytes=2**30,
+        request_seconds=60,
+        cache_catalog=True,
+        resident=True,
+    )
+    data = {
+        **player.model_dump(),
+        "player_spec": {
+            **player.player_spec,
+            "batch_size": 64,
+            "execution": v1.model_dump(),
+        },
+        "compute_class_id": v1.identity,
+    }
+    retained = PlayerRegistration.model_validate(data)
+    assert retained.model_dump() == data
+    assert retained.compute_class_id == v1.identity
+    assert v1.identity != EvalCompute().identity
+
+
+def test_runtime_fingerprints_reuse_the_catalog_without_reusing_match_or_abi() -> None:
+    first = runtime_fingerprints()
+    hits = process_fingerprints.cache_info().hits
+    setup = selected_match().model_copy(update={"decklists": "closed"})
+    space = ObservationSpace(ObservationConfig(max_actions=64))
+    second = runtime_fingerprints(match_config=setup, observation_space=space)
+    assert process_fingerprints.cache_info().hits == hits + 1
+    game = managym.Env(seed=11, skip_trivial=True)
+    game.reset(Match(setup).to_rust())
+    content = game.content_pack_manifest()
+    assert first["content_manifest_sha256"] == second["content_manifest_sha256"]
+    assert second["content_manifest_sha256"] == canonical_sha256(content)
+    assert second["matchup"] == setup.model_dump()
+    for key in ("matchup_sha256", "observation_abi_sha256", "action_abi_sha256"):
+        assert first[key] != second[key]

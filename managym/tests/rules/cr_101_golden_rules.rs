@@ -30,11 +30,11 @@ fn cr_101_4_each_player_chooses_before_either_sacrifice() {
             &mut s,
             chosen,
             Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::another(CardPredicate::creature()),
-                },
+                condition: TriggerCondition::dies(TriggerSubject::another(
+                    CardPredicate::creature(),
+                )),
                 intervening_if: None,
-                effects: vec![Effect::gain_life(1)],
+                program: vec![Effect::gain_life(1)].into(),
             },
         );
     }
@@ -42,18 +42,18 @@ fn cr_101_4_each_player_chooses_before_either_sacrifice() {
     s.pass_priority();
     s.set_player_mana_pool(0, "U");
     let spell = move_to_hand(&mut s, "Unsummon");
-    s.game_mut().state[spell].spell_effects = vec![Effect::EachPlayerSacrifices {
-        predicate: CardPredicate::creature(),
-        count: 1,
-    }];
+    s.game_mut().state[spell].spell_effects = vec![Effect::each_player_sacrifices(
+        CardPredicate::creature(),
+        1,
+        Vec::new(),
+    )];
     s.game_mut().skip_trivial = false;
     cast_card(&mut s, spell);
     resolve_top(&mut s);
 
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     assert_eq!(offered_cards(&s), choices[1]);
-    // The engine offers the complementary choice of which creature to keep.
-    select_card(&mut s, choices[1][1]);
+    select_card(&mut s, choices[1][0]);
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
     assert_eq!(offered_cards(&s), choices[0]);
     for card in choices.into_iter().flatten() {
@@ -63,7 +63,7 @@ fn cr_101_4_each_player_chooses_before_either_sacrifice() {
     assert!(!events
         .iter()
         .any(|e| matches!(e, GameEvent::PermanentSacrificed { .. })));
-    select_card(&mut s, choices[0][1]);
+    select_card(&mut s, choices[0][0]);
 
     for [chosen, spared] in choices {
         assert_eq!(zone_of(&s, chosen), Some(ZoneType::Graveyard));

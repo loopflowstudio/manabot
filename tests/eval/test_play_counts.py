@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from manabot.eval.behaviour import Play, PlayCounts, checkpoint_counts
+from manabot.eval.behaviour import CastTiming, Play, PlayCounts, checkpoint_counts
 from manabot.verify.text_observation import keep_opening_index
 import managym
 from managym.card_capture import CapturedCards
@@ -26,6 +26,11 @@ def test_play_counts_one_opportunity_per_own_turn() -> None:
     ) -> None:
         view = json.loads(env.observation_for_player(seat).toJSON())
         view["turn"]["turn_number"] = turn
+        view["turn"]["phase"] = int(
+            managym.PhaseEnum.PRECOMBAT_MAIN
+            if turn == 1
+            else managym.PhaseEnum.POSTCOMBAT_MAIN
+        )
         view["agent"]["is_active"] = seat == 0
         view["action_space"] = {
             "type": kind,
@@ -98,6 +103,7 @@ def test_play_counts_one_opportunity_per_own_turn() -> None:
     assert play.end(ReplayStop("complete", 10), capture) == [
         PlayCounts(
             0,
+            cast_timing=CastTiming(main1_offers=4, main1_casts=2, main2_offers=1),
             land_turns=2,
             lands_played=1,
             cast_turns=2,
@@ -125,6 +131,7 @@ def test_play_counts_one_opportunity_per_own_turn() -> None:
             blockers_committed=1,
             blockers_lost_for_nothing=1,
             casts=1,
+            cast_timing=CastTiming(opponent_turn_offers=1, opponent_turn_casts=1),
             casts_off_turn=1,
             games=1,
             turns=13,

@@ -8,21 +8,27 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import asdict
 
 import torch
 
-from manabot.backends.torch.learner import Learner, apply_matmul_precision
+from manabot.backends.torch import state
 from manabot.backends.torch.policy import ActorCritic
-from manabot.env.observation import ObservationSpace
+from manabot.backends.torch.precision import apply_matmul_precision
+from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.env.observation import FACT_KINDS, ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.policy.checkpoint import memory_parameter, pretrained_memory_branch
+from manabot.scene.checkpoint import SceneCheckpoint
+from manabot.scene.config import SceneConfig
+from manabot.scene.rows import SceneSpace
 from manabot.training.learning import Precision
 from manabot.training.mps import mps_torch_error
 
 
-def admit_execution(device: str, *, live_tokens: bool) -> None:
-    if live_tokens and device != "cuda":
-        raise ValueError("live tokens require CUDA on the torch backend")
+def admit_execution(device: str) -> None:
+    """Refuse an unavailable device before a run opens."""
+    require_device(device)
 
 
 def require_device(device: str) -> None:
@@ -48,28 +54,59 @@ def create_policy(
     space: ObservationSpace,
     config: ModelConfig,
     *,
-    bucketed_shapes: bool = False,
-    live_tokens: bool = False,
     pretrained: ActorCritic | None = None,
-    precision: Precision | None = None,
 ) -> ActorCritic:
     """Construct float32 master weights. Collection and learning scope autocast."""
     model = ActorCritic(
         space,
         config,
         readings=pretrained.readings if pretrained is not None else None,
-        bucketed_shapes=bucketed_shapes,
-        live_tokens=live_tokens,
+        fact_kinds=(
+            FACT_KINDS
+            if pretrained is None
+            else pretrained.facts.kind.num_embeddings - 1
+        ),
     )
     if pretrained is not None:
         weights = pretrained.state_dict()
         if any(not torch.isfinite(v).all() for v in weights.values()):
             raise ValueError("pretrained policy contains nonfinite tensors")
+        cards = pretrained.semantic_cards
+        if cards is not None and model.semantic_cards is not None:
+            model.semantic_cards.resize_token_table(
+                cards.token_embedding.num_embeddings, cards.tokens.shape
+            )
         load_pretrained(model, weights, pretrained.config)
     return model
 
 
-create_learner = Learner
+def create_scene_policy(
+    space: SceneSpace,
+    config: SceneConfig,
+    *,
+    pretrained: SceneCheckpoint | None = None,
+) -> ScenePolicy:
+    if pretrained is not None:
+        pretrained.require_model(config)
+        if pretrained.space != space:
+            raise ValueError("pretrained Scene policy has another observation config")
+    agent = ScenePolicy(**asdict(config), space=space)
+    if pretrained is not None:
+        state.load_policy_arrays(agent, pretrained.bound_parameters(agent.vocabulary))
+        agent.world_binding = pretrained.world_binding
+    return agent
+
+
+def prepare_teacher(
+    agent: ActorCritic,
+    device: str,
+    *,
+    compile_forward: bool = True,
+) -> ActorCritic:
+    """Place a frozen kickstarting teacher on `device` and opt into CUDA compilation."""
+    teacher = agent.to(device).eval()
+    teacher._compile_forward = compile_forward and torch.device(device).type == "cuda"
+    return teacher
 
 
 @contextmanager

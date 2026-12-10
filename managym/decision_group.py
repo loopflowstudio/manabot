@@ -115,6 +115,7 @@ class OrderLibraryDecision(DecisionBase):
 
 class PartitionPilesDecision(DecisionBase):
     kind: Literal["partition_piles"] = "partition_piles"
+    public: bool = False
     items: list[DecisionCard]
     committed_face_up: list[DecisionCard]
     committed_face_down: list[DecisionCard]

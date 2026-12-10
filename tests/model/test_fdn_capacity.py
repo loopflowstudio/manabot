@@ -3,21 +3,22 @@
 from contextlib import closing
 import json
 from pathlib import Path
-from typing import Literal
 
 from etude.checkpoints import CheckpointRef
 from etude.records import ArtifactRef
 import numpy as np
 import pytest
 
-from manabot.backends.torch.checkpoint import save_checkpoint
+from manabot.backends.torch.checkpoint import BACKEND, save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.runtime import create_policy
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace, encode_policy_batch, shared_space
-from manabot.eval.agents import Sampler, ScalarSampler, read_checkpoint_inputs
+from manabot.eval.agents import PolicyCache, Sampler
 from manabot.infra.config import ModelConfig, RewardConfig
 from manabot.infra.identity import file_sha256
+from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import BackendPolicy
 from manabot.sim.player import ModelPlayer
@@ -31,19 +32,28 @@ from manabot.training.loops.self_play import (
 from manabot.training.state.game_errors import GameAttempt, replay_attempt
 from manabot.verify.text_observation import keep_opening_hands
 import managym
-from tests.training.backend_fixtures import installed_backend
+from tests.eval.policy_fixture import stub_evaluator
 
 MODEL = ModelConfig(world=managym.WORLD_SETUP, hidden_dim=16, num_attention_heads=2)
 
 
 @pytest.fixture(scope="module")
-def receipts() -> dict[int, GameAttempt]:
+def replay_attempts() -> dict[int, GameAttempt]:
     path = Path(__file__).parents[1] / "fixtures/fdn-stack-and-facts-capacity.jsonl"
-    attempts = [
+    attempts = (
         GameAttempt.model_validate(json.loads(line)["entry"]["attempt"])
         for line in path.read_text().splitlines()
-    ]
-    return {attempt.seed: attempt for attempt in attempts}
+    )
+    by_seed = {attempt.seed: attempt for attempt in attempts}
+    attempt = by_seed[113993]
+    actions = list(attempt.actions)
+    # The original PayCost offers moved back one slot when an additional land
+    # stopped folding under closed decklists. The retained failure frame is exact.
+    for offset in (46, 74, 91, 117):
+        assert isinstance(actions[offset], int)
+        actions[offset] += 1
+    by_seed[attempt.seed] = attempt.model_copy(update={"actions": actions})
+    return by_seed
 
 
 def replay_position(attempt: GameAttempt) -> managym.Observation:
@@ -115,10 +125,11 @@ def stack_position() -> managym.Observation:
     ],
 )
 def sized_batch(
-    request: pytest.FixtureRequest, receipts: dict[int, GameAttempt]
+    request: pytest.FixtureRequest,
+    replay_attempts: dict[int, GameAttempt],
 ) -> tuple[ObservationSpace, managym.ObservationBatch]:
     seed, field, limit, count, original_capacity, capacity = request.param
-    attempt = receipts[seed]
+    attempt = replay_attempts[seed]
     config = attempt.observation
     assert config is not None
     # The historical stack tape's action slots depend on the old combat
@@ -139,15 +150,21 @@ def sized_batch(
     return space, restored
 
 
-def test_recorded_fdn_fact_capacity_failure(receipts: dict[int, GameAttempt]) -> None:
-    report = replay_attempt(receipts[113993])
+def test_recorded_fdn_fact_capacity_failure(
+    replay_attempts: dict[int, GameAttempt],
+) -> None:
+    report = replay_attempt(replay_attempts[113993])
     assert report["at_retained_failure"] and report["matches_binding"]
     assert report["error_class"] == "ObservationCapacity" and report["matches_error"]
     assert report["error"] == "observation capacity exceeded: facts 599 > 512"
 
 
-def score(policy: BackendPolicy, batch: managym.ObservationBatch) -> np.ndarray:
-    prepared = policy.prepare(batch)
+def score(
+    policy: BackendPolicy,
+    batch: managym.ObservationBatch,
+    rows: InferenceLayout | None = None,
+) -> np.ndarray:
+    prepared = policy.prepare(batch, layout=rows)
     probabilities, value = policy.evaluate_probabilities(prepared)
     assert prepared.legal.any()
     assert np.isfinite(probabilities).all() and np.isfinite(value).all()
@@ -155,30 +172,28 @@ def score(policy: BackendPolicy, batch: managym.ObservationBatch) -> np.ndarray:
     return probabilities[prepared.legal]
 
 
-@pytest.mark.parametrize("backend_name", ["torch", "mlx"])
 def test_sized_fdn_batch_scores(
     sized_batch: tuple[ObservationSpace, managym.ObservationBatch],
-    backend_name: Literal["torch", "mlx"],
 ) -> None:
     space, batch = sized_batch
-    backend = installed_backend(backend_name)
+    backend = BACKEND
     backend.seed(42)
     padded = backend.runtime.create_policy(space, MODEL).to("cpu")
     backend.seed(42)
-    bucketed = backend.runtime.create_policy(
-        space, MODEL, bucketed_shapes=True, live_tokens=True
-    ).to("cpu")
-    np.testing.assert_allclose(score(bucketed, batch), score(padded, batch), atol=1e-6)
+    bucketed = backend.runtime.create_policy(space, MODEL).to("cpu")
+    rows = InferenceLayout.fastest("cuda", MODEL.attention_on, rows=1)
+    np.testing.assert_allclose(
+        score(bucketed, batch, rows),
+        score(padded, batch, InferenceLayout.PADDED),
+        atol=1e-6,
+    )
 
 
-@pytest.mark.parametrize("backend_name", ["torch", "mlx"])
 def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
-    receipts: dict[int, GameAttempt],
+    replay_attempts: dict[int, GameAttempt],
     tmp_path: Path,
-    backend_name: Literal["torch", "mlx"],
 ) -> None:
-    backend = installed_backend(backend_name)
-    attempt = receipts[113993]
+    attempt = replay_attempts[113993]
     assert attempt.observation is not None
     saved_space = ObservationSpace(attempt.observation)
     space = ObservationSpace(saved_space.config.model_copy(update={"max_facts": 2048}))
@@ -202,12 +217,10 @@ def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
             kickstart=Kickstart(policy_weight=0.2, fade_updates=2),
         ),
     )
-    teacher = teacher_policy(settings, space, backend)
+    teacher = teacher_policy(settings, space)
     assert teacher.observation_space.config.max_facts == 512
-    published = load_published_policy(settings, space, backend, role="pretrained")
-    learner = backend.runtime.create_policy(space, MODEL, pretrained=published).to(
-        "cpu"
-    )
+    published = load_published_policy(settings, space, role="pretrained", source=path)
+    learner = create_policy(space, MODEL, pretrained=published).to(settings.device)
     assert learner is not published
     assert published.observation_space.config.max_facts == 512
     assert learner.observation_space.config.max_facts == 2048
@@ -231,7 +244,10 @@ def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
         return teacher.evaluate(inputs)[0]
 
     teacher.cache_programs()
-    scalar = ScalarSampler(Sampler(ref.key, forward), read_checkpoint_inputs(ref))
+    policies = PolicyCache(
+        lambda ref, precision: stub_evaluator(ref, precision, forward)
+    )
+    scalar = Sampler(ref.key, policies.forward(ref, "float32"))
     deal_space = shared_space(saved_space, space, seat_mana=False)
     with closing(
         Env(Match(attempt.matchup), deal_space, Reward(RewardConfig()))
@@ -251,9 +267,9 @@ def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
             ValueError,
             match=rf"teacher policy has another observation config \({field}\)$",
         ):
-            teacher_policy(settings, other, backend)
+            teacher_policy(settings, other)
         with pytest.raises(
             ValueError,
             match=rf"pretrained policy has another observation config \({field}\)$",
         ):
-            load_published_policy(settings, other, backend, role="pretrained")
+            load_published_policy(settings, other, role="pretrained", source=path)

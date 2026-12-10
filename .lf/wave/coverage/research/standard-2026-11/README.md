@@ -2,6 +2,12 @@
 
 The [December coverage roadmap](../coverage-2026-12/roadmap.md) is the current plan.
 
+> **Frozen history.** The set ledgers under `sets/*.jsonl` are preserved as a
+> dated November snapshot and are no longer edited. Live target lists and
+> unbuilt-card judgment live in `.lf/wave/coverage/` (`targets.tsv`,
+> `targets/<list>.tsv`, `review.jsonl`) and are queried with
+> `scripts/cards/coverage.py` ([Coverage guide](../../../../../managym/cards/tests/cards/README.md#coverage)).
+
 Status: all 20 set reviews completed; milestone sequence proposed. Jack Heart requested full support for any Standard
 deck, prioritizing post-rotation cards; increasing engine composability and
 modularity; and improving or preserving both search and ordinary runtime speed.

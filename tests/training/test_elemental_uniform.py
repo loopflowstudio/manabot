@@ -16,6 +16,8 @@ from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig, ModelConfig, RewardConfig
 from manabot.model.world import checkpoint_world, validate_agent_setup
+from manabot.policy.spans import ObservationSelection
+from manabot.scene.rows import SceneRows
 from manabot.training.rollout import collection
 from manabot.training.rollout.collection import (
     Collector,
@@ -233,9 +235,21 @@ def test_uniform_crash_refill_retains_sampled_setups(
         rows: np.ndarray,
         acting: np.ndarray,
         inference: CollectionScope,
+        action_types: dict[str, int],
+        operation: str = "learner_inference",
+        *,
+        observation: ObservationSelection | SceneRows | None = None,
     ) -> np.ndarray:
         nonlocal calls
-        actions = original(collector, rows, acting, inference)
+        actions = original(
+            collector,
+            rows,
+            acting,
+            inference,
+            action_types,
+            operation,
+            observation=observation,
+        )
         calls += 1
         if calls == 4:
             actions[0] = -1

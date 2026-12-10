@@ -1,0 +1,43 @@
+[
+  {
+    "key": "jmp.corsair_captain",
+    "scryfall_id": "a9b016d4-ddf6-47d6-b934-a0b979b60680",
+    "name": "Corsair Captain",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Pirate"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"subtype": "Pirate"},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "When this creature enters, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nOther Pirates you control get +1/+1."
+  },
+  {
+    "key": "jmp.release_the_dogs",
+    "scryfall_id": "7df3cd89-02c9-4a1c-9a8a-d17a0b1030c9",
+    "name": "Release the Dogs",
+    "mana_cost": "{3}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "CreateToken", "token": "token.dog_1_1_w", "count": 4}],
+    "text_box": "Create four 1/1 white Dog creature tokens."
+  }
+]

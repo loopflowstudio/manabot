@@ -228,6 +228,19 @@ class MoveToBattlefield(StateEditFields):
     attached_to: int | None = None
 
 
+class ClearHand(StateEditFields):
+    kind: Literal["clear_hand"]
+    player: int = Field(ge=0, le=1)
+
+
+class MoveCard(StateEditFields):
+    kind: Literal["move_card"]
+    player: int = Field(ge=0, le=1)
+    name: str
+    to: Literal["hand", "graveyard", "exile", "library_bottom"]
+    zone: Literal["library", "hand", "graveyard", "exile"] | None = None
+
+
 GameStateEdit = Annotated[
     MovePermanent
     | SetTapped
@@ -235,7 +248,9 @@ GameStateEdit = Annotated[
     | SetCounters
     | SetLife
     | CreateToken
-    | MoveToBattlefield,
+    | MoveToBattlefield
+    | ClearHand
+    | MoveCard,
     Field(discriminator="kind"),
 ]
 
@@ -1351,6 +1366,7 @@ _VECTOR_READS = frozenset(
         "buffered_call_timings",
         "current_action_summaries",
         "current_agent_indices",
+        "_acting_player_clocks",
         "current_exposure",
         "current_game_generations",
         "decision_memory_counts",
@@ -1381,6 +1397,22 @@ class _ExposureSummary(BaseModel):
 
 
 type BranchRoot = tuple[managym.GameSnapshot, managym.RestoreOptions]
+
+
+def _group_sampling(
+    weights: Sequence[float], same_group_prob: float
+) -> dict[str, object]:
+    # Native has already admitted the weights. Use its scaled sum and order.
+    scale = max(weights)
+    scaled = [weight / scale for weight in weights]
+    total = 0.0
+    for weight in scaled:
+        total += weight
+    return {
+        "sampling_policy": "group-weighted-v1",
+        "group_weights": [weight / total for weight in scaled],
+        "same_group_prob": same_group_prob,
+    }
 
 
 class RecordedVectorEnv(_Capture):
@@ -1420,6 +1452,8 @@ class RecordedVectorEnv(_Capture):
         self.stride = seed_stride or num_envs
         self.decision_memory = decision_memory or decision_memory_include_own
         self._branch_roots: list[BranchRoot | None] = [None] * num_envs
+        self._root_deck_sources: list[dict[str, object] | None] = [None] * num_envs
+        self._deck_source: dict[str, object] | None = None
         self.skip_trivial = skip_trivial
         self.player_policies = (
             ("agent", "agent") if player_policies is None else player_policies
@@ -1699,7 +1733,7 @@ class RecordedVectorEnv(_Capture):
     def _evidence_for(
         self, games: list[GameInputs], operation: Literal["reset", "step"]
     ) -> GameRecord:
-        return self._evidence(
+        evidence = self._evidence(
             mode="vector",
             operation=operation,
             games=[self._materialize(game) for game in games],
@@ -1707,10 +1741,27 @@ class RecordedVectorEnv(_Capture):
             player_policies=self.player_policies,
             seed_stride=self.stride,
         )
+        if len(games) == 1 and games[0].players:
+            source = self._root_deck_sources[games[0].stream - self.games[0].stream]
+            # Standalone receipts describe the deal, not the roster at finish.
+            # Keep the historical identity path when weighting was never used.
+            if any(
+                s is not None and s["sampling_policy"] == "group-weighted-v1"
+                for s in (source, self._deck_source)
+            ):
+                identities = evidence.identities.copy()
+                if source is None:
+                    identities.pop("deck_source", None)
+                else:
+                    identities["deck_source"] = source
+                evidence = evidence.model_copy(update={"identities": identities})
+        return evidence
 
     def set_uniform_roster(self, roster: list[managym.PlayerConfig]) -> None:
         self.native.set_uniform_roster(roster)
         self._sampled_roots = True
+        self._deck_source = None
+        self.identities.pop("deck_source", None)
 
     def set_training_decks(
         self,
@@ -1719,17 +1770,51 @@ class RecordedVectorEnv(_Capture):
         sampling: Literal[
             "uniform-distinct-v1", "uniform-independent-v1"
         ] = "uniform-distinct-v1",
+        group_sizes: tuple[int, ...] = (),
+        *,
+        group_weights: Sequence[float] | None = None,
+        same_group_prob: float = 0.0,
     ) -> None:
         """Replace decks for later roots; evidence keeps each game's actual setup."""
+        weights = [] if group_weights is None else list(map(float, group_weights))
+        same_group_prob = float(same_group_prob)
         self.native.set_training_decks(
-            decks, distinct=sampling == "uniform-distinct-v1"
+            decks,
+            distinct=sampling == "uniform-distinct-v1",
+            group_sizes=group_sizes,
+            group_weights=weights,
+            same_group_prob=same_group_prob,
         )
         self._sampled_roots = True
-        self.identities["deck_source"] = {
+        source = {
             "digest": digest,
             "sampling_policy": sampling,
+            **({"group_sizes": list(group_sizes)} if group_sizes else {}),
             "deck_ids": [player.name for player in decks],
         }
+        if weights or same_group_prob > 0.0:
+            source.update(
+                _group_sampling(weights or [1.0] * len(group_sizes), same_group_prob)
+            )
+        self._deck_source = source
+        self.identities["deck_source"] = source
+
+    def set_group_weights(self, weights: Sequence[float]) -> None:
+        """Change subsequent draws without replacing the active games."""
+        normalized_input = list(map(float, weights))
+        self.native.set_group_weights(normalized_input)
+        source = self._deck_source
+        assert (
+            source is not None
+        )  # A grouped roster was admitted by set_training_decks.
+        source = {
+            **source,
+            **_group_sampling(
+                normalized_input, float(source.get("same_group_prob", 0.0))
+            ),
+        }
+        self._deck_source = source
+        self.identities["deck_source"] = source
 
     def reset_all_into_buffers(self, players: managym.GameSetup) -> None:
         self.reset_each_into_buffers([players for _ in self.games])
@@ -1916,6 +2001,7 @@ class RecordedVectorEnv(_Capture):
         for index, root in sorted(roots.items()):
             game = self.games[index]
             self._branch_roots[index] = root
+            self._root_deck_sources[index] = self._deck_source if root is None else None
             game.restart(seeds[index])
             game.player_policies = (
                 policies[index] if policies[index] != self.player_policies else None

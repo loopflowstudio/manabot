@@ -145,7 +145,7 @@ test('indented consequences, per-line kept boards, and Review TraceEvent.boards 
   // Clicking the player move's own line from its consequences transition jumps cleanly back to `choice`.
   await reviewCast.click();
   await expect(page.getByTestId('turn-number')).not.toContainText('Esc for now');
-  await expect(page.getByTestId('study-open')).toBeVisible();
+  await expect(page.getByTestId('play-on')).toBeVisible();
 });
 
 test('normal motion animates a death travelling to the graveyard within 180 ms with its rule', async ({ page }, testInfo) => {
@@ -294,8 +294,6 @@ test('triggered ability on the stack draws its target arrow and names itself in 
         socket.send(JSON.stringify({
           type: 'observation',
           ...game,
-          data: recovery.frame.projection,
-          actions: [],
           recovery,
         }));
       }
@@ -443,8 +441,6 @@ test('a combat with three or more creatures shows the structured combat table on
         socket.send(JSON.stringify({
           type: 'observation',
           ...game,
-          data: recovery.frame.projection,
-          actions: [],
           recovery,
         }));
       }

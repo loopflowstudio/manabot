@@ -140,7 +140,8 @@ def _signatures(raw: managym.Observation) -> list[str]:
         if item.object_id is not None:
             objects[item.object_id] = descriptor
     for card in raw.agent_sideboard:
-        objects[card.candidate_id] = ["outside", "self", card.registry_key]
+        owner = "self" if card.owner_id == raw.agent.id else "opponent"
+        objects[card.candidate_id] = ["outside", owner, card.registry_key]
     # Unknown references are errors, not labels derived from arbitrary IDs.
     return [
         json.dumps(

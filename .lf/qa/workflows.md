@@ -19,3 +19,7 @@ Read when the change touches Loopflow graphs, skills or QA notes (`.lf/graphs/`,
   and check each cited path. For guard commands a guide prescribes, check that
   each `cargo test` filter and `pytest -k` selector matches real tests (`rg`
   over the targets) before deciding whether a cold debug build is worth it.
+- To see the workflow validator reject a bad graph or skill, copy `.lf/graphs`,
+  `.lf/skills` and `scripts/check_loopflow_workflows.py` into a directory under
+  ignored `.runs/`, `git init` it, edit the copy, and run the script from there
+  with `uv run --project <checkout> --no-sync`.

@@ -1,277 +1,96 @@
-# TLA trophies
+# TLA trophy self-play learns fast and locks into combat
 
-## Population audit, 2026-11-20
+Training on human trophy decks took three small policies from 5.5% to 69.3%
+against the held-out heuristic in 400 updates. They learned to make land
+drops, spend mana earlier and make fewer chump attacks. They also started
+attacking almost every time they could. Two seeds ended up blocking every
+time they could, while the third learned to pass up blocks.
 
-The retained 17Lands Premier Draft dump
-contains 562,924 distinct draft/match pairs from 101,496 drafts. Of these
-drafts, 8,763 have at least seven observed wins. The source SHA-256 is
-`6bb12e5cf17e57a2624ca8ac83f15fd4415ea347aa58eac0ed82feb1b17d536b`.
+## A deck pool worth holding out
 
-| Observed losses through the seventh win | Drafts |
-| --- | ---: |
-| 0 | 1,135 |
-| 1 | 3,240 |
-| 2 | 4,383 |
-| 3 | 5 |
+We wanted enough variety to train on real Limited decks and enough unseen
+decks to test whether the policy could play them. The 17Lands Premier Draft
+dump contained 562,924 distinct draft/match pairs across 101,496 drafts.
+Of the 8,763 drafts with at least seven observed wins, 8,732 passed a check
+of the entire draft record. A trophy had exactly seven wins, no more than
+two losses, and ended with a win by match nine. Stopping at the seventh win
+would have missed some anomalous records.
 
-The initial first-N derivation stopped at draft
-`163f0b88025e494a8ab91cb30fa8bf37` (source data rows 134079–134088).
-Its third loss was match 8 and its seventh win was match 10.
-Scanning each draft to its final match also found 12 drafts with eight wins,
-and 19 with exactly seven wins and a tenth match. These counts describe
-different conditions and can overlap with the five above. First-N selection stops
-reading a draft once it selects the seventh win, so excluding only those
-five would still admit anomalous records.
+We kept the main deck and sideboard from the last win. The split put 7,859
+pools in training and 873 in held-out evaluation. Every pool and human build
+in both splits passed the playability check.
 
-A full-draft selection requiring exactly seven wins, at most two observed
-losses, a final win and a final match number of at most nine yields 8,732
-drafts, excluding 31 of the 8,763 candidates.
+## Packing paid for more decisions
 
-## Frozen training and evaluation inputs
+On the original rental setup, two seeds yielded 4.69 million decisions per
+dollar, versus 1.73 solo and 4.12 with three. At three slots, collection rose
+from 16–17 to 39–47 seconds per seed. Native game stepping itself took only
+about two seconds of a 32–43 second update on the six-vCPU host, making
+collection overhead a better target than more GPU memory.
 
-The full-source builder selected 8,732 trophies from all 562,924 rows.
-Each trophy retains the main deck and sideboard from its final winning
-match. The pool split uses the existing salted draft-ID ranking across all
-8,732 drafts. Playability was checked after assignment against every card in
-each pool and human build.
+| L4 calibration | Streams / execution rows | Aggregate decisions/s | Million decisions/USD |
+| --- | ---: | ---: | ---: |
+| Two seeds, three threads each | 64 / 64 | 562 | 2.93 |
+| Two seeds, three threads each | 256 / 512 | 1,307 | 6.82 |
+| Three seeds, two threads each | 256 / 512 | 1,979 | 10.33 |
 
-| Split | Drafts | Playable pools |
-| --- | ---: | ---: |
-| Training | 7,859 | 7,859 |
-| Held out | 873 | 873 |
-
-A fresh checkout can reproduce both files from the retained source.
-
-```bash
-uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg213/corpus-v1/games.csv.gz experiments/data/mtg213/corpus-v1/source.json
-uv run python -m experiments.tla_corpus experiments/data/mtg409/corpus-v1 --source-dir experiments/data/mtg213/corpus-v1 --all-trophies
-uv run python -m experiments.tla_pools experiments/data/mtg409/corpus-v1/corpus.json experiments/data/mtg409/pools-v2/corpus.json --held-out 873
-```
-
-## Packed L4 pilot
-
-The solo control ran six updates at revision `197609239`. The packed runs
-use `96a817842`, which adds local evaluation evidence retention to the same
-training code. Each seed trains fresh v11 w64 in float32, with 64 streams,
-one producer, both learning seats, damped updates, closed lists and
-independent deck draws. Checks every five updates probe up to 256 attack
-and 256 block decisions. Every ten updates, each EMA checkpoint plays the
-same two held-out deck pairs against the first-64 heuristic, crossing seats
-and decks for eight replay-verified games per seed. Local Etude evaluation
-uses the delivered checkpoints and incurs no rental charge.
-
-Etude 0.4.2 sets the slot count on the on-demand template. The solo control
-used a 12-vCPU / 80-GB minimum. The two- and three-slot templates request
-one L4 with at least 6 vCPUs and 48 GB each. The solo and packed observations
-come from separate hosts. They measure these rental configurations, including
-their host differences.
-
-### Which packing to use
-
-Two seeds on one L4 gave the best return in the initial pilot. The table
-uses updates 2–6 for every seed, after its first update. Each seed's throughput is the
-increase in learner decisions divided by elapsed wall seconds between the
-first and sixth update records, including the update-5 probe. Aggregate
-throughput is the sum of the simultaneously running seeds' rates. All three
-rentals were priced at USD0.69/hour. The last column expresses steady-state
-throughput at that price. Setup and delivery are included in the launcher
-costs below.
-
-| Seeds per L4 | Wall seconds/update per seed | Aggregate decisions/s | Million decisions/USD |
-| ---: | --- | ---: | ---: |
-| 1 | 45.2 | 332 | 1.73 |
-| 2 | 34.6, 33.1 | 899 | 4.69 |
-| 3 | 53.2, 56.6, 60.8 | 789 | 4.12 |
-
-Median collection time per seed rose from 16–17 seconds at two slots to
-39–47 seconds at three. The largest observed per-process CUDA allocator
-reserve over the six updates was 0.25 GiB, and process RSS reached 6.44 GiB.
-The probe took 1.32–1.35 seconds on the two-slot machine at update 5. The
-three-slot calibration stopped after every seed supplied the six-update
-window. There was no fourth-slot trial.
-
-### Launcher record
-
-| Experiment | Job and seeds | Final updates | Estimated USD |
-| --- | --- | --- | ---: |
-| `tla-trophies-cal-solo` | `trophy-w64` (40901) | 6 | 0.0779 |
-| `tla_trophies` | `trophy-w64` (40901, 40902) | 30, 30 | 0.1911 |
-| `tla-trophies-three` | `trophy-w64` (40901, 40902, 40903) | 9, 9, 9 | 0.1395 |
-
-Etude estimated USD0.4085 across all three rentals. The launch passes capped
-the solo control at USD1.25, the two-seed experiment at USD4.50 and the
-three-seed calibration at USD3.75. All rentals ended.
-
-### What the graphs showed
-
-[Open the Etude report](../data/mtg409/report/tla_trophies.html).
-[Checkpoint behaviour screenshot](../data/mtg409/report/behaviour.png).
-[Combat probe screenshot](../data/mtg409/report/combat-probe.png).
-
-The two training seeds finished 30 updates each. Both produced attack and
-block gaps and all eight board-edit shifts at updates 5, 10, 15, 20, 25 and
-30. At update 30, the attack gaps were 2.74 and 3.36 and the block gaps were
-3.24 and 3.15. Neither reached the study's lock threshold of about 9.
-For the opponent's 9/9 untapped creatures, the attack gap shifted by −0.085
-and −0.041 and the block gap by +0.527 and +0.168.
-
-All 11 behaviour curves had observations at updates 0, 10, 20 and 30 for
-both seeds. The eight distinct EMA checkpoint digests produced the same
-action sequence on each of the eight fixed games. Their scores were 0/8 at
-every checkpoint. They declared 50% of offered attacks and 66.7% of blocks,
-and spent 25.4%, 51.5% and 48.6% of available mana across the three turn
-bands. The audit compared retained action sequences across checkpoints for
-each deal and leg. All 64 games passed replay verification. The update probe
-reads the raw learner, while evaluation reads the EMA, advanced once per
-update at rate 0.999. These two held-out pairs give a narrow view of strength.
-
-For the separately budgeted USD100 study, start with two independent seeds
-per L4, repeat the packing check on the allocated hosts, and spend the longer
-window on additional independent seed pairs and a broader fixed held-out
-deal set. Evaluate the raw and EMA exports at matched checkpoints to measure
-how long the behaviour changes take to reach the averaged policy.
-
-The rendered files can be restored or the page regenerated from the run
-records with these commands.
-
-```bash
-uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/report
-uv run --extra artifacts --extra evaluation etude report experiments/tla_trophies.py --source r2://manabot/jobs/tla_trophies --out scratch/qa/tla-trophies
-```
-
-## Thread and batch calibration
-
-On the six-vCPU L4, native game stepping took about 2 seconds of a
-32–43 second update. Collection's rollout recording rose from about 0.6 s
-with two seeds to 17.7 s with three, at a one-minute host load of 20.
-This motivates testing CPU contention and larger policy and learner batches.
-
-Both calibration arms request six updates on two slots, with three Torch,
-OpenMP and MKL threads per seed. Arm A uses 64 streams and 64 rows per
-learner and bootstrap call. Arm B uses 256 streams and 512 rows per call.
-The comparison uses aggregate learner decisions per dollar over updates
-2–6, peak allocated and reserved CUDA memory, and rollout recording time.
-
-All seven seeds completed six updates. Each row uses updates 2–6 for
-steady-state throughput. Decisions per dollar uses USD0.69/hour.
-The decision count covers all six updates, and the final column is
-Etude’s estimate for the whole rental, including setup and shutdown.
-
-| Arm | Slots | Threads/seed | Streams / rows | Decisions in six updates | Decisions/s | Million decisions/USD | Rental USD |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| A | 2 | 3 | 64 / 64 | 177,025 | 562 | 2.93 | 0.1196 |
-| B | 2 | 3 | 256 / 512 | 721,697 | 1,307 | 6.82 | 0.1453 |
-| B | 3 | 2 | 256 / 512 | 1,087,736 | 1,979 | 10.33 | 0.1905 |
-
-Values below follow seed order, starting at 40901. Update time is wall
-time between the first and sixth updates divided by five. Recording and
-load are medians over updates 2–6. CUDA memory is the per-process peak
-over all six updates.
-
-| Experiment | Seconds/update | Rollout recording (s) | Host load (1 min) | CUDA allocated / reserved (GiB) |
-| --- | --- | --- | --- | --- |
-| `tla-trophies-cal-a` | 53.9, 50.9 | 8.40, 5.01 | 9.06, 8.58 | 0.182 / 0.242, 0.190 / 0.250 |
-| `tla-trophies-cal-b` | 94.7, 89.5 | 8.04, 3.41 | 14.35, 16.31 | 0.280 / 0.359, 0.280 / 0.340 |
-| `tla-trophies-cal-b-s3` | 89.4, 93.2, 92.0 | 3.69, 3.73, 3.62 | 35.59, 35.59, 36.25 | 0.287 / 0.361, 0.283 / 0.340, 0.277 / 0.348 |
-
-The selected configuration packs three seeds on one L4, each with two
-threads, 256 streams and 512-row learner and bootstrap calls. Larger
-batches gave 2.33 times the throughput per dollar at two slots. Packing
-a third seed then raised it another 51%. These comparisons used separate
-rental hosts. All three rentals ended, for USD0.4554 in calibration and
-about USD0.87 including the original pilot.
+At $0.69 per L4 hour, increasing streams and batch size bought 2.33× the
+decisions per dollar at two slots. Adding the third seed bought another 51%.
+These were six-update calibrations on separate hosts, not a controlled
+comparison of slot count alone. Three packed seeds reserved about 1.05 GiB
+of CUDA memory combined, even as one-minute host load reached 35.6.
 
 ## Three-seed training run
 
-Etude 0.4.3 admitted seeds 40901–40903 together on one L4 at USD0.69/hour.
-The quote was USD7.59 for 10.75 training hours plus 15 minutes of setup.
-The job caps total USD7.80. Each seed gets one attempt. The launcher placed
-all three on `mtg265-l4-s3-22b1fe1ca732` at revision `4c38775ec499`.
-
-Each seed targets 400 updates, with raw checkpoints at initialization and
-every 100 updates. The evaluation reserves up to USD1.30 for one CPU32
-rental. Each raw checkpoint plays the same 32 held-out deals, with four
-seat and deck assignments per deal.
-
-On the six-vCPU L4, three calibration seeds reserved about 1.05 GiB of
-CUDA memory combined while one-minute host load reached 35.6. The earlier
-rise in collection time with a third seed points to a CPU bottleneck. A
-host with more vCPUs per GPU may support more seeds.
-
-All three seeds reached update 400 on their first attempt. The launcher
-confirmed deletion of the L4 at 05:14 UTC on November 21 and estimated
-USD3.63 for the whole rental.
-
-| Seed | Attack gap at 400 | Block gap at 400 | Attack gap shift, own creatures 9/9 | Attack gap shift, opposing creatures 9/9 untapped |
-| --- | ---: | ---: | ---: | ---: |
-| 40901 | 6.87 | 17.64 | +3.64 | −4.25 |
-| 40902 | 11.33 | 21.19 | +5.92 | +0.57 |
-| 40903 | 6.68 | 0.76 | +3.52 | −1.12 |
-
-At update 400, making its own creatures larger increased the attack gap
-for every seed. Block preferences varied substantially across seeds. Two
-had mean block gaps above 17, while the third remained below 1.
+All three float32 `w64` seeds finished 400 updates on one L4 for an estimated
+$3.63. The policy learned from both seats with closed decklists and
+independently drawn decks. Unlike the short pilot, this run evaluated raw
+checkpoints.
 
 ### Held-out evaluation through update 400
 
-Each of the 15 raw checkpoints completed all 32 scheduled deals against the
-heuristic. The four crossed games per deal give 128 replay-verified games per
-checkpoint and 1,920 overall. The fresh Etude render showed zero failed or
-unplayed deals. Every point on the strength curve and all 11 behaviour curves
-has 128 games per seed. [Open the final Etude report](../data/mtg409/report/raw-400/tla_trophies.html).
+Each raw checkpoint played 32 fixed unseen deals against the first-64
+heuristic, crossing both decks and both seats. That's 128 replay-verified
+games per checkpoint and 1,920 in all.
 
-| Mean across three seeds | Init | 100 | 200 | 300 | 400 |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Score against the heuristic | 5.5% | 58.3% | 63.3% | 62.8% | 69.3% |
-| Land played when able | 84.85% | 100% | 100% | 99.96% | 100% |
-| Cast a spell when able | 84.1% | 95.9% | 96.2% | 97.3% | 95.7% |
-| Mana spent, turns 1–3 | 35.3% | 49.5% | 50.4% | 51.5% | 52.1% |
-| Mana spent, turns 4–6 | 71.8% | 78.7% | 79.3% | 79.9% | 80.8% |
-| Mana spent, turns 7+ | 71.6% | 67.6% | 71.2% | 70.3% | 71.4% |
-| Attackers declared | 43.3% | 99.4% | 99.6% | 99.4% | 96.8% |
-| Blockers declared | 60.0% | 99.7% | 95.1% | 94.0% | 88.0% |
-| Chump attacks | 18.3% | 9.5% | 8.0% | 8.5% | 7.3% |
-| Chump blocks | 41.9% | 32.7% | 24.5% | 24.7% | 20.9% |
-| Spells cast on the opponent's turn | 3.5% | 4.3% | 3.7% | 3.6% | 3.8% |
-| Turns per game | 19.59 | 19.01 | 18.89 | 18.88 | 18.69 |
+| Mean across seeds | Init | Update 100 | Update 400 |
+| --- | ---: | ---: | ---: |
+| Score against the heuristic | 5.5% | 58.3% | 69.3% |
+| Land played when able | 84.85% | 100% | 100% |
+| Spell cast when able | 84.1% | 95.9% | 95.7% |
+| Mana spent, turns 1–3 | 35.3% | 49.5% | 52.1% |
+| Attackers declared | 43.3% | 99.4% | 96.8% |
+| Blockers declared | 60.0% | 99.7% | 88.0% |
+| Chump attacks | 18.3% | 9.5% | 7.3% |
+| Chump blocks | 41.9% | 32.7% | 20.9% |
 
-The block declaration average at update 400 hides a split. Seeds 40901 and
-40902 declared every offered block on the held-out deals. Seed 40903
-declared 64.1%, consistent with its lower self-play block gap. The probe ran
-80 times per seed and used 53–54 seconds, or 0.28–0.31% of active wall time.
-[Strength](../data/mtg409/report/raw-400/score.png) ·
-[Land plays](../data/mtg409/report/raw-400/behaviour.png) ·
-[Chump attacks](../data/mtg409/report/raw-400/chumps.png) ·
-[Combat log-odds](../data/mtg409/report/raw-400/combat-probe.png) ·
-[Attack shifts](../data/mtg409/report/raw-400/attack-shifts.png) ·
-[Block shifts](../data/mtg409/report/raw-400/block-shifts.png).
+The attack preference wasn't entirely blind. Making its own creatures 9/9
+moved every seed's attack gap upward, by 3.52 to 5.92 log-odds at update 400.
+An opposing untapped 9/9 moved it by −4.25 in one seed and +0.57 in another.
+The mean block rate hides a sharper split. Two seeds declared every offered
+block and had probe gaps of 17.64 and 21.19. The third declared 64.1% and
+had a gap of only 0.76. The combat probes cost just 0.28–0.31% of active
+wall time.
 
-The final CPU pass completed its 44 outstanding deals on its first attempt.
-Etude confirmed shutdown of `07c490-cpu32-61bccc01213a` at 05:23 UTC on
-November 21 and estimated USD0.0927 for the whole rental. The pilot,
-calibrations, long training run and final CPU pass have USD4.59 in
-identified launcher estimates. Earlier evaluation results were already in
-storage. Their rental charges could not be verified from this launcher's
-records, so the whole-task cost remains unconfirmed.
+The 30-update pilot had looked flatter. All eight EMA checkpoints played
+identical action sequences on each of eight fixed games and scored 0/8,
+even while the raw learner's combat probes changed. That's a narrow read
+on skill, and it mixes raw training diagnostics with a slowly averaged
+export. Compare raw and EMA policies at matched checkpoints on more deals
+before using the pilot to judge how early learning starts.
 
-Etude 0.4.4 renders all ten behaviour rates on a fixed 0–1 axis.
-[Turns per game](../data/mtg409/report/raw-400/turns.png) uses the observed
-game lengths. The page uses the tournament definition recorded with the games.
+## What to carry forward
 
-### Attack lock and the next run, 2026-11-21
+Use the full trophy split and crossed deals as a baseline. Retain combat
+probes alongside win rate, especially when a policy seems to be improving
+quickly. The next question was whether stronger damping could keep combat
+choices open without giving up strength. The
+[follow-up on tau and forward KL](tla_trophies_floor.md) separates those
+effects. Recheck the packing choice if preparation gets cheaper or the CPU
+budget per GPU changes.
 
-The L4 ran the training code recorded in `f9c19a2656`. That commit documents
-the launch at its parent, `4c38775ec499`. The run included main as of launch,
-before the MTG-408 reverse-KL floor had landed. Across the three seeds, the
-mean attack declaration rate rose from 43.3% at initialization to 96.8% at
-update 400, reaching 99.4–99.6% at intermediate checkpoints. Over the same
-400 updates, mean score against the heuristic rose from 5.5% to 69.3%.
-
-A stale Etude session (`1a8b49bddbe7`) prevented placement on the mini.
-Evaluation there ran directly with `etude eval` in
-`~/src/manabot.mtg409-eval`. The final CPU rental completed the remaining
-44 deals.
-
-Further trophy training waits for MTG-408's reverse-KL floor to land.
-The next run will enable the floor for three packed seeds within the
-remaining budget of about USD5.50.
+The pilot, calibrations, long training run and final CPU pass account for
+$4.59 in launcher estimates. Earlier evaluation charges weren't verifiable,
+so this is not a full experiment bill.
+[Final Etude report](../data/mtg409/report/raw-400/tla_trophies.html) ·
+[Combat probes](../data/mtg409/report/raw-400/combat-probe.png)

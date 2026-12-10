@@ -10,11 +10,15 @@ No downloading or re-admission occurs in a game/reset/learner hot path.
 from __future__ import annotations
 
 import argparse
+from collections.abc import Iterator
+from contextlib import contextmanager
 import csv
 from datetime import datetime, timezone
 import gzip
+import io
 from pathlib import Path
-from typing import Literal
+import tarfile
+from typing import Literal, TextIO
 from urllib.request import Request, urlopen
 
 from pydantic import Field
@@ -169,6 +173,30 @@ def admit_trophy(
     )
 
 
+@contextmanager
+def _open_csv(path: Path) -> Iterator[TextIO]:
+    """Open either a plain `.csv.gz` or a single-CSV `.tar.gz` 17Lands dump."""
+    if tarfile.is_tarfile(path):
+        with tarfile.open(path, "r:gz") as archive:
+            csv_members = [
+                member
+                for member in archive.getmembers()
+                if member.isfile() and member.name.endswith(".csv")
+            ]
+            if len(csv_members) != 1:
+                raise ValueError(
+                    f"expected exactly one CSV member in tar archive {path}, found {len(csv_members)}"
+                )
+            extracted = archive.extractfile(csv_members[0])
+            if extracted is None:
+                raise ValueError(f"failed to extract {csv_members[0].name} from {path}")
+            with io.TextIOWrapper(extracted, encoding="utf-8", newline="") as text:
+                yield text
+        return
+    with gzip.open(path, "rt", encoding="utf-8", newline="") as text:
+        yield text
+
+
 def build_corpus(
     path: Path, source: Source, target: int | None = 1000, *, expansion: str = "TLA"
 ) -> Corpus:
@@ -189,7 +217,7 @@ def build_corpus(
     trophies: dict[str, Trophy] = {}
     scanned = 0
     exhausted = True
-    with gzip.open(path, "rt", encoding="utf-8", newline="") as stream:
+    with _open_csv(path) as stream:
         reader = csv.DictReader(stream)
         fields = set(reader.fieldnames or ())
         required = {
@@ -197,14 +225,15 @@ def build_corpus(
             "event_type",
             "draft_id",
             "draft_time",
-            "game_time",
             "build_index",
-            "match_number",
             "game_number",
             "won",
         }
+        has_match_number = "match_number" in fields
+        has_game_time = "game_time" in fields
         if (
             not required <= fields
+            or has_match_number != has_game_time
             or not any(f.startswith("deck_") for f in fields)
             or not any(f.startswith("sideboard_") for f in fields)
         ):
@@ -219,14 +248,18 @@ def build_corpus(
             event_id = row["draft_id"]
             if event_id in trophies:
                 continue
+            games = events.setdefault(event_id, {})
+            match_number = (
+                int(row["match_number"]) if has_match_number else len(games) + 1
+            )
+            game_time = row["game_time"] if has_game_time else ""
             game = GameEvidence(
                 row=scanned,
-                match_number=int(row["match_number"]),
-                game_time=row["game_time"],
+                match_number=match_number,
+                game_time=game_time,
                 build_index=int(row["build_index"]),
                 won=row["won"] == "True",
             )
-            games = events.setdefault(event_id, {})
             if game.match_number in games:
                 raise ValueError(f"duplicate match in source event {event_id}")
             games[game.match_number] = game
@@ -257,7 +290,7 @@ def build_corpus(
             ):
                 selected[final.row] = games
         del events
-        with gzip.open(path, "rt", encoding="utf-8", newline="") as stream:
+        with _open_csv(path) as stream:
             rows = csv.reader(stream)
             columns = next(rows)
             for number, values in enumerate(filter(None, rows), 1):

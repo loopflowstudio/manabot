@@ -156,8 +156,6 @@ async function mountScenario(
         socket.send(JSON.stringify({
           type: 'observation',
           ...gameReply(),
-          data: state.frame.projection,
-          actions: [],
           decision_group: state.group,
           recovery: recovery(state.frame),
         }));

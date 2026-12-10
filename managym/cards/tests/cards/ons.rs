@@ -11,6 +11,35 @@ use managym::{
 };
 
 #[test]
+fn goblin_sharpshooter_untaps_when_a_creature_dies_but_skips_its_untap_step() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{activate, bolt},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Goblin Sharpshooter", "Gray Ogre", "Lightning Bolt"]);
+    let shooter = s.force_permanent_on_battlefield(0, "Goblin Sharpshooter");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, shooter);
+    activate(&mut s, shooter, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 19);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(tapped(&s, shooter));
+
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    assert!(!tapped(&s, shooter));
+    activate(&mut s, shooter, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 18);
+}
+
+#[test]
 fn insurrection_untaps_and_steals_every_creature_with_haste_this_turn() {
     let mut s = five_color_setup(&["Insurrection", "Gray Ogre"]);
     let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -143,4 +172,70 @@ fn foundations_permanent_arcanis_the_omnipotent() {
     assert_eq!(zone_of(&removed, card), Some(ZoneType::Graveyard));
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+    for zone in [ZoneType::Hand, ZoneType::Graveyard, ZoneType::Exile] {
+        let mut off_board = s.clone();
+        let object = crate::support::game::move_card(&mut off_board, card, zone);
+        off_board.set_player_mana_pool(0, "2UU");
+        off_board.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!crate::support::inspect::has_action(
+            &off_board,
+            |a| matches!(
+                a, managym::agent::action::Action::ActivateCardAbility { object: source, .. } if *source == object
+            )
+        ));
+    }
+}
+
+#[test]
+fn cr_615_10_daunting_defender_prevents_damage_to_its_own_clerics() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent,
+        play::{cast, settle, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&[
+        "Daunting Defender",
+        "Pyroclasm",
+        "Ayli, Eternal Pilgrim",
+        "Hill Giant",
+    ]);
+    let defender = s.force_permanent_on_battlefield(0, "Daunting Defender");
+    let ours = s.force_permanent_on_battlefield(0, "Ayli, Eternal Pilgrim");
+    let theirs = s.force_permanent_on_battlefield(1, "Ayli, Eternal Pilgrim");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    cast(&mut s, "Pyroclasm");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    for id in [defender, ours] {
+        assert_eq!(permanent(&s, id).damage, 1);
+    }
+    for id in [theirs, giant] {
+        assert_eq!(permanent(&s, id).damage, 2);
+    }
+}
+
+/// Gratuitous Violence doubles combat damage a creature you control deals to
+/// a player.
+#[test]
+fn gratuitous_violence_doubles_combat_damage_to_a_player() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Gratuitous Violence", "Runeclaw Bear"]);
+    s.force_permanent_on_battlefield(0, "Gratuitous Violence");
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    clear_summoning_sickness(&mut s, bear);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, bear);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 16);
+}
+
+/// Glory Seeker is a vanilla 2/2.
+#[test]
+fn glory_seeker_is_a_vanilla_two_two() {
+    crate::printed_creature_combat("Glory Seeker", 2, 2, &[]);
 }

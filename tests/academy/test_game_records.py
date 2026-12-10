@@ -9,7 +9,7 @@ import pytest
 import managym
 from managym.academy import server, trace
 from managym.academy.launch import read_games
-from managym.academy.watch import import_game, import_record, inspect_watch
+from managym.academy.watch import import_game, import_record
 from managym.decision import Command, DecisionFrame
 from managym.recording import (
     RecordedVectorEnv,
@@ -18,6 +18,7 @@ from managym.recording import (
     runtime_identities,
 )
 from managym.replay import walk
+from tests.academy.recordings import choice_at, recording_index
 from tests.fixtures.recorded_commands import record_until_object_candidate
 
 
@@ -94,12 +95,13 @@ def test_interrupted_record_import_is_closed_and_readable(
     assert retained["recording_import"]["stop"]["status"] == "interrupted"
     assert "stop" not in retained["config"]["opponent"]
     assert imported["id"] not in server.LIVE_GAMES
-    shown = inspect_watch(imported["id"], 0)
-    assert shown["count"] == 1
-    assert shown["players"] == ["0", "1"]
-    assert shown["source_kind"] == "training"
+    shown = choice_at(imported["id"], 0)
+    assert [
+        player["name"] for player in recording_index(imported["id"])["players"]
+    ] == ["0", "1"]
+    assert recording_index(imported["id"])["source_kind"] == "training"
     assert shown["outputs"]["value"] == 0.31
-    assert shown["winner"] is None
+    assert recording_index(imported["id"])["winner"] is None
     assert imported["id"] not in server.LIVE_GAMES
     # The launcher opens the recording in a browser that holds no credential.
     anonymous = TestClient(server.app).get(f"/api/traces/{imported['id']}/recording")
@@ -160,9 +162,8 @@ def test_diverged_transition_never_persists_its_consequences(
     record.games[0].digests[2] = "edited-next-state"
     imported = import_record(record)
     assert imported["stop"] == "diverged"
-    shown = inspect_watch(imported["id"], 0)
-    assert shown["count"] == 1
-    assert shown["winner"] is None
+    assert choice_at(imported["id"], 0)["decision"] is not None
+    assert recording_index(imported["id"])["winner"] is None
     assert imported["id"] not in server.LIVE_GAMES
 
 
@@ -219,40 +220,41 @@ def test_native_vector_game_replay_keeps_both_acting_views(
     assert trace_id not in server.LIVE_GAMES
 
     recorded, _ = server._recording_read(trace_id)
-    assert recorded.replay is not None
-    for row, choice in zip(recorded.replay.decisions, exposure.choices, strict=True):
-        assert (row.viewer, row.offer_id) == (choice.actor, choice.selected)
+    positions = [
+        position for position in recorded.positions if position.kind == "choice"
+    ]
+    for position, choice in zip(positions, exposure.choices, strict=True):
+        decision = recorded.read(position.key)["decision"]
+        assert (decision["viewer"], decision["offer_id"]) == (
+            choice.actor,
+            choice.selected,
+        )
     end = record.games[0].end
     assert end is not None and recorded.payload["winner"] == end.winner
 
-    first = inspect_watch(trace_id, 0)
+    first = choice_at(trace_id, 0)
     assert first["decision"]["viewer"] == 0
     agent_ordinals = [
         i for i, choice in enumerate(exposure.choices) if choice.actor == agent
     ]
-    assert inspect_watch(trace_id, agent_ordinals[0])["outputs"]["value"] == 0.25
+    assert choice_at(trace_id, agent_ordinals[0])["outputs"]["value"] == 0.25
     native_ordinal = next(
-        row.ordinal
-        for row in reversed(recorded.replay.decisions)
-        if row.viewer != agent
+        position.event_index
+        for position in reversed(positions)
+        if recorded.metadata(position)["actor"] != agent
     )
-    native = inspect_watch(trace_id, native_ordinal)
-    assert native["source_kind"] == "evaluation"
+    native = choice_at(trace_id, native_ordinal)
+    assert recording_index(trace_id)["source_kind"] == "evaluation"
     assert native["outputs"]["unavailable"] == "not retained"
     assert native["observation"]["agent"]["player_index"] == 1 - agent
     assert native["observation"]["opponent"]["hand"] == []
-    assert native["presentation"]
-    assert all(
-        event["seq"] < native["decision"]["presentation_cursor"]
-        for event in native["presentation"]
-    )
-    spectator = inspect_watch(trace_id, native_ordinal, reveal=True)
+    assert native["history"]
+    assert all(event["seq"] < native["cursor"] for event in native["history"])
+    spectator = choice_at(trace_id, native_ordinal, reveal=True)
     assert spectator["decision"] == native["decision"]
-    assert spectator["presentation"] == native["presentation"]
+    assert spectator["history"] == native["history"]
     assert (
-        client.get(
-            f"/api/traces/{trace_id}/decisions/{native['decision']['address']}"
-        ).json()["viewer"]
+        client.get(f"/api/traces/{trace_id}/positions/{native['key']}").json()["viewer"]
         == 1 - agent
     )
 
@@ -352,7 +354,7 @@ def test_native_random_replay_preserves_rng_and_marks_forced_branch(
     assert [recording.metadata(position)["branched"] for position in choices] == (
         [None, [branch_op]] if trailing_force else [None, [branch_op], None]
     )
-    assert [inspect_watch(imported["id"], i)["decision"]["viewer"] for i in (0, 1)] == [
+    assert [choice_at(imported["id"], i)["decision"]["viewer"] for i in (0, 1)] == [
         0,
         1,
     ]
@@ -372,11 +374,18 @@ def test_native_opening_preserves_the_external_command(
     imported = import_game(json.loads(env.snapshot().to_replay_json()))
 
     recording, _ = server._recording_read(imported["id"])
-    assert imported["stop"] == "interrupted" and recording.replay is not None
-    *opening, external = recording.replay.decisions
-    assert opening and all(choice.viewer == 0 for choice in opening)
-    assert external.viewer == 1 and external.offer_id == command.offer_id
-    assert external.native_command == command.to_json()
+    assert imported["stop"] == "interrupted"
+    *opening, external = [
+        recording.read(position.key)["decision"]
+        for position in recording.positions
+        if position.kind == "choice"
+    ]
+    assert opening and all(choice["viewer"] == 0 for choice in opening)
+    assert external["viewer"] == 1 and external["offer_id"] == command.offer_id
+    assert (
+        recording.payload["events"][-1]["decision"]["native_command"]
+        == command.to_json()
+    )
 
 
 def test_original_command_import_and_stale_rejection(
@@ -398,13 +407,11 @@ def test_original_command_import_and_stale_rejection(
     record = read_record(path)
     imported = import_record(record)
     assert imported["stop"] == "interrupted"
-    shown = inspect_watch(imported["id"], ordinal)
-    assert shown["count"] == ordinal + 1
+    shown = choice_at(imported["id"], ordinal)
     assert shown["outputs"]["value"] == 0.5
     retained = server.trace_store.load_trace(imported["id"])
     assert (
-        retained["canonical_replay"]["decisions"][ordinal]["native_command"]
-        == command.to_json()
+        retained["events"][ordinal]["decision"]["native_command"] == command.to_json()
     )
 
     edited = json.loads(record.games[0].actions[-1])
@@ -412,14 +419,7 @@ def test_original_command_import_and_stale_rejection(
     record.games[0].actions[-1] = json.dumps(edited)
     rejected = import_record(record)
     assert rejected["stop"] == "diverged"
-    assert (
-        len(
-            server.trace_store.load_trace(rejected["id"])["canonical_replay"][
-                "decisions"
-            ]
-        )
-        == ordinal
-    )
+    assert len(server.trace_store.load_trace(rejected["id"])["events"]) == ordinal
     assert rejected["id"] not in server.LIVE_GAMES
 
 
@@ -529,10 +529,42 @@ def test_search_outputs_open_without_private_runner_metadata(
     )
     capture.close()
     imported = import_game(read_record(path).model_dump(mode="json", by_alias=True))
-    shown = inspect_watch(imported["id"], 0)
+    shown = choice_at(imported["id"], 0)
     assert shown["outputs"]["search_scores"] == [0.25] * count
     assert shown["outputs"]["belief"]["sampled_worlds"] == 2
-    assert shown["source_kind"] == "evaluation"
+    assert recording_index(imported["id"])["source_kind"] == "evaluation"
     public = json.dumps(shown)
     assert "private-search-receipt" not in public
     assert "private-runner-context" not in public
+
+
+def test_journaled_clear_hand_and_move_card_setup_imports_in_academy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(trace, "TRACES_DIR", tmp_path / "traces")
+    deck = {"Mountain": 37, "Gray Ogre": 1, "Hill Giant": 1, "Lightning Bolt": 1}
+    setup = managym.GameSetup(
+        [managym.PlayerConfig("hero", deck), managym.PlayerConfig("villain", deck)]
+    )
+    env = managym.Env(seed=0)
+    obs, _ = env.reset(setup)
+    while obs.turn.turn_number == 0:
+        obs, *_ = env.step(0)
+    edit = managym.GameStateEdit
+    env.edit_game_state([edit.clear_hand(0), edit.clear_hand(1)])
+    env.edit_game_state(
+        [
+            edit.move_card(0, "Lightning Bolt", to="hand", zone="library"),
+            edit.move_card(0, "Gray Ogre", to="graveyard", zone="library"),
+            edit.move_to_battlefield(0, "Mountain", zone="library", ready=True),
+            edit.set_life(1, 3),
+        ]
+    )
+    env.step(0)
+    imported = import_game(json.loads(env.snapshot().to_replay_json()))
+    assert imported["stop"] == "interrupted"
+    shown = choice_at(imported["id"], imported["count"] - 1)
+    obs_view = shown["observation"]
+    assert obs_view["opponent"]["life"] == 3
+    assert [card["name"] for card in obs_view["agent"]["hand"]] == ["Lightning Bolt"]
+    assert [card["name"] for card in obs_view["agent"]["graveyard"]] == ["Gray Ogre"]

@@ -37,7 +37,7 @@ re-deriving them. Engine owns legality, hidden information and replay. Academy
 is a client of manabot, and manabot never imports Academy.
 
 Start from what already exists: the trained-checkpoint opponent selector,
-replay, Study forks, and fixture advice. Widen each toward the measures above before adding new surfaces.
+replay, **Play on from here**, **See its line**, and saved analyses. Widen each toward the measures above before adding new surfaces.
 
 ## Limits
 

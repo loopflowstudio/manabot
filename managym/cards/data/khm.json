@@ -1,0 +1,387 @@
+[
+  {
+    "key": "khm.axgard_cavalry",
+    "scryfall_id": "2411c341-a470-4484-9248-7c1d3ca12978",
+    "name": "Axgard Cavalry",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dwarf", "Berserker"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Target creature gains haste until end of turn. (It can attack and {T} this turn.)"
+  },
+  {
+    "key": "khm.dwarven_reinforcements",
+    "scryfall_id": "40bcc7cb-65dd-4bc6-8606-a162fa6c65f7",
+    "name": "Dwarven Reinforcements",
+    "mana_cost": "{3}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "CreateToken", "token": "token.dwarf_berserker", "count": 2}],
+    "statics": [{"Foretell": "{1}{R}"}],
+    "text_box": "Create two 2/1 red Dwarf Berserker creature tokens.\nForetell {1}{R} (During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.)"
+  },
+  {
+    "key": "khm.fynn_the_fangbearer",
+    "scryfall_id": "7d7a8a90-13c1-4b0c-ab2e-fc8d91ccefd9",
+    "name": "Fynn, the Fangbearer",
+    "mana_cost": "{1}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"keyword": "deathtouch", "card_type": "Creature"}
+              }
+            },
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {"Players": "TriggeringPlayer"},
+              "kind": "poison",
+              "amount": 2
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Deathtouch (Any amount of damage this deals to a creature is enough to destroy it.)\nWhenever a creature you control with deathtouch deals combat damage to a player, that player gets two poison counters. (A player with ten or more poison counters loses the game.)"
+  },
+  {
+    "key": "khm.goldvein_pick",
+    "scryfall_id": "9bf5e4ad-a6e9-4b7c-a1ec-8246d3a3b6ca",
+    "name": "Goldvein Pick",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "Attached",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Equipped creature gets +1/+1.\nWhenever equipped creature deals combat damage to a player, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
+    "key": "khm.immersturm_predator",
+    "scryfall_id": "0d83d2d9-b9d0-47f5-989b-f2c726401ade",
+    "name": "Immersturm Predator",
+    "mana_cost": "{2}{B}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Dragon"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BecomesTapped", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Graveyard"]}, "max": 1},
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile"},
+                {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Creature"}, "another": true}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["indestructible"]},
+            "duration": "EndOfTurn"
+          },
+          {"effect": "Tap", "what": "This"}
+        ]
+      }
+    ],
+    "text_box": "Flying\nWhenever this creature becomes tapped, exile up to one target card from a graveyard and put a +1/+1 counter on this creature.\nSacrifice another creature: This creature gains indestructible until end of turn. Tap it."
+  },
+  {
+    "key": "khm.koma_cosmos_serpent",
+    "scryfall_id": "2de25ea4-284a-4c16-b823-048ff00c6a03",
+    "notes": [
+      "\"Choose one\" of an activated ability is chosen as it is activated (CR 700.2a), so each mode is its own ability with the shared cost."
+    ],
+    "name": "Koma, Cosmos Serpent",
+    "mana_cost": "{3}{U}{U}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Serpent"],
+    "power": 6,
+    "toughness": 6,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep"},
+          "program": [{"effect": "CreateToken", "token": "token.komas_coil", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"subtype": "Serpent"}, "another": true}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "Tap", "what": {"select": "Target", "zones": ["Battlefield"]}},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"Restriction": "CantActivateAbilities"},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"subtype": "Serpent"}, "another": true}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["indestructible"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": ["CantBeCountered"],
+    "text_box": "This spell can't be countered.\nAt the beginning of each upkeep, create a 3/3 blue Serpent creature token named Koma's Coil.\nSacrifice another Serpent: Choose one —\n• Tap target permanent. Its activated abilities can't be activated this turn.\n• Koma gains indestructible until end of turn."
+  },
+  {
+    "key": "khm.rune_of_flight",
+    "scryfall_id": "d5c1a271-2107-462a-9d4a-9c7fbcfa8d77",
+    "name": "Rune of Flight",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura", "Rune"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"]}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "condition": {
+          "if": "AttachedTo",
+          "attachment": "This",
+          "predicate": {"card_type": "Creature"}
+        },
+        "modifications": [{"AddKeywords": ["flying"]}]
+      },
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "condition": {
+          "if": "AttachedTo",
+          "attachment": "This",
+          "predicate": {"subtype": "Equipment"}
+        },
+        "modifications": [
+          {
+            "GrantStatic": {
+              "static": "Continuous",
+              "scope": "Attached",
+              "modifications": [{"AddKeywords": ["flying"]}]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Enchant permanent\nWhen this Aura enters, draw a card.\nAs long as enchanted permanent is a creature, it has flying.\nAs long as enchanted permanent is an Equipment, it has \"Equipped creature has flying.\""
+  },
+  {
+    "key": "khm.seize_the_spoils",
+    "scryfall_id": "b3b7a69c-75d2-49a6-ab56-ef608d0b0208",
+    "name": "Seize the Spoils",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Pay": "Discard"}],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 2},
+      {"effect": "CreateToken", "token": "token.treasure", "count": 1}
+    ],
+    "text_box": "As an additional cost to cast this spell, discard a card.\nDraw two cards and create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "khm.snakeskin_veil",
+    "scryfall_id": "e692c208-c171-4964-9207-43c2cbc62845",
+    "name": "Snakeskin Veil",
+    "mana_cost": "{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "PutCounters",
+        "on": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Creature"
+        },
+        "kind": "plus_one_plus_one",
+        "amount": 1
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddKeywords": ["hexproof"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Put a +1/+1 counter on target creature you control. It gains hexproof until end of turn. (It can't be the target of spells or abilities your opponents control.)"
+  },
+  {
+    "key": "khm.varragoth_bloodsky_sire",
+    "scryfall_id": "efa8dbf0-4e5a-452b-826f-5813e8cd9d85",
+    "name": "Varragoth, Bloodsky Sire",
+    "mana_cost": "{2}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Demon", "Rogue"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["deathtouch"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{B}",
+        "restrictions": {
+          "condition": {"if": "SourceMatches", "attacked_this_turn": true},
+          "once_each_turn": true
+        },
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+            "effects": [
+              {
+                "effect": "ForPlayer",
+                "player": "Target",
+                "effects": [
+                  {
+                    "effect": "SelectCards",
+                    "from": {"Zone": "Library"},
+                    "min": 1,
+                    "max": 1,
+                    "effects": [{"effect": "ShuffleAndPlace", "what": "Selected", "end": "Top"}],
+                    "if_declined": ["ShuffleLibrary"]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Deathtouch\nBoast — {1}{B}: Target player searches their library for a card, then shuffles and puts that card on top. (Activate only if this creature attacked this turn and only once each turn.)"
+  },
+  {
+    "key": "khm.youthful_valkyrie",
+    "scryfall_id": "ffe93b27-f8ae-4abf-8ade-90f503f132c2",
+    "name": "Youthful Valkyrie",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Angel"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"subtype": "Angel"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever another Angel you control enters, put a +1/+1 counter on this creature."
+  }
+]

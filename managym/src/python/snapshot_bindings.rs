@@ -5,6 +5,7 @@ use super::bindings::{
     map_agent_err, map_determinize_err, ActionSpaceEnum, PhaseEnum, PyEnv, PyGameStateEdit,
 };
 use crate::agent::{BranchMode, GameSnapshot, RestoreOptions, SnapshotMetadata};
+use crate::state::player::ManaPayment;
 use pyo3::prelude::*;
 use std::sync::Arc;
 
@@ -26,6 +27,21 @@ impl PyGameSnapshot {
     #[getter]
     fn seed(&self) -> u64 {
         self.0.seed()
+    }
+
+    #[getter]
+    fn skip_trivial(&self) -> bool {
+        self.0.skip_trivial()
+    }
+
+    #[getter]
+    fn decision_memory_enabled(&self) -> bool {
+        self.0.decision_memory_enabled()
+    }
+
+    #[getter]
+    fn decision_memory_include_own(&self) -> bool {
+        self.0.decision_memory_include_own()
     }
 
     #[pyo3(signature = (options=None))]
@@ -73,6 +89,29 @@ impl PyRestoreOptions {
         Self(RestoreOptions::default())
     }
     #[staticmethod]
+    #[pyo3(signature = (*, mana_payment=None))]
+    fn _rollout(mana_payment: Option<&Bound<'_, PyAny>>) -> PyResult<Self> {
+        let mana_payment = mana_payment
+            .map(|mode| {
+                mode.extract::<&str>()
+                    .ok()
+                    .and_then(ManaPayment::from_name)
+                    .map(|mode| [mode; 2])
+                    .ok_or_else(|| {
+                        pyo3::exceptions::PyValueError::new_err(
+                            "mana_payment must be 'auto' or 'manual'",
+                        )
+                    })
+            })
+            .transpose()?;
+        Ok(Self(RestoreOptions {
+            enable_decision_memory: Some(false),
+            external_choosers: true,
+            mana_payment,
+            ..RestoreOptions::default()
+        }))
+    }
+    #[staticmethod]
     #[pyo3(signature = (*, reseed=None, enable_decision_memory=None, forced_first_action=None, game_state_edits=None))]
     fn exact(
         reseed: Option<u64>,
@@ -85,6 +124,7 @@ impl PyRestoreOptions {
             enable_decision_memory,
             forced_first_action,
             game_state_edits: game_state_edits.map(PyGameStateEdit::batch),
+            ..RestoreOptions::default()
         })
     }
     #[staticmethod]
@@ -100,6 +140,7 @@ impl PyRestoreOptions {
             enable_decision_memory,
             forced_first_action,
             game_state_edits: game_state_edits.map(PyGameStateEdit::batch),
+            ..RestoreOptions::default()
         })
     }
     #[staticmethod]
@@ -124,6 +165,7 @@ impl PyRestoreOptions {
             enable_decision_memory,
             forced_first_action,
             game_state_edits: game_state_edits.map(PyGameStateEdit::batch),
+            ..RestoreOptions::default()
         }))
     }
 }

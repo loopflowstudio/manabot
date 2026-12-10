@@ -13,7 +13,7 @@ from unittest.mock import Mock
 from etude.errors import LauncherError
 from etude.launch.storage.files import select_output
 from etude.out import MEMBERSHIP, OutFiles
-from etude.records import Continuation
+from etude.records import Continuation, RunRecord
 from etude.run import sync
 from etude.spec import Input
 from etude.storage import DirectoryStorage, run_prefix
@@ -22,9 +22,10 @@ from etude.train.tracking import Stopped, track
 import pytest
 import torch
 
-from manabot.backends import resolve
 from manabot.backends.torch.checkpoint import load_checkpoint
+from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.belief.deck_hypothesis import (
     DeckBeliefTraining,
     read_deck_hypothesizer_metadata,
@@ -36,11 +37,11 @@ from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
 from manabot.infra.run_settings import RunSettings
 from manabot.infra.source import source_commit, source_dirty
 from manabot.policy.checkpoint import (
+    PolicyCheckpoint,
     read_safetensor_metadata,
     read_safetensors,
     write_safetensors,
 )
-from manabot.policy.protocol import BackendPolicy
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
@@ -60,7 +61,7 @@ from manabot.training.rollout.snapshots import (
     SnapshotConfig,
 )
 from manabot.training.state import policy_sources, run_record, training_setup
-from manabot.training.state.backend import SelfPlayBackend, SelfPlayLearner
+from manabot.training.state.learner_checkpoint import AdmittedLearner
 from manabot.training.state.policy_sources import learner_digest
 from managym import WORLD_SETUP, Deck
 from tests.fixtures.training_records import recording
@@ -109,6 +110,17 @@ def test_run_record_preserves_settings_and_records_effective_targets(
     assert config["etude_run"] == address
     assert config["started_at_update"] == 0
     assert config["backend"] == "torch" and config["seed"] == SEED
+    assert config["collection_inference"] == {
+        "backend": "torch",
+        "device": "cpu",
+        "precision": "float32",
+        "compiled": False,
+        "layout": {
+            "bucketed_shapes": True,
+            "attention": "used_columns",
+            "facts": "padded",
+        },
+    }
     assert config["kind"] == "smoke" and config["recipe"] == "test"
     assert config["learner_digest"] == learner_digest(settings)
     assert config["horizon"] == 800
@@ -119,6 +131,7 @@ def test_run_record_preserves_settings_and_records_effective_targets(
     assert resolved["model"].keys() == ModelConfig.model_fields.keys()
     assert resolved["observation"].keys() == ObservationConfig.model_fields.keys()
     assert resolved["learning"].keys() == DampedPolicyLearning.model_fields.keys()
+    assert resolved["checkpoint_learner"] is True
     assert resolved["collection_rows"] is None
     assert resolved["learning"]["decision_schedule"] is None
     match = config["inputs"]["decks"]
@@ -314,9 +327,11 @@ def test_run_record_recovers_after_each_admission_write(
     }
 
 
-@pytest.mark.parametrize("move_save", [False, True])
+@pytest.mark.parametrize("surviving_milestone", [None, "raw", "learner"])
 def test_missing_pointer_refuses_restarting_trained_run(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, move_save: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    surviving_milestone: Literal["raw", "learner"] | None,
 ) -> None:
     settings = gray_ogre_self_play(horizon=2).model_copy(
         update={"batch_closure": "exact-quota", "transitions": 4}
@@ -344,17 +359,21 @@ def test_missing_pointer_refuses_restarting_trained_run(
     pointer = out / "state/current.json"
     pointer_bytes = pointer.read_bytes()
     pointer.unlink()
-    if move_save:
+    evidence = selected.path
+    if surviving_milestone is not None:
         selected.path.rename(tmp_path / selected.path.name)
+        sibling = "learner" if surviving_milestone == "raw" else "raw"
+        (out / policy_sources.policy_path(1, sibling)).unlink()
+        evidence = out / policy_sources.policy_path(1, surviving_milestone)
     with pytest.raises(ValueError, match="requires .*current.json") as error:
         train(resume=True, updates=2)
-    assert str(policy if move_save else selected.path) in str(error.value)
+    assert str(evidence) in str(error.value)
     assert attempt.read_bytes() == first
     assert not (attempt.parent / "1.json").exists()
     assert not policy.with_name("00000002-raw.safetensors").exists()
     assert not pointer.exists()
 
-    if move_save:
+    if surviving_milestone is not None:
         (tmp_path / selected.path.name).rename(selected.path)
     pointer.write_bytes(pointer_bytes)
     assert train(resume=True, updates=2).name == "00000002-raw.safetensors"
@@ -402,7 +421,7 @@ def test_child_retains_inherited_save_after_parent_recovery(
     monkeypatch.delenv("ETUDE_OUT", raising=False)
     with open_run(run=parent_address) as run:
         self_play(settings, run, updates=1)
-        parent = run.files.run_file()
+        parent = RunRecord.read(run.files.root)
         assert parent is not None and parent.id == parent_address
         parent_out = run.out
     parent_records = parent_out / parent_path
@@ -611,7 +630,7 @@ def test_sampled_run_records_rehydrate_exact_populations(
                 address = run.address
             records = out / "runs/test/sampled/_training"
         else:
-            loop.fresh_iteration(settings, backend=resolve("torch"), seed=SEED, out=out)
+            loop.fresh_iteration(settings, seed=SEED, out=out)
             address = None
             records = out
         config = json.loads((records / "config.json").read_bytes())
@@ -764,9 +783,9 @@ def test_retry_uses_the_first_committed_warm_start(
         settings: SelfPlay,
         *,
         seed: int,
-        backend: SelfPlayBackend | None = None,
-    ) -> tuple[SelfPlayLearner, BackendPolicy | None]:
-        learner, ema = create(settings, seed=seed, backend=backend)
+        fork: AdmittedLearner | None = None,
+    ) -> tuple[Learner[ActorCritic | ScenePolicy], ActorCritic | ScenePolicy | None]:
+        learner, ema = create(settings, seed=seed, fork=fork)
         assert isinstance(learner.agent, ActorCritic)
         torch.testing.assert_close(
             learner.agent.state_dict(), published, rtol=0, atol=0
@@ -838,7 +857,7 @@ def test_continued_child_uses_inputs_bound_to_the_inherited_save(
         seed=SEED,
     ) as run:
         self_play(settings, run, updates=1)
-        parent = run.files.run_file()
+        parent = RunRecord.read(run.files.root)
         assert parent is not None
         parent_out = run.out
 
@@ -1032,7 +1051,7 @@ def test_fresh_iteration_retains_local_policy_once_for_both_roles(
         }
     )
     out = tmp_path / "warm"
-    loop.fresh_iteration(settings, backend=resolve("torch"), seed=SEED, out=out)
+    loop.fresh_iteration(settings, seed=SEED, out=out)
     config = json.loads((out / "config.json").read_bytes())
     assert (
         config["settings"]["learning"]["kickstart"].keys()
@@ -1077,18 +1096,17 @@ def test_run_record_retains_the_exact_raw_and_ema_inputs(
     def replace_before_loading(
         settings: SelfPlay,
         space: ObservationSpace,
-        backend: SelfPlayBackend,
         *,
         role: Literal["pretrained", "teacher"],
-    ) -> BackendPolicy:
+        source: Path | PolicyCheckpoint,
+    ) -> ActorCritic:
         # Replace the caller's path after admission but before either load.
         new_file = staging / f"{role}-replacement"
         copyfile(replacement, new_file)
         new_file.replace(staging / ("start" if role == "pretrained" else "teacher"))
-        path = settings.pretrained if role == "pretrained" else settings.teacher
-        assert path is not None
-        loaded[role] = file_sha256(path)
-        return load_policy(settings, space, backend, role=role)
+        assert isinstance(source, Path)
+        loaded[role] = file_sha256(source)
+        return load_policy(settings, space, role=role, source=source)
 
     monkeypatch.setenv("ETUDE_RUN", "consumer")
     with monkeypatch.context() as patch, track(clocks=CLOCKS, strict=True) as run:
@@ -1155,7 +1173,7 @@ def test_run_record_retains_the_exact_raw_and_ema_inputs(
     assert not ema.exists() and not raw.exists()
     assert config["learner_digest"] == learner_digest(replay)
     fresh_out = tmp_path / "fresh"
-    loop.fresh_iteration(replay, backend=resolve("torch"), seed=SEED, out=fresh_out)
+    loop.fresh_iteration(replay, seed=SEED, out=fresh_out)
     fresh = json.loads((fresh_out / "config.json").read_bytes())
     assert fresh["learner_digest"] == config["learner_digest"]
     for role in ("pretrained", "teacher"):
@@ -1194,9 +1212,7 @@ def test_fresh_iteration_trains_and_publishes_deck_belief(tmp_path: Path) -> Non
         deck_belief=belief,
     )
     out = tmp_path / "fresh"
-    result = loop.fresh_iteration(
-        settings, backend=resolve("torch"), seed=SEED, out=out
-    )
+    result = loop.fresh_iteration(settings, seed=SEED, out=out)
     assert result.metrics["deck_belief/steps"] == 1
     checkpoint = read_deck_hypothesizer_metadata(out / "beliefs/00000001.safetensors")
     assert checkpoint.seen_games == result.metrics["deck_belief/games_ingested"] > 0

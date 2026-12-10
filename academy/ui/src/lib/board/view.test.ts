@@ -1,12 +1,13 @@
 import { readdirSync, readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
+import { navigation } from '../../../tests/navigation';
 
 import type { CardState, ExperienceFrame, PermanentState } from '$lib/types';
-import { NO_RIBBON_OVERRIDES, fitRow, inspectableCards, footprint, handFan, handStrip, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, stackAccessibleName, stackName, stackSubjectName, boardView, NO_VISIBLE_ZONE_CARDS, openZoneCards, unpilePlanned, type ZoneSelection, type PermanentItem, type PileShape, type BoardView } from './view';
+import { NO_RIBBON_OVERRIDES, fitRow, inspectableCards, footprint, handFan, handStrip, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, stackAccessibleName, stackName, stackSubjectName, boardView, fieldItems, NO_VISIBLE_ZONE_CARDS, openZoneCards, unpilePlanned, type ZoneSelection, type PermanentItem, type PileShape, type BoardView } from './view';
 import { decidesBy, shortName } from '$lib/opponent-name';
 import { counterTerms, inspected, offeredCards, permissionTerms, stackInspection, type InspectBoard, type InspectSelection } from './inspect';
-import { targetNamer } from './recent';
+import { subjectNamer } from './recent';
 import type { HistoryLine, HistoryTurn } from './history';
 import type { Segment } from './tell';
 
@@ -33,18 +34,16 @@ function load(url: URL): unknown {
 const retained = [FIXTURES, PROTOCOL].flatMap(dir => readdirSync(dir).filter(name => name.endsWith('.json'))
   .flatMap(name => framesIn(load(new URL(name, dir))).map(frame => ({ name, frame }))));
 
-const navigation = (load(new URL('choice-navigation-w17-smart-payment.json', FIXTURES)) as {
-  positions: Record<string, { frame: ExperienceFrame }>;
-}).positions;
-
 function permanents(view: BoardView): PermanentItem[] {
   return [view.you, view.opponent].flatMap(side => [...side.creatures, ...side.support])
     .flatMap(pile => pile.items).flatMap(item => [item, ...item.attached]);
 }
 
 describe('boardView over every retained frame', () => {
-  it('finds retained frames to check', () => {
-    expect(retained.length).toBeGreaterThan(10);
+  it('covers each retained navigation family', () => {
+    expect(retained.map(({ frame }) => frame.action_space)).toEqual(expect.arrayContaining(
+      ['CHOOSE_TARGET', 'LEARN', 'DISCARD', 'DECLARE_BLOCKER', 'PAY_OR_NOT'],
+    ));
   });
 
   it.each(retained.map(({ name, frame }) => [`${name} r${frame.revision} ${frame.action_space}`, frame] as const))(
@@ -117,13 +116,13 @@ describe('where decisions land', () => {
     const view = boardView(navigation.PAY_OR_NOT.frame, PLAYERS);
     const lands = view.you.support.flatMap(pile => pile.items).filter(item => item.offers.length);
     expect(lands.flatMap(item => item.offers.map(placed => placed.offer.label)))
-      .toEqual(expect.arrayContaining(['Tap Mountain for {R}', 'Tap Island for {U}']));
+      .toEqual(expect.arrayContaining(['Tap Forest for {G}', 'Tap Plains for {W}']));
     expect(view.primary?.offer.label).toBe('Pay the cost');
   });
 
   it('draws Learn: discards on hand cards, Lessons in the tray by name, declining as a button', () => {
     const view = boardView(navigation.LEARN.frame, PLAYERS);
-    expect(view.you.hand.filter(item => item.offers.length).length).toBe(6);
+    expect(view.you.hand.filter(item => item.offers.length)).toHaveLength(5);
     expect(view.tray.map(item => item.name)).toEqual(['Accumulate Wisdom', 'Firebending Lesson', "It'll Quench Ya!"]);
     expect(view.buttons.map(placed => placed.offer.label)).toEqual(['Decline Learn']);
     // A click on the Learn spell on the stack never declines.
@@ -135,19 +134,21 @@ describe('where decisions land', () => {
     const { agent, opponent } = frame.projection;
     // The same decision seen from the other seat's side of the table, hands face-up.
     const view = boardView({ ...frame, projection: { ...frame.projection, agent: opponent, opponent: agent } }, PLAYERS);
-    expect(view.opponent.hand.filter(item => item.offers.length).length).toBe(6);
+    expect(view.opponent.hand.filter(item => item.offers.length)).toHaveLength(5);
     expect(view.opponent.hiddenHand).toBe(0);
     expect(view.tray.map(item => item.name)).toEqual(['Accumulate Wisdom', 'Firebending Lesson', "It'll Quench Ya!"]);
-    expect([...offerPlacements(view).values()].every(count => count === 1)).toBe(true);
+    const discards = frame.offers.filter(offer => offer.action_type === 'LEARN_DISCARD');
+    expect([...new Set(view.opponent.hand.flatMap(item => item.offers.map(placed => placed.offer.id)))].sort())
+      .toEqual(discards.map(offer => offer.id).sort());
     // Closed: the count stays, the cards are backs, and their offers fall back to the tray.
     const closed = boardView({ ...frame, projection: { ...frame.projection, agent: opponent,
       opponent: { ...agent, hand: [], hand_hidden_count: agent.hand.length, zone_counts: { ...agent.zone_counts, HAND: agent.hand.length } } } }, PLAYERS);
     expect(closed.opponent.hand).toEqual([]);
     expect(closed.opponent.hiddenHand).toBe(agent.hand.length);
-    expect(closed.tray.length).toBe(view.tray.length + 6);
+    expect(closed.tray.length).toBe(view.tray.length + 4);
   });
 
-  it('inspects tray cards as themselves: stash counters, a condition, a controlled opponent\'s hand', () => {
+  it('shows inspected hand cards on the hand ribbon and keeps exile offers in the tray', () => {
     const frame = structuredClone(navigation.PAY_OR_NOT.frame);
     const { agent, opponent } = frame.projection;
     const base = { registry_key: 0, power: 0, toughness: 0, mana_value: 1, types: agent.hand[0]?.types ?? ({} as never) };
@@ -158,42 +159,49 @@ describe('where decisions land', () => {
     const controlled = { ...base, id: 9003, name: 'Island', zone: 'HAND', owner_id: opponent.id };
     opponent.exile = [...opponent.exile, stashed];
     agent.exile = [...agent.exile, flameshaped];
-    opponent.inspected = [controlled];
+    agent.inspected = [controlled];
+    opponent.hand = [];
+    opponent.zone_counts.HAND = 3;
     const offer = frame.offers.find(candidate => !['pass_priority', 'pay'].includes(candidate.verb))!;
     frame.offers = [9001, 9002, 9003].map((id, index) => ({ ...offer, id: index + 1, subjects: [], focus: [id], label: `Play ${id}` }));
     const view = boardView(frame, PLAYERS);
     expect(view.tray.map(item => [item.name, item.card?.id])).toEqual([
-      ['Lightning Bolt', 9001], ['Mountain', 9002], ['Island', 9003]]);
+      ['Lightning Bolt', 9001], ['Mountain', 9002]]);
     const player = (id: number) => id === agent.id ? 'You' : 'Heuristic';
     expect(counterTerms(view.tray[0].card?.counters)).toEqual(['1 stash counter']);
     expect(permissionTerms(view.tray[0].card, () => 'source', player)[0]).toContain('spending mana of any type');
     expect(permissionTerms(view.tray[1].card, () => 'source', player)[0]).toContain('only if you control a Wizard');
-    expect(view.tray[2].card?.owner_id).toBe(opponent.id);
+    expect(view.opponent.hiddenHand).toBe(2);
+    expect(view.opponent.hand.map(item => [item.card.id, item.offers.length])).toEqual([[9003, 1]]);
+    expect(boardView({ ...frame, offers: [] }, PLAYERS).opponent.hand[0].card.id).toBe(9003);
   });
 
   it('asks about one blocker: blocks on attackers, not blocking as a button', () => {
     const view = boardView(navigation.DECLARE_BLOCKER.frame, PLAYERS);
     const blocker = navigation.DECLARE_BLOCKER.frame.offers[0].focus[0];
     expect(view.asked).toEqual(new Set([blocker]));
-    expect(view.buttons.map(placed => placed.offer.label)).toEqual(['Otter-Penguin: do not block']);
+    expect(view.buttons.map(placed => placed.offer.label)).toEqual(['Callous Inspector: do not block']);
     const attackers = view.opponent.creatures.flatMap(pile => pile.items).filter(item => item.offers.length);
     expect(attackers.length).toBe(1);
     expect(view.primary).toBeNull();
   });
 
   it('attacks by clicking the creature asked about; declining stays a button', () => {
-    const canonical = retained.find(({ frame }) => frame.action_space === 'DECLARE_ATTACKER')!.frame;
-    const frame = structuredClone(canonical);
-    const creature = frame.offers[0].focus[0];
-    const subject = { entity_id: 1, subject: { kind: 'object' as const, id: { entity: creature, incarnation: 0 } }, display_id: creature, label: 'Flyer' };
-    // As the authority names them: the attacker is the declaration's source; its decline names it as a choice.
-    frame.offers[0].subjects = [{ role: 'source', object: subject }];
-    frame.offers[1].subjects = [{ role: 'choice', object: subject }];
+    const frame = structuredClone(navigation.DECLARE_BLOCKER.frame);
+    const creature = frame.offers[0].subjects![0].object;
+    frame.action_space = 'DECLARE_ATTACKER';
+    frame.projection.decision_context = undefined;
+    frame.offers = [
+      { ...frame.offers[0], id: 0, verb: 'declare_attackers', action_type: 'DECLARE_ATTACKER',
+        label: `Attack with ${creature.label}`, focus: [creature.display_id], subjects: [{ role: 'source', object: creature }] },
+      { ...frame.offers[0], id: 1, verb: 'declare_attackers', action_type: 'DECLARE_ATTACKER',
+        label: `Do not attack with ${creature.label}`, focus: [creature.display_id], subjects: [{ role: 'choice', object: creature }] },
+    ];
     const view = boardView(frame, PLAYERS);
-    const attacker = permanents(view).find(item => item.permanent.id === creature)!;
+    const attacker = permanents(view).find(item => item.permanent.id === creature.display_id)!;
     expect(attacker.offers.map(placed => placed.offer.label)).toEqual([frame.offers[0].label]);
     expect(view.buttons.map(placed => placed.offer.label)).toEqual([frame.offers[1].label]);
-    expect(view.asked.has(creature)).toBe(true);
+    expect(view.asked.has(creature.display_id)).toBe(true);
   });
 
   it('keeps combat damage amounts as buttons and asks about the attacker and blocker', () => {
@@ -271,6 +279,23 @@ describe('where decisions land', () => {
     expect(held.attached.map(item => item.permanent.id)).toEqual([9001]);
     const theirs = [...view.opponent.support, ...view.opponent.creatures].flatMap(pile => pile.items);
     expect(theirs.some(item => item.permanent.id === 9001)).toBe(false);
+  });
+
+  it('draws an Aura enchanting a player first in that player\'s support row, naming whom it enchants', () => {
+    const frame = structuredClone(navigation.CHOOSE_TARGET.frame);
+    const { agent, opponent } = frame.projection;
+    const base = agent.battlefield[0];
+    const curse = { ...base, id: 9002, name: "Sinner's Judgment", controller_id: agent.id, attached_to: opponent.id,
+      power: null, toughness: null, base_power: null, base_toughness: null,
+      types: { is_creature: false, is_land: false, is_spell: false, is_artifact: false, is_enchantment: true, is_planeswalker: false, is_battle: false } };
+    agent.battlefield.push(curse);
+    const view = boardView(frame, PLAYERS);
+    const lead = view.opponent.support[0].items;
+    expect(lead.map(item => item.permanent.id)).toEqual([9002]);
+    expect(lead[0].enchanting).toBe(PLAYERS.opponent);
+    const yours = [...view.you.support, ...view.you.creatures].flatMap(pile => pile.items);
+    expect(yours.some(item => item.permanent.id === 9002)).toBe(false);
+    expect(fieldItems(view.opponent).filter(item => item.permanent.id === 9002)).toHaveLength(1);
   });
 
   it('fans identical lands into one pile, keeping each copy', () => {
@@ -486,8 +511,13 @@ describe('splitHalf', () => {
 
 describe('the spell being cast', () => {
   it('is on top of the stack while it is paid for, not in the hand', () => {
-    const frame = navigation.PAY_OR_NOT.frame;
+    const frame = structuredClone(navigation.PAY_OR_NOT.frame);
     const source = frame.projection.decision_context!.source!;
+    const { agent } = frame.projection;
+    const card = agent.stack.find(candidate => candidate.id === source.display_id)!;
+    agent.stack = agent.stack.filter(candidate => candidate !== card);
+    agent.hand.push({ ...card, zone: 'HAND' });
+    frame.projection.stack_objects = frame.projection.stack_objects!.filter(entry => entry.object_id !== card.id);
     expect(frame.projection.decision_context!.announcing).toBe('spell');
     const view = boardView(frame, PLAYERS);
     expect(view.stack[0].announcing).toBe('spell');
@@ -497,13 +527,23 @@ describe('the spell being cast', () => {
     expect(view.you.hand.map(item => item.card.id)).not.toContain(source.display_id);
   });
 
+  it('marks the spell already on the stack instead of drawing it twice', () => {
+    const frame = navigation.PAY_OR_NOT.frame;
+    const source = frame.projection.decision_context!.source!;
+    const entry = frame.projection.stack_objects!.find(candidate => candidate.object_id === source.display_id)!;
+    const view = boardView(frame, PLAYERS);
+    expect(view.stack).toHaveLength(frame.projection.stack_objects!.length);
+    expect(view.stack[0]).toMatchObject({ announcing: 'spell', card: { id: source.display_id }, entry: { id: entry.id } });
+  });
+
   it('draws a spell announced from outside the hand with its card', () => {
     const frame = structuredClone(navigation.PAY_OR_NOT.frame);
     const source = frame.projection.decision_context!.source!;
     const agent = frame.projection.agent;
-    const card = agent.hand.find(candidate => candidate.id === source.display_id)!;
-    agent.hand = agent.hand.filter(candidate => candidate !== card);
-    agent.graveyard = [...agent.graveyard, { ...card, zone: 'graveyard' }];
+    const card = agent.stack.find(candidate => candidate.id === source.display_id)!;
+    agent.stack = agent.stack.filter(candidate => candidate !== card);
+    frame.projection.stack_objects = frame.projection.stack_objects!.filter(entry => entry.object_id !== card.id);
+    agent.graveyard.push({ ...card, zone: 'GRAVEYARD' });
     const view = boardView(frame, PLAYERS);
     expect(view.stack[0]).toMatchObject({ announcing: 'spell', card: { id: source.display_id } });
   });
@@ -660,9 +700,9 @@ describe('the spell being cast', () => {
     expect(names(stop)).toEqual(atStop);
     // The live tip has neither target: reading it would say "a spell" and "a card no longer there".
     const [counter, trigger] = boardView(stop, PLAYERS).stack;
-    const atNow = targetNamer(now, { you: 'You', opponent: 'Heuristic' });
-    expect(atNow(counter.entry)).toEqual(['a spell']);
-    expect(atNow(trigger.entry)).toEqual(['a card no longer there']);
+    const atNow = subjectNamer(now, { you: 'You', opponent: 'Heuristic' });
+    expect(counter.entry.targets!.map(atNow)).toEqual(['a spell']);
+    expect(trigger.entry.targets!.map(atNow)).toEqual(['a card no longer there']);
   });
 
   /**
@@ -1022,10 +1062,21 @@ describe('handFan', () => {
 
 describe('stack provenance', () => {
   const spell = { id: 1, kind: 'spell', controller: 0, label: 'Soul Tether' };
-  it('tells a prepared spell from its copy and names flashback', () => {
-    expect(stackProvenance({ ...spell, from_prepared: true })).toEqual(['prepared']);
+  it('names a prepare spell even when it spent no mana, and names flashback separately', () => {
+    expect(stackProvenance({ ...spell, from_prepared: true })).toEqual(['prepare spell']);
+    expect(stackProvenance({ ...spell, from_prepared: true, mana_spent: 3 })).toEqual(['prepare spell']);
     expect(stackProvenance(spell)).toEqual([]);
     expect(stackProvenance({ ...spell, flashback: true })).toEqual(['flashback']);
+  });
+
+  it('names the defender a sneaked creature will attack', () => {
+    const frame = structuredClone(retained[0].frame);
+    const defender = { kind: 'player' as const, id: frame.projection.opponent.player_index };
+    frame.projection.stack_objects = [{ ...spell, sneak_defender: defender }];
+    const [row] = boardView(frame, PLAYERS).stack;
+    expect(row.targets).toEqual([]);
+    expect(stackProvenance(row.entry)).toEqual(['sneak']);
+    expect(stackProvenance(row.entry, row.sneakDefender)).toEqual(['sneak → Heuristic']);
   });
 });
 

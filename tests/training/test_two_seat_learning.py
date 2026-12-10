@@ -6,7 +6,6 @@ import numpy as np
 import pytest
 import torch
 
-import manabot.backends.torch as torch_backend
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
@@ -14,7 +13,7 @@ from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rl import transition_gae
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
+from manabot.env.observation import ObservationSpace, column
 from manabot.infra.config import (
     ModelConfig,
     RewardConfig,
@@ -61,6 +60,9 @@ class ScriptedGames:
     def load_slots_into_buffers(self, requests: list[SlotLoad]) -> None:
         for request in requests:
             self.positions[request.slot] = 0
+
+    def _acting_player_clocks(self, slots: list[int]) -> list[list[int]]:
+        return [[1, 0, 1] for _ in slots]
 
     def current_agent_indices(self) -> list[int]:
         return [
@@ -219,6 +221,20 @@ def test_two_seat_real_native_games() -> None:
     batch = collect(collector, agent, 1)
     assert batch.actions.size == collector.stats.micro_steps
     assert collector.stats.games == 2
+    # These decks alternate turns. Check every retained seat decision against
+    # the public turn number and active player, including the nonstarting seat.
+    players = batch.observation_selection.project("agent_player")[:, 0]
+    turns = np.rint(players[:, column("agent_player", "turn")] * 20).astype(int)
+    active = players[:, column("agent_player", "is_active")].astype(int)
+    clocks = batch.clock_readings
+    assert clocks is not None
+    assert clocks.shape == (*batch.actions.shape, 3)
+    assert clocks.dtype == np.int64
+    np.testing.assert_array_equal(clocks[:, 0, 0], (turns + active) // 2)
+    np.testing.assert_array_equal(clocks[:, 0, 2], turns)
+    for span in batch.trajectory_spans:
+        assert (np.diff(clocks[span.start : span.stop, 0, 1]) >= 0).all()
+    assert (clocks[:, 0, 1] > clocks[:, 0, 2]).any()
     assert int(batch.dones.sum()) == 4
     assert float(batch.rewards.sum()) == 0
     _at_update_boundary(collector)
@@ -250,7 +266,6 @@ def test_move_learning_consumes_complete_seat_trajectories(
     batch = collect(collector, agent, 1)
     trainer = Learner(agent, "cpu", minibatch_rows=collector.num_envs)
     result = update_damped_iteration(
-        torch_backend,
         trainer,
         batch,
         DampedPolicyLearning(

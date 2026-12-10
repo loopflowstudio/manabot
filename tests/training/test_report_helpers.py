@@ -4,9 +4,10 @@ from pathlib import Path
 import subprocess
 import sys
 
-from etude.controller.experiment import read_experiment
-from etude.page import build
+from etude.reconciler.experiment import read_experiment
+from etude.reconciler.report import build_report_page
 from etude.report import Curve, Matches, Report, Score, Series
+from etude.storage import DirectoryStorage
 from etude.train.read import read
 import pytest
 
@@ -85,9 +86,11 @@ def test_head_to_head_refuses_an_empty_selection() -> None:
 
 
 def test_frontier_selects_only_recorded_head_to_head_seatings() -> None:
-    hours, updates = report().evals[2:]
-    assert isinstance(hours, Curve)
-    assert isinstance(updates, Curve)
+    curves = {
+        curve.title: curve for curve in report().evals if isinstance(curve, Curve)
+    }
+    hours = curves["Large vs Small at fixed training time"]
+    updates = curves["Large vs Small at fixed # updates"]
     assert hours.matches == tuple(
         selection
         for name in (
@@ -164,6 +167,27 @@ def test_ml_report_plots_every_standing_module_on_log_scale(
     assert ML[-len(MODULE_NORMS) :] == MODULE_NORMS
 
 
+def test_ml_shows_main1_pass_advantage_and_retention_after_retained_rows() -> None:
+    panels = self_play_report().ml
+    titles = [panel.title for panel in panels]
+    panel = panels[titles.index("Retained rows") + 1]
+    assert isinstance(panel, Series)
+    assert panel.title == "Main-1 pass with castable spell"
+    assert panel.keys == (
+        "cast_timing/main1/advantage_mean",
+        "cast_timing/main1/retention_rate",
+    )
+
+
+def test_ml_shows_actor_advantage_magnitude_near_retained_rows() -> None:
+    panels = self_play_report().ml
+    titles = [panel.title for panel in panels]
+    panel = panels[titles.index("Retained rows") + 2]
+    assert isinstance(panel, Series)
+    assert panel.title == "Actor advantage magnitude"
+    assert panel.keys == ("actor_advantage_abs_mean",)
+
+
 def test_perf_draws_peak_vram_when_a_run_logged_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -174,12 +198,13 @@ def test_perf_draws_peak_vram_when_a_run_logged_it(
         Path(__file__).resolve().parents[2] / "manabot/recipes/local.py"
     )
     track = tmp_path / "track"
+    storage = DirectoryStorage(track)
     with recording(
         experiment="local", run="cpu", clocks=("updates",), directory=track
     ) as run:
         run.log({"coordinates/rss_bytes": 2**30}, updates=1)
 
-    page = build(track, recipe)
+    page = build_report_page(storage, recipe)
     assert page.notes == ()
     assert "coordinates/rss_bytes" in page.training.metrics
     assert "coordinates/vram_peak_bytes" not in page.training.metrics
@@ -189,7 +214,7 @@ def test_perf_draws_peak_vram_when_a_run_logged_it(
     ) as run:
         run.log({"coordinates/vram_peak_bytes": 512_000_000}, updates=1)
 
-    page = build(track, recipe)
+    page = build_report_page(storage, recipe)
     assert page.notes == ()
     perf = page.report.perf
     rss = [panel.title for panel in perf].index("Process memory")
@@ -197,7 +222,7 @@ def test_perf_draws_peak_vram_when_a_run_logged_it(
         title="Peak VRAM", keys=("coordinates/vram_peak_bytes",), unit="bytes"
     )
     (trace,) = page.training.series["updates"]["coordinates/vram_peak_bytes"]
-    assert trace.owner == "gpu"
+    assert next(run.name for run in page.training.runs if run.key == trace.owner) == "gpu"
     assert list(trace.mean) == [512_000_000]
 
 

@@ -624,7 +624,6 @@
   {#if inGame && decisionFrame}
     <Board
       frame={decisionFrame}
-      interaction={canSubmitLive ? 'play' : 'read-only'}
       yourHand="out"
       status={gameStore.decisionStatus}
       you={{ name: 'You', deck: gameStore.deckNames?.hero ?? null }}
@@ -651,7 +650,7 @@
       ongroupact={handleGroupSubmit}
       {groupRejection}
       ondismissgrouprejection={rejection => gameStore.dismissCommandRejection(rejection.command_id)}
-      onact={handleActionSelect}
+      onact={canSubmitLive ? handleActionSelect : undefined}
       pending={gameStore.commandPending}
       onpassturn={handlePassTurn}
       {notices}

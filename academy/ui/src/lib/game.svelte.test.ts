@@ -208,11 +208,23 @@ describe('GameStore', () => {
     const previousDecks = {...store.decks};
     const mirror = {algorithm:'local_update', belief:'physical_deal', worlds:4, depth:2, decision_seconds:1, alpha:0, beta:1};
     const draft = {human_seat:1, mana_floats:'usable', mana_payment:'auto', seed:'18446744073709551615', villain_type:'policy', opponent_sha256:'a'.repeat(64),
-      mirror, decklists:'closed', open_hands:true, stops:{my:['main1'], opponent:['end_step']}, auto_pass:false, stop_on_stack:true,
+      mirror, decklists:'open', open_hands:true, stops:{my:['main1'], opponent:['end_step']}, auto_pass:false, stop_on_stack:true,
       deck_import:{hero:{source:'8 Island',filename:'a.txt'},villain:{source:'8 Mountain',filename:'b.txt'}}};
     store.applySetupDraft(draft);
     expect(store.decks).toEqual(previousDecks);
     expect(store.newGameConfig()).toMatchObject(draft);
+  });
+
+  it('drops policy search when decklists close, since search reads the opponent list', () => {
+    const store = createGameStore();
+    const mirror = {algorithm:'local_update', belief:'physical_deal', worlds:16, depth:12, decision_seconds:30, alpha:0.02, beta:1, prior_floor:0.01} as const;
+    store.setDecklists('open');
+    store.searchConfig = mirror;
+    store.watchSearchConfig = mirror;
+    store.setDecklists('closed');
+    expect(store.searchConfig).toBeNull();
+    expect(store.watchSearchConfig).toBeNull();
+    expect(store.newGameConfig().mirror).toBeNull();
   });
 
   it('keeps the opponent deck chosen here when a closed game names none', () => {

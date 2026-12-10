@@ -32,30 +32,30 @@
 {"rule":"123.6c","n":1,"status":"out-of-scope","reason":"unmodeled casual variant","summary":"An Adventure uses the sticker against its own name and retains its original position on return to exile."}
 {"rule":"123.6c","n":2,"status":"out-of-scope","reason":"unmodeled casual variant","summary":"A copy still has the sticker inserted at its stored word position."}
 {"rule":"123.6c","n":3,"status":"out-of-scope","reason":"unmodeled casual variant","summary":"A later Witness Protection name change supersedes an earlier name sticker."}
-{"rule":"201.2b","n":1,"status":"unreviewed","summary":"An unnamed Demon cannot provide the fourth distinct name for Liliana's Contract."}
-{"rule":"201.4a","n":1,"status":"unreviewed","summary":"Dispossess accepts an artifact card name regardless of format legality or effects on battlefield objects."}
-{"rule":"201.5a","n":1,"status":"unreviewed","summary":"A Gutter Grime token counts counters only on the enchantment that made it."}
-{"rule":"201.5b","n":1,"status":"unreviewed","summary":"A gained self-referencing regeneration ability refers to Quicksilver Elemental."}
-{"rule":"201.5b","n":2,"status":"unreviewed","summary":"Damage from a spliced Glacial Ray comes from the spell carrying it."}
-{"rule":"201.5b","n":3,"status":"unreviewed","summary":"The Dane's retained self-reference follows the object through a name change."}
-{"rule":"202.2a","n":1,"status":"unreviewed","summary":"Colored pips determine the object's colors in the absence of another color definition."}
-{"rule":"202.3","n":1,"status":"unreviewed","summary":"A cost of three generic and two blue has mana value five."}
-{"rule":"202.3b","n":1,"status":"unreviewed","summary":"Huntmaster retains its front-face mana value after transforming."}
-{"rule":"202.3b","n":2,"status":"unreviewed","summary":"Clone copying the Huntmaster's back face has mana value zero."}
-{"rule":"202.3b","n":3,"status":"unreviewed","summary":"A transformed Delver loses its front-face mana value when it copies Ravager."}
-{"rule":"202.3f","n":1,"status":"unreviewed","summary":"A regular hybrid symbol contributes one to mana value."}
-{"rule":"202.3f","n":2,"status":"unreviewed","summary":"A monocolored hybrid symbol with a numeric half contributes two."}
-{"rule":"202.3g","n":1,"status":"unreviewed","summary":"Phyrexian symbols each contribute one to mana value."}
-{"rule":"205.1b","n":1,"status":"unreviewed","summary":"An animation that preserves land type also preserves a land's existing artifact type."}
-{"rule":"205.1b","n":2,"status":"unreviewed","summary":"Turning artifacts into artifact creatures preserves an affected enchantment's enchantment type."}
-{"rule":"205.3b","n":1,"status":"unreviewed","summary":"The type line distinguishes Mountain, Goblin and Wizard, and Equipment as subtypes."}
-{"rule":"205.3c","n":1,"status":"unreviewed","summary":"Dryad Arbor's Forest and Dryad subtypes belong to different card types."}
-{"rule":"205.3e","n":1,"status":"unreviewed","summary":"A creature-type choice accepts one actual creature type."}
-{"rule":"205.4b","n":1,"status":"unreviewed","summary":"Animating a legendary land preserves its supertype."}
-{"rule":"208.2a","n":1,"status":"unreviewed","summary":"Lost Order of Jarkeld is 1/1 outside the battlefield because no opponent has been chosen."}
-{"rule":"208.3a","n":1,"status":"unreviewed","summary":"Veteran Motorist can create a modifier before the Vehicle becomes a creature."}
-{"rule":"302.3","n":1,"status":"unreviewed","summary":"A Goblin Wizard creature has two separate creature subtypes."}
-{"rule":"305.5","n":1,"status":"unreviewed","summary":"Mountain is the subtype on the basic land's type line."}
+{"rule":"201.2b","n":1,"status":"tested","test":"cards::m19::cr_201_2b_contract_excludes_a_nameless_demon","summary":"An unnamed Demon cannot provide the fourth distinct name for Liliana's Contract."}
+{"rule":"201.4a","n":1,"status":"tested","test":"cards::akh::cr_201_4a_dispossess_names_printed_artifacts","summary":"Dispossess accepts an artifact card name regardless of format legality or effects on battlefield objects."}
+{"rule":"201.5a","n":1,"status":"needs","needs":["creator-linked-token-cda"],"summary":"A Gutter Grime token counts counters only on the enchantment that made it."}
+{"rule":"201.5b","n":1,"status":"needs","needs":["regeneration","infect"],"summary":"A gained self-referencing regeneration ability refers to Quicksilver Elemental."}
+{"rule":"201.5b","n":2,"status":"needs","needs":["splice"],"summary":"Damage from a spliced Glacial Ray comes from the spell carrying it."}
+{"rule":"201.5b","n":3,"status":"tested","test":"cards::dmc::cr_201_5b_dane_keeps_its_self_reference_as_a_copy","summary":"The Dane's retained self-reference follows the object through a name change."}
+{"rule":"202.2a","n":1,"status":"tested","test":"rules::cr_202_mana_cost::cr_202_2a_colored_pips_define_default_colors","summary":"Colored pips determine the object's colors in the absence of another color definition."}
+{"rule":"202.3","n":1,"status":"tested","test":"rules::cr_202_mana_cost::cr_202_3_mana_value_counts_generic_and_colored_pips","summary":"A cost of three generic and two blue has mana value five."}
+{"rule":"202.3b","n":1,"status":"tested","test":"cards::dka::cr_202_3b_huntmaster_retains_mana_value_on_its_back_face","summary":"Huntmaster retains its front-face mana value after transforming."}
+{"rule":"202.3b","n":2,"status":"tested","test":"rules::cr_202_mana_cost::cr_202_3b_clone_of_ravager_has_no_mana_cost","summary":"Clone copying the Huntmaster's back face has mana value zero."}
+{"rule":"202.3b","n":3,"status":"tested","test":"rules::cr_202_mana_cost::cr_202_3b_insectile_aberration_copying_ravager_keeps_its_physical_face","summary":"A transformed Delver loses its front-face mana value when it copies Ravager."}
+{"rule":"202.3f","n":1,"status":"tested","test":"rules::cr_202_mana_cost::cr_202_3f_each_two_color_hybrid_symbol_counts_as_one","summary":"A regular hybrid symbol contributes one to mana value."}
+{"rule":"202.3f","n":2,"status":"needs","needs":["monocolored-hybrid-mana"],"summary":"A monocolored hybrid symbol with a numeric half contributes two."}
+{"rule":"202.3g","n":1,"status":"needs","needs":["phyrexian-mana"],"summary":"Phyrexian symbols each contribute one to mana value."}
+{"rule":"205.1b","n":1,"status":"tested","test":"rules::cr_613_continuous_effects::cr_205_1b_205_4b_land_animation_preserves_other_types_and_supertypes","summary":"An animation that preserves land type also preserves a land's existing artifact type."}
+{"rule":"205.1b","n":2,"status":"tested","test":"rules::cr_613_continuous_effects::cr_205_1b_artifact_animation_preserves_enchantment_type","summary":"Turning artifacts into artifact creatures preserves an affected enchantment's enchantment type."}
+{"rule":"205.3b","n":1,"status":"tested","test":"rules::cr_205_types::cr_205_3b_302_3_305_5_subtypes_are_separate_entries","summary":"The type line distinguishes Mountain, Goblin and Wizard, and Equipment as subtypes."}
+{"rule":"205.3c","n":1,"status":"tested","test":"cards::fut::cr_205_3c_dryad_arbor_has_distinct_land_and_creature_subtypes","summary":"Dryad Arbor's Forest and Dryad subtypes belong to different card types."}
+{"rule":"205.3e","n":1,"status":"tested","test":"rules::cr_205_types::cr_205_3e_choose_one_actual_creature_type","summary":"A creature-type choice accepts one actual creature type."}
+{"rule":"205.4b","n":1,"status":"tested","test":"rules::cr_613_continuous_effects::cr_205_1b_205_4b_land_animation_preserves_other_types_and_supertypes","summary":"Animating a legendary land preserves its supertype."}
+{"rule":"208.2a","n":1,"status":"tested","test":"cards::ice::cr_208_2a_lost_order_counts_zero_outside_the_battlefield","summary":"Lost Order of Jarkeld is 1/1 outside the battlefield because no opponent has been chosen."}
+{"rule":"208.3a","n":1,"status":"tested","test":"cards::kld::cr_208_3a_veteran_motorist_pumps_a_noncreature_vehicle","summary":"Veteran Motorist can create a modifier before the Vehicle becomes a creature."}
+{"rule":"302.3","n":1,"status":"tested","test":"rules::cr_205_types::cr_205_3b_302_3_305_5_subtypes_are_separate_entries","summary":"A Goblin Wizard creature has two separate creature subtypes."}
+{"rule":"305.5","n":1,"status":"tested","test":"rules::cr_205_types::cr_205_3b_302_3_305_5_subtypes_are_separate_entries","summary":"Mountain is the subtype on the basic land's type line."}
 {"rule":"400.6","n":1,"status":"needs","needs":["game-loss-replacement"],"summary":"A loss replacement can make the controller choose between two simultaneous destinations for Exquisite Archangel."}
 {"rule":"500.10","n":1,"status":"needs","needs":["additional-upkeep-steps"],"summary":"Obeka adds upkeep-only beginning phases after combat."}
 {"rule":"508.1c","n":1,"status":"needs","needs":["coupled-attack-restrictions"],"summary":"Two creatures that cannot attack alone can attack together."}
@@ -81,7 +81,7 @@
 {"rule":"603.7a","n":1,"status":"tested","test":"rules::cr_603_trigger_examples::cr_603_7a_delayed_leave_cannot_see_departure_before_creation","summary":"A delayed watcher cannot see a source leave before the watcher exists."}
 {"rule":"603.7a","n":2,"status":"tested","test":"rules::cr_603_trigger_examples::cr_603_7a_delayed_untap_waits_for_a_later_untap","summary":"An early untap does not consume a delayed trigger that has yet to be created."}
 {"rule":"603.7c","n":1,"status":"tested","test":"rules::cr_603_trigger_examples::cr_603_7c_delayed_exile_tracks_an_object_across_type_changes_only","summary":"An end-step exile follows the same permanent through a type change but does not follow it through a zone change."}
-{"rule":"603.8","n":1,"status":"bug","summary":"An empty-hand state trigger waits to rearm and detects emptiness during a resolving spell.","test":"rules::cr_603_trigger_examples::cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness"}
+{"rule":"603.8","n":1,"status":"tested","summary":"An empty-hand state trigger waits to rearm and detects emptiness during a resolving spell.","test":"rules::cr_603_trigger_examples::cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness"}
 {"rule":"603.10a","n":1,"status":"tested","test":"rules::cr_603_trigger_examples::cr_603_10a_dying_artifact_sees_both_creatures_die","summary":"A dying artifact detects the creatures that die in the same destruction event."}
 {"rule":"603.11","n":1,"status":"needs","needs":["first-draw-reveal"],"summary":"The first-draw reveal instruction and the basic-land payoff are linked."}
 {"rule":"603.12","n":1,"status":"needs","needs":["embalm"],"summary":"The reflexive damage trigger observes only the sacrifice made through the original ability."}
@@ -102,131 +102,131 @@
 {"rule":"608.2j","n":1,"status":"tested","test":"rules::cr_608_resolution::cr_608_2j_a_white_black_creature_is_black_and_not_nonblack","summary":"A white-black creature matches the black filter and fails the nonblack filter."}
 {"rule":"608.2k","n":1,"status":"tested","test":"cards::sth::cr_608_2k_wall_of_tears_returns_a_blocked_noncreature","summary":"Wall of Tears returns the blocked permanent even if it loses creature type."}
 {"rule":"608.3e","n":1,"status":"needs","needs":["land-prohibitions","any-player-may-pay"],"summary":"Clone cannot enter as Dryad Arbor under Worms of the Earth and goes to the graveyard."}
-{"rule":"609.2","n":1,"status":"unreviewed","summary":"An animation affects battlefield lands while a casting surcharge applies to spells in the casting process."}
-{"rule":"609.3","n":1,"status":"unreviewed","summary":"An instruction to discard or move cards does as much as the available cards permit."}
-{"rule":"609.4a","n":1,"status":"unreviewed","summary":"A graveyard casting permission and a flash permission can both apply to the same spell."}
-{"rule":"610.3d","n":1,"status":"unreviewed","summary":"Two cards exiled by Banisher Priests return together when the Priests die together."}
-{"rule":"611.2b","n":1,"status":"unreviewed","summary":"Master Thief cannot start a control effect whose duration has already ended."}
-{"rule":"611.2c","n":1,"status":"unreviewed","summary":"A resolved boost fixes its affected set at resolution."}
-{"rule":"611.2c","n":2,"status":"unreviewed","summary":"An effect preventing creature damage tests the source when damage would occur."}
-{"rule":"611.2e","n":1,"status":"unreviewed","summary":"An Arbiter of the Ideal entrant is already an enchantment for entry triggers."}
-{"rule":"611.3b","n":1,"status":"unreviewed","summary":"A static bonus follows changes in which creatures are white."}
-{"rule":"611.3c","n":1,"status":"unreviewed","summary":"The white creature's entry already reflects its static bonus."}
-{"rule":"613.4d","n":1,"status":"unreviewed","summary":"Power and toughness modifications are applied before the final switch."}
-{"rule":"613.4d","n":2,"status":"unreviewed","summary":"Ending a toughness modifier changes the switched power."}
-{"rule":"613.4d","n":3,"status":"unreviewed","summary":"Two power-toughness switches cancel."}
-{"rule":"613.5","n":1,"status":"unreviewed","summary":"A static white-creature boost sees the result of color changes from an earlier layer."}
-{"rule":"613.5","n":2,"status":"unreviewed","summary":"Counters and both other stat bonuses combine in the same sublayer."}
-{"rule":"613.6","n":1,"status":"unreviewed","summary":"A combined color and stat effect applies its parts in their respective layers."}
-{"rule":"613.6","n":2,"status":"unreviewed","summary":"Act of Treason's control and haste portions apply in different layers."}
-{"rule":"613.6","n":3,"status":"unreviewed","summary":"Artifact animation changes type before setting base stats."}
-{"rule":"613.6","n":4,"status":"unreviewed","summary":"A changing base stat definition does not erase a separate additive modifier."}
-{"rule":"613.7a","n":1,"status":"unreviewed","summary":"Rune of Flight's later timestamp lets its granted flying supersede the Hammer's flying removal."}
-{"rule":"613.9","n":1,"status":"unreviewed","summary":"Independent effects adding and removing flying use timestamp order."}
-{"rule":"613.9","n":2,"status":"unreviewed","summary":"A white-only stat boost sees the enchanted creature as white."}
-{"rule":"614.4","n":1,"status":"unreviewed","summary":"Regeneration protection must be set up before the destroy spell resolves."}
-{"rule":"614.5","n":1,"status":"unreviewed","summary":"Two doublers each apply once to the same damage."}
-{"rule":"614.12","n":1,"status":"unreviewed","summary":"A token copy of Voice of All makes its own entry color choice."}
-{"rule":"614.12","n":2,"status":"unreviewed","summary":"Scarwood Treefolk enters tapped even if it had no abilities in the graveyard."}
-{"rule":"614.12","n":3,"status":"unreviewed","summary":"Orb of Dreams is absent when evaluating whether to tap its own entry."}
-{"rule":"614.13a","n":1,"status":"unreviewed","summary":"Sutured Ghoul cannot exile cards entering the battlefield alongside it."}
+{"rule":"609.2","n":1,"status":"needs","needs":["spell-cost-increases"],"summary":"An animation affects battlefield lands while a casting surcharge applies to spells in the casting process."}
+{"rule":"609.3","n":1,"status":"tested","test":"rules::cr_609_effects::cr_609_3_discard_and_library_moves_do_as_much_as_possible","summary":"An instruction to discard or move cards does as much as the available cards permit."}
+{"rule":"609.4a","n":1,"status":"needs","needs":["opponent-graveyard-as-own"],"summary":"A graveyard casting permission and a flash permission can both apply to the same spell."}
+{"rule":"610.3d","n":1,"status":"tested","test":"cards::m14::cr_610_3d_banisher_priests_return_both_cards_together","summary":"Two cards exiled by Banisher Priests return together when the Priests die together."}
+{"rule":"611.2b","n":1,"status":"tested","test":"cards::m12::cr_611_2b_master_thief_requires_control_of_its_source","summary":"Master Thief cannot start a control effect whose duration has already ended."}
+{"rule":"611.2c","n":1,"status":"tested","test":"rules::cr_613_continuous_effects::cr_611_2c_resolved_boost_keeps_the_original_white_creatures","summary":"A resolved boost fixes its affected set at resolution."}
+{"rule":"611.2c","n":2,"status":"needs","needs":["damage-prevention-shields"],"summary":"An effect preventing creature damage tests the source when damage would occur."}
+{"rule":"611.2e","n":1,"status":"tested","test":"cards::bng::cr_611_2e_arbiter_entrant_triggers_an_enchantment_entry","summary":"An Arbiter of the Ideal entrant is already an enchantment for entry triggers."}
+{"rule":"611.3b","n":1,"status":"tested","test":"rules::cr_613_continuous_effects::cr_611_3b_static_boost_tracks_creature_color","summary":"A static bonus follows changes in which creatures are white."}
+{"rule":"611.3c","n":1,"status":"tested","test":"rules::cr_613_continuous_effects::cr_611_3c_entry_triggers_see_the_static_boost_immediately","summary":"The white creature's entry already reflects its static bonus."}
+{"rule":"613.4d","n":1,"status":"tested","test":"rules::cr_613_continuous_effects::cr_613_4d_power_modifier_applies_before_switch","summary":"Power and toughness modifications are applied before the final switch."}
+{"rule":"613.4d","n":2,"status":"tested","test":"rules::cr_613_continuous_effects::cr_613_4d_expiring_toughness_modifier_changes_switched_power","summary":"Ending a toughness modifier changes the switched power."}
+{"rule":"613.4d","n":3,"status":"tested","test":"rules::cr_613_continuous_effects::cr_613_4d_two_switches_restore_modified_stats","summary":"Two power-toughness switches cancel."}
+{"rule":"613.5","n":1,"status":"tested","test":"cards::m10::cr_613_5_honor_of_the_pure_reads_the_layer_five_color","summary":"A static white-creature boost sees the result of color changes from an earlier layer."}
+{"rule":"613.5","n":2,"status":"tested","test":"rules::cr_613_continuous_effects::cr_613_5_gray_ogre_combines_counters_and_stat_modifiers","summary":"Counters and both other stat bonuses combine in the same sublayer."}
+{"rule":"613.6","n":1,"status":"tested","test":"rules::cr_613_continuous_effects::cr_613_6_color_and_power_parts_apply_in_their_layers","summary":"A combined color and stat effect applies its parts in their respective layers."}
+{"rule":"613.6","n":2,"status":"tested","test":"cards::m10::cr_613_6_act_of_treason_changes_control_and_grants_haste","summary":"Act of Treason's control and haste portions apply in different layers."}
+{"rule":"613.6","n":3,"status":"tested","test":"rules::cr_613_continuous_effects::cr_613_6_base_stats_apply_to_the_artifacts_animated_in_layer_four","summary":"Artifact animation changes type before setting base stats."}
+{"rule":"613.6","n":4,"status":"tested","test":"cards::rav::cr_613_6_svogthos_keeps_the_additive_modifier_over_live_base_power","summary":"A changing base stat definition does not erase a separate additive modifier."}
+{"rule":"613.7a","n":1,"status":"tested","test":"cards::khm::cr_613_7a_rune_keeps_its_flying_grant_after_the_hammer_reattaches","summary":"Rune of Flight's later timestamp lets its granted flying supersede the Hammer's flying removal."}
+{"rule":"613.9","n":1,"status":"tested","test":"rules::cr_613_continuous_effects::cr_613_9_independent_flying_changes_follow_timestamp_order","summary":"Independent effects adding and removing flying use timestamp order."}
+{"rule":"613.9","n":2,"status":"tested","test":"rules::cr_613_continuous_effects::cr_613_9_white_boost_reads_the_enchanted_color","summary":"A white-only stat boost sees the enchanted creature as white."}
+{"rule":"614.4","n":1,"status":"needs","needs":["regeneration"],"summary":"Regeneration protection must be set up before the destroy spell resolves."}
+{"rule":"614.5","n":1,"status":"tested","test":"rules::cr_614_replacement::cr_614_5_each_doubler_applies_once_to_two_damage","summary":"Two doublers each apply once to the same damage."}
+{"rule":"614.12","n":1,"status":"tested","test":"cards::pls::cr_614_12_voice_of_all_copy_chooses_its_own_color","summary":"A token copy of Voice of All makes its own entry color choice."}
+{"rule":"614.12","n":2,"status":"needs","needs":["graveyard-continuous-effects"],"summary":"Scarwood Treefolk enters tapped even if it had no abilities in the graveyard."}
+{"rule":"614.12","n":3,"status":"tested","test":"cards::bok::cr_614_12_orb_of_dreams_does_not_tap_its_own_entry","summary":"Orb of Dreams is absent when evaluating whether to tap its own entry."}
+{"rule":"614.13a","n":1,"status":"needs","needs":["as-enters-graveyard-exile"],"summary":"Sutured Ghoul cannot exile cards entering the battlefield alongside it."}
 {"rule":"614.13a","n":2,"status":"out-of-scope","reason":"unmodeled casual variant","summary":"Jund's granted devour and the Elder's printed devour offer separate replacement choices."}
-{"rule":"614.13b","n":1,"status":"unreviewed","summary":"Ashiok's life-payment replacement can apply to the choice for Breeding Pool's entry."}
-{"rule":"615.4","n":1,"status":"unreviewed","summary":"A prevention shield must be in place before the damage would be dealt."}
-{"rule":"615.10","n":1,"status":"unreviewed","summary":"Daunting Defender reduces Pyroclasm's damage only for its controller's Clerics."}
-{"rule":"615.11","n":1,"status":"unreviewed","summary":"Wojek Apothecary grants shields to the matching set at resolution."}
-{"rule":"616.1f","n":1,"status":"unreviewed","summary":"The affected creature's controller chooses between exile and shuffle replacements."}
-{"rule":"616.1f","n":2,"status":"unreviewed","summary":"Essence of the Wild replaces Rusted Sentinel's characteristics before its entry-tapped ability can apply."}
-{"rule":"616.1g","n":1,"status":"unreviewed","summary":"Voice of All token copies created by a doubler each make an entry choice."}
-{"rule":"616.2","n":1,"status":"unreviewed","summary":"Successive replacements can turn life gain into returning a card to hand."}
-{"rule":"700.1","n":1,"status":"unreviewed","summary":"An attacker blocked twice supplies one blocked event and two blocker-specific matches."}
-{"rule":"700.3c","n":1,"status":"unreviewed","summary":"Fact or Fiction keeps revealed cards in the library until the piles are moved."}
-{"rule":"700.5a","n":1,"status":"unreviewed","summary":"Altar of the Pantheon increases devotion before Purphoros's creature type is evaluated."}
-{"rule":"700.7","n":1,"status":"unreviewed","summary":"Delayed destruction can still find the subject after it loses creature type."}
-{"rule":"700.14","n":1,"status":"unreviewed","summary":"Bark-Knuckle Boxer counts mana spent on multiple spells toward expend."}
-{"rule":"701.12a","n":1,"status":"unreviewed","summary":"Exchanging control fails as a whole when one of the subjects is gone."}
-{"rule":"701.20c","n":1,"status":"unreviewed","summary":"An already-visible card can still be revealed to pay Silvergill Adept's cost."}
-{"rule":"701.23b","n":1,"status":"unreviewed","summary":"Splinter must find matching cards in public zones and can miss copies in hidden zones."}
-{"rule":"701.23c","n":1,"status":"unreviewed","summary":"With no hand card to choose, Lobotomy cannot search for a matching name."}
-{"rule":"701.23f","n":1,"status":"unreviewed","summary":"Aven Mindcensor limits what an opponent can see during Veteran Explorer's search."}
-{"rule":"701.24c","n":1,"status":"unreviewed","summary":"Guile's owner still shuffles after Guile is exiled in response to its trigger."}
-{"rule":"701.24c","n":2,"status":"unreviewed","summary":"A flashbacked Black Sun's Zenith is exiled, and its library still shuffles."}
-{"rule":"701.24d","n":1,"status":"unreviewed","summary":"Loaming Shaman shuffles even when the caster chose zero cards."}
-{"rule":"701.24g","n":1,"status":"unreviewed","summary":"A shuffle replacement happens before the simultaneous move placing Gravebane Zombie on top."}
-{"rule":"701.27c","n":1,"status":"unreviewed","summary":"A temporary bonus survives a permanent's transformation."}
-{"rule":"701.27d","n":1,"status":"unreviewed","summary":"Copying Wildblood Pack supplies no second face for Clone to transform into."}
-{"rule":"701.27d","n":2,"status":"unreviewed","summary":"A double-faced card can transform beneath its temporary copy effect."}
-{"rule":"701.27j","n":1,"status":"unreviewed","summary":"An Invasion copying a daybound creature at night goes to the graveyard when its back face is a sorcery."}
-{"rule":"701.42c","n":1,"status":"unreviewed","summary":"A physical card and a token copy cannot meld."}
-{"rule":"701.67b","n":1,"status":"unreviewed","summary":"Waterbend pays only the waterbend portion of Spirit Water Revival's total bill."}
-{"rule":"702.1a","n":1,"status":"unreviewed","summary":"Varolz assigns the mana cost to the mana portion of scavenge."}
-{"rule":"702.1b","n":1,"status":"unreviewed","summary":"Volcano Hellion evaluates its variable echo payment on resolution."}
-{"rule":"702.1b","n":2,"status":"unreviewed","summary":"Past in Flames uses the chosen split half's cost for flashback."}
-{"rule":"702.1c","n":1,"status":"unreviewed","summary":"Concerted Effort distributes individual variants of the relevant keywords."}
-{"rule":"702.14d","n":1,"status":"unreviewed","summary":"Snow forestwalk checks the defending player's lands regardless of a blocker's abilities."}
-{"rule":"702.15e","n":1,"status":"unreviewed","summary":"Two lifelink sources in one damage step trigger Ajani's Pridemate separately."}
-{"rule":"702.19b","n":1,"status":"unreviewed","summary":"Damage from the other attacker can count toward assigning lethal to a shared blocker."}
-{"rule":"702.19b","n":2,"status":"unreviewed","summary":"Protection does not reduce what counts as lethal for assigning trample."}
-{"rule":"702.19c","n":1,"status":"unreviewed","summary":"Another attacker's damage can meet part of the loyalty assignment for trample over planeswalkers."}
-{"rule":"702.22h","n":1,"status":"unreviewed","summary":"Blocking one member can make the whole band blocked despite another member's evasion."}
-{"rule":"702.24a","n":1,"status":"unreviewed","summary":"Three age counters permit any mixture of three white or blue payments for this upkeep."}
-{"rule":"702.24a","n":2,"status":"unreviewed","summary":"A sacrifice payment for cumulative upkeep requires separate creatures for each age counter."}
-{"rule":"702.24b","n":1,"status":"unreviewed","summary":"Two upkeep abilities add age counters and calculate their costs separately."}
-{"rule":"702.26b","n":1,"status":"unreviewed","summary":"A phased-out creature is omitted from an effects count."}
-{"rule":"702.26b","n":2,"status":"unreviewed","summary":"A mass destruction effect skips a phased-out creature."}
-{"rule":"702.44c","n":1,"status":"unreviewed","summary":"Modular paired with sunburst sets entry counters by colors and moves those counters on death."}
-{"rule":"702.47a","n":1,"status":"unreviewed","summary":"A spliced card remains eligible to be cast, spliced again, or discarded as a cost."}
-{"rule":"702.47c","n":1,"status":"unreviewed","summary":"Splicing Glacial Ray leaves the host spell blue and makes it the source of damage."}
-{"rule":"702.51b","n":1,"status":"unreviewed","summary":"Convoke pays the remaining costs after Heartless Summoning reduces them."}
-{"rule":"702.65b","n":1,"status":"unreviewed","summary":"Aura swap cannot attach a replacement Aura to an illegal subject."}
-{"rule":"702.65b","n":2,"status":"unreviewed","summary":"Aura swap fails when the original Aura cannot be exchanged into the activator's hand."}
-{"rule":"702.103d","n":1,"status":"unreviewed","summary":"Creature casting restrictions allow a spell announced as bestowed."}
-{"rule":"702.103d","n":2,"status":"unreviewed","summary":"Creature casting permission from the top does not extend to the bestowed Aura."}
-{"rule":"702.164b","n":1,"status":"unreviewed","summary":"Instances of toxic add together."}
-{"rule":"702.177b","n":1,"status":"unreviewed","summary":"Starting Elvish Refueler's exhaust activation blocks reuse of Loot's exhaust mana ability to pay for it."}
-{"rule":"702.184c","n":1,"status":"unreviewed","summary":"Tapestry Warden permits higher toughness to be used for station."}
-{"rule":"704.4","n":1,"status":"bug","test":"rules::cr_704_sba::cr_704_4_maro_survives_but_transient_empty_hand_triggers","summary":"A temporary empty hand during resolution does not expose Maro to state-based actions."}
+{"rule":"614.13b","n":1,"status":"needs","needs":["life-payment-replacement"],"summary":"Ashiok's life-payment replacement can apply to the choice for Breeding Pool's entry."}
+{"rule":"615.4","n":1,"status":"needs","needs":["damage-prevention-shields"],"summary":"A prevention shield must be in place before the damage would be dealt."}
+{"rule":"615.10","n":1,"status":"tested","test":"cards::ons::cr_615_10_daunting_defender_prevents_damage_to_its_own_clerics","summary":"Daunting Defender reduces Pyroclasm's damage only for its controller's Clerics."}
+{"rule":"615.11","n":1,"status":"needs","needs":["damage-prevention-shields"],"summary":"Wojek Apothecary grants shields to the matching set at resolution."}
+{"rule":"616.1f","n":1,"status":"tested","test":"rules::cr_614_replacement::cr_616_1f_affected_creature_controller_orders_exile_and_shuffle","summary":"The affected creature's controller chooses between exile and shuffle replacements."}
+{"rule":"616.1f","n":2,"status":"tested","test":"cards::isd::cr_616_1f_essence_of_the_wild_copies_before_sentinel_enters_tapped","summary":"Essence of the Wild replaces Rusted Sentinel's characteristics before its entry-tapped ability can apply."}
+{"rule":"616.1g","n":1,"status":"tested","test":"cards::pls::cr_616_1g_token_doublers_double_voice_before_either_entry_choice","summary":"Voice of All token copies created by a doubler each make an entry choice."}
+{"rule":"616.2","n":1,"status":"needs","needs":["draw-replacement","life-gain-replacement"],"summary":"Successive replacements can turn life gain into returning a card to hand."}
+{"rule":"700.1","n":1,"status":"tested","test":"rules::cr_509_blockers::cr_509_3_becomes_blocked_distinguishes_plain_and_per_blocker_triggers","summary":"An attacker blocked twice supplies one blocked event and two blocker-specific matches."}
+{"rule":"700.3c","n":1,"status":"tested","test":"cards::inv::cr_700_3c_fact_or_fiction_piles_remain_in_the_library","summary":"Fact or Fiction keeps revealed cards in the library until the piles are moved."}
+{"rule":"700.5a","n":1,"status":"needs","needs":["devotion"],"summary":"Altar of the Pantheon increases devotion before Purphoros's creature type is evaluated."}
+{"rule":"700.7","n":1,"status":"tested","test":"rules::cr_700_general::cr_700_7_delayed_destruction_finds_a_subject_that_stopped_being_a_creature","summary":"Delayed destruction can still find the subject after it loses creature type."}
+{"rule":"700.14","n":1,"status":"tested","test":"cards::blb::cr_700_14_bark_knuckle_boxer_expends_across_spells","summary":"Bark-Knuckle Boxer counts mana spent on multiple spells toward expend."}
+{"rule":"701.12a","n":1,"status":"needs","needs":["exchange-control"],"summary":"Exchanging control fails as a whole when one of the subjects is gone."}
+{"rule":"701.20c","n":1,"status":"tested","test":"cards::lrw::cr_701_20c_silvergill_can_reveal_an_already_revealed_card","summary":"An already-visible card can still be revealed to pay Silvergill Adept's cost."}
+{"rule":"701.23b","n":1,"status":"tested","test":"cards::uds::cr_701_23b_splinter_requires_the_public_match","summary":"Splinter must find matching cards in public zones and can miss copies in hidden zones."}
+{"rule":"701.23c","n":1,"status":"tested","test":"cards::tmp::cr_701_23c_lobotomy_searches_an_empty_hands_owner_without_a_name","summary":"With no hand card to choose, Lobotomy cannot search for a matching name."}
+{"rule":"701.23f","n":1,"status":"needs","needs":["search-replacement"],"summary":"Aven Mindcensor limits what an opponent can see during Veteran Explorer's search."}
+{"rule":"701.24c","n":1,"status":"needs","needs":["counter-replacement"],"summary":"Guile's owner still shuffles after Guile is exiled in response to its trigger."}
+{"rule":"701.24c","n":2,"status":"tested","test":"cards::ody::cr_701_24c_recoup_exiles_zenith_and_still_shuffles","summary":"A flashbacked Black Sun's Zenith is exiled, and its library still shuffles."}
+{"rule":"701.24d","n":1,"status":"tested","test":"cards::dis::cr_701_24d_loaming_shaman_shuffles_without_card_targets","summary":"Loaming Shaman shuffles even when the caster chose zero cards."}
+{"rule":"701.24g","n":1,"status":"tested","test":"cards::mir::cr_701_24g_gravebane_zombie_stays_above_the_shuffled_colossus","summary":"A shuffle replacement happens before the simultaneous move placing Gravebane Zombie on top."}
+{"rule":"701.27c","n":1,"status":"tested","test":"cards::isd::cr_701_27c_village_ironsmith_keeps_the_same_turn_pump","summary":"A temporary bonus survives a permanent's transformation."}
+{"rule":"701.27d","n":1,"status":"tested","test":"cards::isd::cr_701_27d_clone_of_wildblood_pack_cannot_transform","summary":"Copying Wildblood Pack supplies no second face for Clone to transform into."}
+{"rule":"701.27d","n":2,"status":"needs","needs":["temporary-copy-effects"],"summary":"A double-faced card can transform beneath its temporary copy effect."}
+{"rule":"701.27j","n":1,"status":"needs","needs":["daybound-nightbound","battles"],"summary":"An Invasion copying a daybound creature at night goes to the graveyard when its back face is a sorcery."}
+{"rule":"701.42c","n":1,"status":"tested","test":"cards::emn::cr_701_42c_graf_rats_token_cannot_meld","summary":"A physical card and a token copy cannot meld."}
+{"rule":"701.67b","n":1,"status":"tested","test":"cards::tla::cr_701_67b_spirit_water_revival_taps_only_for_waterbend","summary":"Waterbend pays only the waterbend portion of Spirit Water Revival's total bill."}
+{"rule":"702.1a","n":1,"status":"needs","needs":["scavenge","regeneration"],"summary":"Varolz assigns the mana cost to the mana portion of scavenge."}
+{"rule":"702.1b","n":1,"status":"needs","needs":["echo"],"summary":"Volcano Hellion evaluates its variable echo payment on resolution."}
+{"rule":"702.1b","n":2,"status":"needs","needs":["split-cards"],"summary":"Past in Flames uses the chosen split half's cost for flashback."}
+{"rule":"702.1c","n":1,"status":"needs","needs":["keyword-sharing-upkeep","fear","landwalk"],"summary":"Concerted Effort distributes individual variants of the relevant keywords."}
+{"rule":"702.14d","n":1,"status":"needs","needs":["snow","landwalk"],"summary":"Snow forestwalk checks the defending player's lands regardless of a blocker's abilities."}
+{"rule":"702.15e","n":1,"status":"tested","test":"cards::tla::cr_702_15e_two_lifelink_attackers_trigger_pridemate_twice","summary":"Two lifelink sources in one damage step trigger Ajani's Pridemate separately."}
+{"rule":"702.19b","n":1,"status":"needs","needs":["multi-blocking"],"summary":"Damage from the other attacker can count toward assigning lethal to a shared blocker."}
+{"rule":"702.19b","n":2,"status":"tested","test":"rules::cr_702_keywords::cr_702_19b_trample_assigns_lethal_before_protection_prevents_damage","summary":"Protection does not reduce what counts as lethal for assigning trample."}
+{"rule":"702.19c","n":1,"status":"needs","needs":["trample-over-planeswalkers"],"summary":"Another attacker's damage can meet part of the loyalty assignment for trample over planeswalkers."}
+{"rule":"702.22h","n":1,"status":"needs","needs":["banding","landwalk"],"summary":"Blocking one member can make the whole band blocked despite another member's evasion."}
+{"rule":"702.24a","n":1,"status":"tested","test":"rules::cr_702_keywords::cr_702_24a_cumulative_upkeep_pays_each_hybrid_age_counter","summary":"Three age counters permit any mixture of three white or blue payments for this upkeep."}
+{"rule":"702.24a","n":2,"status":"needs","needs":["non-mana-cumulative-upkeep"],"summary":"A sacrifice payment for cumulative upkeep requires separate creatures for each age counter."}
+{"rule":"702.24b","n":1,"status":"needs","needs":["non-mana-cumulative-upkeep"],"summary":"Two upkeep abilities add age counters and calculate their costs separately."}
+{"rule":"702.26b","n":1,"status":"tested","test":"rules::cr_702_keywords::cr_702_26b_phased_out_creature_is_omitted_from_draw_count","summary":"A phased-out creature is omitted from an effects count."}
+{"rule":"702.26b","n":2,"status":"tested","test":"rules::cr_702_keywords::cr_702_26b_destroy_all_leaves_the_phased_out_creature","summary":"A mass destruction effect skips a phased-out creature."}
+{"rule":"702.44c","n":1,"status":"needs","needs":["modular","sunburst"],"summary":"Modular paired with sunburst sets entry counters by colors and moves those counters on death."}
+{"rule":"702.47a","n":1,"status":"needs","needs":["splice"],"summary":"A spliced card remains eligible to be cast, spliced again, or discarded as a cost."}
+{"rule":"702.47c","n":1,"status":"needs","needs":["splice"],"summary":"Splicing Glacial Ray leaves the host spell blue and makes it the source of damage."}
+{"rule":"702.51b","n":1,"status":"tested","test":"cards::rav::cr_702_51b_siege_wurm_convokes_after_heartless_summoning","summary":"Convoke pays the remaining costs after Heartless Summoning reduces them."}
+{"rule":"702.65b","n":1,"status":"needs","needs":["aura-swap"],"summary":"Aura swap cannot attach a replacement Aura to an illegal subject."}
+{"rule":"702.65b","n":2,"status":"needs","needs":["aura-swap"],"summary":"Aura swap fails when the original Aura cannot be exchanged into the activator's hand."}
+{"rule":"702.103d","n":1,"status":"needs","needs":["bestow"],"summary":"Creature casting restrictions allow a spell announced as bestowed."}
+{"rule":"702.103d","n":2,"status":"needs","needs":["bestow"],"summary":"Creature casting permission from the top does not extend to the bestowed Aura."}
+{"rule":"702.164b","n":1,"status":"needs","needs":["toxic"],"summary":"Instances of toxic add together."}
+{"rule":"702.177b","n":1,"status":"tested","test":"cards::dft::cr_702_177b_refueler_cannot_reuse_loots_mana_during_exhaust_payment","summary":"Starting Elvish Refueler's exhaust activation blocks reuse of Loot's exhaust mana ability to pay for it."}
+{"rule":"702.184c","n":1,"status":"tested","test":"cards::eoe::cr_702_184c_tapestry_warden_stations_using_higher_toughness","summary":"Tapestry Warden permits higher toughness to be used for station."}
+{"rule":"704.4","n":1,"status":"tested","test":"rules::cr_704_sba::cr_704_4_maro_survives_but_transient_empty_hand_triggers","summary":"A temporary empty hand during resolution does not expose Maro to state-based actions."}
 {"rule":"704.7","n":1,"status":"needs","needs":["game-loss-replacement"],"summary":"Lich's Mirror replaces loss despite both an empty-library draw and nonpositive life."}
 {"rule":"704.8","n":1,"status":"needs","needs":["undying"],"summary":"Young Wolf's death snapshot retains its positive counter before counter cancellation."}
-{"rule":"707.2","n":1,"status":"unreviewed","summary":"Clone copies Chimeric Staff's artifact form without copying a temporary animation."}
-{"rule":"707.2","n":2,"status":"unreviewed","summary":"Clone copies face-down characteristics while remaining face up itself."}
-{"rule":"707.3","n":1,"status":"unreviewed","summary":"A copy can preserve an explicit color exception and a retained upkeep ability."}
-{"rule":"707.3","n":2,"status":"unreviewed","summary":"A flipped copy uses the flipped face of the newly copied card."}
-{"rule":"707.3","n":3,"status":"unreviewed","summary":"A face-down morph card remains face down after copying a different morph creature."}
-{"rule":"707.3","n":4,"status":"unreviewed","summary":"A face-down copy of a card without morph cannot turn up by paying a morph cost."}
-{"rule":"707.4","n":1,"status":"unreviewed","summary":"Unstable Shapeshifter keeps a separate power and toughness bonus when its copy changes."}
-{"rule":"707.5","n":1,"status":"unreviewed","summary":"Clone receives both Skyshroud Behemoth's entry tap and its fading counters."}
-{"rule":"707.5","n":2,"status":"unreviewed","summary":"Clone acquires and triggers Wall of Omens's draw ability on entry."}
-{"rule":"707.6","n":1,"status":"unreviewed","summary":"A copy of Adaptive Automaton makes an independent creature-type choice."}
-{"rule":"707.8a","n":1,"status":"unreviewed","summary":"A copying token inherits both faces and starts on the copied back face."}
-{"rule":"707.8a","n":2,"status":"unreviewed","summary":"A single-faced Clone can copy a transforming permanent without acquiring a second face."}
-{"rule":"707.9a","n":1,"status":"unreviewed","summary":"A later Clone inherits the earlier copy's retained trigger as part of its copiable values."}
-{"rule":"707.9b","n":1,"status":"unreviewed","summary":"Copy Artifact's type exception becomes part of its own copiable values."}
-{"rule":"707.9d","n":1,"status":"unreviewed","summary":"A fixed 7/7 copy exception omits Tarmogoyf's stat-defining ability."}
-{"rule":"707.9d","n":2,"status":"unreviewed","summary":"Changeling supplies all creature types despite the Mimic's subtype exception."}
-{"rule":"707.9e","n":1,"status":"unreviewed","summary":"Copying through Clone preserves Altered Ego's extra entry counters."}
-{"rule":"707.9f","n":1,"status":"unreviewed","summary":"Moritte's conditional creature benefits do not see the copied land's temporary animation."}
-{"rule":"707.10","n":1,"status":"unreviewed","summary":"Fork copies the selected mode but changes the new spell's color."}
-{"rule":"707.10","n":2,"status":"unreviewed","summary":"A copy of Fling uses the original sacrifice's power."}
-{"rule":"707.10","n":3,"status":"unreviewed","summary":"A spell copy does not inherit the mana spent to cast the original."}
-{"rule":"707.10e","n":1,"status":"unreviewed","summary":"A token doubler makes the controller choose which created token the spell copy targets."}
-{"rule":"707.11","n":1,"status":"unreviewed","summary":"Unstable Shapeshifter uses its own object for Olivia Voldaren's self-references."}
-{"rule":"709.4b","n":1,"status":"unreviewed","summary":"A split card's combined value gives way to the chosen spell half's value on the stack."}
-{"rule":"709.4b","n":2,"status":"unreviewed","summary":"Combined costs of split cards preserve repeated mana symbols."}
-{"rule":"710.2","n":1,"status":"unreviewed","summary":"Only the current face contributes a flip card's legendary supertype."}
-{"rule":"713.8","n":1,"status":"unreviewed","summary":"Melded Host dies as one creature and becomes two cards in the graveyard."}
-{"rule":"713.8b","n":1,"status":"unreviewed","summary":"Duplicant tracks the choice of last card from a simultaneous meld exile."}
-{"rule":"713.8c","n":1,"status":"unreviewed","summary":"Otherworldly Journey returns both cards from the melded target with counters."}
-{"rule":"713.8c","n":2,"status":"unreviewed","summary":"False Demise returns both underlying cards of the enchanted melded permanent."}
-{"rule":"713.8c","n":3,"status":"unreviewed","summary":"Mimic Vat's single exile choice affects both cards of the melded permanent."}
-{"rule":"713.8d","n":1,"status":"unreviewed","summary":"Each card of a melded permanent can receive a separate destination replacement."}
-{"rule":"723.3c","n":1,"status":"unreviewed","summary":"Copying a prepared creature does not inherit the original's permission to cast its prepared spell."}
-{"rule":"724.4","n":1,"status":"unreviewed","summary":"The controlling player can inspect the controlled player's private game information."}
-{"rule":"724.5","n":1,"status":"unreviewed","summary":"Game decisions such as spell choices and resolution choices belong to the controlling player."}
-{"rule":"724.5","n":2,"status":"unreviewed","summary":"The controlling player makes attack and damage assignment decisions."}
-{"rule":"724.5a","n":1,"status":"unreviewed","summary":"A discard cost consumes cards from the controlled player's hand."}
+{"rule":"707.2","n":1,"status":"tested","test":"cards::usg::cr_707_2_clone_copies_chimeric_staff_without_its_animation","summary":"Clone copies Chimeric Staff's artifact form without copying a temporary animation."}
+{"rule":"707.2","n":2,"status":"needs","needs":["morph"],"summary":"Clone copies face-down characteristics while remaining face up itself."}
+{"rule":"707.3","n":1,"status":"needs","needs":["color-retaining-copy-exception"],"summary":"A copy can preserve an explicit color exception and a retained upkeep ability."}
+{"rule":"707.3","n":2,"status":"needs","needs":["flip-cards"],"summary":"A flipped copy uses the flipped face of the newly copied card."}
+{"rule":"707.3","n":3,"status":"needs","needs":["morph"],"summary":"A face-down morph card remains face down after copying a different morph creature."}
+{"rule":"707.3","n":4,"status":"needs","needs":["morph"],"summary":"A face-down copy of a card without morph cannot turn up by paying a morph cost."}
+{"rule":"707.4","n":1,"status":"tested","test":"cards::tmp::cr_707_4_shapeshifter_keeps_giant_growth_when_it_changes_copy","summary":"Unstable Shapeshifter keeps a separate power and toughness bonus when its copy changes."}
+{"rule":"707.5","n":1,"status":"needs","needs":["fading"],"summary":"Clone receives both Skyshroud Behemoth's entry tap and its fading counters."}
+{"rule":"707.5","n":2,"status":"tested","test":"cards::roe::cr_707_5_clone_triggers_wall_of_omens_on_entry","summary":"Clone acquires and triggers Wall of Omens's draw ability on entry."}
+{"rule":"707.6","n":1,"status":"tested","test":"cards::m12::cr_707_6_clone_makes_its_own_creature_type_choice","summary":"A copy of Adaptive Automaton makes an independent creature-type choice."}
+{"rule":"707.8a","n":1,"status":"tested","test":"cards::dka::cr_707_8a_afflicted_deserter_token_copies_both_faces_and_orientation","summary":"A copying token inherits both faces and starts on the copied back face."}
+{"rule":"707.8a","n":2,"status":"tested","test":"cards::lea::cr_707_8a_token_created_as_clone_cannot_acquire_a_second_face_at_entry","summary":"A token created as a copy of Clone stays single-faced even when its entry replacement copies a double-faced creature."}
+{"rule":"707.9a","n":1,"status":"tested","test":"cards::tmp::cr_707_9a_clone_inherits_shapeshifters_retained_trigger","summary":"A later Clone inherits the earlier copy's retained trigger as part of its copiable values."}
+{"rule":"707.9b","n":1,"status":"tested","test":"cards::lea::cr_707_9b_copy_artifact_adds_a_copiable_enchantment_type","summary":"Copy Artifact's type exception becomes part of its own copiable values."}
+{"rule":"707.9d","n":1,"status":"tested","test":"cards::som::cr_707_9d_quicksilver_gargantuan_does_not_copy_the_goyf_cda","summary":"A fixed 7/7 copy exception omits Tarmogoyf's stat-defining ability."}
+{"rule":"707.9d","n":2,"status":"tested","test":"cards::znr::cr_707_9d_glasspool_mimic_keeps_changeling","summary":"Changeling supplies all creature types despite the Mimic's subtype exception."}
+{"rule":"707.9e","n":1,"status":"tested","test":"cards::soi::cr_707_9e_second_entry_copy_supersedes_altered_egos_counters","summary":"A second copy replacement from Clone supersedes Altered Ego's additional entry counters."}
+{"rule":"707.9f","n":1,"status":"needs","needs":["conditional-copy-exceptions","snow"],"summary":"Moritte's conditional creature benefits do not see the copied land's temporary animation."}
+{"rule":"707.10","n":1,"status":"tested","test":"cards::lea::cr_707_10_fork_changes_the_copy_color_and_keeps_the_mode","summary":"Fork copies the selected mode but changes the new spell's color."}
+{"rule":"707.10","n":2,"status":"tested","test":"cards::sth::cr_707_10_fling_copy_uses_the_original_sacrifice","summary":"A copy of Fling uses the original sacrifice's power."}
+{"rule":"707.10","n":3,"status":"tested","test":"cards::shm::cr_707_10_dawnglow_infusion_copy_spent_no_mana","summary":"A spell copy does not inherit the mana spent to cast the original."}
+{"rule":"707.10e","n":1,"status":"tested","test":"cards::j25::cr_707_10e_frontline_heroism_chooses_one_of_two_created_soldiers","summary":"A token doubler makes the controller choose which created token the spell copy targets."}
+{"rule":"707.11","n":1,"status":"tested","test":"cards::isd::cr_707_11_copied_olivia_ability_still_names_its_source_after_copy_changes","summary":"Unstable Shapeshifter uses its own object for Olivia Voldaren's self-references."}
+{"rule":"709.4b","n":1,"status":"needs","needs":["split-cards"],"summary":"A split card's combined value gives way to the chosen spell half's value on the stack."}
+{"rule":"709.4b","n":2,"status":"needs","needs":["split-cards","companion"],"summary":"Combined costs of split cards preserve repeated mana symbols."}
+{"rule":"710.2","n":1,"status":"needs","needs":["flip-cards"],"summary":"Only the current face contributes a flip card's legendary supertype."}
+{"rule":"713.8","n":1,"status":"tested","test":"cards::emn::cr_713_8_chittering_host_dies_once_and_puts_two_cards_in_graveyard","summary":"Melded Host dies as one creature and becomes two cards in the graveyard."}
+{"rule":"713.8b","n":1,"status":"needs","needs":["imprint-characteristic-cda"],"summary":"Duplicant tracks the choice of last card from a simultaneous meld exile."}
+{"rule":"713.8c","n":1,"status":"tested","test":"cards::chk::cr_713_8c_otherworldly_journey_returns_both_meld_cards_with_counters","summary":"Otherworldly Journey returns both cards from the melded target with counters."}
+{"rule":"713.8c","n":2,"status":"tested","test":"cards::all::cr_713_8c_false_demise_returns_both_meld_cards_under_its_control","summary":"False Demise returns both underlying cards of the enchanted melded permanent."}
+{"rule":"713.8c","n":3,"status":"tested","test":"cards::som::cr_713_8c_mimic_vat_makes_one_choice_for_both_meld_cards","summary":"Mimic Vat's single exile choice affects both cards of the melded permanent."}
+{"rule":"713.8d","n":1,"status":"needs","needs":["enchant-player"],"summary":"Choosing either replacement sends both component cards of a melded creature to that destination."}
+{"rule":"723.3c","n":1,"status":"tested","test":"cards::mid::cr_723_3c_croaking_counterpart_prepares_the_original_jump","summary":"A Frog copy of Encouraging Aviator prepares its original blue Jump spell without inheriting the token’s exceptions."}
+{"rule":"724.4","n":1,"status":"tested","test":"cards::tla::cr_724_4_turn_controller_inspects_hand_and_face_down_permanent","summary":"The controlling player can inspect the controlled player's private game information."}
+{"rule":"724.5","n":1,"status":"tested","test":"cards::tla::cr_724_5_turn_controller_chooses_spells_targets_and_resolution_choices","summary":"Game decisions such as spell choices and resolution choices belong to the controlling player."}
+{"rule":"724.5","n":2,"status":"tested","test":"cards::tla::cr_724_5_turn_controller_selects_attackers_defenders_and_damage","summary":"The controlling player makes attack and damage assignment decisions."}
+{"rule":"724.5a","n":1,"status":"tested","test":"cards::tla::cr_724_5a_discard_cost_uses_the_controlled_players_hand","summary":"A discard cost consumes cards from the controlled player's hand."}
 {"rule":"724.5b","n":1,"status":"out-of-scope","reason":"table procedure","summary":"The controlled player retains personal and tournament decisions."}
-{"rule":"728.2","n":1,"status":"unreviewed","summary":"A card obtained through Living Wish stays in the deck for the restarted game."}
+{"rule":"728.2","n":1,"status":"needs","needs":["restart-game","outside-game-wish"],"summary":"A card obtained through Living Wish stays in the deck for the restarted game."}
 {"rule":"730.5","n":1,"status":"out-of-scope","reason":"unmodeled casual variant","summary":"Cards brought into a subgame go to their owners' main-game libraries afterward."}
 {"rule":"733.2a","n":1,"status":"out-of-scope","reason":"table procedure","summary":"Presence of Gond plus Intruder Alarm supports an agreed finite token-making shortcut."}
 {"rule":"733.2b","n":1,"status":"out-of-scope","reason":"table procedure","summary":"The opponent can stop a proposed pass shortcut at beginning of combat."}

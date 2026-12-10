@@ -1,0 +1,78 @@
+name: Ability Coverage
+
+on:
+  schedule:
+    - cron: '43 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+# Keep one active nightly/manual run and at most one pending replacement.
+concurrency:
+  group: ability-coverage-nightly
+  cancel-in-progress: false
+
+jobs:
+  full-catalog:
+    name: Full-catalog ability coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            managym -> target
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: '3.13'
+          enable-cache: false
+
+      # Debug build: the coverage runner's derived-state validation only runs
+      # with debug assertions.
+      - name: Run ability coverage over every catalog card
+        timeout-minutes: 45
+        run: |
+          cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+            coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000 \
+            --report target/semantic-conformance/ability-coverage-nightly.json \
+            --summary-md target/semantic-conformance/summary.md \
+            --failure-dir target/semantic-conformance/coverage-failures
+
+      - name: Publish the ability coverage summary
+        if: always()
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIGHTLY_JOB_STATUS: ${{ job.status }}
+          NIGHTLY_ALERT_OWNERS: ${{ vars.NIGHTLY_ALERT_OWNERS }}
+        run: |
+          uv run --no-project --python 3.13 python scripts/nightly_report.py \
+            --workflow ability-coverage-nightly.yml --title "Ability Coverage" \
+            --summary-md target/semantic-conformance/summary.md
+
+      - name: Preserve ability coverage report and replay seeds
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ability-coverage-nightly
+          path: |
+            target/semantic-conformance/summary.md
+            target/semantic-conformance/ability-coverage-nightly.json
+            target/semantic-conformance/coverage-failures/*.json
+          if-no-files-found: ignore

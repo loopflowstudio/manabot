@@ -1,2 +1,11 @@
 # Experiment data is fetched by digest, never shipped in source archives.
 experiments/data/** export-ignore
+
+# Local card-branch integration keeps independent record and cohort additions.
+managym/cards/src/printings/*.tsv merge=union
+managym/cards/src/printings/sources.rs merge=union
+managym/examples/bench_states/cohorts.rs merge=union
+managym/tests/fixtures/scryfall_cards/*.jsonl merge=union
+managym/tests/fixtures/oracle_rulings/*.jsonl merge=union
+managym/tests/fixtures/oracle_rulings/*.none.txt merge=union
+managym/tests/fixtures/mechanic_rulings/*.jsonl merge=union

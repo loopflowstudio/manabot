@@ -8,11 +8,11 @@ mod tests;
 
 use super::{
     admission::{Admission, RecordVocabulary},
-    readings::{Readings, Scales},
-    slabs::{FloatSlab, Prepared},
+    readings::Readings,
     Field, Table,
 };
 use crate::agent::observation_layout::ArrayLayout;
+use crate::{FloatSlab, ReadingScales, Slabs};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -53,7 +53,7 @@ impl Schema {
 pub(crate) struct Projection {
     schema: BTreeMap<String, Schema>,
     config: ProjectionConfig,
-    scales: Scales,
+    scales: ReadingScales,
     history: bool,
 }
 
@@ -131,7 +131,7 @@ impl Projection {
                 },
             );
         }
-        let scales = Scales {
+        let scales = ReadingScales {
             rank: config.rank_scale,
             log_counts: std::mem::take(&mut config.log_counts),
         };
@@ -153,7 +153,6 @@ pub(crate) struct Options {
     pub attention: String,
     pub facts: String,
     pub value_token: bool,
-    pub memory: bool,
     pub select_programs: bool,
     /// Width and (validity, acting-seat ownership) for external belief rows.
     pub belief: Option<(usize, Vec<Vec<(bool, bool)>>)>,
@@ -230,24 +229,42 @@ impl Projection {
         };
         let mut out = Prepared {
             legal_support: true,
-            floats: batch.float_slab(),
+            slabs: Slabs {
+                floats: batch.float_slab(),
+                ..Slabs::default()
+            },
             ..Prepared::default()
         };
-        let valid = batch.objects(&mut out)?;
-        batch.knowledge(&mut out)?;
-        batch.relations(&mut out)?;
+        let valid = batch.objects(&mut out.slabs)?;
+        batch.knowledge(&mut out.slabs)?;
+        batch.relations(&mut out.slabs)?;
         batch.actions(&mut out)?;
         batch.facts(&mut out)?;
         batch.effects(&mut out)?;
         if self.history {
-            batch.events(&mut out)?;
+            batch.events(&mut out.slabs)?;
         }
-        batch.attention(&mut out, valid)?;
+        batch.attention(&mut out.slabs, valid)?;
         if options.select_programs && admission.has_definitions() {
             out.definitions = Some(batch.definitions.into_iter().collect());
         }
         Ok(out)
     }
+}
+
+#[derive(Default)]
+pub(crate) struct Prepared {
+    pub slabs: Slabs,
+    pub fact_lengths: Vec<usize>,
+    pub effect_lengths: Vec<usize>,
+    pub definitions: Option<Vec<i64>>,
+    pub legal_support: bool,
+}
+
+fn schedule(out: &mut Slabs, name: &str, tokens: usize, sequences: usize) {
+    out.index(format!("{name}/gather"), &[tokens], 0);
+    out.index(format!("{name}/unpack"), &[tokens], 0);
+    out.index(format!("{name}/restore"), &[sequences], 0);
 }
 
 impl<'a> Batch<'a> {
@@ -262,7 +279,6 @@ impl<'a> Batch<'a> {
         // to avoid a second scan before projection.
         let live_facts = self.tables["facts"].len();
         let facts = match self.options.facts.as_str() {
-            "live_rows" => live_facts,
             "bucketed_live_rows" => {
                 bucket(live_facts, usize::MAX, self.plan.config.min_fact_bucket)
             }

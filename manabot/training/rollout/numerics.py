@@ -12,8 +12,10 @@ from typing import Protocol
 import numpy as np
 
 from manabot.infra.profiler import Profiler
+from manabot.policy.inference import InferenceLayout
 from manabot.policy.protocol import BackendPolicy
 from manabot.policy.spans import ObservationSelection
+from manabot.scene.rows import SceneRows
 from manabot.training.rollout.actions import ActionValidator
 
 
@@ -27,14 +29,14 @@ class SampledRows:
     needs: np.ndarray | None
 
 
-def prepared_chunks[T](
-    observation: ObservationSelection,
+def prepared_chunks[T, R: (ObservationSelection, SceneRows)](
+    observation: R,
     execution_rows: int | None,
-    prepare: Callable[[ObservationSelection], T],
+    prepare: Callable[[R], T],
     profiler: Profiler,
 ) -> Iterator[T]:
     """Prepare borrowed rows in order. The caller samples once across all chunks."""
-    count = len(observation.coordinates)
+    count = len(observation)
     width = count if execution_rows is None else execution_rows
     if width < 1:
         raise ValueError("execution rows must be positive")
@@ -54,14 +56,14 @@ def prepared_chunks[T](
 class CollectionScope(Protocol):
     def sample(
         self,
-        observation: ObservationSelection,
+        observation: ObservationSelection | SceneRows,
         profiler: Profiler,
         *,
         execution_rows: int | None = None,
     ) -> SampledRows: ...
     def opponent_actions(
         self,
-        observation: ObservationSelection,
+        observation: ObservationSelection | SceneRows,
         *,
         execution_rows: int | None = None,
     ) -> np.ndarray: ...
@@ -70,6 +72,8 @@ class CollectionScope(Protocol):
 class CollectionSession(ActionValidator, Protocol):
     @property
     def device_name(self) -> str: ...
+    @property
+    def layout(self) -> InferenceLayout | None: ...
     def scope(
         self, agent: BackendPolicy
     ) -> AbstractContextManager[CollectionScope]: ...

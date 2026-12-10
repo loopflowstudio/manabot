@@ -1,0 +1,5 @@
+dmu.garna_bloodfist_of_keld
+dmu.magnigoth_sentry
+dmu.pilfer
+dmu.resolute_reinforcements
+dmu.take_up_the_shield

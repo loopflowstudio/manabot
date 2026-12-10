@@ -1,4 +1,4 @@
-//! Atomic, representation-neutral input for one acting decision. Capture v6
+//! Atomic, representation-neutral input for one acting decision. Capture v7
 //! combines schema-8 observations with native continuation, content and public-history
 //! authorities. The digest covers every serialized fact, excluding itself.
 
@@ -19,8 +19,8 @@ use crate::{
 
 /// Changes to capture field inclusion, ordering or digest semantics require a
 /// new version. Embedded Observation follows SEMANTIC_DECISION_VERSION.
-/// Version 6 dropped the world label; the content digest identifies the cards.
-pub const DECISION_CAPTURE_VERSION: u16 = 6;
+/// Version 7 binds the opponent hand objects this viewer may identify.
+pub const DECISION_CAPTURE_VERSION: u16 = 7;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct DecisionCapture {
@@ -32,6 +32,7 @@ pub struct DecisionCapture {
     pub definitions: BTreeMap<u32, Value>,
     /// Visible physical-card/display-object joins; IDs never confer authorization.
     pub objects: BTreeMap<i32, Value>,
+    pub opponent_hand: Vec<i32>,
     pub history: PublicHistory,
     pub digest: String,
 }
@@ -61,7 +62,8 @@ impl Game {
         }
         // Captured frames carry the effect execution text the LLM view and
         // pending summaries read; the policy observation itself never does.
-        self.project_effect_execution(viewer, &mut agent.continuation, true);
+        self.project_effect_execution(viewer, &mut agent.continuation, true)
+            .map_err(|error| SemanticError::IllegalCommand(error.0))?;
         // Capture admits only policy history, not the presentation's prose suffix.
         let continuation = self.decision_context_from_frames(viewer, &agent.continuation);
         let mut objects = BTreeMap::new();
@@ -151,13 +153,28 @@ impl Game {
                 "source": reference(&event.source), "target": reference(&event.target)})
             })
             .collect();
-        for copy in agent
+        for permanent in agent
             .agent_permanents
             .iter()
             .chain(&agent.opponent_permanents)
-            .filter_map(|permanent| permanent.copy.as_ref())
         {
+            let Some(copy) = &permanent.copy else {
+                continue;
+            };
             ids.extend(u32::try_from(copy.registry_key).ok());
+            // A public transforming token can copy either face. Its copy root
+            // need not name the other face, and there's no backing card.
+            if permanent.is_token && permanent.back_face_up.is_some() {
+                let faces = permanent
+                    .object_id
+                    .and_then(|id| live_by_alias.get(&id))
+                    .and_then(|&id| self.state[id].form_faces());
+                if let Some(faces) = faces {
+                    for (id, _) in [&faces.front, &faces.back] {
+                        ids.insert(id.0);
+                    }
+                }
+            }
             ids.extend(
                 copy.exceptions
                     .iter()
@@ -233,6 +250,13 @@ impl Game {
             content_digest: default_content_pack().content_digest(),
             observation,
             objects,
+            opponent_hand: self
+                .visible_objects(viewer)
+                .opponent_hand()
+                .iter()
+                .copied()
+                .map(|object| self.observed_object_id(object).0 as i32)
+                .collect(),
             continuation,
             frames: agent.continuation,
             definitions,
@@ -401,7 +425,7 @@ mod tests {
         });
         game.emit(GameEvent::AbilityCountered {
             ability: PublicId(0),
-            source_object: bounced,
+            source_object: Some(bounced),
             controller: owner,
             by: None,
         });
@@ -440,13 +464,12 @@ mod tests {
         ]
     }
 
-    /// Two roots that differ only in which card backs each manifest give the
-    /// choosing opponent identical offer subjects, context, presentation
-    /// subjects and capture (CR 708.2).
+    /// Changing the backing of the manifest still on the battlefield gives
+    /// the choosing opponent identical projections (CR 708.2).
     #[test]
-    fn swapped_manifests_project_alike_to_the_choosing_opponent() {
-        let ogre_first = manifest_root(Backing::Untouched("Gray Ogre"), "Forest");
-        let forest_first = manifest_root(Backing::Untouched("Forest"), "Gray Ogre");
+    fn hidden_manifest_backings_project_alike_to_the_choosing_opponent() {
+        let ogre_first = manifest_root(Backing::Untouched("Gray Ogre"), "Mountain");
+        let forest_first = manifest_root(Backing::Untouched("Forest"), "Mountain");
         for (index, (left, right)) in ogre_first.iter().zip(&forest_first).enumerate() {
             assert_eq!(left, right, "projection {index}");
         }
@@ -471,7 +494,7 @@ mod tests {
     fn a_turned_up_manifest_keeps_its_alias_after_it_leaves() {
         use crate::{
             agent::observation::{EventEntityKind, EventType, Observation},
-            flow::{event::DamageTarget, zones::FormTransition},
+            flow::event::DamageTarget,
             state::zone::ZoneType,
         };
         let deck = BTreeMap::from([("Gray Ogre".into(), 4), ("Mountain".into(), 36)]);
@@ -496,7 +519,7 @@ mod tests {
         let manifest = game.manifest(card, owner);
         let alias = game.observed_object_id(manifest).0 as i32;
         assert_ne!(alias, card_id);
-        assert!(game.turn_over(manifest, FormTransition::TurnFaceUp));
+        assert!(game.state[manifest].turn_face_up());
         game.take_observation_events();
         game.emit(GameEvent::DamageDealt {
             source: Some(manifest),
@@ -556,7 +579,7 @@ mod tests {
         let cecil = game
             .scenario_force_battlefield(PlayerId(0), "Cecil, Dark Knight", true)
             .unwrap();
-        game.transform_permanent(cecil);
+        game.transform_permanent(cecil, crate::flow::zones::TransformCause::Instruction);
         let object = game.permanent_object(cecil).unwrap();
         let mut sacrifice = EffectFrame::new(PlayerId(0), vec![Effect::sacrifice_this()]);
         sacrifice.bind_source(Some(object), Some(object));

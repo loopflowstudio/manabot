@@ -590,6 +590,19 @@ impl Game {
             }
         }
         match role {
+            // The declaration waits on its attack tax (CR 508.1h): the
+            // creatures are declared and the payment is the next decision.
+            DeclarationKind::Attackers
+                if position
+                    .state
+                    .combat
+                    .as_ref()
+                    .is_some_and(|combat| combat.attack_tax_charged) =>
+            {
+                DecisionOutcome::DeclareAttackers {
+                    attackers: position.declared_attackers(),
+                }
+            }
             DeclarationKind::Attackers => DecisionOutcome::DeclareAttackers {
                 attackers: Vec::new(),
             },
@@ -688,16 +701,11 @@ impl Game {
 struct DeclarationCursor {
     order: Vec<PermanentId>,
     cursor: usize,
-    skipped: usize,
 }
 
 impl DeclarationCursor {
     fn new(order: Vec<PermanentId>) -> Self {
-        Self {
-            order,
-            cursor: 0,
-            skipped: 0,
-        }
+        Self { order, cursor: 0 }
     }
 
     fn remaining(&self) -> &[PermanentId] {
@@ -717,51 +725,46 @@ impl DeclarationCursor {
         let rel = self.order[self.cursor..]
             .iter()
             .position(|creature| *creature == asked)?;
-        self.skipped += rel;
         self.cursor += rel + 1;
         Some((asked, &self.order[self.cursor..]))
-    }
-
-    fn all_asked(&self) -> bool {
-        self.skipped == 0 && self.cursor == self.order.len()
     }
 }
 
 /// One planned attack entry tracked through sequential attacker declaration.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct PlannedAttackEntry {
-    pub(crate) attacker: PermanentId,
-    pub(crate) defender: AttackTarget,
-    pub(crate) raw_defender: Option<ObjectRenderId>,
-    pub(crate) committed: bool,
+struct PlannedAttackEntry {
+    attacker: PermanentId,
+    defender: AttackTarget,
+    raw_defender: Option<ObjectRenderId>,
+    committed: bool,
 }
 
 /// One planned block entry tracked through sequential blocker declaration.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct PlannedBlockEntry {
-    pub(crate) blocker: PermanentId,
-    pub(crate) attacker: Option<PermanentId>,
-    pub(crate) raw_attacker: Option<ObjectRenderId>,
-    pub(crate) committed: bool,
+struct PlannedBlockEntry {
+    blocker: PermanentId,
+    attacker: Option<PermanentId>,
+    raw_attacker: Option<ObjectRenderId>,
+    committed: bool,
 }
 
 /// Normalized answer for the currently asked creature in an attacker declaration.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct NormalizedAttackStep {
-    pub(crate) permanent: PermanentId,
-    pub(crate) attack: Option<AttackTarget>,
-    pub(crate) action_index: Option<usize>,
+struct NormalizedAttackStep {
+    permanent: PermanentId,
+    attack: Option<AttackTarget>,
+    action_index: Option<usize>,
 }
 
 /// Normalized answer for the currently asked creature in a blocker declaration.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct NormalizedBlockStep {
-    pub(crate) blocker: PermanentId,
-    pub(crate) wanted_attacker: Option<PermanentId>,
-    pub(crate) action_index: Option<usize>,
+struct NormalizedBlockStep {
+    blocker: PermanentId,
+    wanted_attacker: Option<PermanentId>,
+    action_index: Option<usize>,
 }
 
-/// Shared attack-plan normalizer for grouped combat previews and compound lowering.
+/// Normalizes grouped attack plans.
 ///
 /// Advances past creatures auto-resolved by `skip_trivial` and re-homes
 /// planned marks from later interchangeable donors onto the creature being
@@ -773,22 +776,18 @@ pub(crate) struct AttackPlanNormalizer {
 }
 
 impl AttackPlanNormalizer {
-    pub(crate) fn new(order: Vec<PermanentId>, planned: Vec<PlannedAttackEntry>) -> Self {
+    fn new(order: Vec<PermanentId>, planned: Vec<PlannedAttackEntry>) -> Self {
         Self {
             cursor: DeclarationCursor::new(order),
             planned,
         }
     }
 
-    pub(crate) fn remaining(&self) -> &[PermanentId] {
+    fn remaining(&self) -> &[PermanentId] {
         self.cursor.remaining()
     }
 
-    pub(crate) fn next_step(
-        &mut self,
-        game: &Game,
-        player: PlayerId,
-    ) -> Option<NormalizedAttackStep> {
+    fn next_step(&mut self, game: &Game, player: PlayerId) -> Option<NormalizedAttackStep> {
         let (asked, remaining) = self
             .cursor
             .advance(game, DeclarationKind::Attackers, player)?;
@@ -826,20 +825,12 @@ impl AttackPlanNormalizer {
         })
     }
 
-    pub(crate) fn all_committed(&self) -> bool {
-        self.planned.iter().all(|entry| entry.committed)
-    }
-
-    pub(crate) fn all_asked(&self) -> bool {
-        self.cursor.all_asked()
-    }
-
-    pub(crate) fn planned(&self) -> &[PlannedAttackEntry] {
+    fn planned(&self) -> &[PlannedAttackEntry] {
         &self.planned
     }
 }
 
-/// Shared block-plan normalizer for grouped combat previews and compound lowering.
+/// Normalizes grouped block plans.
 ///
 /// Advances past blockers auto-resolved by `skip_trivial`, re-homes planned
 /// blocks from later interchangeable donors onto the blocker being asked,
@@ -852,22 +843,18 @@ pub(crate) struct BlockPlanNormalizer {
 }
 
 impl BlockPlanNormalizer {
-    pub(crate) fn new(order: Vec<PermanentId>, planned: Vec<PlannedBlockEntry>) -> Self {
+    fn new(order: Vec<PermanentId>, planned: Vec<PlannedBlockEntry>) -> Self {
         Self {
             cursor: DeclarationCursor::new(order),
             planned,
         }
     }
 
-    pub(crate) fn remaining(&self) -> &[PermanentId] {
+    fn remaining(&self) -> &[PermanentId] {
         self.cursor.remaining()
     }
 
-    pub(crate) fn next_step(
-        &mut self,
-        game: &Game,
-        player: PlayerId,
-    ) -> Option<NormalizedBlockStep> {
+    fn next_step(&mut self, game: &Game, player: PlayerId) -> Option<NormalizedBlockStep> {
         let (asked, remaining) = self
             .cursor
             .advance(game, DeclarationKind::Blockers, player)?;
@@ -944,15 +931,7 @@ impl BlockPlanNormalizer {
         })
     }
 
-    pub(crate) fn all_committed(&self) -> bool {
-        self.planned.iter().all(|entry| entry.committed)
-    }
-
-    pub(crate) fn all_asked(&self) -> bool {
-        self.cursor.all_asked()
-    }
-
-    pub(crate) fn planned(&self) -> &[PlannedBlockEntry] {
+    fn planned(&self) -> &[PlannedBlockEntry] {
         &self.planned
     }
 }

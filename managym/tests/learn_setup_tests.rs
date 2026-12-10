@@ -60,7 +60,7 @@ fn learn_authored_setup_keeps_main_decks_and_sideboards_together_in_both_seats()
         for (player, config) in configs.iter().enumerate() {
             let roster = &game.state.players[player].sideboard;
             assert_eq!(roster.len(), config.deck.sideboard.values().sum::<usize>());
-            for &card in roster {
+            for &card in roster.iter() {
                 assert_eq!(game.state.cards[card].owner, PlayerId(player));
                 assert_eq!(game.state.zones.zone_of(game.state.object_of(card)), None);
                 assert!(!game.state.players[player].deck.contains(&card));

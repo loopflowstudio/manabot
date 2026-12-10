@@ -213,7 +213,7 @@ def test_snapshot_rejects_corrupt_replay_and_retains_unjournaled_hot_state() -> 
             },
             "unknown field",
         ),
-        ({"card_digest": "bad"}, "card_digest"),
+        ({"card_digest": "bad"}, "replay_digest"),
         ({"state_digest": "bad"}, "replay_digest"),
         ({"player_policies": ["random", "random"]}, "replay_digest"),
         ({"decision_memory": True}, "replay_digest"),
@@ -438,7 +438,8 @@ def test_banked_branch_round_trips_through_replay_and_academy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from managym.academy import trace
-    from managym.academy.watch import import_game, inspect_watch
+    from managym.academy.watch import import_game
+    from tests.academy.recordings import choice_at, recording_index
 
     monkeypatch.setattr(trace, "TRACES_DIR", tmp_path / "academy")
     shuffle_seed = 77665544332211
@@ -540,13 +541,13 @@ print(json.dumps([before, position_evidence(env)]))
     imported = import_game(json.loads(raw))
     assert (imported["stop"], imported["count"]) == ("interrupted", committed)
     for ordinal in range(committed):
-        shown = inspect_watch(imported["id"], ordinal)
+        shown = choice_at(imported["id"], ordinal)
         assert shown["observation"]["opponent"]["hand"] == []
-        revealed = inspect_watch(imported["id"], ordinal, reveal=True)
+        revealed = choice_at(imported["id"], ordinal, reveal=True)
         assert revealed["observation"]["opponent"]["hand"]
         assert revealed["decision"] == shown["decision"]
         for view in (shown, revealed):
-            assert view["source_kind"] is None
+            assert recording_index(imported["id"])["source_kind"] is None
             assert str(shuffle_seed) not in json.dumps(view)
             assert "987654321123" not in json.dumps(view)
 
@@ -569,13 +570,40 @@ print(json.dumps([before, position_evidence(env)]))
 
 
 def checksummed_replay(env: managym.Env, **fields: object) -> str:
-    """Simulate a writer with different rules while retaining a valid replay checksum."""
+    """Encode a replay with amended fields and a valid checksum."""
     saved = json.loads(env.snapshot().to_replay_json()) | fields
     del saved["replay_digest"]
     canonical = json.dumps(
         saved, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode()
     return json.dumps(saved | {"replay_digest": blake3(canonical).hexdigest()})
+
+
+def test_snapshot_from_another_catalog_opens_in_replay_and_academy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from managym.academy import trace
+    from managym.academy.watch import import_game
+
+    monkeypatch.setattr(trace, "TRACES_DIR", tmp_path / "academy")
+    env = managym.Env(seed=42)
+    env.reset(setup())
+    env.step(0)
+    raw = checksummed_replay(env, card_digest="other-catalog")
+
+    snapshot = managym.GameSnapshot.from_replay_json(raw)
+    assert snapshot.restore().state_digest() == env.state_digest()
+
+    path = tmp_path / "branch.json"
+    path.write_text(raw)
+    replay = walk(read_record(path))
+    assert replay.cards_differ and replay.build_differs
+    assert [decision.chosen for decision in replay] == [0]
+    assert replay.stop is not None and replay.stop.status == "interrupted"
+    assert replay.env.state_digest() == env.state_digest()
+
+    imported = import_game(json.loads(raw))
+    assert (imported["stop"], imported["count"]) == ("interrupted", 1)
 
 
 @pytest.mark.parametrize(
@@ -592,8 +620,8 @@ def test_valid_replay_from_changed_rules_keeps_verified_decisions(
     env.reset(setup())
     env.step(0)
     env.step(0)
-    raw = checksummed_replay(env, **fields)
-    with pytest.raises(managym.AgentError, match=reason):
+    raw = checksummed_replay(env, card_digest="other-catalog", **fields)
+    with pytest.raises(managym.AgentError, match=rf"{reason}.*snapshot cards differ:"):
         managym.GameSnapshot.from_replay_json(raw)
     path = tmp_path / "branch.json"
     path.write_text(raw)
@@ -602,6 +630,23 @@ def test_valid_replay_from_changed_rules_keeps_verified_decisions(
     assert [decision.index for decision in replay] == [0]
     assert replay.stop is not None
     assert (replay.stop.status, replay.stop.index) == ("diverged", 1)
+    assert replay.stop.reason and replay.stop.reason.startswith("record cards differ:")
+
+
+def test_snapshot_from_another_catalog_rejects_missing_deck_card() -> None:
+    env = managym.Env(seed=42)
+    env.reset(setup())
+    players = json.loads(env.snapshot().to_replay_json())["player_configs"]
+    players[0]["decklist"] = {"Unknown card": 12}
+    raw = checksummed_replay(env, card_digest="other-catalog", player_configs=players)
+
+    with pytest.raises(
+        managym.AgentError, match="unknown card.*snapshot cards differ:"
+    ):
+        managym.GameSnapshot.from_replay_json(raw)
+    record = record_from_row(json.loads(raw))
+    with pytest.raises(ValueError, match=r"record cards differ:.*Open it with managym"):
+        walk(record)
 
 
 @pytest.mark.parametrize(
@@ -646,7 +691,7 @@ def test_record_reader_checks_snapshot_replay_before_projection(field: str) -> N
     env.reset(setup())
     saved = json.loads(env.snapshot().to_replay_json())
     saved[field] = "edited"
-    with pytest.raises(ValueError, match="digest mismatch"):
+    with pytest.raises(ValueError, match="replay_digest mismatch"):
         records_from_source(saved)
 
 
@@ -655,7 +700,8 @@ def test_watch_publishes_the_determinized_offers(
 ) -> None:
     from managym.academy import trace
     from managym.academy.recording import Recording
-    from managym.academy.watch import import_game, inspect_watch
+    from managym.academy.watch import import_game
+    from tests.academy.recordings import choice_at
 
     monkeypatch.setattr(trace, "TRACES_DIR", tmp_path)
     multi_land = managym.GameSetup(
@@ -683,9 +729,9 @@ def test_watch_publishes_the_determinized_offers(
     assert len(offers) != len(original.action_space.actions)
     branch.step(len(offers) - 1)
     imported = import_game(json.loads(branch.snapshot().to_replay_json()))
-    shown = inspect_watch(imported["id"], imported["count"] - 1)
+    shown = choice_at(imported["id"], imported["count"] - 1)
     assert len(shown["decision"]["frame"]["offers"]) == len(offers)
-    assert shown["decision"]["offer"]["label"] == "Pass priority"
+    assert shown["label"] == "Pass priority"
     # Review marks the re-dealt decision, and only it, without the seed.
     recording = Recording(imported["id"], trace.load_trace(imported["id"]))
     choices = [
@@ -837,7 +883,8 @@ def test_pending_adventure_target_command_survives_cold_restore() -> None:
 
 
 def test_pending_exude_toxin_x_replays_payment_and_resolution_shuffle() -> None:
-    env = managym.Env(seed=42)
+    # Keep both priority stops, including a seat whose only action is to pass.
+    env = managym.Env(seed=42, skip_trivial=False)
     env.reset(
         managym.GameSetup(
             [
@@ -896,7 +943,6 @@ def test_pending_exude_toxin_x_replays_payment_and_resolution_shuffle() -> None:
     before = json.loads(env.search_witness_json())["rng_continuation"]
     space = ObservationSpace()
     for branch in (env, restored):
-        assert "cost {X}{B}{B}; mana value 3" in capture_text_decision(branch).text
         for viewer in (0, 1):
             obs = branch.observation_for_player(viewer)
             row = observation_arrays(space, obs)["stack"][0]
@@ -907,11 +953,37 @@ def test_pending_exude_toxin_x_replays_payment_and_resolution_shuffle() -> None:
             assert item.characteristics.name == "Exude Toxin"
             assert item.characteristics.mana_cost.mana_value == 2
             assert item.effective_mana_value == 3
+            wire = obs.toJSON()
+            assert "effective_mana_value" not in json.loads(wire)["stack_objects"][0]
+            restored_observation = managym.Observation.from_json(wire)
+            assert restored_observation.stack_objects[0].effective_mana_value == 3
+            assert restored_observation.toJSON() == wire
+            item.x = 2
+            assert item.effective_mana_value == 4
         assert (
             sum(p.tapped for p in branch.observation_for_player(0).agent_permanents)
             == 3
         )
-    replay_priority_until_stack_empty(env, restored)
+    first = env.current_agent_index()
+    assert first is not None
+    for viewer in (first, 1 - first):
+        for branch in (env, restored):
+            assert branch.current_agent_index() == viewer
+            lines = capture_text_decision(branch).text.splitlines()
+            [spell_line] = [
+                line for line in lines if line.startswith("S1 (Exude Toxin):")
+            ]
+            assert (
+                "X = 1;" in spell_line and "cost {X}{B}{B}; mana value 3" in spell_line
+            )
+        frame = decision_frame(env)
+        [passed] = [o for o in frame.offers if o["verb"] == "pass_priority"]
+        assert_replayed_command(
+            env,
+            restored,
+            Command(f"pass-{viewer}", frame.revision, passed["id"]).to_json(),
+        )
+    assert not env.observation_for_player(0).stack_objects
     assert json.loads(env.search_witness_json())["rng_continuation"] != before
     assert env.search_witness_json() == restored.search_witness_json()
     assert env.state_digest() == restored.state_digest()

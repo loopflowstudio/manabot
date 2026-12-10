@@ -7,10 +7,9 @@ for a checkpoint that adds names onto definitions); padding is zero. Definition 
 joins and are never treated as numerical magnitudes.
 
 Input v9 also offers naming *groups*: ordinary native choices that narrow the
-pending prompt to a contiguous span of sorted names. A group's vector is the
-mean of its members' name vectors, computed exactly from a prefix sum over the
-name table, so every member receives gradient and distinct spans stay distinct
-without encoding member programs on each step.
+pending prompt to a span of eligible sorted names. A group's vector is the
+mean of its members' name vectors, computed from a prefix sum over the name
+table and, when needed, its artifact subsequence.
 """
 
 import numpy as np
@@ -33,8 +32,6 @@ class NameCandidateEncoder(nn.Module):
         self.onto_definitions = onto_definitions
         self.register_buffer("definitions", torch.from_numpy(definitions))
         self.embedding = nn.Embedding(len(definitions), hidden_dim, padding_idx=0)
-        # Bucketed shapes join names without a data-dependent selection.
-        self.bucketed = False
         # Optional definition joins are already bound by checkpoint admission.
         # Several validated names may refer to one definition; retain all edges.
         self.register_buffer(
@@ -42,18 +39,24 @@ class NameCandidateEncoder(nn.Module):
             torch.from_numpy(program_rows) if program_rows is not None else None,
         )
 
-        # Static catalog routes are prepared once on the host; neither the
-        # route nor the derived mask is checkpoint state or a learned identity.
-        named = self.definitions != 0
-        self.register_buffer("_public_mask", named, persistent=False)
+        # Static catalog routes are prepared once on the host; neither
+        # `_public_names` nor `_public_rows` is checkpoint state or a learned identity.
+        public_names = (self.definitions != 0).nonzero().flatten()
+        self.register_buffer("_public_names", public_names, persistent=False)
         self.register_buffer(
-            "_public_names", named.nonzero().flatten(), persistent=False
+            "_public_rows",
+            torch.from_numpy(program_rows)[public_names]
+            if program_rows is not None
+            else None,
+            persistent=False,
         )
 
     def forward(self, batch: Prepared[torch.Tensor]) -> torch.Tensor:
         """Embed legal names and the mean member vector of each naming group."""
         embedded = self.embedding(batch.name_rows)
         names = self.embedding.weight[1:]
+        if batch.artifact_name_rows.numel():
+            names = torch.cat([names, self.embedding(batch.artifact_name_rows)])
         prefix = torch.cat([names.new_zeros((1, names.shape[1])), names.cumsum(0)])
         totals = prefix[batch.group_last] - prefix[batch.group_first]
         groups = torch.where(
@@ -78,19 +81,9 @@ class NameCandidateEncoder(nn.Module):
         """
         if not self.onto_definitions:
             return programs
-        assert self.program_rows is not None
-        named = self._public_mask
-        if self.bucketed:
-            # Definition-free names add zero to padding row 0.
-            return programs.index_add(
-                0,
-                self.program_rows,
-                torch.where(named[:, None], self.embedding.weight, 0).to(
-                    programs.dtype
-                ),
-            )
+        assert self._public_rows is not None
         return programs.index_add(
             0,
-            self.program_rows[self._public_names],
+            self._public_rows,
             self.embedding.weight[self._public_names].to(programs.dtype),
         )

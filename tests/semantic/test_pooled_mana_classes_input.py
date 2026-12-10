@@ -118,18 +118,25 @@ def test_animal_attendant_mana_and_cast_receipt_reach_input_and_text() -> None:
     )
     env.step(cast)
     for _ in range(8):
+        # The spell is on the stack from its announcement (CR 601.2a); it is
+        # cast once nothing is left to pay.
         obs = env.observation_for_player(owner)
-        if obs.stack_objects:
+        pay = next(
+            (
+                index
+                for index, action in enumerate(obs.action_space.actions)
+                if int(action.action_type)
+                in (ActionEnum.PAY_COST, ActionEnum.CHOOSE_MODE)
+            ),
+            None,
+        )
+        if pay is None:
             break
         _assert_encodes(env, obs)
-        pay = next(
-            index
-            for index, action in enumerate(obs.action_space.actions)
-            if int(action.action_type) in (ActionEnum.PAY_COST, ActionEnum.CHOOSE_MODE)
-        )
         env.step(pay)
     else:
-        raise AssertionError("Uncle's Musings did not reach the stack")
+        raise AssertionError("Uncle's Musings was not paid for")
+    assert obs.stack_objects
     actor = env.current_agent_index()
     assert actor is not None
     for viewer in (owner, 1 - owner):

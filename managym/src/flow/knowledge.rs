@@ -58,16 +58,77 @@ impl LibraryTopAnnouncement {
 }
 
 impl Game {
+    /// A private choice among the top `count` cards hides what the public
+    /// remembers there; the decklist keeps the printings already seen.
+    pub(super) fn forget_public_library_prefix(&mut self, owner: PlayerId, count: usize) {
+        self.remember_library_decklist(owner);
+        self.state
+            .known_library_mut(owner)
+            .public
+            .retain(|position, _| *position >= count);
+    }
+
+    /// Whether this library appearance is revealed, by a continuous
+    /// library-top effect (CR 401.6) or by the resolving instruction
+    /// (CR 701.20a). Reordering it ends that appearance (CR 701.20d).
     pub(super) fn was_revealed_in_library(&self, owner: PlayerId, object: ObjectId) -> bool {
         self.state
             .library_top_exposure
             .as_ref()
-            .is_some_and(|state| state[owner.0].revealed.contains(&object))
+            .is_some_and(|state| state[owner.0].contains(object))
+    }
+
+    /// The resolving spell or ability keeps these cards revealed while they
+    /// stay in their library (CR 701.20a). Cards elsewhere are not recorded.
+    pub(crate) fn reveal_in_library(&mut self, objects: &[ObjectId]) {
+        for &object in objects {
+            if self.state.zones.zone_of(object) == Some(ZoneType::Library) {
+                let owner = self.state[object].owner;
+                self.state
+                    .library_top_exposure_mut(owner)
+                    .instruction
+                    .insert(object);
+            }
+        }
+    }
+
+    /// A finished spell, ability or rule batch stops revealing the library
+    /// cards it revealed; continuous library-top reveals continue.
+    pub(super) fn end_instruction_reveals(&mut self) {
+        let Some(exposure) = self.state.library_top_exposures_mut() else {
+            return;
+        };
+        for seat in exposure.iter_mut() {
+            seat.instruction.clear();
+        }
+        if exposure.iter().all(|seat| seat.is_empty()) {
+            *self.state.library_top_exposures_mut() = None;
+        }
+    }
+
+    pub(crate) fn has_instruction_reveals(&self) -> bool {
+        self.state
+            .library_top_exposure
+            .as_ref()
+            .is_some_and(|state| state.iter().any(|seat| !seat.instruction.is_empty()))
     }
 
     pub(crate) fn forget_library_order(&mut self, owner: PlayerId) {
         self.remember_library_decklist(owner);
         self.state.known_library_mut(owner).forget_order();
+    }
+
+    /// Whether both seats know this library card where it lies.
+    pub(crate) fn library_position_is_public(&self, object: ObjectId) -> bool {
+        let owner = self.state[object].owner;
+        self.library_from_top(owner)
+            .position(|other| other == object)
+            .is_some_and(|position| {
+                self.state.players[owner.0]
+                    .known_library
+                    .public
+                    .contains_key(&position)
+            })
     }
 
     /// `owner`'s library from the top: position 0 is the next card drawn.
@@ -158,7 +219,20 @@ impl Game {
         Some(object)
     }
 
-    /// Both seats learn the positions of revealed library cards (Genesis Wave).
+    /// Reveal these cards; those in a library stay revealed until the
+    /// resolving instruction finishes (CR 701.20a).
+    pub(super) fn reveal_cards(&mut self, objects: &[ObjectId]) {
+        self.remember_revealed_decklists(objects);
+        for &object in objects {
+            self.emit(crate::flow::event::GameEvent::CardRevealed {
+                owner: self.state[object].owner,
+                definition: self.state[object].definition_id,
+            });
+        }
+        self.reveal_in_library(objects);
+    }
+
+    /// Both seats learn the positions of revealed library cards.
     pub(crate) fn reveal_library_objects(&mut self, owner: PlayerId, objects: &[ObjectId]) {
         self.state.library_order_pins_mut(owner).extend(objects);
         let facts = self.library_positions_of(owner, objects);
@@ -198,13 +272,7 @@ impl Game {
         let result = accept(self);
         if result.is_err() {
             self.abort_announcement(kind);
-        } else if matches!(
-            kind,
-            Announcement::Spell
-                | Announcement::Ability
-                | Announcement::Land
-                | Announcement::Foretell
-        ) {
+        } else {
             // CR 104.4b: a successful priority action breaks a pass loop.
             self.state.priority_mut().clear_loop_watch();
         }
@@ -229,7 +297,7 @@ impl Game {
 
     pub(super) fn complete_announcement(&mut self, kind: Announcement) {
         if self.close_announcement(kind) {
-            self.refresh_visible_library_tops();
+            self.refresh_visible_cards();
         }
     }
 
@@ -246,9 +314,35 @@ impl Game {
         }
     }
 
-    /// Reconcile access after a complete rules instruction, before the next
-    /// instruction or its offers can bind the top's exact appearance.
+    /// Retain evidence after a complete rules instruction, before the next
+    /// instruction can change the exposed cards or remove access.
+    pub(crate) fn refresh_visible_cards(&mut self) {
+        let has_grant = self.may_have_visibility_statics();
+        if has_grant {
+            for owner in [PlayerId(0), PlayerId(1)] {
+                if !self
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Hand, owner)
+                    .is_empty()
+                    && self.reveals_opponent_hand(self.next_player(owner))
+                {
+                    // Telepathy exposes the physical cards now. Retain deck
+                    // minima without granting access to future hand slots.
+                    self.remember_decklist(owner, &[]);
+                }
+            }
+        }
+        self.reconcile_library_tops(has_grant);
+    }
+
+    /// Sampling refreshes the branch's library facts without recording a
+    /// sampled hand as real evidence for its other seat.
     pub(crate) fn refresh_visible_library_tops(&mut self) {
+        self.reconcile_library_tops(self.may_have_visibility_statics());
+    }
+
+    fn reconcile_library_tops(&mut self, has_grant: bool) {
         if self.state.library_top_announcement.is_some() {
             let tops = self.library_tops();
             let announcement = self.state.library_top_announcement_mut().as_mut().unwrap();
@@ -258,7 +352,7 @@ impl Game {
                 }
             }
         }
-        let access = if self.may_look_at_library_top() {
+        let access = if has_grant {
             self.library_top_access()
         } else if self.state.library_top_exposure.is_some() {
             [LibraryTopAccess::Hidden; 2]
@@ -280,7 +374,7 @@ impl Game {
             .state
             .library_top_exposure
             .as_ref()
-            .is_some_and(|state| state.iter().all(|exposure| exposure.revealed.is_empty()))
+            .is_some_and(|state| state.iter().all(|exposure| exposure.is_empty()))
         {
             *self.state.library_top_exposures_mut() = None;
         }
@@ -296,11 +390,24 @@ impl Game {
         if previous == top {
             return top;
         }
+        // Only a continuous reveal ends when its card returns to the top.
+        let shown_before = |object| {
+            self.state
+                .library_top_exposure
+                .as_ref()
+                .is_some_and(|state| state[owner.0].revealed.contains(&object))
+        };
         let current = match top {
-            Some(object) if self.was_revealed_in_library(owner, object) => {
-                let renewed = self.state.renew_library_appearance(owner, object);
+            Some(object) if shown_before(object) => {
+                let appearance = self.latest_appearance(object).expect("library top");
+                let transition = self.renew_library_appearance(owner, appearance);
+                let renewed = transition.arrival.into_id();
                 if let Some(announcement) = self.state.library_top_announcement_mut() {
-                    announcement.renew_top(owner, object, renewed);
+                    announcement.renew_top(
+                        owner,
+                        transition.departed.expect("renewed library top").id(),
+                        renewed,
+                    );
                 }
                 Some(renewed)
             }
@@ -388,6 +495,14 @@ impl Game {
                     facts.extend(self.library_positions_of(owner, objects));
                 }
             }
+        }
+        let pending: Vec<_> = self
+            .inspected_library_movers(viewer)
+            .into_iter()
+            .filter(|object| self.state.zones.contains(*object, ZoneType::Library, owner))
+            .collect();
+        if !pending.is_empty() {
+            facts.extend(self.library_positions_of(owner, &pending));
         }
         if let Some(suspended) = &self.state.suspended_decision {
             for decision in suspended.decisions() {

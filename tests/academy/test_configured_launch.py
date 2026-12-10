@@ -26,6 +26,7 @@ from managym.academy.launch import (
 )
 from managym.academy.opponent import policy_registry
 from managym.search import SearchConfig
+from tests.academy.recordings import choice_at, recording_index
 from tests.academy.socket_messages import settled_message
 from tests.academy.test_play_modes import finish
 from tests.academy.test_policy_search_play import SearchFactory
@@ -85,9 +86,7 @@ def test_game_launch_preserves_config_pending_decision_and_identity(
     with _play_socket(academy) as ws:
         message = _start_launch(ws, launch_id)
         assert message["type"] == "observation", message
-        frame = (
-            message["recovery"]["frame"] if "recovery" in message else message["frame"]
-        )
+        frame = message["recovery"]["frame"]
         assert frame["prompt"] and frame["offers"]
         assert message["launch_setup"]["hero_deck"] == "gw_allies"
         assert "seed" not in message["launch_setup"]
@@ -97,7 +96,7 @@ def test_game_launch_preserves_config_pending_decision_and_identity(
         assert session.trace.config.villain_type == "passive"
         assert session.trace.config.hero_deck_name == "gw_allies"
         again = _start_launch(ws, launch_id)
-        assert again["frame"]["match_id"] == frame["match_id"]
+        assert again["recovery"]["frame"]["match_id"] == frame["match_id"]
 
 
 def test_a_launch_starts_one_game_however_often_it_is_opened(
@@ -435,39 +434,24 @@ def test_replay_needs_optional_manabot(
 def test_evaluation_replay_reuses_recording_and_rejects_tampering(
     academy: Academy, tmp_path: Path
 ) -> None:
-    from manabot.eval.match import play_cell
-    from manabot.sim.replay import read_trace
-    from managym.academy.watch import inspect_watch
-    from tests.eval.arena_fixture import arena_fixture
+    from managym.academy.watch import import_game
+    from tests.fixtures.evaluation_record import evaluation_record
 
-    contract = arena_fixture()
-    _, trace, receipt = play_cell(
-        key=contract.key,
-        player_a=contract.anchors[0],
-        player_b=contract.anchors[1],
-        deal_seeds=(777,),
-        legs=(0,),
-        out_dir=tmp_path / "arena",
-    )
-    assert receipt["passed"]
-    source = Path(trace["path"])
+    source = evaluation_record(tmp_path / "arena")
     original = source.read_bytes()
     records = read_games(source)
     launched = academy.replay(source, game=0)
     assert source.read_bytes() == original
     assert academy.replay(source, game=records[0].digest[:12]) == launched
     trace_id = parse_qs(urlparse(launched.url).query)["trace"][0]
-    inspected = inspect_watch(trace_id, 0, None)
-    assert inspected["count"] == len(read_trace(source)[0]["decisions"])
+    index = recording_index(trace_id)
+    assert index["source_kind"] == "evaluation"
     assert academy.replay(trace_id).url.endswith(f"trace={trace_id}")
-    broken = copy.deepcopy(read_trace(source)[0])
-    broken["decisions"][0]["command"]["offer_id"] += 1
-    bad = tmp_path / "bad.json"
-    bad.write_text(json.dumps(broken))
-    with pytest.raises(AcademyLaunchError) as error:
-        academy.replay(bad)
-    assert error.value.code == "replay.rejected"
-    assert "mismatches" in error.value.message
+    broken = json.loads(original)
+    actions = broken["games"][0]["actions"]
+    actions[0] = 1 - actions[0]
+    # An edited record opens only as far as its verified prefix.
+    assert import_game(broken)["stop"] == "diverged"
 
 
 def test_replay_verification_does_not_import_torch() -> None:
@@ -548,7 +532,6 @@ def test_exported_game_source_label_and_import_rejection_messages(
 ) -> None:
     from manabot.infra.identity import canonical_sha256
     from manabot.sim.replay import read_trace, write_trace
-    from managym.academy.watch import inspect_watch
     from scripts.release.academy_replay_smoke import write_example_trace
 
     source = tmp_path / "source.game.jsonl.gz"
@@ -561,7 +544,7 @@ def test_exported_game_source_label_and_import_rejection_messages(
     write_trace(source, [game])
     launched = academy.replay(source)
     trace_id = parse_qs(urlparse(launched.url).query)["trace"][0]
-    assert inspect_watch(trace_id, 0, None)["source_kind"] == "training"
+    assert recording_index(trace_id)["source_kind"] == "training"
     with TestClient(server.app) as client:
         edited = copy.deepcopy(game)
         edited["source"]["kind"] = "evaluation"
@@ -675,7 +658,6 @@ def test_cli_search_specs_reach_the_shared_python_launch_api(
 
 def test_native_seat_record_opens_from_file(academy: Academy, tmp_path: Path) -> None:
     import managym
-    from managym.academy.watch import inspect_watch
     from managym.recording import RecordedVectorEnv
 
     games = tmp_path / "games.jsonl"
@@ -694,8 +676,12 @@ def test_native_seat_record_opens_from_file(academy: Academy, tmp_path: Path) ->
     original = games.read_bytes()
     launched = academy.replay(games)
     trace_id = parse_qs(urlparse(launched.url).query)["trace"][0]
-    opening = inspect_watch(trace_id, 0)
+    opening = choice_at(trace_id, 0)
     assert opening["decision"]["viewer"] == 0
-    assert opening["count"] > read_games(games)[0].decisions == 3
+    assert (
+        sum(p["kind"] == "choice" for p in recording_index(trace_id)["positions"])
+        > read_games(games)[0].decisions
+        == 3
+    )
     assert academy.replay(games) == launched
     assert games.read_bytes() == original

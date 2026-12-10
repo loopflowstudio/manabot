@@ -18,6 +18,7 @@ from manabot.env.observation import (
     FACT_KIND_INDEX,
     FACT_VALUE_INDEX,
     ObservationSpace,
+    column,
 )
 from manabot.policy.buckets import AXES, BucketSizes, sizes_of
 import managym
@@ -185,12 +186,24 @@ class ObservationSelection:
         ):
             raise ValueError("decision-memory prefix batch mismatch")
 
+    def __len__(self) -> int:
+        return len(self.coordinates)
+
+    @property
+    def seats(self) -> np.ndarray:
+        return self.project("agent_player")[:, 0, column("agent_player", "seat")]
+
+    @property
+    def action_capacity(self) -> int:
+        return self.layout.limits.actions
+
     def __reduce__(
         self,
     ) -> tuple[
         type,
         tuple[
             ObservationSpace,
+            column,
             tuple[BatchRow, ...],
             RetainedMemory | None,
             managym.ObservationBatch | managym.ObservationLayout | None,

@@ -40,55 +40,11 @@ function deliver(controller: GameSocketController, message: ServerMessage): void
 }
 
 describe('parseServerMessage', () => {
-  it('parses observation payloads', () => {
-    const payload = JSON.stringify({
-      type: 'observation',
-      data: {
-        game_over: false,
-        won: false,
-        turn: {
-          turn_number: 1,
-          phase: 'PRECOMBAT_MAIN',
-          step: 'PRIORITY',
-          active_player_id: 1,
-          agent_player_id: 1,
-        },
-        agent: {
-          player_index: 0,
-          id: 1,
-          is_active: true,
-          is_agent: true,
-          life: 20,
-          zone_counts: {},
-          library_count: 40,
-          hand: [],
-          graveyard: [],
-          exile: [],
-          stack: [],
-          battlefield: [],
-        },
-        opponent: {
-          player_index: 1,
-          id: 2,
-          is_active: false,
-          is_agent: false,
-          life: 20,
-          zone_counts: {},
-          library_count: 40,
-          hand: [],
-          graveyard: [],
-          exile: [],
-          stack: [],
-          battlefield: [],
-        },
-      },
-      actions: [],
-      game: 'game-id',
-    });
-
-    const parsed = parseServerMessage(payload);
-
-    expect(parsed?.type).toBe('observation');
+  it.each(['observation', 'game_over'])('requires a recovery frame for %s', type => {
+    const recovery = boltProtocolFixture.recovery;
+    expect(parseServerMessage(JSON.stringify({ type, recovery }))?.type).toBe(type);
+    expect(parseServerMessage(JSON.stringify({ type, data: recovery.frame.projection }))).toBeNull();
+    expect(parseServerMessage(JSON.stringify({ type, recovery: { frame: null } }))).toBeNull();
   });
 
   it('rejects malformed json', () => {
@@ -136,8 +92,7 @@ describe('GameSocketController offline gameplay', () => {
   it('retains the playable frame when a replacement is rejected', () => {
     const controller = new GameSocketController();
     const recovery = structuredClone(boltProtocolFixture.recovery);
-    deliver(controller, { type: 'observation', data: recovery.frame.projection,
-      actions: [], recovery } as ServerMessage);
+    deliver(controller, { type: 'observation', recovery } as ServerMessage);
     const before = gameStore.protocolFrame;
     controller.sendNewGame({ villain_type: 'policy', opponent_sha256: 'missing' });
     expect(gameStore.protocolFrame).toEqual(before);
@@ -162,8 +117,7 @@ describe('GameSocketController offline gameplay', () => {
     const controller = new GameSocketController();
     const internals = controller as unknown as { game: string | null; outboundQueue: ClientMessage[] };
     const recovery = structuredClone(boltProtocolFixture.recovery);
-    deliver(controller, { type: 'observation', data: recovery.frame.projection,
-      actions: [], recovery, game: recovery.frame.match_id } as ServerMessage);
+    deliver(controller, { type: 'observation', recovery, game: recovery.frame.match_id } as ServerMessage);
     expect(internals.game).toBe(recovery.frame.match_id);
     const reason = 'The opponent could not continue this game: Policy returned a stale decision binding.';
     deliver(controller, { type: 'error', message: reason, game_stopped: true });
@@ -206,8 +160,6 @@ describe('GameSocketController offline gameplay', () => {
 
     deliver(controller, {
       type: 'observation',
-      data: frameAt(43).projection,
-      actions: [],
       recovery: {
         ...structuredClone(boltProtocolFixture.recovery),
         frame: frameAt(43),
@@ -383,10 +335,10 @@ describe('GameSocketController presentation seam', () => {
       presentation_cursor: 901,
       presentation_tail: LIGHTNING_BOLT_PRESENTATION.events.slice(1),
     };
-    deliver(controller, { type: 'observation', data: recovery.frame.projection, actions: [], recovery });
+    deliver(controller, { type: 'observation', recovery });
     expect(gameStore.protocolFrame?.revision).toBe(43);
     expect(presentationPlayer.events.map(event => event.seq)).toEqual([900, 901, 902, 903, 904]);
-    deliver(controller, { type: 'observation', data: recovery.frame.projection, actions: [], recovery });
+    deliver(controller, { type: 'observation', recovery });
     expect(presentationPlayer.events).toHaveLength(5);
   });
 
@@ -448,8 +400,6 @@ describe('GameSocketController presentation seam', () => {
     const first = new GameSocketController();
     deliver(first, {
       type: 'observation',
-      data: recovery.frame.projection,
-      actions: [],
       recovery,
     });
     const firstProjection = structuredClone(gameStore.protocolFrame);
@@ -461,8 +411,6 @@ describe('GameSocketController presentation seam', () => {
     const refreshed = new GameSocketController();
     deliver(refreshed, {
       type: 'observation',
-      data: recovery.frame.projection,
-      actions: [],
       recovery,
     });
 
@@ -481,7 +429,7 @@ it('retains retry and work metadata when first recovery resets match state', () 
   const retry = {code: 'mirror_deadline_exceeded', message: 'Search deadline exceeded.', match_id: recovery.frame.match_id, expected_revision: recovery.frame.revision};
   const work = {scope: 'match' as const, setup_id: null, loading_seat: null, operation_id: 'search', sequence: 1, kind: 'search' as const, started_at: 1,
     match_id: recovery.frame.match_id, revision: recovery.frame.revision, chooser: 1, state: 'failed' as const};
-  deliver(controller, {type: 'observation', data: recovery.frame.projection, actions: [], recovery,
+  deliver(controller, {type: 'observation', recovery,
     game: recovery.frame.match_id, mirror_retry: retry, work});
   expect(gameStore.protocolFrame?.match_id).toBe(retry.match_id);
   expect(gameStore.searchRetry).toEqual(retry);
@@ -550,8 +498,6 @@ describe('grouped decisions in GameSocketController', () => {
     };
     deliver(controller, {
       type: 'observation',
-      data: frame.projection,
-      actions: [],
       recovery,
       decision_group: null,
     });
@@ -559,8 +505,6 @@ describe('grouped decisions in GameSocketController', () => {
 
     deliver(controller, {
       type: 'observation',
-      data: frame.projection,
-      actions: [],
       recovery,
       decision_group: scryGroup,
     });
@@ -569,8 +513,6 @@ describe('grouped decisions in GameSocketController', () => {
     // Mismatched frame hash is ignored.
     deliver(controller, {
       type: 'observation',
-      data: frame.projection,
-      actions: [],
       recovery,
       decision_group: { ...scryGroup, frame_hash: 'wrong-hash' },
     });
@@ -645,7 +587,7 @@ describe('open hands', () => {
     gameStore.prepareForNewGame();
     const recovery = { ...structuredClone(boltProtocolFixture.recovery), frame: frameAt(43) };
     const controller = new GameSocketController();
-    deliver(controller, { type: 'observation', data: recovery.frame.projection, actions: [], recovery, open_hand: { revision: 43, hand } });
+    deliver(controller, { type: 'observation', recovery, open_hand: { revision: 43, hand } });
     expect(gameStore.openHand).toEqual({ revision: 43, hand });
   });
 
@@ -686,7 +628,7 @@ describe('live analysis across Swap sides', () => {
   it('starts the line again from the new seat', () => {
     showing();
     const recovery = recoveryAt(43, true);
-    deliver(new GameSocketController(), { type: 'observation', data: recovery.frame.projection, actions: [], recovery });
+    deliver(new GameSocketController(), { type: 'observation', recovery });
     expect(gameStore.observation?.agent.player_index).toBe(1);
     expect(gameStore.liveAnalysis.points).toEqual([]);
   });
@@ -694,7 +636,7 @@ describe('live analysis across Swap sides', () => {
   it('keeps the line while the seat stays', () => {
     showing();
     const recovery = recoveryAt(43, false);
-    deliver(new GameSocketController(), { type: 'observation', data: recovery.frame.projection, actions: [], recovery });
+    deliver(new GameSocketController(), { type: 'observation', recovery });
     expect(gameStore.liveAnalysis.points).toEqual([point]);
   });
 
@@ -705,7 +647,7 @@ describe('live analysis across Swap sides', () => {
     const firstSwap = recoveryAt(43, true);
     firstSwap.presentation_cursor = 900;
     firstSwap.presentation_tail = LIGHTNING_BOLT_PRESENTATION.events.slice(0, 4); // seq 900..903
-    deliver(controller, { type: 'observation', data: firstSwap.frame.projection, actions: [], recovery: firstSwap });
+    deliver(controller, { type: 'observation', recovery: firstSwap });
     expect(gameStore.historyNotes.map(note => [note.actor, note.text, note.afterSeq])).toEqual([
       ['note', 'Swapped sides', 903],
     ]);
@@ -713,7 +655,7 @@ describe('live analysis across Swap sides', () => {
     const swapBack = recoveryAt(44, false);
     swapBack.presentation_cursor = 900;
     swapBack.presentation_tail = LIGHTNING_BOLT_PRESENTATION.events.slice(0, 2); // seq 900..901
-    deliver(controller, { type: 'observation', data: swapBack.frame.projection, actions: [], recovery: swapBack });
+    deliver(controller, { type: 'observation', recovery: swapBack });
     expect(gameStore.historyNotes.map(note => [note.actor, note.text, note.afterSeq])).toEqual([
       ['note', 'Swapped sides', 901],
       ['note', 'Swapped sides', 901],

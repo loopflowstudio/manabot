@@ -2,12 +2,17 @@
 
 use crate::support::{
     game::{five_color_setup, move_to_hand, Scenario},
-    inspect::can_cast,
+    inspect::{can_cast, can_play_land},
     play::{cast_card, cast_owned, settle},
 };
 use managym::{
+    agent::action::Action,
     flow::turn::StepKind,
-    state::{game_object::PlayerId, zone::ZoneType},
+    state::{
+        card::SpellProfile,
+        game_object::{ObjectId, PlayerId},
+        zone::ZoneType,
+    },
 };
 
 fn on_opponents_upkeep(s: &mut Scenario) {
@@ -27,10 +32,11 @@ fn until_my_priority(s: &mut Scenario) {
 /// noncreature spell leaves it in place, and the first creature cast ends it.
 #[test]
 fn scout_s_warning_grants_flash_to_exactly_the_next_creature_card() {
-    let mut s = five_color_setup(&["Scout's Warning", "Gray Ogre", "Sol Ring"]);
+    let mut s = five_color_setup(&["Scout's Warning", "Gray Ogre", "Sol Ring", "Dryad Arbor"]);
     let first = move_to_hand(&mut s, "Gray Ogre");
     let second = move_to_hand(&mut s, "Gray Ogre");
     let ring = move_to_hand(&mut s, "Sol Ring");
+    let arbor = move_to_hand(&mut s, "Dryad Arbor");
     on_opponents_upkeep(&mut s);
     assert!(!can_cast(&s, first));
 
@@ -39,8 +45,12 @@ fn scout_s_warning_grants_flash_to_exactly_the_next_creature_card() {
     settle(&mut s);
     until_my_priority(&mut s);
     s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+    cast_owned(&mut s, "Scout's Warning");
+    settle(&mut s);
+    until_my_priority(&mut s);
     assert!(can_cast(&s, first) && can_cast(&s, second));
     assert!(!can_cast(&s, ring), "only creature cards gain flash");
+    assert!(!can_play_land(&s, arbor));
 
     cast_card(&mut s, first);
     settle(&mut s);
@@ -81,7 +91,7 @@ fn scout_s_warning_ends_with_the_turn() {
 fn rites_of_flourishing_draws_for_each_player_and_grants_a_land_play() {
     use crate::support::{
         inspect::has_action,
-        play::{play_land, resolve_everything},
+        play::{play_land, play_land_as, resolve_everything},
     };
     use managym::agent::action::Action;
     let mut s = five_color_setup(&["Rites of Flourishing"]);
@@ -93,10 +103,16 @@ fn rites_of_flourishing_draws_for_each_player_and_grants_a_land_play() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!has_action(&s, |a| matches!(a, Action::PlayLand { .. })));
     // The opponent's draw step: their turn-based draw and the additional one.
+    let hand_before_draw = s.zone_size(1, ZoneType::Hand);
     s.advance_to_active_step(1, StepKind::Draw);
     let hand = s.zone_size(1, ZoneType::Hand);
+    assert_eq!(hand, hand_before_draw + 1);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
     resolve_everything(&mut s);
     s.assert_zone_size(1, ZoneType::Hand, hand + 1);
+    s.advance_to_active_step(1, StepKind::Main);
+    play_land_as(&mut s, 1, "Forest");
+    play_land_as(&mut s, 1, "Island");
 }
 
 #[test]
@@ -108,6 +124,119 @@ fn printed_creature_thornweald_archer() {
         1,
         &[Keyword::Reach, Keyword::Deathtouch],
     );
+}
+
+#[test]
+fn tarmogoyf_counts_distinct_types_across_both_graveyards() {
+    use crate::support::game::{enter_battlefield, plant_in_graveyard};
+
+    let mut s = five_color_setup(&["Tarmogoyf", "Traxos, Academy Guardian", "Lightning Bolt"]);
+    let goyf = enter_battlefield(&mut s, "Tarmogoyf");
+    assert_eq!(s.game().characteristics(goyf).pt(), (0, 1));
+    for player in [0, 1] {
+        plant_in_graveyard(&mut s, player, "Traxos, Academy Guardian");
+        assert_eq!(s.game().characteristics(goyf).pt(), (2, 3));
+    }
+    plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+    assert_eq!(s.game().characteristics(goyf).pt(), (3, 4));
+}
+
+#[test]
+fn tarmogoyf_counts_itself_in_an_otherwise_creatureless_graveyard() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{library_card, now},
+        play::spend_colorless,
+    };
+
+    let mut s = five_color_setup(&["Tarmogoyf"]);
+    plant_in_graveyard(&mut s, 1, "Forest");
+    let goyf = library_card(&s, 0, "Tarmogoyf");
+    assert_eq!(s.game().object_pt(goyf), (1, 2));
+    let goyf = move_card(&mut s, goyf, ZoneType::Hand);
+    assert_eq!(s.game().object_pt(goyf), (1, 2));
+    cast_card(&mut s, goyf);
+    spend_colorless(&mut s);
+    let goyf = now(&s, goyf);
+    assert_eq!(s.game().object_pt(goyf), (1, 2));
+    settle(&mut s);
+    let goyf = move_card(&mut s, goyf, ZoneType::Exile);
+    assert_eq!(s.game().object_pt(goyf), (1, 2));
+    let goyf = move_card(&mut s, goyf, ZoneType::Graveyard);
+    assert_eq!(s.game().object_pt(goyf), (2, 3));
+}
+
+#[test]
+fn tarmogoyf_counts_kindred_and_battle_but_not_supertypes() {
+    use crate::support::game::{enter_battlefield, plant_in_graveyard};
+    use managym::state::card::{CardType, CardTypes};
+
+    let mut s = five_color_setup(&[
+        "Tarmogoyf",
+        "Traxos, Academy Guardian",
+        "Lightning Bolt",
+        "Divination",
+        "Rune of Flight",
+        "Chandra, Torch of Defiance",
+        "Gray Ogre",
+    ]);
+    let goyf = enter_battlefield(&mut s, "Tarmogoyf");
+    for name in [
+        "Traxos, Academy Guardian",
+        "Lightning Bolt",
+        "Divination",
+        "Rune of Flight",
+        "Chandra, Torch of Defiance",
+        "Forest",
+    ] {
+        plant_in_graveyard(&mut s, 1, name);
+    }
+    assert_eq!(s.game().characteristics(goyf).pt(), (7, 8));
+    // No built cards have these types. Use graveyard objects with only the
+    // added type in question, and a snow supertype that must not add to the count.
+    for (kind, power) in [(CardType::Kindred, 8), (CardType::Battle, 9)] {
+        let object = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let card = &mut s.game_mut().state[object];
+        card.types = if kind == CardType::Kindred {
+            CardTypes::new([CardType::Creature, kind])
+        } else {
+            CardTypes::new([kind])
+        };
+        card.supertypes.push("Snow".into());
+        assert_eq!(s.game().characteristics(goyf).pt(), (power, power + 1));
+    }
+}
+
+/// Lightning Bolt's 3 damage does not kill a 2/3 Tarmogoyf: the Bolt reaches
+/// the graveyard as it finishes resolving, adding instant, and state-based
+/// actions then see a 3/4 with 3 damage.
+#[test]
+fn tarmogoyf_survives_the_bolt_that_grows_it() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::card_of,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Tarmogoyf", "Divination", "Lightning Bolt"]);
+    plant_in_graveyard(&mut s, 1, "Forest");
+    plant_in_graveyard(&mut s, 1, "Divination");
+    let goyf = s.force_permanent_on_battlefield(1, "Tarmogoyf");
+    let goyf_card = card_of(&s, goyf);
+    assert_eq!(s.game().characteristics(goyf).pt(), (2, 3));
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(goyf)));
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, bolt),
+        Some(ZoneType::Graveyard)
+    );
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, goyf_card),
+        Some(ZoneType::Battlefield)
+    );
+    assert_eq!(s.game().characteristics(goyf).pt(), (3, 4));
 }
 
 #[test]
@@ -141,7 +270,9 @@ fn akroma_s_memorial_grants_abilities_to_its_controllers_creatures_and_detaches_
     s.game_mut().state.permanents[aura]
         .as_mut()
         .unwrap()
-        .attached_to = Some(creature);
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
+        creature,
+    ));
 
     let equipment = cast(&mut s, "Embercleave");
     spend_colorless(&mut s);
@@ -150,13 +281,13 @@ fn akroma_s_memorial_grants_abilities_to_its_controllers_creatures_and_detaches_
     assert!(s.choose_target(Target::Permanent(giant)));
     settle(&mut s);
     let equipment = permanent_of(&s, equipment).unwrap();
-    assert_eq!(permanent(&s, equipment).attached_to, Some(creature));
+    assert_eq!(permanent(&s, equipment).attached_object(), Some(creature));
 
     let memorial = cast(&mut s, "Akroma's Memorial");
     spend_colorless(&mut s);
     settle(&mut s);
     assert_eq!(zone_of(&s, aura_card), Some(ZoneType::Graveyard));
-    assert_eq!(permanent(&s, equipment).attached_to, None);
+    assert_eq!(permanent(&s, equipment).attached_object(), None);
     assert_eq!(s.game().characteristics(giant).pt(), (3, 3));
     let granted = [
         Keyword::Flying,
@@ -276,7 +407,7 @@ fn akroma_s_memorial_prevents_damage_and_blocks_from_black_and_red_sources() {
 fn cr_113_12_petroglyphs_counts_abilities_and_not_continuous_effects() {
     use crate::support::{game::until_end_of_turn, inspect::card_of};
     use managym::state::{
-        card::{Keyword, Keywords},
+        card::{Keyword, Keywords, Restriction, StaticAbility, StaticScope},
         effect::Modification,
         mana::Color,
     };
@@ -287,24 +418,24 @@ fn cr_113_12_petroglyphs_counts_abilities_and_not_continuous_effects() {
     assert_eq!(s.game().characteristics(bear).pt(), (4, 4));
     for (modification, pt) in [
         (
-            Modification::<managym::state::card::LayerValue>::AddKeywords(Keywords::of(&[
+            Modification::<managym::state::ability::EffectValue>::AddKeywords(Keywords::of(&[
                 Keyword::Flying,
             ])),
             (2, 2),
         ),
         (Modification::SetColors([Color::Red].into()), (4, 4)),
-        (Modification::CantBeBlocked, (4, 4)),
+        (
+            Modification::Restriction(Restriction::CantBeBlocked),
+            (4, 4),
+        ),
     ] {
         let mut branch = s.clone();
         let aura = move_to_hand(&mut branch, "Pacifism");
         let definition = &mut branch.game_mut().state[aura];
-        use managym::state::card::{Restriction, StaticAbility, StaticRestriction, StaticScope};
         definition.statics = vec![match modification {
-            Modification::CantBeBlocked => StaticAbility::Restriction(StaticRestriction {
-                scope: StaticScope::Attached,
-                kind: Restriction::CantBeBlocked,
-                unless: None,
-            }),
+            Modification::Restriction(rule) => {
+                StaticAbility::restriction(StaticScope::Attached, rule)
+            }
             modification => {
                 StaticAbility::continuous(StaticScope::Attached, None, vec![modification])
             }
@@ -327,23 +458,348 @@ fn cr_113_12_petroglyphs_counts_abilities_and_not_continuous_effects() {
 }
 
 #[test]
-fn dryad_arbor_plays_as_a_land_and_is_subject_to_summoning_sickness() {
+fn cr_205_3c_dryad_arbor_has_distinct_land_and_creature_subtypes() {
     use crate::support::{
+        game::move_card,
         inspect::can_activate,
         play::{play_land, tap_for_mana},
     };
     use managym::state::{mana::Color, player::ManaFloats};
 
     let mut s = five_color_setup(&["Dryad Arbor"]);
+    let mut card = move_to_hand(&mut s, "Dryad Arbor");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, card));
+    for zone in [
+        ZoneType::Graveyard,
+        ZoneType::Exile,
+        ZoneType::Library,
+        ZoneType::Hand,
+    ] {
+        card = move_card(&mut s, card, zone);
+        let object = &s.game().state[card];
+        assert_eq!(object.colors(), [Color::Green].into());
+        assert!(object.mana_cost.is_none());
+    }
     s.game_mut().mana_floats[0] = ManaFloats::All;
     let arbor = play_land(&mut s, "Dryad Arbor");
     let view = s.game().characteristics(arbor);
     assert!(view.is_land() && view.is_creature());
+    assert!(view.has_subtype("Forest"));
+    assert_eq!(view.creature_types.listed(), ["Dryad"]);
     assert_eq!(view.colors, [Color::Green].into());
     assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.game().state.turn.lands_played, 1);
     assert!(!can_activate(&s, arbor));
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Main);
     tap_for_mana(&mut s, arbor);
     assert!(crate::support::inspect::tapped(&s, arbor));
+}
+
+#[test]
+fn zhao_changes_dryad_arbors_land_subtype_without_changing_its_creature_type_or_color() {
+    use crate::support::{
+        game::set_counters,
+        play::{cast, play_land, spend_colorless},
+    };
+    use managym::state::{game_object::Target, mana::Color, permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Dryad Arbor", "Zhao, the Moon Slayer", "Serpentine Ambush"]);
+    let arbor = play_land(&mut s, "Dryad Arbor");
+    let zhao = s.force_permanent_on_battlefield(0, "Zhao, the Moon Slayer");
+    set_counters(&mut s, zhao, CounterKind::Conqueror, 1);
+    let view = s.game().characteristics(arbor);
+    assert!(view.is_land() && view.is_creature());
+    assert!(view.has_subtype("Mountain"));
+    assert!(!view.has_subtype("Forest"));
+    assert_eq!(view.creature_types.listed(), ["Dryad"]);
+    assert_eq!(view.colors, [Color::Green].into());
+
+    cast(&mut s, "Serpentine Ambush");
+    assert!(s.choose_target(Target::Permanent(arbor)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(arbor).colors, [Color::Blue].into());
+}
+
+fn assert_land_play_rejected(s: &Scenario, object: ObjectId) {
+    use managym::search_state::witness;
+
+    assert!(!can_play_land(s, object));
+    let mut game = s.game().clone();
+    let actions = &mut game.action_space_mut().unwrap().actions;
+    let index = actions.len();
+    actions.push(Action::PlayLand {
+        player: PlayerId(0),
+        object,
+        profile: SpellProfile::Front,
+        route: None,
+    });
+    let before = witness(&game);
+    assert_eq!(game.step(index).unwrap_err().0, "cannot play land now");
+    assert_eq!(witness(&game), before);
+}
+
+#[test]
+fn scout_s_warning_allows_dryad_arbor_outside_main_with_a_land_play_remaining() {
+    use crate::support::play::{cast, command, play_land};
+    use managym::search_state::witness;
+
+    for (active_player, already_played) in [(1, false), (0, true), (0, false)] {
+        let mut s = five_color_setup(&["Dryad Arbor", "Scout's Warning", "Gray Ogre"]);
+        if already_played {
+            play_land(&mut s, "Island");
+        }
+        let arbor = move_to_hand(&mut s, "Dryad Arbor");
+        let forest = move_to_hand(&mut s, "Forest");
+        let ogre = move_to_hand(&mut s, "Gray Ogre");
+        s.advance_to_active_step(active_player, StepKind::End);
+        until_my_priority(&mut s);
+        assert!(!can_play_land(&s, arbor));
+        s.set_player_mana_pool(0, "2WR");
+        cast(&mut s, "Scout's Warning");
+        settle(&mut s);
+        until_my_priority(&mut s);
+        assert!(can_cast(&s, ogre), "Scout's Warning granted flash");
+        assert_land_play_rejected(&s, forest);
+        if active_player != 0 || already_played {
+            assert_land_play_rejected(&s, arbor);
+            continue;
+        }
+
+        let root = s.snapshot();
+        let (_, land_command) = command(
+            &mut s,
+            |action| matches!(action, Action::PlayLand { object, .. } if *object == arbor),
+        );
+        let mut restored = root.restore(Default::default()).unwrap();
+        restored.step_semantic_command(&land_command).unwrap();
+        assert_eq!(witness(restored.fixture_game_mut()), witness(s.game()));
+        assert_eq!(s.battlefield_permanents_named(0, "Dryad Arbor").len(), 1);
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(s.game().state.turn.lands_played, 1);
+        assert!(!can_cast(&s, ogre), "playing Dryad Arbor spent the grant");
+    }
+}
+
+#[test]
+fn scout_s_warning_allows_dryad_arbor_with_a_spell_on_the_stack() {
+    use crate::support::play::{play_land, spend_colorless};
+
+    let mut s = five_color_setup(&["Dryad Arbor", "Scout's Warning", "Sol Ring", "Gray Ogre"]);
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    cast_owned(&mut s, "Scout's Warning");
+    settle(&mut s);
+    cast_owned(&mut s, "Sol Ring");
+    spend_colorless(&mut s);
+    let stack = s.game().state.stack_objects.clone();
+    assert_eq!(stack.len(), 1);
+    assert!(can_cast(&s, ogre));
+
+    play_land(&mut s, "Dryad Arbor");
+    assert_eq!(s.game().state.stack_objects, stack);
+    assert_eq!(s.game().state.turn.lands_played, 1);
+    assert!(!can_cast(&s, ogre));
+}
+
+#[test]
+fn scout_s_warning_is_consumed_by_a_creature_land_at_sorcery_timing() {
+    use crate::support::play::play_land;
+
+    let mut s = five_color_setup(&["Dryad Arbor", "Scout's Warning", "Gray Ogre"]);
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    cast_owned(&mut s, "Scout's Warning");
+    settle(&mut s);
+    play_land(&mut s, "Dryad Arbor");
+    s.advance_to_active_step(0, StepKind::End);
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, ogre));
+}
+
+#[test]
+fn high_fae_trickster_grants_flash_timing_only_to_spells() {
+    let mut s = five_color_setup(&["High Fae Trickster", "Dryad Arbor", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "High Fae Trickster");
+    let arbor = move_to_hand(&mut s, "Dryad Arbor");
+    let forest = move_to_hand(&mut s, "Forest");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::End);
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    assert!(can_cast(&s, ogre), "High Fae Trickster grants spell timing");
+    assert_land_play_rejected(&s, arbor);
+    assert_land_play_rejected(&s, forest);
+}
+
+/// Vanilla creatures on both sides and vanilla tokens get the bonus (XMage
+/// `trueVanillaCardsTest`, `tokenTest`; Join the Dance stands in for Raise the
+/// Alarm).
+#[test]
+fn muraganda_petroglyphs_pumps_every_vanilla_creature_and_token() {
+    use crate::support::play::cast;
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&["Muraganda Petroglyphs", "Runeclaw Bear", "Join the Dance"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Muraganda Petroglyphs");
+    for player in [0, 1] {
+        let bear = s.force_permanent_on_battlefield(player, "Runeclaw Bear");
+        assert_eq!(s.game().characteristics(bear).pt(), (4, 4));
+    }
+    cast(&mut s, "Join the Dance");
+    settle(&mut s);
+    let humans = s.battlefield_permanents_named(0, "Human Token");
+    assert_eq!(humans.len(), 2);
+    for human in humans {
+        assert_eq!(s.game().characteristics(human).pt(), (3, 3));
+    }
+}
+
+/// Any ability withholds the bonus, including one that works only from hand,
+/// a granted keyword and the intrinsic mana ability of an animated basic land.
+/// Removing abilities or imposing a restriction is different from granting one.
+#[test]
+fn muraganda_petroglyphs_withholds_the_bonus_from_creatures_with_any_ability() {
+    use crate::support::{game::until_end_of_turn, inspect::card_of, play::cast};
+    use managym::state::{
+        card::CardType, effect::Modification, game_object::Target, player::ManaPayment,
+    };
+
+    let mut s = five_color_setup(&[
+        "Muraganda Petroglyphs",
+        "Runeclaw Bear",
+        "Raging Goblin",
+        "Witness Protection",
+        "Untamed Hunger",
+        "Pacifism",
+        "Apex Witchstalker",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Muraganda Petroglyphs");
+
+    // Ovinize's role: the haste creature loses all abilities and gets the bonus.
+    let goblin = s.force_permanent_on_battlefield(1, "Raging Goblin");
+    assert_eq!(s.game().characteristics(goblin).pt(), (1, 1));
+    cast(&mut s, "Witness Protection");
+    assert!(s.choose_target(Target::Permanent(goblin)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(goblin).pt(), (3, 3));
+
+    // An off-battlefield ability still counts as an ability.
+    let cycler = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let witchstalker = move_to_hand(&mut s, "Apex Witchstalker");
+    let landcycling = s.game().state[witchstalker].activated_abilities.clone();
+    let cycler_card = card_of(&s, cycler);
+    s.game_mut().state[cycler_card].activated_abilities = landcycling;
+    assert_eq!(s.game().characteristics(cycler).pt(), (2, 2));
+
+    // One aura grants a keyword. The other imposes a restriction.
+    for (aura, pt) in [("Untamed Hunger", (4, 3)), ("Pacifism", (4, 4))] {
+        let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        cast(&mut s, aura);
+        assert!(s.choose_target(Target::Permanent(bear)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(bear).pt(), pt, "{aura}");
+    }
+
+    // CR 305.6. An animated basic land still has its mana ability.
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    until_end_of_turn(
+        &mut s,
+        forest,
+        Modification::SetTypes {
+            types: vec![CardType::Land, CardType::Creature],
+            subtypes: vec!["Forest".into()],
+        },
+    );
+    until_end_of_turn(
+        &mut s,
+        forest,
+        Modification::SetBasePt {
+            power: Some(3),
+            toughness: Some(3),
+        },
+    );
+    let view = s.game().characteristics(forest);
+    assert!(view.is_creature() && view.has_subtype("Forest"));
+    assert_eq!(view.pt(), (3, 3));
+    until_end_of_turn(&mut s, forest, Modification::LoseAllAbilities);
+    assert_eq!(s.game().characteristics(forest).pt(), (5, 5));
+}
+
+#[test]
+fn muraganda_petroglyphs_loses_its_bonus_when_a_creature_gains_an_ability() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{card_of, permanent, zone_of},
+        play::cast,
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    for (spell, mana, remove_enchantment) in
+        [("Disenchant", "1W", true), ("Untamed Hunger", "2B", false)]
+    {
+        let mut s = five_color_unfunded_setup(&[
+            "Muraganda Petroglyphs",
+            "Runeclaw Bear",
+            "Lightning Bolt",
+            spell,
+        ]);
+        let glyphs = s.force_permanent_on_battlefield(0, "Muraganda Petroglyphs");
+        let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        let card = card_of(&s, bear);
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(bear)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, bear).damage, 3);
+
+        s.set_player_mana_pool(0, mana);
+        cast(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(if remove_enchantment {
+            glyphs
+        } else {
+            bear
+        })));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard), "{spell}");
+    }
+}
+
+/// Quicksilver Gargantuan's copy exception overwrites Tarmogoyf's
+/// characteristic-defining ability, so the copy has no abilities and gets the
+/// bonus while the original does not (XMage `cdaTest`, CR 707.9d).
+#[test]
+fn muraganda_petroglyphs_pumps_a_gargantuan_copy_of_tarmogoyf() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::permanent_of,
+        play::{cast, resolve_top, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&[
+        "Muraganda Petroglyphs",
+        "Tarmogoyf",
+        "Quicksilver Gargantuan",
+        "Traxos, Academy Guardian",
+        "Pacifism",
+    ]);
+    s.force_permanent_on_battlefield(0, "Muraganda Petroglyphs");
+    plant_in_graveyard(&mut s, 0, "Traxos, Academy Guardian");
+    plant_in_graveyard(&mut s, 0, "Pacifism");
+    let goyf = s.force_permanent_on_battlefield(0, "Tarmogoyf");
+    assert_eq!(s.game().characteristics(goyf).pt(), (3, 4));
+    let gargantuan = cast(&mut s, "Quicksilver Gargantuan");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(goyf)));
+    settle(&mut s);
+    let copy = permanent_of(&s, gargantuan).unwrap();
+    assert_eq!(s.game().characteristics(copy).name, "Tarmogoyf");
+    assert_eq!(s.game().characteristics(copy).pt(), (9, 9));
+    assert_eq!(s.game().characteristics(goyf).pt(), (3, 4));
 }

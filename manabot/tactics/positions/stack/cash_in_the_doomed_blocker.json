@@ -1,0 +1,109 @@
+{
+  "name": "cash_in_the_doomed_blocker",
+  "category": "stack",
+  "note": "With the destruction trigger pending, sacrifice the named blocker to Bombardment and deal the last point to the opponent. Waiting loses the blocker and the game.",
+  "decks": {
+    "hero": {
+      "Glider Kids": 1,
+      "Goblin Bombardment": 1,
+      "Plains": 38
+    },
+    "villain": {
+      "Combustion Man": 1,
+      "Plains": 39
+    }
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "battlefield": [
+        {
+          "name": "Glider Kids"
+        },
+        {
+          "name": "Goblin Bombardment"
+        },
+        {
+          "name": "Plains",
+          "tapped": true
+        }
+      ]
+    },
+    "villain": {
+      "life": 1,
+      "battlefield": [
+        {
+          "name": "Combustion Man",
+          "tapped": true
+        }
+      ]
+    }
+  },
+  "prelude": [
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "decline"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "attack",
+      "card": "Combustion Man"
+    },
+    {
+      "kind": "target",
+      "side": "hero",
+      "card": "Glider Kids"
+    }
+  ],
+  "tactic_steps": 1,
+  "win": [
+    {
+      "kind": "activate",
+      "card": "Goblin Bombardment"
+    },
+    {
+      "kind": "target",
+      "side": "villain",
+      "player": true
+    }
+  ],
+  "traps": [
+    [
+      {
+        "kind": "pass"
+      }
+    ]
+  ],
+  "win_by": 2
+}

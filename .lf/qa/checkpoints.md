@@ -79,3 +79,18 @@ Read when the change touches checkpoint loading, input readings or files an earl
   `node_modules`, `npm i playwright@1.61.1` in `.runs/<dir>/pw` uses the cached
   Chromium. Random clicks on `action-option` stall at the attack draft
   (decision group); screenshot `/?game=<id>` to read the position instead.
+- Stranded training checkpoints (record-token keys without a rename-table
+  disposition): fetch the real files from `r2://manabot/jobs/<job>/<run>`
+  (Doppler holds the R2 credentials), link them into one
+  `MANABOT_RUNS_DIR` and check `/api/opponents` lists each `available`. Then
+  open `/?opponent=<sha256>` and press Start game: the select arrives
+  preset to `policy:<sha256>`. No sibling checkout keeps Playwright
+  installed; `npm i playwright@1.61.1` in `.runs/<dir>/pw` (cached Chromium)
+  and click `primary-action`, else the first `action-option`. Rebuild the
+  extension after any merge from `main` first: a stale `.so` predates engine
+  changes the checkpoint must bind against.
+  World-bound ones need submitted decks outside Academy: pass
+  `manabot.eval.head_to_head --opponent heuristic --matchup` an authored
+  matchup with `"world":"world"`; a warm start needs `deck_source`
+  (`UniformDecks`), `match=None` and the checkpoint header's
+  `agent_hypers` and observation config.

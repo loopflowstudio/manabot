@@ -36,7 +36,7 @@ from managym.decision_memory import (
 )
 from managym.enums import ZoneEnum
 
-REPRESENTATION_VERSION = "manabot-text-10"
+REPRESENTATION_VERSION = "manabot-text-11"
 _ZONES = ("library", "hand", "battlefield", "graveyard", "stack", "exile", "command")
 _SOURCE_CARD_TYPES = frozenset(
     (
@@ -109,7 +109,7 @@ _STAGES = frozenset(
         "opening_entry",
         "priority",
         "targets",
-        "target_shares",
+        "divide",
         "announcement",
         "additional_cost",
         "payment",
@@ -143,19 +143,27 @@ _STAGES = frozenset(
         "trigger_targets",
         "trigger_mode",
         "revealed_hand",
+        "choose_revealed",
         "split_revealed",
         "partition_piles",
         "choose_pile",
         "free_cast",
+        "behold",
+        "proliferate",
+        "attach_on_entry",
+        "each_player_may",
         "linked_exile",
         "distribute_counters",
         "keep_creatures",
         "keep_permanents",
+        "each_player_chooses",
         "retarget",
         "resolution_cast",
         "surveil",
         "order_library_bottom",
         "order_library_top",
+        "order_spell_copies",
+        "choose_conniver",
     )
 )
 
@@ -253,6 +261,14 @@ _OBLIGATIONS = (
     "partition piles",
     "choose a pile",
     "choose what an entering attacker attacks",
+    "order spell copies",
+    "announce hybrid mana",
+    "proliferate",
+    "each player may",
+    "attach as it enters",
+    "each player chooses",
+    "behold",
+    "choose next conniver",
 )
 _TRIGGER_CLASSES = ("none", "ordinary trigger", "ability-triggered trigger")
 _PLACEMENT_GROUPS = (
@@ -272,11 +288,12 @@ _DELAYED_EVENTS = (
     "the upkeep",
     "its controller's end step",
     "creatures to attack",
+    "its controller to tap a matching permanent for mana",
 )
 
 
 def _frame_decision(kind: int, decision: int) -> str:
-    if kind == 6:
+    if kind in (4, 6):
         return _enum(_OBLIGATIONS, decision)
     if kind in (7, 8):
         return _enum(_TRIGGER_CLASSES, decision)
@@ -331,7 +348,7 @@ def _yes(value: bool) -> str:
 
 
 # Native `spell_profile_code`: the printed spell an offer or announcement casts.
-_SPELL_PROFILES = {1: "Adventure", 2: "Omen", 3: "back face"}
+_SPELL_PROFILES = {1: "Adventure", 2: "Omen", 3: "back face", 4: "cleaved text"}
 
 
 def _selectors(mode: int | None, ability: int | None) -> list[str]:
@@ -375,6 +392,20 @@ def _turn_history(player: managym.Player) -> str:
         )
     if history.warped_this_turn:
         parts.append("cast a spell for warp")
+    if count := history.exhaust_abilities_activated:
+        parts.append(
+            f"began {count} exhaust {'activation' if count == 1 else 'activations'}"
+        )
+    if history.speed_trigger_fired:
+        parts.append("already had their speed trigger fire")
+    if count := history.equip_abilities_activated:
+        parts.append(f"activated {count} equip abilit{'y' if count == 1 else 'ies'}")
+    if power := history.max_attack_batch_power:
+        parts.append(f"attacked with up to {power} total power at once")
+    if count := history.combat_phases:
+        parts.append(f"began {count} combat phase{'' if count == 1 else 's'}")
+    if count := history.end_steps:
+        parts.append(f"began {count} end step{'' if count == 1 else 's'}")
     if count := history.loyalty_abilities_activated:
         parts.append(f"activated {count} loyalty abilit{'y' if count == 1 else 'ies'}")
     if count := history.cards_discarded:
@@ -387,10 +418,24 @@ def _turn_history(player: managym.Player) -> str:
         parts.append("scried")
     if history.surveilled:
         parts.append("surveilled")
+    if history.proliferated:
+        parts.append("proliferated")
+    if history.flipped_coin:
+        parts.append("flipped a coin")
+    if count := history.plays_outside_hand:
+        parts.append(
+            f"played {count} land{'' if count == 1 else 's'} or spell{'' if count == 1 else 's'} from outside their hand"
+        )
+    if count := history.plus_one_counters_put_on_creatures:
+        parts.append(
+            f"put {count} +1/+1 counter{'' if count == 1 else 's'} on creatures"
+        )
     if history.searched_library:
         parts.append("searched their library")
     if amount := history.noncombat_damage_taken:
         parts.append(f"took {amount} noncombat damage")
+    if amount := history.combat_damage_taken:
+        parts.append(f"took {amount} combat damage")
     if amount := history.life_lost:
         parts.append(f"lost {amount} life")
     if amount := history.mana_spent_casting:
@@ -419,22 +464,27 @@ def spend_phrase(spending: str) -> str:
     return f"only for {spending}"
 
 
-def _mana(cost: ManaCost | managym.ManaCost | None) -> str:
-    if cost is None:
-        return "no mana cost"
+def _mana(cost: ManaCost | managym.ManaCost, *, include_x: bool = True) -> str:
     if len(cost.cost) not in (6, 7) or any(value < 0 for value in cost.cost):
         raise TextEncodingError("unsupported mana cost")
     generic = (
         cost.cost[6]
         if len(cost.cost) == 7
-        else cost.mana_value - sum(cost.cost) - len(cost.hybrid)
+        else (
+            cost.mana_value
+            - sum(cost.cost)
+            - len(cost.hybrid)
+            - 2 * len(cost.monocolored_hybrid)
+            - sum(cost.phyrexian)
+            - cost.phyrexian_any
+        )
     )
     if generic < 0:
         raise TextEncodingError("inconsistent mana value")
     if cost.x < 0:
         raise TextEncodingError("unsupported mana cost")
     symbols = (
-        "{X}" * cost.x
+        ("{X}" * cost.x if include_x else "")
         + (f"{{{generic}}}" if generic else "")
         + "".join(
             f"{{{symbol}}}" * count
@@ -449,19 +499,28 @@ def _mana(cost: ManaCost | managym.ManaCost | None) -> str:
             strict=True,
         )
     }
+    for color in cost.monocolored_hybrid:
+        symbols += "{2/" + _enum(tuple("WUBRGC"), color) + "}"
     for pair in cost.hybrid:
         if len(pair) != 2:
             raise TextEncodingError("unsupported hybrid cost")
         symbols += (
             "{"
             + "/".join(
-                _enum(tuple("WUBRGC"), value)
+                _enum(tuple("WUBRGC2"), value)
                 if isinstance(value, int)
                 else colors[value]
                 for value in pair
             )
             + "}"
         )
+    symbols += (
+        "".join(
+            f"{{{symbol}/P}}" * count
+            for symbol, count in zip("WUBRG", cost.phyrexian, strict=True)
+        )
+        + "{P}" * cost.phyrexian_any
+    )
     return (symbols or "{0}") + (
         " (restricted spending)" if getattr(cost, "spend_on_lesson", False) else ""
     )
@@ -496,28 +555,67 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "BecomeCreature": "is also a creature",
         "AllCreatureTypes": "has all creature types",
         "Nonlegendary": "isn't legendary",
+        "Legendary": "is legendary",
         "LoseAllAbilities": "loses all abilities",
         "Firebending": f"firebending {effect.amount}",
+        "ClassLevel": f"level {effect.amount}",
         "CantBeBlocked": "can't be blocked",
+        "CantBeBlockedByMoreThanOne": "can't be blocked by more than one creature",
+        "MinBlockers": f"can't be blocked except by {effect.amount} or more creatures",
+        "CantBeAttackedByMoreThanOne": "can't be attacked by more than one creature",
+        "CantAttackOrBlock": "can't attack or block",
+        "CantAttack": "can't attack",
+        "CantAttackAlone": "can't attack alone",
+        "AttacksEachCombat": "attacks each combat if able",
+        "BlocksEachCombat": "blocks each combat if able",
         "CantBeCountered": "can't be countered",
         "CantBlock": "can't block",
+        "CantBecomeUntapped": "can't become untapped",
         "DoesntUntap": "doesn't untap during its controller's untap step",
         "Saddled": "saddled",
+        "Prepared": "prepared",
+        "Harnessed": "harnessed",
+        "Suspected": "suspected (menace, can't block)",
+        "NothingCanBeCountered": "spells and abilities can't be countered",
+        "EachCreatureAttacksAndAvoidsController": (
+            "each creature attacks a player other than the effect's controller if able"
+        ),
         "CantActivateAbilities": "its activated abilities can't be activated",
+        "CantActivateNonmanaAbilities": "its nonmana abilities can't be activated",
         "MustBeBlocked": "must be blocked if able",
         "MustBeBlockedByAllAble": "all creatures able to block it do so",
         "ExileIfWouldDie": "exiled instead if it would die",
         "PreventCombatDamage": "combat damage dealt to it is prevented",
+        "PreventDamageDealtBy": "damage it would deal is prevented",
         "ExileIfWouldLeave": "exiled instead if it would leave the battlefield",
         "KeepUnspentMana": f"keeps unspent {(effect.color or '').lower()} mana",
         "NoMaximumHandSize": "no maximum hand size",
         "NextCreatureCastFlash": (
-            "the next creature card cast can be cast as though it had flash"
+            "the next creature card played can be played as though it had flash"
         ),
+        "NextSpellFree": "the next matching spell it casts can be cast without paying its mana cost",
+        "CombatRule": "creatures it controls follow a combat exception",
+        "CantBeBlockedBy": "can't be blocked except by creatures that match",
+        "SpellCost": "spells it casts cost a different amount",
+        "NextSpellCost": "the next matching spell it casts costs a different amount",
         "SkipsCombatPhasesNextTurn": "skips all combat phases of their next turn",
         "LifeTotalCantChange": "life total can't change",
+        "CantGainLife": "can't gain life",
+        "FirstCoinFlipWins": "wins the first coin flip each turn",
+        "ReuseExhaustOnceEachTurn": "may reuse an exhaust ability during their turn",
+        "ExtraPowerUpActivation": "may activate each power-up ability one more time",
+        "SeesOpponentsHands": "sees their opponents' hands",
+        "PayLifeForMana": f"may pay 2 life for each {(effect.color or '').lower()} mana",
+        "SpendAnyManaToCast": "may spend mana as though it were any type to cast certain spells",
+        "CastOnlyFromHand": "can cast spells only from their hand",
+        "CantCastOrActivateNonmana": "can't cast spells or activate nonmana abilities",
+        "CantLoseAndOpponentsCantWin": "can't lose the game and their opponents can't win the game",
+        "CantActivatePowerUp": "can't activate power-up abilities",
         "Hexproof": "has hexproof",
         "ProtectionFromEverything": "protection from everything",
+        "ProtectionFromOpponents": "protection from opponents",
+        "DoubleDamageReceived": "damage it would be dealt is doubled",
+        "LoseLandTypes": "loses all land types",
         "PhasedOut": "phased out (treated as though it doesn't exist)",
         "Control": "controlled by the effect’s controller",
         "ControlChanged": f"control changed from seat {(effect.amount or 0) + 1}",
@@ -606,6 +704,27 @@ class _Renderer:
         except KeyError as error:
             raise TextEncodingError("unbound definition") from error
 
+    def _occurrence_cost(
+        self, cost: managym.ManaCost, key: int, *, spell_name: str | None = None
+    ) -> str:
+        """State a cost on the occurrence when its definition cannot state it."""
+        symbols = _mana(cost)
+        # A zero-filled occurrence also represents an absent cost. Only the
+        # bound printing can establish an explicit {0}.
+        if symbols == "{0}":
+            return ""
+        bound = self.capture.definitions.get(str(key))
+        if (
+            bound is not None
+            and bound.mana_cost is not None
+            # An inset spell can link to the card's main face.
+            and (spell_name is None or spell_name == bound.name)
+            # Older stack entries omitted X symbols from observation JSON.
+            and symbols == _mana(bound.mana_cost, include_x=cost.x > 0)
+        ):
+            return ""
+        return f"; cost {symbols}"
+
     def taken_cost(self, definition: int | None) -> CastOption:
         """The words for a set `kicked` flag on a spell of `definition`.
 
@@ -618,6 +737,8 @@ class _Renderer:
     def decision_object(self, value: DecisionObject) -> str:
         if value.subject.kind == "player" and isinstance(value.subject.id, int):
             return self.seats[value.subject.id]
+        if value.subject.kind == "stack" and isinstance(value.subject.id, int):
+            return self.name(value.subject.id)
         if value.subject.kind != "object" or not isinstance(
             value.subject.id, ObjectRenderId
         ):
@@ -666,6 +787,10 @@ class _Renderer:
 
     def action(self, action: managym.Action) -> str:
         kind = self.action_verb(action)
+        retarget = self.capture.continuation.retarget
+        if kind == "decline" and retarget is not None and retarget.keep is not None:
+            target = retarget.keep.target
+            return f"Keep {self.decision_object(target) if target else 'unavailable target'}"
         focus = [self.name(identity) for identity in action.focus]
         first = focus[0] if focus else ""
         if (
@@ -823,7 +948,7 @@ class _Renderer:
             )
         if relation.kind != 15 and relation.active_clause is not None:
             details.append(f"active target clause {relation.active_clause + 1}")
-        if relation.decision and relation.kind not in (13, 15):
+        if relation.decision and relation.kind not in (12, 13, 15):
             details.append(_frame_decision(relation.kind, relation.decision))
         if relation.kind == 10:
             if relation.delayed_frequency is not None:
@@ -845,8 +970,15 @@ class _Renderer:
                 + _mana(
                     ManaCost(
                         cost=list(relation.cost),
-                        mana_value=sum(relation.cost) + len(relation.hybrid),
+                        mana_value=(
+                            sum(relation.cost)
+                            + len(relation.hybrid)
+                            + sum(relation.phyrexian)
+                            + relation.phyrexian_any
+                        ),
                         hybrid=[list(pair) for pair in relation.hybrid],
+                        phyrexian=list(relation.phyrexian),
+                        phyrexian_any=relation.phyrexian_any,
                         spend_on_lesson=relation.lesson,
                     )
                 )
@@ -884,6 +1016,8 @@ class _Renderer:
             details.append(f"E{slot}: {self.fact_reference(reference)}")
         if relation.attackers is not None:
             details.append(f"only {relation.attackers} may attack")
+        if relation.kind == 12 and relation.decision:
+            details.append("followed by an additional main phase")
         if relation.trigger_damage:
             details.append(f"triggering event dealt {relation.trigger_damage} damage")
         if relation.source_transforms:
@@ -982,6 +1116,16 @@ class _Renderer:
             for source, kind in player.spent_graveyard_types:
                 grantor = self.names.get(source, f"departed permanent {source}")
                 lines.append(f"Used {grantor}'s {kind} graveyard play this turn.")
+            for definition, legendary in player.combat_damage_sources:
+                source = (
+                    self.definition(definition)
+                    if definition is not None
+                    else "a face-down creature"
+                )
+                lines.append(
+                    f"Dealt combat damage this turn by {source}"
+                    f" ({'legendary' if legendary else 'nonlegendary'} then)."
+                )
             if player.hand_only_until is not None:
                 lines.append(
                     "Can cast spells only from hand, overriding permissions to cast "
@@ -992,12 +1136,20 @@ class _Renderer:
                 lines.append("Has hexproof.")
             if player.no_maximum_hand_size:
                 lines.append("Has no maximum hand size for the rest of the game.")
+            if player.enduring_story:
+                lines.append("Has an enduring story for the rest of the game.")
+            if player.speed:
+                lines.append(f"Has speed {player.speed}.")
             if player.keeps_red_mana:
                 lines.append("Keeps unspent red mana until end of turn.")
             if damage := player.noncombat_damage_taken_last_turn:
                 lines.append(f"Took {damage} noncombat damage last turn.")
             if history := _turn_history(player):
                 lines.append(f"This turn: {history}.")
+            if count := player.spells_cast_last_turn:
+                lines.append(
+                    f"Last turn: cast {count} spell{'' if count == 1 else 's'}."
+                )
             if player.extra_turns:
                 lines.append(
                     f"Will take {player.extra_turns} extra turn(s) after this one."
@@ -1005,6 +1157,11 @@ class _Renderer:
             if player.additional_combats:
                 lines.append(
                     f"Has {player.additional_combats} additional combat phase(s) "
+                    "still to come this turn."
+                )
+            if player.additional_end_steps:
+                lines.append(
+                    f"Has {player.additional_end_steps} additional end step(s) "
                     "still to come this turn."
                 )
             if state.shared_effects is None:
@@ -1070,12 +1227,16 @@ class _Renderer:
                 optional += "; put into the graveyard from the battlefield this turn"
             elif card.put_into_graveyard_this_turn:
                 optional += "; put into the graveyard this turn"
+            if card.discarded_this_turn:
+                optional += "; discarded this turn"
             for kind, count in sorted(card.counters.items()):
                 optional += f"; {kind.replace('_', ' ')} counters {count}"
             for permission in card.cast_permissions:
                 optional += "; " + self._cast_permission(permission, int(card.zone))
+            mana_cost = characteristics.mana_cost
+            cost = self._occurrence_cost(mana_cost, card.registry_key)
             lines.append(
-                f"{self.name(card.id)} [{self.definition(card.registry_key)}]: owner {self.name(card.owner_id)}; zone {_enum(_ZONES, int(card.zone))}; card power/toughness {characteristics.power}/{characteristics.toughness}; cost {_mana(characteristics.mana_cost)}; mana value {characteristics.mana_cost.mana_value}{optional}; unlisted type and keyword flags false; token {_yes(card.is_token)}; legendary {_yes(characteristics.is_legendary)}; Ally {_yes(characteristics.is_ally)}; Lesson {_yes(characteristics.is_lesson)}; ward mana value {characteristics.ward_cost}{_ward_life(characteristics)}; kicker mana value {characteristics.kicker_cost}. Rules: {characteristics.text_box or '(empty)'}"
+                f"{self.name(card.id)} [{self.definition(card.registry_key)}]: owner {self.name(card.owner_id)}; zone {_enum(_ZONES, int(card.zone))}; card power/toughness {characteristics.power}/{characteristics.toughness}{cost}; mana value {mana_cost.mana_value}{optional}; unlisted type and keyword flags false; token {_yes(card.is_token)}; legendary {_yes(characteristics.is_legendary)}; Ally {_yes(characteristics.is_ally)}; Lesson {_yes(characteristics.is_lesson)}; ward mana value {characteristics.ward_cost}{_ward_life(characteristics)}; kicker mana value {characteristics.kicker_cost}. Rules: {characteristics.text_box or '(empty)'}"
             )
         if not state.agent_cards and not state.opponent_cards:
             lines.append("Empty.")
@@ -1089,6 +1250,10 @@ class _Renderer:
             terms.append(f"cast for {_mana(permission.cost)}")
         elif permission.play_lands:
             terms.append("as a land play")
+        if permission.pay_life:
+            terms.append("paying life equal to mana value instead of the mana cost")
+        if permission.put_lore_counter_on_source:
+            terms.append("they put a lore counter on its source this turn")
         if permission.flashback:
             terms.append("with flashback, exiling the spell when it leaves the stack")
         if permission.on_adventure:
@@ -1097,6 +1262,10 @@ class _Renderer:
             terms.append("this turn only")
         if permission.through_next_turn:
             terms.append("until the end of their next turn")
+        if permission.until_your_next_end_step:
+            terms.append("until their next end step")
+        if permission.one_of:
+            terms.append("only one of its group")
         if permission.own_turn_only:
             terms.append("during their own turn only")
         if permission.after_turn is not None:
@@ -1157,6 +1326,25 @@ class _Renderer:
                 optional += f"; temporary subtypes {', '.join(permanent.temp_subtypes)}"
             if permanent.exhausted_abilities:
                 optional += f"; exhaust abilities used {permanent.exhausted_abilities}"
+            if permanent.power_up_activations:
+                optional += (
+                    f"; power-up abilities activated {permanent.power_up_activations}"
+                )
+            if permanent.phased_out:
+                optional += "; phased out"
+            for designation in permanent.designations:
+                optional += f"; {designation}"
+            if permanent.class_level:
+                optional += f"; class level {permanent.class_level}"
+            if permanent.chosen_modes:
+                optional += (
+                    f"; modes already chosen {sorted(permanent.chosen_modes)}"
+                )
+            if permanent.counters_put_this_turn:
+                kinds = ", ".join(
+                    kind.replace("_", " ") for kind in permanent.counters_put_this_turn
+                )
+                optional += f"; controller put counters on it this turn: {kinds}"
             if characteristics.printed_loyalty is not None:
                 optional += f"; printed loyalty {characteristics.printed_loyalty}"
             if permanent.loyalty_activated_this_turn:
@@ -1180,8 +1368,12 @@ class _Renderer:
                 if permanent.registry_key >= 0
                 else ""
             )
+            cost = self._occurrence_cost(
+                characteristics.mana_cost,
+                -1 if permanent.face_down else permanent.registry_key,
+            )
             lines.append(
-                f"{self.name(permanent.id)}{printing}: owner {self.name(permanent.owner_id)}; controller {self.name(permanent.controller_id)}; power/toughness {characteristics.power}/{characteristics.toughness}; damage {permanent.damage}; tapped {_yes(permanent.tapped)}; summoning sick {_yes(permanent.is_summoning_sick)}; +1/+1 counters {permanent.plus1_counters}; animated {_yes(permanent.is_animated)}; holds exile link {_yes(permanent.has_exile_link)}; cannot be blocked this turn {_yes(permanent.cant_be_blocked_this_turn)}; exile if dies this turn {_yes(permanent.exile_if_dies_this_turn)}{optional}; unlisted effective keywords false; cost {_mana(characteristics.mana_cost)}; mana value {permanent.mana_value}{_type_flags(characteristics.card_types)}; unlisted type flags false; token {_yes(permanent.is_token)}; legendary {_yes(characteristics.is_legendary)}; Ally {_yes(characteristics.is_ally)}; Lesson {_yes(characteristics.is_lesson)}; ward mana value {characteristics.ward_cost}{_ward_life(characteristics)}. Rules: {characteristics.text_box or '(empty)'}"
+                f"{self.name(permanent.id)}{printing}: owner {self.name(permanent.owner_id)}; controller {self.name(permanent.controller_id)}; power/toughness {characteristics.power}/{characteristics.toughness}; damage {permanent.damage}; tapped {_yes(permanent.tapped)}; summoning sick {_yes(permanent.is_summoning_sick)}; +1/+1 counters {permanent.plus1_counters}; animated {_yes(permanent.is_animated)}; holds exile link {_yes(permanent.has_exile_link)}; cannot be blocked this turn {_yes(permanent.cant_be_blocked_this_turn)}; exile if dies this turn {_yes(permanent.exile_if_dies_this_turn)}{optional}; unlisted effective keywords false{cost}; mana value {permanent.mana_value}{_type_flags(characteristics.card_types)}; unlisted type flags false; token {_yes(permanent.is_token)}; legendary {_yes(characteristics.is_legendary)}; Ally {_yes(characteristics.is_ally)}; Lesson {_yes(characteristics.is_lesson)}; ward mana value {characteristics.ward_cost}{_ward_life(characteristics)}. Rules: {characteristics.text_box or '(empty)'}"
             )
         if not state.agent_permanents and not state.opponent_permanents:
             lines.append("Empty.")
@@ -1220,23 +1412,38 @@ class _Renderer:
                 parts.append(f"{ability} from {label}")
         if permanent.abilities_lost:
             parts.append("has lost all abilities")
+        if permanent.back_face_up is not None:
+            face = "back" if permanent.back_face_up else "front"
+            parts.append(f"double-faced with {face} face up")
         if permanent.transforms:
             parts.append(f"transformed {permanent.transforms} times")
         for index, count in permanent.ability_resolutions:
             parts.append(
                 f"ability {index + 1} resolved {count} time{'s' if count != 1 else ''} this turn"
             )
+        for index, count in permanent.activation_resolutions:
+            parts.append(
+                f"activated ability {index + 1} resolved {count} time{'s' if count != 1 else ''} this turn"
+            )
         if permanent.used_abilities:
             used = ", ".join(str(index + 1) for index in permanent.used_abilities)
             parts.append(f"used-up abilities {used}")
         if permanent.attacked_this_turn:
             parts.append("attacked this turn")
+        if permanent.kicked:
+            parts.append(self.taken_cost(permanent.registry_key).taken)
+        if permanent.cast_with:
+            parts.append(f"cast with {permanent.cast_with.lower()}")
         if permanent.entered_this_turn:
             parts.append("entered this turn")
         for seat in permanent.combat_damage_to_players:
             parts.append(f"dealt combat damage to seat {seat} this turn")
         for target in permanent.damaged_permanents:
             parts.append(f"dealt damage to {self.name(target)} this turn")
+        for vehicle in permanent.crewed_vehicles:
+            parts.append(f"crewed {self.name(vehicle)} this turn")
+        for chosen in permanent.chosen_permanents:
+            parts.append(f"chose {self.name(chosen)}")
         if permanent.dealt_damage_this_turn:
             parts.append("dealt damage this turn")
         if permanent.copy is not None:
@@ -1292,7 +1499,15 @@ class _Renderer:
             "EndOfTurn": "until end of turn: ",
             "WhileYouControlSource": "while its source's controller controls it: ",
             "UntilYourNextTurn": "until its controller's next turn: ",
+            "UntilEndOfYourNextTurn": "until the end of its controller's next turn: ",
+            "UntilSourceCastFromExile": "until its source card is cast from exile: ",
+            "ControllersNextUntapStep": "through its controller's next untap step: ",
+            "YourNextUntapStep": "through its record controller's next untap step: ",
+            "WhileSourceOnBattlefield": "while its source remains on the battlefield: ",
+            "EndOfCombat": "until end of combat: ",
         }.get(effect.duration, "")
+        if effect.duration.startswith("WhileAffectedHasCounter("):
+            until = "while it has the counter: "
         source = (
             f" (from {self.definition(effect.source_registry_key)})"
             if effect.source_registry_key is not None
@@ -1327,10 +1542,48 @@ class _Renderer:
                 optional += f"; ward {_mana(definition.ward)}"
             if definition.ward_life is not None:
                 optional += f"; ward: pay {definition.ward_life} life"
+            cost = (
+                "no mana cost"
+                if definition.mana_cost is None
+                else f"cost {_mana(definition.mana_cost)}"
+            )
             lines.append(
-                f"{self.definition(int(key))} — {definition.name}. {types}; cost {_mana(definition.mana_cost)}{optional}; unlisted keywords false; token {_yes(definition.is_token)}. Rules: {definition.text_box or '(empty)'}"
+                f"{self.definition(int(key))} — {definition.name}. {types}; {cost}{optional}; unlisted keywords false; token {_yes(definition.is_token)}. Rules: {definition.text_box or '(empty)'}"
             )
         return lines
+
+    def _check_opponent_hand(self) -> None:
+        capture, state = self.capture, self.state
+        hand = {card.id for card in state.opponent_cards if card.zone == ZoneEnum.HAND}
+        if capture.opponent_hand is not None:
+            if hand != set(capture.opponent_hand):
+                raise TextEncodingError("opponent hand identity in capture")
+            return
+        # Historical captures have no explicit hand references.
+        controls_opponent = (
+            next(
+                (
+                    relation.controller
+                    for relation in reversed(capture.frames)
+                    if relation.kind == 13
+                    and relation.mode == 1
+                    and relation.context is not None
+                    and relation.context.player == state.opponent.player_index
+                ),
+                state.opponent.player_index,
+            )
+            == state.agent.player_index
+        )
+        searching_opponent = any(
+            relation.kind == 6
+            and relation.decision == 25
+            and relation.controller == state.agent.player_index
+            and relation.context is not None
+            and relation.context.player == state.opponent.player_index
+            for relation in capture.frames
+        )
+        if hand and not (searching_opponent or controls_opponent):
+            raise TextEncodingError("opponent hand identity in capture")
 
     def render(self) -> tuple[str, tuple[TextAction, ...]]:
         capture, state = self.capture, self.state
@@ -1361,32 +1614,7 @@ class _Renderer:
             raise TextEncodingError("incomplete action/offer binding")
         if len({offer["id"] for offer in frame.offers}) != len(frame.offers):
             raise TextEncodingError("duplicate offer identity")
-        controls_opponent = (
-            next(
-                (
-                    relation.controller
-                    for relation in reversed(capture.frames)
-                    if relation.kind == 13
-                    and relation.mode == 1
-                    and relation.context is not None
-                    and relation.context.player == state.opponent.player_index
-                ),
-                state.opponent.player_index,
-            )
-            == state.agent.player_index
-        )
-        searching_opponent = any(
-            relation.kind == 6
-            and relation.decision == 25
-            and relation.controller == state.agent.player_index
-            and relation.context is not None
-            and relation.context.player == state.opponent.player_index
-            for relation in capture.frames
-        )
-        if not (searching_opponent or controls_opponent) and any(
-            card.zone == 1 for card in state.opponent_cards
-        ):
-            raise TextEncodingError("opponent hand identity in capture")
+        self._check_opponent_hand()
         lines = [
             "You are choosing one legal action in the current game.",
             "Return only one listed action reference, such as A0. No other text.",
@@ -1398,8 +1626,14 @@ class _Renderer:
                 if state.turn.creature_died_this_turn
                 else []
             ),
+            *([f"It is {state.turn.day_night}."] if state.turn.day_night else []),
             f"Turn {state.turn.turn_number}. Phase: {_enum(_PHASES, int(state.turn.phase))}. Step: {_enum(_STEPS, int(state.turn.step))}.",
             f"Active player: {self.name(state.turn.active_player_id)}. Acting player: {self.name(state.turn.agent_player_id)}.",
+            *(
+                [f"Previous turn's active player: {self.name(last_turn_player_id)}."]
+                if (last_turn_player_id := state.turn.last_turn_player_id) is not None
+                else []
+            ),
             f"Decision: {_enum(_SPACES, int(state.action_space.action_space_type))}. Game over: {_yes(state.game_over)}. Won: {_yes(state.won)}.",
             "",
             f"Decklists: {'closed (neither player knows the opponent list)' if state.decklists_closed else 'open (both players know both lists)'}.",
@@ -1412,7 +1646,7 @@ class _Renderer:
             "Visible cards outside the battlefield and stack (separate aliases for separate copies):",
         ]
         lines.extend(self._cards_lines())
-        lines += ["", "Owned outside-game candidates:"]
+        lines += ["", "Visible outside-game candidates:"]
         for card in state.agent_sideboard:
             lines.append(
                 f"{self.name(card.candidate_id)} [{self.definition(card.registry_key)}]: owner {self.name(card.owner_id)}. Rules: {card.text_box or '(empty)'}"
@@ -1460,8 +1694,14 @@ class _Renderer:
                 details.append(f"spent {item.mana_spent} mana to cast")
             if item.kicked:
                 details.append(self.taken_cost(item.source_card_registry_key).taken)
+            if item.cast_with:
+                details.append(f"cast with {item.cast_with.lower()}")
+            if item.sneak_defender is not None:
+                details.append(
+                    f"enters attacking {self.name(item.sneak_defender)} if still legal"
+                )
             if item.from_prepared:
-                details.append("cast from a prepared copy")
+                details.append("prepare spell")
             if item.flashback:
                 details.append("cast with flashback (exiled as it leaves the stack)")
             if targets:
@@ -1471,9 +1711,12 @@ class _Renderer:
                 keywords = _keywords(card.keywords)
                 if card.printed_loyalty is not None:
                     details.append(f"printed loyalty {card.printed_loyalty}")
+                cost = self._occurrence_cost(
+                    card.mana_cost, item.source_card_registry_key, spell_name=card.name
+                )
                 spell = (
                     f" Spell: owner {self.name(item.owner_id)}; copy {_yes(item.is_copy)}; "
-                    f"power/toughness {card.power}/{card.toughness}; cost {_mana(card.mana_cost)}; "
+                    f"power/toughness {card.power}/{card.toughness}{cost}; "
                     f"mana value {item.effective_mana_value}{_type_flags(card.card_types)}"
                     f"{f'; keywords {keywords}' if keywords else ''}; unlisted type and keyword flags false; "
                     f"legendary {_yes(card.is_legendary)}. Rules: {card.text_box or '(empty)'}"
@@ -1504,10 +1747,38 @@ class _Renderer:
         if context.stage in {
             "partition_piles",
             "choose_pile",
-            "target_shares",
+            "divide",
             "retarget",
+            "additional_cost",
         }:
-            lines.extend(context.pending)
+            # Older captures carry the retarget prefix only as a summary.
+            lines.extend(
+                fact
+                for fact in context.pending
+                if context.retarget is None
+                or not fact.startswith("New targets chosen so far: ")
+            )
+        if context.retarget is not None:
+            chosen = context.retarget.chosen
+            subject = context.retarget.subject
+            if subject.kind == "stack":
+                label = self.name(subject.id)
+                if "(" not in label:
+                    label = f"{label} ({subject.label})"
+            else:
+                label = f"a copy of {subject.label}"
+                if subject.original is not None:
+                    label += f" (original {self.name(subject.original)})"
+            lines.append(f"Choose target {len(chosen) + 1} for {label}.")
+            if chosen:
+                lines.append(
+                    "New targets chosen so far: "
+                    + ", ".join(
+                        self.decision_object(target) if target else "unavailable"
+                        for target in chosen
+                    )
+                    + "."
+                )
         if context.chosen_mode is not None:
             lines.append(f"Chosen mode: {context.chosen_mode + 1}.")
         if context.targets:
@@ -1516,6 +1787,14 @@ class _Renderer:
                 + "; ".join(
                     f"clause {target.clause + 1}: {self.decision_object(target.object)}"
                     for target in context.targets
+                )
+                + "."
+            )
+        if context.copy_order:
+            lines.append(
+                "Ordered copy recipients: "
+                + ", ".join(
+                    self.decision_object(target) for target in context.copy_order
                 )
                 + "."
             )
@@ -1532,6 +1811,11 @@ class _Renderer:
             )
         if context.mana_cost is not None:
             lines.append(f"Outstanding mana cost: {context.mana_cost}.")
+        if context.mana_progress is not None:
+            progress = context.mana_progress
+            lines.append(
+                f"Mana to produce: {progress.remaining} left · {progress.floating} floating."
+            )
         lines += ["", "Bound public card definitions:"]
         lines.extend(self._definitions_lines())
         lines += [

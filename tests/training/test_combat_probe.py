@@ -31,6 +31,7 @@ from manabot.training.loops.self_play import (
     self_play_collector,
 )
 from manabot.training.rollout.collection import RolloutBatch, close_collector, collect
+from tests.fixtures.layouts import layout
 
 
 @pytest.fixture(scope="module")
@@ -161,11 +162,13 @@ def test_prepared_edits_match_reencoding_with_saved_readings(
         space,
         ModelConfig(hidden_dim=16, num_attention_heads=2),
         readings=legacy_readings(space) if historical else None,
-        bucketed_shapes=True,
     )
     policy = Mock(wraps=model, readings=model.readings)
     metrics = gap_shifts(
-        policy, [rows.select(slice(0, 3)), rows.select(slice(3, None))], cols
+        policy,
+        [rows.select(slice(0, 3)), rows.select(slice(3, None))],
+        cols,
+        layout=layout(bucketed=True),
     )
     assert policy.prepare.call_count == 2
 
@@ -174,7 +177,7 @@ def test_prepared_edits_match_reencoding_with_saved_readings(
     original = {key: rows.project(key) for key in space.shapes}
     yes = original["actions"][..., cols.declared] > 0
     no = (original["actions_valid"] > 0) & ~yes
-    prepared = model.prepare(rows)
+    prepared = model.prepare(rows, layout=layout(bucketed=True))
 
     def gaps(inputs: Prepared[np.ndarray]) -> np.ndarray:
         logits, _ = model.evaluate(inputs)
@@ -228,9 +231,13 @@ def test_bucketed_and_live_token_policy_matches_padded_probe(
     )
     torch.manual_seed(7)
     padded = ActorCritic(space, config)
-    packed = ActorCritic(space, config, bucketed_shapes=True, live_tokens=True)
+    packed = ActorCritic(space, config)
     packed.load_state_dict(padded.state_dict())
-    sampled = Mock(wraps=batch, action_data=batch.action_data)
+    sampled = Mock(
+        wraps=batch,
+        action_data=batch.action_data,
+        layout=layout(bucketed=True, live_tokens=True),
+    )
     assert combat_probe(packed, sampled, limit=4, execution_rows=2) == pytest.approx(
         combat_probe(padded, batch, limit=4), abs=1e-5
     )

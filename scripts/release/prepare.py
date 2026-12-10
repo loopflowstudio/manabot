@@ -30,6 +30,8 @@ def prepare(destination: Path, site: Path) -> None:
     )
     for name in filter(None, files):
         path = Path(name)
+        if path.name in {"AGENTS.md", "CLAUDE.md"}:
+            continue
         if not (ROOT / path).is_file():
             continue
         if path.parts[0] not in {
@@ -65,6 +67,7 @@ def prepare(destination: Path, site: Path) -> None:
     (engine / "pyproject.toml").write_text(metadata)
     (engine / "managym/pyproject.toml").unlink()
     shutil.copy2(engine / "managym/README.md", engine / "README.md")
+    shutil.copy2(destination / "LICENSE", engine / "LICENSE")
     shutil.copytree(destination / "content", engine / "content")
     source = {
         "commit": subprocess.check_output(

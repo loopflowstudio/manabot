@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from collections.abc import Mapping
-from copy import deepcopy
 from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timezone
 import json
@@ -19,11 +18,11 @@ from typing import Any, Literal
 from pydantic import TypeAdapter
 
 import managym
-from managym.academy.append_json import encode_list, splice
+from managym.academy.append_json import encode_list, encode_value, splice
 from managym.academy.step_boards import WireStepBoard
 from managym.bots import BotDecision
 from managym.disclosure import DecklistDisclosure
-from managym.experience_projection import describe_actions, redact_observation
+from managym.experience_projection import describe_actions
 from managym.replay import ReplayStop
 from managym.search import SearchConfig
 
@@ -203,25 +202,22 @@ class TraceEvent:
     action: int
     action_description: str
     reward: float
-    # Authoritative semantic beats caused by this exact engine step. Live play,
-    # replay, and the decision-inspector seam consume these same persisted
-    # objects; no consumer reconstructs them from observation differences.
     # True when the server passed priority (stops / F6) or, in traces from
     # before native skipping, advanced a forced action. False for explicit
     # Commands, including declared validation prefixes.
     # Competency metrics must also use record origin; False alone is not human
     # provenance and auto-passes are never deliberate passes.
     auto: bool = False
-    # Ordered semantic facts committed by the same authority transition. Old
-    # traces omit this field and remain valid because replay treats it as an
-    # empty sequence.
-    presentation: list[dict[str, Any]] = field(default_factory=list)
     # Per-line mid-step boards for Review, patched back from the transition's
     # post-step board for the recorded person's seat (outside replay identity).
     boards: list[WireStepBoard] = field(default_factory=list)
     bot_decision: BotDecision | None = None
-    # Authority-private analysis view; never included in ordinary trace reads.
-    analysis_observation: dict[str, Any] | None = None
+    # Authority-private spectator hand, relative to the acting observation.
+    opponent_hand: list[dict[str, Any]] | None = None
+    # Source revision of this step, including automated passes.
+    revision: int | None = None
+    # The exact authority Command and the frame's decision fields.
+    decision: dict[str, Any] | None = None
     # When the step was committed, UTC ISO 8601. None in traces that predate it.
     committed_at: str | None = None
     # The person committed this decision with a policy's live reading of it
@@ -232,6 +228,7 @@ class TraceEvent:
     open_hands: bool = False
     # Branch operations before this step, in order. Only their kinds are public.
     branched: list[str] | None = None
+    digest: str | None = None
 
 
 BRANCHING_INTERVENTIONS = (
@@ -281,29 +278,32 @@ class Trace:
     winner: int | None
     end_reason: str
     timestamp: str
-    # Complete mixed-view replay truth. It remains authority-private and is
-    # removed from the established trace API before any redaction mode is
-    # applied. Legacy traces omit it.
-    canonical_replay: dict[str, Any] | None = None
+    frame_identity: dict[str, Any] | None = None
+    presentation_tracks: dict[str, list[dict[str, Any]]] = field(
+        default_factory=lambda: {"0": [], "1": []}
+    )
     recording_import: RecordingImport | None = None
     played_from: PlayedFrom | None = None
     # A Watch's other hand on the final board, for the spectator view past the
-    # last event. Authority-private like `analysis_observation`; absent from
+    # last event. Authority-private like `opponent_hand`; absent from
     # played games and from Watch records written before it existed.
     final_opponent_hand: list[dict[str, Any]] | None = None
     # Event indices (`len(events)`) at which the pilot swapped seats mid-game;
     # omitted from serialized JSON when empty so unswapped traces stay identical.
     seat_swaps: list[int] = field(default_factory=list)
+    final_digest: str | None = None
 
     def to_record(self) -> dict[str, Any]:
         """Borrow JSON payloads for immediate, read-only persistence.
 
-        Copying every observation and canonical frame before JSON encoding
+        Copying every observation before JSON encoding
         makes each live save pay for the entire history twice. Only dataclass
         boundaries need conversion; the store serializes before gameplay resumes.
         Callers must not mutate this record or retain it across a game step.
         """
         record = {item.name: getattr(self, item.name) for item in fields(self)}
+        if self.frame_identity is None:
+            record.pop("frame_identity")
         if self.recording_import is None:
             record.pop("recording_import")
         else:
@@ -314,6 +314,8 @@ class Trace:
             record["played_from"] = asdict(self.played_from)
         if self.final_opponent_hand is None:
             record.pop("final_opponent_hand")
+        if self.final_digest is None:
+            record.pop("final_digest")
         if not self.seat_swaps:
             record.pop("seat_swaps")
         else:
@@ -331,25 +333,37 @@ class Trace:
     def to_json(
         self,
         encoded: list[tuple[TraceEvent, str]],
-        canonical_replay: str | None = None,
+        encoded_tracks: dict[str, list[tuple[dict[str, Any], str]]],
+        record: dict[str, Any],
     ) -> str:
-        """`json.dumps(self.to_record())`, encoding only events that changed.
+        """Encode only new or replaced trace entries before the SQLite write."""
+        return splice(
+            record,
+            {
+                "events": encode_list(
+                    self.events,
+                    encoded,
+                    lambda event: encode_value(event_record(event)),
+                ),
+                "presentation_tracks": splice(
+                    self.presentation_tracks,
+                    {
+                        viewer: encode_list(track, encoded_tracks[viewer], encode_value)
+                        for viewer, track in self.presentation_tracks.items()
+                    },
+                ),
+            },
+        )
 
-        A live trace is saved after every step and holds a full observation
-        per event. `encoded` keeps each event's JSON (`append_json`); an event
-        is re-encoded only when appended or replaced (its presentation is
-        committed after the step). `canonical_replay`, when given, is that
-        field's own encoding, built the same way by the caller.
-        """
-        record = self.to_record()
-        parts = {
-            "events": encode_list(
-                self.events, encoded, lambda event: json.dumps(event_record(event))
-            )
-        }
-        if canonical_replay is not None:
-            parts["canonical_replay"] = canonical_replay
-        return splice(record, parts)
+
+def stored_frame(frame: dict[str, Any], identity: dict[str, Any]) -> dict[str, Any]:
+    """The event owns its revision and board. Shared frame fields live on the trace."""
+    return {
+        key: value
+        for key, value in frame.items()
+        if key not in {"projection", "revision"}
+        and not (key in identity and value == identity[key])
+    }
 
 
 def event_record(event: TraceEvent) -> dict[str, Any]:
@@ -362,6 +376,9 @@ def event_record(event: TraceEvent) -> dict[str, Any]:
             None if event.bot_decision is None else asdict(event.bot_decision)
         ),
     }
+    for name in ("opponent_hand", "revision", "decision", "digest"):
+        if record[name] is None:
+            del record[name]
     if not event.boards:
         record.pop("boards", None)
     if not event.analysis_shown:
@@ -485,71 +502,3 @@ def normalize_observation_to_hero(
         observation["agent"], observation["opponent"] = opponent, agent
         if observation.get("game_over") and "won" in observation:
             observation["won"] = winner == human_seat
-
-
-def prepare_trace_payload(
-    payload: dict[str, Any], reveal_hidden: bool = False
-) -> dict[str, Any]:
-    """Normalize a stored trace for the viewer: hero-perspective throughout,
-    with the villain's hand redacted unless ``reveal_hidden``."""
-    prepared = deepcopy(payload)
-    # ``reveal_hidden`` is a legacy post-game observation aid. It never grants
-    # access to the mixed-view canonical authority artifact.
-    prepared.pop("canonical_replay", None)
-    prepared.pop("final_opponent_hand", None)
-    for event in prepared.get("events", []):
-        event.pop("analysis_observation", None)
-    config = prepared.get("config", {})
-    config.pop("villain_checkpoint", None)
-    checkpoint = config.get("opponent_checkpoint")
-    if isinstance(checkpoint, dict):
-        checkpoint.pop("checkpoint", None)
-    config.pop("seed", None)
-    sources = [config.pop(key, None) for key in ("hero_source", "villain_source")]
-    if any(source is not None for source in sources):
-        # Submitted lists are private setup provenance. Native viewer observations
-        # still expose exactly the public information in the shared contract.
-        for key in ("hero_deck", "villain_deck", "hero_sideboard", "villain_sideboard"):
-            config[key] = {}
-    finished = payload.get("end_reason") == "game_over" and bool(
-        payload.get("final_observation", {}).get("game_over")
-    )
-    reveal_hidden = reveal_hidden and finished
-    if config.get("decklists") == "closed" and not reveal_hidden:
-        starting_seat = int(config.get("human_seat", 0))
-        bot_role = (
-            "villain" if human_seat_at(prepared, None) == starting_seat else "hero"
-        )
-        config[f"{bot_role}_deck"] = {}
-        config[f"{bot_role}_sideboard"] = {}
-        config.pop("asset_pack", None)
-        # A finished game names the deck, as its players do; the list itself
-        # stays with the hidden hands.
-        if not finished:
-            config[f"{bot_role}_deck_name"] = "closed"
-
-    events = prepared.get("events", [])
-    if not reveal_hidden:
-        for event in events:
-            if event.get("actor") == "villain":
-                event["actions"] = []
-                event["action"] = -1
-                event["action_description"] = "Opponent decision"
-                event.pop("bot_decision", None)
-
-    for index, event in enumerate(events):
-        observation = event.get("observation", {})
-        normalize_observation_to_hero(
-            observation, human_seat_at(prepared, index), winner=prepared.get("winner")
-        )
-        if not reveal_hidden:
-            redact_observation(observation)
-
-    final_observation = prepared.get("final_observation", {})
-    normalize_observation_to_hero(
-        final_observation, human_seat_at(prepared, None), winner=prepared.get("winner")
-    )
-    if not reveal_hidden:
-        redact_observation(final_observation)
-
-    return prepared

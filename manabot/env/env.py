@@ -10,6 +10,7 @@ from gymnasium import spaces
 
 # Local imports
 from manabot.infra.log import getLogger
+from manabot.policy.game_input import GamePolicyInput, game_input
 import managym
 from managym.decision import (
     Command,
@@ -27,16 +28,20 @@ from .observation import ObservationSpace
 def add_truncation_flags(
     raw_obs: managym.Observation,
     info: dict[str, Any],
-    space: ObservationSpace,
+    game: GamePolicyInput,
 ) -> None:
+    settings = game.settings
     info["action_space_truncated"] = (
-        len(raw_obs.action_space.actions) > space.config.max_actions
-        and space.config.action_overflow == "error"
+        len(raw_obs.action_space.actions) > settings.max_actions
+        and settings.action_overflow == "error"
     )
-    if space.config.action_overflow == "first-legal":
+    if settings.action_overflow == "first-legal":
         info["policy_action_cutoff"] = max(
-            0, len(raw_obs.action_space.actions) - space.config.max_actions
+            0, len(raw_obs.action_space.actions) - settings.max_actions
         )
+    if game.v11 is None:
+        return
+    space = game.v11
     info["card_space_truncated"] = (
         len(raw_obs.agent_cards) > space.config.max_cards_per_player
         or len(raw_obs.opponent_cards) > space.config.max_cards_per_player
@@ -60,7 +65,7 @@ class Env(gym.Env[managym.Observation, int]):
     def __init__(
         self,
         match: Match,
-        obs_space: ObservationSpace,
+        obs_space: ObservationSpace | GamePolicyInput,
         reward: Reward,
         seed: int = 0,
         enable_profiler: bool = False,
@@ -74,13 +79,18 @@ class Env(gym.Env[managym.Observation, int]):
         """
         super().__init__()
         self.seed = seed
+        game = (
+            obs_space
+            if isinstance(obs_space, GamePolicyInput)
+            else game_input(obs_space, seat_mana=True)
+        )
         self._capture = (
             capture
             if capture is not None
             else ScalarCapture(
                 seed,
-                decision_memory=obs_space.config.max_decision_records > 0,
-                decision_memory_include_own=obs_space.config.decision_memory_include_own,
+                decision_memory=game.decision_memory,
+                decision_memory_include_own=game.decision_memory_include_own,
             )
         )
         self.skip_trivial = True
@@ -91,19 +101,21 @@ class Env(gym.Env[managym.Observation, int]):
         )
         self._engine = managym.Env(
             seed=self.seed,
-            decision_memory=obs_space.config.max_decision_records > 0,
-            decision_memory_include_own=obs_space.config.decision_memory_include_own,
+            decision_memory=game.decision_memory,
+            decision_memory_include_own=game.decision_memory_include_own,
             skip_trivial=self.skip_trivial,
             enable_profiler=self.enable_profiler,
         )
 
         self.failure_context = self._capture.context
-        self._capture.identities["input_shapes"] = {
-            name: list(shape) for name, shape in obs_space.shapes.items()
-        }
-        self.obs_space: ObservationSpace = obs_space
+        if game.v11 is not None:
+            self._capture.identities["input_shapes"] = {
+                name: list(shape) for name, shape in game.v11.shapes.items()
+            }
+        self.game_input = game
+        self.obs_space = game.v11
         self.observation_space = ViewerSpace()
-        self.action_space = spaces.Discrete(self.obs_space.config.max_actions)
+        self.action_space = spaces.Discrete(game.settings.max_actions)
 
         self.match = match
         self.reward = reward
@@ -147,7 +159,7 @@ class Env(gym.Env[managym.Observation, int]):
             self._engine, action, annotation=annotation
         )
         reward = self.reward.compute(raw_reward, self._last_obs, raw_obs)
-        add_truncation_flags(raw_obs, info, self.obs_space)
+        add_truncation_flags(raw_obs, info, self.game_input)
 
         log.debug(
             f"Stepped env. Step output: reward={raw_reward}, terminated={terminated}, truncated={truncated}"
@@ -193,7 +205,7 @@ class Env(gym.Env[managym.Observation, int]):
         winner = self._engine.winner_index()
         if winner is not None:
             info["winner_index"] = int(winner)
-        add_truncation_flags(raw_obs, info, self.obs_space)
+        add_truncation_flags(raw_obs, info, self.game_input)
         self._last_obs = raw_obs
         return (
             raw_obs,
@@ -249,7 +261,7 @@ class Env(gym.Env[managym.Observation, int]):
         return self._engine.skip_trivial_count()
 
     def _record_policy_actions(self) -> None:
-        config = self.obs_space.config
+        config = self.game_input.settings
         if config.action_overflow == "first-legal":
             self._capture.inputs.actor = self._engine.current_agent_index()
             self._capture.inputs.frame = self._engine.semantic_decision_frame_json()

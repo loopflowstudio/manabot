@@ -1,17 +1,20 @@
 // tick.rs
 // Game loop: step, tick, turn_tick, tick_priority, and turn-based actions.
 
+use super::history_reads::PlayerHistoryFact;
 use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
     flow::{
-        event::GameEvent,
-        game::{Game, GameOutcome, GameProcedure},
+        combat::DeclarationKind,
+        combat_actions::{AttackCompletion, AttackObligation},
+        decision::{EffectFrame, FrameCompletion},
+        event::{BlockAssignment, BlockerStatus, GameEvent},
+        game::{Game, GameOutcome},
         priority::LoopSample,
         proposed_event::EventBinding,
         turn::{PhaseKind, StepKind, TurnState, PHASE_STEPS},
     },
     state::{
-        card::StaticAbility,
         game_object::{PermanentId, PlayerId},
         permanent::CounterKind,
         zone::ZoneType,
@@ -79,7 +82,7 @@ impl Game {
     /// cast-plus-target has the same SBA, priority, tracking, and consistency
     /// behavior as the legacy positional path.
     pub(crate) fn finish_action_step(&mut self) -> Result<bool, AgentError> {
-        self.state.priority_mut().sba_done = false;
+        self.state.require_sba_check();
 
         let game_over = self.tick()?;
         self.assert_stack_consistent();
@@ -117,10 +120,10 @@ impl Game {
         } else {
             aliases
         };
-        self.published_decision = Some(crate::flow::game::PublishedDecision {
+        self.published_decision = Some(Arc::new(crate::flow::game::PublishedDecision {
             space: action_space,
             aliases,
-        });
+        }));
     }
 
     pub fn play(&mut self) -> Result<(), AgentError> {
@@ -135,8 +138,11 @@ impl Game {
     }
 
     pub(crate) fn tick(&mut self) -> Result<bool, AgentError> {
+        let mut completion = AttackCompletion::new();
         loop {
-            let action_space = self.opening_actions().or_else(|| self.turn_tick());
+            let action_space = self
+                .opening_actions()
+                .or_else(|| self.turn_tick(&mut completion));
             if self.is_game_over() {
                 self.finish_combat_capture();
                 self.publish_folded_action_space(ActionSpace::game_over(), None);
@@ -144,6 +150,10 @@ impl Game {
             }
 
             if let Some(space) = action_space {
+                debug_assert!(
+                    space.kind != ActionSpaceKind::Priority || !self.has_instruction_reveals(),
+                    "a library reveal outlived its instruction"
+                );
                 let (space, aliases) = self.fold_action_space(space);
                 if space.actions.is_empty() {
                     return Err(AgentError(format!(
@@ -152,6 +162,7 @@ impl Game {
                     )));
                 }
                 if let Some(action) = self.automatic_payment_action(&space)? {
+                    completion.clear();
                     self.execute_action(&action)?;
                     self.skip_trivial_count += 1;
                     continue;
@@ -159,25 +170,74 @@ impl Game {
                 if !self.skip_trivial || space.actions.len() > 1 {
                     if space.kind != ActionSpaceKind::Priority && space.actions.len() > 1 {
                         // A player chooses: the chain is no longer mandatory.
-                        self.state.priority_mut().clear_loop_watch();
+                        self.state.clear_loop_watch();
                     }
                     self.publish_folded_action_space(space, aliases);
                     return Ok(false);
                 }
-                self.execute_action(&space.actions[0])?;
+                let action = &space.actions[0];
+                // Only consecutive declarations along the verified path share its proof.
+                match action {
+                    Action::DeclareAttacker {
+                        permanent, attack, ..
+                    } if completion.front() == Some(&(*permanent, *attack)) => {
+                        completion.pop_front();
+                    }
+                    _ => completion.clear(),
+                }
+                self.execute_action(action)?;
                 self.skip_trivial_count += 1;
+            } else {
+                completion.clear();
             }
         }
     }
 
-    fn turn_tick(&mut self) -> Option<ActionSpace> {
+    pub(crate) fn visible_step(&self) -> StepKind {
+        let step = self.state.turn.current_step_kind();
+        if step == StepKind::CombatDamage
+            && self
+                .state
+                .combat
+                .as_ref()
+                .is_some_and(|c| c.in_first_strike_damage_step())
+        {
+            StepKind::FirstStrikeCombatDamage
+        } else {
+            step
+        }
+    }
+
+    /// The step the players enter if everyone passes on an empty stack.
+    #[cfg(any(feature = "python", test))]
+    pub(crate) fn step_after_passes(&self) -> StepKind {
+        let turn = &self.state.turn;
+        if turn.cleanup_priority {
+            return StepKind::Cleanup;
+        }
+        if self.visible_step() == StepKind::FirstStrikeCombatDamage {
+            return StepKind::CombatDamage;
+        }
+        let mut position = turn.next_step_position();
+        while let Some(step) = self.skipped_step(position) {
+            position = super::turn::position_after(position.0, step);
+        }
+        match PHASE_STEPS[position.0][position.1] {
+            StepKind::CombatDamage if self.first_strikers().next().is_some() => {
+                StepKind::FirstStrikeCombatDamage
+            }
+            next => next,
+        }
+    }
+
+    fn turn_tick(&mut self, completion: &mut AttackCompletion) -> Option<ActionSpace> {
         let step = self.state.turn.current_step_kind();
 
         if !self.state.turn.step_initialized {
             self.on_step_start(step);
             self.state.set_step_initialized(true);
             self.state.set_turn_based_actions_complete(false);
-            self.refresh_visible_library_tops();
+            self.refresh_visible_cards();
         }
 
         if let Some(space) = self.suspended_decision_action_space() {
@@ -185,7 +245,7 @@ impl Game {
         }
 
         if !self.state.turn.turn_based_actions_complete {
-            if let Some(space) = self.perform_turn_based_actions(step) {
+            if let Some(space) = self.perform_turn_based_actions(step, completion) {
                 return Some(space);
             }
             self.state.set_turn_based_actions_complete(true);
@@ -206,24 +266,15 @@ impl Game {
         self.on_step_end(step);
         // Read before writing: a mutable borrow of `state` advances every
         // derived-cache revision, and most damage steps have no second pass.
-        if step == StepKind::CombatDamage
-            && self
-                .state
-                .combat
-                .as_ref()
-                .is_some_and(|combat| combat.in_first_strike_damage_step())
-        {
-            self.state.combat.as_mut().unwrap().regular_damage_step = true;
-            self.state.turn.step_initialized = false;
-            self.state.turn.turn_based_actions_complete = false;
+        if self.visible_step() == StepKind::FirstStrikeCombatDamage {
+            self.state.begin_regular_damage_step();
             return None;
         }
         if self.state.turn.cleanup_priority {
             // CR 514.3a: repeat cleanup after its priority round finishes.
-            self.state.turn.start_cleanup();
+            self.state.repeat_cleanup_step();
         } else {
-            self.state.advance_step();
-            self.skip_combat_phases_if_required();
+            self.advance_to_next_step();
         }
 
         None
@@ -240,21 +291,53 @@ impl Game {
         self.state.turn.start_cleanup();
     }
 
-    /// A player skipping their combat phases passes from the precombat main
-    /// phase to the postcombat one, past any additional combat (CR 500.11).
-    fn skip_combat_phases_if_required(&mut self) {
-        while self.state.turn.current_phase_kind() == PhaseKind::Combat
-            && self.state.turn.current_step == 0
-            && self.skips_combat_phases(self.active_player())
-        {
-            self.state.turn.current_step = PHASE_STEPS[PhaseKind::Combat as usize].len() - 1;
+    /// A skipped step has no turn-based actions, triggers or priority.
+    fn advance_to_next_step(&mut self) {
+        let mut step = self.state.turn.current_step;
+        loop {
+            let skips = if self.state.turn.extra_turns.is_empty() {
+                [false; 2]
+            } else {
+                [PlayerId(0), PlayerId(1)].map(|player| self.skips_extra_turn(player))
+            };
+            self.state.advance_step_from(step, skips);
+            let turn = &self.state.turn;
+            let Some(skipped) = self.skipped_step((turn.current_phase, turn.current_step)) else {
+                if !turn.player_controls.is_empty() {
+                    self.state.start_control_interval();
+                }
+                return;
+            };
             self.remember_player_information(false);
-            self.state.advance_step();
+            step = skipped;
+        }
+    }
+
+    /// Return the step of this phase to advance from when a replacement
+    /// effect (CR 614.10) or an empty combat (CR 508.8) skips the step.
+    /// Skipping the combat phase passes over all of its steps (CR 500.11).
+    fn skipped_step(&self, (phase, step): (usize, usize)) -> Option<usize> {
+        let active = self.active_player();
+        match PHASE_STEPS[phase][step] {
+            StepKind::BeginningOfCombat if self.skips_combat_phases(active) => {
+                Some(PHASE_STEPS[phase].len() - 1)
+            }
+            StepKind::DeclareBlockers | StepKind::CombatDamage
+                if self
+                    .state
+                    .combat
+                    .as_ref()
+                    .is_none_or(|c| !c.had_attackers()) =>
+            {
+                Some(step)
+            }
+            kind if self.skips_step(active, kind) => Some(step),
+            _ => None,
         }
     }
 
     /// Give the active player priority with no passes yet in the round, as
-    /// at a step's start and after any non-pass action (CR 117.3).
+    /// at a step's start and after resolution (CR 117.3a–b).
     pub(crate) fn restart_priority_round(&mut self) {
         let active = self.active_player();
         self.state.priority_mut().start_round(active);
@@ -280,6 +363,38 @@ impl Game {
             };
             self.state.events_mut().push(event.clone());
             self.emit_observation_event(event);
+            // What an extra turn's creator arranged "during that turn" starts
+            // with it (CR 500.7), before anything in the turn can happen.
+            if let Some(turn) = self.state.take_turn_beginning() {
+                let mut frame = EffectFrame::new(turn.player, turn.during);
+                frame.source_identity = turn.source;
+                frame.completion = FrameCompletion::Continue;
+                self.run_frame(frame);
+            }
+        }
+        // CR 500.11: only steps that begin count; skipped ones never do.
+        let active = self.active_player();
+        match step {
+            StepKind::BeginningOfCombat => {
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(active, PlayerHistoryFact::CombatPhases)
+                        .combat_phases,
+                    1,
+                );
+            }
+            StepKind::End => {
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(active, PlayerHistoryFact::EndSteps)
+                        .end_steps,
+                    1,
+                );
+                self.expire_end_step_cast_grants(active);
+            }
+            _ => {}
         }
         // Emitted (not just logged) so step-based triggers such as
         // "at the beginning of your upkeep" can see it.
@@ -293,18 +408,15 @@ impl Game {
                 // CR 508.1 — Active player declares attackers.
                 let active = self.active_player();
                 let eligible = self.eligible_attackers(active);
-                let combat = self.state.combat.get_or_insert_default();
-                combat.already_attacking = combat.attack_targets.len();
-                combat.attackers_to_declare = eligible;
-                combat.declined_attackers.clear();
+                self.state
+                    .begin_declaration(DeclarationKind::Attackers, eligible);
             }
             StepKind::DeclareBlockers => {
                 // CR 509.1 — Defending player declares blockers.
                 let defender = self.non_active_player();
                 let eligible = self.eligible_blockers(defender);
-                let combat = self.state.combat.get_or_insert_default();
-                combat.blockers_to_declare = eligible;
-                combat.declined_blockers.clear();
+                self.state
+                    .begin_declaration(DeclarationKind::Blockers, eligible);
             }
             _ => {}
         }
@@ -321,19 +433,20 @@ impl Game {
             }
             self.finish_combat_capture();
             self.state.combat = None;
+            self.end_combat_effects();
         }
         self.remember_player_information(false);
     }
 
     /// Keep exact printing evidence from temporary visibility while it holds.
-    fn remember_player_information(&mut self, inspections: bool) {
+    pub(crate) fn remember_player_information(&mut self, inspections: bool) {
         let temporary_visibility = inspections
             || self
                 .state
                 .cast_permissions
-                .grants
+                .face_down
                 .iter()
-                .any(|grant| grant.face_down)
+                .any(|record| record.viewer.is_some())
             || self.captured_bindings().any(|binding| {
                 binding.known_to.contains(&true)
                     && self.state.live(binding.object) == Some(binding.object)
@@ -350,33 +463,43 @@ impl Game {
         }
     }
 
-    fn perform_turn_based_actions(&mut self, step: StepKind) -> Option<ActionSpace> {
+    fn perform_turn_based_actions(
+        &mut self,
+        step: StepKind,
+        completion: &mut AttackCompletion,
+    ) -> Option<ActionSpace> {
         match step {
             StepKind::Untap => {
                 // CR 502.2 — Active player untaps permanents they control.
                 // "Until your next turn" ends as the turn begins, and their
-                // phased-out permanents phase in first (CR 502.1).
+                // phased-out permanents phase in first (CR 502.1), before
+                // the day/night check (CR 502.2). A daybound or nightbound
+                // permanent phasing in is reconciled before that check, and
+                // its turning over is matched against the face it turned to
+                // before the check can turn it back (CR 603.2).
                 let active = self.active_player();
                 self.end_until_your_next_turn_effects(active);
                 self.refresh_control();
                 self.presentation_cut();
                 self.phase_in(active);
-                self.expire_cast_restrictions(active);
+                self.sync_day_night();
+                self.process_game_events();
+                self.check_day_night_at_untap();
                 self.mark_permanents_not_summoning_sick(active);
                 self.untap_all_permanents(active);
+                self.end_controllers_next_untap_step(active);
                 self.untap_during_other_untap_steps(active);
                 None
             }
             StepKind::Main => {
-                // CR 714.3c — As the precombat main phase begins, the active
+                // CR 715.3c — As the precombat main phase begins, the active
                 // player puts a lore counter on each Saga they control.
                 let active = self.active_player();
                 let events = self
-                    .battlefield_permanents(active)
-                    .into_iter()
-                    .filter(|&id| self.characteristics(id).final_chapter().is_some())
+                    .layer_views(self.iter_battlefield_permanents(active))
+                    .filter(|(_, view)| view.final_chapter().is_some())
                     .map(
-                        |id| crate::flow::proposed_event::ProposedEvent::CounterChange {
+                        |(id, _)| crate::flow::proposed_event::ProposedEvent::CounterChange {
                             provenance: crate::flow::proposed_event::CounterProvenance::new(
                                 crate::flow::proposed_event::EventCause::TurnAction,
                             ),
@@ -399,19 +522,27 @@ impl Game {
                 let is_first_player_first_turn =
                     self.state.turn.turn_number == 1 && active == PlayerId(0);
                 if !is_first_player_first_turn {
-                    self.draw(active, 1, true);
+                    self.run_draws(active, 1, true);
                 }
                 None
             }
             StepKind::DeclareAttackers => {
                 let active = self.active_player();
-                let combat = self.state.combat.get_or_insert_default();
-                let Some(attacker) = combat.attackers_to_declare.pop() else {
-                    combat.declined_attackers.clear();
-                    combat.detached_declarers.clear();
+                if self.state.combat.as_ref().is_some_and(|combat| {
+                    combat.attackers_to_declare.is_empty() && !combat.attack_tax_charged
+                }) && self.charge_attack_tax(active)
+                {
+                    return self.suspended_decision_action_space();
+                }
+                let Some(attacker) = self.state.next_declarer(DeclarationKind::Attackers) else {
                     // CR 508.1 — Attack triggers fire once the whole batch of
                     // attackers has been declared.
-                    let first = std::mem::take(&mut combat.already_attacking);
+                    let first = self.state.finish_declaration(DeclarationKind::Attackers);
+                    let combat = self
+                        .state
+                        .combat
+                        .as_ref()
+                        .expect("declaration began combat");
                     if first == combat.attack_targets.len() {
                         self.record_public_attackers(active, first);
                         return None;
@@ -420,11 +551,13 @@ impl Game {
                     let mut attackers = Vec::with_capacity(declared.len());
                     let mut permanent_defenders = Vec::new();
                     let mut visible_defenders = Vec::new();
-                    self.state.turn_history_mut(active).attacked = true;
+                    self.state
+                        .record_player(active, PlayerHistoryFact::Attacked)
+                        .attacked = true;
                     for (attacker, target) in declared {
                         attackers.push(attacker);
                         let object = self.permanent_object(attacker).expect("declared attacker");
-                        self.state.turn.record_attack(object);
+                        self.state.record_attack(object);
                         if let Some(target @ super::combat::AttackTarget::Permanent(defender)) =
                             target
                         {
@@ -441,12 +574,26 @@ impl Game {
                         .iter()
                         .filter_map(|&permanent| self.permanent_event_ref(permanent))
                         .collect();
+                    let total_power = self.with_layer_board(|board| {
+                        attackers
+                            .iter()
+                            .map(|&id| board.view(id).power)
+                            .sum::<i32>()
+                    });
+                    let total_power = u32::try_from(total_power).unwrap_or(0);
+                    let history = self
+                        .state
+                        .record_player(active, PlayerHistoryFact::MaxAttackBatchPower);
+                    let earlier_max_power = history.max_attack_batch_power;
+                    history.max_attack_batch_power = earlier_max_power.max(total_power);
                     self.record_public_attackers(active, first);
                     self.emit(GameEvent::AttackersDeclared {
                         permanent_defenders: (!permanent_defenders.is_empty())
                             .then(|| Box::new(permanent_defenders)),
                         player: active,
                         attackers,
+                        total_power,
+                        earlier_max_power,
                     });
                     if !visible_attackers.is_empty() {
                         self.emit_observation_event(GameEvent::CombatAttackersDeclared {
@@ -459,34 +606,42 @@ impl Game {
                     }
                     return None;
                 };
-                Some(self.declare_attacker_action_space(active, attacker))
+                Some(self.declare_attacker_action_space(active, attacker, completion))
             }
             StepKind::DeclareBlockers => {
                 let defending = self.non_active_player();
-                let combat = self.state.combat.get_or_insert_default();
-                let Some(blocker) = combat.blockers_to_declare.pop() else {
-                    combat.declined_blockers.clear();
-                    combat.detached_declarers.clear();
-                    let assignments: Vec<_> = combat
-                        .attacker_to_blockers
-                        .iter()
-                        .filter(|(_, blockers)| !blockers.is_empty())
-                        .map(|(attacker, blockers)| (*attacker, blockers.clone()))
-                        .collect();
-                    let visible_assignments = assignments
-                        .iter()
-                        .filter_map(|(attacker, blockers)| {
-                            let attacker = self.permanent_event_ref(*attacker)?;
-                            let blockers = blockers
-                                .iter()
-                                .filter_map(|blocker| self.permanent_event_ref(*blocker))
-                                .collect::<Vec<_>>();
-                            (!blockers.is_empty()).then_some((attacker, blockers))
-                        })
-                        .collect::<Vec<_>>();
+                let Some(blocker) = self.state.next_declarer(DeclarationKind::Blockers) else {
+                    self.state.finish_declaration(DeclarationKind::Blockers);
+                    let mut assignments = Vec::new();
+                    let mut visible_assignments = Vec::new();
+                    let combat = self.state.combat.as_ref().expect("block declaration");
+                    for (&attacker, blockers) in &combat.attacker_to_blockers {
+                        if blockers.is_empty() {
+                            continue;
+                        }
+                        for (index, &blocker) in blockers.iter().enumerate() {
+                            // Each blocker declares once. The attacker's first blocker
+                            // also makes it become blocked (CR 509.3c).
+                            assignments.push(BlockAssignment {
+                                attacker,
+                                became_blocked: index == 0,
+                                blocker: Some((blocker, BlockerStatus::NewlyBlocking)),
+                            });
+                        }
+                        let Some(attacker) = self.permanent_event_ref(attacker) else {
+                            continue;
+                        };
+                        let blockers: Vec<_> = blockers
+                            .iter()
+                            .filter_map(|&id| self.permanent_event_ref(id))
+                            .collect();
+                        if !blockers.is_empty() {
+                            visible_assignments.push((attacker, blockers));
+                        }
+                    }
                     self.record_public_blockers(defending, &visible_assignments);
                     if !assignments.is_empty() {
-                        self.emit_trigger_event(GameEvent::BlocksAssigned { assignments });
+                        self.emit_trigger_event(GameEvent::BlocksAssigned(assignments));
                     }
                     if !visible_assignments.is_empty() {
                         self.emit_observation_event(GameEvent::BlockersDeclared {
@@ -503,16 +658,17 @@ impl Game {
                 None
             }
             StepKind::Cleanup => {
+                // CR 514.1 — The active player discards down to their
+                // maximum hand size.
                 let player = self.active_player();
-                let unlimited = self.has_no_maximum_hand_size_effect(player)
-                    || self.has_functioning_static(Some(player), |_, ability| {
-                        matches!(ability, StaticAbility::NoMaximumHandSize)
-                    });
                 let hand_size = self.state.zones.size(ZoneType::Hand, player);
-                if !unlimited && hand_size > 7 {
+                let excess = self
+                    .maximum_hand_size(player)
+                    .map_or(0, |maximum| hand_size.saturating_sub(maximum));
+                if excess > 0 {
                     self.suspend_rule_decision(crate::flow::decision::Decision::Discard {
                         player,
-                        remaining: hand_size - 7,
+                        remaining: excess,
                         selected: Vec::new(),
                     });
                     return self.suspended_decision_action_space();
@@ -531,9 +687,25 @@ impl Game {
         &self,
         active: PlayerId,
         attacker: PermanentId,
+        completion: &mut AttackCompletion,
     ) -> ActionSpace {
-        let must_attack = self.must_attack(attacker);
-        let suppress_attack = !must_attack && self.declined_interchangeable_attacker(attacker);
+        let mut can_finish = |target| {
+            if completion.front() == Some(&(attacker, target)) {
+                return true;
+            }
+            let Some(path) = self.attack_completion(attacker, target) else {
+                return false;
+            };
+            if !path.is_empty() {
+                *completion = path;
+            }
+            true
+        };
+        let obligation = self.attack_obligation(attacker);
+        let must_attack = obligation == AttackObligation::MustAttack;
+        let can_decline = !must_attack && can_finish(None);
+        let suppress_attack = obligation == AttackObligation::CantAttack
+            || (can_decline && self.declined_interchangeable_attacker(attacker));
         let actions = if suppress_attack {
             vec![Action::DeclareAttacker {
                 player: active,
@@ -541,12 +713,14 @@ impl Game {
                 attack: None,
             }]
         } else {
-            let mut targets = self.declaration_targets(active);
+            let mut targets = self.declaration_targets(active).filter(|&target| {
+                self.attack_affordable(attacker, target) && can_finish(Some(target))
+            });
             targets
                 .next()
                 .map(Some)
                 .into_iter()
-                .chain((!must_attack).then_some(None))
+                .chain(can_decline.then_some(None))
                 .chain(targets.map(Some))
                 .map(|attack| Action::DeclareAttacker {
                     player: active,
@@ -618,7 +792,7 @@ impl Game {
                 if !self.stack_is_empty() {
                     // CR 117.4, 405.2 — If all players pass with a nonempty stack, resolve top object.
                     self.resolve_top_of_stack();
-                    self.refresh_visible_library_tops();
+                    self.refresh_visible_cards();
                     self.presentation_cut();
                     if !self.state.turn.step_initialized || self.is_game_over() {
                         // A turn-ending resolution leaves this priority round.
@@ -671,7 +845,7 @@ impl Game {
         });
         self.state.priority_mut().loop_watch = Some(watch);
         if looped {
-            self.state.procedure = GameProcedure::Finished(GameOutcome::Draw {
+            self.finish_game(GameOutcome::Draw {
                 mandatory_loop: true,
             });
         }

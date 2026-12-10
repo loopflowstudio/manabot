@@ -8,9 +8,8 @@
             - cmd: sync
             - academy-implement        # one Academy slice; updates scratch/plan.md and decides: next slice or review
         - concept-review
-        - realign
     - compress
     - qa
-    - pr-publish
+    - review-and-publish
     - interactive: ship-review
 - graph: deliver

@@ -1,77 +1,13 @@
 """Policy fixtures and array transfers shared by scalar and Etude evaluation."""
 
-from pathlib import Path
-
 import numpy as np
 import pytest
 import torch
 
 from manabot.backends.torch.arrays import array_fields, transfer
-from manabot.backends.torch.checkpoint import save_checkpoint
-from manabot.backends.torch.policy import ActorCritic, sample_rows
-from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
-from manabot.eval.models import EvaluationKey
-from manabot.infra.config import ModelConfig, ObservationConfig
-from manabot.infra.identity import canonical_sha256, file_sha256
-from manabot.infra.provenance import runtime_fingerprints
-from manabot.sim.matchup import SELECTED_SUITE, selected_match
-from manabot.sim.registration import PlayerRegistration
-from tests.eval.arena_fixture import arena_fixture
+from manabot.backends.torch.policy import sample_rows
+from tests.fixtures.layouts import layout
 from tests.model.test_inference import _policy
-
-
-def fixture_policy(
-    directory: Path,
-    seed: int = 83,
-) -> tuple[EvaluationKey, PlayerRegistration, PlayerRegistration, Path]:
-    contract = arena_fixture()
-    space = ObservationSpace(ObservationConfig())
-    torch.manual_seed(seed)
-    agent = ActorCritic(
-        space,
-        ModelConfig(
-            hidden_dim=8, num_attention_heads=2, world="ur-lessons-vs-gw-allies"
-        ),
-    )
-    path = directory / f"policy-{seed}.pt"
-    save_checkpoint(
-        agent, space, path, player_configs=Match(selected_match()).to_rust()
-    )
-    runtime = runtime_fingerprints(
-        match_config=selected_match(), observation_space=space
-    )
-    key = contract.key.model_copy(update={"content_suite": SELECTED_SUITE})
-    anchor = contract.anchors[0].model_copy(
-        update={
-            "content_suite": SELECTED_SUITE,
-            "matchup_sha256": canonical_sha256(selected_match().model_dump()),
-        }
-    )
-    player = PlayerRegistration.model_validate(
-        {
-            **anchor.model_dump(),
-            "player_id": f"policy-{seed}",
-            "runner_kind": "checkpoint",
-            "role": "challenger",
-            "source_sha256": None,
-            "checkpoint_sha256": file_sha256(path),
-            "checkpoint_bytes": path.stat().st_size,
-            "parameter_count": sum(p.numel() for p in agent.parameters()),
-            "training_seed": seed,
-            "artifact_id": f"fixture-{seed}",
-            "evidence_class": "fixture",
-            "player_spec": {
-                "kind": "checkpoint",
-                "deterministic": False,
-                "device": "cpu",
-                "batch_size": 1,
-            },
-            "observation_abi_sha256": runtime["observation_abi_sha256"],
-            "action_abi_sha256": runtime["action_abi_sha256"],
-        }
-    )
-    return key, player, anchor, path
 
 
 def test_row_sampling_is_independent_of_neighbors_and_preserves_rng() -> None:
@@ -99,14 +35,15 @@ def test_packed_transfer_copies_slabs_and_grouped_extras(
     semantic: bool, live_tokens: bool
 ) -> None:
     case = _policy(semantic=semantic)
-    case.agent.bucketed_shapes = True
-    case.agent.live_tokens = live_tokens
-    host = case.agent.prepare(case.obs)
+    host = case.agent.prepare(
+        case.obs, layout=layout(bucketed=True, live_tokens=live_tokens)
+    )
     arrays = array_fields(host, np.ndarray)
     device, transferred, copies = transfer(host, "meta")
     assert host.bucket_needs is not None and device.bucket_needs is host.bucket_needs
-    assert (host.compact_attention is not None) == live_tokens
-    assert device.compact_attention is host.compact_attention
+    for batch in (host, device):
+        assert (batch.live_index is not None) == live_tokens
+        assert (batch.live_offsets is not None) == live_tokens
     assert (host.programs is not None) == semantic
     slab_type = host.slab_type
     assert slab_type is not None

@@ -16,11 +16,14 @@ from pydantic import (
     Field,
     SkipValidation,
     ValidationInfo,
+    create_model,
     field_validator,
 )
 
 import managym
+from managym._managym import _keyword_names
 from managym.decision import Observation
+from managym.experience import ManaProgressView, RetargetSubjectView, UInt8
 
 
 class CaptureModel(BaseModel):
@@ -31,27 +34,28 @@ class ManaCost(CaptureModel):
     cost: list[int]
     mana_value: int
     hybrid: list[list[int | str]] = []
+    monocolored_hybrid: list[int] = []
+    phyrexian: list[UInt8] = Field(
+        default_factory=lambda: [0] * 5, min_length=5, max_length=5
+    )
+    phyrexian_any: UInt8 = 0
     spend_on_lesson: bool = False
     # Number of {X} symbols, omitted when zero; mana_value counts none of them.
     x: int = 0
 
 
-class Keywords(CaptureModel):
-    flying: bool
-    reach: bool
-    haste: bool
-    flash: bool
-    vigilance: bool
-    trample: bool
-    first_strike: bool
-    double_strike: bool
-    deathtouch: bool
-    lifelink: bool
-    defender: bool
-    menace: bool
-    hexproof: bool
-    indestructible: bool
-    changeling: bool = False
+KEYWORD_NAMES, KEYWORD_COLUMNS = _keyword_names()
+
+# One flag per native keyword, in declaration order. Keywords with fixed policy
+# columns are always written; the rest appear only when held.
+Keywords = create_model(
+    "Keywords",
+    __base__=CaptureModel,
+    **{
+        name: (bool, ...) if index < KEYWORD_COLUMNS else (bool, False)
+        for index, name in enumerate(KEYWORD_NAMES)
+    },
+)
 
 
 class DefinitionTypes(CaptureModel):
@@ -77,7 +81,9 @@ class Definition(CaptureModel):
     keywords: Keywords
     power: int | None
     toughness: int | None
-    printed_loyalty: int | None = Field(default=None, exclude_if=lambda value: value is None)
+    printed_loyalty: int | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     kicker: ManaCost | None
     ward: ManaCost | None
     # The life a ward costs ("Ward—Pay 7 life."); absent for any other ward.
@@ -96,7 +102,7 @@ class ObjectRenderId(CaptureModel):
 
 
 class Subject(CaptureModel):
-    kind: Literal["object", "player"]
+    kind: Literal["object", "player", "stack"]
     id: ObjectRenderId | int
 
 
@@ -121,6 +127,18 @@ class Paid(CaptureModel):
     )
 
 
+class KeepTarget(CaptureModel):
+    target: DecisionObject | None
+
+
+class Retarget(CaptureModel):
+    subject: RetargetSubjectView
+    chosen: list[DecisionObject | None]
+    keep: KeepTarget | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+
 class Continuation(CaptureModel):
     recent_facts: list[Literal["unsupported"]]
     actor: int
@@ -130,6 +148,9 @@ class Continuation(CaptureModel):
     targets: list[DecisionTarget]
     reserved_sacrifice: DecisionObject | None
     mana_cost: str | None
+    mana_progress: ManaProgressView | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     chosen_mode: int | None
     pending: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
     # `source` is a spell or activated ability being announced: on the stack by
@@ -137,8 +158,14 @@ class Continuation(CaptureModel):
     announcing: Literal["spell", "activated_ability"] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
-    # What objects have already paid toward the cost being paid, in paid order.
+    # Contributions paid or reserved for the pending cost, in chosen order.
     paid: list[Paid] = Field(default_factory=list, exclude_if=lambda value: not value)
+    copy_order: list[DecisionObject] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    retarget: Retarget | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class ObjectLink(CaptureModel):
@@ -184,9 +211,9 @@ class DecisionInput(CaptureModel):
         extra="forbid", frozen=True, strict=True, arbitrary_types_allowed=True
     )
 
-    capture_version: Literal[3, 4, 5, 6]
+    capture_version: Literal[3, 4, 5, 6, 7]
     # Captures through v5 carry a world label inside their digest; nothing
-    # reads it, and v6 has none.
+    # reads it.
     world_version: str | None = None
     content_digest: str
     observation: SkipValidation[Observation]
@@ -194,8 +221,25 @@ class DecisionInput(CaptureModel):
     continuation: Continuation
     definitions: dict[str, Definition]
     objects: dict[str, ObjectLink]
+    opponent_hand: list[int] | None = Field(
+        default=None, validate_default=True, exclude_if=lambda value: value is None
+    )
     history: PublicHistory
     digest: str
+
+    @field_validator("opponent_hand")
+    @classmethod
+    def validate_hand_references(
+        cls, value: list[int] | None, info: ValidationInfo
+    ) -> list[int] | None:
+        version = info.data.get("capture_version")
+        if value is None and version == 7:
+            raise ValueError("capture v7 requires opponent hand references")
+        if value is not None and version != 7:
+            raise ValueError("opponent hand references require capture v7")
+        if value is not None and len(set(value)) != len(value):
+            raise ValueError("duplicate opponent hand reference")
+        return value
 
     @field_validator("observation", mode="before")
     @classmethod

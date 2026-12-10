@@ -266,16 +266,8 @@ def test_learn_outside_descriptors_programs_and_native_json_parity(learn_root):
         assert all(not hasattr(card, "zone") for card in raw.agent_sideboard)
         assert all(not hasattr(card, "id") for card in raw.agent_sideboard)
 
-    projection = pack.project_observation(before)
-    role = pack.schema.object_roles["agent_sideboard"]
-    outside = projection.object_roles == role
-    assert projection.object_slots[outside].tolist() == [0, 1, 2]
-    assert projection.object_definition_rows[outside].tolist() == [
-        pack.definition_row(card.registry_key) for card in before.agent_sideboard
-    ]
-    for row in projection.object_definition_rows[outside]:
-        assert pack.program_rows(int(row))
-    assert not projection.opaque_identity_valid.any()
+    for card in before.agent_sideboard:
+        assert pack.program_rows(pack.definition_row(card.registry_key))
 
     retrieval = contract.frame.find_verb("learn_take_lesson")
     action_index = next(

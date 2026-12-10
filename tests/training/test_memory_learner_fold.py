@@ -10,6 +10,7 @@ from manabot.backends.torch.arrays import on_device
 from manabot.env.memory_store import MemoryStore, PrefixIdentity, RetainedMemory
 from manabot.env.observation import ObservationSpace
 from manabot.policy.spans import ObservationSelection
+from tests.fixtures.layouts import layout
 from tests.model.test_decision_memory import policy
 from tests.training.memory_chunks import (
     capacities,
@@ -67,9 +68,10 @@ def test_learner_fold_matches_stateless_policy_and_gradients(
     assert retained.memory is not None
     native = ObservationSelection(space, retained.coordinates)
     batch_size = len(retained.memory.prefixes)
-    model = policy(space, "gru", summaries, live=live, bucketed=True)
-    expected = model.prepare(native)
-    actual = model.prepare(retained)
+    model = policy(space, "gru", summaries)
+    rows = layout(bucketed=True, live_tokens=live)
+    expected = model.prepare(native, layout=rows)
+    actual = model.prepare(retained, layout=rows)
     assert actual.memory is not None and actual.memory.fold is not None
     assert expected.memory is not None and expected.memory.fold is None
     assert len(actual.memory.numbers) < len(expected.memory.numbers)

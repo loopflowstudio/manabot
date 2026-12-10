@@ -72,15 +72,26 @@ def test_an_older_game_gets_its_numbers_on_first_read(tmp_path: Path) -> None:
     assert store.numbers(game.match_id) == ("completed", saved)
 
 
-def test_a_game_from_another_card_set_has_no_numbers(tmp_path: Path) -> None:
+@pytest.mark.parametrize("retains_digests", [True, False])
+def test_numbers_across_card_catalogs(tmp_path: Path, retains_digests: bool) -> None:
     game = finish(tmp_path, 13)
     store = AttemptStore(tmp_path / "play.sqlite")
     with store.connect() as db:
+        (saved,) = db.execute("SELECT numbers_json FROM attempts").fetchone()
+        assert saved is not None
         db.execute(
             "UPDATE attempts SET numbers_json=NULL, world_json=json_set(world_json,'$.content_digest',?)",
             ("0" * 64,),
         )
+        if not retains_digests:
+            db.execute(
+                """UPDATE attempts
+                SET trace_json=json_remove(json_set(trace_json,'$.events',
+                    (SELECT json_group_array(json_remove(value,'$.digest'))
+                     FROM json_each(trace_json,'$.events'))), '$.final_digest')"""
+            )
     client = TestClient(server.app)
-    assert client.get(f"/api/traces/{game.match_id}/numbers").json() == {
-        "numbers": None
-    }
+    read = client.get(f"/api/traces/{game.match_id}/numbers").json()["numbers"]
+    assert (read is not None) == retains_digests
+    if retains_digests:
+        assert store.numbers(game.match_id) == ("completed", saved)

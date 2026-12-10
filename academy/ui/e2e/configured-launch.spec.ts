@@ -40,7 +40,7 @@ test('launch replaces unrelated resume, reloads pending game and opens selected 
   page.on('pageerror', error => { errors.push(error.message); console.error(error.message); });
   page.on('websocket', socket => socket.on('framereceived', event => {
     const message = JSON.parse(String(event.payload));
-    const frame = message.recovery?.frame ?? message.frame;
+    const frame = message.recovery?.frame;
     if (frame) frames.push(frame);
   }));
   await page.goto(SETUP);

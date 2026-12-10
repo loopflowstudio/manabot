@@ -1,14 +1,13 @@
-"""Viewer-safe projection of card rules for learning.
+"""Card-rule token catalog bound to a running match's content.
 
 The rules engine remains authoritative and is also the only source of card
 programs: ``managym.catalog_tokens`` walks each catalog definition (the same
 ``CardDefinition`` the engine runs) into typed tokens. This module binds that
-catalog to a ContentPack manifest of the world's one catalog and maps only
-already-viewer-safe Observation objects into it. Rows are ``CardDefId`` values.
+catalog to a ContentPack manifest of the world's one catalog, so card-token
+lookups index exactly the definitions the match runs.
 
-Principal types: ``LearningSchema`` (token kinds and object roles),
-``BoundSemanticPack`` (a catalog bound to one manifest) and the projection
-and batch records it produces.
+Principal types: ``LearningSchema`` (the checked-in schema the token kinds must
+match) and ``BoundSemanticPack`` (a catalog bound to one manifest).
 """
 
 from __future__ import annotations
@@ -96,10 +95,6 @@ class UnadmittedDefinitionError(SemanticProjectionError):
     """A visible runtime definition is absent from the catalog."""
 
 
-class ArtifactCompatibilityError(SemanticProjectionError):
-    """Semantic dataset/checkpoint provenance is absent or incompatible."""
-
-
 def _mapping(value: Any, context: str) -> Mapping[str, Any]:
     if not isinstance(value, Mapping):
         raise SemanticProjectionError(f"{context}: expected object")
@@ -157,8 +152,6 @@ class LearningSchema:
     schema_hash: str
     token_kinds: dict[str, int]
     program_kinds: dict[str, int]
-    object_roles: dict[str, int]
-    identity_modes: dict[str, int]
 
     @classmethod
     def load(cls, path: str | Path = DEFAULT_SCHEMA_PATH) -> "LearningSchema":
@@ -204,12 +197,6 @@ class LearningSchema:
             schema_hash=_hash_json(raw),
             token_kinds=token_kinds,
             program_kinds=program_kinds,
-            object_roles=_validate_id_map(
-                raw.get("object_roles"), "learning_schema.object_roles"
-            ),
-            identity_modes=_validate_id_map(
-                raw.get("identity_modes"), "learning_schema.identity_modes"
-            ),
         )
 
 
@@ -269,115 +256,6 @@ class SemanticCatalog:
     @property
     def programs(self) -> int:
         return len(self.program_offsets) - 1
-
-
-@dataclass(frozen=True)
-class SemanticArtifactHeader:
-    learning_schema_version: int
-    learning_schema_hash: str
-    content_pack_schema_version: int
-    content_pack_hash: str
-    semantic_pack_hash: str
-    identity_mode: str
-    binding_hash: str | None
-    array_layout_version: int
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "array_layout_version": self.array_layout_version,
-            "binding_hash": self.binding_hash,
-            "content_pack_hash": self.content_pack_hash,
-            "content_pack_schema_version": self.content_pack_schema_version,
-            "identity_mode": self.identity_mode,
-            "learning_schema_hash": self.learning_schema_hash,
-            "learning_schema_version": self.learning_schema_version,
-            "semantic_pack_hash": self.semantic_pack_hash,
-        }
-
-    def to_json(self) -> str:
-        return canonical_json(self.to_dict())
-
-    @classmethod
-    def from_json(cls, value: str) -> "SemanticArtifactHeader":
-        try:
-            raw = json.loads(value)
-        except json.JSONDecodeError as error:
-            raise ArtifactCompatibilityError(
-                f"invalid semantic artifact header: {error}"
-            ) from error
-        try:
-            return cls(**dict(_mapping(raw, "semantic artifact header")))
-        except TypeError as error:
-            raise ArtifactCompatibilityError(
-                f"invalid semantic artifact header fields: {error}"
-            ) from error
-
-
-@dataclass(frozen=True)
-class SemanticObjectProjection:
-    semantic_pack_hash: str
-    identity_mode: str
-    object_definition_rows: np.ndarray
-    object_roles: np.ndarray
-    object_slots: np.ndarray
-    opaque_identity_ids: np.ndarray
-    opaque_identity_valid: np.ndarray
-
-
-@dataclass(frozen=True)
-class SemanticObjectBatch:
-    semantic_pack_hash: str
-    identity_mode: str
-    sample_offsets: np.ndarray
-    object_definition_rows: np.ndarray
-    object_roles: np.ndarray
-    object_slots: np.ndarray
-    opaque_identity_ids: np.ndarray
-    opaque_identity_valid: np.ndarray
-
-    @property
-    def nbytes(self) -> int:
-        return sum(
-            int(value.nbytes)
-            for value in (
-                self.sample_offsets,
-                self.object_definition_rows,
-                self.object_roles,
-                self.object_slots,
-                self.opaque_identity_ids,
-                self.opaque_identity_valid,
-            )
-        )
-
-    def pad(self) -> dict[str, np.ndarray]:
-        batch_size = max(0, len(self.sample_offsets) - 1)
-        lengths = np.diff(self.sample_offsets)
-        width = int(lengths.max()) if lengths.size else 0
-        out = {
-            "object_definition_rows": np.full((batch_size, width), -1, dtype=np.int32),
-            "object_roles": np.zeros((batch_size, width), dtype=np.uint8),
-            "object_slots": np.full((batch_size, width), -1, dtype=np.int32),
-            "opaque_identity_ids": np.full((batch_size, width), -1, dtype=np.int32),
-            "opaque_identity_valid": np.zeros((batch_size, width), dtype=np.bool_),
-            "object_mask": np.zeros((batch_size, width), dtype=np.bool_),
-        }
-        for row in range(batch_size):
-            start = int(self.sample_offsets[row])
-            end = int(self.sample_offsets[row + 1])
-            size = end - start
-            if size == 0:
-                continue
-            out["object_definition_rows"][row, :size] = self.object_definition_rows[
-                start:end
-            ]
-            out["object_roles"][row, :size] = self.object_roles[start:end]
-            out["object_slots"][row, :size] = self.object_slots[start:end]
-            out["opaque_identity_ids"][row, :size] = self.opaque_identity_ids[start:end]
-            out["opaque_identity_valid"][row, :size] = self.opaque_identity_valid[
-                start:end
-            ]
-            out["object_mask"][row, :size] = True
-        return out
 
 
 @dataclass(frozen=True)
@@ -544,281 +422,3 @@ class BoundSemanticPack:
         return tuple(
             int(row) for row in self.catalog.definition_program_rows[start:stop]
         )
-
-    def project_observation(
-        self,
-        observation: Any,
-        *,
-        identity_mode: str = "semantic_only",
-    ) -> SemanticObjectProjection:
-        if identity_mode not in self.schema.identity_modes:
-            raise SemanticProjectionError(f"unknown identity mode {identity_mode!r}")
-        definition_rows: list[int] = []
-        roles: list[int] = []
-        slots: list[int] = []
-        identity_ids: list[int] = []
-
-        # Frozen card-role names cover every visible object on a side: cards,
-        # spells it owns (top first) and the permanents it controls. The
-        # schema's roles are a world-binding input, so permanents and spells
-        # keep the card role and slot order they had as card rows.
-        def side_definitions(cards: Any, owner: int, permanents: Any) -> list[int]:
-            return [
-                *(int(card.registry_key) for card in cards),
-                *(
-                    int(item.source_card_registry_key)
-                    for item in observation.stack_objects
-                    if item.characteristics is not None and item.owner_id == owner
-                ),
-                *(int(permanent.registry_key) for permanent in permanents),
-            ]
-
-        for role_name, cards in (
-            (
-                "agent_card",
-                side_definitions(
-                    observation.agent_cards,
-                    observation.agent.id,
-                    observation.agent_permanents,
-                ),
-            ),
-            (
-                "agent_sideboard",
-                [int(card.registry_key) for card in observation.agent_sideboard],
-            ),
-            (
-                "opponent_card",
-                side_definitions(
-                    observation.opponent_cards,
-                    observation.opponent.id,
-                    observation.opponent_permanents,
-                ),
-            ),
-        ):
-            role = self.schema.object_roles[role_name]
-            for slot, card_def_id in enumerate(cards):
-                definition_rows.append(self.definition_row(card_def_id))
-                roles.append(role)
-                slots.append(slot)
-                identity_ids.append(card_def_id)
-
-        stack_role = self.schema.object_roles["stack_ability"]
-        for slot, stack_object in enumerate(observation.stack_objects):
-            if int(stack_object.kind) == 0:  # a spell has its card role above
-                continue
-            card_def_id = int(stack_object.source_card_registry_key)
-            definition_rows.append(self.definition_row(card_def_id))
-            roles.append(stack_role)
-            slots.append(slot)
-            identity_ids.append(card_def_id)
-
-        # A waiting delayed trigger's effects are its source definition's
-        # programs (the Effect values that created it); slot is its frame.
-        delayed_role = self.schema.object_roles["delayed_trigger"]
-        for slot, frame in enumerate(observation.continuation):
-            if frame.kind != 10 or frame.source.definition is None:
-                continue
-            card_def_id = int(frame.source.definition)
-            definition_rows.append(self.definition_row(card_def_id))
-            roles.append(delayed_role)
-            slots.append(slot)
-            identity_ids.append(card_def_id)
-
-        size = len(definition_rows)
-        if identity_mode == "identity":
-            opaque_ids = np.asarray(identity_ids, dtype=np.int32)
-            opaque_valid = np.ones(size, dtype=np.bool_)
-        else:
-            opaque_ids = np.full(size, -1, dtype=np.int32)
-            opaque_valid = np.zeros(size, dtype=np.bool_)
-        return SemanticObjectProjection(
-            semantic_pack_hash=self.semantic_pack_hash,
-            identity_mode=identity_mode,
-            object_definition_rows=np.asarray(definition_rows, dtype=np.int32),
-            object_roles=np.asarray(roles, dtype=np.uint8),
-            object_slots=np.asarray(slots, dtype=np.int32),
-            opaque_identity_ids=opaque_ids,
-            opaque_identity_valid=opaque_valid,
-        )
-
-    def batch(
-        self, projections: Sequence[SemanticObjectProjection]
-    ) -> SemanticObjectBatch:
-        if not projections:
-            raise SemanticProjectionError(
-                "cannot infer identity mode from an empty batch"
-            )
-        identity_mode = projections[0].identity_mode
-        offsets = [0]
-        for projection in projections:
-            if projection.semantic_pack_hash != self.semantic_pack_hash:
-                raise SemanticProjectionError(
-                    "cannot batch projections from different packs"
-                )
-            if projection.identity_mode != identity_mode:
-                raise SemanticProjectionError("cannot batch different identity modes")
-            offsets.append(offsets[-1] + len(projection.object_definition_rows))
-
-        def concatenate(field: str, dtype: np.dtype[Any]) -> np.ndarray:
-            values = [getattr(projection, field) for projection in projections]
-            if not values or offsets[-1] == 0:
-                return np.zeros((0,), dtype=dtype)
-            return np.concatenate(values).astype(dtype, copy=False)
-
-        return SemanticObjectBatch(
-            semantic_pack_hash=self.semantic_pack_hash,
-            identity_mode=identity_mode,
-            sample_offsets=np.asarray(offsets, dtype=np.int32),
-            object_definition_rows=concatenate("object_definition_rows", np.int32),
-            object_roles=concatenate("object_roles", np.uint8),
-            object_slots=concatenate("object_slots", np.int32),
-            opaque_identity_ids=concatenate("opaque_identity_ids", np.int32),
-            opaque_identity_valid=concatenate("opaque_identity_valid", np.bool_),
-        )
-
-    def pad_catalog(self) -> dict[str, np.ndarray]:
-        def pad_spans(offsets: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-            lengths = np.diff(offsets)
-            rows = len(lengths)
-            width = int(lengths.max()) if lengths.size else 0
-            kinds = np.zeros((rows, width), dtype=np.uint16)
-            values = np.zeros((rows, width), dtype=np.int32)
-            mask = np.zeros((rows, width), dtype=np.bool_)
-            for row in range(rows):
-                start = int(offsets[row])
-                end = int(offsets[row + 1])
-                size = end - start
-                kinds[row, :size] = self.catalog.token_kind[start:end]
-                values[row, :size] = self.catalog.token_value[start:end]
-                mask[row, :size] = True
-            return kinds, values, mask
-
-        definition_kind, definition_value, definition_mask = pad_spans(
-            self.catalog.definition_offsets
-        )
-        program_kind, program_value, program_mask = pad_spans(
-            self.catalog.program_offsets
-        )
-
-        program_lengths = np.diff(self.catalog.definition_program_offsets)
-        program_width = int(program_lengths.max()) if program_lengths.size else 0
-        definition_program_rows = np.full(
-            (len(program_lengths), program_width), -1, dtype=np.int32
-        )
-        definition_program_mask = np.zeros(
-            (len(program_lengths), program_width), dtype=np.bool_
-        )
-        for row in range(len(program_lengths)):
-            start = int(self.catalog.definition_program_offsets[row])
-            end = int(self.catalog.definition_program_offsets[row + 1])
-            size = end - start
-            definition_program_rows[row, :size] = self.catalog.definition_program_rows[
-                start:end
-            ]
-            definition_program_mask[row, :size] = True
-
-        # Characteristics spans precede program spans in the token arrays. A
-        # created token is referenced from a program; a back face from its
-        # front's characteristics, so each kind of span has its own table.
-        refs_by_program: list[list[tuple[int, int]]] = [
-            [] for _ in range(self.catalog.programs)
-        ]
-        refs_by_definition: list[list[tuple[int, int]]] = [
-            [] for _ in range(self.catalog.definitions)
-        ]
-        for source, target in zip(
-            self.catalog.definition_ref_source_tokens,
-            self.catalog.definition_ref_target_rows,
-        ):
-            in_characteristics = source < self.catalog.definition_offsets[-1]
-            offsets = (
-                self.catalog.definition_offsets
-                if in_characteristics
-                else self.catalog.program_offsets
-            )
-            spans = refs_by_definition if in_characteristics else refs_by_program
-            row = int(np.searchsorted(offsets, source, side="right") - 1)
-            if not 0 <= row < len(spans):
-                raise SemanticProjectionError(
-                    "definition reference is outside definition and program spans"
-                )
-            spans[row].append((int(source - offsets[row]), int(target)))
-
-        def pad_refs(
-            refs_by_span: list[list[tuple[int, int]]],
-        ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-            width = max((len(refs) for refs in refs_by_span), default=0)
-            sources = np.full((len(refs_by_span), width), -1, dtype=np.int32)
-            targets = np.full((len(refs_by_span), width), -1, dtype=np.int32)
-            mask = np.zeros((len(refs_by_span), width), dtype=np.bool_)
-            for row, refs in enumerate(refs_by_span):
-                for column, (source, target) in enumerate(refs):
-                    sources[row, column] = source
-                    targets[row, column] = target
-                    mask[row, column] = True
-            return sources, targets, mask
-
-        ref_source_positions, ref_target_rows, ref_mask = pad_refs(refs_by_program)
-        characteristics_sources, characteristics_targets, characteristics_mask = (
-            pad_refs(refs_by_definition)
-        )
-
-        return {
-            "characteristics_ref_source_positions": characteristics_sources,
-            "characteristics_ref_target_rows": characteristics_targets,
-            "characteristics_ref_mask": characteristics_mask,
-            "definition_token_kind": definition_kind,
-            "definition_token_value": definition_value,
-            "definition_token_mask": definition_mask,
-            "program_token_kind": program_kind,
-            "program_token_value": program_value,
-            "program_token_mask": program_mask,
-            "definition_program_rows": definition_program_rows,
-            "definition_program_mask": definition_program_mask,
-            "definition_ref_source_positions": ref_source_positions,
-            "definition_ref_target_rows": ref_target_rows,
-            "definition_ref_mask": ref_mask,
-        }
-
-    def artifact_header(self, identity_mode: str) -> SemanticArtifactHeader:
-        if identity_mode not in self.schema.identity_modes:
-            raise SemanticProjectionError(f"unknown identity mode {identity_mode!r}")
-        return SemanticArtifactHeader(
-            learning_schema_version=int(self.schema.raw["schema_version"]),
-            learning_schema_hash=self.schema.schema_hash,
-            content_pack_schema_version=self.content_pack_schema_version,
-            content_pack_hash=self.content_pack_hash,
-            semantic_pack_hash=self.semantic_pack_hash,
-            identity_mode=identity_mode,
-            binding_hash=self.binding_hash if identity_mode == "identity" else None,
-            array_layout_version=int(self.schema.raw["array_layout_version"]),
-        )
-
-    def validate_artifact_header(
-        self,
-        header: SemanticArtifactHeader | Mapping[str, Any] | str,
-        *,
-        identity_mode: str,
-    ) -> SemanticArtifactHeader:
-        if isinstance(header, str):
-            actual = SemanticArtifactHeader.from_json(header)
-        elif isinstance(header, SemanticArtifactHeader):
-            actual = header
-        else:
-            try:
-                actual = SemanticArtifactHeader(**dict(header))
-            except TypeError as error:
-                raise ArtifactCompatibilityError(
-                    f"invalid semantic artifact header fields: {error}"
-                ) from error
-        expected = self.artifact_header(identity_mode)
-        if actual != expected:
-            mismatches = [
-                field
-                for field in expected.__dataclass_fields__
-                if getattr(actual, field) != getattr(expected, field)
-            ]
-            raise ArtifactCompatibilityError(
-                "semantic artifact header mismatch: " + ", ".join(mismatches)
-            )
-        return actual

@@ -1,0 +1,79 @@
+[
+  {
+    "key": "por.cruel_tutor",
+    "scryfall_id": "6c05bfb5-dd36-44c5-a60d-43f7f8c68a6b",
+    "notes": [
+      "\"then shuffle and put that card on top\": the shuffle precedes the placement, so the found card ends on top."
+    ],
+    "name": "Cruel Tutor",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "max": 1,
+        "effects": [{"effect": "ShuffleAndPlace", "what": "Selected", "end": "Top"}],
+        "if_declined": ["ShuffleLibrary"]
+      },
+      {"effect": "LoseLife", "player": "You", "amount": 2}
+    ],
+    "text_box": "Search your library for a card, then shuffle and put that card on top. You lose 2 life."
+  },
+  {
+    "key": "por.raging_goblin",
+    "scryfall_id": "fed57a17-7847-4e60-bc40-4452880f12a3",
+    "name": "Raging Goblin",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Berserker"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["haste"],
+    "text_box": "Haste (This creature can attack and {T} as soon as it comes under your control.)"
+  },
+  {
+    "key": "por.wind_drake",
+    "scryfall_id": "5486d2dc-9a5d-4f58-a5ec-d94de54b852f",
+    "name": "Wind Drake",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Drake"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "text_box": "Flying"
+  },
+  {
+    "key": "por.wood_elves",
+    "scryfall_id": "b7f1fb90-5c85-46a5-802d-248cc0250921",
+    "notes": ["Any Forest card, basic or not."],
+    "name": "Wood Elves",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Scout"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"subtype": "Forest"},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, search your library for a Forest card, put that card onto the battlefield, then shuffle."
+  }
+]

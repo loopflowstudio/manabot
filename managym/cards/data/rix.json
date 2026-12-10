@@ -1,0 +1,290 @@
+[
+  {
+    "key": "rix.bombard",
+    "scryfall_id": "0a605abc-78e8-47ba-9022-0fad9006fd05",
+    "name": "Bombard",
+    "mana_cost": "{2}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 4,
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "text_box": "Bombard deals 4 damage to target creature."
+  },
+  {
+    "key": "rix.brasss_bounty",
+    "scryfall_id": "13505866-6ce9-4d11-b3f3-fc2f09839b71",
+    "name": "Brass's Bounty",
+    "mana_cost": "{6}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "CreateToken",
+        "token": "token.treasure",
+        "count": {
+          "value": "Objects",
+          "of": {
+            "select": "Each",
+            "clause": {
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Land"
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "For each land you control, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "rix.etali_primal_storm",
+    "scryfall_id": "1d3d8bb4-0430-45bb-930d-5d6db6521945",
+    "name": "Etali, Primal Storm",
+    "mana_cost": "{4}{R}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elder", "Dinosaur"],
+    "power": 6,
+    "toughness": 6,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {"effect": "MayCast", "from": "EachLibraryTop", "any_number": true, "free": true}
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever Etali attacks, exile the top card of each player's library, then you may cast any number of spells from among those cards without paying their mana costs."
+  },
+  {
+    "key": "rix.fanatical_firebrand",
+    "scryfall_id": "5e5565de-028c-4799-a9f6-4dcd685639eb",
+    "name": "Fanatical Firebrand",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Pirate"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["haste"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 1,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Haste (This creature can attack and {T} as soon as it comes under your control.)\n{T}, Sacrifice this creature: It deals 1 damage to any target."
+  },
+  {
+    "key": "rix.ghalta_primal_hunger",
+    "scryfall_id": "0104b5b3-9376-4ad7-9a77-3e564e9c42e6",
+    "name": "Ghalta, Primal Hunger",
+    "mana_cost": "{10}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elder", "Dinosaur"],
+    "power": 12,
+    "toughness": 12,
+    "keywords": ["trample"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                },
+                "property": "Power"
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "This spell costs {X} less to cast, where X is the total power of creatures you control.\nTrample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)"
+  },
+  {
+    "key": "rix.gleaming_barrier",
+    "scryfall_id": "62447a76-4aa7-4823-941e-84bc18eb672a",
+    "name": "Gleaming Barrier",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Wall"],
+    "power": 0,
+    "toughness": 4,
+    "keywords": ["defender"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Defender\nWhen this creature dies, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "rix.kitesail_corsair",
+    "scryfall_id": "4b8d0e8d-c2d4-4682-8095-827ffd79539b",
+    "name": "Kitesail Corsair",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Pirate"],
+    "power": 2,
+    "toughness": 1,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"if": "SourceMatches", "attacking": true},
+        "modifications": [{"AddKeywords": ["flying"]}]
+      }
+    ],
+    "text_box": "This creature has flying as long as it's attacking."
+  },
+  {
+    "key": "rix.moment_of_craving",
+    "scryfall_id": "c0e3ea55-162d-4466-ba4e-b938a0845fb5",
+    "name": "Moment of Craving",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": -2, "toughness": -2}},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "GainLife", "amount": 2}
+    ],
+    "text_box": "Target creature gets -2/-2 until end of turn. You gain 2 life."
+  },
+  {
+    "key": "rix.moment_of_triumph",
+    "scryfall_id": "08be8c18-eca3-4960-b174-e4a78579ed63",
+    "name": "Moment of Triumph",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "GainLife", "amount": 2}
+    ],
+    "text_box": "Target creature gets +2/+2 until end of turn. You gain 2 life."
+  },
+  {
+    "key": "rix.silverclad_ferocidons",
+    "scryfall_id": "5f0d0c8d-c057-4a44-bd1e-38e1dd175778",
+    "name": "Silverclad Ferocidons",
+    "mana_cost": "{5}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dinosaur"],
+    "power": 8,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "IsDealtDamage", "subject": "This", "kind": "Any"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {
+                  "effect": "Sacrifice",
+                  "what": {
+                    "select": "Chosen",
+                    "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Enrage — Whenever this creature is dealt damage, each opponent sacrifices a permanent of their choice."
+  },
+  {
+    "key": "rix.swab_goblin",
+    "scryfall_id": "0403b8e5-29c5-4a4a-b9e7-1e79a7452f14",
+    "name": "Swab Goblin",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Pirate"],
+    "power": 2,
+    "toughness": 2
+  },
+  {
+    "key": "rix.thrashing_brontodon",
+    "scryfall_id": "0d9264ff-9f7c-46f3-862a-fee7ad213250",
+    "name": "Thrashing Brontodon",
+    "mana_cost": "{1}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Dinosaur"],
+    "power": 3,
+    "toughness": 4,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Artifact", "Enchantment"]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}, Sacrifice this creature: Destroy target artifact or enchantment."
+  },
+  {
+    "key": "rix.zetalpa_primal_dawn",
+    "scryfall_id": "3d10560f-199d-4d04-b573-90024f8aecc4",
+    "name": "Zetalpa, Primal Dawn",
+    "mana_cost": "{6}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elder", "Dinosaur"],
+    "power": 4,
+    "toughness": 8,
+    "keywords": ["flying", "vigilance", "trample", "double_strike", "indestructible"],
+    "text_box": "Flying, double strike, vigilance, trample, indestructible"
+  }
+]

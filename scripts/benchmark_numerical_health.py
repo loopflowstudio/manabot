@@ -11,7 +11,6 @@ import time
 
 import torch
 
-import manabot.backends.torch as torch_backend
 from manabot.backends.torch.learner import gradient_step
 from manabot.training.updates.health import NumericalHealth, OptimizerHealth
 
@@ -36,7 +35,7 @@ def measure(device: str, steps: int, guarded: bool) -> float:
                 model,
                 optimizer,
                 0.5,
-                recorder=OptimizerHealth(health, iteration, backend=torch_backend),
+                recorder=OptimizerHealth(health, iteration),
             )
         else:
             optimizer.zero_grad(set_to_none=True)

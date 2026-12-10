@@ -1,0 +1,28 @@
+[
+  {
+    "key": "dmc.the_ever_changing_dane",
+    "scryfall_id": "a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232",
+    "name": "The Ever-Changing 'Dane",
+    "mana_cost": "{W}{U}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 3,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Creature"}, "another": true}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "BecomeCopy",
+            "what": "This",
+            "of": {"Paid": "Sacrificed"},
+            "retain_ability": true
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}, Sacrifice another creature: The Ever-Changing 'Dane becomes a copy of the sacrificed creature, except it has this ability."
+  }
+]

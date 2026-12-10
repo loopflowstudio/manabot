@@ -2,6 +2,8 @@ use managym_test_support as support;
 #[allow(unused_imports)]
 use managym_test_support::cards::*;
 
+#[path = "cards/ncc.rs"]
+mod ncc;
 #[path = "cards/nec.rs"]
 mod nec;
 #[path = "cards/neo.rs"]
@@ -18,6 +20,8 @@ mod ons;
 mod ori;
 #[path = "cards/p02.rs"]
 mod p02;
+#[path = "cards/pcy.rs"]
+mod pcy;
 #[path = "cards/pjou.rs"]
 mod pjou;
 #[path = "cards/pls.rs"]

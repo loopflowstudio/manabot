@@ -1,0 +1,126 @@
+[
+  {
+    "key": "aer.druid_of_the_cowl",
+    "scryfall_id": "a683f79b-0330-4fac-8279-6c0d888414b8",
+    "name": "Druid of the Cowl",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 1,
+    "toughness": 3,
+    "mana_abilities": [{"mana": "{G}"}],
+    "text_box": "{T}: Add {G}."
+  },
+  {
+    "key": "aer.fatal_push",
+    "scryfall_id": "b5e81649-9954-424c-89d1-f87d73b66047",
+    "name": "Fatal Push",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "AnyOf": [
+            {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "Target", "property": "ManaValue"},
+              "op": "Le",
+              "right": 2
+            },
+            {
+              "AllOf": [
+                {"if": "PermanentLeftThisTurn", "who": "You"},
+                {
+                  "if": "Compare",
+                  "left": {"value": "Property", "of": "Target", "property": "ManaValue"},
+                  "op": "Le",
+                  "right": 4
+                }
+              ]
+            }
+          ]
+        },
+        "then": [{"effect": "Destroy", "what": "Target"}]
+      }
+    ],
+    "text_box": "Destroy target creature if it has mana value 2 or less.\nRevolt — Destroy that creature if it has mana value 4 or less instead if a permanent left the battlefield under your control this turn."
+  },
+  {
+    "key": "aer.heroic_intervention",
+    "scryfall_id": "8f5a620c-fde7-4b72-bf8a-efc4f14560c5",
+    "name": "Heroic Intervention",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+        },
+        "modification": {"AddKeywords": ["hexproof", "indestructible"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Permanents you control gain hexproof and indestructible until end of turn."
+  },
+  {
+    "key": "aer.metallic_mimic",
+    "scryfall_id": "1aa4eba9-9e91-4beb-9296-a18baa73a318",
+    "name": "Metallic Mimic",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Shapeshifter"],
+    "power": 2,
+    "toughness": 1,
+    "statics": ["HasChosenCreatureType"],
+    "replacement_effects": [
+      {"replace": "AsEntersChoose", "kind": "CreatureType"},
+      {
+        "replace": "EntersWithCounters",
+        "on": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"source_relation": "ChosenSubtype", "card_type": "Creature"}
+          }
+        },
+        "kind": "plus_one_plus_one",
+        "count": 1
+      }
+    ],
+    "text_box": "As this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.\nEach other creature you control of the chosen type enters with an additional +1/+1 counter on it."
+  },
+  {
+    "key": "aer.sram_senior_edificer",
+    "scryfall_id": "1b323e2c-59dd-4d70-9a48-b10f807bb818",
+    "name": "Sram, Senior Edificer",
+    "mana_cost": "{1}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Dwarf", "Advisor"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"subtypes_any": ["Aura", "Equipment", "Vehicle"]}
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast an Aura, Equipment, or Vehicle spell, draw a card."
+  }
+]

@@ -16,16 +16,21 @@
 //     control, then their untap step phases their permanents in (CR 702.26a).
 
 use crate::{
-    cards::content_pack::default_content_pack,
     experience::PresentationRule,
     flow::game::Game,
     state::{
-        card::{CardDefId, Keyword, Keywords, PrintedCharacteristics},
-        effect::{Affected, ContinuousEffect, EffectDuration, Modification},
+        card::{
+            CardDefId, GraveyardMover, Keyword, Keywords, Redirect, ReplacementEffect, Restriction,
+            StaticAbility,
+        },
+        effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::Color,
+        permanent::Permanent,
     },
 };
+
+use super::turn::StepKind;
 
 impl Game {
     /// Record a continuous effect with a new timestamp. Every object in a set
@@ -38,15 +43,11 @@ impl Game {
         modification: Modification,
         duration: EffectDuration,
     ) {
-        let changes_control = modification == Modification::Control;
         self.record_continuous(source, None, controller, affected, modification, duration);
-        if changes_control {
-            self.refresh_control_with(Some(false), None);
-        }
     }
 
     /// [`Game::apply_continuous`], naming the exact source object a
-    /// `WhileYouControlSource` duration follows.
+    /// source-bound duration follows.
     pub(crate) fn record_continuous(
         &mut self,
         source: Option<ObjectId>,
@@ -56,8 +57,43 @@ impl Game {
         modification: Modification,
         duration: EffectDuration,
     ) {
-        let source_object =
-            source_object.filter(|_| duration == EffectDuration::WhileYouControlSource);
+        // CR 611.2b: the effect cannot start if its duration has already ended.
+        let present_permanent = |object| {
+            self.lookup_current_permanent(object)
+                .ok()
+                .filter(|&id| !self.is_phased_out(id))
+                .map(|id| self.live_permanent(id))
+        };
+        let effect_source = source_object.or(source);
+        let source_object = match duration {
+            EffectDuration::WhileYouControlSource | EffectDuration::WhileSourceOnBattlefield => {
+                let Some(permanent) = source_object.and_then(present_permanent) else {
+                    return;
+                };
+                if duration == EffectDuration::WhileYouControlSource
+                    && permanent.controller != controller
+                {
+                    return;
+                }
+                source_object
+            }
+            EffectDuration::UntilSourceCastFromExile => source_object,
+            _ => None,
+        };
+        let affected: Vec<Affected> = match duration {
+            // CR 611.2b: an effect bound to a counter never starts on an
+            // object that has none.
+            EffectDuration::WhileAffectedHasCounter(kind) => affected
+                .into_iter()
+                .filter(|affected| match *affected {
+                    Affected::Object(object) => present_permanent(object)
+                        .is_some_and(|permanent| permanent.counter_count(kind) > 0),
+                    _ => false,
+                })
+                .collect(),
+            _ => affected.into_iter().collect(),
+        };
+        let changes_control = modification == Modification::Control;
         let source = source.and_then(|object| self.observed_source_definition(object));
         let timestamp = self.state.id_gen_mut().next_id();
         let pt_delta = self
@@ -71,15 +107,14 @@ impl Game {
                 _ => None,
             });
         let mut pt_objects = Vec::new();
-        let phasing_out = modification == Modification::PhasedOut;
-        let mut phased_out = Vec::new();
+        let keeps_player_source = matches!(
+            modification,
+            Modification::Replacement(_) | Modification::GrantStatic(_)
+        ) || modification.is_player_protection();
         self.push_effects(affected.into_iter().map(|affected| {
             if let Affected::Object(object) = affected {
                 if pt_delta.is_some() {
                     pt_objects.push(object);
-                }
-                if phasing_out {
-                    phased_out.push(object);
                 }
             }
             ContinuousEffect {
@@ -89,21 +124,42 @@ impl Game {
                 affected,
                 modification: modification.clone(),
                 duration,
-                source_object,
+                source_object: if matches!(affected, Affected::Player(_)) && keeps_player_source {
+                    effect_source
+                } else {
+                    source_object
+                },
             }
         }));
         if let Some((power, toughness)) = pt_delta {
             self.presentation_pt_changed(&pt_objects, power, toughness);
         }
-        // CR 506.4, 702.26b: a phased-out permanent leaves combat.
-        for object in phased_out {
-            if let Ok(id) = self.lookup_current_permanent(object) {
-                self.remove_permanent_from_combat(id);
-            }
+        if changes_control {
+            self.refresh_control_with(Some(false), None);
         }
     }
 
-    /// Earthbend's animation (CR 702.182a): the object becomes a 0/0 creature
+    /// One indefinite record of `modification` on this stack or exile
+    /// appearance, owned by `controller`.
+    pub(super) fn push_object_effect(
+        &mut self,
+        object: ObjectId,
+        controller: PlayerId,
+        modification: Modification,
+    ) {
+        let timestamp = self.state.id_gen_mut().next_id();
+        self.push_effects([ContinuousEffect {
+            timestamp,
+            source: None,
+            controller,
+            affected: Affected::Object(object),
+            modification,
+            duration: EffectDuration::Indefinite,
+            source_object: None,
+        }]);
+    }
+
+    /// Earthbend's animation (CR 701.66a): the object becomes a 0/0 creature
     /// with haste in addition to its other types, as three records of one
     /// timestamp (layers 4, 7b and 6) that last as long as the object does.
     pub fn animate_permanent(
@@ -136,7 +192,24 @@ impl Game {
         }));
     }
 
-    fn push_effects(&mut self, records: impl IntoIterator<Item = ContinuousEffect>) {
+    /// CR 701.43a: the exerted permanent won't untap during `player`'s next
+    /// untap step. Each exert is its own record; all end at that step
+    /// (CR 701.43b).
+    pub(super) fn exert_permanent(&mut self, object: ObjectId, player: PlayerId) {
+        let timestamp = self.state.id_gen_mut().next_id();
+        let source = self.observed_source_definition(object);
+        self.push_effects([ContinuousEffect {
+            timestamp,
+            source,
+            controller: player,
+            affected: Affected::Object(object),
+            modification: Modification::Restriction(Restriction::DoesntUntap),
+            duration: EffectDuration::YourNextUntapStep,
+            source_object: None,
+        }]);
+    }
+
+    pub(super) fn push_effects(&mut self, records: impl IntoIterator<Item = ContinuousEffect>) {
         let mut records = records.into_iter().peekable();
         // Test emptiness before borrowing tracked state mutably: an empty
         // batch must preserve the derived caches.
@@ -163,15 +236,6 @@ impl Game {
     /// The definition whose activated and triggered abilities the permanent
     /// has from its latest `HasAbilitiesOfSource` record (Koh). Callers that
     /// offer or fire those abilities check ability loss themselves.
-    pub(crate) fn inherited_definition(
-        &self,
-        permanent_id: PermanentId,
-    ) -> Option<&'static PrintedCharacteristics> {
-        default_content_pack()
-            .definition(self.inherited_definition_id(permanent_id)?)
-            .map(|row| &*row.printed)
-    }
-
     pub(crate) fn inherited_definition_id(&self, permanent_id: PermanentId) -> Option<CardDefId> {
         self.effects_on(permanent_id)
             .filter(|effect| effect.modification == Modification::HasAbilitiesOfSource)
@@ -182,6 +246,16 @@ impl Game {
     /// Records affecting a player, in timestamp order.
     pub fn player_effects(&self, player: PlayerId) -> impl Iterator<Item = &ContinuousEffect> {
         self.state.effects.on_player(player)
+    }
+
+    /// The controller whose next turn ends a timed hand-only casting restriction.
+    pub(crate) fn hand_only_until(&self, player: PlayerId) -> Option<PlayerId> {
+        self.player_effects(player)
+            .find(|effect| {
+                effect.modification == Modification::CastOnlyFromHand
+                    && effect.duration == EffectDuration::UntilYourNextTurn
+            })
+            .map(|effect| effect.controller)
     }
 
     pub(super) fn permanent_has_modification(
@@ -195,63 +269,152 @@ impl Game {
 
     /// "Can't be blocked this turn."
     pub fn cant_be_blocked(&self, permanent_id: PermanentId) -> bool {
-        self.permanent_has_modification(permanent_id, &Modification::CantBeBlocked)
-            || self.has_restriction(permanent_id, crate::state::card::Restriction::CantBeBlocked)
+        self.has_restriction(permanent_id, Restriction::CantBeBlocked)
     }
 
-    /// "Can't block this turn."
-    pub fn cant_block(&self, permanent_id: PermanentId) -> bool {
-        self.permanent_has_modification(permanent_id, &Modification::CantBlock)
+    /// Whether a resolved effect keeps `blocker_id` from blocking `attacker_id`
+    /// ("can't be blocked this turn except by creatures with haste").
+    pub(super) fn effect_forbids_block(
+        &self,
+        attacker_id: PermanentId,
+        blocker_id: PermanentId,
+    ) -> bool {
+        let attacker = self.live_permanent(attacker_id).object;
+        self.effects_on(attacker_id).any(|effect| {
+            matches!(&effect.modification, Modification::CantBeBlockedBy(predicate)
+                if self.permanent_matches_predicate(blocker_id, predicate, super::statics::Asker::Source(attacker)))
+        })
     }
 
     /// "It doesn't untap during its controller's untap step."
     pub fn doesnt_untap(&self, permanent_id: PermanentId) -> bool {
-        self.permanent_has_modification(permanent_id, &Modification::DoesntUntap)
-            || self.has_restriction(permanent_id, crate::state::card::Restriction::DoesntUntap)
+        self.has_restriction(permanent_id, Restriction::DoesntUntap)
+    }
+
+    /// "It can't become untapped."
+    pub fn cant_become_untapped(&self, permanent_id: PermanentId) -> bool {
+        self.has_restriction(permanent_id, Restriction::CantBecomeUntapped)
     }
 
     /// "Its activated abilities can't be activated this turn", mana
     /// abilities and fixed mana taps included.
     pub fn activations_prohibited(&self, permanent_id: PermanentId) -> bool {
-        self.permanent_has_modification(permanent_id, &Modification::CantActivateAbilities)
+        self.has_restriction(permanent_id, Restriction::CantActivateAbilities)
+    }
+
+    pub(super) fn activations_prohibited_on(
+        &self,
+        board: &super::statics::LayerBoard,
+        permanent_id: PermanentId,
+    ) -> bool {
+        self.has_restriction_on(board, permanent_id, Restriction::CantActivateAbilities)
     }
 
     /// "If it would die this turn, exile it instead."
     pub fn exiled_if_it_would_die(&self, permanent_id: PermanentId) -> bool {
-        self.permanent_has_modification(permanent_id, &Modification::ExileIfWouldDie)
-    }
-
-    /// The modes the permanent's "choose one that hasn't been chosen"
-    /// ability has chosen.
-    pub(crate) fn chosen_modes(&self, permanent_id: PermanentId) -> Vec<usize> {
-        self.effects_on(permanent_id)
-            .filter_map(|effect| match effect.modification {
-                Modification::ModeChosen { mode } => Some(usize::from(mode)),
-                _ => None,
+        self.state.effects.has_replacement()
+            && self.effects_on(permanent_id).any(|record| {
+                matches!(&record.modification, Modification::Replacement(effect)
+                if matches!(effect.as_ref(), ReplacementEffect::GraveyardInstead {
+                    what: GraveyardMover::This | GraveyardMover::ThisPermanent,
+                    to: Redirect::Exile,
+                }))
             })
-            .collect()
     }
 
     /// Whether `player` keeps unspent mana of `color` as steps and phases end.
     pub fn keeps_unspent_mana(&self, player: PlayerId, color: Color) -> bool {
-        self.player_effects(player)
-            .any(|effect| effect.modification == Modification::KeepUnspentMana(color))
+        self.player_has(player, &Modification::KeepUnspentMana(color))
     }
 
-    /// Whether an effect removed `player`'s maximum hand size.
+    /// Whether a resolved effect grants `player` an unlimited hand size.
     pub fn has_no_maximum_hand_size_effect(&self, player: PlayerId) -> bool {
         self.player_effects(player)
-            .any(|effect| effect.modification == Modification::NoMaximumHandSize)
+            .any(|effect| effect.modification == Modification::MaxHandSize(MaxHandSize::Unlimited))
     }
 
-    /// Whether `player`'s next creature card may be cast with flash timing.
+    /// `player`'s maximum hand size (CR 402.2): seven, changed by every
+    /// effect that changes it in timestamp order (CR 613.11), never below
+    /// zero, or `None` while the latest setting says they have none. A
+    /// later "is N" replaces an earlier "no maximum", and a change applies
+    /// only while there is a maximum to change.
+    pub fn maximum_hand_size(&self, player: PlayerId) -> Option<usize> {
+        let mut changes = Vec::new();
+        self.for_each_functioning_static(None, |source, ability| {
+            let StaticAbility::PlayerHas {
+                who,
+                modification,
+                condition,
+            } = ability
+            else {
+                return;
+            };
+            let Modification::MaxHandSize(change) = **modification else {
+                return;
+            };
+            if !who.includes(source.controller, player)
+                || condition.as_ref().is_some_and(|condition| {
+                    !self.check_source_condition(condition, source.controller, source.object)
+                })
+            {
+                return;
+            }
+            let timestamp = source
+                .permanent
+                .and_then(|id| self.state.permanents[id].as_ref())
+                .map_or_else(
+                    || self.state[source.object].id,
+                    |permanent| permanent.timestamp,
+                );
+            changes.push((timestamp, change));
+        });
+        changes.extend(self.player_effects(player).filter_map(|effect| {
+            let Modification::MaxHandSize(change) = effect.modification else {
+                return None;
+            };
+            Some((effect.timestamp, change))
+        }));
+        changes.sort_by_key(|&(timestamp, _)| timestamp);
+        let maximum = changes
+            .into_iter()
+            .fold(Some(7_i64), |maximum, (_, change)| match change {
+                MaxHandSize::Set(size) => Some(i64::from(size)),
+                MaxHandSize::Adjust(delta) => maximum.map(|size| size + i64::from(delta)),
+                MaxHandSize::Unlimited => None,
+            });
+        maximum.map(|size| size.max(0) as usize)
+    }
+
+    /// Whether `player` skips `step` of their turns ("Skip your draw step",
+    /// CR 614.10).
+    pub(crate) fn skips_step(&self, player: PlayerId, step: StepKind) -> bool {
+        let Some(step) = super::triggers::turn_step(step) else {
+            return false;
+        };
+        self.has_functioning_static(Some(player), |_, ability| {
+            *ability == crate::state::card::StaticAbility::SkipStep(step)
+        })
+    }
+
+    /// Whether damage can be prevented: no effect says it can't (CR 615.12).
+    pub(crate) fn damage_can_be_prevented(&self) -> bool {
+        !(0..2).any(|seat| self.player_has(PlayerId(seat), &Modification::DamageCantBePrevented))
+    }
+
+    /// Whether spells and abilities can be countered: no effect says they
+    /// can't (CR 101.2).
+    pub(crate) fn counters_can_happen(&self) -> bool {
+        !(0..2).any(|seat| self.player_has(PlayerId(seat), &Modification::NothingCanBeCountered))
+    }
+
+    /// Whether `player` may play their next creature card with flash timing.
     pub(crate) fn has_next_creature_cast_flash(&self, player: PlayerId) -> bool {
         self.player_effects(player)
             .any(|effect| effect.modification == Modification::NextCreatureCastFlash)
     }
 
-    /// The cast creature card was "the next creature card" of every such
-    /// record on its caster, so all of them end (CR 601.2i).
+    /// A creature spell cast or creature land played ends every next-creature
+    /// flash grant for that player (CR 601.2i, 305.1).
     pub(crate) fn end_next_creature_cast_flash(&mut self, player: PlayerId) {
         self.end_effects(|effect| {
             effect.affects_player(player)
@@ -279,19 +442,53 @@ impl Game {
             .any(|effect| effect.modification == Modification::LifeTotalCantChange)
     }
 
-    /// Player rules granted by records and by effective battlefield abilities.
+    /// Whether `player` is protected from a source `source_controller`
+    /// controls (CR 702.16j-k): from everything, or from their opponents.
+    pub(crate) fn player_protected_from(
+        &self,
+        player: PlayerId,
+        source_controller: Option<PlayerId>,
+    ) -> bool {
+        let protects = |modification: &Modification| {
+            modification.protects_player_from(player, source_controller)
+        };
+        self.player_effects(player)
+            .any(|effect| protects(&effect.modification))
+            || self.layer_board().player_modifications[player.0]
+                .iter()
+                .any(|rule| protects(&rule.modification) && rule.applies(self))
+    }
+
     pub fn player_has(&self, player: PlayerId, modification: &Modification) -> bool {
         self.player_effects(player)
             .any(|effect| &effect.modification == modification)
-            || self.with_layer_board(|board| {
-                board.player_modifications[player.0].contains(modification)
-            })
+            || self.static_player_rules(player, modification) > 0
     }
 
-    pub(super) fn life_budget(&self, player: PlayerId) -> super::mana::LifeBudget {
-        super::mana::LifeBudget {
+    /// How many functioning statics give `player` this rule now: each
+    /// unconditional one, and each conditional one whose source's condition
+    /// holds for its controller.
+    pub(super) fn static_player_rules(
+        &self,
+        player: PlayerId,
+        modification: &Modification,
+    ) -> usize {
+        // A condition can read the board again while counting other permanents.
+        let board = self.layer_board();
+        board.player_modifications[player.0]
+            .iter()
+            .filter(|rule| &rule.modification == modification && rule.applies(self))
+            .count()
+    }
+
+    pub(super) fn life_budget(&self, player: PlayerId) -> super::mana::CostBudget {
+        super::mana::CostBudget {
             life: self.state.players[player.0].life,
             cant_change: self.life_total_cant_change(player),
+            graveyard: self
+                .state
+                .zone_cards(crate::state::zone::ZoneType::Graveyard, player)
+                .count() as u32,
         }
     }
 
@@ -304,30 +501,76 @@ impl Game {
     /// Whether the permanent is phased out (CR 702.26b): the one authority
     /// battlefield readers consult. `iter_battlefield_permanents`, the layer
     /// board's sources, the trigger index, targeting and combat skip it; the
-    /// observation keeps its row, marked by the record.
+    /// observation keeps its row with `phased_out: true`.
     #[inline]
     pub fn is_phased_out(&self, permanent_id: PermanentId) -> bool {
-        self.state.effects.any_phased_out()
-            && self.permanent_has_modification(permanent_id, &Modification::PhasedOut)
+        self.state.any_phased_out()
+            && self.state.permanents[permanent_id]
+                .as_ref()
+                .is_some_and(Permanent::is_phased_out)
     }
 
-    /// The objects a phase-out of `affected` covers: each permanent and,
-    /// phasing out indirectly, everything attached to one (CR 702.26g).
-    pub(crate) fn phase_out_set(&self, affected: Vec<Affected>) -> Vec<Affected> {
-        let mut set = affected;
+    /// Phases `permanents` out until their controllers' next untap steps
+    /// (CR 702.26a), taking attached permanents along (CR 702.26g).
+    pub fn phase_out(&mut self, permanents: impl IntoIterator<Item = PermanentId>) {
+        let set = self.phase_out_set(permanents.into_iter().collect());
+        if set.is_empty() {
+            return;
+        }
+        for &id in &set {
+            self.state.set_phased_out(id, true);
+        }
+        self.remove_invalid_defenders();
+        let objects: Vec<ObjectId> = set
+            .iter()
+            .filter_map(|&id| self.permanent_object(id))
+            .collect();
+        // CR 702.26f: a "for as long as" duration can't see a phased-out
+        // object. The duration ends rather than resuming at phase-in.
+        self.end_effects(|effect| match effect.duration {
+            EffectDuration::WhileYouControlSource | EffectDuration::WhileSourceOnBattlefield => {
+                effect.source_object.is_some_and(|id| objects.contains(&id))
+            }
+            EffectDuration::WhileAffectedHasCounter(_) => {
+                matches!(effect.affected, Affected::Object(id) if objects.contains(&id))
+            }
+            _ => false,
+        });
+        // CR 506.4, 702.26b: a phased-out permanent leaves combat.
+        for (&id, &object) in set.iter().zip(&objects) {
+            self.remove_permanent_from_combat(id);
+            if self.is_prepared(object) {
+                self.remove_prepared_copy(object);
+            }
+        }
+        self.refresh_control();
+    }
+
+    /// The permanents a phase-out of `permanents` covers: each live,
+    /// phased-in one and, phasing out indirectly, everything attached to one
+    /// (CR 702.26g).
+    pub(crate) fn phase_out_set(&self, permanents: Vec<PermanentId>) -> Vec<PermanentId> {
+        let mut set: Vec<PermanentId> = Vec::new();
+        for id in permanents {
+            if self.state.permanents[id]
+                .as_ref()
+                .is_some_and(|p| !p.phased_out)
+                && !set.contains(&id)
+            {
+                set.push(id);
+            }
+        }
         let mut index = 0;
         while index < set.len() {
-            if let Affected::Object(object) = set[index] {
+            let host = self.state.permanents[set[index]].as_ref().map(|p| p.object);
+            if let Some(host) = host {
                 for (slot, permanent) in self.state.permanents.iter().enumerate() {
                     let Some(permanent) = permanent else { continue };
-                    if permanent.attached_to != Some(object) {
-                        continue;
-                    }
-                    let Some(attached) = self.affected_permanent(PermanentId(slot)) else {
-                        continue;
-                    };
-                    if !set.contains(&attached) && !self.is_phased_out(PermanentId(slot)) {
-                        set.push(attached);
+                    if permanent.attached_object() == Some(host)
+                        && !permanent.phased_out
+                        && !set.contains(&PermanentId(slot))
+                    {
+                        set.push(PermanentId(slot));
                     }
                 }
             }
@@ -341,46 +584,56 @@ impl Game {
     /// whatever phased out attached to it. Phasing in is no zone change: no
     /// trigger sees it, and counters and attachments stay (CR 702.26d).
     pub(crate) fn phase_in(&mut self, player: PlayerId) {
-        if !self.state.effects.any_phased_out() {
+        if !self.state.any_phased_out() {
             return;
         }
-        let phased: Vec<(ObjectId, PlayerId, Option<ObjectId>)> = self
+        let phased: Vec<(PermanentId, ObjectId, PlayerId, Option<ObjectId>)> = self
             .state
-            .effects
+            .permanents
             .iter()
-            .filter(|effect| effect.modification == Modification::PhasedOut)
-            .filter_map(|effect| match effect.affected {
-                Affected::Object(object) => {
-                    let id = self.lookup_current_permanent(object).ok()?;
-                    let permanent = self.state.permanents[id].as_ref()?;
-                    Some((object, permanent.controller, permanent.attached_to))
-                }
-                Affected::Player(_) | Affected::NextSpell(_) => None,
+            .enumerate()
+            .filter_map(|(slot, permanent)| {
+                let permanent = permanent.as_ref().filter(|p| p.phased_out)?;
+                Some((
+                    PermanentId(slot),
+                    permanent.object,
+                    permanent.controller,
+                    permanent.attached_object(),
+                ))
             })
             .collect();
-        let is_phased = |object: ObjectId| phased.iter().any(|(other, ..)| *other == object);
-        let mut phasing_in: Vec<ObjectId> = phased
-            .iter()
-            .filter(|(_, controller, attached)| {
-                *controller == player && !attached.is_some_and(is_phased)
-            })
-            .map(|(object, ..)| *object)
-            .collect();
+        let is_phased = |object: ObjectId| phased.iter().any(|(_, other, ..)| *other == object);
+        let mut phasing_in: Vec<(PermanentId, ObjectId)> = Vec::new();
+        for &(id, object, controller, attached) in &phased {
+            if controller == player
+                && !attached.is_some_and(is_phased)
+                && !phasing_in.iter().any(|(other, _)| *other == id)
+            {
+                phasing_in.push((id, object));
+            }
+        }
         let mut index = 0;
         while index < phasing_in.len() {
-            let host = phasing_in[index];
-            for (object, _, attached) in &phased {
-                if *attached == Some(host) && !phasing_in.contains(object) {
-                    phasing_in.push(*object);
+            let host = phasing_in[index].1;
+            for &(id, object, _, attached) in &phased {
+                if attached == Some(host) && !phasing_in.iter().any(|(other, _)| *other == id) {
+                    phasing_in.push((id, object));
                 }
             }
             index += 1;
         }
-        self.end_effects(|effect| {
-            effect.modification == Modification::PhasedOut
-                && matches!(effect.affected, Affected::Object(object) if phasing_in.contains(&object))
-        });
+        if phasing_in.is_empty() {
+            return;
+        }
+        for &(id, _) in &phasing_in {
+            self.state.set_phased_out(id, false);
+        }
         self.refresh_control();
+        for (_, object) in phasing_in {
+            if self.is_prepared(object) {
+                self.create_prepared_copy(object);
+            }
+        }
     }
 
     /// `player`'s turn begins: their "until your next turn" records and
@@ -389,6 +642,9 @@ impl Game {
         self.end_effects(|effect| {
             effect.duration == EffectDuration::UntilYourNextTurn && effect.controller == player
         });
+        if self.state.effects.has_end_of_your_next_turn(player) {
+            self.state.effects.begin_end_of_your_next_turn(player);
+        }
         if self.state.delayed_triggers.iter().any(|trigger| {
             trigger.expiry == crate::state::ability::DelayedExpiry::UntilYourNextTurn
                 && trigger.controller == player
@@ -400,18 +656,68 @@ impl Game {
         }
     }
 
+    /// `active`'s untap step has passed: records lasting through the next
+    /// untap step of the controller of a permanent they affect end, whether
+    /// or not that permanent would have untapped (CR 502.3).
+    pub(crate) fn end_controllers_next_untap_step(&mut self, active: PlayerId) {
+        self.end_effects(|effect| {
+            effect.duration == EffectDuration::YourNextUntapStep && effect.controller == active
+        });
+        let controlled_by_active = |object: ObjectId| {
+            self.state
+                .permanent_of(object)
+                .and_then(|id| self.state.permanents[id].as_ref())
+                .is_some_and(|permanent| permanent.controller == active)
+        };
+        let ended: Vec<ObjectId> = self
+            .state
+            .effects
+            .iter()
+            .filter(|effect| effect.duration == EffectDuration::ControllersNextUntapStep)
+            .filter_map(|effect| match effect.affected {
+                Affected::Object(object) if controlled_by_active(object) => Some(object),
+                _ => None,
+            })
+            .collect();
+        if ended.is_empty() {
+            return;
+        }
+        self.end_effects(|effect| {
+            effect.duration == EffectDuration::ControllersNextUntapStep
+                && matches!(effect.affected, Affected::Object(object) if ended.contains(&object))
+        });
+    }
+
     /// CR 514.2: "until end of turn" effects end in the cleanup step.
     pub(crate) fn end_turn_effects(&mut self) {
-        if self.end_effects(|effect| effect.duration == EffectDuration::EndOfTurn) {
+        if self.end_effects(|effect| {
+            matches!(
+                effect.duration,
+                EffectDuration::EndOfTurn | EffectDuration::EndOfCombat
+            )
+        }) {
             self.refresh_control_with(Some(true), Some(PresentationRule::Cleanup));
         }
     }
 
+    /// CR 511.3: "until end of combat" effects end as that step ends.
+    pub(crate) fn end_combat_effects(&mut self) {
+        if self.end_effects(|effect| effect.duration == EffectDuration::EndOfCombat) {
+            self.refresh_control_with(Some(true), None);
+        }
+    }
+
     /// CR 400.7: the object that left is a new object; effects on it end,
-    /// as do effects lasting while their controller controls it.
+    /// as do effects lasting while it remains on the battlefield or while
+    /// their controller controls it.
     pub(crate) fn end_effects_on(&mut self, object: ObjectId) {
         self.end_effects(|effect| {
-            effect.affects_object(object) || effect.source_object == Some(object)
+            effect.affects_object(object)
+                || (matches!(
+                    effect.duration,
+                    EffectDuration::WhileYouControlSource
+                        | EffectDuration::WhileSourceOnBattlefield
+                ) && effect.source_object == Some(object))
         });
     }
 
@@ -423,11 +729,30 @@ impl Game {
         controller: PlayerId,
     ) {
         self.end_effects(|effect| {
-            effect.source_object == Some(object) && effect.controller != controller
+            effect.duration == EffectDuration::WhileYouControlSource
+                && effect.source_object == Some(object)
+                && effect.controller != controller
         });
     }
 
-    fn end_effects(&mut self, ends: impl Fn(&ContinuousEffect) -> bool) -> bool {
+    pub(super) fn end_until_source_cast_from_exile(&mut self, source: ObjectId) {
+        self.end_effects(|effect| {
+            effect.duration == EffectDuration::UntilSourceCastFromExile
+                && effect.source_object == Some(source)
+        });
+    }
+
+    /// An indefinite copy supersedes older copy effects for this appearance.
+    pub(super) fn supersede_copy_effects(&mut self, object: ObjectId) {
+        if self.state.effects.copy_on(object).is_some() {
+            self.end_effects(|effect| {
+                effect.affects_object(object)
+                    && matches!(effect.modification, Modification::Copy(_))
+            });
+        }
+    }
+
+    pub(super) fn end_effects(&mut self, ends: impl Fn(&ContinuousEffect) -> bool) -> bool {
         if !self.state.effects.iter().any(&ends) {
             return false;
         }

@@ -30,7 +30,7 @@
   onMount(() => { mounted = true; });
 
   $effect(() => {
-    const search = page.url.search;
+    const search = page.url.searchParams.toString();
     if (mounted) void load(search);
   });
 
@@ -39,7 +39,7 @@
     loading = true;
     error = '';
     try {
-      const response = await fetch(`/api/traces${search}`);
+      const response = await fetch(`/api/traces?${search}`);
       if (!response.ok) {
         const payload = await response.json().catch(() => ({}));
         throw new Error(typeof payload.detail === 'string' ? payload.detail : 'Games could not be loaded.');

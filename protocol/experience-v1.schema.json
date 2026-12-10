@@ -557,6 +557,10 @@
             "null"
           ]
         },
+        "followed_by_main": {
+          "description": "An additional main phase follows this combat phase.",
+          "type": "boolean"
+        },
         "player_index": {
           "type": "integer",
           "format": "uint32",
@@ -661,6 +665,13 @@
             "null"
           ]
         },
+        "description": {
+          "description": "Display text for the rule.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "duration": {
           "description": "`EndOfTurn` or `Indefinite`.",
           "type": "string"
@@ -672,7 +683,7 @@
           }
         },
         "modification": {
-          "description": "The engine's `Modification` variant.",
+          "description": "The rule variant, including the inner name of a restriction or replacement.",
           "type": "string"
         },
         "power": {
@@ -755,14 +766,32 @@
         "chosen_mode": {
           "$ref": "#/$defs/RequiredNullable4"
         },
+        "copy_order": {
+          "description": "Targets of committed spell copies, in resolution order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DecisionObjectView"
+          }
+        },
         "instruction": {
           "type": "string"
         },
         "mana_cost": {
           "$ref": "#/$defs/RequiredNullable3"
         },
+        "mana_progress": {
+          "description": "The balance after eligible floating mana, without spending it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ManaProgressView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "paid": {
-          "description": "What objects have already paid toward the cost being paid, in the\norder paid. Omitted when nothing has and on older frames.",
+          "description": "Contributions paid or reserved for the pending cost, in chosen order.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/PaidView"
@@ -783,6 +812,16 @@
         },
         "reserved_sacrifice": {
           "$ref": "#/$defs/RequiredNullable2"
+        },
+        "retarget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RetargetView"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "source": {
           "$ref": "#/$defs/RequiredNullable2"
@@ -1050,6 +1089,19 @@
         "focus"
       ]
     },
+    "KeepTargetView": {
+      "description": "Present when the next slot has a Keep offer, even if its target has left.",
+      "type": "object",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/RequiredNullable2"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "target"
+      ]
+    },
     "KeywordAbilityView": {
       "type": "object",
       "properties": {
@@ -1264,7 +1316,15 @@
         "on_adventure": {
           "type": "boolean"
         },
+        "one_of": {
+          "description": "Playing a card through this grant ends the rest of its group.",
+          "type": "boolean"
+        },
         "own_turn_only": {
+          "type": "boolean"
+        },
+        "pay_life": {
+          "description": "Casting a spell with it pays life equal to the spell's mana value rather than its mana cost.",
           "type": "boolean"
         },
         "play_lands": {
@@ -1277,6 +1337,10 @@
           "minimum": 0
         },
         "prepared": {
+          "type": "boolean"
+        },
+        "put_lore_counter_on_source": {
+          "description": "This turn the permitted player put a lore counter on the permanent that granted it.",
           "type": "boolean"
         },
         "source_permanent_id": {
@@ -1293,6 +1357,10 @@
         },
         "through_next_turn": {
           "description": "Ends in the cleanup step of the permitted player's next turn.",
+          "type": "boolean"
+        },
+        "until_your_next_end_step": {
+          "description": "Ends as the permitted player's next end step begins.",
           "type": "boolean"
         },
         "waterbend": {
@@ -1404,8 +1472,29 @@
             ]
           }
         },
+        "activation_resolutions": {
+          "description": "Resolutions this turn of counted activated abilities, by activated-ability index.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              }
+            ]
+          }
+        },
         "attached_to": {
-          "description": "The permanent this Aura or Equipment is attached to.",
+          "description": "The permanent or player this Aura or Equipment is attached to (CR 303.4).",
           "type": [
             "integer",
             "null"
@@ -1432,6 +1521,12 @@
         "attacks_despite_defender": {
           "type": "boolean"
         },
+        "back_face_up": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "base_power": {
           "$ref": "#/$defs/RequiredNullable5"
         },
@@ -1450,11 +1545,43 @@
           "format": "uint32",
           "minimum": 0
         },
+        "cast_with": {
+          "description": "The keyword whose alternative cost paid for the cast, such as `Sneak`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "chosen": {
           "type": [
             "string",
             "null"
           ]
+        },
+        "chosen_modes": {
+          "description": "Modes a modal trigger already chose on this permanent.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          }
+        },
+        "chosen_permanents": {
+          "description": "The permanents this one chose, for its linked abilities.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        },
+        "class_level": {
+          "description": "Class level (CR 717.2d); `0` is level 1 or not a Class.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
         },
         "combat_damage_to_players": {
           "type": "array",
@@ -1490,6 +1617,13 @@
             "minimum": 0
           }
         },
+        "counters_put_this_turn": {
+          "description": "Counter kinds its controller put on it this turn (CR 122.6).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "creature_types": {
           "description": "Creature types set by an effect (Honest Work); `name` is then the set name.",
           "type": [
@@ -1498,6 +1632,14 @@
           ],
           "items": {
             "type": "string"
+          }
+        },
+        "crewed_vehicles": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
           }
         },
         "damage": {
@@ -1518,6 +1660,13 @@
         "dealt_damage_this_turn": {
           "description": "It was dealt damage this turn.",
           "type": "boolean"
+        },
+        "designations": {
+          "description": "Designations held (CR 701.60, 701.64, 723.3), by lowercase name.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "effects": {
           "description": "Continuous effects on it, in timestamp order.",
@@ -1604,6 +1753,10 @@
             "type": "string"
           }
         },
+        "kicked": {
+          "description": "Cast with an optional additional cost such as kicker (CR 118.8).",
+          "type": "boolean"
+        },
         "loyalty_activated_this_turn": {
           "type": "boolean"
         },
@@ -1616,6 +1769,10 @@
           "format": "uint32",
           "minimum": 0
         },
+        "phased_out": {
+          "description": "Phased out (CR 110.5, 702.26).",
+          "type": "boolean"
+        },
         "plus1_counters": {
           "type": "integer",
           "format": "uint32",
@@ -1623,6 +1780,12 @@
         },
         "power": {
           "$ref": "#/$defs/RequiredNullable5"
+        },
+        "power_up_activations": {
+          "description": "Power-up activations this object has used.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
         },
         "printed_loyalty": {
           "type": [
@@ -1710,10 +1873,38 @@
           "format": "uint32",
           "minimum": 0
         },
+        "additional_end_steps": {
+          "description": "Additional end steps still to come this turn.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "battlefield": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/LegacyPermanentView"
+          }
+        },
+        "combat_damage_sources": {
+          "description": "Each source that dealt this player combat damage this turn, as it was\nthen: its shown definition's registry key and whether it was legendary.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint32",
+                "minimum": 0
+              },
+              {
+                "type": "boolean"
+              }
+            ]
           }
         },
         "combat_mana": {
@@ -1742,6 +1933,10 @@
           "items": {
             "$ref": "#/$defs/ContinuousEffectView"
           }
+        },
+        "enduring_story": {
+          "description": "The enduring story designation (CR 702.195a).",
+          "type": "boolean"
         },
         "exile": {
           "type": "array",
@@ -1924,8 +2119,21 @@
             "minimum": 0
           }
         },
+        "speed": {
+          "description": "Speed (CR 702.179); `0` is no speed.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
         "spells_cast": {
           "description": "Spells this player cast this turn.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "spells_cast_last_turn": {
+          "description": "Spells this player cast during the preceding turn.",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -2044,6 +2252,25 @@
         "creature_died_this_turn": {
           "type": "boolean"
         },
+        "day_night": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "day",
+            "night",
+            null
+          ]
+        },
+        "last_turn_player_id": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
         "phase": {
           "type": "string"
         },
@@ -2071,6 +2298,23 @@
       "enum": [
         "scry",
         "surveil"
+      ]
+    },
+    "ManaProgressView": {
+      "description": "Current mana not covered by the pool, alongside all floating mana.",
+      "type": "object",
+      "properties": {
+        "floating": {
+          "type": "string"
+        },
+        "remaining": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "remaining",
+        "floating"
       ]
     },
     "ObjectRenderId": {
@@ -2153,7 +2397,11 @@
         "cant_block",
         "cant_attack_or_block",
         "doesnt_untap",
-        "must_attack"
+        "must_attack",
+        "cant_attack_alone",
+        "cant_attack",
+        "cant_become_untapped",
+        "min_blockers"
       ]
     },
     "PlayerControlView": {
@@ -2223,10 +2471,44 @@
           "format": "uint32",
           "minimum": 0
         },
+        "combat_damage_taken": {
+          "description": "Applied combat damage (CR 510.2), including damage when life totals\ncannot change. With `noncombat_damage_taken`, all damage dealt to\nthis player this turn (CR 120.3).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "combat_phases": {
+          "description": "Combat phases begun during this player's turn (CR 500.8, 500.11):\na skipped phase never begins.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "creatures_died": {
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "end_steps": {
+          "description": "End steps begun during this player's turn (CR 500.8, 513.1).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "equip_abilities_activated": {
+          "description": "Equip abilities this player activated (CR 702.6a, 602.2b), counted\nas each is put on the stack.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "exhaust_abilities_activated": {
+          "description": "Exhaust activations this player has begun this turn (CR 702.177b).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "flipped_coin": {
+          "description": "This player has flipped a coin this turn (CR 705), whether or not\ntheir flip was replaced.",
+          "type": "boolean"
         },
         "land_entered": {
           "description": "A land entered the battlefield under this player's control.",
@@ -2261,6 +2543,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "max_attack_batch_power": {
+          "description": "The greatest total power of the creatures this player declared as\nattackers in one declaration this turn (CR 508.1a).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "noncombat_damage_taken": {
           "description": "Applied noncombat damage, including damage when life totals cannot change.",
           "type": "integer",
@@ -2283,10 +2571,29 @@
           "format": "uint32",
           "minimum": 0
         },
+        "plays_outside_hand": {
+          "description": "Lands played and spells cast this turn from anywhere other than\ntheir player's hand (CR 305.1, 601.2a).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "plus_one_counters_put_on_creatures": {
+          "description": "+1/+1 counters this player put on creatures (CR 122.6), including\nthose a creature entered the battlefield with.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "proliferated": {
+          "type": "boolean"
+        },
         "scried": {
           "type": "boolean"
         },
         "searched_library": {
+          "type": "boolean"
+        },
+        "speed_trigger_fired": {
+          "description": "The inherent speed trigger already fired this turn (CR 702.179d \"only once each turn\"); a countered trigger still counts.",
           "type": "boolean"
         },
         "surveilled": {
@@ -2958,7 +3265,7 @@
           ]
         },
         {
-          "description": "Permanents a player sacrificed (CR 701.17a).",
+          "description": "Permanents a player sacrificed (CR 701.21a).",
           "type": "object",
           "properties": {
             "kind": {
@@ -3056,6 +3363,28 @@
           "required": [
             "kind",
             "objects"
+          ]
+        },
+        {
+          "description": "It became day or night (CR 732.2).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "day_night"
+            },
+            "to": {
+              "type": "string",
+              "enum": [
+                "day",
+                "night"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "to"
           ]
         },
         {
@@ -3379,6 +3708,14 @@
     "RestrictionView": {
       "type": "object",
       "properties": {
+        "amount": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
         "kind": {
           "$ref": "#/$defs/PermanentRestriction"
         },
@@ -3394,6 +3731,96 @@
         "kind"
       ]
     },
+    "RetargetSubjectView": {
+      "description": "The object whose targets are changing. A copy receives its own stack ID\nonly when it is published.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "stack"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "label"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "copy"
+            },
+            "label": {
+              "type": "string"
+            },
+            "original": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "label"
+          ]
+        }
+      ]
+    },
+    "RetargetView": {
+      "description": "Slot order comes from the suspended target assignment. A target without a\nvisible live reference still occupies its slot.",
+      "type": "object",
+      "properties": {
+        "chosen": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DecisionObjectView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "keep": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KeepTargetView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "subject": {
+          "$ref": "#/$defs/RetargetSubjectView"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "subject",
+        "chosen"
+      ]
+    },
     "ScheduleView": {
       "description": "Public committed scheduling only; absent on historical projections that\ndid not record it. Order is execution order, independently in each domain.",
       "type": "object",
@@ -3403,6 +3830,12 @@
           "items": {
             "$ref": "#/$defs/CombatView"
           }
+        },
+        "additional_end_steps": {
+          "description": "Additional end steps to follow the current one (CR 500.8).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
         },
         "current_combat": {
           "anyOf": [
@@ -3514,7 +3947,7 @@
           "type": "boolean"
         },
         "from_prepared": {
-          "description": "A spell cast from a prepared copy; its stack copies are not.",
+          "description": "A prepare spell, including copies of a prepare spell.",
           "type": "boolean"
         },
         "id": {
@@ -3541,6 +3974,17 @@
           ],
           "format": "uint32",
           "minimum": 0
+        },
+        "sneak_defender": {
+          "description": "The defender a sneaked creature spell will enter attacking.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SubjectRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "source_object": {
           "description": "The `id` the board draws for an ability's source while that exact\nappearance is in a public zone, a spell on the stack included. Omitted once\nit has left, for spells, and in frames recorded before it was carried.",

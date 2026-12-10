@@ -20,9 +20,11 @@ from manabot.env.memory_store import (
     restore_memory,
 )
 from manabot.env.observation import ObservationSpace
+from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.policy.spans import ObservationSelection
 import managym
+from tests.fixtures.layouts import layout
 from tests.model.test_decision_memory import policy
 from tests.training.memory_chunks import (
     capacities,
@@ -52,10 +54,12 @@ def retained(
 
 
 def stateless(
-    model: ActorCritic, native: ObservationSelection
+    model: ActorCritic,
+    native: ObservationSelection,
+    served: InferenceLayout | None = None,
 ) -> Prepared[torch.Tensor]:
     """The reference: each row's own native memory tables, without a fold."""
-    return on_device(model.prepare(native, inference=True), "cpu")
+    return on_device(model.prepare(native, inference=True, layout=served), "cpu")
 
 
 @pytest.mark.parametrize("summaries", [1, 4])
@@ -72,11 +76,15 @@ def test_collection_fold_matches_native_cold_warm_coalesced_fork_reset_and_updat
     identity = PrefixIdentity("game", 0, "root")
     prefix = store.capture(raw, 0, identity)
     selected = retained(raw, [prefix])
-    model = policy(space, "gru", summaries, live=live, bucketed=True)
-    with PolicyInference(model, cache_catalog=False) as scope, torch.no_grad():
+    model = policy(space, "gru", summaries)
+    served = layout(bucketed=True, live_tokens=live)
+    with (
+        PolicyInference(model, cache_catalog=False, layout=served) as scope,
+        torch.no_grad(),
+    ):
         for _ in range(2):
             prepared = scope.prepare(selected)
-            expected = stateless(model, raw)
+            expected = stateless(model, raw, served)
             for actual, dense in zip(
                 model.forward_distribution(prepared),
                 model.forward_distribution(expected),
@@ -106,7 +114,7 @@ def test_collection_fold_matches_native_cold_warm_coalesced_fork_reset_and_updat
             (replace(prefix, native_epoch=2), raw),
         ):
             actual = scope.prepare(retained(native, [candidate]))
-            expected = stateless(model, native)
+            expected = stateless(model, native, served)
             for a, b in zip(
                 model.forward_distribution(actual),
                 model.forward_distribution(expected),
@@ -121,9 +129,12 @@ def test_collection_fold_matches_native_cold_warm_coalesced_fork_reset_and_updat
             scope.prepare(selected)
         assert scope.memory.nodes
     assert not scope.memory.nodes
-    with PolicyInference(model, cache_catalog=False) as fresh, torch.no_grad():
+    with (
+        PolicyInference(model, cache_catalog=False, layout=served) as fresh,
+        torch.no_grad(),
+    ):
         actual = fresh.prepare(selected)
-        expected = stateless(model, raw)
+        expected = stateless(model, raw, served)
         for a, b in zip(
             model.forward_distribution(actual),
             model.forward_distribution(expected),
@@ -164,15 +175,16 @@ def test_collection_fold_preserves_shuffled_repeated_and_empty_policy_rows() -> 
         for length in (0, 32, 33, 65)
     ]
     prefixes = [store.capture(single(space, b), 0, identity) for b in batches]
-    model = policy(space, "gru", 1, bucketed=True)
-    with PolicyInference(model) as scope, torch.no_grad():
+    model = policy(space, "gru", 1)
+    served = layout(bucketed=True)
+    with PolicyInference(model, layout=served) as scope, torch.no_grad():
         model(scope.prepare(retained(single(space, batches[-1]), [prefixes[-1]])))
         order = [3, 0, 1, 3, 2]
         native = ObservationSelection(space, tuple((batches[i], 0) for i in order))
         actual = scope.prepare(retained(native, [prefixes[i] for i in order]))
         for a, b in zip(
             model.forward_distribution(actual),
-            model.forward_distribution(stateless(model, native)),
+            model.forward_distribution(stateless(model, native, served)),
             strict=True,
         ):
             torch.testing.assert_close(a, b, atol=2e-6, rtol=2e-5)
@@ -225,10 +237,14 @@ def test_native_open_segment_reuses_records_and_preserves_issued_versions() -> N
     """Append/coalesce work is bounded by new records, across snapshot order."""
     space = chunk_space()
     store = MemoryStore(capacities(space))
-    model = policy(space, "gru", 1, live=True)
+    model = policy(space, "gru", 1)
+    served = layout(live_tokens=True)
     issued = []
     sources = []
-    with PolicyInference(model, cache_catalog=False) as scope, torch.no_grad():
+    with (
+        PolicyInference(model, cache_catalog=False, layout=served) as scope,
+        torch.no_grad(),
+    ):
         for length in (5, 6, 7, 31, 32, 33):
             source = single(
                 space, chunk_batch(space, [record(i) for i in range(length)])
@@ -237,7 +253,7 @@ def test_native_open_segment_reuses_records_and_preserves_issued_versions() -> N
             actual = scope.prepare(retained(source, [prefix]))
             torch.testing.assert_close(
                 model.encode_decision_memory(actual),
-                model.encode_decision_memory(stateless(model, source)),
+                model.encode_decision_memory(stateless(model, source, served)),
                 atol=2e-6,
                 rtol=2e-5,
             )
@@ -251,7 +267,7 @@ def test_native_open_segment_reuses_records_and_preserves_issued_versions() -> N
             actual = scope.prepare(retained(source, [prefix]))
             torch.testing.assert_close(
                 model.encode_decision_memory(actual),
-                model.encode_decision_memory(stateless(model, source)),
+                model.encode_decision_memory(stateless(model, source, served)),
                 atol=2e-6,
                 rtol=2e-5,
             )

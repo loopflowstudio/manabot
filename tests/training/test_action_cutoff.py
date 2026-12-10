@@ -34,67 +34,13 @@ from tests.fixtures.observation_rows import observation_arrays
 from tests.fixtures.rollout_arrays import trajectory_rows
 
 
-def _distinct_filler_creatures(count: int) -> list[str]:
-    defs = json.loads(managym.card_definitions_json())
-    disallowed = (
-        "foretell",
-        "adventure",
-        "omen",
-        "cycling",
-        "channel",
-        "warp",
-        "plot",
-        "evoke",
-        "prototype",
-        "spree",
-        "offspring",
-        "kicker",
-        "exhaust",
-        "bestow",
-        "additional cost",
-        "double strike",
-        "flying",
-        "deathtouch",
-        "lifelink",
-        "hexproof",
-        "indestructible",
-        "trample",
-        "first strike",
-        "vigilance",
-        "menace",
-        "reach",
-        "flash",
-        "haste",
-    )
-    fillers = [
-        card["name"]
-        for card in defs
-        if not card["is_token"]
-        and card["types"]["types"] == ["Creature"]
-        and card["name"] not in ("Hill Giant", "Shivan Dragon")
-        and card["mana_cost"] is not None
-        and 1 <= card["mana_cost"]["mana_value"] <= 3
-        and card["mana_cost"]["cost"][5] == 0
-        and all(v <= 2 for v in card["mana_cost"]["cost"][:5])
-        and not card["targeting"]
-        and not card["activated_abilities"]
-        and (card.get("power") or 0) <= 2
-        and (card.get("toughness") or 0) <= 2
-        and not any(word in card.get("text_box", "").lower() for word in disallowed)
-    ]
-    assert len(fillers) >= count
-    return fillers[:count]
-
-
 def test_heuristic_scores_only_retained_legal_offers(tmp_path: Path) -> None:
-    max_actions = 64
+    max_actions = 2
     basics = ("Plains", "Island", "Swamp", "Mountain", "Forest")
-    fillers = _distinct_filler_creatures(max_actions)
     deck = {
         **{land: 4 for land in basics},
         "Hill Giant": 1,
         "Shivan Dragon": 1,
-        **{name: 1 for name in fillers},
     }
     space = ObservationSpace(
         ObservationConfig(
@@ -118,9 +64,8 @@ def test_heuristic_scores_only_retained_legal_offers(tmp_path: Path) -> None:
             engine = env._engine
             engine.scenario_clear_hand(actor)
             engine.scenario_force_card_in_hand(actor, "Hill Giant")
-            for name in fillers:
-                engine.scenario_force_card_in_hand(actor, name)
             engine.scenario_force_card_in_hand(actor, "Shivan Dragon")
+            engine.scenario_force_card_in_hand(actor, "Mountain")
             for land in basics:
                 for _ in range(2):
                     engine.scenario_force_battlefield(actor, land)
@@ -132,6 +77,11 @@ def test_heuristic_scores_only_retained_legal_offers(tmp_path: Path) -> None:
             before = engine.state_digest()
             unrestricted = HeuristicPlayer().act(env, raw)
             retained = HeuristicPlayer(max_actions=max_actions).act(env, raw)
+            # The two creature offers precede the land drop the full heuristic prefers.
+            assert (
+                raw.action_space.actions[unrestricted].action_type
+                == managym.ActionEnum.PRIORITY_PLAY_LAND
+            )
             assert 0 <= retained < max_actions <= unrestricted < total_actions
 
             # Score the same position with exactly the offers the policy sees.

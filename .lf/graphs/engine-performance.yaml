@@ -1,6 +1,6 @@
 - loop:
     - graph: engine-optimization
     - compress
-    - pr-publish
+    - review-and-publish
     - interactive: ship-review
 - graph: deliver

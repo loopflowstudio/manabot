@@ -32,6 +32,8 @@ mod tmp;
 mod tmt;
 #[path = "cards/tsp.rs"]
 mod tsp;
+#[path = "cards/uds.rs"]
+mod uds;
 #[path = "cards/ulg.rs"]
 mod ulg;
 #[path = "cards/usg.rs"]
@@ -42,6 +44,8 @@ mod vis;
 mod voc;
 #[path = "cards/war.rs"]
 mod war;
+#[path = "cards/who.rs"]
+mod who;
 #[path = "cards/woe.rs"]
 mod woe;
 #[path = "cards/wth.rs"]

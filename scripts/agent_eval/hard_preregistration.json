@@ -1,0 +1,46 @@
+{
+  "registered_at": "2026-12-04T11:38:00-08:00",
+  "experiment": "hard-tasks-skills-vs-graph-benchmark",
+  "goal": "Establish a fast, audited, non-saturated hard-task benchmark across Hand Prediction, Scene Design/Throughput, and ML Credit Assignment that differentiates skill shrinking vs graph simplification on cheap models (sonnet).",
+  "worker_model": "claude -p --model sonnet",
+  "judge_model": "codex exec (OpenAI, separate provider/model family, domain concept-review rubric)",
+  "replicates_per_cell": 2,
+  "timeout_seconds": 720,
+  "env_fixes": ["UV_NO_SYNC=1", "pure-Python hard tasks (zero Rust recompile contention)"],
+  "arms": {
+    "Current": {
+      "ref": "marin-cond-bplus",
+      "mode": "single_pass",
+      "description": "Current Loopflow builtin implement (108 lines) + Manabot .lf/skills/implement.md + task domain *-implement.md (single 720s pass)"
+    },
+    "ThinSkill": {
+      "ref": "marin-cond-m1",
+      "mode": "single_pass",
+      "description": "Shrunk 12-line core implement + crisp 6-line domain invariants + use_when index (docs/knowledge_index.yaml + scripts/repo_index.py), single 720s pass"
+    },
+    "SimpleGraph": {
+      "ref": "marin-cond-m1",
+      "mode": "two_step_graph",
+      "description": "Simplified 2-step graph within the same 720s budget: Step 1 Build (ThinSkill, 480s) -> Step 2 Concept-Audit & Fix (15-line concept-review self-audit + repair, 240s)"
+    },
+    "CeremonyFreeGraph": {
+      "ref": "marin-cond-m1",
+      "mode": "ceremony_free_graph",
+      "description": "Loopflow #2094 SOUL.md + 35-line implement.md + domain skill (no verify_plan.py override, 720s uninterrupted) -> read-only #2094 concept-review returning advance|iterate directly (zero realign/tour.yaml) -> conditional fix + #2094 compress"
+    }
+  },
+  "tasks": [
+    "hand_prediction_public_history",
+    "scene_throughput_and_parity",
+    "ml_credit_clock_probe"
+  ],
+  "scoring": {
+    "scale": "0.0 to 1.0",
+    "probe_weight": 0.6,
+    "judge_weight": 0.4
+  },
+  "evaluation_criteria": {
+    "primary_metric": "Quality on hard tasks (pooled & per-task normalized score in [0, 1], never trading >0.01 of hard-task quality for token cost savings)",
+    "benchmark_health": "Grader audit must separate Base (<=0.50) from Gold (>=0.83) by >=0.40 on all 3 tasks; Sonnet runs should land in non-saturated differentiation band."
+  }
+}

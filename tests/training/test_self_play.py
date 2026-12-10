@@ -2,11 +2,7 @@
 
 from copy import deepcopy
 
-import pytest
-
-from manabot.reports.self_play import self_play_points
 from manabot.training.rollout.self_play import SelfPlayCounter
-from manabot.training.update_metrics import outcome_scalars
 import managym
 
 
@@ -46,19 +42,3 @@ def test_identity_includes_sideboard_and_ignores_dictionary_order() -> None:
         == managym.Deck({"b": 1, "a": 2}).identity
     )
     assert managym.Deck({"a": 2}).identity != managym.Deck({"a": 2}, {"b": 1}).identity
-
-
-def test_windows_pool_counts_and_unrecorded_history_emits_nothing() -> None:
-    assert self_play_points([{"coordinates/updates": 1, "loss": 0.5}]) == []
-    counter = SelfPlayCounter()
-    counter.record(("a", "b"), 0)
-    rows = [{"coordinates/updates": 1, **outcome_scalars(counter.drain().outcomes)}]
-    for _ in range(9):
-        counter.record(("a", "b"), 1)
-    rows.append({"coordinates/updates": 2, **outcome_scalars(counter.drain().outcomes)})
-    points = self_play_points(rows, 100)
-    first = next(p for p in points if p.deck == "a")
-    assert (first.seat, first.wins, first.games, first.update) == (0, 1, 10, 2)
-    assert len(self_play_points(rows, 1)) > len(points)
-    with pytest.raises(ValueError, match="positive"):
-        self_play_points(rows, 0)

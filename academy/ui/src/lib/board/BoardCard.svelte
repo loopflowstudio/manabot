@@ -72,6 +72,8 @@
     planned?: PlannedSource | null;
     /** What it has committed to the pending cost: "tapped to crew". */
     paid?: string | null;
+    /** The player this Aura enchants: "you", "Opponent" (CR 303.4). */
+    enchanting?: string | null;
     /** Copies in this card's pile, shown after the top copy's name. */
     count?: number | null;
     /** A copy beneath its pile's top card: the top card's bar names the pile, so this one's name stays hidden. */
@@ -98,7 +100,7 @@
 
   let {
     connectSource = false, connectTarget = false, drop = false, name, width, shape = 'portrait', bar = 'foot', permanent = null, card = null, offers = [], live = false, asked = false,
-    toward = null, blocks = null, side = 'you', touched = false, beat = false, dealt = 0, stopDeltas = [], planned = null, paid = null,
+    toward = null, blocks = null, side = 'you', touched = false, beat = false, dealt = 0, stopDeltas = [], planned = null, paid = null, enchanting = null,
     count = null, piled = false, slice = null, dim = null, targeted = false, draft = null, note = null, travel = true, onactivate, onpreview,
   }: Props = $props();
 
@@ -181,9 +183,11 @@
   });
   const art = $derived(loaded === url ? url : null);
 
+  const enchantingLabel = $derived(enchanting ? `enchanting ${enchanting}` : '');
   const facts = $derived([
     ...badges.map(badgeReading),
     dealt ? `dealt ${dealt} since your last move` : '',
+    enchantingLabel,
     paid ? `committed to this cost: ${paid}` : '',
     planned ? `would tap for ${planned.output || 'mana'} (payment plan, source ${planned.order})` : '',
     recorded?.p != null ? `recorded policy ${formatProbability(recorded.p)}` : '',
@@ -238,6 +242,7 @@
     data-draft={draft ?? undefined}
     data-payment-source={planned?.order}
     data-paid={paid ?? undefined}
+    data-enchanting={enchanting ?? undefined}
     data-card-name={name}
     aria-label={label}
     style:width={`${boxWidth}px`}
@@ -297,7 +302,12 @@
       {#if planned}
         <span class="plan"><b>{planned.order}</b>{#if planned.output}<Pips cost={planned.output} size={Math.max(10, pip)} />{/if}</span>
       {/if}
-      {#if paid}<span class="paid-mark" title={paid}>committed</span>{/if}
+      {#if paid}<span class="paid-mark" title={paid}>committed</span>
+      {:else if enchantingLabel}
+        <span class="enchanting-mark" data-testid="enchanting-mark" title={enchantingLabel}>
+          <span class="long">{enchantingLabel}</span><span class="short" aria-hidden="true">←</span>
+        </span>
+      {/if}
       {#if showPolicy && recorded}
         <span class="policy" data-testid="card-policy" data-chosen={recorded.chosen}>{#if recorded.chosen}✓{/if}{recorded.p !== null ? formatProbability(recorded.p) : ''}</span>
       {/if}
@@ -439,6 +449,20 @@
     padding: 0 5px; border-radius: var(--radius-full);
     background: var(--bg-surface); border: 1px solid var(--planned);
     font: 600 12px/16px var(--font-sans); color: var(--planned-text);
+  }
+  /* An Aura on a player names whom it enchants, where a paid mark would sit. */
+  .enchanting-mark {
+    position: absolute; left: 50%; top: 3px; transform: translateX(-50%); max-width: calc(100% - 6px);
+    padding: 0 5px; border-radius: var(--radius-full); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    background: var(--bg-surface); border: 1px solid var(--border);
+    font: 600 12px/16px var(--font-sans); color: var(--text);
+  }
+  /* A player Aura is drawn first in its player's row, beside their plate:
+   * a narrow card points there rather than truncating the sentence. */
+  .enchanting-mark .short { display: none; }
+  @container (max-width: 120px) {
+    .enchanting-mark .long { display: none; }
+    .enchanting-mark .short { display: inline; }
   }
   .plan b { font: 600 12px/16px var(--font-sans); color: var(--planned-text); min-width: 9px; text-align: center; }
   .dealt {

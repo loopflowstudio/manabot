@@ -29,54 +29,30 @@ impl GameSnapshot {
     /// Rebuild the position from private inputs and verify its rules digest.
     pub fn from_replay_json(raw: &str) -> Result<Self, AgentError> {
         let replay = SnapshotReplay::from_json(raw)?;
-        let provenance = replay.provenance;
-        let mut remaining_frames = replay.object_candidate_frames;
-
-        let mut env = Env::new(replay.seed, provenance.skip_trivial, false)
-            .with_player_policies(provenance.player_policies)
-            .with_decision_memory(provenance.decision_memory)
-            .with_decision_memory_include_own(provenance.decision_memory_include_own);
-        env.reset(Arc::unwrap_or_clone(provenance.setup))?;
-        let mut interventions = provenance.interventions.iter().peekable();
-        for action_index in 0..=provenance.actions.len() {
-            loop {
-                if !remaining_frames.is_empty() {
-                    env.restore_frame_candidates(|key| Ok(remaining_frames.remove(key)))
-                        .map_err(|e| {
-                            AgentError(format!("snapshot frame at action {action_index}: {e}"))
-                        })?;
-                }
-                let Some(item) = interventions.next_if(|item| item.at_action == action_index)
-                else {
-                    break;
-                };
-                env.apply_intervention(item.op.clone()).map_err(|error| {
-                    AgentError(format!(
-                        "snapshot intervention at action {action_index}: {error}"
-                    ))
-                })?;
+        let env = replay.provenance.replay_prefix(
+            replay.seed,
+            replay.provenance.actions.len(),
+            replay.object_candidate_frames,
+        );
+        env.and_then(|env| {
+            if env.is_game_over() != replay.terminal {
+                return Err(AgentError("snapshot terminal status mismatch".into()));
             }
-            if let Some(action) = provenance.actions.get(action_index) {
-                let result = match action {
-                    RecordedAction::Index(i) => env.step(*i).map(|_| ()),
-                    RecordedAction::Command(raw) => serde_json::from_str(raw)
-                        .map_err(|e| AgentError(e.to_string()))
-                        .and_then(|c| env.execute_semantic_command(&c).map(|_| ())),
-                };
-                result.map_err(|e| AgentError(format!("snapshot action {action_index}: {e}")))?;
+            let snapshot = env.snapshot()?;
+            if snapshot.state_digest() != replay.state_digest {
+                return Err(AgentError("snapshot state_digest mismatch".into()));
             }
-        }
-        if !remaining_frames.is_empty() {
-            return Err(AgentError("snapshot object candidate frame missing".into()));
-        }
-        if env.is_game_over() != replay.terminal {
-            return Err(AgentError("snapshot terminal status mismatch".into()));
-        }
-        let snapshot = env.snapshot()?;
-        if snapshot.state_digest() != replay.state_digest {
-            return Err(AgentError("snapshot state_digest mismatch".into()));
-        }
-        Ok(snapshot)
+            Ok(snapshot)
+        })
+        .map_err(|error| {
+            if replay.card_digest == default_content_pack().content_digest() {
+                return error;
+            }
+            AgentError(format!(
+                "{error}; snapshot cards differ: written by managym {} cards {}",
+                replay.managym_version, replay.card_digest
+            ))
+        })
     }
 
     #[cfg(feature = "python")]
@@ -120,9 +96,6 @@ impl SnapshotReplay {
     fn from_json(raw: &str) -> Result<Self, AgentError> {
         let replay: Self = serde_json::from_str(raw)
             .map_err(|e| AgentError(format!("invalid snapshot replay: {e}")))?;
-        if replay.card_digest != default_content_pack().content_digest() {
-            return Err(AgentError("snapshot card_digest mismatch".into()));
-        }
         if replay.digest()? != replay.replay_digest {
             return Err(AgentError("snapshot replay_digest mismatch".into()));
         }
@@ -161,8 +134,7 @@ impl SnapshotReplay {
 mod tests {
     use super::*;
 
-    #[test]
-    fn checked_replay_reports_the_first_divergent_boundary() {
+    fn saved_replay() -> serde_json::Value {
         let mut source = Env::new(42, true, false);
         source
             .reset(
@@ -172,7 +144,17 @@ mod tests {
             )
             .unwrap();
         let raw = source.snapshot().unwrap().to_replay_json().unwrap();
-        let fields: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        serde_json::from_str(&raw).unwrap()
+    }
+
+    fn restore(fields: serde_json::Value) -> Result<GameSnapshot, AgentError> {
+        let replay: SnapshotReplay = serde_json::from_value(fields).unwrap();
+        GameSnapshot::from_replay_json(&replay.into_json().unwrap())
+    }
+
+    #[test]
+    fn checked_replay_reports_the_first_divergent_boundary() {
+        let fields = saved_replay();
         for (key, bad, reason) in [
             ("actions", serde_json::json!([0, 999]), "action 1"),
             (
@@ -184,12 +166,47 @@ mod tests {
         ] {
             let mut invalid = fields.clone();
             invalid[key] = bad;
-            let replay: SnapshotReplay = serde_json::from_value(invalid).unwrap();
-            let raw = replay.into_json().unwrap();
-            let error = GameSnapshot::from_replay_json(&raw)
-                .err()
-                .expect("invalid replay");
+            let error = restore(invalid).err().expect("invalid replay");
             assert!(error.to_string().contains(reason), "{error}");
+        }
+    }
+
+    #[test]
+    fn replay_admission_uses_state_digest_across_catalogs() {
+        let mut fields = saved_replay();
+        fields["managym_version"] = "0.0.1".into();
+        let mut players = fields["player_configs"].clone();
+        players[0]["sideboard"] = serde_json::json!({"Unknown card": 1});
+        for (catalog, suffix) in [
+            (fields["card_digest"].clone(), ""),
+            (
+                "other-catalog".into(),
+                "; snapshot cards differ: written by managym 0.0.1 cards other-catalog",
+            ),
+        ] {
+            fields["card_digest"] = catalog;
+            assert_eq!(
+                restore(fields.clone()).unwrap().state_digest(),
+                fields["state_digest"]
+            );
+            for (key, value, reason) in [
+                (
+                    "player_configs",
+                    players.clone(),
+                    "invalid sideboard card: Unknown card",
+                ),
+                ("terminal", true.into(), "snapshot terminal status mismatch"),
+                (
+                    "state_digest",
+                    "bad".into(),
+                    "snapshot state_digest mismatch",
+                ),
+            ] {
+                let mut invalid = fields.clone();
+                invalid[key] = value;
+                let error = restore(invalid).err().expect("invalid replay");
+                assert_eq!(error.0, format!("{reason}{suffix}"));
+            }
         }
     }
 }

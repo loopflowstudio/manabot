@@ -69,9 +69,8 @@ def priority_root(
     mana_floats: managym.ManaFloats = "off",
 ) -> managym.Env:
     """Seed 23, 20 of each named card per deck; inject at first-main priority."""
-    # Diagnostic exception: the collision proof needs sole-offer continuations
-    # (equal state, distinct pending history) to stay visible. No game is
-    # played for a model or policy from these roots.
+    # Keep sole-offer continuations visible so the fixtures can inspect them.
+    # No game is played for a model or policy from these roots.
     env = managym.Env(seed=23, skip_trivial=False)
     deck = {card: 20 for card in sorted(set(hand + battlefield + opponent))}
     actor = reset_to_first_main(
@@ -109,7 +108,7 @@ def _choose(env: managym.Env, verb: str, *, focus_name: str | None = None) -> No
     raise AssertionError(f"missing {verb} {focus_name}: {decision.text[-1600:]}")
 
 
-def collision_branches() -> tuple[managym.Env, managym.Env]:
+def target_payment_branches() -> tuple[managym.Env, managym.Env]:
     env = priority_root(
         ("Deadly Precision",), ("Swamp", "Gray Ogre"), opponent=("Gray Ogre",)
     )
@@ -182,8 +181,8 @@ def native_fixtures() -> dict[str, managym.Env]:
     alternative = priority_root(
         ("Deadly Precision",), ("Swamp",) * 5 + ("Gray Ogre", "Gray Ogre")
     )
+    # "Pay {4} or sacrifice" is announced before targets (CR 601.2b).
     _choose(alternative, "cast")
-    _choose(alternative, "choose_target")
     mode = priority_root(
         ("Azula Always Lies",), ("Swamp", "Swamp", "Gray Ogre"), opponent=("Gray Ogre",)
     )
@@ -192,7 +191,7 @@ def native_fixtures() -> dict[str, managym.Env]:
         ("Firebending Lesson",), ("Mountain",) * 5, opponent=("Gray Ogre",)
     )
     _choose(optional_payment, "cast")
-    left, right = collision_branches()
+    left, right = target_payment_branches()
     return {
         "priority": priority,
         "target": target,
@@ -321,7 +320,10 @@ def run_demo(out: Path) -> None:
         DecisionInput.model_validate_json(decision.capture_json)
         for decision in (left, right)
     ]
-    assert a.observation == b.observation
+    assert (
+        a.observation.viewer_state["stack_objects"]
+        != b.observation.viewer_state["stack_objects"]
+    )
     assert a.continuation.targets != b.continuation.targets
     assert left.capture_digest != right.capture_digest and left.text != right.text
     first, second = history_branches()
@@ -346,7 +348,7 @@ def run_demo(out: Path) -> None:
         _retain(out / name, decision)
     summary = {
         "legal_alternatives_executed_and_replayed": totals,
-        "schema_6_collision_preserved": True,
+        "announced_targets_on_stack": True,
         "captured_continuations_and_text_distinct": True,
         "equal_current_state_distinct_history": True,
         "expired_history_links_explicit": True,

@@ -5,7 +5,13 @@ import pytest
 import torch
 
 from manabot.backends.torch.rl import categorical_lambda_returns, transition_gae
-from manabot.policy.returns import reverse_waves, terminal_distances
+from manabot.policy.credit_clock import Clock, clock_counter
+from manabot.policy.returns import (
+    TrajectoryBoundaries,
+    categorical_lambda_returns as outcome_returns,
+    transition_gae as host_gae,
+)
+from managym.enums import ActionEnum
 
 
 def _row_by_row_gae(
@@ -39,8 +45,11 @@ def _row_by_row_outcomes(
     targets = torch.empty_like(probabilities)
     tail = bootstrap
     for step in reversed(range(len(rewards))):
-        following = bootstrap if step == len(rewards) - 1 else probabilities[step + 1]
-        continuation = (1 - trace_lambda) * following + trace_lambda * tail
+        if step == len(rewards) - 1:
+            continuation = bootstrap
+        else:
+            following = probabilities[step + 1]
+            continuation = (1 - trace_lambda) * following + trace_lambda * tail
         terminal = torch.nn.functional.one_hot((rewards[step] + 1).long(), 3).float()
         tail = torch.where(ends[step, :, None], terminal, continuation)
         targets[step] = tail
@@ -71,7 +80,8 @@ class TestTrajectoryParallelism:
             torch.rand(rows, columns, generator=torch.Generator().manual_seed(1)) < cut
         )
         order = torch.full((rows, columns), -1)
-        for wave, (steps, cols) in enumerate(reverse_waves(ends.numpy())):
+        boundaries = TrajectoryBoundaries.of_columns(ends.numpy())
+        for wave, (steps, cols) in enumerate(boundaries.reverse_waves()):
             assert (order[steps, cols] == -1).all()
             order[steps, cols] = wave
         assert (order >= 0).all()
@@ -120,7 +130,8 @@ class TestTrajectoryParallelism:
             torch.rand(rows, columns, generator=torch.Generator().manual_seed(2)) < cut
         )
         assert np.array_equal(
-            terminal_distances(ends.numpy()), _row_by_row_distances(ends).numpy()
+            TrajectoryBoundaries.of_columns(ends.numpy()).terminal_distances(),
+            _row_by_row_distances(ends).numpy(),
         )
 
 
@@ -171,3 +182,107 @@ class TestGAE:
         )
         assert torch.allclose(advantages, expected)
         assert torch.allclose(returns, expected)
+
+    @pytest.mark.parametrize("shape", [(4,), (0, 2)])
+    def test_malformed_ends_are_refused_by_their_own_name(
+        self, shape: tuple[int, ...]
+    ) -> None:
+        ends = torch.zeros(shape, dtype=torch.bool)
+        rows = torch.zeros(shape)
+        with pytest.raises(ValueError, match=r"ends must be nonempty \[T,E\]"):
+            transition_gae(rows, rows, ends, torch.zeros(2), 1.0, 1.0)
+        with pytest.raises(ValueError, match=r"ends must be nonempty \[T,E\]"):
+            categorical_lambda_returns(
+                torch.zeros((*shape, 3)), rows, ends, torch.zeros((2, 3)), 1.0
+            )
+
+
+def test_own_turn_trace_telescopes_and_stops_at_cuts() -> None:
+    # Main 1, Main 2 and opponent end step share a clock tick. Two own
+    # turn starts precede the next recorded choice. A cut then resets the clock.
+    rounds = np.array([1, 1, 1, 3, 0, 1], np.int64)[:, None]
+    rewards = np.array([0, 0, 0, 0, 0, -1], np.float32)[:, None]
+    boundaries = TrajectoryBoundaries(
+        rewards != 0, np.array([-1, -1, -1, 0, -1, -1])[:, None]
+    )
+    bootstrap = np.array([1.0], np.float32)
+    values = np.zeros_like(rewards)
+    _, scalar = host_gae(rewards, values, boundaries, bootstrap, 1, 0.5, counter=rounds)
+    expected = [0.25, 0.25, 0.25, 1, -0.5, -1]
+    np.testing.assert_array_equal(scalar[:, 0], expected)
+    draws = np.zeros((*rewards.shape, 3), np.float32)
+    draws[..., 1] = 1
+    outcomes = outcome_returns(
+        draws,
+        rewards,
+        boundaries,
+        np.array([[0, 0, 1]], np.float32),
+        0.5,
+        counter=rounds,
+    )
+    np.testing.assert_array_equal(outcomes[:, 0, 2] - outcomes[:, 0, 0], expected)
+    np.testing.assert_array_equal(outcomes.sum(-1), 1)
+
+
+@pytest.mark.parametrize(
+    ("clock", "expected"),
+    [
+        ("decision", [0.25, 0.5, 1]),
+        ("own-turn", [1, 1, 1]),
+        ("phase-segment", [0.25, 1, 1]),
+        ("game-turn", [0.5, 1, 1]),
+        ("non-pass", [0.5, 0.5, 1]),
+    ],
+)
+def test_clock_exponents_follow_the_viewers_transitions(
+    clock: Clock, expected: list[float]
+) -> None:
+    readings = np.array([[1, 1, 1], [1, 3, 2], [1, 3, 2]], np.int64)[:, None, :]
+    actions = np.array(
+        [
+            ActionEnum.PRIORITY_PASS_PRIORITY,
+            ActionEnum.PRIORITY_CAST_SPELL,
+            ActionEnum.PRIORITY_PASS_PRIORITY,
+        ]
+    )[:, None]
+    rewards = np.array([[0.0], [0.0], [1.0]], np.float32)
+    counter = clock_counter(clock, readings, actions)
+    _, targets = host_gae(
+        rewards,
+        np.zeros_like(rewards),
+        TrajectoryBoundaries.of_columns(rewards != 0),
+        np.empty(0, np.float32),
+        1,
+        0.5,
+        counter=counter,
+    )
+    np.testing.assert_array_equal(targets[:, 0], expected)
+    if clock != "decision":
+        with pytest.raises(ValueError, match=clock):
+            clock_counter(clock, None, actions)
+
+
+def test_zero_lambda_keeps_credit_until_the_first_clock_tick() -> None:
+    rewards = np.array([[0.0], [0.0], [0.0], [1.0]], np.float32)
+    counter = np.array([[10], [10], [11], [11]])
+    boundaries = TrajectoryBoundaries.of_columns(rewards != 0)
+    _, targets = host_gae(
+        rewards,
+        np.zeros_like(rewards),
+        boundaries,
+        np.empty(0, np.float32),
+        1,
+        0,
+        counter=counter,
+    )
+    np.testing.assert_array_equal(targets[:, 0], [0, 0, 1, 1])
+    with pytest.raises(ValueError, match="counter decreased"):
+        host_gae(
+            rewards,
+            np.zeros_like(rewards),
+            boundaries,
+            np.empty(0, np.float32),
+            1,
+            0,
+            counter=counter[::-1],
+        )

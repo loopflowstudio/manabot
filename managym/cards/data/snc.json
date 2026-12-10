@@ -1,0 +1,188 @@
+[
+  {
+    "key": "snc.an_offer_you_cant_refuse",
+    "scryfall_id": "b9d349f3-5be2-4b1f-a4c3-ba94822cf0cf",
+    "notes": [
+      "Its controller as it is or last existed, whether or not the spell could be countered."
+    ],
+    "name": "An Offer You Can't Refuse",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Counter",
+        "what": {"select": "Target", "zones": ["Stack"], "none_of": [{"card_type": "Creature"}]}
+      },
+      {
+        "effect": "ForPlayer",
+        "player": "TargetController",
+        "effects": [{"effect": "CreateToken", "token": "token.treasure", "count": 2}]
+      }
+    ],
+    "text_box": "Counter target noncreature spell. Its controller creates two Treasure tokens. (They're artifacts with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "snc.fake_your_own_death",
+    "scryfall_id": "b4e117a8-3291-4f9a-ab00-c820c8e2aa00",
+    "name": "Fake Your Own Death",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {
+          "GrantTriggered": {
+            "Triggered": {
+              "condition": {"when": "Dies", "subject": "This"},
+              "program": [
+                {
+                  "effect": "Move",
+                  "what": "This",
+                  "to": "Battlefield",
+                  "tapped": true,
+                  "under": "Owner"
+                },
+                {"effect": "CreateToken", "token": "token.treasure", "count": 1}
+              ]
+            }
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Until end of turn, target creature gets +2/+0 and gains \"When this creature dies, return it to the battlefield tapped under its owner's control and you create a Treasure token.\" (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "snc.inspiring_overseer",
+    "scryfall_id": "35d9da1d-8678-4252-b0f8-9960795642f0",
+    "name": "Inspiring Overseer",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Angel", "Cleric"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 1}, {"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, you gain 1 life and draw a card."
+  },
+  {
+    "key": "snc.involuntary_employment",
+    "scryfall_id": "af7626e2-0041-4ac5-97b3-2db8dcb094d4",
+    "name": "Involuntary Employment",
+    "mana_cost": "{3}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "GainControl",
+        "player": "You",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "Untap", "what": "Target"},
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddKeywords": ["haste"]},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "CreateToken", "token": "token.treasure", "count": 1}
+    ],
+    "text_box": "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "snc.venom_connoisseur",
+    "scryfall_id": "04897d8c-ee05-45eb-80f7-76487dbcc449",
+    "name": "Venom Connoisseur",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Druid"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddKeywords": ["deathtouch"]},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "OnNthResolutionThisTurn",
+              "n": 2,
+              "then": {
+                "effect": "ApplyContinuous",
+                "affected": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                },
+                "modification": {"AddKeywords": ["deathtouch"]},
+                "duration": "EndOfTurn"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Alliance — Whenever another creature you control enters, this creature gains deathtouch until end of turn. If this is the second time this ability has resolved this turn, all creatures you control gain deathtouch until end of turn."
+  },
+  {
+    "key": "snc.witness_protection",
+    "scryfall_id": "a2be6f2c-8ad0-402d-a7ca-9fe817e83b72",
+    "notes": ["One effect across layers 1, 4, 5, 6 and 7b (CR 613.6)."],
+    "name": "Witness Protection",
+    "mana_cost": "{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"SetName": "Legitimate Businessperson"},
+          {"SetTypes": {"types": ["Creature"], "subtypes": ["Citizen"]}},
+          {"SetColors": ["White", "Green"]},
+          "LoseAllAbilities",
+          {"SetBasePt": {"power": 1, "toughness": 1}}
+        ]
+      }
+    ],
+    "text_box": "Enchant creature\nEnchanted creature loses all abilities and is a green and white Citizen creature with base power and toughness 1/1 named Legitimate Businessperson. (It loses all other colors, card types, creature types, and names.)"
+  }
+]

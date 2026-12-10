@@ -1,12 +1,91 @@
 //! Private inputs for replaying the external calls to one scalar game.
 use super::*;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(untagged)]
 pub(super) enum RecordedAction {
     Index(i64),
     Command(String),
+}
+
+impl RecordedAction {
+    fn replay(&self, env: &mut Env) -> Result<(), AgentError> {
+        match self {
+            Self::Index(i) => env.step(*i).map(|_| ()),
+            Self::Command(raw) => {
+                let command = serde_json::from_str(raw).map_err(|e| AgentError(e.to_string()))?;
+                env.execute_semantic_command(&command).map(|_| ())
+            }
+        }
+    }
+}
+
+/// Isolated vector recovery from a loaded or unjournaled position. Kept private
+/// to its slot; the scalar snapshot export still requires a replayable deal.
+#[derive(Debug)]
+pub(super) struct SlotReplay {
+    snapshot: Arc<GameSnapshot>,
+    options: RestoreOptions,
+    // Imported games can already have a journal. Reuse its suffix after the restore.
+    first_action: usize,
+    pub(super) local_actions: Vec<RecordedAction>,
+}
+
+impl SlotReplay {
+    fn suffix<'a>(&'a self, trace: Option<&'a GameProvenance>) -> &'a [RecordedAction] {
+        match trace {
+            Some(trace) => &trace.actions[self.first_action..],
+            None => &self.local_actions,
+        }
+    }
+}
+
+impl Env {
+    pub(in crate::agent) fn retain_slot_root(
+        &mut self,
+        snapshot: Arc<GameSnapshot>,
+        options: RestoreOptions,
+    ) {
+        self.slot_replay = Some(Box::new(SlotReplay {
+            snapshot,
+            options,
+            first_action: self
+                .provenance
+                .as_ref()
+                .map_or(0, |trace| trace.actions.len()),
+            local_actions: Vec::new(),
+        }));
+    }
+
+    /// Keep only a length so marking a step never forks the copy-on-write journal.
+    pub(in crate::agent) fn isolated_step_boundary(&mut self) -> Result<usize, AgentError> {
+        if let Some(root) = &self.slot_replay {
+            return Ok(root.suffix(self.provenance.as_ref()).len());
+        }
+        if let Some(trace) = &self.provenance {
+            return Ok(trace.actions.len());
+        }
+        self.retain_slot_root(Arc::new(self.snapshot()?), RestoreOptions::default());
+        Ok(0)
+    }
+
+    pub(in crate::agent) fn replay_before_step(&self, boundary: usize) -> Result<Env, AgentError> {
+        if let Some(root) = &self.slot_replay {
+            let mut env = root.snapshot.restore(root.options.clone())?;
+            for action in &root.suffix(self.provenance.as_ref())[..boundary] {
+                action.replay(&mut env)?;
+            }
+            Ok(env)
+        } else {
+            self.provenance.as_ref().expect("dealt game").replay_prefix(
+                self.reset_seed,
+                boundary,
+                BTreeSet::new(),
+            )
+        }
+    }
 }
 
 fn yes() -> bool {
@@ -60,6 +139,50 @@ pub(super) enum Intervention {
 }
 
 impl GameProvenance {
+    /// Rebuild through the interventions at the requested external action boundary.
+    pub(super) fn replay_prefix(
+        &self,
+        seed: u64,
+        prefix_len: usize,
+        mut remaining_frames: BTreeSet<String>,
+    ) -> Result<Env, AgentError> {
+        let mut env = Env::new(seed, self.skip_trivial, false)
+            .with_player_policies(self.player_policies)
+            .with_decision_memory(self.decision_memory)
+            .with_decision_memory_include_own(self.decision_memory_include_own);
+        env.reset((*self.setup).clone())?;
+        let mut interventions = self.interventions.iter().peekable();
+        let actions = &self.actions[..prefix_len];
+        for action_index in 0..=actions.len() {
+            loop {
+                if !remaining_frames.is_empty() {
+                    env.restore_frame_candidates(|key| Ok(remaining_frames.remove(key)))
+                        .map_err(|e| {
+                            AgentError(format!("snapshot frame at action {action_index}: {e}"))
+                        })?;
+                }
+                let Some(item) = interventions.next_if(|item| item.at_action == action_index)
+                else {
+                    break;
+                };
+                env.apply_intervention(item.op.clone()).map_err(|error| {
+                    AgentError(format!(
+                        "snapshot intervention at action {action_index}: {error}"
+                    ))
+                })?;
+            }
+            if let Some(action) = actions.get(action_index) {
+                action
+                    .replay(&mut env)
+                    .map_err(|e| AgentError(format!("snapshot action {action_index}: {e}")))?;
+            }
+        }
+        if !remaining_frames.is_empty() {
+            return Err(AgentError("snapshot object candidate frame missing".into()));
+        }
+        Ok(env)
+    }
+
     pub fn record_intervention(&mut self, op: Intervention) {
         Arc::make_mut(&mut self.interventions).push(BoundaryIntervention {
             at_action: self.actions.len(),

@@ -1,8 +1,7 @@
-use super::{bucket, Batch, Prepared, OBJECTS};
-use crate::policy_input::slabs::CompactAttention;
+use super::{bucket, Batch, Slabs, OBJECTS};
 
 impl Batch<'_> {
-    pub(super) fn attention(&self, out: &mut Prepared, valid: usize) -> Result<(), String> {
+    pub(super) fn attention(&self, out: &mut Slabs, valid: usize) -> Result<(), String> {
         let b = self.rows;
         let n = self.objects;
         match self.options.attention.as_str() {
@@ -27,28 +26,8 @@ impl Batch<'_> {
                 }
                 out.put_indexes("live_index", &indexes);
                 out.put_indexes("live_offsets", &offsets);
-                let max = offsets
-                    .windows(2)
-                    .map(|w| (w[1] - w[0]) as usize)
-                    .max()
-                    .unwrap_or(0);
-                let mut batches = Vec::with_capacity(indexes.len());
-                let mut slots = Vec::with_capacity(indexes.len());
-                let mut key_mask = vec![f32::NEG_INFINITY; b * max];
-                for (row, pair) in offsets.windows(2).enumerate() {
-                    let count = pair[1] - pair[0];
-                    key_mask[row * max..][..count as usize].fill(0.0);
-                    batches.resize(batches.len() + count as usize, row as i64);
-                    slots.extend(0..count);
-                }
-                out.compact_attention = Some(CompactAttention {
-                    batches,
-                    slots,
-                    key_mask,
-                    width: max,
-                });
             }
-            "used_columns" | "bucketed_columns" | "packed_groups" => {
+            "used_columns" | "bucketed_columns" => {
                 let mut used = vec![false; n];
                 let mut start = 0;
                 for key in OBJECTS {
@@ -62,13 +41,6 @@ impl Batch<'_> {
                     used[slot] = (0..b).any(|row| out.floats[valid + row * n + slot] != 0.0);
                 }
                 let count = used.iter().filter(|&&v| v).count();
-                if self.options.attention == "packed_groups"
-                    && !self.options.value_token
-                    && !self.options.memory
-                    && self.pack_attention(out, valid, count)
-                {
-                    return Ok(());
-                }
                 let target = if self.options.attention == "bucketed_columns" {
                     bucket(count, n, self.plan.config.min_bucket)
                 } else {
@@ -96,62 +68,5 @@ impl Batch<'_> {
             _ => return Err("unknown attention layout".into()),
         }
         Ok(())
-    }
-
-    fn pack_attention(&self, out: &mut Prepared, valid: usize, used: usize) -> bool {
-        let b = self.rows;
-        let n = self.objects;
-        if b < 2 {
-            return false;
-        }
-        let lengths: Vec<_> = (0..b)
-            .map(|row| {
-                out.floats[valid + row * n..][..n]
-                    .iter()
-                    .filter(|v| **v != 0.0)
-                    .count()
-            })
-            .collect();
-        if lengths.contains(&0) {
-            return false;
-        }
-        let mut order: Vec<usize> = (0..b).collect();
-        order.sort_by_key(|&row| lengths[row]);
-        let count = (b / 64).clamp(2, 4);
-        let mut tail = 0;
-        let parts: Vec<_> = (0..count)
-            .map(|i| {
-                let head = tail;
-                tail += b / count + usize::from(i < b % count);
-                (&order[head..tail], lengths[order[tail - 1]])
-            })
-            .collect();
-        let total: usize = parts.iter().map(|(rows, width)| rows.len() * width).sum();
-        if total >= b * used {
-            return false;
-        }
-        let restore = out.group("packed_attention/restore", &[b, n], total as i32);
-        let mut offset = 0;
-        for (i, (rows, width)) in parts.into_iter().enumerate() {
-            let gather = out.group(
-                format!("packed_attention/groups/{i}"),
-                &[rows.len(), width],
-                -1,
-            );
-            for (r, &row) in rows.iter().enumerate() {
-                let mut rank = 0;
-                for slot in 0..n {
-                    let original = row * n + slot;
-                    if out.floats[valid + original] != 0.0 {
-                        let packed = r * width + rank;
-                        out.groups[gather + packed] = original as i32;
-                        out.groups[restore + original] = (offset + packed) as i32;
-                        rank += 1;
-                    }
-                }
-            }
-            offset += rows.len() * width;
-        }
-        true
     }
 }

@@ -1,13 +1,15 @@
 //! Proofs for MTG-487: indistinguishable-object predicate, permanent/card/selection
 //! offer folding, combat symmetry breaking and normalization, alias storage and
-//! published-decision seam, compound lowering, and a debug-build soundness oracle.
+//! published-decision seam, and a debug-build soundness oracle.
+
+use managym::state::permission::{PlayDuration, PlayTerms};
 
 use std::collections::BTreeMap;
 
 use managym::{
     agent::{
         action::{Action, ActionSpaceKind, ActionType},
-        decision_surface::{ChoiceAnswer, ChoiceStep, DecisionSubmission, DecisionVerb},
+        decision_surface::{DecisionSubmission, DecisionVerb},
         env::{Env, RestoreOptions},
     },
     flow::{
@@ -17,12 +19,13 @@ use managym::{
     state::{
         ability::{DelayedExpiry, DelayedFrequency},
         binding::ObjectBinding,
-        card::StaticAbility,
-        effect::{Affected, ContinuousEffect, EffectDuration, Modification},
+        card::{Restriction, StaticAbility},
+        effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
         game_object::{AbilitySource, ObjectId, PermanentId, PlayerId, Target},
         mana::Mana,
         permanent::{CounterKind, SpellEntry},
-        player::{GameSetup, ManaFloats, PlayerConfig},
+        player::{DecklistMode, GameSetup, ManaFloats, PlayerConfig},
+        predicate::GraveyardArrival,
         zone::ZoneType,
     },
     Game,
@@ -100,6 +103,7 @@ fn pin_object(game: &mut Game, controller: PlayerId, object: ObjectId) {
         effects: DelayedEffects::new(Vec::new()),
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::ThisTurn,
+        x: 0,
     });
 }
 
@@ -117,7 +121,7 @@ fn grant_must_be_blocked(game: &mut Game, controller: PlayerId, perm: PermanentI
         source: None,
         controller,
         affected: Affected::Object(object),
-        modification: Modification::MustBeBlocked,
+        modification: Modification::Restriction(Restriction::MustBeBlocked),
         duration: EffectDuration::EndOfTurn,
         source_object: None,
     });
@@ -312,7 +316,9 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
             source: None,
             controller: player,
             affected: Affected::Object(o),
-            modification: Modification::GrantStatic(Box::new(StaticAbility::NoMaximumHandSize)),
+            modification: Modification::GrantStatic(Box::new(StaticAbility::controller_has(
+                Modification::MaxHandSize(MaxHandSize::Unlimited),
+            ))),
             duration: EffectDuration::EndOfTurn,
             source_object: None,
         });
@@ -354,6 +360,8 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
         kicked: false,
         x: 0,
         payment: Some(Default::default()),
+        cast_from: None,
+        cast_keyword: None,
     });
     let mut receipt_b = managym::state::payment::PaymentReceipt::default();
     receipt_b.pay_life(2);
@@ -361,6 +369,8 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
         kicked: false,
         x: 0,
         payment: Some(receipt_b),
+        cast_from: None,
+        cast_keyword: None,
     });
     entry_game.state.permanents[p0]
         .as_mut()
@@ -380,6 +390,8 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
         kicked: true,
         x: 0,
         payment: Some(Default::default()),
+        cast_from: None,
+        cast_keyword: None,
     }));
     assert!(!entry_game.interchangeable(o0, o1));
 }
@@ -582,7 +594,7 @@ fn discard_one_from_two_identical_cards_folds_and_skips_when_trivial() {
 }
 
 #[test]
-fn target_three_identical_opponent_tokens_folds_to_one_and_compound_lowers_alias() {
+fn target_three_identical_opponent_tokens_share_one_candidate_address() {
     let entries = [("Mountain", 24), ("Lightning Bolt", 16)];
     let mut game = position(&["Mountain", "Mountain"], &entries, "Lightning Bolt");
     let opponent = PlayerId(1);
@@ -593,51 +605,15 @@ fn target_three_identical_opponent_tokens_folds_to_one_and_compound_lowers_alias
     }
     game.scenario_refresh_priority().unwrap();
 
-    // Compound offer deduplicates the 3 identical Ally tokens to 1 candidate.
-    let offers = game.compound_offers().unwrap();
-    let bolt_offer = offers
-        .projection()
-        .offers
+    let frame = game.semantic_decision_frame().unwrap();
+    let addresses: Vec<_> = frame
+        .object_candidates
         .iter()
-        .find(|o| o.label.contains("Lightning Bolt") && !o.choices.is_empty())
-        .expect("single-target Bolt compound offer");
-    let ChoiceStep::Select {
-        role, candidates, ..
-    } = &bolt_offer.choices[0];
-    let token_candidates: Vec<_> = candidates
-        .initial
-        .as_ref()
-        .unwrap()
-        .iter()
-        .filter(|c| c.label == "Ally Token")
+        .map(|address| (address.offer_id, address.role, address.candidate_id))
         .collect();
-    assert_eq!(token_candidates.len(), 1);
-    let submission = DecisionSubmission {
-        offer_id: bolt_offer.id,
-        answers: vec![ChoiceAnswer::Candidates {
-            role: *role,
-            candidates: vec![token_candidates[0].id],
-        }],
-    };
-    let mut compound_game = game.clone();
-    compound_game
-        .apply_offer_submission(&offers, &submission)
-        .unwrap();
-    let remaining_tokens = compound_game
-        .state
-        .permanents
-        .iter()
-        .flatten()
-        .filter(|p| p.controller == opponent)
-        .count();
-    assert_eq!(
-        remaining_tokens, 2,
-        "compound Lightning Bolt on folded alias resolves and removes one opponent token"
-    );
-    let cmds = game.compound_commands(&offers, &submission).unwrap();
-    assert_eq!(cmds.len(), 2);
+    assert_eq!(addresses, [(0, 1, 2)]);
 
-    // Direct sequential cast: ChooseTarget folds the 3 identical opponent tokens to 1.
+    // The announcement still folds the same permanent aliases.
     cast_first(&mut game);
     assert_eq!(
         game.action_space().unwrap().kind,
@@ -668,7 +644,7 @@ fn target_three_identical_opponent_tokens_folds_to_one_and_compound_lowers_alias
 }
 
 #[test]
-fn foretell_and_graveyard_card_ability_fold_with_aliases() {
+fn foretell_folds_with_aliases() {
     // Two Sozin's Comet in hand -> one Foretell offer with one alias.
     let entries = [("Mountain", 24), ("Sozin's Comet", 16)];
     let mut game = position(&["Mountain", "Mountain"], &entries, "Sozin's Comet");
@@ -697,54 +673,66 @@ fn foretell_and_graveyard_card_ability_fold_with_aliases() {
     assert!(game
         .action_aliases()
         .contains(&(foretell_indices[0], comets[1])));
+}
 
-    // Two Reassembling Skeleton in graveyard -> one ActivateCardAbility with one alias.
-    let gy_entries = [("Swamp", 24), ("Reassembling Skeleton", 16)];
-    let mut gy_game = position(&["Swamp"; 4], &gy_entries, "Swamp");
-    gy_game.scenario_clear_hand(player);
-    let mut skeletons = Vec::new();
-    for _ in 0..2 {
-        gy_game
-            .scenario_force_card_in_hand(player, "Reassembling Skeleton")
-            .unwrap();
-        let card = *gy_game
+#[test]
+fn graveyard_activations_fold_only_when_readable_history_matches() {
+    let player = PlayerId(0);
+    let skeleton = "Reassembling Skeleton";
+    for (extra_card, other_origin, offers) in [
+        ("Mountain", ZoneType::Battlefield, 1),
+        ("Night Nurse, Healer of Heroes", ZoneType::Battlefield, 2),
+        ("Night Nurse, Healer of Heroes", ZoneType::Library, 1),
+        ("Spider-Islanders", ZoneType::Library, 2),
+        ("Norman Osborn", ZoneType::Library, 2),
+    ] {
+        let entries = [(extra_card, 1), ("Swamp", 23), (skeleton, 16)];
+        let mut game = position(&["Swamp"; 2], &entries, skeleton);
+        let from_hand = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let from_library = game
             .state
             .zones
-            .zone_objects(ZoneType::Hand, player)
-            .last()
+            .zone_objects(ZoneType::Library, player)
+            .iter()
+            .copied()
+            .find(|&object| game.state[object].name == skeleton)
             .unwrap();
-        skeletons.push(gy_game.move_object(card, ZoneType::Graveyard));
-    }
-    gy_game.scenario_refresh_priority().unwrap();
-    let card_abil_indices: Vec<usize> = gy_game
-        .action_space()
-        .unwrap()
-        .actions
-        .iter()
-        .enumerate()
-        .filter_map(|(i, a)| matches!(a, Action::ActivateCardAbility { .. }).then_some(i))
-        .collect();
-    assert_eq!(card_abil_indices.len(), 1);
-    assert!(gy_game
-        .action_aliases()
-        .contains(&(card_abil_indices[0], skeletons[1])));
+        let other = if other_origin == ZoneType::Battlefield {
+            game.move_object(from_library, ZoneType::Battlefield)
+        } else {
+            from_library
+        };
+        let discarded = game.move_object(from_hand, ZoneType::Graveyard);
+        let other = game.move_object(other, ZoneType::Graveyard);
+        if other_origin == ZoneType::Library {
+            assert!(game.interchangeable(discarded, other));
+        }
+        let (_, origin) = game
+            .state
+            .turn
+            .graveyard_arrivals
+            .make_mut()
+            .iter_mut()
+            .find(|(object, _)| *object == discarded)
+            .unwrap();
+        *origin = GraveyardArrival::Discarded;
+        game.scenario_refresh_priority().unwrap();
 
-    // If one copy entered the graveyard from the battlefield this turn, they stay separate.
-    gy_game
-        .state
-        .turn
-        .graveyard_arrivals
-        .push((skeletons[0], true));
-    gy_game.scenario_refresh_priority().unwrap();
-    let separate_indices: Vec<usize> = gy_game
-        .action_space()
-        .unwrap()
-        .actions
-        .iter()
-        .enumerate()
-        .filter_map(|(i, a)| matches!(a, Action::ActivateCardAbility { .. }).then_some(i))
-        .collect();
-    assert_eq!(separate_indices.len(), 2);
+        let activations: Vec<_> = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .enumerate()
+            .filter_map(|(i, action)| {
+                matches!(action, Action::ActivateCardAbility { .. }).then_some(i)
+            })
+            .collect();
+        assert_eq!(activations.len(), offers, "{extra_card} / {other_origin:?}");
+        if offers == 1 {
+            assert!(game.action_aliases().contains(&(activations[0], other)));
+        }
+    }
 }
 
 #[test]
@@ -971,26 +959,15 @@ fn distinguishing_card_and_selection_cases_stay_separate() {
         .to_vec();
     grant_game.state.cast_permissions.grants.push(PlayGrant {
         key: 1,
-        origin: None,
-        object: g_flyers[0],
-        player,
-        play_lands: false,
-        cost: None,
-        this_turn: true,
-        through_next_turn: None,
-        source: None,
-        own_turn_only: false,
-        waterbend: false,
-        flash: true,
-        any_mana: false,
-        after_turn: None,
-        foretold: false,
-        on_adventure: false,
-        follows_source_controller: false,
-        flashback: false,
-        prepared: false,
-        face_down: false,
-        condition: None,
+        ..PlayGrant::new(
+            g_flyers[0],
+            player,
+            PlayDuration::ThisTurn,
+            PlayTerms {
+                flash: true,
+                ..PlayTerms::default()
+            },
+        )
     });
     assert!(!grant_game.interchangeable(g_flyers[0], g_flyers[1]));
 
@@ -1236,173 +1213,6 @@ fn select_card_decision_and_zone_gates_block_disallowed_folding() {
     assert!(lib_game.action_aliases().is_empty());
 }
 
-#[test]
-fn compound_waterbend_lowers_folded_aliases_under_both_skip_trivial_modes() {
-    for skip_trivial in [false, true] {
-        let entries = [
-            ("Forest", 16),
-            ("Water Tribe Rallier", 16),
-            ("Gray Ogre", 8),
-        ];
-
-        // 1. Coupled multi-class Waterbend (1 Rallier + 3 Gray Ogre with {2} floating ->
-        // min=3, max=4, total_legal=4): independent roles would admit schema-valid answers
-        // with < 3 taps, so compound_offers() falls back to the folded sequential space.
-        let mut coupled = position(
-            &["Water Tribe Rallier", "Gray Ogre", "Gray Ogre", "Gray Ogre"],
-            &entries,
-            "Forest",
-        );
-        coupled.skip_trivial = skip_trivial;
-        coupled.state.players[0]
-            .mana_pool
-            .add(&Mana::parse("GG"), None);
-        coupled.scenario_refresh_priority().unwrap();
-        let activate = coupled
-            .action_space()
-            .unwrap()
-            .actions
-            .iter()
-            .position(|a| matches!(a, Action::ActivateAbility { .. }))
-            .unwrap();
-        coupled.step(activate).unwrap();
-        assert_eq!(
-            coupled.action_space().unwrap().kind,
-            ActionSpaceKind::Waterbend
-        );
-        let coupled_offers = coupled.compound_offers().unwrap();
-        assert_eq!(
-            coupled_offers.projection().offers.len(),
-            coupled.action_space().unwrap().actions.len()
-        );
-        assert_eq!(coupled_offers.projection().offers.len(), 2);
-        assert!(coupled_offers
-            .projection()
-            .offers
-            .iter()
-            .all(|o| o.verb == DecisionVerb::WaterbendTap && o.choices.is_empty()));
-
-        // 2. Unconstrained multi-class Waterbend (1 Rallier + 3 Gray Ogre with {5} floating ->
-        // min=0, max=4, total_legal=4): every schema-valid combination (2 × 4 = 8) is legal,
-        // so compound_offers() emits 2 independent roles and lowers folded aliases cleanly.
-        let mut game = position(
-            &["Water Tribe Rallier", "Gray Ogre", "Gray Ogre", "Gray Ogre"],
-            &entries,
-            "Forest",
-        );
-        game.skip_trivial = skip_trivial;
-        game.state.players[0]
-            .mana_pool
-            .add(&Mana::parse("GGGGG"), None);
-        game.scenario_refresh_priority().unwrap();
-        let activate = game
-            .action_space()
-            .unwrap()
-            .actions
-            .iter()
-            .position(|a| matches!(a, Action::ActivateAbility { .. }))
-            .unwrap();
-        game.step(activate).unwrap();
-        assert_eq!(
-            game.action_space().unwrap().kind,
-            ActionSpaceKind::Waterbend
-        );
-
-        let offers = game.compound_offers().unwrap();
-        let offer = &offers.projection().offers[0];
-        assert_eq!(offer.verb, DecisionVerb::PayWaterbend);
-        assert_eq!(offer.choices.len(), 2);
-        let ChoiceStep::Select {
-            role: rallier_role,
-            min: r_min,
-            max: r_max,
-            candidates: r_cands,
-            ..
-        } = &offer.choices[0];
-        let ChoiceStep::Select {
-            role: ogre_role,
-            min: o_min,
-            max: o_max,
-            candidates: o_cands,
-            ..
-        } = &offer.choices[1];
-        assert_eq!((*r_min, *r_max), (0, 1));
-        assert_eq!((*o_min, *o_max), (0, 1));
-        let r_list = r_cands.initial.as_ref().unwrap();
-        let o_list = o_cands.initial.as_ref().unwrap();
-        assert_eq!(r_list.len(), 1);
-        assert_eq!(o_list.len(), 3);
-        assert_eq!(o_list[0].label, "Gray Ogre");
-        assert_eq!(o_list[1].label, "2 × Gray Ogre");
-        assert_eq!(o_list[2].label, "3 × Gray Ogre");
-
-        // Every schema-valid combination in the Cartesian product decodes cleanly.
-        for r_pick in [vec![], vec![r_list[0].id]] {
-            for o_pick in [
-                vec![],
-                vec![o_list[0].id],
-                vec![o_list[1].id],
-                vec![o_list[2].id],
-            ] {
-                let sub = DecisionSubmission {
-                    offer_id: offer.id,
-                    answers: vec![
-                        ChoiceAnswer::Candidates {
-                            role: *rallier_role,
-                            candidates: r_pick.clone(),
-                        },
-                        ChoiceAnswer::Candidates {
-                            role: *ogre_role,
-                            candidates: o_pick,
-                        },
-                    ],
-                };
-                offers
-                    .decode(&sub)
-                    .expect("every schema-valid unconstrained waterbend combination must decode");
-            }
-        }
-
-        // Select Rallier + 2 Gray Ogres (3 taps total), paying remaining {2} mana via PayCost.
-        let submission = DecisionSubmission {
-            offer_id: offer.id,
-            answers: vec![
-                ChoiceAnswer::Candidates {
-                    role: *rallier_role,
-                    candidates: vec![r_list[0].id],
-                },
-                ChoiceAnswer::Candidates {
-                    role: *ogre_role,
-                    candidates: vec![o_list[1].id],
-                },
-            ],
-        };
-        let cmds = game.compound_commands(&offers, &submission).unwrap();
-        assert!(!cmds.is_empty());
-        let mut applied = game.clone();
-        applied
-            .apply_offer_submission(&offers, &submission)
-            .unwrap();
-        assert!(!matches!(
-            applied.action_space().map(|s| s.kind),
-            Some(ActionSpaceKind::Waterbend)
-        ));
-        // Exactly 3 creatures were tapped (Rallier + 2 Ogres), leaving 1 Ogre untapped.
-        let tapped_ogres = applied
-            .state
-            .permanents
-            .iter()
-            .flatten()
-            .filter(|p| applied.state[p.object].name == "Gray Ogre" && p.tapped)
-            .count();
-        assert_eq!(
-            tapped_ogres, 2,
-            "skip_trivial={skip_trivial}: expected 2 tapped ogres + 2 mana spent"
-        );
-    }
-}
-
-// ---------------------------------------------------------------------------
 // Debug-build behavioral soundness oracle over seeded Academy-matchup games.
 
 fn curated_players() -> Vec<PlayerConfig> {
@@ -1612,7 +1422,9 @@ fn action_key(game: &Game, label: &str, action: &Action) -> String {
                 .permanent_object(id)
                 .map(|o| object_signature(game, o))
                 .unwrap_or_default(),
-            Target::StackSpell(o) | Target::GraveyardCard(o) => object_signature(game, o),
+            Target::StackSpell(o) | Target::GraveyardCard(o) | Target::ExiledCard(o) => {
+                object_signature(game, o)
+            }
             Target::StackAbility(_) => "stack_ability".into(),
         },
         Action::ChooseTrigger { .. }
@@ -1666,7 +1478,13 @@ fn snapshot_trace(game: &Game) -> TraceStep {
         .state
         .stack_objects
         .iter()
-        .map(|s| format!("{:?}:{}", s.controller(), s.source_definition_id().0))
+        .map(|s| {
+            format!(
+                "{:?}:{}",
+                s.controller(),
+                s.source_definition_id().map_or(0, |id| id.0)
+            )
+        })
         .collect();
     zones.push(stack);
 
@@ -2058,8 +1876,8 @@ fn declare_blockers_folds_identical_attackers_and_declined_blockers() {
     assert_eq!(block_branch.action_aliases().len(), 1);
     assert_eq!(block_branch.action_aliases()[0].0, 1);
 
-    // Distinction check: an attacker that entered attacking (attacks_this_turn == 0)
-    // does not fold with declared attackers (attacks_this_turn == 1).
+    // With no attack-count reader, entering attacking and declaring an
+    // attack give equivalent attackers for this block decision.
     let mut mixed = game.clone();
     let first_attacker = mixed.state.combat.as_ref().unwrap().attack_targets[0].0;
     let first_obj = mixed.permanent_object(first_attacker).unwrap();
@@ -2067,10 +1885,10 @@ fn declare_blockers_folds_identical_attackers_and_declined_blockers() {
         .state
         .turn
         .attacks_this_turn
-        .retain(|&(obj, _)| obj != first_obj);
+        .retain(|(obj, _)| *obj != first_obj);
     let other_attacker = mixed.state.combat.as_ref().unwrap().attack_targets[1].0;
     let other_obj = mixed.permanent_object(other_attacker).unwrap();
-    assert!(!mixed.interchangeable(first_obj, other_obj));
+    assert!(mixed.interchangeable(first_obj, other_obj));
 }
 
 #[test]
@@ -2241,7 +2059,6 @@ fn published_decision_seam_clears_aliases_with_action_space() {
         &offers,
         &DecisionSubmission {
             offer_id: play_offer.id,
-            answers: Vec::new(),
         },
     )
     .unwrap();
@@ -2254,7 +2071,7 @@ fn published_decision_seam_clears_aliases_with_action_space() {
 }
 
 #[test]
-fn combat_preview_and_compound_lowering_normalize_combat_plans() {
+fn combat_preview_normalizes_combat_plans() {
     use managym::flow::decision_group::{
         DecisionAddress, DecisionChoice, DecisionOutcome, PlannedBlock,
     };
@@ -2323,33 +2140,12 @@ fn combat_preview_and_compound_lowering_normalize_combat_plans() {
         };
         assert_eq!(dec_two.len(), 2);
 
-        // Compound DeclareAttackers with 3 identical tokens folds to 1 count-based role (counts 1..=3).
-        let offers = game.compound_offers().unwrap();
-        let offer = &offers.projection().offers[0];
-        assert_eq!(offer.verb, DecisionVerb::DeclareAttackers);
-        let ChoiceStep::Select {
-            role,
-            candidates,
-            min,
-            max,
-            ..
-        } = &offer.choices[0];
-        assert_eq!((*min, *max), (0, 1));
-        let first_cand = candidates.initial.as_ref().unwrap()[0].id;
-        let submission = DecisionSubmission {
-            offer_id: offer.id,
-            answers: vec![ChoiceAnswer::Candidates {
-                role: *role,
-                candidates: vec![first_cand],
-            }],
-        };
-        let mut lowered = game.clone();
-        lowered
-            .apply_offer_submission(&offers, &submission)
-            .unwrap();
-        assert_eq!(declared_attacker_count(&lowered, events_from), 1);
-        let cmds = game.compound_commands(&offers, &submission).unwrap();
-        assert_eq!(cmds.len(), if skip_trivial { 2 } else { 3 });
+        let addresses: Vec<_> = frame
+            .object_candidates
+            .iter()
+            .map(|address| (address.offer_id, address.role, address.candidate_id))
+            .collect();
+        assert_eq!(addresses, [(0, 1, 0), (0, 1, 1), (0, 1, 2)]);
 
         // 2. Blocker normalization: 2 identical attackers, 3 identical blockers.
         let mut bgame = position(&["Mountain"], &entries, "Gray Ogre");
@@ -2431,60 +2227,6 @@ fn combat_preview_and_compound_lowering_normalize_combat_plans() {
             vec![0, 2],
             "double block on folded attacker must stay paired on one canonical attacker"
         );
-
-        // Compound DeclareBlockers: blocker 0 sees 1 deduplicated attacker candidate,
-        // blockers 1 and 2 see 2 attacker candidates so split-block [1, 1] stays expressible.
-        let boffers = bgame.compound_offers().unwrap();
-        let boffer = &boffers.projection().offers[0];
-        assert_eq!(boffer.verb, DecisionVerb::DeclareBlockers);
-        assert_eq!(boffer.choices.len(), 3);
-        let ChoiceStep::Select {
-            role: r0,
-            candidates: c0,
-            ..
-        } = &boffer.choices[0];
-        let ChoiceStep::Select {
-            role: r1,
-            candidates: c1,
-            ..
-        } = &boffer.choices[1];
-        let ChoiceStep::Select {
-            role: r2,
-            candidates: c2,
-            ..
-        } = &boffer.choices[2];
-        assert_eq!(c0.initial.as_ref().unwrap().len(), 1);
-        let c1_list = c1.initial.as_ref().unwrap();
-        let c2_list = c2.initial.as_ref().unwrap();
-        assert_eq!(c1_list.len(), 2);
-        assert_eq!(c2_list.len(), 2);
-        let split_sub = DecisionSubmission {
-            offer_id: boffer.id,
-            answers: vec![
-                ChoiceAnswer::Candidates {
-                    role: *r0,
-                    candidates: vec![],
-                },
-                ChoiceAnswer::Candidates {
-                    role: *r1,
-                    candidates: vec![c1_list[1].id],
-                },
-                ChoiceAnswer::Candidates {
-                    role: *r2,
-                    candidates: vec![c2_list[0].id],
-                },
-            ],
-        };
-        let mut compound_split = bgame.clone();
-        compound_split
-            .apply_offer_submission(&boffers, &split_sub)
-            .unwrap();
-        assert_eq!(
-            declared_blocker_counts(&compound_split, bevents_from, 2),
-            vec![1, 1]
-        );
-        let bcmds = bgame.compound_commands(&boffers, &split_sub).unwrap();
-        assert_eq!(bcmds.len(), 3);
     }
 
     // 3. Two identical Menace attackers + 2 identical blockers: drafting a
@@ -2946,5 +2688,390 @@ fn combat_describe_respects_committed_declines_for_blockers_and_attackers() {
             "expected Single when all remaining attackers are suppressed, got {:?}",
             after.spec
         );
+    }
+}
+
+#[test]
+fn lands_that_paid_a_resolved_spell_stay_interchangeable() {
+    let entries = [("Mountain", 24), ("Forest", 8), ("Gray Ogre", 8)];
+    let mut game = position(
+        &[
+            "Mountain", "Mountain", "Mountain", "Mountain", "Mountain", "Mountain", "Mountain",
+            "Mountain", "Forest",
+        ],
+        &entries,
+        "Gray Ogre",
+    );
+    game.scenario_force_card_in_hand(PlayerId(0), "Gray Ogre")
+        .unwrap();
+    game.scenario_refresh_priority().unwrap();
+    cast_first(&mut game);
+    while game
+        .action_space()
+        .is_some_and(|space| space.kind != ActionSpaceKind::Priority)
+    {
+        game.step(0).unwrap();
+    }
+    pass_until(&mut game, |game| game.state.stack_objects.is_empty());
+    assert!(
+        game.state
+            .spell_lki
+            .values()
+            .any(|spell| !spell.spent.mana().is_empty()),
+        "the resolved spell keeps its receipt"
+    );
+    // The paying Mountains untap as if a new turn began; nothing still
+    // refers to the resolved spell, so they fold with those that never paid.
+    for permanent in game.state.permanents.iter_mut().flatten() {
+        permanent.tapped = false;
+    }
+    game.scenario_refresh_priority().unwrap();
+    cast_first(&mut game);
+    let actions = &game.action_space().unwrap().actions;
+    let tap_names: Vec<String> = actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::TapForMana { permanent, .. } => {
+                let obj = game.permanent_object(*permanent).unwrap();
+                Some(game.state[obj].name.clone())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tap_names, ["Mountain", "Forest"]);
+    assert_eq!(game.action_aliases().len(), 7);
+}
+
+#[test]
+fn unrelated_turn_history_preserves_interchangeability() {
+    let entries = [("Mountain", 24), ("Gray Ogre", 16)];
+    let mut game = position(&["Mountain", "Mountain"], &entries, "Gray Ogre");
+    let p0 = PlayerId(0);
+    let lands = game.state.zones.zone_objects(ZoneType::Battlefield, p0);
+    let (left, right) = (lands[0], lands[1]);
+    let left_id = game.state.permanent_of(left).unwrap();
+
+    let permanent = game.state.permanents[left_id].as_mut().unwrap();
+    permanent.tap();
+    permanent.tapped = false;
+    assert!(game.interchangeable(left, right), "first tap");
+
+    for object in [left, right] {
+        let id = game.state.permanent_of(object).unwrap();
+        game.state.permanents[id]
+            .as_mut()
+            .unwrap()
+            .change_counters(CounterKind::PlusOnePlusOne, 1);
+    }
+    game.state
+        .turn
+        .record_counter_put(left, p0, CounterKind::PlusOnePlusOne);
+    assert!(
+        game.interchangeable(left, right),
+        "equal counters with different history"
+    );
+
+    let history = &mut game.state.permanents[left_id]
+        .as_mut()
+        .unwrap()
+        .damage_history;
+    history.record_taken();
+    assert!(game.interchangeable(left, right), "damage taken");
+
+    let history = &mut game.state.permanents[left_id]
+        .as_mut()
+        .unwrap()
+        .damage_history;
+    history.record_dealt();
+    history.record_dealt_combat();
+    assert!(game.interchangeable(left, right), "damage dealt");
+
+    let other_id = game
+        .scenario_force_battlefield(p0, "Gray Ogre", false)
+        .unwrap();
+    let other = game.permanent_object(other_id).unwrap();
+    game.state.turn.damage_pairs.record(left, other);
+    assert!(game.interchangeable(left, right), "damage pair");
+
+    game.state.turn.record_attack(left);
+    assert!(game.interchangeable(left, right), "attack count");
+    game.state.turn.record_crew(left, other);
+    assert!(game.interchangeable(left, right), "crew history");
+    game.state.permanents[left_id].as_mut().unwrap().entry_turn = game.state.turn.turn_number;
+    assert!(game.interchangeable(left, right), "turn of entry");
+}
+
+#[test]
+fn history_reader_in_hand_keeps_its_future_targets_distinct() {
+    let entries = [("Swamp", 24), ("Gray Ogre", 12), ("Qutrub Forayer", 4)];
+    let p0 = PlayerId(0);
+    let mut game = position_with_skip(&[], &entries, "Qutrub Forayer", false);
+    advance_to_step(&mut game, p0, managym::flow::turn::StepKind::Main);
+    let left = game
+        .scenario_force_battlefield(p0, "Gray Ogre", true)
+        .unwrap();
+    let right = game
+        .scenario_force_battlefield(p0, "Gray Ogre", true)
+        .unwrap();
+    let left_object = game.permanent_object(left).unwrap();
+    let right_object = game.permanent_object(right).unwrap();
+    assert!(game.interchangeable(left_object, right_object));
+    game.state.permanents[left]
+        .as_mut()
+        .unwrap()
+        .damage_history
+        .record_taken();
+    assert!(!game.interchangeable(left_object, right_object));
+
+    game.state.players[p0.0]
+        .mana_pool
+        .add(&Mana::parse("BBB"), None);
+    game.scenario_refresh_priority().unwrap();
+    cast_first(&mut game);
+    pass_until(&mut game, |g| {
+        g.action_space().unwrap().kind == ActionSpaceKind::Modal
+    });
+    step_matching(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 0, .. })
+    });
+    let offers = &game.action_space().unwrap().actions;
+    assert!(offers.iter().any(
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == left)
+    ));
+    assert!(!offers.iter().any(
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == right)
+    ));
+}
+
+#[test]
+fn history_pool_reads_first_tap_before_the_reader_enters() {
+    let captain = "Captain America, Living Legend";
+    let entries = [("Forest", 24), ("Llanowar Elves", 12), (captain, 4)];
+    let p0 = PlayerId(0);
+    let mut game = position(&["Forest"], &entries, captain);
+    let left = game
+        .scenario_force_battlefield(p0, "Llanowar Elves", true)
+        .unwrap();
+    let right = game
+        .scenario_force_battlefield(p0, "Llanowar Elves", true)
+        .unwrap();
+    let left_object = game.permanent_object(left).unwrap();
+    let right_object = game.permanent_object(right).unwrap();
+    assert!(game.interchangeable(left_object, right_object));
+
+    let permanent = game.state.permanents[left].as_mut().unwrap();
+    permanent.tap();
+    permanent.tapped = false;
+    assert!(!game.interchangeable(left_object, right_object));
+
+    game.scenario_force_battlefield(p0, captain, true).unwrap();
+    assert!(!game.interchangeable(left_object, right_object));
+}
+
+#[test]
+fn history_folding_is_independent_of_a_closed_opposing_roster() {
+    let with_reader = [("Forest", 39), ("Captain America, Living Legend", 1)];
+    let without_reader = [("Forest", 39), ("Gray Ogre", 1)];
+    let mut previous_offers = None;
+    for opposing in [with_reader, without_reader] {
+        let mut setup = GameSetup::from(vec![
+            PlayerConfig::new("p0", deck(&[("Forest", 40)])),
+            PlayerConfig::new("p1", deck(&opposing)),
+        ]);
+        setup.decklists = DecklistMode::Closed;
+        setup.mana_floats = [ManaFloats::All; 2];
+        let mut game = Game::new(setup, 487, true);
+        while game.action_space().unwrap().kind != ActionSpaceKind::Priority {
+            game.step(0).unwrap();
+        }
+        let p0 = PlayerId(0);
+        game.scenario_clear_hand(p0);
+        let left = game.scenario_force_battlefield(p0, "Forest", true).unwrap();
+        let right = game.scenario_force_battlefield(p0, "Forest", true).unwrap();
+        let permanent = game.state.permanents[left].as_mut().unwrap();
+        permanent.tap();
+        permanent.tapped = false;
+        game.scenario_refresh_priority().unwrap();
+        let offers = &game.action_space().unwrap().actions;
+        for land in [left, right] {
+            assert!(offers
+                .iter()
+                .any(|a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == land)));
+        }
+        if let Some(previous) = &previous_offers {
+            assert_eq!(offers, previous);
+        }
+        previous_offers = Some(offers.clone());
+    }
+}
+
+#[test]
+fn counter_history_readers_distinguish_counters_put_this_turn() {
+    use managym::state::ability::{Ability, Actor, Condition, Effect, TriggerCondition, TurnStep};
+
+    let entries = [("Mountain", 24), ("Gray Ogre", 16)];
+    let mut game = position(&["Mountain"], &entries, "Gray Ogre");
+    let p0 = PlayerId(0);
+    let p1 = PlayerId(1);
+    let reader0 = game
+        .scenario_force_battlefield(p0, "Gray Ogre", false)
+        .unwrap();
+    let reader1 = game
+        .scenario_force_battlefield(p0, "Gray Ogre", false)
+        .unwrap();
+    let o0 = game.permanent_object(reader0).unwrap();
+    let o1 = game.permanent_object(reader1).unwrap();
+    let reader_ability = Ability::Triggered {
+        condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
+        intervening_if: Some(Condition::PutCounterOnSourceThisTurn { kind: None }),
+        program: vec![Effect::gain_life(1)].into(),
+    };
+    for (perm, obj) in [(reader0, o0), (reader1, o1)] {
+        game.state[obj].abilities.push(reader_ability.clone());
+        game.state.permanents[perm]
+            .as_mut()
+            .unwrap()
+            .change_counters(CounterKind::PlusOnePlusOne, 1);
+    }
+    assert!(game.interchangeable(o0, o1));
+
+    // Only one reader had a counter put on it this turn -> distinct end-step
+    // trigger behavior.
+    game.state
+        .turn
+        .record_counter_put(o0, p0, CounterKind::PlusOnePlusOne);
+    assert!(!game.interchangeable(o0, o1));
+
+    // Both had the same counter put on them by their controller this turn ->
+    // interchangeable again.
+    game.state
+        .turn
+        .record_counter_put(o1, p0, CounterKind::PlusOnePlusOne);
+    assert!(game.interchangeable(o0, o1));
+
+    // Opponent putting a counter on only one keeps them distinct.
+    game.state
+        .turn
+        .record_counter_put(o0, p1, CounterKind::PlusOnePlusOne);
+    assert!(!game.interchangeable(o0, o1));
+}
+
+#[test]
+fn granted_source_history_reader_distinguishes_combat_damage() {
+    use managym::state::{
+        ability::{Ability, Actor, Condition, Effect, TriggerCondition, TurnStep},
+        card::StaticScope,
+        predicate::CardPredicate,
+    };
+
+    // Include a source-history reader in the roster for the injected grant.
+    let entries = [
+        ("Mountain", 24),
+        ("Gray Ogre", 15),
+        ("Ruric Thar, Magecrusher", 1),
+    ];
+    let mut game = position(&["Mountain"], &entries, "Gray Ogre");
+    let player = PlayerId(0);
+    let first = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let second = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let left = game.permanent_object(first).unwrap();
+    let right = game.permanent_object(second).unwrap();
+    let grantor = game.state.zones.zone_objects(ZoneType::Battlefield, player)[0];
+    let grant = StaticAbility::continuous(
+        StaticScope::you_control(CardPredicate::creature()),
+        None,
+        vec![Modification::GrantTriggered(Box::new(Ability::Triggered {
+            condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+            intervening_if: Some(Condition::SourceDealtCombatDamage),
+            program: vec![Effect::gain_life(1)].into(),
+        }))],
+    );
+
+    game.state[grantor].statics.push(grant);
+    assert!(game.interchangeable(left, right));
+    game.state.permanents[first]
+        .as_mut()
+        .unwrap()
+        .damage_history
+        .record_dealt_combat();
+    assert!(!game.interchangeable(left, right));
+
+    game.state[grantor].statics.clear();
+    assert!(game.interchangeable(left, right));
+}
+
+/// Twelve opponent tokens that differ only by `+1/+1` counters, with every
+/// duplicate beyond index 8, fold exactly as pairwise `interchangeable` says:
+/// first appearance survives and each alias is interchangeable with its rep.
+#[test]
+fn many_targets_with_distinct_counters_fold_like_the_pairwise_predicate() {
+    let entries = [("Mountain", 24), ("Lightning Bolt", 16)];
+    let mut game = position(&["Mountain", "Mountain"], &entries, "Lightning Bolt");
+    let opponent = PlayerId(1);
+    let counts = [0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 8, 8];
+    let mut tokens = Vec::new();
+    for &count in &counts {
+        let id = game.create_token("token.ally", opponent).unwrap();
+        if count > 0 {
+            game.state.permanents[id]
+                .as_mut()
+                .unwrap()
+                .change_counters(CounterKind::PlusOnePlusOne, count);
+        }
+        tokens.push(game.permanent_object(id).unwrap());
+    }
+    game.scenario_refresh_priority().unwrap();
+    cast_first(&mut game);
+    assert_eq!(
+        game.action_space().unwrap().kind,
+        ActionSpaceKind::ChooseTarget
+    );
+
+    let surviving: Vec<(usize, ObjectId)> = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .enumerate()
+        .filter_map(|(i, a)| match *a {
+            Action::ChooseTarget {
+                target: Target::Permanent(perm),
+                ..
+            } => game
+                .permanent_object(perm)
+                .filter(|o| tokens.contains(o))
+                .map(|o| (i, o)),
+            _ => None,
+        })
+        .collect();
+
+    // Brute-force classes: first appearance in emission order represents.
+    let mut reps: Vec<ObjectId> = Vec::new();
+    for &token in &tokens {
+        if !reps.iter().any(|&rep| game.interchangeable(rep, token)) {
+            reps.push(token);
+        }
+    }
+    assert_eq!(reps.len(), 9);
+    let surviving_objects: Vec<ObjectId> = surviving.iter().map(|&(_, o)| o).collect();
+    assert_eq!(surviving_objects.len(), reps.len());
+    for rep in &reps {
+        assert!(surviving_objects.contains(rep));
+    }
+
+    let aliases = game.action_aliases();
+    assert_eq!(aliases.len(), tokens.len() - reps.len());
+    for &(index, alias) in aliases {
+        let rep = surviving
+            .iter()
+            .find(|&&(i, _)| i == index)
+            .map(|&(_, o)| o)
+            .unwrap();
+        assert!(game.interchangeable(rep, alias));
+        assert!(tokens.iter().position(|&t| t == rep) < tokens.iter().position(|&t| t == alias));
     }
 }

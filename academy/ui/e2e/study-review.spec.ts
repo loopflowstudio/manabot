@@ -1,5 +1,5 @@
 /**
- * Study's acceptance: a game against the Reader fixture policy, reviewed
+ * Review and analysis of a game against the Reader fixture policy, replayed
  * against that policy's analysis, counted in Games, and played on from one of
  * its decisions; and a game with analysis shown at one decision, marked so in
  * Review and Games. Served by `tests/fixtures/policy_runtime_server.py`.

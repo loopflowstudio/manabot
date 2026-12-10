@@ -20,9 +20,11 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import replace
+from dataclasses import dataclass
 from hashlib import sha256
+import json
 import math
+from numbers import Integral
 from pathlib import Path
 
 import numpy as np
@@ -31,6 +33,11 @@ from torch import Tensor, nn
 from torch.nn import functional as F
 
 from manabot.backends.torch import arrays
+from manabot.backends.torch.deck_hypothesis_archetype import (
+    ArchetypeHead,
+    ArchetypeLabels,
+    ArchetypeReadout,
+)
 from manabot.backends.torch.semantic_cards import SemanticCardEncoder
 from manabot.belief.deck_belief import Format, format_cards
 from manabot.belief.deck_gameplay import (
@@ -41,21 +48,27 @@ from manabot.belief.deck_gameplay import (
 from manabot.belief.deck_hypothesis import (
     FORMAT,
     KEYED_TENSORS,
+    ArchetypeSettings,
+    MemberFormat,
     OpponentDeckHypothesizerMetadata,
+    bind_hypothesis_catalog,
     hypothesis_catalog,
+    member_card_masks,
     parse_deck_hypothesizer_metadata,
     rebind_keyed_array,
     token_joins,
 )
+from manabot.belief.deck_stats import COLOR_DIM, card_slots, deck_stats
 from manabot.infra.files import atomic_output
 from manabot.model.writer_catalog import writer_catalog
-from manabot.policy.binding import rebind_program_tokens
 from manabot.policy.catalog import CatalogTables
 from manabot.policy.checkpoint import (
-    decode_safetensors,
     encode_safetensors,
+    read_safetensors,
 )
 from manabot.policy.prepare import catalog_programs
+
+MEMBER_DROPOUT = 0.2
 
 
 class _ResBlock(nn.Module):
@@ -200,6 +213,35 @@ class GameplayContextEncoder(nn.Module):
         return out
 
 
+@dataclass(frozen=True, slots=True)
+class CardTables:
+    """Card features and priors, with a leading member axis when configured."""
+
+    card_in: Tensor
+    card_out: Tensor
+    bias: Tensor
+    copy_table: Tensor
+    sem_freq_logp: Tensor
+    format_vec: Tensor | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class DrawLossSplit:
+    """Per-deck loss contributions, in nats before normalization by draw counts."""
+
+    basic: np.ndarray
+    nonbasic: np.ndarray
+
+
+@dataclass(frozen=True, slots=True)
+class OrderedDeckScores:
+    rb_nll: np.ndarray
+    iwae_nll: np.ndarray
+    iwae_draws: DrawLossSplit
+    order_kl: np.ndarray
+    first_draw: DrawLossSplit
+
+
 class OpponentDeckHypothesizer(nn.Module):
     """Order-agnostic sequential opponent deck hypothesizer implementing `DeckHypothesisModel`."""
 
@@ -207,6 +249,9 @@ class OpponentDeckHypothesizer(nn.Module):
         self,
         fmt: Format,
         *,
+        members: Sequence[MemberFormat] = (),
+        member_dropout: float = MEMBER_DROPOUT,
+        archetypes: ArchetypeSettings | None = None,
         sem_dim: int = 64,
         card_dim: int = 128,
         hidden_dim: int = 512,
@@ -223,6 +268,17 @@ class OpponentDeckHypothesizer(nn.Module):
         self.keys = cards.keys
         self.basics = cards.basics
         self.num_cards = len(cards.keys)
+        self.members = tuple(members)
+        self.archetypes = archetypes
+        if not 0.0 <= member_dropout <= 1.0:
+            raise ValueError("member dropout must be in [0, 1]")
+        self.member_dropout = member_dropout
+        self.register_buffer(
+            "member_mask",
+            torch.from_numpy(member_card_masks(self.keys, self.members))
+            if self.members
+            else None,
+        )
         self.sem_dim = sem_dim
         self.card_dim = card_dim
         self.hidden_dim = hidden_dim
@@ -246,16 +302,20 @@ class OpponentDeckHypothesizer(nn.Module):
         )
 
         # Online empirical CardFrequency statistics (key-bound on checkpoint save/load).
+        member_shape = (len(self.members),) if self.members else ()
+        card_shape = (*member_shape, self.num_cards)
         self.register_buffer(
-            "seen_copies", torch.zeros(self.num_cards, dtype=torch.float32)
+            "seen_copies", torch.zeros(card_shape, dtype=torch.float32)
         )
         self.register_buffer(
-            "seen_decks_with_card", torch.zeros(self.num_cards, dtype=torch.float32)
+            "seen_decks_with_card", torch.zeros(card_shape, dtype=torch.float32)
         )
         self.register_buffer(
-            "seen_total_copies", torch.tensor(0.0, dtype=torch.float32)
+            "seen_total_copies", torch.zeros(member_shape, dtype=torch.float32)
         )
-        self.register_buffer("seen_total_decks", torch.tensor(0.0, dtype=torch.float32))
+        self.register_buffer(
+            "seen_total_decks", torch.zeros(member_shape, dtype=torch.float32)
+        )
 
         # Semantic -> card_in / card_out / frequency prior projections.
         self.sem_to_in = nn.Sequential(
@@ -293,6 +353,36 @@ class OpponentDeckHypothesizer(nn.Module):
         self.out_norm = nn.LayerNorm(hidden_dim)
         self.out_proj = nn.Linear(hidden_dim, card_dim)
 
+        # Install after the legacy layers so the shared initial weights match.
+        self.format_to_trunk = nn.Linear(card_dim, hidden_dim) if self.members else None
+        if self.format_to_trunk is not None:
+            nn.init.zeros_(self.format_to_trunk.weight)
+            nn.init.zeros_(self.format_to_trunk.bias)
+
+        self.archetype_head = (
+            ArchetypeHead(archetypes, hidden_dim) if archetypes is not None else None
+        )
+        self.register_buffer(
+            "deck_stats_table",
+            torch.from_numpy(deck_stats(cards).table.copy())
+            if archetypes is not None
+            else None,
+        )
+        slots = (
+            card_slots(cards) if archetypes and archetypes.bridge != "none" else None
+        )
+        for name, table in (
+            ("card_slot_table", slots.slot_table if slots else None),
+            ("card_color_channels", slots.color_channel_table if slots else None),
+            ("card_type_mv_table", slots.type_mv_table if slots else None),
+            (
+                "card_pip_frac",
+                slots.color_channel_table[:, :COLOR_DIM] if slots else None,
+            ),
+        ):
+            self.register_buffer(
+                name, torch.from_numpy(table.copy()) if table is not None else None
+            )
         self.register_buffer("semantic_cache", None, persistent=False)
         self._cached_identity: str | None = None
         self._cache_versions: tuple[tuple[int, int, torch.dtype], ...] = ()
@@ -304,7 +394,18 @@ class OpponentDeckHypothesizer(nn.Module):
 
     def refresh_caches(self) -> bool:
         """Invalidate cached inference state after weight or frequency updates."""
-        tensors = (*self.parameters(), self.seen_copies, self.seen_total_copies)
+        tensors = (
+            *self.parameters(),
+            self.seen_copies,
+            self.seen_decks_with_card,
+            self.seen_total_copies,
+            self.seen_total_decks,
+        )
+        if (
+            self.archetype_head is not None
+            and self.archetype_head.macro_mean is not None
+        ):
+            tensors += (self.archetype_head.macro_mean, self.archetype_head.macro_scale)
         cacheable = not any(t.is_inference() for t in tensors)
         versions = (
             tuple((id(t), t._version, t.dtype) for t in tensors) if cacheable else ()
@@ -320,34 +421,67 @@ class OpponentDeckHypothesizer(nn.Module):
         super().train(mode)
         return self
 
+    def member_index(self, member: int | None) -> int:
+        if member is None:
+            if len(self.members) > 1:
+                raise ValueError("member is required for a multi-member hypothesizer")
+            return 0
+        if (
+            isinstance(member, bool)
+            or not isinstance(member, Integral)
+            or not 0 <= member < max(1, len(self.members))
+        ):
+            raise ValueError(
+                "member must be an integer on the hypothesizer's member axis"
+            )
+        return int(member)
+
     @torch.no_grad()
-    def record_decks(self, decks: np.ndarray, *, decay: float = 1.0) -> None:
+    def record_decks(
+        self, decks: np.ndarray, *, decay: float = 1.0, member: int | None = None
+    ) -> None:
         """Update online empirical `CardFrequency` statistics from realized decks `[N, C]`."""
+        idx = self.member_index(member)
         if len(decks) == 0:
             return
         if not 0.0 < decay <= 1.0:
             raise ValueError("frequency decay must be in (0, 1]")
         device = self.seen_copies.device
-        copies = torch.as_tensor(decks.sum(axis=0), device=device, dtype=torch.float32)
+        recorded = decks.sum(axis=0)
+        if self.member_mask is not None and np.any(
+            recorded[~arrays.to_numpy(self.member_mask[idx])]
+        ):
+            raise ValueError("recorded deck contains cards outside its member")
+        copies = torch.as_tensor(recorded, device=device, dtype=torch.float32)
         presence = torch.as_tensor(
             (decks > 0).sum(axis=0), device=device, dtype=torch.float32
         )
+        buffers = (
+            self.seen_copies,
+            self.seen_decks_with_card,
+            self.seen_total_copies,
+            self.seen_total_decks,
+        )
+        counts, decks_with_card, total_copies, total_decks = (
+            tuple(buf[idx] for buf in buffers) if self.members else buffers
+        )
         if decay < 1.0:
             factor = decay ** len(decks)
-            self.seen_copies.mul_(factor)
-            self.seen_decks_with_card.mul_(factor)
-            self.seen_total_copies.mul_(factor)
-            self.seen_total_decks.mul_(factor)
-        self.seen_copies.add_(copies)
-        self.seen_decks_with_card.add_(presence)
-        self.seen_total_copies.add_(float(copies.sum().item()))
-        self.seen_total_decks.add_(float(len(decks)))
+            for buf in (counts, decks_with_card, total_copies, total_decks):
+                buf.mul_(factor)
+        counts.add_(copies)
+        decks_with_card.add_(presence)
+        total_copies.add_(float(copies.sum().item()))
+        total_decks.add_(float(len(decks)))
         self._cached_identity = None
 
     def empirical_distribution(self) -> Tensor:
         """Smoothed empirical card distribution over training decks seen so far."""
         eps = 1e-3
         num = self.seen_copies + eps
+        if self.member_mask is not None:
+            num = num.masked_fill(~self.member_mask, 0.0)
+            return num / num.sum(dim=-1, keepdim=True).clamp_min(1e-6)
         return num / num.sum().clamp_min(1e-6)
 
     @property
@@ -355,6 +489,17 @@ class OpponentDeckHypothesizer(nn.Module):
         cacheable = self.refresh_caches()
         if self._cached_identity is not None:
             return self._cached_identity
+        header = {
+            "format": self.format_identity,
+            "dtype": str(self.card_encoder.token_embedding.weight.dtype),
+        }
+        if self.members:
+            header["members"] = json.dumps(
+                [member.model_dump(mode="json") for member in self.members],
+                separators=(",", ":"),
+            )
+        if self.archetypes is not None:
+            header["archetypes"] = self.archetypes.model_dump_json()
         data = encode_safetensors(
             {
                 **hypothesizer_parameters(self),
@@ -363,10 +508,7 @@ class OpponentDeckHypothesizer(nn.Module):
                     self.programs.schedule.lengths, dtype=np.int64
                 ),
             },
-            {
-                "format": self.format_identity,
-                "dtype": str(self.card_encoder.token_embedding.weight.dtype),
-            },
+            header,
         )
         digest = sha256(data).hexdigest()
         if cacheable:
@@ -394,12 +536,16 @@ class OpponentDeckHypothesizer(nn.Module):
         self,
         *,
         drop_mask: Tensor | None = None,
-    ) -> tuple[Tensor, Tensor, Tensor, Tensor, Tensor]:
-        """Return `(card_in, card_out, bias, copy_table, sem_freq_logp)`."""
+    ) -> CardTables:
+        """Build shared semantic features once and condition the priors by member."""
         sem = self.semantic_embeddings()
         device = sem.device
         dtype = sem.dtype
-        sem_freq_logp = F.log_softmax(self.sem_freq_head(sem).squeeze(-1), dim=0)
+        freq_logits = self.sem_freq_head(sem).squeeze(-1)
+        mask = self.member_mask
+        if mask is not None:
+            freq_logits = freq_logits.masked_fill(~mask, -torch.inf)
+        sem_freq_logp = F.log_softmax(freq_logits, dim=-1)
         sem_freq_p = sem_freq_logp.exp()
 
         if drop_mask is None and self.training and self.card_dropout > 0.0:
@@ -410,48 +556,67 @@ class OpponentDeckHypothesizer(nn.Module):
             else torch.ones(self.num_cards, device=device, dtype=dtype)
         )
 
+        total = self.seen_total_copies.to(dtype)
+        if mask is None:
+            eff_total = total * keep.mean().clamp_min(1e-6)
+        else:
+            has_counts = total > 0
+            if self.training and self.member_dropout > 0.0:
+                drop_member = torch.rand(len(self.members), device=device)
+                has_counts = has_counts & (drop_member >= self.member_dropout)
+            # Every ID residual (even shared basics) and empirical copy count
+            # is off for a dropped or unseen member, not just its novel cards.
+            keep = keep * mask * has_counts[:, None]
+            keep_frac = keep.sum(dim=-1) / mask.sum(dim=-1)
+            eff_total = (total * keep_frac)[:, None]
         eff_copies = self.seen_copies.to(dtype) * keep
-        eff_total = self.seen_total_copies.to(dtype) * keep.mean().clamp_min(1e-6)
         alpha = self.freq_prior_alpha
         prior_p = (eff_copies + alpha * sem_freq_p) / (eff_total + alpha).clamp_min(
             1e-6
         )
         beta = prior_p.clamp_min(1e-8).log()
 
-        card_in = self.sem_to_in(sem) + keep[:, None] * self.id_in
-        card_out = self.sem_to_out(sem) + keep[:, None] * self.id_out
+        sem_in = self.sem_to_in(sem)
+        card_in = sem_in + keep[..., None] * self.id_in
+        card_out = self.sem_to_out(sem) + keep[..., None] * self.id_out
         bias = beta + keep * self.id_bias
-        copy_table = self.copy_sem(sem) + keep[:, None] * self.copy_id
-        return card_in, card_out, bias, copy_table, sem_freq_logp
+        copy_table = self.copy_sem(sem) + keep[..., None] * self.copy_id
+        format_vec = None
+        if mask is not None:
+            # Set descriptions are semantic even when the set has been seen.
+            format_vec = (mask.to(dtype) @ sem_in) / mask.sum(dim=-1, keepdim=True)
+            bias = torch.where(has_counts[:, None], bias, sem_freq_logp)
+        return CardTables(
+            card_in, card_out, bias, copy_table, sem_freq_logp, format_vec
+        )
 
     def encode_gameplay(
         self,
         gameplay: Sequence[DeckGameplayContext | None] | None,
         batch_size: int,
-        card_in: Tensor,
+        tables: CardTables,
+        *,
+        member: int | None = None,
     ) -> Tensor:
+        idx = self.member_index(member)
         return self.gameplay_encoder(
             gameplay,
             batch_size,
-            card_in,
+            tables.card_in[idx] if self.members else tables.card_in,
             context_dropout=self.context_dropout if self.training else 0.0,
         )
 
-    def forward_logits(
+    def forward_trunk(
         self,
         revealed: Tensor,
         sampled: Tensor,
         remaining: Tensor,
-        capacities: Tensor,
         *,
-        gameplay_vec: Tensor | None = None,
-        tables: tuple[Tensor, Tensor, Tensor, Tensor, Tensor] | None = None,
+        gameplay_vec: Tensor | None,
+        tables: CardTables,
+        member: int,
     ) -> Tensor:
-        device = revealed.device
-        if tables is None:
-            tables = self.card_tables()
-        card_in, card_out, bias, copy_table, _ = tables
-
+        card_in = tables.card_in[member] if self.members else tables.card_in
         total = revealed + sampled
         present = (total >= 1).to(revealed.dtype)
         multi = (total >= 2).to(revealed.dtype)
@@ -488,18 +653,55 @@ class OpponentDeckHypothesizer(nn.Module):
         if gameplay_vec is None:
             gameplay_vec = (
                 self.gameplay_encoder.null_context.to(
-                    device=device, dtype=revealed.dtype
+                    device=revealed.device, dtype=revealed.dtype
                 )
                 .unsqueeze(0)
                 .expand(len(revealed), -1)
             )
         h = h + self.context_to_trunk(gameplay_vec)
-        h = self.out_norm(self.block2(self.block1(h)))
+        if self.format_to_trunk is not None:
+            assert tables.format_vec is not None
+            h = h + self.format_to_trunk(tables.format_vec[member])
+        return self.block1(h)
+
+    def forward_prediction(
+        self,
+        revealed: Tensor,
+        sampled: Tensor,
+        remaining: Tensor,
+        capacities: Tensor,
+        *,
+        gameplay_vec: Tensor | None = None,
+        tables: CardTables | None = None,
+        member: int | None = None,
+        disable_archetype_feedback: bool = False,
+    ) -> tuple[Tensor, ArchetypeReadout | None]:
+        device = revealed.device
+        idx = self.member_index(member)
+        if tables is None:
+            tables = self.card_tables()
+        card_out, bias, copy_table = (
+            (tables.card_out[idx], tables.bias[idx], tables.copy_table[idx])
+            if self.members
+            else (tables.card_out, tables.bias, tables.copy_table)
+        )
+        h = self.forward_trunk(
+            revealed,
+            sampled,
+            remaining,
+            gameplay_vec=gameplay_vec,
+            tables=tables,
+            member=idx,
+        )
+        readout = None
+        if self.archetype_head is not None and not disable_archetype_feedback:
+            h, readout = self.archetype_head(h)
+        h = self.out_norm(self.block2(h))
 
         query = self.out_proj(h)
         logits = query @ card_out.T + bias[None, :]
 
-        buckets = total.long().clamp(0, 3)
+        buckets = (revealed + sampled).long().clamp(0, 3)
         card_copy_mod = copy_table.T[
             buckets, torch.arange(self.num_cards, device=device)[None, :]
         ]
@@ -508,11 +710,40 @@ class OpponentDeckHypothesizer(nn.Module):
 
         legal = capacities > 0
         # Keep a dummy index finite if a row has no remaining legal slots.
-        safe_legal = legal | (
-            ~legal.any(dim=-1, keepdim=True)
-            & (torch.arange(self.num_cards, device=device)[None, :] == 0)
-        )
-        return logits.masked_fill(~safe_legal, -torch.inf)
+        columns = torch.arange(self.num_cards, device=device)
+        dummy = columns == 0
+        if self.member_mask is not None:
+            mask = self.member_mask[idx]
+            legal = legal & mask
+            dummy = columns == torch.where(mask, columns, self.num_cards).amin()
+        head = self.archetype_head
+        if readout is not None and head.bridge_scale is not None:
+            scale = F.softplus(head.bridge_scale)
+            bridge_mask = legal & ~self.is_basic.bool()
+            if readout.log_slot_probs is None:
+                bridge_mask = bridge_mask & (self.card_pip_frac.sum(dim=-1) > 0)
+                bonus = scale * (
+                    F.log_softmax(readout.pip_logits, dim=-1) @ self.card_pip_frac.T
+                )
+            elif head.slot_macro_scale is None:
+                bonus = scale * (readout.log_slot_probs @ self.card_slot_table.T)
+            else:
+                bonus = scale * (readout.log_slot_color @ self.card_color_channels.T)
+                bonus = bonus + F.softplus(head.slot_macro_scale) * (
+                    readout.log_slot_type_mv @ self.card_type_mv_table.T
+                )
+            # Redistribute odds within the bridge without changing its total mass.
+            # Use one finite dummy on empty rows so logsumexp has finite gradients.
+            partition_mask = bridge_mask | (
+                ~bridge_mask.any(dim=-1, keepdim=True) & dummy
+            )
+            base_mass = logits.masked_fill(~partition_mask, -torch.inf)
+            shift = (base_mass + bonus).logsumexp(
+                -1, keepdim=True
+            ) - base_mass.logsumexp(-1, keepdim=True)
+            logits = logits + (bonus - shift).masked_fill(~bridge_mask, 0)
+        safe_legal = legal | (~legal.any(dim=-1, keepdim=True) & dummy)
+        return logits.masked_fill(~safe_legal, -torch.inf), readout
 
     @contextmanager
     def _eval_mode(self) -> Iterator[None]:
@@ -531,8 +762,10 @@ class OpponentDeckHypothesizer(nn.Module):
         capacities: np.ndarray,
         *,
         gameplay: Sequence[DeckGameplayContext | None] | None = None,
+        member: int | None = None,
     ) -> np.ndarray:
         """Next-card probabilities `[batch, cards]` for Foretold / hidden-slot sightings."""
+        idx = self.member_index(member)
         with self._eval_mode():
             device = arrays.device_of(self)
             tables = self.card_tables()
@@ -540,11 +773,21 @@ class OpponentDeckHypothesizer(nn.Module):
             samp_t = torch.zeros_like(rev_t)
             cap_t = arrays.from_numpy(capacities.astype(np.float32), device)
             rem_t = torch.ones(len(known), device=device, dtype=torch.float32)
-            ctx_vec = self.encode_gameplay(gameplay, len(known), tables[0])
-            logits = self.forward_logits(
-                rev_t, samp_t, rem_t, cap_t, gameplay_vec=ctx_vec, tables=tables
+            ctx_vec = self.encode_gameplay(gameplay, len(known), tables, member=idx)
+            logits, _ = self.forward_prediction(
+                rev_t,
+                samp_t,
+                rem_t,
+                cap_t,
+                gameplay_vec=ctx_vec,
+                tables=tables,
+                member=idx,
             )
-            return arrays.to_numpy(F.softmax(logits, dim=-1))
+            probs = F.softmax(logits, dim=-1)
+            if self.member_mask is not None:
+                # Do not expose the padding index as a legal virtual sighting.
+                probs = probs.masked_fill(~((cap_t > 0) & self.member_mask[idx]), 0.0)
+            return arrays.to_numpy(probs)
 
     @torch.inference_mode()
     def sample(
@@ -555,8 +798,10 @@ class OpponentDeckHypothesizer(nn.Module):
         *,
         gameplay: Sequence[DeckGameplayContext | None] | None = None,
         seed: int,
+        member: int | None = None,
     ) -> np.ndarray:
         """Sample residual main-deck counts `[batch, cards]` sequentially."""
+        idx = self.member_index(member)
         with self._eval_mode():
             batch = len(known)
             max_rem = int(remaining.max()) if batch else 0
@@ -568,7 +813,13 @@ class OpponentDeckHypothesizer(nn.Module):
             samp_t = torch.zeros_like(rev_t)
             cap_t = arrays.from_numpy(capacities.astype(np.float32), device)
             rem_t = arrays.from_numpy(remaining.astype(np.float32), device)
-            ctx_vec = self.encode_gameplay(gameplay, batch, tables[0])
+            if self.member_mask is not None:
+                legal_capacity = cap_t.clamp_min(0) @ self.member_mask[idx].to(
+                    cap_t.dtype
+                )
+                if (legal_capacity < rem_t).any():
+                    raise ValueError("member capacities cannot fill the requested deck")
+            ctx_vec = self.encode_gameplay(gameplay, batch, tables, member=idx)
             generator = torch.Generator(device="cpu").manual_seed(
                 int(seed) & 0x7FFFFFFFFFFFFFFF
             )
@@ -578,13 +829,14 @@ class OpponentDeckHypothesizer(nn.Module):
                 active = rem_t > 0
                 if not active.any():
                     break
-                logits = self.forward_logits(
+                logits, _ = self.forward_prediction(
                     rev_t,
                     samp_t,
                     rem_t.clamp_min(1.0),
                     cap_t,
                     gameplay_vec=ctx_vec,
                     tables=tables,
+                    member=idx,
                 )
                 probs = F.softmax(logits, dim=-1).cpu()
                 picks = (
@@ -610,11 +862,70 @@ class OpponentDeckHypothesizer(nn.Module):
         perms: int = 8,
         seed: int = 0,
         drop_mask: Tensor | None = None,
+        member: int | None = None,
+        disable_archetype_feedback: bool = False,
     ) -> tuple[np.ndarray, np.ndarray]:
         """Compute per-row `(rb_ordered_nll, iwae_ordered_nll)` upper bounds.
 
         Both values (divided by `R`) upper-bound exact multiset ordered-draw NLL.
         """
+        rb, iwae, _ = self._ordered_deck_scores(
+            known,
+            residual,
+            capacities,
+            gameplay=gameplay,
+            perms=perms,
+            seed=seed,
+            drop_mask=drop_mask,
+            member=member,
+            disable_archetype_feedback=disable_archetype_feedback,
+            split=False,
+        )
+        return rb, iwae
+
+    @torch.inference_mode()
+    def ordered_deck_scores(
+        self,
+        known: np.ndarray,
+        residual: np.ndarray,
+        capacities: np.ndarray,
+        *,
+        perms: int = 8,
+        seed: int = 0,
+        member: int | None = None,
+        disable_archetype_feedback: bool = False,
+    ) -> OrderedDeckScores:
+        """Score both bounds and split the IWAE and first-draw losses on the same orders."""
+        _, _, scores = self._ordered_deck_scores(
+            known,
+            residual,
+            capacities,
+            gameplay=None,
+            perms=perms,
+            seed=seed,
+            drop_mask=None,
+            member=member,
+            disable_archetype_feedback=disable_archetype_feedback,
+            split=True,
+        )
+        assert scores is not None
+        return scores
+
+    def _ordered_deck_scores(
+        self,
+        known: np.ndarray,
+        residual: np.ndarray,
+        capacities: np.ndarray,
+        *,
+        gameplay: Sequence[DeckGameplayContext | None] | None,
+        perms: int,
+        seed: int,
+        drop_mask: Tensor | None,
+        member: int | None,
+        disable_archetype_feedback: bool,
+        split: bool,
+    ) -> tuple[np.ndarray, np.ndarray, OrderedDeckScores | None]:
+        idx = self.member_index(member)
         if perms < 1:
             raise ValueError("perms must be positive")
         with self._eval_mode():
@@ -624,6 +935,8 @@ class OpponentDeckHypothesizer(nn.Module):
             n = len(known)
             rb_out = np.zeros(n, dtype=np.float64)
             iwae_out = np.zeros(n, dtype=np.float64)
+            parts = np.zeros((5, n), dtype=np.float64) if split else None
+            basic = self.is_basic.bool() if split else None
             sizes = residual.sum(axis=1).astype(np.int64)
 
             chunk = 64
@@ -654,7 +967,7 @@ class OpponentDeckHypothesizer(nn.Module):
                     if gameplay is None
                     else [gameplay[start + i] for i in range(b)]
                 )
-                ctx_b = self.encode_gameplay(b_ctx, b, tables[0])
+                ctx_b = self.encode_gameplay(b_ctx, b, tables, member=idx)
                 ctx_bp = ctx_b.repeat_interleave(perms, dim=0)
 
                 rev_t = arrays.from_numpy(
@@ -672,19 +985,23 @@ class OpponentDeckHypothesizer(nn.Module):
                 perm_logp = torch.zeros(bp, device=device, dtype=torch.float32)
                 rb_loss = torch.zeros(bp, device=device, dtype=torch.float32)
                 row_ar = torch.arange(bp, device=device)
+                if basic is not None:
+                    basic_loss = torch.zeros_like(perm_logp)
+                    nonbasic_loss = torch.zeros_like(perm_logp)
 
                 for t in range(max_r):
                     rem_t = unseen_t.sum(dim=-1)
-                    active = rem_t > 0
-                    if not active.any():
-                        break
-                    logits = self.forward_logits(
+                    # The longest suffix is active for all max_r draws.
+                    active = seq_t[:, t] >= 0
+                    logits, _ = self.forward_prediction(
                         rev_t,
                         samp_t,
                         rem_t.clamp_min(1.0),
                         cap_t,
                         gameplay_vec=ctx_bp,
                         tables=tables,
+                        member=idx,
+                        disable_archetype_feedback=disable_archetype_feedback,
                     )
                     log_probs = F.log_softmax(logits, dim=-1)
                     safe_lp = torch.where(unseen_t > 0, log_probs, 0.0)
@@ -695,12 +1012,25 @@ class OpponentDeckHypothesizer(nn.Module):
                     next_c = seq_t[:, t].clamp_min(0)
                     step_lp = log_probs[row_ar, next_c]
                     perm_logp = perm_logp + torch.where(active, step_lp, 0.0)
+                    if basic is not None and parts is not None:
+                        next_basic = basic[next_c]
+                        basic_loss -= torch.where(active & next_basic, step_lp, 0.0)
+                        nonbasic_loss -= torch.where(active & ~next_basic, step_lp, 0.0)
+                        if t == 0:
+                            # All orders start at the same reveal with the real R
+                            # slots left. Average over physical next copies exactly.
+                            ce = -(target[::perms] * safe_lp[::perms])
+                            parts[3, start:stop] = ce[:, basic].sum(dim=1).cpu().numpy()
+                            parts[4, start:stop] = (
+                                ce[:, ~basic].sum(dim=1).cpu().numpy()
+                            )
 
-                    inc = torch.zeros_like(samp_t)
-                    inc[row_ar[active], next_c[active]] = 1.0
-                    samp_t = samp_t + inc
-                    unseen_t = unseen_t - inc
-                    cap_t = cap_t - inc
+                    # Fixed-size scatters avoid a device sync on boolean indexing.
+                    column = next_c[:, None]
+                    inc = active[:, None].to(samp_t.dtype)
+                    samp_t.scatter_add_(1, column, inc)
+                    unseen_t.scatter_add_(1, column, -inc)
+                    cap_t.scatter_add_(1, column, -inc)
 
                 # Accumulate logsumexp in float64 on CPU for MPS compatibility.
                 rb_out[start:stop] = (
@@ -710,8 +1040,83 @@ class OpponentDeckHypothesizer(nn.Module):
                 iwae_out[start:stop] = -(
                     torch.logsumexp(lp_b, dim=1) - math.log(perms)
                 ).numpy()
+                if basic is not None and parts is not None:
+                    # IWAE = E_q[-log p(order)] + KL(q || uniform), with q
+                    # proportional to the likelihood of each sampled order.
+                    weights = lp_b.softmax(dim=1)
+                    for i, loss in enumerate((basic_loss, nonbasic_loss)):
+                        order_nll = loss.cpu().double().view(b, perms)
+                        parts[i, start:stop] = (
+                            (weights * order_nll.masked_fill(weights == 0, 0.0))
+                            .sum(dim=1)
+                            .numpy()
+                        )
+                    parts[2, start:stop] = (
+                        math.log(perms)
+                        + torch.special.xlogy(weights, weights).sum(dim=1)
+                    ).numpy()
 
-            return rb_out, iwae_out
+            if self.member_mask is not None:
+                mask = arrays.to_numpy(self.member_mask[idx])
+                invalid = ((residual > 0) & ((residual > capacities) | ~mask)).any(
+                    axis=1
+                )
+                rb_out[invalid] = iwae_out[invalid] = np.inf
+                if parts is not None:
+                    parts[:, invalid] = np.nan
+            scores = (
+                OrderedDeckScores(
+                    rb_out,
+                    iwae_out,
+                    DrawLossSplit(*parts[:2]),
+                    parts[2],
+                    DrawLossSplit(*parts[3:]),
+                )
+                if parts is not None
+                else None
+            )
+            return rb_out, iwae_out, scores
+
+
+@torch.inference_mode()
+def infer_archetype(
+    model: OpponentDeckHypothesizer,
+    known: np.ndarray,
+    remaining: np.ndarray,
+    *,
+    member: int | None = None,
+) -> ArchetypeLabels:
+    """Predict complete-deck profiles from reveals only, without filling a deck."""
+    idx = model.member_index(member)
+    head = model.archetype_head
+    if head is None:
+        raise ValueError("deck hypothesizer has no archetype readout")
+    with model._eval_mode():
+        device = arrays.device_of(model)
+        rev_t = arrays.from_numpy(known.astype(np.float32), device)
+        rem_t = arrays.from_numpy(remaining.astype(np.float32), device)
+        h = model.forward_trunk(
+            rev_t,
+            torch.zeros_like(rev_t),
+            rem_t,
+            gameplay_vec=None,
+            tables=model.card_tables(),
+            member=idx,
+        )
+        _, readout = head(h, feedback=False)
+        macro = (
+            arrays.to_numpy(readout.macro * head.macro_scale + head.macro_mean)
+            if readout.macro is not None
+            else None
+        )
+        return ArchetypeLabels(
+            arrays.to_numpy(F.softmax(readout.pip_logits, dim=-1)),
+            arrays.to_numpy(readout.prototypes)
+            if readout.prototypes is not None
+            else None,
+            macro,
+            has_color_code=head.color_proj is not None,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -722,6 +1127,12 @@ _DERIVED_BUFFERS = frozenset(
     {
         "semantic_cache",
         "is_basic",
+        "member_mask",
+        "deck_stats_table",
+        "card_slot_table",
+        "card_color_channels",
+        "card_type_mv_table",
+        "card_pip_frac",
         "card_encoder.tokens",
         "card_encoder.lengths",
         "card_encoder.definition_rows",
@@ -754,10 +1165,12 @@ def hypothesizer_metadata(
         hidden_dim=model.hidden_dim,
         context_dim=model.context_dim,
         seen_games=seen_games,
-        seen_decks=int(round(float(model.seen_total_decks.item()))),
+        seen_decks=int(round(float(model.seen_total_decks.sum().item()))),
         seed=seed,
         fit_metrics={} if fit_metrics is None else dict(fit_metrics),
         definition_keys=tuple(writer_catalog()["definition_keys"]),
+        members=model.members,
+        archetypes=model.archetypes,
     )
 
 
@@ -796,52 +1209,16 @@ def load_deck_hypothesizer(
     device: str = "cpu",
     catalog: CatalogTables | None = None,
 ) -> OpponentDeckHypothesizer:
-    raw = path.read_bytes()
-    loaded_arrays, header = decode_safetensors(raw)
+    loaded_arrays, header = read_safetensors(path)
     metadata = parse_deck_hypothesizer_metadata(header)
-    base_catalog = hypothesis_catalog() if catalog is None else catalog
-    joins = token_joins(base_catalog)
-    token_param = "card_encoder.token_embedding.weight"
-
-    bound_catalog = base_catalog
-    if all(k in loaded_arrays for k in ("tokens", "lengths", *joins)):
-        old = {k: loaded_arrays.pop(k) for k in ("tokens", "lengths", *joins)}
-        buffers = {**base_catalog.buffers, **joins}
-        definitions = metadata.definition_keys
-        now = writer_catalog()["definition_keys"]
-        if len(definitions) != len(old["tokens"]):
-            raise ValueError("writer catalog does not identify each stored program")
-        current_rows = {key: i for i, key in enumerate(now)}
-
-        def reference(value: int) -> int:
-            if value >= len(definitions) or definitions[value] not in current_rows:
-                raise ValueError(
-                    f"missing referenced definition for writer row {value}"
-                )
-            return current_rows[definitions[value]]
-
-        programs = [
-            (i, current_rows[key])
-            for i, key in enumerate(definitions)
-            if key in current_rows
-        ]
-        weights, _ = rebind_program_tokens(
-            loaded_arrays[token_param],
-            old,
-            buffers,
-            base_catalog.embedding_rows,
-            programs,
-            reference,
-        )
-        loaded_arrays[token_param] = weights
-        bound_catalog = replace(
-            base_catalog,
-            buffers={key: buffers[key] for key in base_catalog.buffers},
-            embedding_rows=len(weights),
-        )
+    bound_catalog = bind_hypothesis_catalog(
+        loaded_arrays, metadata.definition_keys, catalog or hypothesis_catalog()
+    )
 
     model = OpponentDeckHypothesizer(
         fmt,
+        members=metadata.members,
+        archetypes=metadata.archetypes,
         sem_dim=metadata.sem_dim,
         card_dim=metadata.card_dim,
         hidden_dim=metadata.hidden_dim,
@@ -861,7 +1238,10 @@ def load_deck_hypothesizer(
             )
         arr = loaded_arrays[name]
         if name in KEYED_TENSORS:
-            arr = rebind_keyed_array(arr, metadata.keys, model.keys)
+            axis = int(
+                bool(model.members) and name in ("seen_copies", "seen_decks_with_card")
+            )
+            arr = rebind_keyed_array(arr, metadata.keys, model.keys, axis=axis)
         rebound[name] = torch.as_tensor(arr, dtype=current.dtype)
 
     model.load_state_dict(rebound, strict=True)

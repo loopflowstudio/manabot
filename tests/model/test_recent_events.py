@@ -245,7 +245,9 @@ def test_checkpoint_player_fixed_view_history_hidden_worlds_and_reset(
     assert not len(previous)
     retained = False
     nonempty_calls = 0
-    for _ in range(32):
+    # An untrained policy may mulligan for dozens of decisions, so play until
+    # public history has accumulated rather than for a fixed opening window.
+    for _ in range(128):
         actor = env._engine.current_agent_index()
         np.testing.assert_array_equal(
             previous, events(env._engine.observation_for_player(actor))
@@ -270,7 +272,7 @@ def test_checkpoint_player_fixed_view_history_hidden_worlds_and_reset(
                 )
             )
         previous = current
-        if terminated or truncated:
+        if terminated or truncated or (nonempty_calls > 2 and retained):
             break
     assert nonempty_calls > 2 and retained
     fresh, _ = env.reset(seed=112)

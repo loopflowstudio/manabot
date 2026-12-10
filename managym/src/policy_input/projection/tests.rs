@@ -85,12 +85,12 @@ fn prepare_reserves_the_aligned_float_slab() {
             batch.append(&opening, &config).unwrap();
         }
         let offsets: Vec<Vec<u8>> = batch
-            .tables
-            .values()
-            .map(|table| table.offsets.iter().flat_map(|n| n.to_ne_bytes()).collect())
+            .tables()
+            .iter()
+            .map(|(_, table)| table.offsets.iter().flat_map(|n| n.to_ne_bytes()).collect())
             .collect();
         let tables = batch
-            .tables
+            .tables()
             .iter()
             .zip(&offsets)
             .map(|((key, table), offsets)| {
@@ -122,7 +122,6 @@ fn prepare_reserves_the_aligned_float_slab() {
                     attention: "padded".into(),
                     facts: facts.into(),
                     value_token: false,
-                    memory: false,
                     select_programs: false,
                     belief: (belief_width > 0)
                         .then(|| (belief_width, vec![vec![(true, false); belief_width]; rows])),

@@ -49,8 +49,43 @@ def selected(
 @pytest.mark.parametrize(
     ("path", "expected"),
     [
-        ("docs/design.md", set()),
+        ("docs/design.md", {"rust"}),
+        ("docs/engine.md", {"rust", "python_unit"}),
+        ("AGENTS.md", {"python_unit"}),
+        ("CLAUDE.md", {"python_unit"}),
+        ("managym/academy/AGENTS.md", {"python_unit"}),
+        ("manabot/training/CLAUDE.md", {"python_unit"}),
+        ("experiments/ledger.tsv", {"python_unit"}),
+        ("manabot/RESEARCH.md", {"python_unit"}),
         ("scripts/audit_rules.py", {"python_unit"}),
+        ("scripts/external_census.py", {"python_unit"}),
+        ("scripts/judge_qa_census.py", {"python_unit"}),
+        ("scripts/rulings_census.py", {"python_unit"}),
+        ("managym/cards/src/printings/msh.tsv", {"rust", "integration"}),
+        ("managym/cards/src/printings/sources.rs", {"rust", "integration"}),
+        ("managym/tests/fixtures/oracle_rulings/msh.jsonl", {"rust"}),
+        ("managym/tests/fixtures/oracle_rulings/msh.none.txt", {"rust"}),
+        ("managym/tests/fixtures/mechanic_rulings/msh.jsonl", {"rust"}),
+        ("scripts/cards/coverage.py", {"python_unit"}),
+        ("scripts/cards/limited_sheets.py", {"python_unit"}),
+        ("scripts/cards/refresh_printings.py", {"python_unit"}),
+        ("managym/cards/tests/cards/check_scryfall.py", {"python_unit"}),
+        ("managym/tests/fixtures/scryfall_exceptions.json", {"python_unit"}),
+        ("managym/tests/fixtures/judge_qa.jsonl", {"rust", "python_unit"}),
+        ("managym/tests/fixtures/judge_qa_index.json", {"rust", "python_unit"}),
+        ("scripts/refresh_card_fixture.py", {"python_unit"}),
+        (
+            "managym/tests/fixtures/scryfall_cards/msh.jsonl",
+            {"rust", "python_unit", "semantic_conformance"},
+        ),
+        (
+            "managym/academy/card_faces.py",
+            {"python_unit", "academy_integration", "protocol_v1"},
+        ),
+        (".lf/wave/coverage/targets.tsv", {"python_unit"}),
+        (".lf/wave/coverage/targets/sos-spg.tsv", {"python_unit"}),
+        (".lf/wave/coverage/review.jsonl", {"python_unit"}),
+        (".lf/wave/coverage/research/standard-2026-11/sets/fdn.jsonl", set()),
         ("tests/semantic/fixtures/elemental/decks.json", {"academy_integration"}),
         ("academy/README.md", set()),
         ("manabot/README.md", {"integration"}),
@@ -86,36 +121,50 @@ def selected(
             "managym/academy/server.py",
             {"academy_integration", "protocol_v1", "frontend"},
         ),
-        ("managym/academy/study_runtime.py", {"academy_integration", "protocol_v1"}),
+        ("managym/academy/recording.py", {"academy_integration", "protocol_v1"}),
         ("scripts/play.py", {"python_unit", "protocol_v1", "clean_machine_play"}),
         ("managym/src/flow/decision.rs", JOBS),
         ("managym/src/Cargo.toml", JOBS),
         ("managym/src/extension.rs", JOBS),
         ("managym/state/Cargo.toml", JOBS),
         ("managym/cards/Cargo.toml", JOBS),
-        ("managym/cards/sets/h_l/Cargo.toml", JOBS),
-        ("managym/cards/sets/h_l/src/lib.rs", JOBS),
-        ("managym/cards/shared/src/lib.rs", JOBS),
-        ("managym/cards/tokens/src/lib.rs", JOBS),
+        ("managym/cards/build.rs", JOBS),
+        ("managym/cards/data/tokens.json", JOBS),
         ("managym/state/src/card.rs", JOBS),
-        ("managym/cards/src/tla.rs", JOBS),
+        ("managym/cards/data/tla.json", JOBS),
         ("managym/cards/tests/cards/tla.rs", {"rust", "semantic_conformance"}),
+        ("managym/cards/tests/fixtures/rust_literals.txt", {"rust", "python_unit"}),
+        ("managym/cards/tests/fixtures/rust_literals.json", {"rust", "python_unit"}),
         ("managym/.config/nextest.toml", {"rust"}),
         ("content/semantic/current/setups.json", JOBS),
         ("uv.lock", JOBS),
         ("pyproject.toml", JOBS),
         (".github/workflows/ci.yml", JOBS),
         (".github/ci/select-tests.sh", JOBS),
-        (".github/workflows/manabot-integration.yml", {"integration"}),
+        (".github/workflows/manabot-integration.yml", {"python_unit", "integration"}),
+        (
+            ".github/workflows/academy-integration.yml",
+            {"python_unit", "academy_integration"},
+        ),
         (".github/workflows/engine-budget.yml", {"python_unit", "engine_budget"}),
+        (".github/workflows/stress-states-nightly.yml", {"python_unit"}),
+        (".github/workflows/ability-coverage-nightly.yml", {"python_unit"}),
+        (".github/workflows/macos-nightly.yml", {"python_unit"}),
+        (".github/workflows/baseline.yml", {"python_unit"}),
         ("managym/examples/bench_search.rs", {"rust", "engine_budget"}),
         ("managym/examples/bench_footprint.rs", {"rust"}),
+        ("managym/examples/bench_states.rs", {"rust"}),
+        ("managym/examples/bench_states/msh_history.rs", {"rust"}),
         ("managym/examples/bench_steps.rs", {"rust", "engine_budget"}),
         ("managym/examples/curated/mod.rs", {"rust", "engine_budget"}),
         ("managym/examples/curated/search.rs", {"rust", "engine_budget"}),
         ("managym/perf/baseline.json", {"engine_budget"}),
-        ("managym/examples/export_study_index.rs", JOBS),
+        ("managym/perf/stress_states.json", {"python_unit"}),
+        ("managym/examples/export_experience_protocol.rs", JOBS),
         ("scripts/engine_budget.py", {"python_unit", "engine_budget"}),
+        ("scripts/stress_states.py", {"python_unit"}),
+        ("scripts/nightly_report.py", {"python_unit"}),
+        ("scripts/build_managym_extension.py", {"rust", "python_unit"}),
         ("scripts/card_tests.py", {"rust", "python_unit"}),
         ("scripts/verify_plan.py", {"rust", "python_unit"}),
         ("scripts/bench_card_rebuild.py", {"python_unit"}),
@@ -159,7 +208,7 @@ def test_renames_and_mixed_changes_select_both_consumers() -> None:
         "integration",
         "frontend",
     }
-    assert selected(["docs/notes.md", "website/app.py"]) == {"python_unit"}
+    assert selected(["docs/notes.md", "website/app.py"]) == {"rust", "python_unit"}
 
 
 def test_empty_diff_and_manual_dispatch_run_all_jobs() -> None:
@@ -352,6 +401,23 @@ def pr_job_coverage(all_tests: set[str]) -> dict[str, set[str]]:
         )
         coverage[key] = pytest_covered_files(text, all_tests)
     return coverage
+
+
+def test_academy_drift_gates_cover_server_browser_and_protocol_changes() -> None:
+    gate = "tests/academy/test_academy_drift_gates.py"
+    coverage = pr_job_coverage({gate})
+    assert all(
+        gate in coverage[job]
+        for job in ("academy_integration", "protocol_v1", "frontend")
+    )
+    for path in (
+        "managym/academy/server.py",
+        "managym/academy/play_protocol.py",
+        "academy/ui/src/lib/socket.svelte.ts",
+        "protocol/experience-v1.schema.json",
+        gate,
+    ):
+        assert any(gate in coverage[job] for job in selected([path])), path
 
 
 def test_all_test_files_are_covered_by_ci_workflows() -> None:

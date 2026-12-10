@@ -4,7 +4,7 @@
 use std::{collections::BTreeSet, path::Path};
 
 use managym::conformance::{
-    generate_case, replay_receipt, validate_contract_root, validate_phase_matrix,
+    fuzz, generate_case, replay_receipt, validate_contract_root, validate_phase_matrix,
     verify_metamorphic, verify_properties, CaseSpec, Evidence, Manifest, Orientation, PhaseMatrix,
     CONTRACT_ID, PHASE_REVISION,
 };
@@ -54,7 +54,7 @@ fn manifest() -> Manifest {
 
 fn evidence() -> Evidence {
     serde_json::from_slice(include_bytes!(
-        "../../conformance/semantic-kernel-w17-v6/evidence-fra-turn-history.json"
+        "../../conformance/semantic-kernel-w17-v6/evidence.json"
     ))
     .expect("pinned evidence")
 }
@@ -75,7 +75,7 @@ fn check_frozen_case(id: &str) {
     assert_eq!(
         blake3::hash(&bytes).to_hex().as_str(),
         expected.trace_sha256,
-        "{id}"
+        "{id} drifted; after an intended change, run ./scripts/record-conformance"
     );
     assert_eq!(
         case.final_checkpoint.state_hash, expected.final_state_hash,
@@ -119,10 +119,6 @@ fn frozen_case_inventory_covers_the_complete_manifest_and_evidence() {
     assert_eq!(manifest.fuzz, evidence.fuzz);
     assert_eq!(evidence.schema_version, manifest.schema_version);
     assert_eq!(evidence.contract_id, manifest.contract_id);
-    assert_eq!(
-        evidence.content_digest,
-        managym::cards::content_pack::default_content_pack().content_digest()
-    );
 }
 
 #[test]
@@ -135,6 +131,10 @@ fn regenerated_case_replays_through_the_public_handoff() {
         max_commands: 2000,
     };
     let case = generate_case(&spec).expect("generated case");
+    assert_ne!(
+        case.content_digest,
+        managym::cards::content_pack::default_content_pack().content_digest()
+    );
     let path = std::env::temp_dir().join(format!(
         "semantic-conformance-handoff-{}.json",
         std::process::id()
@@ -189,4 +189,207 @@ fn compiled_elemental_tapes_preserve_seeded_replay_and_exact_clone_isolation() {
         };
         verify_properties(&spec).expect("compiled Elemental replay and clone contracts");
     }
+}
+
+#[test]
+fn differential_checks_sample_each_fuzz_orientation() {
+    let failures = std::env::temp_dir().join(format!("semantic-probes-{}", std::process::id()));
+    // One case per fuzz orientation. The cap exercises both periodic samples
+    // and a distinct final sample while history is checked at every command.
+    let summary = fuzz(24301, 6, 33, &failures).expect("authored differential checks");
+    assert_eq!(summary.cases, 6);
+    assert_eq!(summary.commands, 6 * 33);
+    assert_eq!(summary.probe_samples, 6 * 4);
+}
+
+#[test]
+fn coverage_cli_resolves_programs_with_battlefield_graveyard_and_stack_targets() {
+    use std::{fs, process::Command};
+
+    let expected = [
+        ("jou.banishing_light", "triggered"),
+        ("lea.counterspell", "spell"),
+        ("lea.lightning_bolt", "spell"),
+        ("ody.recoup", "spell"),
+        ("ody.zombify", "spell"),
+    ];
+    let keys = expected.map(|(definition, _)| definition).join(",");
+    let root = std::env::temp_dir().join(format!("semantic-coverage-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_semantic_conformance"));
+    command.current_dir(&root).args([
+        "coverage",
+        "--cards",
+        &keys,
+        "--seed",
+        "24305",
+        "--max-commands",
+        "128",
+        "--report",
+        "coverage.json",
+        "--summary-md",
+        "summary.md",
+        "--failure-dir",
+        "failures",
+    ]);
+    let first = coverage_report(&mut command, &root.join("coverage.json"));
+    let markdown = fs::read_to_string(root.join("summary.md")).unwrap();
+    fs::remove_dir_all(&root).unwrap();
+    assert_eq!(first["cases"], expected.len());
+    assert!(markdown.starts_with(&format!(
+        "# Ability Coverage\n\n{} cases, {} commands, 0 failures in ",
+        first["cases"], first["commands"]
+    )));
+    assert!(markdown.contains("\n## Coverage\n\n"));
+    assert!(markdown.contains("- spell: resolved: 4\n"));
+    assert!(markdown.contains("- triggered: resolved: 1\n"));
+    let cards = first["cards"].as_array().unwrap();
+    assert_eq!(cards.len(), expected.len());
+    for (definition, kind) in expected {
+        let card = cards
+            .iter()
+            .find(|card| card["definition"] == definition)
+            .unwrap();
+        let ability = card["abilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|ability| ability["kind"] == kind)
+            .unwrap();
+        assert_eq!(ability["status"], "resolved", "{definition}: {ability}");
+        if definition == "lea.lightning_bolt" {
+            assert_eq!(ability["counts"]["stacked"], 1);
+            assert_eq!(ability["counts"]["resolved"], 1);
+        }
+    }
+}
+
+fn coverage_report(
+    command: &mut std::process::Command,
+    path: &std::path::Path,
+) -> serde_json::Value {
+    let output = command.output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let mut report: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    report.as_object_mut().unwrap().remove("elapsed_ms");
+    assert_eq!(report["schema_version"], 2);
+    for ranking in ["never_reached", "stacked_never_resolved"] {
+        assert!(report.get(ranking).is_none());
+        assert!(report[format!("{ranking}_by_kind")].is_array());
+    }
+    let resolved: u64 = report["totals"]
+        .as_object()
+        .unwrap()
+        .values()
+        .filter_map(|row| row["resolved"].as_u64())
+        .sum();
+    let rated: u64 = report["totals"]
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|row| {
+            ["resolved", "stacked_never_resolved", "never_reached"]
+                .into_iter()
+                .filter_map(|status| row[status].as_u64())
+        })
+        .sum();
+    assert!(String::from_utf8_lossy(&output.stdout)
+        .contains(&format!("resolved {resolved}/{rated} rated")));
+    report
+}
+
+#[test]
+fn coverage_cli_repeats_a_set_and_preserves_the_card_row_across_scopes() {
+    use std::{fs, process::Command};
+
+    let root = std::env::temp_dir().join(format!("semantic-coverage-scope-{}", std::process::id()));
+    let path = root.join("coverage.json");
+    let run = |scope, selection| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_semantic_conformance"));
+        command
+            .args([
+                "coverage",
+                scope,
+                selection,
+                "--seed",
+                "24301",
+                "--max-commands",
+                "128",
+                "--report",
+            ])
+            .arg(&path)
+            .arg("--failure-dir")
+            .arg(root.join("failures"));
+        coverage_report(&mut command, &path)
+    };
+    let set = run("--sets", "jou");
+    assert_eq!(set["not_run"], serde_json::json!([]));
+    assert_eq!(set, run("--sets", "jou"));
+    let set_row = |key: &str| {
+        set["cards"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["definition"] == key)
+            .unwrap_or_else(|| panic!("missing {key} in jou coverage report"))
+    };
+    assert_eq!(
+        set_row("jou.dictate_of_kruphix")["abilities"][0]["status"],
+        "resolved"
+    );
+    for key in [
+        "jou.dictate_of_kruphix",
+        "jou.temple_of_epiphany",
+        "jou.temple_of_malady",
+    ] {
+        let single = run("--cards", key);
+        assert_eq!(set_row(key), &single["cards"][0], "{key}");
+    }
+
+    // Garruk enters with loyalty from the rules and resolves a printed
+    // activation. Only the activation has a printed coverage coordinate.
+    let garruk = run("--cards", "fra.garruk_curse_breaker");
+    let abilities = garruk["cards"][0]["abilities"].as_array().unwrap();
+    assert!(abilities
+        .iter()
+        .any(|ability| { ability["kind"] == "activated" && ability["status"] == "resolved" }));
+    assert!(abilities
+        .iter()
+        .all(|ability| ability["kind"] != "replacement"));
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn coverage_cli_rejects_an_unknown_set_before_writing_a_report() {
+    use std::process::Command;
+
+    let path = std::env::temp_dir().join(format!("unknown-set-{}.json", std::process::id()));
+    let summary = path.with_extension("md");
+    let output = Command::new(env!("CARGO_BIN_EXE_semantic_conformance"))
+        .args([
+            "coverage",
+            "--sets",
+            "lea,unknown",
+            "--seed",
+            "24301",
+            "--max-commands",
+            "1",
+            "--report",
+        ])
+        .arg(&path)
+        .arg("--summary-md")
+        .arg(&summary)
+        .arg("--failure-dir")
+        .arg(path.with_extension("failures"))
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("unknown set"));
+    assert!(!path.exists());
+    assert!(!summary.exists());
 }

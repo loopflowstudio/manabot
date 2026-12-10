@@ -5,7 +5,8 @@ use managym::{
     flow::turn::StepKind,
     state::{
         ability::{Ability, Effect, ObjectSelector, TargetSpec, TriggerCondition, TriggerSubject},
-        card::Keyword,
+        card::{Keyword, Keywords},
+        effect::Modification,
         game_object::{PermanentId, PlayerId, Target},
         zone::ZoneType,
     },
@@ -14,8 +15,10 @@ use managym::{
 use crate::support::game::move_card;
 use crate::support::{
     game::*,
-    inspect::{card_of, find_owned_card_off_battlefield, offer_labels, permanent},
-    play::{activate_first, command, pass_until, select_card},
+    inspect::{
+        card_of, find_owned_card_off_battlefield, keywords, offer_labels, permanent, zone_of,
+    },
+    play::{activate_first, attack_with_group, command, pass_until, select_card},
 };
 
 /// CR 702.9 — Creatures with flying can't be blocked except by flying/reach creatures.
@@ -538,6 +541,103 @@ fn cr_702_first_strike_kills_before_normal_damage() {
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
 }
 
+#[test]
+fn cr_702_7b_first_strike_blocker_kills_before_attacker_deals_damage() {
+    let mut s = combat_priority_setup(&["Gray Ogre", "Youthful Knight"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let blocker = s.force_permanent_on_battlefield(1, "Youthful Knight");
+    let attacker_card = card_of(&s, attacker);
+    let blocker_card = card_of(&s, blocker);
+    clear_summoning_sickness(&mut s, attacker);
+
+    s.advance_to_step(StepKind::DeclareAttackers);
+    s.declare_attack();
+    s.advance_to_step(StepKind::DeclareBlockers);
+    s.declare_block();
+    s.advance_to_step(StepKind::CombatDamage);
+    assert_eq!(zone_of(&s, attacker_card), Some(ZoneType::Graveyard));
+    s.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(zone_of(&s, blocker_card), Some(ZoneType::Battlefield));
+    assert_eq!(permanent(&s, blocker).damage, 0);
+}
+
+#[test]
+fn cr_702_7c_gaining_first_strike_after_first_damage_step_keeps_regular_damage() {
+    let mut s = combat_priority_setup(&["Youthful Knight", "Gray Ogre"]);
+    let knight = s.force_permanent_on_battlefield(0, "Youthful Knight");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, knight);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[knight, ogre]);
+    s.advance_to_step(StepKind::CombatDamage);
+    s.assert_life(1, 18);
+
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike])),
+    );
+    assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+    s.advance_to_step(StepKind::EndOfCombat);
+    s.assert_life(1, 16);
+}
+
+#[test]
+fn cr_702_7c_losing_first_strike_after_first_damage_step_skips_regular_damage() {
+    let (mut s, knight) = unblocked_strike_combat("Youthful Knight");
+    s.advance_to_step(StepKind::CombatDamage);
+    s.assert_life(1, 18);
+
+    until_end_of_turn(
+        &mut s,
+        knight,
+        Modification::LoseKeywords(Keywords::of(&[Keyword::FirstStrike])),
+    );
+    assert!(!keywords(&s, knight).has(Keyword::FirstStrike));
+    s.advance_to_step(StepKind::EndOfCombat);
+    s.assert_life(1, 18);
+}
+
+#[test]
+fn cr_702_4d_gaining_double_strike_after_first_strike_allows_regular_damage() {
+    let (mut s, knight) = unblocked_strike_combat("Youthful Knight");
+    s.advance_to_step(StepKind::CombatDamage);
+    s.assert_life(1, 18);
+
+    until_end_of_turn(
+        &mut s,
+        knight,
+        Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
+    );
+    s.advance_to_step(StepKind::EndOfCombat);
+    s.assert_life(1, 16);
+}
+
+#[test]
+fn cr_702_4c_losing_double_strike_before_regular_damage_skips_it() {
+    let (mut s, ace) = unblocked_strike_combat("Fencing Ace");
+    s.advance_to_step(StepKind::CombatDamage);
+    s.assert_life(1, 19);
+
+    until_end_of_turn(
+        &mut s,
+        ace,
+        Modification::LoseKeywords(Keywords::of(&[Keyword::DoubleStrike])),
+    );
+    s.advance_to_step(StepKind::EndOfCombat);
+    s.assert_life(1, 19);
+}
+
+fn unblocked_strike_combat(name: &str) -> (Scenario, PermanentId) {
+    let mut s = combat_priority_setup(&[name]);
+    let attacker = s.force_permanent_on_battlefield(0, name);
+    clear_summoning_sickness(&mut s, attacker);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    s.declare_attack();
+    (s, attacker)
+}
+
 /// Negative: without first strike, creatures deal combat damage simultaneously.
 #[test]
 fn cr_702_first_strike_negative_normal_combat_is_simultaneous() {
@@ -745,11 +845,13 @@ fn cr_702_ward_counters_an_opponents_triggered_ability() {
             intervening_if: None,
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
+                per: managym::state::ability::Per::Object,
             },
-            effects: vec![Effect::deal_damage(
+            program: vec![Effect::deal_damage(
                 2,
-                ObjectSelector::Target(TargetSpec::Creature),
-            )],
+                ObjectSelector::target(TargetSpec::creature()),
+            )]
+            .into(),
         },
     );
     move_card(&mut s, ogre, ZoneType::Battlefield);
@@ -778,4 +880,265 @@ fn cr_702_ward_ignores_its_controllers_own_ability() {
     s.advance_to_active_step(0, StepKind::Main);
     activate_weaponize_at(&mut s, 0, aerialist, "2");
     assert_eq!(s.game().state.stack_objects.len(), 1);
+}
+
+#[test]
+fn cr_702_19b_trample_assigns_lethal_before_protection_prevents_damage() {
+    use crate::support::play::{attack_with, choose_mode};
+    use managym::state::{
+        card::{SourceQuality, StaticAbility},
+        effect::Modification,
+        mana::Color,
+    };
+
+    let mut s = five_color_setup(&["Craw Wurm", "Gray Ogre"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, blocker);
+    s.game_mut().state[card]
+        .statics
+        .push(StaticAbility::Protection(SourceQuality::Color(
+            Color::Green,
+        )));
+    until_end_of_turn(
+        &mut s,
+        attacker,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
+    );
+    clear_summoning_sickness(&mut s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    s.advance_to_step(StepKind::CombatDamage);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    let amounts: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .map(|action| match action {
+            Action::ChooseMode { mode, .. } => *mode,
+            _ => panic!("expected a damage amount"),
+        })
+        .collect();
+    assert_eq!(amounts, [2, 3, 4, 5, 6]);
+    for amount in amounts {
+        let mut branch = s.clone();
+        choose_mode(&mut branch, amount);
+        assert_eq!(permanent(&branch, blocker).damage, 0);
+        branch.assert_life(1, 20 - (6 - amount as i32));
+    }
+}
+
+#[test]
+fn cr_702_24a_cumulative_upkeep_pays_each_hybrid_age_counter() {
+    use crate::support::{inspect::counters_of, play::choose};
+    use managym::state::{
+        ability::{Actor, TurnStep},
+        mana::ManaCost,
+        permanent::CounterKind,
+    };
+    for mana in ["WWW", "WWU", "WUU", "UUU"] {
+        let mut s = five_color_setup(&["Gray Ogre"]);
+        let creature = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = card_of(&s, creature);
+        inject_ability(
+            &mut s,
+            card,
+            Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                intervening_if: None,
+                program: vec![
+                    Effect::put_counters(ObjectSelector::This, CounterKind::Age, 1),
+                    Effect::CumulativeUpkeep {
+                        each: ManaCost::parse("{W/U}"),
+                    },
+                ]
+                .into(),
+            },
+        );
+        set_counters(&mut s, creature, CounterKind::Age, 2);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        s.set_player_mana_pool(0, mana);
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        assert_eq!(counters_of(&s, creature, CounterKind::Age), 3);
+        choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+        crate::support::play::settle(&mut s);
+        assert!(s.game().state.permanents[creature].is_some());
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+}
+
+fn two_creatures_and_a_phased_out_creature() -> (Scenario, [PermanentId; 3]) {
+    let mut s = five_color_setup(&["Day of Judgment", "Gray Ogre"]);
+    let creatures = [(); 3].map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"));
+    s.game_mut().phase_out([creatures[2]]);
+    assert!(s.game().is_phased_out(creatures[2]));
+    (s, creatures)
+}
+
+/// A phased-out permanent stays out past cleanup and other players' turns,
+/// phasing in only at its controller's untap step (CR 702.26a).
+#[test]
+fn cr_702_26_phase_out_phases_in_at_controllers_untap_step() {
+    let (mut s, creatures) = two_creatures_and_a_phased_out_creature();
+    let ogre = creatures[0];
+    s.game_mut().phase_out([ogre]);
+    assert!(s.game().is_phased_out(ogre));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(
+        s.game().is_phased_out(ogre),
+        "must not phase in before the controller's untap step"
+    );
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(!s.game().is_phased_out(ogre));
+}
+
+/// CR 702.26g: a permanent phasing out takes its Aura and Equipment along; all
+/// of them phase in together at the controller's untap step (CR 702.26a).
+#[test]
+fn cr_702_26g_phasing_out_takes_attachments_along_and_they_phase_in_together() {
+    let (mut s, [ogre, aura, axe]) = crate::rules::cr_704_sba::enchanted_and_equipped_ogre();
+    s.game_mut().phase_out([ogre]);
+    for id in [ogre, aura, axe] {
+        assert!(s.game().is_phased_out(id));
+    }
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    for id in [ogre, aura, axe] {
+        assert!(!s.game().is_phased_out(id));
+    }
+}
+
+#[test]
+fn cr_702_26b_phased_out_creature_is_omitted_from_draw_count() {
+    use crate::support::play::{cast_card, resolve_top, spend_colorless};
+    use managym::state::predicate::CardPredicate;
+    let (mut s, _) = two_creatures_and_a_phased_out_creature();
+    let spell = move_to_hand(&mut s, "Day of Judgment");
+    s.game_mut().state[spell].spell_effects = vec![Effect::draw_cards(
+        ObjectSelector::each_you_control(CardPredicate::creature()).count(),
+    )];
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    resolve_top(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, hand + 2);
+}
+
+#[test]
+fn cr_702_26b_destroy_all_leaves_the_phased_out_creature() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{cast, resolve_top, spend_colorless},
+    };
+    let (mut s, creatures) = two_creatures_and_a_phased_out_creature();
+    let [first, second, phased_out] = creatures.map(|id| card_of(&s, id));
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    for destroyed in [first, second] {
+        assert_eq!(zone_of(&s, destroyed), Some(ZoneType::Graveyard));
+    }
+    assert_eq!(zone_of(&s, phased_out), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn cr_702_16c_d_gaining_protection_sheds_matching_aura_and_equipment() {
+    use crate::support::{
+        inspect::permanent_of,
+        play::{activate, cast_card, settle},
+    };
+    use managym::state::{
+        card::{ActivatedAbilityDefinition, SourceQuality, StaticAbility},
+        mana::{Color, ManaCost},
+    };
+
+    let mut s =
+        response_priority_setup(&["Gray Ogre", "Wind Drake", "Pacifism", "Dwarven Shortsword"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Wind Drake");
+    let host = card_of(&s, ogre);
+    let sword = s.force_permanent_on_battlefield(0, "Dwarven Shortsword");
+    let sword_object = card_of(&s, sword);
+    let aura = move_to_hand(&mut s, "Pacifism");
+    let red = Some([Color::Red].into());
+    s.game_mut().state[sword_object].color_override = red.clone();
+    s.game_mut().state[aura].color_override = red;
+    s.game_mut().state[host].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{R}"),
+        effects: vec![Effect::until_end_of_turn(
+            ObjectSelector::This,
+            Modification::GrantStatic(Box::new(StaticAbility::Protection(SourceQuality::Color(
+                Color::Red,
+            )))),
+        )],
+        ..Default::default()
+    }];
+
+    activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    cast_card(&mut s, aura);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let enchanted = permanent_of(&s, aura).unwrap();
+    for attachment in [sword, enchanted] {
+        assert_eq!(permanent(&s, attachment).attached_object(), Some(host));
+    }
+
+    activate(&mut s, ogre, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, sword_object), Some(ZoneType::Battlefield));
+    assert_eq!(permanent(&s, sword).attached_object(), None);
+}
+
+#[test]
+fn cr_702_11c_player_hexproof_checks_the_abilitys_controller() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::{card_of, offered_targets, zone_of},
+        play::{activate, settle},
+    };
+    use managym::state::{
+        ability::{Effect, ObjectSelector, TargetSpec},
+        card::ActivatedAbilityDefinition,
+    };
+
+    for protected in [0, 1] {
+        let mut s = response_priority_setup(&["Crystal Barricade", "Gray Ogre", "Bear Cub"]);
+        s.force_permanent_on_battlefield(protected, "Crystal Barricade");
+        let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let source_object = card_of(&s, source);
+        let hand_card = move_from_library(&mut s, protected, "Bear Cub", ZoneType::Hand);
+        // Use the targeting and discard of the planeswalker's loyalty ability.
+        s.game_mut().state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
+            effects: vec![Effect::Discard {
+                what: ObjectSelector::target(TargetSpec::player()),
+                count: 1.into(),
+            }],
+            ..Default::default()
+        }];
+        activate(&mut s, source, 0);
+        if protected == 0 {
+            let own = Target::Player(PlayerId(0));
+            assert!(offered_targets(&s).contains(&own));
+            assert!(s.choose_target(own));
+        }
+        let [ability] = s.game().state.stack_objects.as_slice() else {
+            panic!("expected the activated discard ability");
+        };
+        assert_eq!(ability.targets(), [Target::Player(PlayerId(0))]);
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, hand_card),
+            Some(if protected == 0 {
+                ZoneType::Graveyard
+            } else {
+                ZoneType::Hand
+            })
+        );
+    }
 }

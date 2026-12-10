@@ -1,14 +1,16 @@
 //! A JSON header binds the configuration and packed schema. In table-name order,
 //! offsets determine each values block's length. A final SHA-256 covers both.
 //! All indexing below follows layout-derived widths and bounds checked on borrowed bytes.
+//! Earlier v11 archives expand into the current layout. Appended columns
+//! default to zero and fact kinds are checked against the writer's schema.
 use super::{FrozenTable, ObservationBatch, ObservationLayout, PackedTableLayout};
 use crate::agent::{
     observation_encoder::{ActionOverflow, FactKind},
     observation_extents::{joins, Join},
     observation_layout::{
         action, decision_member, decision_record, decision_reference, decision_reference_detail,
-        detail, effect, fact, history, member, name, relation, ArrayLayout,
-        ObservationLayoutConfig, Storage,
+        detail, effect, fact, history, member, name, permanent, player, relation, stack,
+        turn_state, ArrayLayout, ObservationLayoutConfig, Storage, ValueKind,
     },
     observation_limits::ObservationLimits,
 };
@@ -107,6 +109,200 @@ fn schema(layout: &ObservationLayout) -> String {
         .expect("native schema serializes");
     }
     format!("{:x}", digest.finalize())
+}
+
+fn truncate_columns(layout: &mut ObservationLayout, key: &str, width: usize) -> PyResult<()> {
+    let array = layout.arrays.get_mut(key).unwrap();
+    array.columns.truncate(width);
+    *array.shape.last_mut().unwrap() = Some(width);
+    *layout.packed.get_mut(key).unwrap() = PackedTableLayout::new(key, array)?;
+    Ok(())
+}
+
+fn earlier_archive_layout(
+    layout: &ObservationLayout,
+    writer_schema: &str,
+) -> PyResult<ObservationLayout> {
+    // The newest writers appended the plays-outside-hand turn column.
+    let mut layout = layout.clone();
+    truncate_columns(
+        &mut layout,
+        "player_turn_state",
+        turn_state::PLAYS_OUTSIDE_HAND,
+    )?;
+    if writer_schema == schema(&layout) {
+        return Ok(layout);
+    }
+    // TMT 1 appended the stack sneak defender and permanent kicked columns.
+    truncate_columns(&mut layout, "stack", stack::SNEAK_DEFENDER)?;
+    for key in ["agent_permanents", "opponent_permanents"] {
+        truncate_columns(&mut layout, key, permanent::KICKED)?;
+    }
+    if writer_schema == schema(&layout) {
+        return Ok(layout);
+    }
+    // Counter-put facts were appended after every earlier writer's schema.
+    let facts = layout.arrays.get_mut("facts").unwrap();
+    facts
+        .row_kinds
+        .remove(&(FactKind::CounterPutThisTurn as u8));
+    facts.row_kind_names.remove("counter_put_this_turn");
+    facts.columns[fact::KIND].value.kind = ValueKind::Category {
+        size: FactKind::CombatDamageSource as u16,
+    };
+    if writer_schema == schema(&layout) {
+        return Ok(layout);
+    }
+    let layout = &layout;
+    // The coin and mana balance columns were appended independently.
+    let mut before_coin = layout.clone();
+    truncate_columns(
+        &mut before_coin,
+        "player_turn_state",
+        turn_state::FLIPPED_COIN,
+    )?;
+    if writer_schema == schema(&before_coin) {
+        return Ok(before_coin);
+    }
+    let mut before_balance = layout.clone();
+    truncate_columns(&mut before_balance, "relations", relation::MANA_REMAINING)?;
+    if writer_schema == schema(&before_balance) {
+        return Ok(before_balance);
+    }
+    let mut before_occurrences = before_coin;
+    truncate_columns(
+        &mut before_occurrences,
+        "relations",
+        relation::MANA_REMAINING,
+    )?;
+    if writer_schema == schema(&before_occurrences) {
+        return Ok(before_occurrences);
+    }
+    // Older writers also predate additional end steps, turn occurrences,
+    // crew relations and combat damage source facts.
+    let relations = before_occurrences.arrays.get_mut("relations").unwrap();
+    relations.row_kinds.remove(&13);
+    relations.row_kinds.remove(&12);
+    let kind = &mut relations.columns[relation::KIND].value;
+    kind.kind = ValueKind::Category { size: 11 };
+    kind.range = "1..11; 0 padding";
+    let facts = before_occurrences.arrays.get_mut("facts").unwrap();
+    facts
+        .row_kinds
+        .remove(&(FactKind::CombatDamageSource as u8));
+    facts.row_kind_names.remove("combat_damage_source");
+    facts.columns[fact::KIND].value.kind = ValueKind::Category {
+        size: FactKind::ChosenParity as u16,
+    };
+    for key in ["agent_player", "opponent_player"] {
+        truncate_columns(&mut before_occurrences, key, player::ADDITIONAL_END_STEPS)?;
+    }
+    truncate_columns(
+        &mut before_occurrences,
+        "player_turn_state",
+        turn_state::COMBAT_PHASES,
+    )?;
+    if writer_schema == schema(&before_occurrences) {
+        return Ok(before_occurrences);
+    }
+    // Every writer before that predates the enduring story player column, the
+    // equip activation and attack power turn columns and chosen parity facts.
+    let mut before_story = before_occurrences;
+    let facts = before_story.arrays.get_mut("facts").unwrap();
+    facts.row_kinds.remove(&(FactKind::ChosenParity as u8));
+    facts.row_kind_names.remove("chosen_parity");
+    for key in ["agent_player", "opponent_player"] {
+        truncate_columns(&mut before_story, key, player::ENDURING_STORY)?;
+    }
+    truncate_columns(
+        &mut before_story,
+        "player_turn_state",
+        turn_state::EQUIP_ABILITIES_ACTIVATED,
+    )?;
+    if writer_schema == schema(&before_story) {
+        return Ok(before_story);
+    }
+    let layout = &before_story;
+    // The two VOW batches each appended fields to a different table.
+    let mut before_combat_damage = layout.clone();
+    truncate_columns(
+        &mut before_combat_damage,
+        "player_turn_state",
+        turn_state::COMBAT_DAMAGE_TAKEN,
+    )?;
+    if writer_schema == schema(&before_combat_damage) {
+        return Ok(before_combat_damage);
+    }
+    let mut saved = layout.clone();
+    for key in ["agent_permanents", "opponent_permanents"] {
+        truncate_columns(&mut saved, key, permanent::ATTACHED_TO_ME)?;
+    }
+    if writer_schema == schema(&saved) {
+        return Ok(saved);
+    }
+    truncate_columns(
+        &mut saved,
+        "player_turn_state",
+        turn_state::COMBAT_DAMAGE_TAKEN,
+    )?;
+    if writer_schema == schema(&saved) {
+        return Ok(saved);
+    }
+    truncate_columns(
+        &mut saved,
+        "player_turn_state",
+        turn_state::PLUS_ONE_COUNTERS_PUT_ON_CREATURES,
+    )?;
+    if writer_schema == schema(&saved) {
+        return Ok(saved);
+    }
+    // Writers shipped day/night and proliferate independently. Try the
+    // day/night-only layout before removing day/night from the older layouts.
+    let mut before_proliferate = saved.clone();
+    truncate_columns(
+        &mut before_proliferate,
+        "player_turn_state",
+        turn_state::PROLIFERATED,
+    )?;
+    if writer_schema == schema(&before_proliferate) {
+        return Ok(before_proliferate);
+    }
+
+    for key in ["agent_player", "opponent_player"] {
+        truncate_columns(&mut saved, key, player::IS_DAY)?;
+    }
+    if writer_schema == schema(&saved) {
+        return Ok(saved);
+    }
+
+    truncate_columns(&mut saved, "player_turn_state", turn_state::PROLIFERATED)?;
+    if writer_schema == schema(&saved) {
+        return Ok(saved);
+    }
+
+    truncate_columns(&mut saved, "name_candidates", name::ARTIFACT_ONLY)?;
+    let facts = saved.arrays.get_mut("facts").unwrap();
+    facts.row_kinds.remove(&(FactKind::ChosenOpponent as u8));
+    facts.row_kind_names.remove("chosen_opponent");
+    // Try the FRA layout, then the layout before turn history was extended.
+    for (turn_width, permanent_width) in [
+        (
+            turn_state::SPELLS_CAST_LAST_TURN,
+            permanent::DOUBLE_FACED_ORIENTATION,
+        ),
+        (turn_state::CARDS_DISCARDED, permanent::DEALT_COMBAT_DAMAGE),
+    ] {
+        truncate_columns(&mut saved, "player_turn_state", turn_width)?;
+        for key in ["agent_permanents", "opponent_permanents"] {
+            truncate_columns(&mut saved, key, permanent_width)?;
+        }
+        if writer_schema == schema(&saved) {
+            return Ok(saved);
+        }
+    }
+    Err(PyValueError::new_err(
+        "incompatible packed observation layout",
+    ))
 }
 
 pub(super) fn encode<'py>(
@@ -275,37 +471,48 @@ pub(super) fn decode(py: Python<'_>, bytes: &[u8]) -> PyResult<ObservationBatch>
         focus_objects: header.config.max_focus_objects,
         limits: header.config.limits,
     })?;
-    require(
-        header.schema == schema(&layout),
-        "incompatible packed observation layout",
-    )?;
+    let legacy;
+    let saved = if header.schema == schema(&layout) {
+        &layout
+    } else {
+        legacy = earlier_archive_layout(&layout, &header.schema)?;
+        &legacy
+    };
     let mut input = &body[boundary + 1..];
     let mut tables = BTreeMap::new();
-    for (key, &spec) in &layout.packed {
+    for (key, &spec) in &saved.packed {
         tables.insert(
             key.as_str(),
-            Table::read(
-                &mut input,
-                key,
-                &layout.arrays[key],
-                spec,
-                header.batch_size,
-            )?,
+            Table::read(&mut input, key, &saved.arrays[key], spec, header.batch_size)?,
         );
     }
     require(input.is_empty(), "trailing observation batch data")?;
     for game in 0..header.batch_size {
-        validate_game(&tables, game, layout.config.policy_history)?;
+        validate_game(&tables, game, saved)?;
     }
     let tables = tables
         .into_iter()
         .map(|(key, table)| {
+            let stride = layout.packed[key].stride;
+            let values = if stride == table.stride {
+                PyBytes::new_bound(py, table.values)
+            } else {
+                let mut values = vec![0; table.values.len() / table.stride * stride];
+                for (source, row) in table
+                    .values
+                    .chunks_exact(table.stride)
+                    .zip(values.chunks_exact_mut(stride))
+                {
+                    row[..table.stride].copy_from_slice(source);
+                }
+                PyBytes::new_bound(py, &values)
+            };
             (
                 key.to_owned(),
                 FrozenTable {
                     offsets: PyBytes::new_bound(py, table.offsets).unbind(),
-                    values: PyBytes::new_bound(py, table.values).unbind(),
-                    stride: table.stride,
+                    values: values.unbind(),
+                    stride,
                     seat_axis: table.seat_axis,
                 },
             )
@@ -321,7 +528,8 @@ pub(super) fn decode(py: Python<'_>, bytes: &[u8]) -> PyResult<ObservationBatch>
 
 type Tables<'a> = BTreeMap<&'a str, Table<'a>>;
 
-fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult<()> {
+fn validate_game(tables: &Tables, game: usize, saved: &ObservationLayout) -> PyResult<()> {
+    let policy_history = saved.config.policy_history;
     let count = |key: &str| tables[key].range(game).len();
     require(
         count("agent_player") == 1
@@ -375,6 +583,9 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
                     }
                 }
                 Join::Object(col, base) => {
+                    if col >= table.columns.len() {
+                        continue;
+                    }
                     for row in table.rows(game) {
                         object(table.integer(row, col), base)?;
                     }
@@ -415,6 +626,14 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
     for row in names.rows(game) {
         let first = names.integer(row, name::GROUP_FIRST);
         let last = names.integer(row, name::GROUP_LAST);
+        let artifact_only = names
+            .columns
+            .get(name::ARTIFACT_ONLY)
+            .is_some_and(|&offset| row[offset] != 0);
+        require(
+            !artifact_only || (first > 0 && names.integer(row, name::NAME) == 0),
+            "invalid artifact naming group",
+        )?;
         require(
             first >= 0 && last >= first && (first == 0) == (last == 0),
             "invalid name group span",
@@ -422,8 +641,13 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
     }
     let mut program = None;
     let facts = &tables["facts"];
+    let fact_kinds = &saved.arrays["facts"].row_kinds;
     for row in facts.rows(game) {
         let code = facts.integer(row, fact::KIND);
+        require(
+            u8::try_from(code).is_ok_and(|code| fact_kinds.contains_key(&code)),
+            "invalid fact kind",
+        )?;
         let kind = FactKind::ALL
             .iter()
             .find(|k| **k as i32 == code)

@@ -216,17 +216,20 @@ entries, or lists larger than 1,000 cards. Each name must resolve to an
 eligible world definition. An invalid name raises `ValueError` identifying
 the card. Pass card names in a sequence, even for a single card.
 
-`Limited.of_boosters` uses supported Scryfall booster-flagged printings from
-indexed Limited sets and their bonus sheets. Pass the host set code. For
-example, `["tla"]` includes the 61 TLE Source Material cards, `["fdn"]`
-includes the 10 Foundations Special Guests (SPG), and `["stx"]` includes
-supported Mystical Archive cards. Use `fdn` for the 286-card Foundations Play
-Booster pool. Standalone `spg` has no booster index. See the
-[bonus sheet pairings](../scripts/cards/refresh_printings.py).
+Pass the host set code to `Limited.of_boosters` to include its indexed bonus
+sheets. For collated sets (`fdn`, `tla`, `fra`, `vow`, `hob`, `fin`),
+`Limited.of_boosters` reads booster membership from the set's checked-in
+collation and returns the admitted cards in it. For example, `["fra"]` includes
+all 285 Reality Fracture cards and 10 Special Guests (295 total), `["fdn"]`
+includes 276 Foundations Play Booster cards and 10 Special Guests (286 total),
+`["tla"]` includes the 61 TLE Source Material cards (347 total), and `["hob"]`
+includes all 193 Hobbit Play Booster cards. Uncollated sets use booster
+membership from the printing records. For example, `["stx"]` includes supported
+Mystical Archive cards. [Printing records](../managym/cards/src/printings/)
 
-Sets with unpopulated Scryfall booster flags, including `fra`, `sos`, `hob`,
-`msh`, and `tmt`, have no booster index. Use `Limited(cards)` with a verified
-card list for those environments.
+Standalone `spg` and unindexed sets such as `sos`, `msh`, `tmt`, and `trk`
+raise `ValueError`. Use `Limited(cards)` with a verified card list for those
+environments. See the [booster membership rules](../scripts/cards/limited_sheets.py).
 
 `Constructed.of_sets` uses all supported printings in the listed sets,
 including reprints such as *Lightning Strike* in TLA. It takes the same
@@ -239,8 +242,10 @@ also pass `pools=` or `pool=` to the format's methods.
 
 ```python
 tla_limited = Limited.of_boosters(["tla"])
+fra_limited = Limited.of_boosters(["fra"])
 tla_constructed = Constructed.of_sets(["tla"], max_copies=1)
 assert tla_limited.issues({"Force of Negation": 1, "Island": 39}) == []
+assert fra_limited.issues({"Necrodominance": 1, "Swamp": 39}) == []
 assert tla_constructed.issues({"Lightning Strike": 1, "Mountain": 59}) == []
 ```
 
@@ -302,6 +307,93 @@ sections (CR 100.4a).
 | `copy_limit` | Total copies exceed the applicable limit for the card. If both sections contain the card, `section` is `None`. Otherwise it names the section holding the card. |
 | `format` | Main deck below `min_cards`, sideboard above `max_sideboard`, or total cards over the 1,000-card setup limit |
 | `unknown`, `ambiguous`, `unsupported`, `count` | World admission errors (reported once, without also emitting `format_card`) |
+
+## Opening booster packs
+
+`managym.format.BoosterCollation` opens deterministic, realistic booster packs
+and sealed pools from checked-in per-set collation tables (Play Boosters and
+Draft Boosters, paper and MTG Arena), producing `CardPool` values ready for
+`Limited.build` and `Limited.available`:
+
+```python
+from managym.format import BoosterCollation, Limited
+
+col = BoosterCollation.of_set("tla", arena=True)
+packs = col.open_packs(seed=7, count=24)      # 8 seats × 3 rounds
+sealed = col.open_sealed(seed=7)              # 6 packs merged into one CardPool
+build = Limited.of_boosters(["tla"]).build(sealed)
+
+print(col.set, col.arena, col.pack_size, bool(col.cards[sealed.counts > 0].all()))
+print(len(packs), [sum(p.cards.values()) for p in packs[:3]], sum(sealed.cards.values()))
+print([q.cards for q in packs[:6]] == [q.cards for q in col.open_packs(seed=7, count=6)])
+print(BoosterCollation.of_set("vow").pack_size, BoosterCollation.of_set("vow", arena=True).pack_size)
+```
+
+```text
+tla True 14 True
+24 [14, 14, 14] 84
+True
+15 14
+```
+
+| Call or field | Type | Meaning |
+| --- | --- | --- |
+| `BoosterCollation.sets()` | `list[str]` | Sorted set codes `of_set` opens (every card authored) |
+| `BoosterCollation.of_set(set_code, *, arena=False)` | `BoosterCollation` | Paper (`arena=False`) or Arena (`arena=True`) booster collation for one lowercase set code |
+| `col.set` | `str` | Lowercase set code |
+| `col.arena` | `bool` | Whether this instance opens Arena packs (`True`) or paper packs (`False`) |
+| `col.pack_size` | `int` | Cards in each opened pack (14 for Play Boosters and Arena `vow`; 15 for paper `vow`) |
+| `col.cards` | bool `[cards]` | Cards this booster can produce over the engine's `card_def_id` axis |
+| `col.open_packs(seed, count)` | `list[CardPool]` | Open `count` independent packs; pack `i` depends only on `(seed, i)` |
+| `col.open_sealed(seed, packs=6)` | `CardPool` | Open `packs` packs and merge their counts into one pool |
+
+### Paper vs. Arena, weighting, and determinism
+
+- **Paper vs. Arena:** `arena=False` (the default) uses the set's paper Play
+  or Draft Booster table; `arena=True` uses its MTG Arena table. The two can
+  differ in pack size (`vow` is 15 cards on paper vs. 14 on Arena), bonus-sheet
+  membership, wildcard and foil-replacement rarity weights, or common color
+  balance. Sets whose paper and Arena tables collapse identically (`fra`, `hob`)
+  produce identical packs for either flag.
+- **Weights, bonus sheets, and foils:** Each pack samples a booster variant by
+  weight, then samples each sheet by card weight (handling `fixed` paired sheets
+  such as `fra`'s character pairs and five-color common balance where active).
+  On color-balanced common sheets, colorless, monocolor, and multicolor cards
+  keep their sheet rates. Colorless and multicolor draws are chosen by weight
+  first, then monocolor draws fill in missing colors. This covers all five
+  colors when there's room, and at least as many distinct colors as colored
+  slots on tighter draws (such as 5-common Special Guests packs). Foil and
+  foil-land sheets are sampled at their real weights so extra rares, mythics,
+  and wildcards from foil slots occur at real rates. All cards are emitted as
+  ordinary cards in `CardPool` without a foil flag.
+- **Per-pack streams:** Pack `i` is drawn from its own RNG stream keyed by
+  `(seed, i)`. Extending a pod (`open_packs(seed, 24)` vs.
+  `open_packs(seed, 6)`) preserves earlier packs without reshuffling, and
+  `open_sealed(seed, packs)` equals the sum of `open_packs(seed, packs)`.
+- **Format alignment:** For every collated set, `Limited.of_boosters([set_code])`
+  reads booster membership from the collation, so any pool opened by
+  `BoosterCollation.of_set(set_code)` is legal under `Limited.of_boosters([set_code])`
+  (including `hob`).
+
+### Incomplete sets and errors
+
+Pass a lowercase set code and a non-negative 64-bit integer `seed`.
+
+- An unknown set code raises `ValueError`.
+- A checked-in set whose collation still includes unadmitted cards (such as
+  `fin` before its remaining cards are authored) is absent from
+  `BoosterCollation.sets()`, and `BoosterCollation.of_set("fin")` raises
+  `ValueError` naming the missing count and sample card names rather than
+  dropping cards silently. `Limited.of_boosters(["fin"])` still accepts the
+  set's admitted cards.
+- `open_packs` accepts `count` from 0 to 100,000 (`ValueError` above that; a
+  negative `seed` or `count` raises `OverflowError`). `open_sealed` requires `packs >= 1` and
+  `packs * pack_size <= 1_000` (the setup card limit), raising `ValueError`
+  otherwise.
+
+Maintainer workflows for regenerating collation tables from a pinned MTGJSON v5
+snapshot and validating Arena distributions against 17Lands live in
+[Booster collation](../managym/cards/tests/cards/README.md#booster-collation).
 
 ## The TLA pool corpus
 

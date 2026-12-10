@@ -17,6 +17,7 @@ impl Game {
     /// suspend stabilization. Completing that choice re-enters this routine
     /// through the ordinary action boundary before priority can be granted.
     pub(crate) fn stabilize_before_priority(&mut self) -> Option<ActionSpace> {
+        debug_assert!(self.state.suspended_decision.is_none() && self.state.cast_caller.is_none());
         self.state.priority_mut().sba_done = false;
         // What led here (combat damage, a turn-based action, a resolution)
         // is a whole state before the first state-based check.
@@ -25,7 +26,10 @@ impl Game {
 
         loop {
             self.refresh_control();
-            self.refresh_visible_library_tops();
+            self.prune_lost_control_play_grants();
+            self.sync_day_night();
+            self.sync_enduring_story();
+            self.refresh_visible_cards();
             // CR 603.3b: finish this placement round before another SBA or
             // collection pass, including after an ordering/target suspension.
             if self.state.trigger_placement.is_some() {
@@ -67,9 +71,45 @@ impl Game {
                 continue;
             }
             self.state.release_resolved_forms();
+            self.release_lost_acquired_links();
             self.state.priority_mut().sba_done = true;
             self.presentation_settled();
             return None;
+        }
+    }
+
+    /// CR 607.5: abilities acquired as a linked set stay linked only while
+    /// their object keeps that set. Once the set is lost, a regained set is
+    /// new, so the cards its first instance exiled are no longer "exiled with"
+    /// it. Normal boards hold no acquired links and return at once.
+    fn release_lost_acquired_links(&mut self) {
+        use crate::state::ability::AbilitySet;
+        let lost = |game: &Game, link: &crate::flow::trigger::ExileLink| {
+            let AbilitySet::Acquired(key) = link.ability_set else {
+                return false;
+            };
+            let Some(id) = game.state.permanent_of(link.source) else {
+                return false;
+            };
+            let view = game.characteristics(id);
+            !view
+                .activated_abilities
+                .iter()
+                .any(|ability| ability.acquired.is_some_and(|grant| grant.key == key))
+                && !view
+                    .triggered_abilities
+                    .iter()
+                    .any(|trigger| trigger.acquired == Some(key))
+        };
+        if self.state.exile_links.iter().any(|link| lost(self, link)) {
+            let kept = self
+                .state
+                .exile_links
+                .iter()
+                .filter(|link| !lost(self, link))
+                .cloned()
+                .collect();
+            *self.state.exile_links_mut() = kept;
         }
     }
 }

@@ -32,6 +32,8 @@ from managym.policy import PolicyRegistry
 from tests.academy.socket_messages import (
     find_offer as _offer,
     make_command as _command,
+    play_frame,
+    send_offer,
     settled_message,
 )
 from tests.academy.test_policy_runtime import IndependentFactory
@@ -55,10 +57,8 @@ def _recorded_traces(directory):
         ]
 
 
-def _assert_hero_payload_is_clean(payload: dict) -> None:
+def _assert_hero_projection_is_clean(data: dict) -> None:
     """The human-facing payload must never leak the villain's hidden info."""
-    data = payload["data"]
-
     # The payload is always from the hero's perspective.
     assert data["agent"]["player_index"] == 0
     assert data["opponent"]["player_index"] == 1
@@ -81,7 +81,7 @@ def _play_full_game(client: TestClient, config: dict, hero_seed: int) -> dict:
 
     Picks uniformly random legal actions from the server-provided action list,
     asserting on every payload that no illegal action is ever produced and no
-    hidden information leaks. Returns the terminal payload.
+    hidden information leaks. Returns the terminal frame.
     """
     rng = random.Random(hero_seed)
     with client.websocket_connect("/ws/play") as websocket:
@@ -89,22 +89,21 @@ def _play_full_game(client: TestClient, config: dict, hero_seed: int) -> dict:
         payload = settled_message(websocket)
 
         for _ in range(MAX_HERO_MOVES):
-            assert payload["type"] in {"observation", "game_over"}, payload
-            _assert_hero_payload_is_clean(payload)
+            frame = play_frame(payload)
+            _assert_hero_projection_is_clean(frame["projection"])
 
-            if payload["type"] == "game_over":
-                assert payload["winner"] in {0, 1, None}
-                assert payload["data"]["game_over"] is True
-                return payload
+            if frame["projection"]["game_over"]:
+                assert frame["winner"] in {0, 1, None}
+                return frame
 
-            actions = payload["actions"]
+            actions = frame["offers"]
             assert actions, "Observation must come with legal actions"
             for action in actions:
-                assert isinstance(action["description"], str)
-                assert action["description"], "Actions must be labeled"
+                assert isinstance(action["label"], str)
+                assert action["label"], "Actions must be labeled"
 
             choice = actions[rng.randrange(len(actions))]
-            websocket.send_json({"type": "action", "index": choice["index"]})
+            send_offer(websocket, payload, choice["id"])
             payload = settled_message(websocket)
 
         pytest.fail("Game did not reach a terminal state within the move budget")
@@ -120,7 +119,7 @@ def isolated_traces(monkeypatch, tmp_path):
 def test_full_game_vs_search_villain(isolated_traces):
     """Full game vs flat-MC search opponent; trace records the opponent config."""
     with TestClient(app) as client:
-        payload = _play_full_game(
+        frame = _play_full_game(
             client,
             {
                 "villain_type": "search",
@@ -131,7 +130,7 @@ def test_full_game_vs_search_villain(isolated_traces):
             },
             hero_seed=1,
         )
-    assert payload["type"] == "game_over"
+    assert frame["projection"]["game_over"]
 
     trace_files = _recorded_traces(isolated_traces)
     assert len(trace_files) == 1
@@ -141,36 +140,23 @@ def test_full_game_vs_search_villain(isolated_traces):
     assert trace_payload["end_reason"] == "game_over"
     assert trace_payload["winner"] in {0, 1, None}
 
-    # The stored game must be loadable through the replay API: always
-    # hero-perspective, villain hand hidden by default, visible on reveal.
-    trace_id = trace_files[0][0]
+    # Replay retains both hands after completion and hides the other seat by default.
+    route = f"/api/traces/{trace_files[0][0]}"
     with TestClient(app) as client:
-        loaded = client.get(
-            f"/api/traces/{trace_id}",
-        ).json()
-        observations = [event["observation"] for event in loaded["events"]]
-        observations.append(loaded["final_observation"])
-        for observation in observations:
-            assert observation["agent"]["player_index"] == 0
-            assert observation["opponent"]["hand"] == []
-
-        revealed = client.get(
-            f"/api/traces/{trace_id}?reveal_hidden=true",
-        ).json()
-        villain_hands = [
-            event["observation"]["opponent"]["hand"]
-            for event in revealed["events"]
-            if event["actor"] == "villain"
-        ]
-        assert villain_hands, "Expected villain decision points in the trace"
-        assert any(hand for hand in villain_hands), (
-            "reveal_hidden must expose the villain's hand"
+        index = client.get(f"{route}/recording").json()
+        choice = next(
+            row["key"] for row in index["positions"] if row["kind"] == "choice"
         )
+        acting = client.get(f"{route}/positions/{choice}").json()
+        revealed = client.get(f"{route}/positions/{choice}?reveal=true").json()
+        assert acting["observation"]["agent"]["player_index"] == 0
+        assert not acting["observation"]["opponent"]["hand"]
+        assert revealed["observation"]["opponent"]["hand"]
 
 
 def test_full_game_vs_random_villain(isolated_traces):
     with TestClient(app) as client:
-        payload = _play_full_game(
+        frame = _play_full_game(
             client,
             {
                 "villain_type": "random",
@@ -180,7 +166,7 @@ def test_full_game_vs_random_villain(isolated_traces):
             },
             hero_seed=2,
         )
-    assert payload["type"] == "game_over"
+    assert frame["projection"]["game_over"]
 
     trace_files = _recorded_traces(isolated_traces)
     assert len(trace_files) == 1
@@ -258,15 +244,15 @@ def test_closed_game_plays_through_and_keeps_its_setup_in_the_stored_trace(
     """Stack labels and public cards keep their names through a whole closed game,
     and the stored trace can still rebuild it."""
     with TestClient(app) as client:
-        payload = _play_full_game(
+        frame = _play_full_game(
             client,
             {"villain_type": "random", "seed": 11, "decklists": "closed"},
             hero_seed=11,
         )
     # The game is over, so the closed deck is named.
-    assert payload["deck_names"]["villain"] == "GW Allies"
-    assert "asset_pack" not in payload
-    assert "main_counts" not in payload["frame"]["projection"]["opponent"]
+    assert frame["deck_names"]["villain"] == "GW Allies"
+    assert "asset_pack" not in frame
+    assert "main_counts" not in frame["projection"]["opponent"]
     trace = _recorded_traces(isolated_traces)[-1][1]
     assert trace["config"]["decklists"] == "closed"
     assert trace["config"]["villain_deck"] == server.GW_ALLIES_DECK
@@ -276,7 +262,7 @@ def test_closed_game_plays_through_and_keeps_its_setup_in_the_stored_trace(
 def test_deck_names_echoed_and_recorded_in_trace(isolated_traces):
     """Named decks: payloads echo display names, traces record identifiers."""
     with TestClient(app) as client:
-        payload = _play_full_game(
+        frame = _play_full_game(
             client,
             {
                 "villain_type": "random",
@@ -287,20 +273,12 @@ def test_deck_names_echoed_and_recorded_in_trace(isolated_traces):
             },
             hero_seed=11,
         )
-        assert payload["deck_names"] == {
+        assert frame["deck_names"] == {
             "hero": "UR Lessons",
             "villain": "GW Allies",
         }
-        assert payload["asset_pack"] == server.CURATED_PACK.reference
-        assert payload["frame"]["asset_pack"] == server.CURATED_PACK.reference
-        assert (
-            payload["frame"]["asset_manifest_hash"]
-            == server.CURATED_PACK.manifest_sha256
-        )
-        assert (
-            payload["recovery"]["asset_manifest_hash"]
-            == server.CURATED_PACK.manifest_sha256
-        )
+        assert frame["asset_pack"] == server.CURATED_PACK.reference
+        assert frame["asset_manifest_hash"] == server.CURATED_PACK.manifest_sha256
 
     trace_files = _recorded_traces(isolated_traces)
     assert trace_files
@@ -311,9 +289,7 @@ def test_deck_names_echoed_and_recorded_in_trace(isolated_traces):
     assert trace["config"]["villain_deck"] == server.GW_ALLIES_DECK
     assert trace["config"]["asset_pack"] == server.CURATED_PACK.reference
 
-    presentation = [
-        beat for event in trace["events"] for beat in event.get("presentation", [])
-    ]
+    presentation = trace["presentation_tracks"]["0"]
     kinds = [beat["kind"]["kind"] for beat in presentation]
     assert {"attack_group", "damage", "died", "turn_started"} <= set(kinds)
     assert [beat["seq"] for beat in presentation] == sorted(
@@ -408,9 +384,7 @@ def test_curated_combat_tape_is_identical_live_trace_and_inspector_fixture(
         pytest.fail("curated combat tape did not reach the next turn")
 
     assert session.trace is not None
-    trace_presentation = [
-        beat for event in session.trace.events for beat in event.presentation
-    ]
+    trace_presentation = session.trace.presentation_tracks[str(session.human_seat)]
     assert trace_presentation == live_presentation
     live_kinds = [beat["kind"]["kind"] for beat in live_presentation]
     combat_start = live_kinds.index("attack_group")
@@ -561,13 +535,19 @@ def test_jeong_matchup_uses_session_scoped_pack_identity(isolated_traces):
     assert session.content_hash == manifest["content_digest"]
     assert session.content_hash != UNVERSIONED_CONTENT_HASH
     assert session.asset_manifest_hash == server.JEONG_INCREMENT_PACK.manifest_sha256
-    assert payload["frame"]["content_hash"] == session.content_hash
-    assert payload["frame"]["asset_manifest_hash"] == session.asset_manifest_hash
-    assert payload["asset_pack"] == server.JEONG_INCREMENT_PACK.reference
+    assert payload["recovery"]["frame"]["content_hash"] == session.content_hash
+    assert (
+        payload["recovery"]["frame"]["asset_manifest_hash"]
+        == session.asset_manifest_hash
+    )
+    assert (
+        payload["recovery"]["frame"]["asset_pack"]
+        == server.JEONG_INCREMENT_PACK.reference
+    )
 
-    replay = session.canonical_replay()
-    assert replay.content_hash == session.content_hash
-    assert replay.asset_manifest_hash == session.asset_manifest_hash
+    identity = session.attempt_store.load(session.match_id)["frame_identity"]
+    assert identity["content_hash"] == session.content_hash
+    assert identity["asset_manifest_hash"] == session.asset_manifest_hash
 
 
 def _stub_action(
@@ -713,7 +693,7 @@ CONFIG: dict[str, Any] = {
 
 def finish(game: server.GameSession) -> None:
     for index in range(100):
-        frame = game.current_message()["frame"]
+        frame = game.current_message()["recovery"]["frame"]
         if frame["status"] == "game_over":
             return
         offer = next(
@@ -739,11 +719,11 @@ def finish(game: server.GameSession) -> None:
 
 
 @pytest.mark.parametrize("seat", [0, 1])
-def test_native_seats_complete_record_reconstruct_and_study(
+def test_native_seats_complete_record_and_reconstruct(
     tmp_path: Path, seat: int
 ) -> None:
     game = server.GameSession(tmp_path)
-    frame = game.new_game({**CONFIG, "human_seat": seat})["frame"]
+    frame = game.new_game({**CONFIG, "human_seat": seat})["recovery"]["frame"]
     assert frame["projection"]["agent"]["player_index"] == seat
     assert frame["prompt"]["actor"] == seat
     assert game.trace is not None
@@ -763,13 +743,10 @@ def test_native_seats_complete_record_reconstruct_and_study(
     assert human["seat"] == seat
     recording = Recording(game.match_id, payload)
     choices = [p for p in recording.positions if p.kind == "choice"]
-    assert choices and all(p.decision.viewer == seat for p in choices if p.decision)
+    assert choices and all(recording.read(p.key)["viewer"] == seat for p in choices)
     source = recording.read(choices[0].key)
     assert source["observation"]["agent"]["player_index"] == seat
-    restored = game.fork_study(choices[0].key)
-    assert restored is not None
-    prepared = trace_store.prepare_trace_payload(payload)
-    assert prepared["events"][0]["observation"]["agent"]["player_index"] == seat
+    assert recording.read("after:0")["viewer"] == seat
 
 
 def test_mana_tap_setup_records_default_off_identically_and_rejects_flags() -> None:
@@ -853,14 +830,19 @@ def test_mana_tap_survives_reconnect_and_records_source(
             position = next(
                 p
                 for p in recording.positions
-                if p.decision
-                and p.decision.command_id == "float"
-                and p.kind == "choice"
+                if p.kind == "choice"
+                and payload["events"][p.event_index]["decision"]["command"][
+                    "command_id"
+                ]
+                == "float"
             )
             decision = recording.read(position.key)["decision"]
             assert decision["frame"] == pending
-            assert decision["offer"] == tap
-            assert decision["command"] == command
+            assert decision["offer_id"] == tap["id"]
+            assert (
+                payload["events"][position.event_index]["decision"]["command"]
+                == command
+            )
 
 
 def _rematch(ws: Any, game: str, **fields: Any) -> dict[str, Any]:
@@ -997,7 +979,9 @@ def test_rematch_keeps_imported_sideboards_and_takes_a_named_opponent(
             assert played.to_rust()[seat].sideboard == {"Swamp": 1}
             assert played.to_rust()[1 - seat].sideboard == {"Forest": 1}
             assert played.to_rust().decklists == "closed"
-            assert next_game["frame"]["projection"]["opponent"]["hand"] == []
+            assert (
+                next_game["recovery"]["frame"]["projection"]["opponent"]["hand"] == []
+            )
     finally:
         for game_id in list(server.LIVE_GAMES):
             server.end_game(game_id, "test")
@@ -1031,7 +1015,7 @@ def test_watch_setup_admits_imports(
 
 def test_native_draw_is_recorded_as_a_draw(tmp_path: Path) -> None:
     game = server.GameSession(tmp_path)
-    frame = game.new_game(CONFIG)["frame"]
+    frame = game.new_game(CONFIG)["recovery"]["frame"]
     keep = _offer(frame, action_type="CHOOSE_MODE", label="Keep hand")
     assert game.hero_command(_command(frame, keep, "keep"))["status"] == "accepted"
     assert game.env is not None
@@ -1073,7 +1057,7 @@ def test_player_targets_name_roles_at_either_native_seat(
         }
     )
     for index in range(100):
-        frame = game.current_message()["frame"]
+        frame = game.current_message()["recovery"]["frame"]
         targets = {
             subject["object"]["subject"]["id"]: offer["label"]
             for offer in frame["offers"]

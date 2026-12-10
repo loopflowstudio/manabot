@@ -11,7 +11,7 @@ import pytest
 import managym
 from managym.academy import server
 from managym.academy.opponent import opponent_catalog, set_policy_registry
-from managym.academy.watch import WatchRequest, create_watch, inspect_watch, step_watch
+from managym.academy.watch import WatchRequest, create_watch, step_watch
 from managym.policy import (
     JSONValue,
     PolicyDecision,
@@ -20,7 +20,8 @@ from managym.policy import (
     PolicySpec,
     PolicyView,
 )
-from tests.academy.socket_messages import settled_message
+from tests.academy.recordings import choice_at, recording_index
+from tests.academy.socket_messages import play_frame, settled_message
 
 
 @dataclass
@@ -86,7 +87,7 @@ def test_independent_policies_watch_both_seats_and_cleanup(
     )
     for revision in range(8):
         step_watch(created["id"], revision)
-        row = inspect_watch(created["id"], revision)
+        row = choice_at(created["id"], revision)
         assert row["outputs"]["probabilities"] == []
         assert row["outputs"]["value"] is None
         assert row["observation"]["opponent"]["hand"] == []
@@ -123,11 +124,62 @@ def test_independent_policies_watch_both_seats_and_cleanup(
     assert all(factory.sessions[0].closed for factory in (first, second))
     # Replay needs neither registry nor a reconstructed policy.
     set_policy_registry(PolicyRegistry(providers={}))
-    from managym.academy.replay_index import load_canonical_replay
-    from managym.academy.trace import load_trace
+    positions = recording_index(created["id"])["positions"]
+    assert sum(position["kind"] == "choice" for position in positions) == 9
 
-    replay = load_canonical_replay(load_trace(created["id"]))
-    assert len(replay.decisions) == 9
+
+@pytest.mark.parametrize("card_frames", [False, True])
+def test_scene_checkpoint_watch_scores_the_complete_native_offer_set(
+    registry: PolicyRegistry,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    card_frames: bool,
+) -> None:
+    from manabot.backends import inference
+    from manabot.backends.torch.checkpoint import BACKEND
+    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.env.decision_settings import DecisionSettings
+    from manabot.scene.rows import SceneSpace
+    from manabot.sim.policy_provider import BaselineFactory
+
+    device = "mlx" if inference.mlx_available() else "cpu"
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", device)
+    path = tmp_path / "scene.safetensors"
+    space = SceneSpace(
+        DecisionSettings(max_actions=1, action_overflow="first-legal"), card_frames
+    )
+    BACKEND.save_policy(
+        ScenePolicy(
+            160 if card_frames else 16, 2, depth=1, space=space, card_frames=card_frames
+        ),
+        space,
+        path,
+        player_configs=None,
+    )
+    factory = BaselineFactory(
+        PolicySpec("manabot", artifact=str(path), config={"deterministic": True})
+    )
+    key = registry.register(factory)
+    descriptor = registry.descriptor(key)
+    assert descriptor.incompatibility is None
+    assert not descriptor.supports_search
+    assert "Scene" in (descriptor.search_reason or "")
+    precision = "bf16" if device == "mlx" and card_frames else "float32"
+    assert descriptor.runner.endswith(f":{device}:{precision}")
+    created = create_watch(WatchRequest(players=[f"policy:{key}", "random"], seed=609))
+    for revision in range(12):
+        step_watch(created["id"], revision)
+        row = choice_at(created["id"], revision)
+        probabilities = row["outputs"]["probabilities"]
+        if row["decision"]["viewer"] == 0 and len(probabilities) > 1:
+            assert sum(probabilities) == pytest.approx(1)
+            assert min(probabilities) > 0
+            assert probabilities[row["outputs"]["action"]] == max(probabilities)
+            assert row["outputs"]["value"] is not None
+            assert not row["observation"]["opponent"]["hand"]
+            break
+    else:
+        pytest.fail("Scene never scored a decision with multiple native offers")
 
 
 def test_policy_identity_rejects_runner_change(registry: PolicyRegistry) -> None:
@@ -165,7 +217,7 @@ def test_failed_opponent_policy_preserves_commitment_until_explicit_retry(
             for attempt in range(20):
                 if payload.get("mirror_retry"):
                     break
-                frame = payload.get("frame") or payload["update"]["frame"]
+                frame = play_frame(payload)
                 command = {
                     "command_id": f"human.{attempt}",
                     "match_id": frame["match_id"],
@@ -357,10 +409,11 @@ def test_completed_independent_game_replays_without_a_provider(
     assert all(session.closed for session in factory.sessions)
     server.end_game(created["id"], "test")
     set_policy_registry(PolicyRegistry(providers={}))
-    retained = inspect_watch(created["id"], 0)
-    assert retained["finished"]
+    retained = choice_at(created["id"], 0)
+    index = recording_index(created["id"])
+    assert index["status"] == "completed"
     assert retained["outputs"]["probabilities"] == []
-    assert retained["identities"][0]["inference"]["runtime"]["id"] == key
+    assert index["players"][0]["inference"]["runtime"]["id"] == key
 
 
 def test_provider_presentation_alias_and_additive_discovery(
@@ -457,14 +510,10 @@ def test_historical_extension_selection_has_no_named_provider_preference(
     from types import SimpleNamespace
 
     from managym.academy import extensions
-    from managym.academy.extensions import CheckpointRegistration
     from managym.bots import VerifiedArena
 
     class Extension:
         name = "Independent replay tools"
-
-        def checkpoint_registration(self, seed: int) -> CheckpointRegistration:
-            raise NotImplementedError
 
         def verify_arena(self, record: dict[str, object]) -> VerifiedArena:
             raise NotImplementedError
@@ -541,8 +590,7 @@ def test_registered_aliases_distinguish_catalog_and_watch_identities(
         WatchRequest(players=[f"policy:{key}" for key in keys], seed=42)
     )
     step_watch(created["id"], 0)
-    recorded = inspect_watch(created["id"], 0)
-    assert {p["name"] for p in recorded["identities"]} == {
+    assert {p["name"] for p in recording_index(created["id"])["players"]} == {
         "Independent · uniform",
         "Independent · action-only",
     }
@@ -587,7 +635,7 @@ def test_receipt_and_cached_resume_are_published_before_bot_finishes(
                 credentials = {"game": payload["game"]}
                 receipt = None
                 for attempt in range(20):
-                    frame = payload.get("frame") or payload["update"]["frame"]
+                    frame = play_frame(payload)
                     command = {
                         "command_id": f"controlled.{attempt}",
                         "match_id": frame["match_id"],
@@ -752,18 +800,75 @@ def test_observe_policies_delivers_recent_events_to_waiting_seat(
     )
     for revision in range(12):
         step_watch(created["id"], revision)
+    # Exclude setup so a missing Command event batch cannot pass on the
+    # strength of the opening hands alone.
     waiting_with_events = [
         view
         for factory in (first, second)
-        for view in factory.sessions[0].seen
+        for view in factory.sessions[0].seen[1:]
         if not view.choices and view.observation.recent_events
     ]
-    assert waiting_with_events
+    opponent_draws = []
     for view in waiting_with_events:
         assert all(
             int(card.zone) != int(managym.enums.ZoneEnum.HAND)
             for card in view.observation.opponent_cards
         )
+        opponent_draws.extend(
+            event
+            for event in view.observation.recent_events
+            if event.event_type == managym.EventTypeEnum.CARD_MOVED
+            and event.from_zone == managym.ZoneEnum.LIBRARY
+            and event.to_zone == managym.ZoneEnum.HAND
+            and event.controller_id != view.observation.agent.player_index
+        )
+    assert opponent_draws
+    assert all(
+        (event.source_kind, event.source_id, event.source_incarnation)
+        == (managym.EventEntityKindEnum.NONE, -1, -1)
+        for event in opponent_draws
+    )
+
+
+def test_policy_event_projection_keeps_waiting_seat_mulligan_slots() -> None:
+    from managym._managym import _observation_for_player_with_events
+
+    config = server._parse_game_config({"villain_type": "random", "seed": 42})
+    players = config.to_rust()
+    env = managym.Env(seed=config.seed)
+    env.reset(players)
+
+    def hand_moves(
+        obs: managym.Observation, controller: int
+    ) -> list[managym.EventData]:
+        return [
+            event
+            for event in obs.recent_events
+            if event.event_type == managym.EventTypeEnum.CARD_MOVED
+            and event.controller_id == controller
+            and event.from_zone == managym.ZoneEnum.LIBRARY
+            and event.to_zone == managym.ZoneEnum.HAND
+        ]
+
+    env.step(1)
+    acting, *_ = env.step(1)
+    waiting = 1 - int(acting.agent.player_index)
+    projected = _observation_for_player_with_events(env, waiting)
+    own = hand_moves(projected, waiting)
+    opponent = hand_moves(projected, 1 - waiting)
+    assert len(own) == len(opponent) == 7
+    assert all(event.source_kind == managym.EventEntityKindEnum.CARD for event in own)
+    assert all(event.source_id >= 0 for event in own)
+    assert all(
+        (event.source_kind, event.source_id, event.source_incarnation)
+        == (managym.EventEntityKindEnum.NONE, -1, -1)
+        for event in opponent
+    )
+    assert not env.observation_for_player(waiting).recent_events
+
+    # The opening deal is quiet. Reset must not surface the prior game's redraws.
+    env.reset(players)
+    assert not _observation_for_player_with_events(env, waiting).recent_events
 
 
 def test_policy_load_observe_and_watch_failures_log_tracebacks(

@@ -67,3 +67,32 @@ fn disa_returns_your_lhurgoyf_card_from_a_graveyard_move_except_from_the_battlef
     assert!(s.game().state.pending_triggers.is_empty());
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
+
+/// Discarding a hand puts each Tarmogoyf onto the battlefield through its own
+/// Disa trigger, while the discarded non-Lhurgoyf cards stay in the graveyard.
+#[test]
+fn disa_returns_each_discarded_lhurgoyf() {
+    use crate::support::{
+        game::{clear_hand, force_new_card_in_hand},
+        play::{cast, choose_mode},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Disa the Restless", "Tarmogoyf", "Gray Ogre", "Mind Twist"]);
+    s.force_permanent_on_battlefield(0, "Disa the Restless");
+    clear_hand(&mut s, 0);
+    let goyfs = [0, 1].map(|_| force_new_card_in_hand(&mut s, 0, "Tarmogoyf"));
+    let ogres = [0, 1].map(|_| force_new_card_in_hand(&mut s, 0, "Gray Ogre"));
+    force_new_card_in_hand(&mut s, 0, "Mind Twist");
+    s.set_player_mana_pool(0, "4B");
+    cast(&mut s, "Mind Twist");
+    choose_mode(&mut s, 4);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    for goyf in goyfs {
+        assert_eq!(zone_of(&s, goyf), Some(ZoneType::Battlefield));
+    }
+    for ogre in ogres {
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    }
+}

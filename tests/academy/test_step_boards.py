@@ -209,14 +209,14 @@ def test_trace_retains_per_line_boards_and_recording_read_returns_them(
     cast_seq = next(seq for seq, kind in kinds.items() if kind == "cast")
     damage_seq = next(seq for seq, kind in kinds.items() if kind == "damage")
     died_seq = next(seq for seq, kind in kinds.items() if kind == "died")
+    cast_revision = payload["presentation_tracks"][str(session.human_seat)][cast_seq][
+        "from_revision"
+    ]
     consequences_pos = next(
         pos
         for pos in recording.positions
         if pos.kind == "consequences"
-        and any(
-            int(ev["seq"]) == cast_seq
-            for ev in payload["events"][pos.event_index].get("presentation", [])
-        )
+        and payload["events"][pos.event_index]["revision"] == cast_revision
     )
     read = recording.read(consequences_pos.key)
     assert read["boards"], "expected mid-step boards on the consequences transition"
@@ -277,12 +277,11 @@ def test_auto_passes_emit_null_caused_by() -> None:
             }
         )
     assert game.trace is not None
+    automatic = {step.revision for step in game.trace.events if step.auto}
     auto_passes = [
         ev
-        for trace_ev in game.trace.events
-        if trace_ev.auto
-        for ev in trace_ev.presentation
-        if ev["kind"]["kind"] == "passed"
+        for ev in game.trace.presentation_tracks[str(game.human_seat)]
+        if ev["from_revision"] in automatic and ev["kind"]["kind"] == "passed"
     ]
     assert auto_passes, "expected at least one priority-stop auto-pass"
     assert all(ev["caused_by"] is None for ev in auto_passes)

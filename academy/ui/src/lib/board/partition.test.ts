@@ -51,6 +51,14 @@ describe('partition drafting helpers', () => {
     });
   });
 
+  it('labels both revealed piles when the other player chooses', () => {
+    const group = { ...partitionGroup(), public: true };
+    expect(partitionWords(group, [4, 5])).toEqual({
+      text: 'Confirm split (2 / 3)',
+      plan: 'First pile 2 · Second pile 3',
+    });
+  });
+
   it('summarizes empty, partial, all-up, and mid-group splits cleanly', () => {
     const start = partitionGroup();
     expect(partitionWords(start, [])).toEqual({

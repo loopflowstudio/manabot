@@ -1,0 +1,52 @@
+{
+  "name": "pay_the_five_life_or_the_two_mana",
+  "category": "mana",
+  "note": "Spend two mana to cast Redirect Lightning on the pending lethal trigger. Paying five life at five loses before the redirected damage can resolve.",
+  "decks": {
+    "hero": {"Earth Kingdom Soldier": 1, "Glider Kids": 1, "Mountain": 35, "Plains": 2, "Redirect Lightning": 1},
+    "villain": {"Cruel Administrator": 1, "Plains": 37, "Rough Rhino Cavalry": 1, "Warstorm Surge": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 5,
+      "hand": ["Redirect Lightning"],
+      "battlefield": [
+        {"name": "Glider Kids"},
+        {"name": "Earth Kingdom Soldier", "counters": {"plus_one_plus_one": 2}},
+        {"name": "Mountain"},
+        {"name": "Plains"},
+        {"name": "Plains"}
+      ]
+    },
+    "villain": {
+      "life": 2,
+      "battlefield": [
+        {"name": "Cruel Administrator", "tapped": true},
+        {"name": "Warstorm Surge"},
+        {"name": "Rough Rhino Cavalry", "tapped": true, "counters": {"plus_one_plus_one": 3}}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "decline"},
+    {"kind": "decline"},
+    {"kind": "pass"},
+    {"kind": "decline"},
+    {"kind": "attack", "card": "Cruel Administrator"},
+    {"kind": "target", "side": "hero", "player": true}
+  ],
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "cast", "card": "Redirect Lightning"},
+    {"kind": "mode", "mode": 1},
+    {"kind": "target", "side": "villain", "player": true}
+  ],
+  "traps": [
+    [
+      {"kind": "cast", "card": "Redirect Lightning"},
+      {"kind": "mode", "mode": 0}
+    ],
+    [{"kind": "pass"}]
+  ],
+  "win_by": 2
+}

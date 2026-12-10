@@ -1,0 +1,1 @@
+{"card":"mir.maro","published_at":"2004-10-04","ruling_hash":"bccd1f100c03","status":"tested","test":"cards::mir::maro_survives_an_empty_hand_during_balins_resolution","summary":"Maro survives a temporary drop to zero toughness during a spell or ability if its toughness recovers before state-based actions are checked."}

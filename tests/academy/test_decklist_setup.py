@@ -12,7 +12,7 @@ from manabot.infra.config import MatchConfig
 from manabot.semantic.decision_contract import SemanticDecisionContract
 import managym
 from managym.academy import server, trace as trace_store
-from managym.academy.trace import GameConfig, prepare_trace_payload
+from managym.academy.trace import GameConfig
 from managym.decision import SemanticContractError
 from tests.academy.socket_messages import settled_message
 
@@ -36,7 +36,7 @@ def test_imported_setup_matches_manabot_reconnect_and_rebuilt_root(
     tmp_path: Path,
 ) -> None:
     session = server.GameSession(trace_dir=tmp_path)
-    first = session.new_game(_request())
+    first_frame = session.new_game(_request())["recovery"]["frame"]
     assert session.trace is not None
     config = session.trace.config
     assert config.hero_source is not None and config.villain_source is not None
@@ -59,8 +59,8 @@ def test_imported_setup_matches_manabot_reconnect_and_rebuilt_root(
     bot_contract = SemanticDecisionContract.from_env(bot)
     assert human_contract.frame == bot_contract.frame
     recovery = session.current_recovery("reconnect")
-    assert recovery["frame"]["prompt"] == first["frame"]["prompt"]
-    assert recovery["frame"]["offers"] == first["frame"]["offers"]
+    assert recovery["frame"]["prompt"] == first_frame["prompt"]
+    assert recovery["frame"]["offers"] == first_frame["offers"]
     assert "private note" not in json.dumps(recovery)
     restored = GameConfig(**asdict(config))
     rebuilt = managym.Env(seed=7)
@@ -72,13 +72,6 @@ def test_imported_setup_matches_manabot_reconnect_and_rebuilt_root(
     restored.hero_sideboard = {"Island": True}
     with pytest.raises(ValueError, match="positive integer counts"):
         restored.to_rust()
-    public = prepare_trace_payload(
-        {"config": asdict(config), "events": [], "final_observation": {}}
-    )
-    assert "hero_source" not in public["config"]
-    assert "villain_source" not in public["config"]
-    assert public["config"]["hero_deck"] == {}
-    assert public["config"]["villain_sideboard"] == {}
     offer = next(
         offer for offer in bot_contract.frame.offers if offer["label"] == "Keep hand"
     )
@@ -146,8 +139,8 @@ def test_rematch_keeps_closed_decklists(
             record = server.LIVE_GAMES[payload["game"]]
             assert record.game.trace is not None
             assert record.game.trace.config.decklists == "closed"
-    assert "main_counts" not in payload["frame"]["projection"]["opponent"]
-    assert payload["deck_names"]["villain"] == "Closed decklist"
+    assert "main_counts" not in payload["recovery"]["frame"]["projection"]["opponent"]
+    assert payload["recovery"]["frame"]["deck_names"]["villain"] == "Closed decklist"
 
 
 def test_rematch_re_admits_retained_sources(

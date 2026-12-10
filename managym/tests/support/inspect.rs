@@ -7,6 +7,7 @@ use managym::{
         action::{Action, ActionSpace, ActionSpaceKind, ActionType},
         observation::{Observation, PermanentData},
     },
+    cards::tokens::{name_value, TokenKind},
     flow::event::GameEvent,
     flow::turn::{PhaseKind, StepKind},
     state::{
@@ -296,6 +297,30 @@ pub fn tapped(s: &Scenario, id: PermanentId) -> bool {
     permanent(s, id).tapped
 }
 
+/// Check that policy input can encode the suspended frame containing these tokens.
+pub fn assert_execution_tokens(s: &Scenario, expected: &[(TokenKind, &str)]) {
+    use managym::agent::{
+        observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
+        record_vocabulary::missing_program_tokens,
+    };
+
+    let observation = Observation::new(s.game(), []);
+    InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
+    let frame = observation
+        .continuation
+        .iter()
+        .find(|frame| {
+            expected.iter().all(|&(kind, name)| {
+                frame
+                    .effect_execution
+                    .contains(&(kind as u16, name_value(name)))
+            })
+        })
+        .unwrap_or_else(|| panic!("no suspended frame contains {expected:?}"));
+    let missing = missing_program_tokens(&frame.effect_execution);
+    assert!(missing.is_empty(), "unregistered tokens: {missing:?}");
+}
+
 /// A battlefield permanent's row as player 0 observes it, on either side.
 pub fn observed(s: &Scenario, id: PermanentId) -> PermanentData {
     let permanent = s.game().state.permanents[id].as_ref().unwrap();
@@ -357,6 +382,17 @@ pub fn can_cast(s: &Scenario, id: ObjectId) -> bool {
         id,
         |a| matches!(a, Action::CastSpell { object, .. } if *object == id),
         |a| matches!(a, Action::CastSpell { .. }),
+    )
+    .is_some()
+}
+
+pub fn can_play_land(s: &Scenario, id: ObjectId) -> bool {
+    let id = now(s, id);
+    find_object_action_index(
+        s,
+        id,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == id),
+        |a| matches!(a, Action::PlayLand { .. }),
     )
     .is_some()
 }
@@ -540,15 +576,11 @@ pub fn assert_choice_contract(s: &Scenario) {
     let commands: Vec<Command> = frame
         .offers
         .iter()
-        .map(|offer| {
-            assert!(offer.choices.is_empty());
-            Command {
-                command_id: format!("elemental-choice-{}", offer.id.0),
-                expected_revision: frame.revision,
-                offer_id: offer.id.0,
-                answers: vec![],
-                object_preconditions: vec![],
-            }
+        .map(|offer| Command {
+            command_id: format!("elemental-choice-{}", offer.id.0),
+            expected_revision: frame.revision,
+            offer_id: offer.id.0,
+            object_preconditions: vec![],
         })
         .collect();
     // An offer the frame does not publish is rejected and changes nothing.

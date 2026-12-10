@@ -1,0 +1,352 @@
+[
+  {
+    "key": "gtc.aetherize",
+    "scryfall_id": "33303859-c6e0-4ebd-bb5f-44be7f5d7459",
+    "name": "Aetherize",
+    "mana_cost": "{3}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"}
+        },
+        "to": "Hand"
+      }
+    ],
+    "text_box": "Return all attacking creatures to their owner's hand."
+  },
+  {
+    "key": "gtc.angelic_edict",
+    "scryfall_id": "e24b62d3-c200-4330-a255-92d77f01ba44",
+    "name": "Angelic Edict",
+    "mana_cost": "{4}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Enchantment"]
+        },
+        "to": "Exile"
+      }
+    ],
+    "text_box": "Exile target creature or enchantment."
+  },
+  {
+    "key": "gtc.aurelia_the_warleader",
+    "scryfall_id": "4ec18e35-05e4-4bfc-b32b-c3e71c95a71d",
+    "name": "Aurelia, the Warleader",
+    "mana_cost": "{2}{W}{W}{R}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Angel"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying", "haste", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": "This",
+            "per": "Object",
+            "attackers": "Any",
+            "nth": 1
+          },
+          "program": [
+            {
+              "effect": "Untap",
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              }
+            },
+            {"effect": "AdditionalCombatPhase"}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, vigilance, haste\nWhenever Aurelia attacks for the first time each turn, untap all creatures you control. After this phase, there is an additional combat phase."
+  },
+  {
+    "key": "gtc.boros_charm",
+    "scryfall_id": "d4ddf9cc-40a7-4b4f-bb51-b08171453c9a",
+    "name": "Boros Charm",
+    "mana_cost": "{W}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Modal",
+        "modes": [
+          [
+            {
+              "effect": "DealDamage",
+              "amount": 4,
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_type": "Planeswalker"
+              }
+            }
+          ],
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_types_any": [
+                    "Artifact",
+                    "Battle",
+                    "Creature",
+                    "Enchantment",
+                    "Land",
+                    "Planeswalker"
+                  ]
+                }
+              },
+              "modification": {"AddKeywords": ["indestructible"]},
+              "duration": "EndOfTurn"
+            }
+          ],
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+              "modification": {"AddKeywords": ["double_strike"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        ]
+      }
+    ],
+    "text_box": "Choose one —\n• Boros Charm deals 4 damage to target player or planeswalker.\n• Permanents you control gain indestructible until end of turn.\n• Target creature gains double strike until end of turn."
+  },
+  {
+    "key": "gtc.boros_guildgate",
+    "scryfall_id": "a0b447a8-524b-4bda-b975-7e194fd741fb",
+    "name": "Boros Guildgate",
+    "types": ["Land"],
+    "subtypes": ["Gate"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {R} or {W}."
+  },
+  {
+    "key": "gtc.consuming_aberration",
+    "scryfall_id": "6354de66-f7f8-4e33-98d0-52624d3d7828",
+    "name": "Consuming Aberration",
+    "mana_cost": "{3}{U}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Horror"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You"},
+          "program": [
+            {"effect": "MillUntil", "player": "EachOpponent", "predicate": {"card_type": "Land"}}
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "Opponent"}}
+                }
+              },
+              "toughness": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "Opponent"}}
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Consuming Aberration's power and toughness are each equal to the number of cards in your opponents' graveyards.\nWhenever you cast a spell, each opponent reveals cards from the top of their library until they reveal a land card, then puts those cards into their graveyard."
+  },
+  {
+    "key": "gtc.dimir_guildgate",
+    "scryfall_id": "4951bf75-1a88-4c85-b4e9-063d84f1dabf",
+    "name": "Dimir Guildgate",
+    "types": ["Land"],
+    "subtypes": ["Gate"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {U} or {B}."
+  },
+  {
+    "key": "gtc.gruul_guildgate",
+    "scryfall_id": "99c54269-8798-4023-836f-640103e08ce0",
+    "name": "Gruul Guildgate",
+    "types": ["Land"],
+    "subtypes": ["Gate"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {R} or {G}."
+  },
+  {
+    "key": "gtc.orzhov_guildgate",
+    "scryfall_id": "000d609c-deb7-4bd7-9c1d-e20fb3ed4f5f",
+    "name": "Orzhov Guildgate",
+    "types": ["Land"],
+    "subtypes": ["Gate"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {W} or {B}."
+  },
+  {
+    "key": "gtc.prime_speaker_zegana",
+    "scryfall_id": "f30dfb8e-f540-45ab-a4e8-63425099646a",
+    "name": "Prime Speaker Zegana",
+    "mana_cost": "{2}{U}{U}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Wizard"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "DrawCards",
+              "count": {"value": "Property", "of": "This", "property": "Power"}
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "plus_one_plus_one",
+        "count": {
+          "value": "Arithmetic",
+          "op": "Max",
+          "left": {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "property": "Power",
+            "aggregate": "Max"
+          },
+          "right": 0
+        }
+      }
+    ],
+    "text_box": "Prime Speaker Zegana enters with X +1/+1 counters on it, where X is the greatest power among other creatures you control.\nWhen Prime Speaker Zegana enters, draw cards equal to its power."
+  },
+  {
+    "key": "gtc.simic_guildgate",
+    "scryfall_id": "1ce3f6f2-c52c-4fb8-afa0-b1ea723bb4c6",
+    "name": "Simic Guildgate",
+    "types": ["Land"],
+    "subtypes": ["Gate"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {G} or {U}."
+  }
+]

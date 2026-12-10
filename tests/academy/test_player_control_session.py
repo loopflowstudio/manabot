@@ -73,7 +73,7 @@ def test_bloodbending_pending_discard_recovers_and_commits_once(
         with client.websocket_connect("/ws/play") as socket:
             socket.send_json({"type": "new_game", "config": _request()})
             initial = settled_message(socket)
-            frame = initial["frame"]
+            frame = initial["recovery"]["frame"]
             for index in range(300):
                 controls = frame["projection"].get("player_controls", [])
                 if frame["action_space"] == "DISCARD" and any(
@@ -181,7 +181,7 @@ def test_resume_preserves_private_opening_bottom_offers(
         with client.websocket_connect("/ws/play") as socket:
             socket.send_json({"type": "new_game", "config": _request()})
             initial = settled_message(socket)
-            frame = ExperienceFrame.model_validate(initial["frame"])
+            frame = ExperienceFrame.model_validate(initial["recovery"]["frame"])
             mulligan = next(
                 offer for offer in frame.offers if offer.label == "Mulligan"
             )

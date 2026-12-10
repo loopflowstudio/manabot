@@ -12,17 +12,20 @@
   const SVG_MANA = new Set(['W', 'U', 'B', 'R', 'G']);
   const COLORS: Record<string, string> = { W: 'w', U: 'u', B: 'b', R: 'r', G: 'g', C: 'c' };
   function kind(symbol: string): string {
+    if (symbol.endsWith('/P')) return COLORS[symbol.slice(0, -2)] ?? 'generic';
     if (symbol.includes('/')) return `hybrid ${symbol.split('/').map(part => COLORS[part] ?? '').join(' ')}`;
     return COLORS[symbol] ?? 'generic';
   }
   const GLYPHS: Record<string, string> = { W: 'W', U: 'U', B: 'B', R: 'R', G: 'G', C: '◇' };
   function glyph(symbol: string): string {
+    if (symbol === 'P' || symbol.endsWith('/P')) return 'Φ';
+    if (symbol.startsWith('2/')) return '2';
     if (symbol.includes('/')) return '';
     return GLYPHS[symbol] ?? symbol;
   }
   function style(symbol: string): string | undefined {
-    if (!symbol.includes('/')) return undefined;
-    const [left, right] = symbol.split('/').map(part => `var(--pip-${COLORS[part] ?? 'c'})`);
+    if (!symbol.includes('/') || symbol.endsWith('/P')) return undefined;
+    const [left, right] = symbol.split('/').map(part => `var(--pip-${COLORS[part] ?? 'generic'})`);
     return `background: linear-gradient(135deg, ${left} 50%, ${right} 50%)`;
   }
 </script>

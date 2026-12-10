@@ -53,7 +53,7 @@ function board(game = GAME): ServerMessage {
   const recovery = structuredClone(fixture.recovery);
   recovery.frame.match_id = game;
   recovery.accepted_commands = [];
-  return { type: 'observation', data: recovery.frame.projection, actions: [], recovery, game, opponent_label: 'Random', setup: { villain_type: 'random' } };
+  return { type: 'observation', recovery, game, opponent_label: 'Random', setup: { villain_type: 'random' } };
 }
 
 const latest = (): FakeSocket => FakeSocket.opened.at(-1)!;
@@ -124,7 +124,7 @@ describe('taking up a game by its id', () => {
     recovery.frame.offers = [];
     recovery.frame.winner = 0;
     recovery.frame.projection.game_over = true;
-    latest().receive({ type: 'game_over', data: recovery.frame.projection, winner: 0, recovery, game: GAME, opponent_label: 'Random', setup: { villain_type: 'random' } });
+    latest().receive({ type: 'game_over', recovery, game: GAME, opponent_label: 'Random', setup: { villain_type: 'random' } });
     expect(gameStore.gameOver).toBe(true);
     latest().drop();
 
@@ -197,7 +197,7 @@ describe('taking up a game by its id', () => {
     const over = board();
     if (over.type !== 'observation' || !over.recovery) throw new Error('fixture');
     over.recovery.frame.projection.game_over = true;
-    latest().receive({ type: 'game_over', data: over.recovery.frame.projection, winner: 0, recovery: over.recovery, game: GAME });
+    latest().receive({ type: 'game_over', recovery: over.recovery, game: GAME });
     expect(gameStore.gameOver).toBe(true);
     expect(storedGame()).toBeNull();
     expect(window.sessionStorage.getItem(`academy.tab.${GAME}`)).toBeNull();

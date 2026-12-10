@@ -2,6 +2,6 @@
 - loop:
     - experiment-run
     - experiment-report
-    - pr-publish
+    - review-and-publish
     - interactive: experiment-review
 - graph: deliver

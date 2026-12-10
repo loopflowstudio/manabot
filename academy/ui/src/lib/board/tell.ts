@@ -403,6 +403,8 @@ export function tell(
     }
     case 'turn_started':
       return [txt(`Turn ${kind.turn_number} · ${subjectName(kind.player, players)}`)];
+    case 'day_night':
+      return [txt(`It became ${kind.to}`)];
   }
 }
 

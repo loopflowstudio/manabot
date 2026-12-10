@@ -12,9 +12,9 @@ import torch
 
 from experiments import eval_precision_profile as experiment
 from manabot.backends.torch.checkpoint import save_checkpoint
+from manabot.backends.torch.placement import load_torch_policy
 from manabot.backends.torch.policy import ActorCritic, GameObjectAttention
 from manabot.env.observation import ObservationSpace
-from manabot.eval.agent_loader import load_torch_policy
 from manabot.eval.pairing import PairingSpec
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import file_sha256

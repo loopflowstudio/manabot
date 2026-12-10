@@ -1,0 +1,14 @@
+# Code fork for model and observation architecture, belief, and search research.
+- kickoff
+- ml-review
+- write-docs
+- loop:
+    - loop:
+        - loop:
+            - cmd: sync
+            - ml-implement              # one ML/architecture/experiment slice; updates scratch/plan.md and decides: next slice or review
+        - ml-review
+    - compress
+    - review-and-publish
+    - interactive: ship-review
+- graph: deliver

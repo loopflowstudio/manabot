@@ -9,7 +9,7 @@ pub(super) mod groups;
 #[cfg(test)]
 mod tests;
 
-use super::observation::Observation;
+use super::observation::{Observation, PlayerData};
 use crate::{
     flow::{
         event::{GameEvent, ObjectEventRef},
@@ -71,8 +71,8 @@ impl PublicBoard {
             && a.turn.active_player_id == b.turn.active_player_id
             && a.turn.creature_died_this_turn == b.turn.creature_died_this_turn
             && self.lands_played == other.lands_played
-            && a.agent == b.agent
-            && a.opponent == b.opponent
+            && same_player(&a.agent, &b.agent)
+            && same_player(&a.opponent, &b.opponent)
             && a.agent_cards == b.agent_cards
             && a.opponent_cards == b.opponent_cards
             && a.agent_permanents == b.agent_permanents
@@ -80,6 +80,20 @@ impl PublicBoard {
             && a.stack_objects == b.stack_objects
             && a.shared_effects == b.shared_effects
     }
+}
+
+/// Player rows equal apart from the combat phases and end steps begun this
+/// turn: those count step progression, which travels on pass descriptors like
+/// the phase and step themselves. Everything else, including additional
+/// combats and end steps still to come, cuts a new board.
+fn same_player(a: &PlayerData, b: &PlayerData) -> bool {
+    if a.turn_history == b.turn_history {
+        return a == b;
+    }
+    let mut b = b.clone();
+    b.turn_history.combat_phases = a.turn_history.combat_phases;
+    b.turn_history.end_steps = a.turn_history.end_steps;
+    *a == b
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -282,7 +296,7 @@ impl Game {
             Target::Permanent(permanent) => Some(self.permanent_event_ref(permanent)?.entity),
             Target::StackSpell(object) => Some(self.spell_on_stack(object)?.id),
             Target::StackAbility(id) => Some(id),
-            Target::GraveyardCard(object) => {
+            Target::GraveyardCard(object) | Target::ExiledCard(object) => {
                 Observation::public_card_zone(self, object)?;
                 Some(self.observed_object_id(object))
             }

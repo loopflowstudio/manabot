@@ -1,0 +1,19 @@
+{
+  "timeout_s": 30.0,
+  "ceilings": {
+    "calls": 20000,
+    "states": 20000,
+    "max_plan_calls": 5000,
+    "boards": 20000,
+    "comparisons": 20000,
+    "trigger_sources": 20000,
+    "coupled_forks": 30000,
+    "plans": 5000
+  },
+  "known_heavy": {
+    "counted-tap": {"calls": 100000, "states": 100000},
+    "diverse-mana": {"calls": 100000},
+    "float-origins": {"calls": 100000, "max_plan_calls": 20000},
+    "mixed-pools": {"calls": 50000}
+  }
+}

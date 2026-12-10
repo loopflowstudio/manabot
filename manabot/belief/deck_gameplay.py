@@ -136,6 +136,7 @@ class GameTrajectory:
     game_key: str
     seat_decks: tuple[np.ndarray, np.ndarray]  # int32 [C] main-deck counts per seat
     roots: tuple[DeckTrajectoryRoot, ...]
+    member: int = 0
 
 
 def _count_permanents(

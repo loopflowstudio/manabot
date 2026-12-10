@@ -1,4 +1,5 @@
 use super::{knowledge::profile, *};
+use crate::state::card::Keyword;
 use crate::{
     agent::{
         action::ActionSpaceKind as Space,
@@ -10,16 +11,20 @@ use crate::{
     flow::decision::Decision,
     state::{
         ability::{Effect, ObjectSelector},
+        game_object::PlayerId,
         player::PlayerConfig,
         predicate::CardPredicate,
     },
 };
 use std::collections::BTreeMap;
 
+fn players() -> Vec<PlayerConfig> {
+    ["a", "b"]
+        .map(|name| PlayerConfig::new(name, BTreeMap::from([("Forest".into(), 20)])))
+        .to_vec()
+}
 fn initial_observation() -> Observation {
-    let players =
-        ["a", "b"].map(|name| PlayerConfig::new(name, BTreeMap::from([("Forest".into(), 20)])));
-    Env::new(42, true, false).reset(players.to_vec()).unwrap().0
+    Env::new(42, true, false).reset(players()).unwrap().0
 }
 fn board(kind: Space) -> Observation {
     let mut obs = initial_observation();
@@ -46,6 +51,7 @@ fn offer(kind: Action, focus: &[i32], declared: Option<bool>) -> ActionOption {
         name_definition: None,
         name_index: None,
         name_group: None,
+        name_group_artifact_only: false,
         ability_index: None,
         continuation_index: None,
         pays_directly: false,
@@ -197,7 +203,7 @@ fn heuristic_assigns_lethal_damage_to_both_blockers_and_tramples() {
     let mut obs = board(Space::Modal);
     obs.turn.step = StepKind::CombatDamage;
     let mut attacker = creature(101, 10, 5, 5);
-    attacker.characteristics.keywords.trample = true;
+    attacker.characteristics.keywords.0.insert(Keyword::Trample);
     obs.agent_permanents = vec![attacker];
     for id in [102, 103] {
         let mut blocker = creature(id, 20, 2, 2);
@@ -420,6 +426,7 @@ fn heuristic_per_seat_scalar_vector_parity_and_terminal_rewards() {
 
 #[test]
 fn heuristic_builtin_steps_retain_live_event_parity() {
+    use crate::agent::observation_encoder::{object_coordinates, ObservationEncoderConfig};
     use crate::agent::player_policy::PlayerPolicy;
     let setup = crate::cards::setups::authored_setup("elemental-world-v2").unwrap();
     let players = ["elemental_ur", "elemental_gw"]
@@ -431,7 +438,20 @@ fn heuristic_builtin_steps_retain_live_event_parity() {
     builtins.reset(players.clone()).unwrap();
     let (mut obs, _) = manual.reset(players).unwrap();
     let mut selectors = [Heuristic::default(), Heuristic::default()];
+    let limits = ObservationEncoderConfig::default().layout.limits;
     for _ in 0..256 {
+        let coordinates = object_coordinates(&obs, limits).unwrap();
+        for id in obs.action_space.focus.iter().chain(
+            obs.action_space
+                .actions
+                .iter()
+                .flat_map(|action| &action.focus),
+        ) {
+            assert!(
+                coordinates.contains_key(id),
+                "focus {id} has no visible row"
+            );
+        }
         let chooser = obs.agent.player_index as usize;
         let index = selectors[chooser].select_action(&obs, None).unwrap();
         let expected = manual.step(index as i64).unwrap();
@@ -493,7 +513,7 @@ fn heuristic_double_blocks_menace_before_declining_identical_copies() {
     obs.turn.active_player_id = 20;
     let mut enemy = creature(40, 20, 4, 2);
     enemy.attacking = true;
-    enemy.keywords.menace = true;
+    enemy.keywords.0.insert(Keyword::Menace);
     obs.opponent_permanents.push(enemy);
     // The search may use any two. Prompt the copy that it did not plan first.
     obs.agent_permanents = [1, 2, 3].map(|id| creature(id, 10, 1, 1)).to_vec();
@@ -534,7 +554,10 @@ fn heuristic_attacks_for_lethal_and_respects_a_lethal_return_swing() {
     obs.agent.life = 2;
     attack(&mut obs, 1);
     assert_eq!(choose(&obs), 1);
-    obs.agent_permanents[0].keywords.vigilance = true;
+    obs.agent_permanents[0]
+        .keywords
+        .0
+        .insert(Keyword::Vigilance);
     assert_eq!(choose(&obs), 0);
 }
 
@@ -547,15 +570,18 @@ fn heuristic_takes_a_profitable_first_strike_deathtouch_block() {
     attacker.attacking = true;
     obs.opponent_permanents.push(attacker);
     let mut blocker = creature(1, 10, 1, 1);
-    blocker.keywords.first_strike = true;
-    blocker.keywords.deathtouch = true;
+    blocker.keywords.0.insert(Keyword::FirstStrike);
+    blocker.keywords.0.insert(Keyword::Deathtouch);
     obs.agent_permanents.push(blocker);
     obs.action_space.actions = vec![
         offer(Action::DeclareBlocker, &[1, 2], Some(true)),
         offer(Action::DeclareBlocker, &[1], Some(false)),
     ];
     assert_eq!(choose(&obs), 0);
-    obs.agent_permanents[0].keywords.deathtouch = false;
+    obs.agent_permanents[0]
+        .keywords
+        .0
+        .remove(Keyword::Deathtouch);
     assert_eq!(choose(&obs), 1);
 }
 
@@ -574,6 +600,91 @@ fn heuristic_typed_profiles_preserve_kicker_and_lesson_damage() {
             .spell
             .counter
     );
+}
+
+#[test]
+fn heuristic_counter_tax_reads_the_announced_x() {
+    let tax = |name: &str, x: i32| profile(definition(name), 0).unwrap().spell.counter_tax(x);
+    assert_eq!(tax("Counterspell", 3), None);
+    assert_eq!(tax("It'll Quench Ya!", 0), Some(2));
+    // Syncopate counters "unless its controller pays {X}": a tax of X, and
+    // with X = 0 a tax every controller pays.
+    assert_eq!(tax("Syncopate", 0), Some(0));
+    assert_eq!(tax("Syncopate", 4), Some(4));
+    // Swallowed by Leviathan reads its {X} from the graveyard as it resolves.
+    let leviathan = profile(definition("Swallowed by Leviathan"), 0).unwrap();
+    assert!(leviathan.spell.counter_tax_x.is_some());
+    assert_eq!(leviathan.spell.counter_tax(3), Some(3));
+    assert!(profile(definition("Syncopate"), 0)
+        .unwrap()
+        .spell
+        .counter_tax_x
+        .is_none());
+}
+
+/// Swallowed by Leviathan against a live spell: its tax is the caster's
+/// graveyard (`fin::swallowed_by_leviathan_surveils_two_before_computing_graveyard_counter_tax`
+/// pins the engine's side), so it is worth casting only once that outgrows
+/// the opponent's open mana.
+#[test]
+fn heuristic_casts_swallowed_by_leviathan_only_when_the_graveyard_tax_bites() {
+    use crate::state::{mana::Mana, zone::ZoneType};
+
+    let (me, them) = (PlayerId(0), PlayerId(1));
+    let position = |graveyard: usize| {
+        let deck = |name: &str| {
+            BTreeMap::from([
+                (name.to_string(), 4),
+                ("Gray Ogre".into(), 16),
+                ("Island".into(), 20),
+            ])
+        };
+        let mut game = crate::Game::new(
+            vec![
+                PlayerConfig::new("a", deck("Swallowed by Leviathan")),
+                PlayerConfig::new("b", deck("Lightning Bolt")),
+            ],
+            608,
+            false,
+        );
+        game.keep_opening_hands();
+        game.scenario_clear_hand(me);
+        game.scenario_force_card_in_hand(me, "Swallowed by Leviathan")
+            .unwrap();
+        for _ in 0..graveyard {
+            let top = *game
+                .state
+                .zones
+                .zone_objects(ZoneType::Library, me)
+                .last()
+                .unwrap();
+            game.move_object(top, ZoneType::Graveyard);
+        }
+        game.scenario_force_card_in_hand(them, "Gray Ogre").unwrap();
+        let ogre = *game
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, them)
+            .iter()
+            .rfind(|object| game.state[**object].name == "Gray Ogre")
+            .unwrap();
+        game.announce_spell_on_stack(them, ogre, Default::default())
+            .unwrap();
+        game.state.players[me.0].mana_pool = Mana::parse("UUU").into();
+        game.state.players[them.0].mana_pool = Mana::parse("CC").into();
+        game.refresh_priority_actions(me);
+        game
+    };
+    let casts = |game: &crate::Game| {
+        let obs = Observation::for_player(game, me);
+        let chosen = Heuristic::default().select_action(&obs, None).unwrap();
+        obs.action_space.actions[chosen].action_type == Action::PriorityCastSpell
+    };
+    // Two open mana pays a tax of none; three cards in the graveyard ask {3}.
+    assert!(!casts(&position(0)));
+    assert!(casts(&position(3)));
+    // At {2} the opponent can just pay, as the engine would ask.
+    assert!(!casts(&position(2)));
 }
 
 fn priority_offers(obs: &mut Observation, spells: &[i32]) {
@@ -785,14 +896,25 @@ fn heuristic_target_clauses_value_both_azula_modes_together() {
     let mut obs = spell_prompt(Space::Modal, "Azula Always Lies");
     obs.agent_permanents.push(creature(101, 10, 3, 3));
     obs.opponent_permanents.push(creature(102, 20, 1, 1));
-    obs.action_space.actions = modes(2, &[], false);
-    assert_eq!(choose(&obs), 2);
+    obs.action_space.actions = modes(1, &[], false);
+    assert_eq!(choose(&obs), 0);
+    obs.action_space.actions = vec![
+        modes(1, &[], false).pop().unwrap(),
+        offer(Action::DeclineChoice, &[], None),
+    ];
+    assert_eq!(choose(&obs), 0);
 
     obs.action_space.action_space_type = Space::ChooseTarget;
     obs.action_space.actions = [101, 102]
         .map(|id| offer(Action::ChooseTarget, &[id], None))
         .to_vec();
-    obs.continuation[0].mode = Some(2);
+    let game = crate::Game::new(players(), 609, false);
+    crate::agent::effect_execution::project_target_modes(
+        &game,
+        PlayerId(0),
+        &mut obs.continuation[0],
+        &[0, 1],
+    );
     obs.continuation[0].active_clause = Some(0);
     assert_eq!(choose(&obs), 1);
     obs.continuation[0].active_clause = Some(1);
@@ -932,15 +1054,17 @@ fn heuristic_untaps_the_best_tapped_creature_and_sacrifices_the_cheapest() {
         (Effect::Prepare { what: what.clone() }, 2),
         (
             Effect::Sacrifice {
+                who: crate::state::ability::PlayerSelector::You,
                 what,
                 optional: false,
+                exploit: false,
             },
             0,
         ),
     ] {
         game.suspend_rule_decision(Decision::ChooseObject {
             player,
-            predicate: predicate.clone(),
+            clause: crate::state::ability::ObjectClause::permanent_you_control(predicate.clone()),
             excluded: Vec::new(),
             optional: false,
             effect: Box::new(effect),

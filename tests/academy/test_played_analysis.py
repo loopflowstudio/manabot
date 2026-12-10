@@ -3,7 +3,6 @@
 from collections.abc import Iterator, Sequence
 from concurrent.futures import Future
 from dataclasses import dataclass, field, replace
-import json
 from pathlib import Path
 import random
 import sqlite3
@@ -11,6 +10,7 @@ import time
 from typing import Any
 
 from fastapi.testclient import TestClient
+import numpy as np
 import pytest
 
 import managym
@@ -29,8 +29,8 @@ from managym.academy.trace import academy_actions
 from managym.policy import (
     PolicyDecision,
     PolicyDescriptor,
-    PolicyEvaluation,
     PolicyRegistry,
+    PolicyRunner,
     PolicyView,
     ValueEstimate,
 )
@@ -42,36 +42,37 @@ from tests.academy.test_played_replay import BOLT, play
 
 @dataclass
 class ReadingSession:
-    """Prefers later offers; values a position by the chooser's life lead."""
+    """Prefers later offers and gives each next chooser a fixed advantage."""
 
     seat: int
     fail_after: int | None = None
     calls: int = 0
+    batch_sizes: list[int] = field(default_factory=list)
 
     def observe(self, view: PolicyView) -> None:
         pass
 
-    def evaluate(self, view: PolicyView) -> PolicyEvaluation:
-        count = len(view.choices)
-        weights = [i + 1 for i in range(count)]
-        agent, opponent = view.observation.agent, view.observation.opponent
-        lead = (int(agent.life) - int(opponent.life)) / 20
-        return PolicyEvaluation(
-            tuple(w / sum(weights) for w in weights),
-            ValueEstimate(max(-1.0, min(1.0, lead)), view.seat, "signed_outcome"),
-        )
+    def observation_layout(self) -> managym.ObservationLayout:
+        return managym.ObservationLayout()
+
+    def evaluate(
+        self, batch: managym.ObservationBatch
+    ) -> tuple[np.ndarray, np.ndarray]:
+        self.batch_sizes.append(batch.batch_size)
+        logits = np.log(np.arange(1, max(batch.action_counts) + 1))
+        return np.tile(logits, (batch.batch_size, 1)), np.full(batch.batch_size, 0.25)
 
     def choose(self, view: PolicyView) -> PolicyDecision:
         self.calls += 1
         if self.fail_after is not None and self.calls > self.fail_after:
             raise ValueError("fixture failure")
-        result = self.evaluate(view)
+        weights = list(range(1, len(view.choices) + 1))
         return PolicyDecision(
-            view.choices[0], view.binding, result.probabilities, result.value
+            view.choices[0],
+            view.binding,
+            tuple(w / sum(weights) for w in weights),
+            ValueEstimate(0.25, view.seat),
         )
-
-    def fork(self, *, seed: int) -> "ReadingSession":
-        return ReadingSession(self.seat)
 
     def close(self) -> None:
         pass
@@ -146,7 +147,7 @@ def finished(tmp_path: Path, **config: Any) -> RetainedAttempt:
 
 def runner_for(
     registry: PolicyRegistry, factory: ReadingFactory, attempt: RetainedAttempt
-):
+) -> PolicyRunner:
     key = registry.register(factory)
     config = trace.GameConfig(**attempt.trace["config"])
     return registry.load(key, config.to_rust(), seat=config.human_seat, seed=1)
@@ -156,8 +157,20 @@ def test_an_analysis_reads_every_one_of_your_decisions(
     tmp_path: Path, registry: PolicyRegistry
 ) -> None:
     attempt = finished(tmp_path)
-    runner = runner_for(registry, ReadingFactory(), attempt)
-    decisions = list(analyse_game(attempt, 0, runner, seed=5))
+    factory = ReadingFactory()
+    runner = runner_for(registry, factory, attempt)
+    (session,) = factory.sessions
+    decisions = []
+    for decision in analyse_game(attempt, 0, runner, seed=5):
+        nonterminal = sum(value in (0.375, 0.625) for value in decision.after)
+        assert session.batch_sizes == ([nonterminal] if nonterminal else [])
+        session.batch_sizes.clear()
+        decisions.append(decision)
+    assert any(
+        decision.after.count(0.375) + decision.after.count(0.625) > 1
+        for decision in decisions
+    )
+    assert any(0.375 in decision.after for decision in decisions)
     events = attempt.trace["events"]
     assert [d.event for d in decisions] == analysed_events(attempt.trace, 0)
     assert all(events[d.event]["actor"] == "hero" for d in decisions)
@@ -253,9 +266,6 @@ def test_review_analyses_a_game_and_saves_it_beside_the_game(
     with store.connect() as db:
         (after,) = db.execute("SELECT trace_json FROM attempts").fetchone()
     assert after == before
-    assert "analys" not in json.dumps(
-        client.get(f"/api/traces/{trace_id}").json()
-    ).replace("analysis_observation", "")
 
 
 def test_following_an_analysis_does_not_re_execute_the_game(
@@ -388,7 +398,7 @@ class Delivered:
 
 
 def commit_first(game: server.GameSession, index: int) -> dict[str, Any]:
-    frame = game.current_message()["frame"]
+    frame = game.current_message()["recovery"]["frame"]
     result = game.hero_command(
         {
             "command_id": f"live.{index}",
@@ -400,7 +410,7 @@ def commit_first(game: server.GameSession, index: int) -> dict[str, Any]:
         }
     )
     assert result["status"] == "accepted"
-    return game.current_message()["frame"]
+    return game.current_message()["recovery"]["frame"]
 
 
 def test_shown_analysis_reads_each_decision_live_and_marks_it(
@@ -427,8 +437,9 @@ def test_shown_analysis_reads_each_decision_live_and_marks_it(
     assert state["shown"] and state["policy"]["sha256"] == key
     message = game.current_message()
     assert message["analysis"] == {"policy": state["policy"]}
+    frame = message["recovery"]["frame"]
     # The line so far: the two decisions made before analysis was shown.
-    first = delivered.reading(message["frame"]["revision"])
+    first = delivered.reading(frame["revision"])
     (history,) = [m["history"] for m in delivered.messages if "history" in m]
     assert delivered.messages.index(first) > 0
     earlier = [vars(event) for event in game.trace.events]
@@ -444,13 +455,12 @@ def test_shown_analysis_reads_each_decision_live_and_marks_it(
     )
     readings = []
     for index in range(2, 6):
-        frame = message["frame"]
         if frame["status"] == "game_over":
             break
         reading = delivered.reading(frame["revision"])
         assert len(reading["annotation"]["probabilities"]) == len(frame["offers"])
         readings.append(reading)
-        message = {"frame": commit_first(game, index)}
+        frame = commit_first(game, index)
     game.show_analysis(False, None, delivered)
     assert "analysis" not in game.current_message()
     commit_first(game, 9)

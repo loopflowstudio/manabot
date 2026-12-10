@@ -40,22 +40,24 @@ from experiments.eval_throughput import (
 )
 from manabot.backends.torch import policy as torch_policy
 from manabot.backends.torch.arrays import on_device
+from manabot.backends.torch.placement import load_torch_policy, torch_forward_context
 from manabot.backends.torch.policy import ActorCritic, AttentionReadout
 from manabot.eval.agent_loader import (
     device_available,
-    load_torch_policy,
-    torch_forward_context,
 )
-from manabot.eval.agents import policy_cache, prepare_batch
+from manabot.eval.agents import ResidentPolicy, policy_cache
 from manabot.eval.vector import play_pairings
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import file_sha256
-from manabot.policy.admission import Spec, binding
+from manabot.policy.admission import binding
 from manabot.policy.batching import concatenate
+from manabot.policy.checkpoint import read_container
+from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import Readings
 from manabot.policy.spans import ObservationSelection
+from manabot.scene.rows import SceneRows
 from manabot.sim.registration import EvalPrecision
 
 ARENA = "eval-precision-profile"
@@ -138,28 +140,28 @@ def capture(
 
         def record(
             batch: HostBatch,
-            selection: ObservationSelection,
-            spec: Spec,
+            selection: ObservationSelection | SceneRows,
+            policy: ResidentPolicy,
             logits: np.ndarray,
         ) -> None:
             nonlocal count
+            assert isinstance(selection, ObservationSelection)
             singles = (
                 (batch,)
                 if batch.batch == 1
                 else tuple(
-                    prepare_batch(
-                        ObservationSelection(selection.space, (coordinate,)), spec
-                    )
-                    for coordinate in selection.coordinates
+                    policy.prepare(selection.select(slice(i, i + 1)))
+                    for i in range(batch.batch)
                 )
             )
             if count == 0:
+                source = read_container(ref.path)
                 pickle.dump(
                     (
                         ref.artifact.sha256,
-                        spec.model,
-                        spec.space.config,
-                        dict(spec.tables.layout.readings),
+                        source.model,
+                        source.space.config,
+                        dict(source.readings),
                     ),
                     stream,
                     protocol=5,
@@ -174,7 +176,7 @@ def capture(
         with closing(
             play_pairings(
                 [(match, specs[match.key]) for match in matches],
-                policies=policy_cache(device),
+                policies=policy_cache(device, layout=InferenceLayout.PADDED),
                 slots=slots,
                 output_dir=out,
                 observe_forward=record,

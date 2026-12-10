@@ -9,28 +9,34 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.semantic_cards import SemanticCardEncoder
 from manabot.env.observation import (
     FACT_CONTINUATION_PROGRAM,
+    FACT_EFFECT_PROGRAM,
     ObservationSpace,
 )
 from manabot.env.shared_effects import DETAIL_KIND_NAMES
-from manabot.infra.config import ObservationConfig
+from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.policy.admission import Spec
 from manabot.policy.prepare import (
     RecordNamespace,
     record_key,
 )
 from manabot.policy.spans import batch_layout
+from manabot.verify.text_observation import priority_root, reset_to_first_main
 import managym
 from tests.model.prepared_routes import admit_record_rows, record_spec
 
-# Incident keys from diagnostic run 13bb90d47e30, not a second effect inventory.
+# Incident keys from diagnostic run 13bb90d47e30.
 _KOH_KEYS: list[tuple[int, int]] = [
     (1, 0x31DDFF0E),
     (2, 0x3DECD349),
     (3, 0x193062FF),
 ]
+
+# Closing structure and variant emitted when By Invitation Only retains its number.
+_ENTRY_NUMBER_KEYS = {(1, 0x6317E6A4), (3, 0x08C00736)}
 
 
 @pytest.fixture(scope="module")
@@ -85,6 +91,56 @@ def _admit_program(spec: Spec, pairs: list[tuple[int, int]]) -> None:
 
 def test_facts_admit_printed_and_registered_program_tokens(spec: Spec) -> None:
     _admit_program(spec, sorted(_program_token_pairs()))
+
+
+def test_by_invitation_only_prepares_the_suspended_sacrifice() -> None:
+    spell = "By Invitation Only"
+    creatures = ("Gray Ogre", "Hill Giant", "Youthful Knight")
+    deck = {"Plains": 32, spell: 2, **dict.fromkeys(creatures, 2)}
+    setup = managym.GameSetup(
+        [managym.PlayerConfig(seat, deck) for seat in ("a", "b")],
+        mana_payment=("auto", "auto"),
+    )
+    env = managym.Env(seed=17)
+    actor = reset_to_first_main(env, setup)
+    env.scenario_clear_hand(actor)
+    env.scenario_force_card_in_hand(actor, spell)
+    for _ in range(5):
+        env.scenario_force_battlefield(actor, "Plains")
+    for creature in creatures:
+        env.scenario_force_battlefield(actor, creature)
+    ready = env.scenario_refresh()
+    (cast,) = [
+        index
+        for index, action in enumerate(ready.action_space.actions)
+        if action.action_type == managym.ActionEnum.PRIORITY_CAST_SPELL
+    ]
+    choose_number, *_ = env.step(cast)
+    assert choose_number.action_space.action_space_type == managym.ActionSpaceEnum.MODAL
+    assert len(choose_number.action_space.actions) == 14
+    (choose_two,) = [
+        index
+        for index, action in enumerate(choose_number.action_space.actions)
+        if action.mode_index == 2
+    ]
+    sacrifice, *_ = env.step(choose_two)
+    assert len(sacrifice.action_space.actions) == 3
+
+    assert _ENTRY_NUMBER_KEYS <= {
+        (kind, value) for kind, _, value in managym.runtime_tokens()
+    }
+    space = ObservationSpace()
+    batch = managym.encode_observation_batch([env], space.layout)
+    facts = np.frombuffer(
+        batch.tables()["facts"][2],
+        dtype=batch_layout(space.layout).records["facts"].dtype,
+    )
+    program = facts[facts["kind"] == FACT_CONTINUATION_PROGRAM]
+    assert _ENTRY_NUMBER_KEYS <= set(
+        zip(program["value"], program["detail"], strict=True)
+    )
+    policy = ActorCritic(space, ModelConfig(world="world", hidden_dim=8))
+    policy.prepare(batch)
 
 
 @pytest.mark.parametrize(
@@ -195,3 +251,118 @@ def test_definition_reference_and_null_require_exact_pairs(
 def test_invalid_program_token_kind_is_rejected(spec: Spec, kind: int) -> None:
     with pytest.raises(ValueError, match="invalid program token kind"):
         _admit_program(spec, [(kind, 0)])
+
+
+def test_fin_chosen_permanents_and_lore_grant_reach_tokens_and_policy_tensors(
+    encoder: SemanticCardEncoder, spec: Spec
+) -> None:
+    lore_field = (2, managym.catalog_token_value("put_lore_counter_on_source"))
+    assert lore_field in {(kind, value) for kind, _, value in managym.runtime_tokens()}
+    _admit_program(spec, [lore_field])
+    lore_row = int(
+        spec.tables.tokens(np.array([lore_field[0]]), np.array([lore_field[1]]))[0]
+    )
+    assert 0 < lore_row < encoder.token_embedding.num_embeddings
+
+    printed = _program_token_pairs()
+    for variant in (
+        "Effect::RecordSourceChoice",
+        "TriggerSubject::ChosenBySource",
+        "Condition::PutCounterOnSourceThisTurn",
+    ):
+        pair = (3, managym.catalog_token_value(variant))
+        assert pair in printed, variant
+        _admit_program(spec, [pair])
+
+    space = ObservationSpace()
+    policy = ActorCritic(space, ModelConfig(world="world", hidden_dim=8))
+
+    # Zenos: chosen_permanents reaches v11 relations (kind 13) and policy.prepare().
+    zenos_env = priority_root(
+        ("Zenos yae Galvus",),
+        ("Swamp",) * 5,
+        opponent=("Gray Ogre", "Hill Giant"),
+    )
+    obs = zenos_env.observation_for_player(0)
+    (cast,) = [
+        i
+        for i, a in enumerate(obs.action_space.actions)
+        if a.action_type == managym.ActionEnum.PRIORITY_CAST_SPELL
+    ]
+    obs, *_ = zenos_env.step(cast)
+    for _ in range(12):
+        selects = [
+            i
+            for i, a in enumerate(obs.action_space.actions)
+            if a.action_type == managym.ActionEnum.SELECT_CARD
+        ]
+        if selects:
+            obs, *_ = zenos_env.step(selects[0])
+        elif any(p.chosen_permanents for p in obs.agent_permanents):
+            break
+        else:
+            pass_idx = next(
+                i
+                for i, a in enumerate(obs.action_space.actions)
+                if a.action_type == managym.ActionEnum.PRIORITY_PASS_PRIORITY
+            )
+            obs, *_ = zenos_env.step(pass_idx)
+    assert any(p.chosen_permanents for p in obs.agent_permanents)
+    batch = managym.encode_observation_batch([zenos_env], space.layout)
+    relations = np.frombuffer(
+        batch.tables()["relations"][2],
+        dtype=batch_layout(space.layout).records["relations"].dtype,
+    )
+    chosen_rows = relations[(relations["valid"] == 1) & (relations["kind"] == 13)]
+    assert len(chosen_rows) == 1
+    assert chosen_rows["source"][0] >= 0 and chosen_rows["reference"][0] >= 0
+    prepared = policy.prepare(batch)
+    # relation kind is column 0, read as one_hot:13 (flags 0..12 map kinds 1..13).
+    assert (prepared.relation_features[0, :, 12] == 1).any()
+
+    # Summon: Brynhildr: put_lore_counter_on_source reaches v11 facts and policy.prepare().
+    saga_env = priority_root(
+        ("Summon: Brynhildr",),
+        ("Mountain",) * 2,
+    )
+    obs = saga_env.observation_for_player(0)
+    (cast,) = [
+        i
+        for i, a in enumerate(obs.action_space.actions)
+        if a.action_type == managym.ActionEnum.PRIORITY_CAST_SPELL
+    ]
+    obs, *_ = saga_env.step(cast)
+    for _ in range(12):
+        if any(
+            perm.put_lore_counter_on_source
+            for card in obs.agent_cards
+            for perm in card.cast_permissions
+        ):
+            break
+        pass_idx = next(
+            i
+            for i, a in enumerate(obs.action_space.actions)
+            if a.action_type == managym.ActionEnum.PRIORITY_PASS_PRIORITY
+        )
+        obs, *_ = saga_env.step(pass_idx)
+    assert any(
+        perm.put_lore_counter_on_source
+        for card in obs.agent_cards
+        for perm in card.cast_permissions
+    )
+    batch = managym.encode_observation_batch([saga_env], space.layout)
+    facts = np.frombuffer(
+        batch.tables()["facts"][2],
+        dtype=batch_layout(space.layout).records["facts"].dtype,
+    )
+    grant_id = managym.catalog_token_value("CastPermission::Grant")
+    program = facts[
+        (facts["valid"] == 1)
+        & (facts["kind"] == FACT_EFFECT_PROGRAM)
+        & (facts["id"] == grant_id)
+    ]
+    assert lore_field in set(zip(program["value"], program["detail"], strict=True))
+    prepared = policy.prepare(batch)
+    assert (
+        (prepared.facts.token_rows == lore_row) & (prepared.facts.token_mask > 0)
+    ).any()

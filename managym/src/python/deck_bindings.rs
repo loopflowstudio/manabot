@@ -27,6 +27,7 @@ use crate::{
     },
     format::{
         basic_lands, basics, card_count,
+        collation::{pack_names, BoosterCollation},
         constructed::{
             Constructed, CONSTRUCTED_MAX_COPIES, CONSTRUCTED_MAX_SIDEBOARD, CONSTRUCTED_MIN_CARDS,
         },
@@ -610,6 +611,60 @@ impl CardPool {
 }
 
 #[pymethods]
+impl BoosterCollation {
+    /// Set codes `of_set` opens: those with every card defined.
+    #[staticmethod]
+    #[pyo3(name = "sets")]
+    fn py_sets() -> Vec<&'static str> {
+        Self::sets()
+    }
+
+    /// The Play Booster of a complete set: paper by default, Arena with `arena=True`.
+    #[staticmethod]
+    #[pyo3(name = "of_set", signature = (set_code, *, arena=false))]
+    fn py_of_set(set_code: &str, arena: bool) -> PyResult<Self> {
+        Self::of_set(set_code, arena).map_err(value_error)
+    }
+
+    #[getter(set)]
+    fn py_set(&self) -> &'static str {
+        self.set()
+    }
+
+    #[getter(arena)]
+    fn py_arena(&self) -> bool {
+        self.arena()
+    }
+
+    #[getter(pack_size)]
+    fn py_pack_size(&self) -> usize {
+        self.pack_size()
+    }
+
+    /// Cards a pack can hold, bool `[cards]`.
+    #[getter(cards)]
+    fn py_cards(&self, py: Python<'_>) -> PyResult<PyObject> {
+        numpy_bools(py, &self.card_mask(), &[card_count()])
+    }
+
+    /// Packs `0..count` of `seed`; pack `i` depends on `(seed, i)` only.
+    #[pyo3(name = "open_packs")]
+    fn py_open_packs(&self, seed: u64, count: usize) -> PyResult<Vec<CardPool>> {
+        self.open_packs(seed, count).map_err(value_error)
+    }
+
+    /// Packs `0..packs` of `seed` merged into one pool.
+    #[pyo3(name = "open_sealed", signature = (seed, packs=6))]
+    fn py_open_sealed(&self, seed: u64, packs: usize) -> PyResult<CardPool> {
+        self.open_sealed(seed, packs).map_err(value_error)
+    }
+
+    fn __repr__(&self) -> String {
+        format!("BoosterCollation({:?}, arena={})", self.set(), self.arena())
+    }
+}
+
+#[pymethods]
 impl Limited {
     #[new]
     #[pyo3(signature = (cards=None))]
@@ -650,7 +705,8 @@ impl Limited {
         self.py_cards(py)
     }
 
-    /// Basic lands supported by the world (unlimited by any pool), bool `[cards]`.
+    /// The basic land station: supported non-snow basic lands with a basic land
+    /// type, unlimited by any pool (MTR 7.3), bool `[cards]`. Wastes comes from the pool.
     #[getter(basics)]
     fn py_basics(&self, py: Python<'_>) -> PyResult<PyObject> {
         numpy_bools(py, basics(), &[card_count()])
@@ -904,6 +960,18 @@ impl LimitedBuild {
     }
 }
 
+/// Card names per pack for any checked-in collation, complete or not. Internal:
+/// the 17Lands validator samples `fin` through the native sampler with it.
+#[pyfunction]
+fn collation_pack_names(
+    set_code: &str,
+    arena: bool,
+    seed: u64,
+    count: usize,
+) -> PyResult<Vec<BTreeMap<String, usize>>> {
+    pack_names(set_code, arena, seed, count).map_err(value_error)
+}
+
 pub fn register(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("DeckImportError", py.get_type_bound::<DeckImportError>())?;
     m.add(
@@ -913,6 +981,7 @@ pub fn register(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<CardPool>()?;
     // `managym.format` mirrors `src/format/`: rules, not the cards available.
     let format = PyModule::new_bound(py, "format")?;
+    format.add_class::<BoosterCollation>()?;
     format.add_class::<Limited>()?;
     format.add_class::<LimitedBuild>()?;
     format.add_class::<Constructed>()?;
@@ -928,6 +997,7 @@ pub fn register(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     // `PlayerConfig.world` selection of decks submitted to the world.
     m.add("WORLD_SETUP", crate::world::WORLD_POOL)?;
     m.add_function(wrap_pyfunction!(check_decks, m)?)?;
+    m.add_function(wrap_pyfunction!(collation_pack_names, m)?)?;
     m.add_function(wrap_pyfunction!(admit_decklists, m)?)?;
     Ok(())
 }

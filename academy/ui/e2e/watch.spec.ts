@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 const arenaFixtures = new URL('../../../tests/fixtures/arena_logs/', import.meta.url);
 const arenaFile = (path: string): string => fileURLToPath(new URL(path, arenaFixtures));
 
-test('watch reads choices and consequences on the board, then returns from Study', async ({ page }) => {
+test('Watch reads choices and consequences on the board', async ({ page }) => {
   await page.goto('/?watch=1');
   await page.getByRole('button', { name: 'Start watching' }).click();
   await expect(page.getByRole('button', {name: 'Continue', exact: true})).toBeVisible();
@@ -56,14 +56,8 @@ test('watch reads choices and consequences on the board, then returns from Study
   await expect(rows).toHaveCount(0);
   await page.getByRole('button', {name: 'Previous', exact: true}).click();
   await expect(page.getByTestId('position-counter')).toHaveText('Position 1 / 3');
-  await page.getByRole('button', {name: 'Try another line', exact: true}).click();
-  await page.getByTestId('action-option').first().click();
-  await expect(page.getByText('Your line is committed')).toBeVisible();
-  await page.getByTestId('study-return').click();
-  await expect(page.getByRole('button', {name: 'Try another line', exact: true})).toBeFocused();
-  await expect(page.getByTestId('position-counter')).toHaveText('Position 1 / 3');
-  // Study drew the acting view; the view shown before it is back.
   await expect(bothHands).toBeChecked();
+  await expect(rows.first()).toBeDisabled();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByTestId('position-counter')).toHaveText('Position 2 / 3');
   await page.reload();

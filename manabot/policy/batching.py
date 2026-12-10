@@ -17,6 +17,7 @@ from manabot.policy.prepare import (
     FactPrograms,
     FactRoutes,
     Prepared,
+    V11Prepared,
     pack,
 )
 
@@ -38,12 +39,10 @@ def concatenate(rows: list[Prepared[np.ndarray]]) -> Prepared[np.ndarray]:
             or row.relation_features.shape[1:] != first.relation_features.shape[1:]
             or row.facts.kinds.shape[1:] != first.facts.kinds.shape[1:]
             or row.legal.shape[1:] != first.legal.shape[1:]
-            or row.packed_attention is not None
-            or row.compact_attention is not None
             or row.facts.compact
             or row.attention_columns is not None
             or row.live_index is not None
-            or row.bucket_needs is not None
+            or row.bucketed
             or row.guard is not None
         ):
             raise ValueError("batched inference requires one admitted full layout")
@@ -215,9 +214,10 @@ def concatenate(rows: list[Prepared[np.ndarray]]) -> Prepared[np.ndarray]:
     return cast(
         Prepared[np.ndarray],
         rebuild(
-            Prepared,
+            V11Prepared,
             shifted,
             batch=sum(row.batch for row in rows),
+            bucketed=False,
             binding=first.binding,
             legal_support=all(row.legal_support for row in rows),
             programs=first.programs,

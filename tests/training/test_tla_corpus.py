@@ -2,8 +2,10 @@
 
 import csv
 import gzip
+import io
 from pathlib import Path
 import sys
+import tarfile
 
 import pytest
 
@@ -203,3 +205,46 @@ def test_build_corpus_accepts_fdn_expansion(tmp_path: Path) -> None:
     assert corpus.eligible[0].deck is not None
     assert corpus.eligible[0].deck.main == {"Plains": 17, "Llanowar Elves": 4}
     assert corpus.eligible[0].deck.sideboard == {"Island": 1}
+
+
+def test_build_corpus_accepts_tar_gz_without_match_number(tmp_path: Path) -> None:
+    rows = [
+        {
+            "expansion": "VOW",
+            "event_type": "PremierDraft",
+            "draft_id": "vow-a",
+            "draft_time": "2021-12-08 21:22:04",
+            "build_index": "0" if n < 7 else "1",
+            "game_number": "1",
+            "won": "False" if n == 3 else "True",
+            "deck_Plains": "17" if n < 7 else "16",
+            "deck_Abrade": "3" if n < 7 else "4",
+            "sideboard_Mountain": "1",
+        }
+        for n in range(1, 9)
+    ]
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=list(rows[0]))
+    writer.writeheader()
+    writer.writerows(rows)
+    payload = buf.getvalue().encode("utf-8")
+    path = tmp_path / "games.csv.gz"
+    with tarfile.open(path, "w:gz") as archive:
+        info = tarfile.TarInfo(name="game_data_public.VOW.PremierDraft.csv")
+        info.size = len(payload)
+        archive.addfile(info, io.BytesIO(payload))
+    source = Source(
+        retrieved_at="2026-12-04T00:00:00Z",
+        etag=None,
+        last_modified=None,
+        sha256=file_sha256(path),
+        bytes=path.stat().st_size,
+    )
+    corpus = build_corpus(path, source, target=None, expansion="VOW")
+    assert len(corpus.eligible) == 1
+    trophy = corpus.eligible[0]
+    assert trophy.deck is not None
+    assert trophy.deck.main == {"Plains": 16, "Abrade": 4}
+    assert trophy.deck.sideboard == {"Mountain": 1}
+    assert [game.match_number for game in trophy.games] == list(range(1, 9))
+    assert all(game.game_time == "" for game in trophy.games)

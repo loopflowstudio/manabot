@@ -1,6 +1,7 @@
 """Analytic mixing, exact branch replay and current-world collection proofs."""
 
 from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
@@ -8,6 +9,7 @@ import pytest
 import torch
 
 from manabot.backends import resolve
+from manabot.backends.torch import belief_fit
 from manabot.backends.torch.checkpoint import BACKEND as TORCH_BACKEND, save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.belief.checkpoint import save_belief_sampler
@@ -25,10 +27,8 @@ from manabot.infra.config import (
     RewardConfig,
 )
 from manabot.infra.identity import canonical_sha256, file_sha256
-from manabot.sim.evaluation_records import audit_view, finalize_game, stored_game
-from manabot.sim.native_game import execute_game
 from manabot.sim.registration import PlayerRegistration, SearchSemantics
-from manabot.sim.replay import replay_games
+from manabot.sim.replay import verify_record
 from manabot.sim.search import local_update
 from manabot.sim.search.flat_mc import make_player
 from manabot.sim.search.local_update import LocalUpdateTeacher
@@ -36,12 +36,34 @@ from manabot.sim.search.local_update_receipt import (
     LocalSearchConfig,
     LocalUpdateReceipt,
     SamplerArtifact,
-    regularized_update,
 )
 import managym
 from managym._managym import AgentError
 from managym.decision import Observation
 from managym.possible_worlds import PossibleWorldSpace, WorldQuery
+from managym.search import regularized_update
+from tests.fixtures.registered_game import play_registered
+
+
+def test_zero_prior_floor_preserves_receipt_config_digest() -> None:
+    config = LocalSearchConfig(prior_floor=0)
+    assert config.sampling == "compatible_prior"
+    assert sha256(config.receipt_config_json().encode()).hexdigest() == (
+        "dd02531499e43fdda64beb96a76194ae7c630a9da047343fef5964dbbc021a72"
+    )
+    assert "prior_floor" not in config.model_dump()
+    assert "rollouts" not in config.model_dump()
+    assert LocalSearchConfig(prior_floor=0.01).model_dump()["prior_floor"] == 0.01
+
+
+def test_teacher_refuses_pooled_physical_deal_sampling(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="physical_deal.*pooled local-update seat"):
+        LocalUpdateTeacher(
+            tmp_path / "unused.safetensors",
+            "0" * 64,
+            LocalSearchConfig(sampling="physical_deal"),
+            backend=TORCH_BACKEND,
+        )
 
 
 def small_match() -> MatchConfig:
@@ -94,6 +116,7 @@ def make_teacher(
 @pytest.mark.parametrize(
     "owner",
     [
+        "managym/search.py",
         "manabot/backends/torch/facts.py",
         "manabot/sim/search/rollout.py",
         "manabot/sim/search/rollout_receipt.py",
@@ -178,7 +201,7 @@ def test_real_root_replay_and_hidden_swap(tmp_path: Path) -> None:
     assert receipt.replay_identity() == replay.replay_identity()
     teacher.verify_replay(env._engine, tracker.posterior, receipt)
     assert before == env._engine.search_witness_json()
-    assert receipt.rollouts and all(row.branch_audit_json for row in receipt.rollouts)
+    assert receipt.rollouts and all(row.canonical_commands for row in receipt.rollouts)
     assert len(receipt.offer_ids) == len(receipt.target)
     assert sum(receipt.target) == pytest.approx(1)
     for index in (0, tracker.space.support_size - 1):
@@ -263,45 +286,20 @@ def test_arena_uses_exact_range_lifecycle_and_replays(
         source_sha256=identity,
         player_spec={"kind": "random"},
     )
-    games = []
     for leg in range(2):
         registrations = [candidate, opponent] if leg == 0 else [opponent, candidate]
-        game = dict(
-            match_id=f"fixture-{leg}",
-            deal_seed=93,
-            leg=leg,
-            match_hypers=small_match().model_dump(),
-            seat_players=[p.player_id for p in registrations],
-            player_seeds={p.player_id: 7 for p in registrations},
-            decisions=[],
-            integrity=dict(
-                private_exposures=0, root_mutations=0, illegal_actions=0, truncations=0
-            ),
-        )
-        messages: list[tuple[str, object]] = []
-        execute_game(
-            game,
+        game = play_registered(
             registrations,
-            {candidate.player_id: str(teacher.likelihood.checkpoint)},
-            1000,
-            messages.append,
-            backend_factory=lambda: TORCH_BACKEND,
+            str(teacher.likelihood.checkpoint),
+            small_match(),
+            deal_seed=93,
+            player_seed=7,
         )
-        assert game.get("terminated"), game.get("failure")
-        assert any("local_update_receipt" in decision for decision in game["decisions"])
-        finalize_game(game)
-        record = stored_game(game)
-        projected = audit_view(record)["decisions"]
-        assert [
-            {
-                k: v
-                for k, v in row.items()
-                if k not in {"pre_state_digest", "post_state_digest"}
-            }
-            for row in projected
-        ] == game["decisions"]
-        games.append(record)
-    assert replay_games(games).passed
+        end = game.record.games[0].end
+        assert end is not None and end.status == "complete"
+        assert game.receipts
+        receipt, _ = verify_record(game.record, failed=False)
+        assert receipt.passed, receipt
 
 
 def attach_learned_sampler(
@@ -323,7 +321,7 @@ def attach_learned_sampler(
         hidden_size=8,
         evaluation_samples=2,
         seed=18,
-        backend=TORCH_BACKEND.belief_fit,
+        backend=belief_fit,
     )
     path = tmp_path / "belief.safetensors"
     digest = save_belief_sampler(path, result, dataset, codec=TORCH_BACKEND.belief)
@@ -444,7 +442,7 @@ def test_compact_rollouts_match_full_evidence(
             assert row.terminal == expected.terminal
             assert row.rollout_seed == expected.rollout_seed
             assert row.actor_observation_hashes == ()
-            assert '"audit": false' in row.branch_audit_json
+            assert row.branch_audit_json == ""
         assert (
             LocalUpdateReceipt.from_json(receipt.to_json()).replay_identity()
             == receipt.replay_identity()
@@ -519,6 +517,11 @@ def test_compact_registration_declares_no_branch_audit() -> None:
     register(full, True)
     compact = LocalSearchConfig().model_dump()
     register(compact, False)
+    total = LocalSearchConfig(rollouts=1000, depth=40).model_dump()
+    assert "worlds" not in total
+    assert register(total, False).player_spec["config"] == total
+    with pytest.raises(ValueError, match="exactly one"):
+        LocalSearchConfig(worlds=2, rollouts=1000)
     with pytest.raises(ValueError, match="search and seed semantics"):
         register(compact, True)
     with pytest.raises(ValueError, match="search and seed semantics"):

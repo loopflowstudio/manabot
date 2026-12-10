@@ -27,8 +27,7 @@ from manabot.infra.config import (
 from manabot.policy.spans import ObservationSelection
 from manabot.semantic.decision_contract import SemanticDecisionContract
 from manabot.semantic.text_observation import render_decision
-from manabot.verify.text_observation import collision_branches, native_fixtures
-from manabot.verify.trigger_order import ordering_root
+from manabot.verify.text_observation import native_fixtures, target_payment_branches
 import managym
 from managym.decision_capture import DecisionInput
 from tests.fixtures.observation_rows import (
@@ -37,17 +36,20 @@ from tests.fixtures.observation_rows import (
     packed_batch,
     vector_arrays,
 )
+from tests.fixtures.trigger_order import ordering_root
 from tests.model.checkpoint_fixture import read_checkpoint, write_checkpoint
 from tests.model.prepared_routes import device_input
 
 
 def test_native_continuations_separate_policy_inputs_and_model_outputs() -> None:
     torch.manual_seed(37)
-    branches = collision_branches()
+    branches = target_payment_branches()
     observations = [
         env.observation_for_player(env.current_agent_index()) for env in branches
     ]
-    assert observations[0].toJSON() == observations[1].toJSON()
+    left, right = (json.loads(obs.toJSON()) for obs in observations)
+    assert left.keys() == right.keys()
+    assert [key for key in left if left[key] != right[key]] == ["stack_objects"]
     space = ObservationSpace()
     encoded = [observation_arrays(space, obs) for obs in observations]
     differences = [
@@ -97,11 +99,18 @@ def test_native_fixture_mana_outputs_and_other_viewer_safety() -> None:
                 assert np.count_nonzero(encoded["relations"][:, 0] == 6) == 10
             if viewer != actor:
                 assert all(frame.kind <= 3 for frame in observation.continuation)
-    left, right = collision_branches()
+    left, right = target_payment_branches()
     viewer = 1 - left.current_agent_index()
+    for env in (left, right):
+        [frame] = env.observation_for_player(viewer).continuation
+        assert frame.kind == 1  # The public spell, without its private payment frame.
+        assert len(frame.targets) == 1
     assert (
-        left.observation_for_player(viewer).continuation_json()
-        == right.observation_for_player(viewer).continuation_json()
+        left.observation_for_player(viewer).continuation[0].targets[0].reference.object
+        != right.observation_for_player(viewer)
+        .continuation[0]
+        .targets[0]
+        .reference.object
     )
 
 
@@ -134,7 +143,7 @@ def test_checkpoint_retains_its_policy_input_version(tmp_path: Path) -> None:
 
 
 def test_stack_targets_remain_distinct_after_the_same_committed_cost() -> None:
-    branches = collision_branches()
+    branches = target_payment_branches()
     for env in branches:
         contract = SemanticDecisionContract.from_env(env)
         contract.apply(env, contract.frame.find_verb("select_card")["id"])
@@ -331,7 +340,7 @@ def test_retained_capture_schema_cannot_admit_current_name_references() -> None:
 @pytest.mark.filterwarnings("ignore::DeprecationWarning")
 def test_exported_observation_keeps_complete_policy_input_with_continuation() -> None:
     space = ObservationSpace()
-    for env in collision_branches():
+    for env in target_payment_branches():
         actor = env.current_agent_index()
         assert actor is not None
         observation = env.observation_for_player(actor)

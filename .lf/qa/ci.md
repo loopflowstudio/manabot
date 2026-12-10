@@ -41,3 +41,7 @@ Read when CI fails, a test fails locally, or the change touches CI or test timin
   Empty input selects every job; `--only <job>` rejects an unknown name with
   exit 1. `test_all_test_files_are_covered_by_ci_workflows` checks that each
   test file's selected jobs include a workflow that runs it.
+- Judge Q&A closure: `test_real_catalog_judge_qa_ledger_is_closed` runs
+  `judge_qa_census.py check` offline on the real checkout. Probe by deleting one
+  line of `managym/tests/fixtures/judge_qa.jsonl`; the failure must list
+  `missing ledger rows: 1` and the question URL. Restore the file afterwards.

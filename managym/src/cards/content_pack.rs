@@ -1,6 +1,6 @@
 //! The world's one immutable card catalog.
 //!
-//! A [`ContentPack`] maps card names and token and emblem keys to stable [`CardDefId`]s
+//! A [`ContentPack`] maps card names and token and emblem keys to dense [`CardDefId`]s
 //! and their [`ObjectDefinition`] rows. A process holds one ([`default_content_pack`]):
 //! every card, token and emblem definition in `managym-cards` plus the rules fixtures, in
 //! name order, with each double-faced card's back face right after its front and meld results
@@ -20,12 +20,15 @@ use managym_cards as _;
 
 use super::fixtures;
 use super::names::{NameCandidate, NameVocabulary};
+#[cfg(any(feature = "python", test))]
+use super::tokens::{definition_tokens_unchecked, name_value, TokenKind};
 use crate::agent::observation::KeywordData;
 use crate::state::{
     ability::{Ability, PaymentCost},
     card::{
-        CardDefId, CardDefinition, CardSets, CastOption, EmblemDefinition, MeldResultDefinition,
-        ObjectDefinition, PrintedCharacteristics, SpellProfile, TokenDefinition,
+        AdditionalCost, CardDefId, CardDefinition, CardSets, EmblemDefinition,
+        MeldResultDefinition, ObjectDefinition, PrintedCharacteristics, SpellProfile,
+        StaticAbility, TokenDefinition,
     },
     game_object::{
         CopiableValues, Object, ObjectKind, ObjectLki, PlayerId, PublicId, TransformingFaces,
@@ -77,6 +80,7 @@ pub struct ContentPack {
     emblems_by_key: BTreeMap<&'static str, CardDefId>,
     tokens_by_key: BTreeMap<&'static str, CardDefId>,
     rows: Vec<CatalogRow>,
+    definition_digests: Vec<OnceLock<blake3::Hash>>,
     names: OnceLock<Arc<NameVocabulary>>,
     digest: OnceLock<String>,
     public_definitions: OnceLock<Vec<serde_json::Value>>,
@@ -99,6 +103,57 @@ pub fn default_content_pack() -> &'static ContentPack {
     DEFAULT_CONTENT_PACK.get_or_init(ContentPack::default)
 }
 
+#[cfg(test)]
+#[test]
+fn state_digest_binds_a_token_when_it_enters_the_game() {
+    use crate::PlayerConfig;
+
+    let players = ["hero", "villain"]
+        .map(|name| PlayerConfig::new(name, BTreeMap::from([("Mountain".into(), 60)])))
+        .to_vec();
+    let mut game = crate::Game::new(players, 3, true);
+    let mut revised = default_content_pack().clone();
+    let token = revised.token_id("token.treasure").unwrap().0 as usize;
+    Arc::make_mut(&mut revised.rows[token].definition.printed)
+        .activated_abilities
+        .clear();
+    revised.definition_digests[token].take();
+    let original = default_content_pack();
+    assert_eq!(
+        game.state_digest_over(original),
+        game.state_digest_over(&revised)
+    );
+    game.create_token("token.treasure", PlayerId(0)).unwrap();
+    assert_ne!(
+        game.state_digest_over(original),
+        game.state_digest_over(&revised)
+    );
+}
+
+/// A catalog program that can request cards from outside the game.
+#[cfg(any(feature = "python", test))]
+pub(crate) fn accesses_outside_game(id: CardDefId) -> bool {
+    static ACCESS: OnceLock<Vec<bool>> = OnceLock::new();
+    ACCESS
+        .get_or_init(|| {
+            let pack = default_content_pack();
+            let variant = TokenKind::Variant as u16;
+            let learn = (variant, name_value("Effect::Learn"));
+            let outside = (variant, name_value("ObjectSelector::OutsideGame"));
+            pack.definitions()
+                .map(|definition| {
+                    definition_tokens_unchecked(definition, pack)
+                        .expect("serializable definition")
+                        .into_iter()
+                        .any(|token| token == learn || token == outside)
+                })
+                .collect()
+        })
+        .get(id.0 as usize)
+        .copied()
+        .unwrap_or(false)
+}
+
 /// What the definition can read from the mana on its payment receipt.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SpentManaRead {
@@ -112,16 +167,7 @@ pub(crate) fn spent_mana_read(id: CardDefId) -> Option<SpentManaRead> {
         .get_or_init(|| {
             default_content_pack()
                 .definitions()
-                .map(|definition| {
-                    let json = serde_json::to_string(definition).expect("serializable definition");
-                    if json.contains("ColorsSpentToCast") {
-                        Some(SpentManaRead::Colors)
-                    } else if json.contains("ManaSpentToCast") {
-                        Some(SpentManaRead::Amount)
-                    } else {
-                        None
-                    }
-                })
+                .map(crate::flow::history_reads::spent_mana_read)
                 .collect()
         })
         .get(id.0 as usize)
@@ -131,13 +177,13 @@ pub(crate) fn spent_mana_read(id: CardDefId) -> Option<SpentManaRead> {
 
 /// The printed face used to announce, pay for or stack `object` under `profile`.
 /// Reads the front or inset face directly without touching the global catalog
-/// unless `profile` selects a modal back face.
+/// unless `profile` selects a back face.
 #[inline]
 pub(crate) fn spell_face(
     object: &Object,
     profile: SpellProfile,
 ) -> Option<&Arc<PrintedCharacteristics>> {
-    if profile == SpellProfile::BackFace && object.modal_back {
+    if profile == SpellProfile::BackFace {
         default_content_pack().spell_definition(object, profile)
     } else {
         object.front_or_inset(profile)
@@ -155,11 +201,25 @@ impl ContentPack {
         (self.sets.cards_in_booster)(set)
     }
 
+    /// The Play Booster table of every collated set, sorted by set code.
+    pub fn collations(&self) -> &'static [crate::state::collation::SetCollation] {
+        (self.sets.collations)()
+    }
+
+    /// The Play Booster table of `set`, when one is checked in.
+    pub fn collation(&self, set: &str) -> Option<&'static crate::state::collation::SetCollation> {
+        self.collations()
+            .iter()
+            .find(|collation| collation.set == set)
+    }
+
     /// Sorted printed names, including registered back faces and meld results.
     /// Built once with the catalog; decisions and search forks share the allocation.
     pub fn name_candidates(&self) -> Arc<NameVocabulary> {
         Arc::clone(self.names.get_or_init(|| {
             let mut names = BTreeMap::new();
+            let mut artifacts = BTreeSet::new();
+            let mut nonlands = BTreeSet::new();
             for (id, row) in self.rows() {
                 let nameable = match row.kind {
                     // Retain fixture back faces to preserve recorded name-choice indices.
@@ -172,17 +232,30 @@ impl ContentPack {
                 }
                 let card = &row.definition;
                 names.insert(card.name.clone(), Some(id));
+                if !row.fixture && card.types.is_artifact() {
+                    artifacts.insert(card.name.as_str());
+                }
+                if !row.fixture && !card.types.is_land() {
+                    nonlands.insert(card.name.as_str());
+                }
                 if let Some(inset) = &card.inset {
-                    names
-                        .entry(inset.characteristics().name.clone())
-                        .or_insert(None);
+                    let face = inset.characteristics();
+                    names.entry(face.name.clone()).or_insert(None);
+                    if !row.fixture && face.types.is_artifact() {
+                        artifacts.insert(face.name.as_str());
+                    }
+                    if !row.fixture && !face.types.is_land() {
+                        nonlands.insert(face.name.as_str());
+                    }
                 }
             }
-            NameVocabulary::new(
+            NameVocabulary::with_subsets(
                 names
                     .into_iter()
                     .map(|(name, definition)| NameCandidate { name, definition })
                     .collect(),
+                &artifacts,
+                &nonlands,
             )
         }))
     }
@@ -207,6 +280,76 @@ impl ContentPack {
                 blake3::hash(&bytes).to_hex().to_string()
             })
             .clone()
+    }
+
+    /// Catalog-independent identity for a definition. Back faces and rules
+    /// fixtures without an assigned key use their registry name.
+    pub(crate) fn stable_key(&self, id: CardDefId) -> Option<&str> {
+        self.definition(id).map(|definition| {
+            if definition.key.is_empty() {
+                definition.registry_name()
+            } else {
+                definition.key
+            }
+        })
+    }
+
+    /// Fingerprint named or keyed definitions, including both faces of a card.
+    /// Shared token display names include every matching definition.
+    pub fn definitions_digest_for<'a>(
+        &self,
+        references: impl IntoIterator<Item = &'a str>,
+    ) -> Result<String, &'a str> {
+        let mut ids = BTreeSet::new();
+        let mut include = |id| {
+            let front = self.card_of_face(id);
+            ids.insert(front);
+            if let Some((back, _)) = self.back_face_row(front) {
+                ids.insert(back);
+            }
+        };
+        for reference in references {
+            if let Some(id) = self
+                .definition_id(reference)
+                .or_else(|| self.token_id(reference))
+                .or_else(|| self.emblem_id(reference))
+            {
+                include(id);
+                continue;
+            }
+            let mut matches = self.definition_entries().filter_map(|(id, definition)| {
+                ((!definition.key.is_empty() && definition.key == reference)
+                    || definition.registry_name() == reference)
+                    .then_some(id)
+            });
+            include(matches.next().ok_or(reference)?);
+            matches.for_each(&mut include);
+        }
+        Ok(self.definitions_digest(&ids))
+    }
+
+    /// Fingerprint just these definitions, in key order across catalog builds.
+    pub(crate) fn definitions_digest(&self, ids: &BTreeSet<CardDefId>) -> String {
+        let mut definitions: Vec<_> = ids
+            .iter()
+            .map(|&id| {
+                let key = self.stable_key(id).expect("registered definition");
+                let digest = self.definition_digests[id.0 as usize].get_or_init(|| {
+                    let bytes = serde_json::to_vec(&self.rows[id.0 as usize].definition)
+                        .expect("card definition is serializable");
+                    blake3::hash(&bytes)
+                });
+                (key, digest)
+            })
+            .collect();
+        definitions.sort_unstable_by_key(|(key, _)| *key);
+        let mut digest = blake3::Hasher::new();
+        for (key, definition) in definitions {
+            digest.update(&(key.len() as u64).to_le_bytes());
+            digest.update(key.as_bytes());
+            digest.update(definition.as_bytes());
+        }
+        digest.finalize().to_hex().to_string()
     }
 
     /// Read-only descriptor for binding derived consumers to the catalog.
@@ -262,6 +405,7 @@ impl Default for ContentPack {
             digest: OnceLock::new(),
             public_definitions: OnceLock::new(),
             rows: Vec::with_capacity(rows.len()),
+            definition_digests: Vec::with_capacity(rows.len()),
         };
         for row in rows {
             match row {
@@ -359,10 +503,15 @@ impl ContentPack {
         self.names.take();
         self.digest.take();
         self.public_definitions.take();
-        if let Some(ward_cost) = definition.ward().cloned() {
+        let keyword_triggers: Vec<Ability> = definition
+            .statics
+            .iter()
+            .flat_map(StaticAbility::keyword_triggers)
+            .collect();
+        if !keyword_triggers.is_empty() {
             Arc::make_mut(&mut definition.printed)
                 .abilities
-                .push(Ability::ward(ward_cost));
+                .extend(keyword_triggers);
         }
         let definition_id = CardDefId(
             self.rows
@@ -398,6 +547,7 @@ impl ContentPack {
             kind,
             fixture,
         });
+        self.definition_digests.push(OnceLock::new());
     }
 
     pub(crate) fn back_face_row(&self, front: CardDefId) -> Option<(CardDefId, &ObjectDefinition)> {
@@ -406,22 +556,41 @@ impl ContentPack {
         Some((back, &self.rows[back.0 as usize].definition))
     }
 
-    /// Both modes of a double-faced card use their registered face rows.
+    /// Both faces of a double-faced card use their registered face rows. A
+    /// back face is castable from the front of a modal card or a card with
+    /// disturb (CR 702.146a, 712.8a, 712.8b); a spell already showing its back face
+    /// on the stack is that face.
     pub fn spell_definition<'a>(
         &'a self,
         object: &'a Object,
         profile: SpellProfile,
     ) -> Option<&'a Arc<PrintedCharacteristics>> {
-        if profile == SpellProfile::BackFace && object.modal_back {
-            return self
-                .back_face_row(object.definition_id)
-                .map(|(_, row)| &row.printed);
+        self.spell_printing(object, profile).map(|(_, face)| face)
+    }
+
+    /// An inset shares its card's catalog row. A back face has its own.
+    pub(crate) fn spell_printing<'a>(
+        &'a self,
+        object: &'a Object,
+        profile: SpellProfile,
+    ) -> Option<(CardDefId, &'a Arc<PrintedCharacteristics>)> {
+        if profile == SpellProfile::BackFace {
+            if object.is_transformed() {
+                return Some((object.definition_id, object.copiable_face()));
+            }
+            return object
+                .casts_back_face()
+                .then(|| self.back_face_row(object.definition_id))
+                .flatten()
+                .map(|(id, row)| (id, &row.printed));
         }
-        object.front_or_inset(profile)
+        object
+            .front_or_inset(profile)
+            .map(|face| (object.definition_id, face))
     }
 
     /// The printed spell a departed card was cast as, from the base it
-    /// retains (`definition`, `printing`): its inset Adventure or Omen, or
+    /// retains (`definition`, `printing`): its inset Adventure, Omen or cleaved text, or
     /// its back face. The base already is that spell when it is the back
     /// face itself or a spell copy's own printing.
     pub fn recorded_spell<'a>(
@@ -432,7 +601,7 @@ impl ContentPack {
     ) -> &'a PrintedCharacteristics {
         match profile {
             SpellProfile::Front => printing,
-            SpellProfile::Adventure | SpellProfile::Omen => printing
+            SpellProfile::Adventure | SpellProfile::Omen | SpellProfile::Cleaved => printing
                 .inset_definition(profile)
                 .map_or(printing, |spell| &**spell),
             SpellProfile::BackFace => self
@@ -487,6 +656,15 @@ impl ContentPack {
         self.rows.get(id.0 as usize)
     }
 
+    /// The card whose face `id` is: a back face's front, registered just
+    /// before it; any other row is its own card.
+    pub fn card_of_face(&self, id: CardDefId) -> CardDefId {
+        match self.row(id) {
+            Some(row) if row.kind == DefinitionKind::BackFace => CardDefId(id.0 - 1),
+            _ => id,
+        }
+    }
+
     /// Immutable public characteristics reused by every capture of this content
     /// identity. Rules programs stay native and are not reconstructed from text.
     /// Keywords take the observation's object shape (as card and permanent
@@ -520,11 +698,11 @@ impl ContentPack {
                         // A cost choice other than kicker names itself, so
                         // a reader of `kicked` says "bargained"; the key is
                         // absent on every other definition.
-                        if let Some(option) = card
-                            .cast_option()
-                            .filter(|option| *option != CastOption::Kicker)
+                        if let Some((taken, cost)) = card
+                            .kicked_cost()
+                            .filter(|cost| !cost.is_kicker())
+                            .and_then(AdditionalCost::kicked_words)
                         {
-                            let (taken, cost) = option.words();
                             public["cast_option"] =
                                 serde_json::json!({ "taken": taken, "cost": cost });
                         }
@@ -546,15 +724,17 @@ impl ContentPack {
         token_noun(name)
     }
 
-    /// The raw faces `object` transforms between (CR 712.9, 712.10): a
+    /// The raw faces `object` transforms between (CR 712.7): a
     /// double-faced card's (including modal) or a transforming token's (CR 707.8a).
-    /// A copy of one face on any other backing, a melded permanent and a
-    /// face-down permanent have none. Physical backing decides, never the
-    /// catalog row of the face it shows.
+    /// Single-faced copies, melded permanents and face-down permanents have
+    /// no accessible second face. Look at the physical object.
     pub fn transforming_faces(&self, object: &Object) -> Option<TransformingFaces> {
+        if object.is_face_down() {
+            return None;
+        }
         match object.form {
             Some(_) => object.form_faces().cloned(),
-            None => self.catalog_faces(object.definition_id, object.copiable_definition()),
+            None => self.catalog_faces(object.definition_id, object.copiable_face()),
         }
     }
 
@@ -564,39 +744,45 @@ impl ContentPack {
     fn catalog_faces(
         &self,
         front: CardDefId,
-        printed: Arc<PrintedCharacteristics>,
+        printed: &Arc<PrintedCharacteristics>,
     ) -> Option<TransformingFaces> {
         let (back, row) = self.back_face_row(front)?;
         Some(TransformingFaces {
-            front: (front, printed),
+            front: (front, Arc::clone(printed)),
             back: (back, Arc::clone(&row.printed)),
             back_up: false,
         })
     }
 
-    /// `card`'s current copiable values in the row shape, with its token
-    /// status and, on a transforming object's front face, its back face.
-    /// Records of a copy (pending creations, canonical state) serialize this;
-    /// the token a copy creates takes only `printed`.
-    pub fn object_row(&self, card: &Object) -> ObjectDefinition {
+    /// The object's copiable characteristics and kind, as serialized in copy
+    /// records and canonical state. A copy covering both faces hides the back.
+    pub fn object_row(&self, object: &Object) -> ObjectDefinition {
+        Self::object_row_with_faces(object, self.transforming_faces(object).as_ref())
+    }
+
+    fn object_row_with_faces(
+        object: &Object,
+        faces: Option<&TransformingFaces>,
+    ) -> ObjectDefinition {
         ObjectDefinition {
             key: "",
             label: None,
             scryfall_id: None,
-            printed: card.copiable_definition(),
-            kind: card.kind(),
-            back_face: self
-                .transforming_faces(card)
-                .filter(|faces| !faces.back_up)
+            printed: object.copiable_definition(),
+            kind: object.kind(),
+            back_face: faces
+                .filter(|faces| !faces.back_up && !object.copy_overrides_faces())
                 .map(|faces| faces.back.1.name.clone()),
         }
     }
 
     pub(crate) fn copiable_values(&self, object: &Object) -> CopiableValues {
+        let faces = self.transforming_faces(object);
         CopiableValues {
             definition_id: object.definition_id.catalog_id(),
-            definition: self.object_row(object),
-            faces: self.transforming_faces(object),
+            definition: Self::object_row_with_faces(object, faces.as_ref()),
+            faces,
+            copy_overrides_faces: object.copy_overrides_faces(),
             copy: object.copy().cloned(),
         }
     }
@@ -657,8 +843,9 @@ impl ContentPack {
             .clone();
         CopiableValues {
             definition_id: Some(lki.definition_id),
-            faces: self.catalog_faces(lki.definition_id, Arc::clone(&definition.printed)),
+            faces: self.catalog_faces(lki.definition_id, &definition.printed),
             definition,
+            copy_overrides_faces: false,
             copy: None,
         }
     }

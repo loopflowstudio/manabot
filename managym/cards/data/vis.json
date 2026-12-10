@@ -1,0 +1,74 @@
+[
+  {
+    "key": "vis.emerald_charm",
+    "scryfall_id": "e9c9199b-61b3-4794-878b-f065058f50f3",
+    "name": "Emerald Charm",
+    "mana_cost": "{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Modal",
+        "modes": [
+          [{"effect": "Untap", "what": {"select": "Target", "zones": ["Battlefield"]}}],
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "none_of": [{"subtype": "Aura"}],
+                "card_type": "Enchantment"
+              }
+            }
+          ],
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+              "modification": {"LoseKeywords": ["flying"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        ]
+      }
+    ],
+    "text_box": "Choose one —\n• Untap target permanent.\n• Destroy target non-Aura enchantment.\n• Target creature loses flying until end of turn."
+  },
+  {
+    "key": "vis.man_o_war",
+    "scryfall_id": "4dbf9bf9-75cd-4b25-a3a1-43b7e029700b",
+    "name": "Man-o'-War",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Jellyfish"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+              "to": "Hand"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, return target creature to its owner's hand."
+  },
+  {
+    "key": "vis.prosperity",
+    "scryfall_id": "3fa5e806-3cf2-4241-b45d-a05d2b715efd",
+    "name": "Prosperity",
+    "mana_cost": "{X}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": "X"},
+      {"effect": "DrawCards", "who": "EachOpponent", "count": "X"}
+    ],
+    "text_box": "Each player draws X cards."
+  }
+]

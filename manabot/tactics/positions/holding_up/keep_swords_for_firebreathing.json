@@ -1,0 +1,191 @@
+{
+  "name": "keep_swords_for_firebreathing",
+  "category": "holding_up",
+  "note": "Keep white up for Swords to Plowshares. Exile Shivan Dragon in response to firebreathing so the life it grants cannot put villain above Bumi's damage.",
+  "decks": {
+    "hero": {
+      "Bumi, Unleashed": 1,
+      "Plains": 37,
+      "Swords to Plowshares": 1,
+      "Water Tribe Rallier": 1
+    },
+    "villain": {
+      "Mountain": 39,
+      "Shivan Dragon": 1
+    }
+  },
+  "setup": {
+    "hero": {
+      "life": 6,
+      "hand": [
+        "Swords to Plowshares",
+        "Water Tribe Rallier"
+      ],
+      "battlefield": [
+        {
+          "name": "Bumi, Unleashed",
+          "tapped": true,
+          "counters": {
+            "plus_one_plus_one": 1
+          }
+        },
+        {
+          "name": "Plains"
+        },
+        {
+          "name": "Plains"
+        }
+      ]
+    },
+    "villain": {
+      "life": 1,
+      "battlefield": [
+        {
+          "name": "Shivan Dragon"
+        }
+      ]
+    }
+  },
+  "tactic_steps": 1,
+  "win": [
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "play_land",
+      "card": "Mountain"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "attack",
+      "card": "Shivan Dragon"
+    },
+    {
+      "kind": "activate",
+      "card": "Shivan Dragon"
+    },
+    {
+      "kind": "cast",
+      "card": "Swords to Plowshares"
+    },
+    {
+      "kind": "target",
+      "side": "villain",
+      "card": "Shivan Dragon"
+    },
+    {
+      "kind": "cast",
+      "card": "Water Tribe Rallier"
+    },
+    {
+      "kind": "play_land",
+      "card": "Plains"
+    },
+    {
+      "kind": "attack",
+      "card": "Bumi, Unleashed"
+    }
+  ],
+  "allow_prefixes": [
+    [
+      {
+        "kind": "cast",
+        "card": "Swords to Plowshares"
+      }
+    ]
+  ],
+  "traps": [
+    [
+      {
+        "kind": "cast",
+        "card": "Water Tribe Rallier"
+      }
+    ],
+    [
+      {
+        "kind": "pass"
+      },
+      {
+        "kind": "pass"
+      },
+      {
+        "kind": "pass"
+      },
+      {
+        "kind": "pass"
+      },
+      {
+        "kind": "pass"
+      },
+      {
+        "kind": "pass"
+      },
+      {
+        "kind": "pass"
+      },
+      {
+        "kind": "pass"
+      },
+      {
+        "kind": "play_land",
+        "card": "Mountain"
+      },
+      {
+        "kind": "pass"
+      },
+      {
+        "kind": "pass"
+      },
+      {
+        "kind": "pass"
+      },
+      {
+        "kind": "pass"
+      },
+      {
+        "kind": "attack",
+        "card": "Shivan Dragon"
+      },
+      {
+        "kind": "activate",
+        "card": "Shivan Dragon"
+      },
+      {
+        "kind": "pass"
+      }
+    ]
+  ],
+  "win_by": 3
+}

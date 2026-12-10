@@ -1,7 +1,7 @@
 """Verify game records and reproduce failed calls from their private native inputs.
 
-RecordWalker verifies what happened, never attempts pending calls, and admits
-any build of the same world and cards. Failure reproduction reconstructs the
+RecordWalker verifies what happened, never attempts pending calls, and checks
+retained state digests across card catalogs. Failure reproduction reconstructs the
 original execution mode and attempts the retained call, requiring identical
 native bytes and source unless changed-runtime admission is explicit. Its
 prefix loop remains separate because it measures failure agreement, not history.
@@ -124,19 +124,19 @@ class RecordWalker:
     ) -> None:
         if len(record.games) != 1 or record.mode == "search":
             raise ValueError("walk requires one game, not a batch or a search")
+        self.record = record
+        self.game = game = record.games[0]
         current = runtime_identities()
         self.builds = (
             f"recorded {_build_name(record.identities)}; running {_build_name(current)}"
         )
-        if (
-            record.identities.get("card_digest") is not None
-            and record.identities["card_digest"] != current["card_digest"]
-        ):
-            raise ValueError(
-                f"record cards differ: {self.builds}. Open it with managym "
-                f"{record.identities.get('managym_version', 'unknown')}."
-            )
-        self.build_differs = any(
+        recorded_cards = record.identities.get("card_digest")
+        self.cards_differ = (
+            recorded_cards is not None and recorded_cards != current["card_digest"]
+        )
+        if self.cards_differ and not (game.digests or (game.end and game.end.digest)):
+            raise self._card_mismatch()
+        self.build_differs = self.cards_differ or any(
             record.identities.get(key) != current[key]
             for key in (
                 "managym_version",
@@ -145,8 +145,6 @@ class RecordWalker:
             )
             if key in record.identities
         )
-        self.record = record
-        self.game = record.games[0]
         self._failed_opening = record.failed_opening(self.game)
         if not self.game.players and not self._failed_opening:
             raise ValueError("record setup unavailable")
@@ -155,6 +153,12 @@ class RecordWalker:
         self.env, self.observation = self._open()
         self.stop: ReplayStop | None = None
         self._used = False
+
+    def _card_mismatch(self) -> ValueError:
+        version = self.record.identities.get("managym_version", "unknown")
+        return ValueError(
+            f"record cards differ: {self.builds}. Open it with managym {version}."
+        )
 
     def _open(self) -> tuple[managym.Env, managym.Observation | None]:
         env = managym.Env(
@@ -170,7 +174,17 @@ class RecordWalker:
             env.enable_exposure_capture()
         if self._capture_choices:
             env.enable_choice_capture()
-        return env, env.reset(self.game.setup())[0]
+        setup = self.game.setup()
+        try:
+            return env, env.reset(setup)[0]
+        except managym.AgentError as error:
+            if any(
+                issue.code == "unknown"
+                for issues in managym.check_decks([player.deck for player in setup])
+                for issue in issues
+            ):
+                raise self._card_mismatch() from error
+            raise
 
     def choices(self) -> list[tuple[int, int]]:
         """Published (acting seat, action index) pairs, including built-in choices."""
@@ -206,7 +220,10 @@ class RecordWalker:
     def run(
         self,
         apply: Callable[[RecordedDecision], None] | None = None,
+        *,
+        before: Callable[[RecordedDecision], None] | None = None,
     ) -> Iterator[RecordedDecision]:
+        """Traverse the record, with an optional observer at each pre-action state."""
         if self._used:
             raise ValueError("a record walker can only be consumed once")
         self._used = True
@@ -295,6 +312,8 @@ class RecordWalker:
                     frame,
                     tuple(operations),
                 )
+                if before is not None:
+                    before(decision)
                 after = (
                     game.digests[index + 1]
                     if index + 1 < count and index + 1 < len(game.digests)
@@ -370,7 +389,8 @@ class RecordWalker:
                 for action in actions[:index]:
                     assert isinstance(action, int)
                     self.observation = self.env.step(action)[0]
-            self.stop = ReplayStop("diverged", index, f"{error}; {self.builds}")
+            prefix = "record cards differ: " if self.cards_differ else ""
+            self.stop = ReplayStop("diverged", index, f"{prefix}{error}; {self.builds}")
 
 
 def walk(

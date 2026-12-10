@@ -1,37 +1,37 @@
 {
   "tolerance": 0.1,
   "reference": {
-    "commit": "5535060bbc0ef18ac229e50294c664df6994040e",
-    "date": "2026-12-02",
-    "run": "https://github.com/loopflowstudio/manabot/actions/runs/46989493856",
-    "runner": "GitHub-hosted ubuntu-24.04, AMD EPYC 9V74 80-Core Processor (4 vCPU), release",
-    "reason": "FRA turn history distinguishes combat copies and changes curated step and search digests"
+    "commit": "31fbf2a46809d87d7e40e8f24b5778a687e41ea3",
+    "date": "2026-12-08",
+    "run": "https://github.com/manabot-community/manabot/actions/runs/47962814168",
+    "runner": "GitHub-hosted ubuntu-24.04, Intel(R) Xeon(R) 6975P-C (4 vCPU), release",
+    "reason": "Fold identical objects when no card in the match pool reads their per-turn history (+8.6% bench_steps, -29.3% bench_search, -17.0% worst reply)"
   },
   "bench_search": {
-    "worst_s": 1.9279598605,
-    "total_s": 78.96,
+    "worst_s": 1.711423719,
+    "total_s": 69.147,
     "seeds": {
       "1": {
-        "worst_s": 1.9279598605,
-        "total_s": 36.6145486525,
-        "digest": 10922039126271956452
+        "worst_s": 1.711423719,
+        "total_s": 27.224690180499998,
+        "digest": 315857608085864485
       },
       "2": {
-        "worst_s": 1.1792250065,
-        "total_s": 22.206561462499998,
-        "digest": 8584956419611041454
+        "worst_s": 1.193865831,
+        "total_s": 25.3663383965,
+        "digest": 4742163620004439216
       },
       "3": {
-        "worst_s": 1.3135077755,
-        "total_s": 20.139041311000003,
-        "digest": 2451713630975542384
+        "worst_s": 1.2329996545,
+        "total_s": 16.5558194635,
+        "digest": 17561986124750677614
       }
     }
   },
   "bench_steps": {
-    "steps_per_s": 25839.53682629922,
-    "steps": 117146,
+    "steps_per_s": 28272.294555821223,
+    "steps": 119452,
     "games": 512,
-    "digest": 14376018159429316568
+    "digest": 143573614047661880
   }
 }

@@ -1,16 +1,68 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
 import pytest
 
-from conformance import authored_match_parity
+from conformance import authored_match_parity, authority_probe
 from conformance.authored_match_parity import ParityDivergence, verify_receipt
+from manabot.semantic.learning import TOKEN_KINDS
+from managym import EventEntityKindEnum
+
+
+def test_viewer_receipt_uses_keys_for_catalog_joins(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def viewer_state(definition: int) -> dict:
+        return {
+            "agent": {
+                "known_hand": {str(definition): 1},
+                "known_library": {"0": definition},
+                "combat_damage_sources": [[definition, True], [None, False]],
+            },
+            "agent_cards": [{"id": 7, "registry_key": definition}],
+            "stack_objects": [{"source_card_registry_key": -1}],
+            "recent_events": [
+                {
+                    "target_kind": int(EventEntityKindEnum.DEFINITION),
+                    "target_id": definition,
+                    "source_kind": int(EventEntityKindEnum.OBJECT),
+                    "source_id": 7,
+                }
+            ],
+            "shared_effects": [
+                {
+                    "source_registry_key": definition,
+                    "program": [
+                        [TOKEN_KINDS["definition_ref"], definition],
+                        [TOKEN_KINDS["integer"], 7],
+                    ],
+                }
+            ],
+        }
+
+    monkeypatch.setattr(authority_probe, "definition_keys", lambda: {7: "lea.island"})
+    original = authored_match_parity._stable_viewer_state(viewer_state(7))
+    monkeypatch.setattr(
+        authority_probe, "definition_keys", lambda: {7: "lea.forest", 8: "lea.island"}
+    )
+    assert authored_match_parity._stable_viewer_state(viewer_state(8)) == original
+    assert original["recent_events"][0]["target_id"] == "lea.island"
+    assert original["recent_events"][0]["source_id"] == 7
+    assert original["agent_cards"] == [{"id": 7, "registry_key": "lea.island"}]
 
 
 def test_checked_authored_match_parity_receipt() -> None:
     receipt = verify_receipt()
+    assert (
+        receipt["identity"]["authority_receipt_sha256"]
+        == hashlib.sha256(
+            authored_match_parity.AUTHORITY_RECEIPT_PATH.read_bytes()
+        ).hexdigest()
+    )
+    assert "relevant_source" not in receipt["identity"]
     assert receipt["summary"] == {
         "commands_per_surface": 174,
         "checkpoints_per_surface": 175,
@@ -44,46 +96,68 @@ def test_checked_authored_match_parity_receipt() -> None:
     }
 
 
-def test_first_divergence_names_both_source_identities() -> None:
+def test_first_divergence_names_authority_receipt() -> None:
     message = str(ParityDivergence("headless", 37, "state_witness", "a", "b"))
     assert "surface=headless from_revision=37 field=state_witness" in message
-    assert "authority_receipt_sha256=" in message
-    assert "relevant_source_sha256=" in message
-    assert "unavailable" not in message
+    digest = hashlib.sha256(authored_match_parity.AUTHORITY_RECEIPT_PATH.read_bytes())
+    assert f"authority_receipt_sha256={digest.hexdigest()}" in message
 
 
-@pytest.mark.parametrize("commands", [135, 134])
-def test_relocated_source_preserves_receipt_and_rejects_behavior_drift(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, commands: int
+@pytest.mark.parametrize(
+    ("section", "field", "value"),
+    [
+        ("identity", "authority_receipt_sha256", "updated"),
+        ("summary", "commands_per_surface", 134),
+    ],
+)
+def test_verify_rejects_authority_or_behavior_drift_without_writing(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    section: str,
+    field: str,
+    value: str | int,
 ) -> None:
     checked = {
-        "identity": {"relevant_source": {"sha256": "historical"}},
+        "identity": {"authority_receipt_sha256": "previous"},
         "summary": {"commands_per_surface": 135},
     }
     receipt_path = tmp_path / "receipt.json"
     original = json.dumps(checked).encode()
     receipt_path.write_bytes(original)
     monkeypatch.setattr(authored_match_parity, "RECEIPT_PATH", receipt_path)
-    monkeypatch.setattr(
-        authored_match_parity,
-        "build_receipt",
-        lambda: {
-            "identity": {"relevant_source": {"sha256": "relocated"}},
-            "summary": {"commands_per_surface": commands},
-        },
-    )
-    if commands == 135:
-        assert verify_receipt() == checked
-    else:
-        with pytest.raises(RuntimeError, match="receipt is stale"):
-            verify_receipt()
+    generated = json.loads(original)
+    generated[section][field] = value
+    monkeypatch.setattr(authored_match_parity, "build_receipt", lambda: generated)
+    with pytest.raises(RuntimeError, match="receipt is stale.*record-conformance"):
+        verify_receipt()
     assert receipt_path.read_bytes() == original
+
+
+@pytest.mark.parametrize("path_name", ["AUTHORITY_RECEIPT_PATH", "RECEIPT_PATH"])
+def test_verify_names_the_recorder_for_a_conflicted_receipt(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, path_name: str
+) -> None:
+    path = tmp_path / "conflicted.json"
+    path.write_text("<<<<<<< HEAD\n")
+    monkeypatch.setattr(authored_match_parity, path_name, path)
+    with pytest.raises(RuntimeError, match="conflicted.json.*record-conformance"):
+        verify_receipt()
+
+
+def test_authority_digest_comes_from_the_receipt_being_replayed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = tmp_path / "authority.json"
+    raw = authored_match_parity.AUTHORITY_RECEIPT_PATH.read_bytes() + b"\n"
+    path.write_bytes(raw)
+    monkeypatch.setattr(authored_match_parity, "AUTHORITY_RECEIPT_PATH", path)
+    receipt, digest = authored_match_parity._load_authority()
+    assert receipt == json.loads(raw)
+    assert digest == hashlib.sha256(raw).hexdigest()
 
 
 def test_divergence_survives_context_manager_unwinding() -> None:
     from contextlib import contextmanager
-
-    import pytest
 
     @contextmanager
     def scope():

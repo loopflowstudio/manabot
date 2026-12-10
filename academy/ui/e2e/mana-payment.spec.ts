@@ -21,7 +21,7 @@ async function track(page: Page): Promise<void> {
         super(url, protocols);
         this.addEventListener('message', event => {
           const payload = JSON.parse(String(event.data));
-          const frame = payload.recovery?.frame ?? payload.update?.frame ?? payload.frame;
+          const frame = payload.recovery?.frame ?? payload.update?.frame;
           if (frame) window.__mana.frame = frame;
         });
       }
@@ -43,6 +43,7 @@ async function track(page: Page): Promise<void> {
 const frame = (page: Page): Promise<ExperienceFrame> => page.evaluate(() => window.__mana.frame!);
 const commands = (page: Page): Promise<number> => page.evaluate(() => window.__mana.commands.length);
 const planned = (page: Page): Locator => page.locator('.board [data-testid=board-card][data-payment-source]');
+const boardCard = (page: Page, id: string): Locator => page.locator(`.board [data-testid=board-card][data-object-id="${id}"]`);
 const rail = (page: Page, text: string | RegExp): Locator => page.getByTestId('action-option').filter({ hasText: text });
 
 async function waitForRevision(page: Page, before: number): Promise<void> {
@@ -98,6 +99,8 @@ for (const [width, height] of [[1280, 800], [1440, 900]]) {
     await waitForRevision(page, before);
     await expect(page.getByTestId('game')).toHaveAttribute('data-action-space', 'PAY_OR_NOT');
     const primary = page.getByTestId('primary-action');
+    const prompt = page.getByTestId('decision-prompt');
+    await expect(prompt).toContainText('{1}{R} left · {U} floating');
     await expect(primary).toHaveText(/^Auto pay \{1\}\{R\}/);
     await expect(primary).toHaveAccessibleName(/\{1\}\{R\} · \S+/);
     await expect(planned(page)).toHaveCount(2);
@@ -134,24 +137,26 @@ for (const [width, height] of [[1280, 800], [1440, 900]]) {
     await expect(page.locator(`[data-object-id="${canonicalMountainId}"][data-payment-source="1"]`)).toHaveCount(1);
     await expect(primary).toHaveText(/^Auto pay \{1\}\{R\}\s*Space$/);
     before = (await frame(page)).revision;
-    await clickCard(page.locator(`[data-object-id="${ownId}"]`));
+    await clickCard(boardCard(page, ownId));
     await waitForRevision(page, before);
     expect((await page.evaluate(() => window.__mana.commands.at(-1)!)).offer_id).toBe(mountainOffer.id);
     await page.mouse.move(2, 2);
-    await expect(page.locator(`[data-object-id="${canonicalMountainId}"]`)).toHaveAttribute('aria-label', /tapped/i);
+    await expect(boardCard(page, canonicalMountainId)).toHaveAttribute('aria-label', /tapped/i);
 
-    // Space pays what remains along the plan the button reads.
+    // The tap floats red rather than spending it. Lesson mana cannot pay
+    // Lightning Strike, so the automatic plan still needs another source.
     const after = await frame(page);
-    if (after.action_space === 'PAY_OR_NOT') {
-      // The tap committed {R} to the cost; the plan for the {1} left is one more source.
-      await expect(primary).toHaveAccessibleName(/: \{1\} · \S+$/);
-      await expect(planned(page)).toHaveCount(1);
-      const remaining = await planned(page).evaluateAll(cards => cards.map(card => card.getAttribute('data-object-id')));
-      before = after.revision;
-      await page.keyboard.press('Space');
-      await waitForRevision(page, before);
-      for (const id of remaining) await expect(page.locator(`[data-object-id="${id}"]`)).toHaveAttribute('aria-label', /tapped/i);
-    }
+    expect(after.action_space).toBe('PAY_OR_NOT');
+    expect(after.projection.decision_context?.mana_cost).toBe('{1}{R}');
+    expect(after.projection.decision_context?.paid ?? []).toHaveLength(0);
+    await expect(prompt).toContainText('{1} left · {U}{R} floating');
+    await expect(primary).toHaveAccessibleName(/: \{1\} · \S+$/);
+    await expect(planned(page)).toHaveCount(1);
+    const remaining = await planned(page).evaluateAll(cards => cards.map(card => card.getAttribute('data-object-id')));
+    before = after.revision;
+    await page.keyboard.press('Space');
+    await waitForRevision(page, before);
+    for (const id of remaining) await expect(boardCard(page, id!)).toHaveAttribute('aria-label', /tapped/i);
     await expect(page.getByTestId('stack-entry').filter({ hasText: 'Lightning Strike' })).toHaveCount(1);
     await expect(planned(page)).toHaveCount(0);
   });
