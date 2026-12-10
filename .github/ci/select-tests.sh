@@ -72,6 +72,9 @@ select_path() {
         select_jobs python_unit protocol_v1 clean_machine_play ;;
       manabot/sim/table_bots.py|manabot/env/*|manabot/model/world.py|manabot/sim/search/flat_mc.py)
         select_jobs integration academy_integration protocol_v1 frontend ;;
+      # The offline closed-set gate and the pool-bytes check both read these.
+      tests/fixtures/trophy_pool_cards/*|experiments/data.manifest.json)
+        select_jobs python_unit integration ;;
       tests/infra/test_external_consumer.py) select_jobs python_unit integration ;;
       tests/infra/*) select_jobs python_unit ;;
       manabot/infra/*) select_jobs python_unit integration ;;

@@ -497,6 +497,7 @@ uv run python scripts/cards/coverage.py report --set dft --close dft
 ```text
 ## Problems
 
+- missing_collation: dft
 - trophy_pool_unsupported_cards: dft — 10 cards: Bone Miser; Cavalier of Dawn; Chandra's Ignition; Chrome Mox; Galvanic Blast; Lord of the Undead; Pathbreaker Ibex; Skysovereign, Consul Flagship; Thoughtcast; Whir of Invention
 ```
 
