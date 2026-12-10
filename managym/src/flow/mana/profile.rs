@@ -181,7 +181,6 @@ impl BoardArithmeticProfile {
             | FlashIf(_)
             | CastOnlyIf(_)
             | Foretell(_)
-            | SkipStep(_)
             | Ward(_)
             | Vanishing(_)
             | LookAtLibraryTop
@@ -317,7 +316,6 @@ impl BoardArithmeticProfile {
             | SeesOpponentsHands
             | SpendAnyManaToCast(_)
             | CantLoseAndOpponentsCantWin
-            | SkipsCombatPhasesNextTurn
             | Hexproof => {}
         }
     }
@@ -374,7 +372,7 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::DiscardedInstead { .. }
             | ReplacementEffect::DrawInstead { .. }
             | ReplacementEffect::ModifyMill { .. }
-            | ReplacementEffect::SkipExtraTurn { .. }
+            | ReplacementEffect::Skip { .. }
             | ReplacementEffect::ConniveInstead { .. }
             | ReplacementEffect::EntersPrepared
             | ReplacementEffect::EntersTapped { .. }

@@ -194,7 +194,6 @@ pub enum Modification<N = i32> {
     /// Rules effect on a player: they skip every combat phase of their next
     /// turn, additional ones included (CR 500.11). It ends in the cleanup step
     /// of a turn that player takes.
-    SkipsCombatPhasesNextTurn,
     /// Rules effect on a player: their life total can't change (CR 119.7):
     /// life gain, life loss and damage leave it alone, and they can pay no
     /// life other than 0 (CR 119.8).
@@ -297,7 +296,6 @@ impl<N> Modification<N> {
             | Self::CombatRule(_)
             | Self::CantBeBlockedBy(_)
             | Self::SpellCost(_)
-            | Self::SkipsCombatPhasesNextTurn
             | Self::LifeTotalCantChange
             | Self::CantActivatePowerUp
             | Self::CantCast(_)
@@ -439,7 +437,6 @@ impl<N> Modification<N> {
             Self::CombatRule(rule) => Modification::CombatRule(*rule),
             Self::CantBeBlockedBy(p) => Modification::CantBeBlockedBy(p.clone()),
             Self::SpellCost(modifier) => Modification::SpellCost(modifier.clone()),
-            Self::SkipsCombatPhasesNextTurn => Modification::SkipsCombatPhasesNextTurn,
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
             Self::CantActivatePowerUp => Modification::CantActivatePowerUp,
             Self::CantCast(spells) => Modification::CantCast(spells.clone()),

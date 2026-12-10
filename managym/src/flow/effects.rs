@@ -21,7 +21,7 @@ use crate::{
     state::{
         card::{
             CardDefId, GraveyardMover, Keyword, Keywords, Redirect, ReplacementEffect, Restriction,
-            StaticAbility,
+            Skipped, StaticAbility,
         },
         effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
         game_object::{ObjectId, PermanentId, PlayerId},
@@ -29,8 +29,6 @@ use crate::{
         permanent::Permanent,
     },
 };
-
-use super::turn::StepKind;
 
 impl Game {
     /// Record a continuous effect with a new timestamp. Every object in a set
@@ -385,17 +383,6 @@ impl Game {
         maximum.map(|size| size.max(0) as usize)
     }
 
-    /// Whether `player` skips `step` of their turns ("Skip your draw step",
-    /// CR 614.10).
-    pub(crate) fn skips_step(&self, player: PlayerId, step: StepKind) -> bool {
-        let Some(step) = super::triggers::turn_step(step) else {
-            return false;
-        };
-        self.has_functioning_static(Some(player), |_, ability| {
-            *ability == crate::state::card::StaticAbility::SkipStep(step)
-        })
-    }
-
     /// Whether damage can be prevented: no effect says it can't (CR 615.12).
     pub(crate) fn damage_can_be_prevented(&self) -> bool {
         !(0..2).any(|seat| self.player_has(PlayerId(seat), &Modification::DamageCantBePrevented))
@@ -422,17 +409,16 @@ impl Game {
         });
     }
 
-    /// Whether `player` skips the combat phases of this turn of theirs.
-    pub(crate) fn skips_combat_phases(&self, player: PlayerId) -> bool {
-        self.player_effects(player)
-            .any(|effect| effect.modification == Modification::SkipsCombatPhasesNextTurn)
-    }
-
     /// The turn `player` skipped combat in is over, so its records end.
     pub(crate) fn end_skipped_combat_phases(&mut self, player: PlayerId) {
         self.end_effects(|effect| {
-            effect.affects_player(player)
-                && effect.modification == Modification::SkipsCombatPhasesNextTurn
+            matches!(&effect.modification, Modification::Replacement(replacement)
+            if matches!(replacement.as_ref(), ReplacementEffect::Skip {
+                who,
+                what: Skipped::CombatPhases,
+            } if (0..2).any(|seat| {
+                effect.affects_player(PlayerId(seat)) && who.includes(PlayerId(seat), player)
+            })))
         });
     }
 

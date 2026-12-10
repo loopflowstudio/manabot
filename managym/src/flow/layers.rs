@@ -4640,7 +4640,6 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::FlashIf(_)
         | StaticAbility::CastOnlyIf(_)
         | StaticAbility::Foretell(_)
-        | StaticAbility::SkipStep(_)
         | StaticAbility::Ward(_)
         | StaticAbility::Vanishing(_)
         | StaticAbility::LookAtLibraryTop

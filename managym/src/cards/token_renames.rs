@@ -1262,12 +1262,50 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "/TriggerCondition::Crews",
         Some("/TriggerCondition::CrewsOrSaddles"),
     ),
+    // One skip replacement owns steps, combat phases and extra turns.
+    (
+        Variant,
+        "ReplacementEffect::SkipExtraTurn",
+        Some("ReplacementEffect::Skip"),
+    ),
+    (
+        Structure,
+        "/ReplacementEffect::SkipExtraTurn",
+        Some("/ReplacementEffect::Skip"),
+    ),
+    (
+        Variant,
+        "StaticAbility::SkipStep",
+        Some("ReplacementEffect::Skip"),
+    ),
+    (
+        Structure,
+        "/StaticAbility::SkipStep",
+        Some("/ReplacementEffect::Skip"),
+    ),
+    (
+        Variant,
+        "Modification::SkipsCombatPhasesNextTurn",
+        Some("ReplacementEffect::Skip"),
+    ),
+    (
+        Structure,
+        "/Modification::SkipsCombatPhasesNextTurn",
+        Some("/ReplacementEffect::Skip"),
+    ),
     // `CastChoices.alternative` carries the web-slinging choice.
     (Field, "web_slinging", None),
     (Field, "web_slinging_index", None),
 ];
 
 pub const RECORDS: &[(&str, &str, Option<&str>)] = &[
+    ("token", "ReplacementEffect::SkipExtraTurn", None),
+    ("token", "StaticAbility::SkipStep", None),
+    (
+        "token",
+        "Modification::SkipsCombatPhasesNextTurn",
+        Some("Modification::Skip"),
+    ),
     (
         "token",
         "Modification::ExileIfWouldDie",

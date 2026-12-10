@@ -918,6 +918,25 @@ impl ReplacementEffect {
     }
 }
 
+/// What a skip passes over (CR 500.11, 614.10): it has no turn-based actions,
+/// triggers or priority.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum Skipped {
+    Step(crate::ability::TurnStep),
+    CombatPhases,
+    ExtraTurn,
+}
+
 /// Which object a graveyard replacement applies to (CR 400.6).
 #[derive(
     managym_state_derive::Authoring,
@@ -1380,11 +1399,12 @@ pub enum ReplacementEffect {
         multiplier: i32,
         additional: i32,
     },
-    /// "If [who] would begin an extra turn, that player skips that turn
-    /// instead" (CR 614.10). The extra turn stays queued until it would
-    /// begin, so the replacement only matters while this permanent remains.
-    SkipExtraTurn {
+    /// "[who] skips [what]" (CR 614.1b, 614.10). Printed, `who` is read
+    /// against the source's controller; as a record on a player, against that
+    /// player. An extra turn stays queued until it would begin.
+    Skip {
         who: super::ability::Actor,
+        what: Skipped,
     },
     /// Matching permanents enter the battlefield untapped (CR 614.1d).
     EntersUntapped {
@@ -2941,10 +2961,6 @@ pub enum StaticAbility {
     /// Printed foretell (CR 702.143): during its owner's turn it may be exiled
     /// face down from hand for {2}, then cast on a later turn for this cost.
     Foretell(ManaCost),
-    /// "Skip your [step]" (CR 614.10, 500.11): the controller's turns pass
-    /// over that step entirely, with no turn-based actions, triggers or
-    /// priority in it.
-    SkipStep(crate::ability::TurnStep),
     /// Ward (CR 702.21): registration expands it into its "becomes the
     /// target" trigger, "counter it unless that player pays [cost]".
     Ward(PaymentCost),

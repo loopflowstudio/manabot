@@ -17,10 +17,10 @@ use super::{
     statics::{Asker, Characteristics},
 };
 use crate::state::{
-    ability::{DayNight, EffectValue, LibraryEnd},
+    ability::{DayNight, EffectValue, LibraryEnd, TurnStep},
     card::{
         CardType, DamageRecipient, DamageSource, DamageTransform, EntryCopyScope, EntryScope,
-        EntryUnless, GraveyardMover, Redirect, SpellProfile,
+        EntryUnless, GraveyardMover, Redirect, Skipped, SpellProfile,
     },
 };
 use crate::{
@@ -931,7 +931,11 @@ impl ReplacementCandidate {
                     format!("Mill {multiplier} times as many cards plus {additional}")
                 }
             },
-            ReplacementEffect::SkipExtraTurn { .. } => "Skip the extra turn".into(),
+            ReplacementEffect::Skip { what, .. } => match what {
+                Skipped::Step(step) => format!("Skip the {step:?} step"),
+                Skipped::CombatPhases => "Skip the combat phases".into(),
+                Skipped::ExtraTurn => "Skip the extra turn".into(),
+            },
             ReplacementEffect::DiscardedInstead { to, .. } => {
                 format!("Discard into {to:?} instead")
             }
@@ -3567,15 +3571,29 @@ impl Game {
         matching_sources(self.functioning_replacements(controller), applies)
     }
 
-    /// Whether `player` skips an extra turn that would begin (CR 614.10):
-    /// some functioning `SkipExtraTurn` names them.
-    pub(super) fn skips_extra_turn(&self, player: PlayerId) -> bool {
-        self.matching_replacements(None, |_, controller, effect| {
-            matches!(effect, ReplacementEffect::SkipExtraTurn { who }
-                if who.includes(controller, player))
-        })
-        .next()
-        .is_some()
+    /// Whether `player` skips `what` (CR 614.10): the starting player's first
+    /// draw step (CR 103.8a), a printed replacement, or a record on a player.
+    pub(super) fn skips(&self, player: PlayerId, what: Skipped) -> bool {
+        if what == Skipped::Step(TurnStep::Draw)
+            && self.state.turn.turn_number == 1
+            && player == self.active_player()
+        {
+            return true;
+        }
+        let names = move |you: PlayerId, effect: &ReplacementEffect| {
+            matches!(effect, ReplacementEffect::Skip { who, what: skipped }
+                if *skipped == what && who.includes(you, player))
+        };
+        self.matching_replacements(None, move |_, you, effect| names(you, effect))
+            .next()
+            .is_some()
+            || self.state.effects.has_replacement()
+                && (0..2).map(PlayerId).any(|you| {
+                    self.player_effects(you).any(|record| {
+                        matches!(&record.modification, Modification::Replacement(effect)
+                            if names(you, effect))
+                    })
+                })
     }
 
     fn graveyard_replacement_matcher(

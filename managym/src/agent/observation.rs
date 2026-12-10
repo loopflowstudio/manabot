@@ -733,7 +733,7 @@ pub const MODIFICATION_NAMES: [&str; 82] = [
     "GraveyardInstead",
     "KeepUnspentMana",
     "NextCreatureCastFlash",
-    "SkipsCombatPhasesNextTurn",
+    "Skip",
     "LifeTotalCantChange",
     "ProtectionFromEverything",
     "Control",
@@ -957,7 +957,6 @@ impl ContinuousEffectData {
             | Modification::NextSpellFree(_)
             | Modification::CombatRule(_)
             | Modification::CantBeBlockedBy(_)
-            | Modification::SkipsCombatPhasesNextTurn
             | Modification::LifeTotalCantChange
             | Modification::CantGainLife
             | Modification::CastOnlyFromHand

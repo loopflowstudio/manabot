@@ -410,7 +410,13 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
                 1,
             ))),
         ),
-        (true, Modification::SkipsCombatPhasesNextTurn),
+        (
+            true,
+            Modification::replacement(ReplacementEffect::Skip {
+                who: Actor::You,
+                what: managym::state::card::Skipped::CombatPhases,
+            }),
+        ),
         (true, Modification::LifeTotalCantChange),
         (true, Modification::CantGainLife),
         (true, Modification::CastOnlyFromHand),
@@ -2190,13 +2196,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "sozins_comet_foretells_face_down_and_casts_on_a_later_turn",
         ),
-        StaticAbility::SkipStep(_) => witnessed(
-            "StaticAbility::SkipStep",
-            Seen::Player(player::HAND_COUNT, player::BATTLEFIELD_COUNT),
-            "Necrodominance",
-            "mh3",
-            "necrodominance_skips_its_controllers_draw_step_while_on_the_battlefield",
-        ),
         StaticAbility::Vanishing(_) => witnessed(
             "StaticAbility::Vanishing",
             Seen::Fact(FactKind::Counter),
@@ -2495,7 +2494,6 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::CantBeCountered,
         StaticAbility::FlashIf(Condition::YourTurn),
         StaticAbility::Foretell(ManaCost::parse("{2}")),
-        StaticAbility::SkipStep(TurnStep::Draw),
         StaticAbility::Ward(PaymentCost::waterbend(4)),
         StaticAbility::Vanishing(3),
         StaticAbility::LookAtLibraryTop,
@@ -8110,7 +8108,7 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
         (
             "Necrodominance",
             &[
-                "StaticAbility::SkipStep",
+                "ReplacementEffect::Skip",
                 "StaticAbility::PlayerHas",
                 "Modification::MaxHandSize",
                 "MaxHandSize::Set",

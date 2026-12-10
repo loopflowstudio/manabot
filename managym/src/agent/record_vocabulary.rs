@@ -25,7 +25,7 @@ use crate::{
     },
     flow::turn::PlayerTurnHistory,
     state::{
-        card::{Keyword, Restriction, SourceQuality},
+        card::{Keyword, Restriction, Skipped, SourceQuality},
         mana::Color,
         permanent::CounterKind,
         subtype::subtypes,
@@ -161,7 +161,7 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
         let record = format!("Modification::{name}");
         if matches!(
             name,
-            "EntersWithCounters" | "GraveyardInstead" | "ModifyDamage" | "MultiplyTokens"
+            "EntersWithCounters" | "GraveyardInstead" | "ModifyDamage" | "MultiplyTokens" | "Skip"
         ) {
             out.record(Token, &record, None);
             continue;
@@ -762,7 +762,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             MaxHandSize, DamageCantBePrevented, NothingCanBeCountered, EachCreatureAttacksAndAvoidsController,
             AdditionalLandPlay,
             NextCreatureCastFlash, NextSpellFree, CombatRule, CantBeBlockedBy,
-            SkipsCombatPhasesNextTurn, LifeTotalCantChange,
+            LifeTotalCantChange,
             CantActivatePowerUp, CantGainLife, CastOnlyFromHand, CantCastOrActivateNonmana,
             FirstCoinFlipWins, ReuseExhaustOnceEachTurn, ExtraPowerUpActivation,
             SeesOpponentsHands, PayLifeForMana,
@@ -788,7 +788,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ConniveInstead { whose, predicate: creature(), effects: vec![] },
         ModifyLifeGain { who: Actor::You, multiplier: 1, additional: 1 },
         ModifyMill { who: Actor::Opponent, multiplier: 1, additional: 4 },
-        SkipExtraTurn { who: Actor::Opponent },
+        Skip { who: Actor::Opponent, what: Skipped::ExtraTurn },
         ModifyDamage {
             source: DamageSource::This,
             recipient: DamageRecipient::This,

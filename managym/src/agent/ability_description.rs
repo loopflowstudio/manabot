@@ -20,7 +20,7 @@ use crate::state::{
     },
     card::{
         CardType, DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords, Redirect,
-        ReplacementEffect, Restriction, StaticAbility, StaticRestriction, StaticScope,
+        ReplacementEffect, Restriction, Skipped, StaticAbility, StaticRestriction, StaticScope,
     },
     cost_modification::{CastOrigin, CostChange, CostModification, CostSubject, ManaAmount},
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
@@ -4008,9 +4008,6 @@ fn continuous_description_in(
                 "the next creature card {subject} play{this_turn} can be played as though it had flash"
             )
         }
-        Modification::SkipsCombatPhasesNextTurn => {
-            format!("{subject}: skip all combat phases of the next turn")
-        }
         Modification::CantActivatePowerUp => {
             format!("{subject} can't activate power-up abilities{until}")
         }
@@ -4146,6 +4143,10 @@ fn continuous_replacement_description(
             "If {} would die{until}, exile it instead",
             subject.to_lowercase()
         ),
+        ReplacementEffect::Skip {
+            what: Skipped::CombatPhases,
+            ..
+        } => format!("{subject}: skip all combat phases of the next turn"),
         ReplacementEffect::MultiplyTokens { multiplier } => {
             let times = match multiplier {
                 2 => "twice".to_string(),

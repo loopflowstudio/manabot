@@ -15,6 +15,7 @@ use crate::{
         turn::{PhaseKind, StepKind, TurnState, PHASE_STEPS},
     },
     state::{
+        card::Skipped,
         game_object::{PermanentId, PlayerId},
         permanent::CounterKind,
         zone::ZoneType,
@@ -298,7 +299,7 @@ impl Game {
             let skips = if self.state.turn.extra_turns.is_empty() {
                 [false; 2]
             } else {
-                [PlayerId(0), PlayerId(1)].map(|player| self.skips_extra_turn(player))
+                [PlayerId(0), PlayerId(1)].map(|player| self.skips(player, Skipped::ExtraTurn))
             };
             self.state.advance_step_from(step, skips);
             let turn = &self.state.turn;
@@ -319,7 +320,7 @@ impl Game {
     fn skipped_step(&self, (phase, step): (usize, usize)) -> Option<usize> {
         let active = self.active_player();
         match PHASE_STEPS[phase][step] {
-            StepKind::BeginningOfCombat if self.skips_combat_phases(active) => {
+            StepKind::BeginningOfCombat if self.skips(active, Skipped::CombatPhases) => {
                 Some(PHASE_STEPS[phase].len() - 1)
             }
             StepKind::DeclareBlockers | StepKind::CombatDamage
@@ -331,7 +332,11 @@ impl Game {
             {
                 Some(step)
             }
-            kind if self.skips_step(active, kind) => Some(step),
+            kind if super::triggers::turn_step(kind)
+                .is_some_and(|kind| self.skips(active, Skipped::Step(kind))) =>
+            {
+                Some(step)
+            }
             _ => None,
         }
     }
@@ -518,12 +523,7 @@ impl Game {
             StepKind::Draw => {
                 // CR 504.1 — Active player draws one card in the draw step.
                 let active = self.active_player();
-                // The player who goes first skips their draw on turn 1.
-                let is_first_player_first_turn =
-                    self.state.turn.turn_number == 1 && active == PlayerId(0);
-                if !is_first_player_first_turn {
-                    self.run_draws(active, 1, true);
-                }
+                self.run_draws(active, 1, true);
                 None
             }
             StepKind::DeclareAttackers => {

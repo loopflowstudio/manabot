@@ -598,6 +598,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "CantBeBlockedBy": "can't be blocked except by creatures that match",
         "SpellCost": "spells it casts cost a different amount",
         "NextSpellCost": "the next matching spell it casts costs a different amount",
+        "Skip": "skips part of a turn",
         "SkipsCombatPhasesNextTurn": "skips all combat phases of their next turn",
         "LifeTotalCantChange": "life total can't change",
         "CantGainLife": "can't gain life",
