@@ -692,6 +692,7 @@ def stack_entries(
             else None,
             "from_prepared": entry.from_prepared,
             "flashback": entry.flashback,
+            "chosen_creature_type": entry.chosen_creature_type,
         }
         for entry in entries
     ]

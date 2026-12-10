@@ -2750,6 +2750,10 @@ impl PyStackObject {
         self.data.effective_mana_value()
     }
     #[getter]
+    fn chosen_creature_type(&self) -> Option<String> {
+        self.data.chosen_creature_type.clone()
+    }
+    #[getter]
     fn announced_x(&self) -> Option<i32> {
         self.data
             .spell

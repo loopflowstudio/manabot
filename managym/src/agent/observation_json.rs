@@ -416,6 +416,9 @@ impl Serialize for StackObjectJson<'_> {
         if let Some(keywords) = &value.granted_keywords {
             map.serialize_entry("granted_keywords", &sorted_record(keywords))?;
         }
+        if let Some(name) = &value.chosen_creature_type {
+            map.serialize_entry("chosen_creature_type", name)?;
+        }
         if value.flashback {
             map.serialize_entry("flashback", &true)?;
         }
@@ -1204,6 +1207,8 @@ pub(super) struct WireStackObjectData {
     #[serde(default)]
     pub flashback: bool,
     #[serde(default)]
+    pub chosen_creature_type: Option<String>,
+    #[serde(default)]
     pub cast_from_graveyard: bool,
     /// A spell's card record (zone stack, with its announced X); absent for
     /// abilities and in historical captures, whose card lists held spells.
@@ -1447,6 +1452,7 @@ impl From<WireStackObjectData> for StackObjectData {
             sneak_defender: w.sneak_defender,
             from_prepared: w.from_prepared,
             flashback: w.flashback,
+            chosen_creature_type: w.chosen_creature_type,
             spell: w.card.map(|mut card| {
                 card.characteristics.mana_cost.x = w.x_symbols;
                 let spell = SpellData::from_legacy_card(card, w.x);

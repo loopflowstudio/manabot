@@ -1333,6 +1333,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::Source(_)
             | CostComponent::Exile { .. }
             | CostComponent::Behold { .. }
+            | CostComponent::BeholdChosenType { .. }
             | CostComponent::Blight(_) => {}
             CostComponent::AnyOf(choices) => {
                 for component in choices.iter().flatten() {

@@ -20,7 +20,7 @@ use crate::{
         decision::Decision,
         game::{ActivationSource, CastChoices, Game, PendingChoice},
         mana::{fixed_output, scale_mana_choices},
-        payment::{CostComponent, LifePayment, Operation, Payment, TapPayment},
+        payment::{BeholdTypeOption, CostComponent, LifePayment, Operation, Payment, TapPayment},
         statics::{CastProhibition, LayerBoard, PlayerPlayRules},
     },
     state::{
@@ -474,7 +474,7 @@ impl Game {
                         Some(self.behold_label(*object_id, *exile))
                     }
                     CostComponent::Blight(_) => Some(format!("Blight {name}")),
-                    CostComponent::AnyOf(_) => None,
+                    CostComponent::AnyOf(_) | CostComponent::BeholdChosenType { .. } => None,
                     CostComponent::TapPower {
                         toward: Toward::Saddle,
                         ..
@@ -645,6 +645,9 @@ impl Game {
             Action::Decline { .. } => match &self.state.suspended_decision.as_ref()?.decision {
                 Decision::SearchNamed { .. } => Some("Stop searching and shuffle".into()),
                 Decision::Surveil { .. } => Some("Keep on top".into()),
+                Decision::OrderReplacement { .. } => {
+                    Some("Decline the optional replacement".into())
+                }
                 Decision::Proliferate { .. } => Some("Finish proliferating".into()),
                 _ => None,
             },
@@ -1053,6 +1056,14 @@ impl Game {
                         symbol(options[if options[1].0 == Color::Generic { 1 } else { 0 }]),
                         symbol(options[if options[1].0 == Color::Generic { 0 } else { 1 }]),
                     ));
+                }
+                if let Some((_, _, CostComponent::BeholdChosenType { .. })) = self.paying() {
+                    return Some(match self.behold_type_option(mode)? {
+                        BeholdTypeOption::Type(name) => format!("Choose {name}"),
+                        BeholdTypeOption::Group(_, [first, last]) => {
+                            format!("Types {first} through {last}")
+                        }
+                    });
                 }
                 if let Some((_, _, CostComponent::AnyOf(branches))) = self.paying() {
                     return branches
@@ -1689,6 +1700,13 @@ impl Game {
                 select(self.announced_cost_objects(player, payment, component)),
                 source_focus(),
             ),
+            CostComponent::BeholdChosenType { .. } => (
+                ActionSpaceKind::Modal,
+                (0..self.behold_type_option_count())
+                    .map(|mode| Action::ChooseMode { player, mode })
+                    .collect(),
+                source_focus(),
+            ),
             CostComponent::AnyOf(branches) => {
                 let source = self.payment_source_object(&payment.operation);
                 let frame = self.cost_frame(player, source);
@@ -1970,6 +1988,14 @@ impl Game {
                     ) =>
             {
                 self.remove_counter_kind_action(*player, *mode)
+            }
+            Action::ChooseMode { player, mode }
+                if matches!(
+                    self.paying(),
+                    Some((_, _, CostComponent::BeholdChosenType { .. }))
+                ) && self.state.suspended_decision.is_none() =>
+            {
+                self.choose_behold_type(*player, *mode)
             }
             Action::ChooseMode { player, mode }
                 if matches!(self.paying(), Some((_, _, CostComponent::AnyOf(_))))

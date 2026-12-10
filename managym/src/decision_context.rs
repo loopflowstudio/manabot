@@ -766,6 +766,10 @@ impl Game {
                 CostComponent::Exile { .. } => {
                     ("additional_cost", "Choose a card to exile as a cost.")
                 }
+                CostComponent::BeholdChosenType { .. } => (
+                    "additional_cost",
+                    "Choose a creature type to behold. Many types are offered in groups first.",
+                ),
                 CostComponent::AnyOf(_) => ("additional_cost", "Choose how to pay the cost."),
                 CostComponent::ExileFromHand(_) => (
                     "additional_cost",

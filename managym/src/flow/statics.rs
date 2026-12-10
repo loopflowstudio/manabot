@@ -1765,8 +1765,7 @@ impl Game {
             return self.permanent_matches_predicate(id, predicate, asker);
         }
         self.with_predicate_source(asker, predicate, |source| {
-            let matches =
-                self.off_battlefield_matcher(predicate, source, |id| self.object_pt(id).0);
+            let matches = self.off_battlefield_matcher(predicate, source, |id| self.object_pt(id));
             matches(object)
         })
     }
@@ -1944,15 +1943,16 @@ impl Game {
     }
 
     /// Inspect the predicate once per scan. Each matching attempt reads that card's
-    /// values, with CDA power supplied by the caller's current layer.
+    /// values, with CDA power and toughness supplied by the caller's current
+    /// layer.
     pub(super) fn off_battlefield_matcher<'a>(
         &'a self,
         predicate: &'a CardPredicate,
         source: Option<PredicateSource<'a>>,
-        power: impl Fn(ObjectId) -> i32 + 'a,
+        pt: impl Fn(ObjectId) -> (i32, i32) + 'a,
     ) -> impl Fn(ObjectId) -> bool + 'a {
         let reads_mana_value = predicate.reads_mana_value();
-        let reads_power = predicate.reads_power();
+        let reads_pt = predicate.reads_pt();
         let reads_arrival = predicate.reads_graveyard_arrival();
         move |id| {
             let object = &self.state[id];
@@ -1964,7 +1964,7 @@ impl Game {
                 } else {
                     0
                 },
-                if reads_power { power(id) } else { 0 },
+                if reads_pt { pt(id) } else { (0, 0) },
                 self.graveyard_arrival(id, reads_arrival),
                 source.as_ref(),
             )
@@ -2095,10 +2095,10 @@ impl Game {
             .objects
             .provenance(object)
             .expect("recorded provenance");
-        let power = if predicate.reads_power() {
-            self.printed_power(printing, owner)
+        let pt = if predicate.reads_pt() {
+            self.printed_pt(printing, owner)
         } else {
-            0
+            (0, 0)
         };
         self.with_predicate_source(asker, predicate, |source| {
             predicate.matches_printing_with_source(
@@ -2108,7 +2108,7 @@ impl Game {
                     .mana_cost
                     .as_ref()
                     .map_or(0, |cost| cost.mana_value),
-                power,
+                pt,
                 None,
                 source.as_ref(),
             )

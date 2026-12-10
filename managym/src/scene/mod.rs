@@ -866,6 +866,9 @@ impl Projection<'_> {
                     &card.spell_effects_for_modes(&s.chosen_modes),
                     s.leave_stack,
                 )?;
+                if let Some(name) = s.spent.creature_type() {
+                    self.entry_answer(node, &EntryChoice::CreatureType(name.to_owned()))?;
+                }
                 if let Some(keywords) = granted {
                     self.nodes[node].programs.push(fact(
                         TextTerm::EffectiveCharacteristics,

@@ -298,7 +298,7 @@ impl CastChoices {
                         face,
                         card.kind(),
                         mana_value,
-                        face.power.unwrap_or(0),
+                        (face.power.unwrap_or(0), face.toughness.unwrap_or(0)),
                         None,
                         source.as_ref(),
                     )
@@ -1033,17 +1033,7 @@ impl Game {
             .cast_nonmana(object, cast)
             .into_iter()
             .flat_map(|cost| CostComponent::resolving_toward(&cost, Toward::Alternative))
-            .chain(costs.flat_map(|cost| match cost {
-                crate::state::ability::PaymentCost::BeholdChosenType { predicate, count } => {
-                    vec![self.behold_chosen_type(
-                        self.caster_of(object, cast),
-                        object,
-                        predicate,
-                        *count,
-                    )]
-                }
-                _ => CostComponent::for_cast(cost, cast.x),
-            }))
+            .chain(costs.flat_map(|cost| CostComponent::for_cast(cost, cast.x)))
             .chain(bargain)
             .chain(conspire)
             .collect();
@@ -1053,13 +1043,7 @@ impl Game {
             .iter()
             .any(|component| matches!(component, CostComponent::AnyOf(_)))
         {
-            let alternatives = CostComponent::alternatives(components.clone());
-            if alternatives.is_empty() {
-                // A choice with no option can't be paid, unlike no cost.
-                vec![components]
-            } else {
-                alternatives
-            }
+            CostComponent::alternatives(components)
         } else {
             vec![components]
         }

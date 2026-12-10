@@ -1508,6 +1508,9 @@ class StackObject:
     # A spell cast with flashback (exiled as it leaves the stack).
     @property
     def flashback(self) -> bool: ...
+    # The creature type chosen as the spell was cast.
+    @property
+    def chosen_creature_type(self) -> Optional[str]: ...
 
 class EventData:
     event_type: EventTypeEnum

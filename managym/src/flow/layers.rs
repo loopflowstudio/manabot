@@ -2873,7 +2873,7 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
         self.eval.input.game().off_battlefield_matcher(
             predicate,
             self.eval.predicate_source(predicate, self.source),
-            |object| self.eval.card_pt(object).0,
+            |object| self.eval.card_pt(object),
         )
     }
 
@@ -3843,7 +3843,10 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     let matches = self.input.game().off_battlefield_matcher(
                         predicate,
                         self.predicate_source(predicate, Some(source)),
-                        |_| 0,
+                        |object| {
+                            let card = &self.input.game().state[object];
+                            (0, card.toughness.unwrap_or(0))
+                        },
                     );
                     matches(source.object)
                 },
@@ -4237,7 +4240,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     let matches = game.off_battlefield_matcher(
                         predicate,
                         self.predicate_source(predicate, Some(ctx.source)),
-                        |object| self.card_pt(object).0,
+                        |object| self.card_pt(object),
                     );
                     self.for_each_ability_donor(
                         *source,

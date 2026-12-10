@@ -842,7 +842,7 @@ impl SpellSnapshot {
                 .mana_cost
                 .as_ref()
                 .map_or(0, |cost| cost.mana_value_at(x)),
-            spell.power.unwrap_or(0),
+            (spell.power.unwrap_or(0), spell.toughness.unwrap_or(0)),
             None,
             None,
         )

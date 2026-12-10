@@ -200,6 +200,7 @@ coverage!(STACK_OBJECT, StackObjectData {
     sneak_defender => Edge(EdgeKind::Attacks),
     from_prepared => Column("from_prepared"),
     flashback => Program,
+    chosen_creature_type => Program,
     spell => Derived("SpellData coverage below for stacked Object nodes"),
 });
 

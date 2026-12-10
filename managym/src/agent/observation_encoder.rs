@@ -2722,6 +2722,7 @@ mod tests {
                 sneak_defender: None,
                 from_prepared: true,
                 flashback: false,
+                chosen_creature_type: None,
                 spell: Some(crate::agent::observation::SpellData::from_legacy_card(
                     spell, 0,
                 )),
@@ -2748,6 +2749,7 @@ mod tests {
                 sneak_defender: None,
                 from_prepared: false,
                 flashback: false,
+                chosen_creature_type: None,
                 spell: None,
             },
         ];

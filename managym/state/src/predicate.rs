@@ -680,15 +680,18 @@ impl CardPredicate {
             || self.any_child(Self::reads_source)
     }
 
-    /// Whether matching compares power, here or in a nested predicate.
+    /// Whether matching compares power or toughness, here or in a nested
+    /// predicate.
     #[inline]
-    pub fn reads_power(&self) -> bool {
+    pub fn reads_pt(&self) -> bool {
         self.min_power.is_some()
+            || self.min_toughness.is_some()
+            || self.max_toughness.is_some()
             || self.max_power.is_some()
             || self.toughness_greater_than_power
             || self.max_power_plus_toughness.is_some()
             || self.source_relation == Some(SourceRelation::PowerGreaterThanSource)
-            || self.any_child(Self::reads_power)
+            || self.any_child(Self::reads_pt)
     }
 
     #[inline]
@@ -805,20 +808,21 @@ impl CardPredicate {
             spell,
             kind,
             spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value),
-            spell.power.unwrap_or(0),
+            (spell.power.unwrap_or(0), spell.toughness.unwrap_or(0)),
             None,
             source,
         )
     }
 
     /// Match an off-battlefield appearance or retained printing, using
-    /// contextual power and graveyard history when the caller has them.
+    /// contextual power, toughness (CR 604.3) and graveyard history when the
+    /// caller has them.
     pub fn matches_printing_with_source(
         &self,
         object: &PrintedCharacteristics,
         kind: ObjectKind,
         mana_value: u8,
-        power: i32,
+        (power, toughness): (i32, i32),
         arrival: Option<GraveyardArrival>,
         source: Option<&PredicateSource<'_>>,
     ) -> bool {
@@ -847,12 +851,12 @@ impl CardPredicate {
                 && (!p.even_mana_value || mana_value.is_multiple_of(2))
                 && p.keyword.is_none_or(|k| object.keywords.has(k))
                 && p.min_toughness
-                    .is_none_or(|min| object.toughness.unwrap_or(0) >= i32::from(min))
+                    .is_none_or(|min| toughness >= i32::from(min))
                 && p.max_toughness
-                    .is_none_or(|max| object.toughness.unwrap_or(0) <= i32::from(max))
-                && (!p.toughness_greater_than_power || object.toughness.unwrap_or(0) > power)
+                    .is_none_or(|max| toughness <= i32::from(max))
+                && (!p.toughness_greater_than_power || toughness > power)
                 && p.max_power_plus_toughness
-                    .is_none_or(|max| power + object.toughness.unwrap_or(0) <= i32::from(max))
+                    .is_none_or(|max| power + toughness <= i32::from(max))
                 && p.accepts_name(&object.name)
                 && (!p.token || kind == ObjectKind::Token)
                 && p.matches_subtypes(|s| object.has_subtype(s))
@@ -995,7 +999,14 @@ mod tests {
         };
         let printing = PrintedCharacteristics::default();
         let matches = |arrival| {
-            predicate.matches_printing_with_source(&printing, ObjectKind::Card, 0, 0, arrival, None)
+            predicate.matches_printing_with_source(
+                &printing,
+                ObjectKind::Card,
+                0,
+                (0, 0),
+                arrival,
+                None,
+            )
         };
         assert!(!matches(None));
         assert!(matches(Some(GraveyardArrival::Other)));

@@ -583,6 +583,10 @@ pub struct StackObjectData {
     /// A spell cast with flashback, exiled when it leaves the stack
     /// (CR 702.34a); its stack copies are not.
     pub flashback: bool,
+    /// The creature type chosen as the spell was cast (CR 601.2b): Celestial
+    /// Reunion's "choose a creature type and behold".
+    #[serde(default)]
+    pub chosen_creature_type: Option<String>,
     /// A spell owns identity and characteristics; abilities do not.
     #[serde(default)]
     pub spell: Option<SpellData>,
@@ -2359,6 +2363,10 @@ impl Observation {
             },
             from_prepared: matches!(stack_object, StackObject::Spell(spell) if spell.from_prepared),
             flashback: matches!(stack_object, StackObject::Spell(spell) if spell.leave_stack == LeaveStack::Exile),
+            chosen_creature_type: match stack_object {
+                StackObject::Spell(spell) => spell.spent.creature_type().map(str::to_owned),
+                _ => None,
+            },
             spell: match stack_object {
                 StackObject::Spell(spell) => Some(Self::spell_data(game, spell)),
                 _ => None,
@@ -3584,10 +3592,7 @@ impl VisibleCard {
                 Some(crate::state::permanent::EntryChoice::CreatureType(name)) => {
                     Some(name.clone())
                 }
-                _ => game
-                    .spell_on_stack(object_id)
-                    .and_then(|spell| spell.spent.creature_type())
-                    .map(str::to_owned),
+                _ => None,
             },
             is_lesson: object.has_subtype("Lesson"),
             power_toughness: game.object_pt(object_id),

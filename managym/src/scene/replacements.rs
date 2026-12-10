@@ -633,8 +633,11 @@ impl Projection<'_> {
         self.event_prompt(frame)?;
         self.ask_term = Some(AskTerm::Replacements);
         self.offers(actions, |view, action| {
-            let Action::ChooseMode { mode, .. } = action else {
-                return Err(unsupported(action));
+            let mode = match action {
+                Action::ChooseMode { mode, .. } => mode,
+                // CR 616.1: the optional replacements may all be declined.
+                Action::Decline { .. } => return Ok((vec![TextTerm::Decline.word()], None)),
+                _ => return Err(unsupported(action)),
             };
             let candidate = candidates.get(*mode).ok_or_else(|| unsupported(action))?;
             let mut text = program(&candidate.effect)?;

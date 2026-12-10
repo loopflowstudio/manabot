@@ -4002,3 +4002,47 @@ fn scene_projects_the_source_less_speed_trigger_stack_node() {
     assert_eq!(game.state.players[active.0].speed, 2);
     assert_eq!(fork.state.players[active.0].speed, 2);
 }
+
+#[test]
+fn scene_offers_declining_a_token_replacement() {
+    for extra in [None, Some("Doubling Season")] {
+        let mut names = vec!["Mirrormind Crown", "Hill Giant", "Dragon Fodder"];
+        names.extend(extra);
+        let mut game = priority_fixture(&names);
+        let [crown, giant] = ["Mirrormind Crown", "Hill Giant"].map(|name| {
+            game.scenario_force_battlefield(PlayerId(0), name, true)
+                .unwrap()
+        });
+        if let Some(name) = extra {
+            game.scenario_force_battlefield(PlayerId(0), name, true)
+                .unwrap();
+        }
+        game.state.permanents[crown].as_mut().unwrap().attached_to =
+            Some(crate::state::game_object::AttachmentTarget::Permanent(
+                game.state.permanents[giant].as_ref().unwrap().object,
+            ));
+        let fodder = hand_card(&mut game, PlayerId(0), "Dragon Fodder");
+        game.state.players[0]
+            .mana_pool
+            .add(&Mana::parse("1R"), None);
+        game.scenario_refresh_priority().unwrap();
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == fodder),
+        );
+        while !game.action_space().is_some_and(|space| {
+            space
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::Decline { .. }))
+        }) {
+            game.step(0).unwrap();
+        }
+        let scene = project(&game).unwrap().admit().unwrap();
+        let declines = offers(&scene)
+            .filter(|offer| offer.literal.contains(&TextTerm::Decline.word()))
+            .count();
+        assert_eq!(declines, 1);
+        assert_eq!(offers(&scene).count(), 2 + usize::from(extra.is_some()));
+    }
+}

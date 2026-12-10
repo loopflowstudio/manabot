@@ -28,7 +28,8 @@ use crate::{
         },
         opening::{OpeningChoice, Stage as OpeningStage},
         payment::{
-            CostComponent, CostPip, LifePayment, Operation, Payment, PaymentProgress, TapPayment,
+            BeholdTypeOption, CostComponent, CostPip, LifePayment, Operation, Payment,
+            PaymentProgress, TapPayment,
         },
         play::CastCostPrompt,
         retarget::Retargeted,
@@ -556,6 +557,15 @@ impl<'game> Projection<'game> {
             Action::ChooseMode { mode, .. } => {
                 let text = match component {
                     CostComponent::AnyOf(costs) => program(&costs[*mode])?,
+                    CostComponent::BeholdChosenType { .. } => {
+                        match view.game.behold_type_option(*mode) {
+                            Some(BeholdTypeOption::Type(name)) => program(&name)?,
+                            Some(BeholdTypeOption::Group(_, [first, last])) => {
+                                literal(Some(TextTerm::Group.word()), program(&(first, last))?)
+                            }
+                            None => return Err(unsupported(action)),
+                        }
+                    }
                     CostComponent::RemoveCounters {
                         kind,
                         choosing_from: Some(id),
@@ -591,6 +601,7 @@ impl<'game> Projection<'game> {
     ) -> Result<(), SceneReadError> {
         if let Some(
             component @ (CostComponent::AnyOf(_)
+            | CostComponent::BeholdChosenType { .. }
             | CostComponent::Exile { .. }
             | CostComponent::RemoveCounters { .. }
             | CostComponent::Behold { .. }
@@ -2043,6 +2054,7 @@ impl<'game> Projection<'game> {
                         selected,
                     } => (power, toward, selected),
                     component @ (CostComponent::AnyOf(_)
+                    | CostComponent::BeholdChosenType { .. }
                     | CostComponent::Exile { .. }
                     | CostComponent::Reveal(_)
                     | CostComponent::ExileFromHand(_)

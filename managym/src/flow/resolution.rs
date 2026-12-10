@@ -346,7 +346,7 @@ impl<'a> GameValueEnv<'a> {
                 printing,
                 ObjectKind::Card,
                 mana_value,
-                printing.power.unwrap_or(0),
+                (printing.power.unwrap_or(0), printing.toughness.unwrap_or(0)),
                 None,
                 None,
             )
@@ -1234,7 +1234,6 @@ impl Game {
     }
 
     /// Evaluate a known printing without binding it to a physical card.
-    #[cfg(any(feature = "python", test))]
     pub(crate) fn printed_pt(
         &self,
         printing: &PrintedCharacteristics,

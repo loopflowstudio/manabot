@@ -9003,6 +9003,55 @@ fn meek_attack_drops_a_small_creature_for_the_turn() {
     assert_eq!(battlefield_count(&s, 0, "Savannah Lions"), 0);
 }
 
+/// CR 604.3: Tarmogoyf's characteristic-defining toughness applies in hand,
+/// so a 2/3 is "toughness greater than power" for Doran.
+#[test]
+fn doran_reads_a_cda_toughness_off_the_battlefield() {
+    let mut s = five_color_unfunded_setup(&[
+        "Doran, Besieged by Time",
+        "Tarmogoyf",
+        "Traxos, Academy Guardian",
+    ]);
+    s.force_permanent_on_battlefield(0, "Doran, Besieged by Time");
+    let goyf = force_new_card_in_hand(&mut s, 0, "Tarmogoyf");
+    // Two card types make it 2/3; reading only its power would say 2/1.
+    plant_in_graveyard(&mut s, 0, "Traxos, Academy Guardian");
+    s.set_player_mana_pool(0, "G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, goyf), "2/3 is discounted to {{G}}");
+}
+
+/// Meek Attack totals a Tarmogoyf's characteristic-defining power and
+/// toughness (CR 604.3), not the printed placeholders.
+#[test]
+fn meek_attack_totals_cda_power_and_toughness_in_hand() {
+    for large in [false, true] {
+        let mut s = five_color_setup(&[
+            "Meek Attack",
+            "Tarmogoyf",
+            "Traxos, Academy Guardian",
+            "Lightning Bolt",
+            "Mountain",
+            "Savannah Lions",
+        ]);
+        let meek = s.force_permanent_on_battlefield(0, "Meek Attack");
+        let goyf = force_new_card_in_hand(&mut s, 0, "Tarmogoyf");
+        let lions = force_new_card_in_hand(&mut s, 0, "Savannah Lions");
+        plant_in_graveyard(&mut s, 0, "Traxos, Academy Guardian");
+        if large {
+            plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+            plant_in_graveyard(&mut s, 1, "Mountain");
+        }
+        activate(&mut s, meek, 0);
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::Priority);
+        resolve_top(&mut s);
+        let offered = offered_cards(&s);
+        assert!(offered.contains(&lions));
+        assert_eq!(offered.contains(&goyf), !large, "large: {large}");
+    }
+}
+
 #[test]
 fn spry_and_mighty_draws_and_pumps_by_the_power_difference() {
     for creatures in [1, 3] {

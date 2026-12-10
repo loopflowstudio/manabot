@@ -664,6 +664,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         AnyOf(vec![vec![CostComponent::Life(1)]]),
         Exile { what: this.clone() },
         Behold { predicate: creature(), remaining: 1, exile: false, creature_type: None },
+        BeholdChosenType { predicate: creature(), count: 1, scope: None },
         Blight(1),
         Reveal(predicate()),
         DiscardMatching(predicate()),

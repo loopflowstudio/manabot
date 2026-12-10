@@ -187,8 +187,16 @@ fn announce(env: &mut Env, creature_type: &str, points: &mut Vec<(String, Env)>)
         if kind == Some(ActionSpaceKind::Priority) {
             return;
         }
-        if !seen.contains(&kind) {
-            seen.push(kind);
+        // Different choices share `Modal`; the first offer's first word
+        // tells an X from a type menu.
+        let head = (kind == Some(ActionSpaceKind::Modal)).then(|| {
+            let frame = env.fixture_game_mut().semantic_decision_frame().unwrap();
+            let words = frame.offers[0].label.split_whitespace().next();
+            words.unwrap_or_default().to_owned()
+        });
+        let key = (kind, head);
+        if !seen.contains(&key) {
+            seen.push(key);
             points.push((format!("choice-{}", seen.len()), env.fork().unwrap()));
         }
         accept(env, creature_type);

@@ -1719,6 +1719,8 @@ class _Renderer:
                 details.append("prepare spell")
             if item.flashback:
                 details.append("cast with flashback (exiled as it leaves the stack)")
+            if item.chosen_creature_type:
+                details.append(f"chosen {item.chosen_creature_type}")
             if targets:
                 details.append("targets " + ", ".join(targets))
             spell = ""

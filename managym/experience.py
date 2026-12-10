@@ -877,6 +877,10 @@ class StackEntryView(ProtocolModel):
     from_prepared: bool = Field(default=False, exclude_if=lambda value: not value)
     # A spell cast with flashback, exiled as it leaves the stack.
     flashback: bool = Field(default=False, exclude_if=lambda value: not value)
+    # The creature type chosen as the spell was cast.
+    chosen_creature_type: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class PlayerControlView(ProtocolModel):
