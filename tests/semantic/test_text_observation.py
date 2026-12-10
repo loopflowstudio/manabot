@@ -5151,3 +5151,14 @@ def test_plague_of_vermin_bid_text_tracks_totals_and_passes() -> None:
     answered = capture_text_decision(env).text
     assert "life bid totals: [2, 0]" in answered
     assert "life bid passes: 0" in answered
+
+
+def test_teferis_protection_reaches_text_as_the_casters_protection() -> None:
+    env = priority_root(("Teferi's Protection",), ("Plains",) * 3)
+    _choose(env, "Cast ")
+    for _ in range(2):  # both players pass and the spell resolves
+        priority = capture_text_decision(env)
+        submit_response(env, priority, priority.actions[0].reference)
+    text = capture_text_decision(env).text
+    [effect] = [line for line in text.splitlines() if "You: protection" in line]
+    assert "until its controller's next turn: You: protection from everything (" in effect

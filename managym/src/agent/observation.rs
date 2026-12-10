@@ -823,11 +823,10 @@ impl ContinuousEffectData {
         if matches!(effect.affected, Affected::Player(_))
             && matches!(effect.modification, Modification::GrantStatic(_))
         {
-            data.description = Some(super::ability_description::continuous_description(
+            data.describe_program(
+                &effect.modification,
                 &crate::state::ability::ObjectSelector::you(),
-                &effect.modification.map_amount(|n| (*n).into()),
-                effect.duration,
-            ));
+            );
         }
         if matches!(effect.affected, Affected::NextSpell(_)) {
             let selector = crate::state::ability::ObjectSelector::NextSpellYouCast;
