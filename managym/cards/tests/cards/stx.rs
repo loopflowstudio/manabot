@@ -57,6 +57,36 @@ fn divide_by_zero_bounces_spell_from_stack() {
 }
 
 #[test]
+fn divide_by_zero_returns_a_spell_copy_that_then_ceases_to_exist() {
+    use crate::support::{game::response_priority_setup, inspect::top_spell, play::resolve_top};
+    use managym::{flow::event::GameEvent, state::game_object::ObjectKind};
+
+    let mut s = response_priority_setup(&["Lightning Bolt", "Fork", "Divide by Zero"]);
+    s.game_mut().skip_trivial = false;
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let original = top_spell(&s).object;
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(Target::StackSpell(original)));
+    resolve_top(&mut s);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    let copy = top_spell(&s).object;
+    assert_eq!(s.game().state[copy].kind(), ObjectKind::SpellCopy);
+
+    cast(&mut s, "Divide by Zero");
+    assert!(s.choose_target(Target::StackSpell(copy)));
+    resolve_top(&mut s);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    assert!(s.game().state.events.iter().any(|event| matches!(
+        event,
+        GameEvent::CardMoved { departed: Some(departed), to: ZoneType::Hand, .. }
+            if *departed == copy
+    )));
+    assert_eq!(zone_of(&s, copy), None);
+    assert_eq!(top_spell(&s).object, original);
+}
+
+#[test]
 fn divide_by_zero_bounces_permanent_but_not_lands() {
     let mut s = Scenario::new(
         deck(&[("Island", 24), ("Divide by Zero", 16)]),
@@ -383,10 +413,12 @@ fn pop_quiz_draws_then_learn_discard_draws() {
 }
 
 #[test]
-fn pop_quiz_learn_can_be_declined() {
-    let mut s = Scenario::new(
+fn pop_quiz_learn_can_be_declined_with_both_options_available() {
+    let mut s = Scenario::with_sideboards(
         deck(&[("Island", 24), ("Pop Quiz", 16)]),
         deck(&[("Plains", 40)]),
+        deck(&[("Yip Yip!", 1)]),
+        BTreeMap::new(),
         52,
     );
     force_lands(&mut s, 0, "Island", 3);
@@ -395,9 +427,16 @@ fn pop_quiz_learn_can_be_declined() {
     s.advance_to_active_step(0, StepKind::Main);
     cast_and_resolve(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Learn);
-    let hand_size = hand(&s, 0).len();
+    for choice in [ActionType::LearnDiscard, ActionType::LearnTakeLesson] {
+        assert!(s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| a.action_type() == choice));
+    }
+    let before = (hand(&s, 0), library(&s, 0));
     assert!(s.take_action_by_type(ActionType::DeclineChoice));
-    assert_eq!(hand(&s, 0).len(), hand_size, "no discard, no draw");
+    assert_eq!((hand(&s, 0), library(&s, 0)), before);
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1); // just Pop Quiz
 }
 
@@ -593,6 +632,53 @@ fn pop_quiz_learn_retrieves_owned_lesson_and_finalizes_once() {
 }
 
 #[test]
+fn a_spent_lesson_is_still_in_the_game_and_not_offered_by_learn_again() {
+    use crate::support::play::cast_card;
+
+    let mut s = Scenario::with_sideboards(
+        deck(&[
+            ("Island", 20),
+            ("Plains", 10),
+            ("Pop Quiz", 8),
+            ("Gray Ogre", 2),
+        ]),
+        deck(&[("Plains", 40)]),
+        deck(&[("Yip Yip!", 1)]),
+        BTreeMap::new(),
+        52,
+    );
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::Main);
+    clear_hand(&mut s, 0);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.set_player_mana_pool(0, "2U");
+    let lesson = s
+        .game()
+        .state
+        .object_of(s.game().state.players[0].sideboard[0]);
+    cast(&mut s, "Pop Quiz");
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.take_action_by_type(ActionType::LearnTakeLesson));
+    let in_hand = now(&s, lesson);
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, in_hand);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, lesson), Some(ZoneType::Graveyard));
+    s.set_player_mana_pool(0, "2U");
+    cast(&mut s, "Pop Quiz");
+    crate::support::play::resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Learn);
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .all(|a| a.action_type() != ActionType::LearnTakeLesson));
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    assert_eq!(zone_of(&s, lesson), Some(ZoneType::Graveyard));
+}
+
+#[test]
 fn professors_enter_and_offer_learn_before_priority_returns() {
     for name in ["Professor of Symbology", "Gnarled Professor"] {
         let mut s = five_color_setup(&[name]);
@@ -663,6 +749,41 @@ fn ward_paid_lets_the_spell_resolve() {
         0
     );
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+}
+
+#[test]
+fn each_targeted_aerialist_demands_its_own_ward_payment() {
+    use managym::state::player::ManaPayment;
+
+    for pay_both in [false, true] {
+        let mut s = five_color_setup(&["Arc Trail", "Waterfall Aerialist"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let aerialists = [0, 1].map(|_| s.force_permanent_on_battlefield(1, "Waterfall Aerialist"));
+        s.set_player_mana_pool(0, "5R");
+        cast(&mut s, "Arc Trail");
+        for target in aerialists {
+            assert!(s.choose_target(Target::Permanent(target)));
+        }
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        assert!(s.take_action_by_type(ActionType::PayCost));
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        assert!(s.take_action_by_type(if pay_both {
+            ActionType::PayCost
+        } else {
+            ActionType::DeclineChoice
+        }));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Waterfall Aerialist")
+                .len(),
+            if pay_both { 0 } else { 2 }
+        );
+        assert_eq!(
+            s.game().state.players[0].mana_pool.total(),
+            if pay_both { 0 } else { 2 }
+        );
+    }
 }
 
 #[test]
@@ -940,13 +1061,11 @@ fn ward_counter_preserves_the_copy_and_groups_later_forest_payments() {
     let [StackObject::TriggeredAbility(teach)] = s.game().state.stack_objects.as_slice() else {
         panic!("only Teach by Example's delayed trigger remains");
     };
-    let copy = teach
-        .departed_spell
-        .as_ref()
-        .expect("trigger retains the copy");
-    assert_eq!(copy.spell.object, spell);
-    assert_eq!(copy.spell.targets, [Target::Permanent(aerialist)]);
-    assert!(copy.spell.spent.mana().is_empty());
+    let copy = teach.departed.as_ref().expect("trigger retains the copy");
+    let copied = copy.spell().expect("trigger retains a spell copy");
+    assert_eq!(copied.spell.object, spell);
+    assert_eq!(copied.spell.targets, [Target::Permanent(aerialist)]);
+    assert!(copied.spell.spent.mana().is_empty());
     assert_eq!(s.game().state.spell_lki[&spell].spent.total(), 1);
     let copy = std::sync::Arc::downgrade(copy);
 

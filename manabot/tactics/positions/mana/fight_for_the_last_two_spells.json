@@ -1,0 +1,48 @@
+{
+  "name": "fight_for_the_last_two_spells",
+  "category": "mana",
+  "note": "Fight the one-toughness Inspector to bank four red. That pays for both burn spells. Fighting the Sentries produces only two red and their deathtouch kills the Cavalry.",
+  "decks": {
+    "hero": {"Lightning Bolt": 1, "Lightning Strike": 1, "Mountain": 36, "Rough Rhino Cavalry": 1, "The Last Agni Kai": 1},
+    "villain": {"Callous Inspector": 1, "Plains": 38, "Walltop Sentries": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["The Last Agni Kai", "Lightning Strike", "Lightning Bolt"],
+      "battlefield": [
+        {"name": "Rough Rhino Cavalry"},
+        {"name": "Mountain"},
+        {"name": "Mountain"}
+      ]
+    },
+    "villain": {
+      "life": 6,
+      "battlefield": [
+        {"name": "Callous Inspector"},
+        {"name": "Walltop Sentries"}
+      ]
+    }
+  },
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "cast", "card": "The Last Agni Kai"},
+    {"kind": "target", "side": "villain", "card": "Callous Inspector"},
+    {"kind": "cast", "card": "Lightning Strike"},
+    {"kind": "target", "side": "villain", "player": true},
+    {"kind": "cast", "card": "Lightning Bolt"},
+    {"kind": "target", "side": "villain", "player": true}
+  ],
+  "allow_prefixes": [
+    [{"kind": "cast", "card": "Lightning Strike"}],
+    [{"kind": "cast", "card": "Lightning Bolt"}],
+    [{"kind": "pass"}]
+  ],
+  "traps": [
+    [
+      {"kind": "cast", "card": "The Last Agni Kai"},
+      {"kind": "target", "card": "Walltop Sentries", "side": "villain"}
+    ]
+  ],
+  "win_by": 1
+}

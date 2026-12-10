@@ -228,6 +228,19 @@ class MoveToBattlefield(StateEditFields):
     attached_to: int | None = None
 
 
+class ClearHand(StateEditFields):
+    kind: Literal["clear_hand"]
+    player: int = Field(ge=0, le=1)
+
+
+class MoveCard(StateEditFields):
+    kind: Literal["move_card"]
+    player: int = Field(ge=0, le=1)
+    name: str
+    to: Literal["hand", "graveyard", "exile", "library_bottom"]
+    zone: Literal["library", "hand", "graveyard", "exile"] | None = None
+
+
 GameStateEdit = Annotated[
     MovePermanent
     | SetTapped
@@ -235,7 +248,9 @@ GameStateEdit = Annotated[
     | SetCounters
     | SetLife
     | CreateToken
-    | MoveToBattlefield,
+    | MoveToBattlefield
+    | ClearHand
+    | MoveCard,
     Field(discriminator="kind"),
 ]
 

@@ -1,0 +1,410 @@
+[
+  {
+    "key": "kld.authority_of_the_consuls",
+    "scryfall_id": "324b2f55-1e09-490e-8f7e-bfde85a91ac4",
+    "name": "Authority of the Consuls",
+    "mana_cost": "{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "Opponent"},
+                "predicate": {"card_type": "Creature"}
+              }
+            }
+          },
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersTapped",
+        "on": {
+          "Matching": {
+            "whose": {"controlled_by": "Opponent"},
+            "predicate": {"card_type": "Creature"}
+          }
+        }
+      }
+    ],
+    "text_box": "Creatures your opponents control enter tapped.\nWhenever a creature an opponent controls enters, you gain 1 life."
+  },
+  {
+    "key": "kld.blossoming_defense",
+    "scryfall_id": "5c026c39-b09c-408a-844f-fb5eb785862a",
+    "name": "Blossoming Defense",
+    "mana_cost": "{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Creature"
+        },
+        "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddKeywords": ["hexproof"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Target creature you control gets +2/+2 and gains hexproof until end of turn. (It can't be the target of spells or abilities your opponents control.)"
+  },
+  {
+    "key": "kld.brazen_scourge",
+    "scryfall_id": "68c6fbdb-7b5c-4ad0-88f5-4779deae16ce",
+    "name": "Brazen Scourge",
+    "mana_cost": "{1}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Gremlin"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["haste"],
+    "text_box": "Haste (This creature can attack and {T} as soon as it comes under your control.)"
+  },
+  {
+    "key": "kld.chandra_torch_of_defiance",
+    "scryfall_id": "ff8086cd-b868-4f4e-823e-2635ad7ebc07",
+    "name": "Chandra, Torch of Defiance",
+    "mana_cost": "{2}{R}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Chandra"],
+    "loyalty": 4,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+          {
+            "effect": "MayCast",
+            "from": {"Objects": "Moved"},
+            "if_none_cast": [
+              {"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}}
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{R}{R}"}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -3}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 4,
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -7}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateEmblem", "key": "emblem.chandra_torch_of_defiance"}]
+      }
+    ],
+    "text_box": "+1: Exile the top card of your library. You may cast that card. If you don't, Chandra deals 2 damage to each opponent.\n+1: Add {R}{R}.\n−3: Chandra deals 4 damage to target creature.\n−7: You get an emblem with \"Whenever you cast a spell, this emblem deals 5 damage to any target.\""
+  },
+  {
+    "key": "kld.cloudblazer",
+    "scryfall_id": "3cb12355-abd8-4bf3-aac1-f710ac162585",
+    "name": "Cloudblazer",
+    "mana_cost": "{3}{W}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scout"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 2}, {"effect": "DrawCards", "count": 2}]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, you gain 2 life and draw two cards."
+  },
+  {
+    "key": "kld.cultivators_caravan",
+    "scryfall_id": "b46b3726-4bc8-4e3a-bc6d-402c81663712",
+    "name": "Cultivator's Caravan",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "power": 5,
+    "toughness": 5,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "TapPower", "power": 3, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add one mana of any color.\nCrew 3 (Tap any number of creatures you control with total power 3 or more: This Vehicle becomes an artifact creature until end of turn.)"
+  },
+  {
+    "key": "kld.dramatic_reversal",
+    "scryfall_id": "dcb59045-2743-48ae-8063-727e551b1c41",
+    "name": "Dramatic Reversal",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Untap",
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "none_of": [{"card_type": "Land"}]
+          }
+        }
+      }
+    ],
+    "text_box": "Untap all nonland permanents you control."
+  },
+  {
+    "key": "kld.fumigate",
+    "scryfall_id": "f00f27a7-9e92-4fbf-baa8-f47a5eee48a6",
+    "name": "Fumigate",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}}
+      },
+      {"effect": "GainLife", "amount": {"value": "Objects", "of": "Moved"}}
+    ],
+    "text_box": "Destroy all creatures. You gain 1 life for each creature destroyed this way."
+  },
+  {
+    "key": "kld.gearseeker_serpent",
+    "scryfall_id": "d32d8327-6ec2-4d43-b254-b04407612715",
+    "name": "Gearseeker Serpent",
+    "mana_cost": "{5}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Serpent"],
+    "power": 5,
+    "toughness": 6,
+    "activated_abilities": [
+      {
+        "mana_cost": "{5}{U}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"Restriction": "CantBeBlocked"},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Artifact"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\n{5}{U}: This creature can't be blocked this turn."
+  },
+  {
+    "key": "kld.noxious_gearhulk",
+    "scryfall_id": "9f86e5fe-8723-4494-b4cc-b7ac3a047bd1",
+    "notes": ["Its last known toughness, only if it was destroyed."],
+    "name": "Noxious Gearhulk",
+    "mana_cost": "{4}{B}{B}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 5,
+    "toughness": 4,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "OptionalPayment",
+                  "cost": {"Mana": "{0}"},
+                  "if_paid": [
+                    {"effect": "Destroy", "what": "Target"},
+                    {
+                      "effect": "If",
+                      "condition": "Moved",
+                      "then": [
+                        {
+                          "effect": "GainLife",
+                          "amount": {"value": "Property", "of": "Target", "property": "Toughness"}
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, you may destroy another target creature. If a creature is destroyed this way, you gain life equal to its toughness."
+  },
+  {
+    "key": "kld.smugglers_copter",
+    "scryfall_id": "7832abb5-5107-4603-904e-491b221bd3e3",
+    "notes": ["\"If you do\" reads the draw that happened."],
+    "name": "Smuggler's Copter",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+              {"when": "Blocks", "subject": "This"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "Modal",
+              "modes": [
+                [
+                  {"effect": "DrawCards", "count": 1},
+                  {
+                    "effect": "If",
+                    "condition": {
+                      "if": "Compare",
+                      "left": "CardsDrawnThisWay",
+                      "op": "Ge",
+                      "right": 1
+                    },
+                    "then": [{"effect": "Discard", "what": {"Players": "You"}}]
+                  }
+                ],
+                []
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 1, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nWhenever this Vehicle attacks or blocks, you may draw a card. If you do, discard a card.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)"
+  },
+  {
+    "key": "kld.veteran_motorist",
+    "scryfall_id": "3f5be9c1-cb28-42bd-b159-5548124ba8d1",
+    "name": "Veteran Motorist",
+    "mana_cost": "{W}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dwarf", "Pilot"],
+    "power": 3,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Scry", "count": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "CrewsOrSaddles", "subject": "This", "crew": true},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Triggering",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, scry 2.\nWhenever this creature crews a Vehicle, that Vehicle gets +1/+1 until end of turn."
+  }
+]

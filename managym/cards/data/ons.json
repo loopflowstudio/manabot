@@ -1,0 +1,145 @@
+[
+  {
+    "key": "ons.arcanis_the_omnipotent",
+    "scryfall_id": "90865f52-c062-4505-a204-b4d7d4b3fc4c",
+    "name": "Arcanis the Omnipotent",
+    "mana_cost": "{3}{U}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Wizard"],
+    "power": 3,
+    "toughness": 4,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "DrawCards", "count": 3}]
+      },
+      {"mana_cost": "{2}{U}{U}", "effects": [{"effect": "Move", "what": "This", "to": "Hand"}]}
+    ],
+    "text_box": "{T}: Draw three cards.\n{2}{U}{U}: Return Arcanis to its owner's hand."
+  },
+  {
+    "key": "ons.daunting_defender",
+    "scryfall_id": "38737f38-26bd-417c-b6b4-53f26e4e8044",
+    "name": "Daunting Defender",
+    "mana_cost": "{4}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 3,
+    "toughness": 3,
+    "replacement_effects": [
+      {
+        "replace": "ModifyDamage",
+        "source": {"Matching": {}},
+        "recipient": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "permanents": {"card_type": "Creature", "subtype": "Cleric"}
+          }
+        },
+        "transform": {"Prevent": 1}
+      }
+    ],
+    "text_box": "If a source would deal damage to a Cleric creature you control, prevent 1 of that damage."
+  },
+  {
+    "key": "ons.glory_seeker",
+    "scryfall_id": "9047075e-9fca-484d-bb79-32c0d6821281",
+    "name": "Glory Seeker",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 2,
+    "toughness": 2
+  },
+  {
+    "key": "ons.goblin_sharpshooter",
+    "scryfall_id": "7e689df7-b85d-4346-bee8-5e978b5cbbbc",
+    "name": "Goblin Sharpshooter",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {"Matching": {"predicate": {"card_type": "Creature"}}}
+          },
+          "program": [{"effect": "Untap", "what": "This"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 1,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "DoesntUntap"}],
+    "text_box": "This creature doesn't untap during your untap step.\nWhenever a creature dies, untap this creature.\n{T}: This creature deals 1 damage to any target."
+  },
+  {
+    "key": "ons.gratuitous_violence",
+    "scryfall_id": "4b0c5d14-4fab-4034-a2d3-0d851ef67cbd",
+    "name": "Gratuitous Violence",
+    "mana_cost": "{2}{R}{R}{R}",
+    "types": ["Enchantment"],
+    "replacement_effects": [
+      {
+        "replace": "ModifyDamage",
+        "source": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "recipient": {"Matching": {"players": "AnyPlayer", "permanents": {}}},
+        "transform": "Double"
+      }
+    ],
+    "text_box": "If a creature you control would deal damage to a permanent or player, it deals double that damage instead."
+  },
+  {
+    "key": "ons.insurrection",
+    "scryfall_id": "998bad32-1927-4e12-9527-efa55b86cae0",
+    "notes": ["\"All creatures\": every creature on the battlefield."],
+    "name": "Insurrection",
+    "mana_cost": "{5}{R}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Untap",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}}
+      },
+      {
+        "effect": "GainControl",
+        "player": "You",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+        },
+        "modification": {"AddKeywords": ["haste"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Untap all creatures and gain control of them until end of turn. They gain haste until end of turn."
+  }
+]

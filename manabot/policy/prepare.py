@@ -515,6 +515,7 @@ class V11Prepared[A](Prepared[A]):
     """The v11 observation layout with its native joins already resolved."""
 
     batch: int
+    bucketed: bool  # Device forwards branch on layout, not host telemetry.
     agent_player: A
     opponent_player: A
     agent_cards: A
@@ -799,6 +800,7 @@ def prepare(
     return V11Prepared(
         **arrays,
         batch=obs.batch.batch_size,
+        bucketed=obs.buckets is not None,
         legal_support=legal_support,
         binding=binding,
         bucket_needs=obs.needs,

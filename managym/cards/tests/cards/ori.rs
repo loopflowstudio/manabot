@@ -2,6 +2,7 @@
 use crate::support::inspect::card_of;
 use crate::support::play::settle;
 use managym::flow::turn::StepKind;
+use managym::state::card::Restriction;
 
 use crate::support::{
     game::{five_color_setup, Scenario},
@@ -14,7 +15,12 @@ use managym::state::{
 
 #[test]
 fn elemental_bond_draws_for_a_creature_with_power_three_or_more() {
-    let mut s = five_color_setup(&["Elemental Bond", "Gray Ogre", "Craw Wurm"]);
+    let mut s = five_color_setup(&[
+        "Elemental Bond",
+        "Gray Ogre",
+        "Craw Wurm",
+        "Anthem of Champions",
+    ]);
     s.force_permanent_on_battlefield(0, "Elemental Bond");
     s.game_mut().scenario_refresh_priority().unwrap();
     let hand = s.zone_size(0, ZoneType::Hand);
@@ -22,6 +28,9 @@ fn elemental_bond_draws_for_a_creature_with_power_three_or_more() {
     s.assert_zone_size(0, ZoneType::Hand, hand);
     enter_and_settle(&mut s, "Craw Wurm");
     s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+    s.force_permanent_on_battlefield(0, "Anthem of Champions");
+    enter_and_settle(&mut s, "Gray Ogre");
+    s.assert_zone_size(0, ZoneType::Hand, hand + 2);
 }
 
 /// Pyromancer's Goggles copies a red instant its mana paid for, once, with
@@ -65,7 +74,7 @@ fn pyromancers_goggles_copies_a_red_instant_its_mana_paid_for() {
         assert!(matches!(unit.effect, Some(SpendEffect::CopySpell { .. })));
         assert_eq!(trigger.controller, PlayerId(0));
         assert_eq!(
-            trigger.source_identity.object(),
+            trigger.source_identity.unwrap().object(),
             card_of(&s, goggles),
             "{case}"
         );
@@ -572,7 +581,11 @@ fn joraga_invocation_counts_overlapping_lure_and_flying_requirements() {
     for lure in [false, true] {
         let mut line = s.clone();
         if lure {
-            until_end_of_turn(&mut line, ground, Modification::MustBeBlockedByAllAble);
+            until_end_of_turn(
+                &mut line,
+                ground,
+                Modification::Restriction(Restriction::MustBeBlockedByAllAble),
+            );
         }
         line.advance_to_active_step(0, StepKind::DeclareAttackers);
         while line.action_space().kind == ActionSpaceKind::DeclareAttacker {
@@ -1156,4 +1169,31 @@ fn pact_omits_a_mode_with_no_legal_target_and_removes_the_trigger_if_none_remain
     target_opponent(&mut s);
     settle(&mut s);
     assert!(s.game().state.stack_objects.is_empty());
+}
+
+#[test]
+fn menace_stays_blocked_when_both_declared_blockers_leave_combat() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card},
+        inspect::card_of,
+        play::attack_with,
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Boggart Brute", "Gray Ogre", "Hill Giant"]);
+    let brute = s.force_permanent_on_battlefield(0, "Boggart Brute");
+    let blockers =
+        ["Gray Ogre", "Hill Giant"].map(|name| s.force_permanent_on_battlefield(1, name));
+    clear_summoning_sickness(&mut s, brute);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, brute);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    s.declare_block();
+    for blocker in blockers {
+        let object = card_of(&s, blocker);
+        move_card(&mut s, object, ZoneType::Hand);
+    }
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.assert_life(1, 20);
 }

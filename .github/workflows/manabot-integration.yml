@@ -15,6 +15,7 @@ jobs:
   integration:
     name: Integration (${{ inputs.runner }}, ${{ matrix.group }})
     runs-on: ${{ inputs.runner }}
+    timeout-minutes: 55
     # Balance groups for an 8-minute job budget, including install and build
     # (docs/development.md, Job time). Include new tests by file or directory.
     strategy:
@@ -43,6 +44,7 @@ jobs:
           python-version: '3.13'
 
       - name: Install dependencies
+        timeout-minutes: 5
         run: |
           uv sync --python 3.13 --no-install-package managym \
             --no-default-groups --group play-runtime \
@@ -50,6 +52,7 @@ jobs:
             --extra reports --extra llm --extra evaluation
 
       - name: Build managym extension
+        timeout-minutes: 15
         run: uv run maturin develop --features python --manifest-path managym/Cargo.toml
 
       - name: Setup Node for offline report tests
@@ -59,6 +62,7 @@ jobs:
 
       - name: Environment and model tests
         if: matrix.group == 'model'
+        timeout-minutes: 25
         run: |
           uv run pytest -n logical --durations=20 \
             tests/env/ tests/agent/ tests/model/ tests/llm/ tests/bench/ tests/config/ \
@@ -68,6 +72,7 @@ jobs:
 
       - name: Simulation, belief and semantic tests
         if: matrix.group == 'sim'
+        timeout-minutes: 25
         run: |
           uv run pytest -n logical --durations=20 \
             tests/sim/ tests/belief/ tests/semantic/ \
@@ -76,6 +81,7 @@ jobs:
 
       - name: Training tests
         if: matrix.group == 'training'
+        timeout-minutes: 25
         run: |
           uv run pytest -n logical --durations=20 \
             tests/training/ tests/infra/test_external_consumer.py \
@@ -91,9 +97,10 @@ jobs:
 
       - name: Experiment runner and verification tests
         if: matrix.group == 'experiment'
+        timeout-minutes: 25
         run: |
           uv run pytest -n logical --durations=20 \
-            tests/verify/ \
+            tests/verify/ tests/tactics/ \
             --ignore=tests/verify/test_learning_regression.py \
             tests/training/test_game_errors.py \
             tests/training/test_training_game_journals.py \
@@ -101,6 +108,7 @@ jobs:
 
       - name: Two-seat, Elemental and Etude evaluation integration
         if: matrix.group == 'evaluation'
+        timeout-minutes: 25
         run: |
           uv run pytest -n logical --durations=20 \
             tests/training/test_two_seat_learning.py \
@@ -111,15 +119,18 @@ jobs:
 
       - name: Long evaluation matches
         if: matrix.group == 'evaluation-long'
+        timeout-minutes: 25
         run: |
           uv run pytest -n logical --durations=20 \
             tests/eval/test_card_evaluation.py
 
       - name: Enum smoke test
         if: matrix.group == 'evaluation'
+        timeout-minutes: 2
         run: uv run python -c "import managym; assert int(managym.ZoneEnum.STACK) == 4"
 
       - name: Training smoke test
         if: matrix.group == 'evaluation'
+        timeout-minutes: 5
         run: |
           ETUDE_HOME="$PWD/.runs/ci-local-smoke" uv run etude train manabot/recipes/local.py --experiment smoke

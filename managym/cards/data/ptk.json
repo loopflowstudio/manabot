@@ -1,0 +1,93 @@
+[
+  {
+    "key": "ptk.corrupt_court_official",
+    "scryfall_id": "9d3ba2e3-e680-47cd-81c5-555deea7d00f",
+    "name": "Corrupt Court Official",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Advisor"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Discard", "what": {"select": "Target", "players": "Opponent"}}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, target opponent discards a card."
+  },
+  {
+    "key": "ptk.diaochan_artful_beauty",
+    "scryfall_id": "6180c476-dadf-4c03-ab1e-639386bd4319",
+    "name": "Diaochan, Artful Beauty",
+    "mana_cost": "{3}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Advisor"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {"own_turn_only": true, "before_attackers": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Destroy", "what": "Target"}]
+          },
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1,
+              "opponent_chooses": true
+            },
+            "effects": [{"effect": "Destroy", "what": "Target"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Destroy target creature of your choice, then destroy target creature of an opponent's choice. Activate only during your turn, before attackers are declared."
+  },
+  {
+    "key": "ptk.empty_city_ruse",
+    "scryfall_id": "4d37c84c-80e5-453d-bd2e-4f77ff864c89",
+    "name": "Empty City Ruse",
+    "mana_cost": "{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "players": "Opponent"},
+        "modification": "SkipsCombatPhasesNextTurn",
+        "duration": "Indefinite"
+      }
+    ],
+    "text_box": "Target opponent skips all combat phases of their next turn."
+  },
+  {
+    "key": "ptk.taunting_challenge",
+    "scryfall_id": "4620867c-a3a6-4c81-b923-24007367132e",
+    "name": "Taunting Challenge",
+    "mana_cost": "{1}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"Restriction": "MustBeBlockedByAllAble"},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "All creatures able to block target creature this turn do so."
+  }
+]

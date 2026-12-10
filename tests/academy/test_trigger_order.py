@@ -144,6 +144,7 @@ def test_survival_orders_cross_consumers(
         ).read_text()
     )
     assert DECK == evidence["hero_deck"] and SEED == evidence["seed"]
+    assert initial_digest == evidence["root_digest"]
 
     for ordinal in range(8):
         if obs.action_space.action_space_type == managym.ActionSpaceEnum.ORDER_TRIGGERS:

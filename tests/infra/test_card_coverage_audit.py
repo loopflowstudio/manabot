@@ -3,12 +3,15 @@ from dataclasses import replace
 import gzip
 from itertools import combinations
 import json
+import os
+from pathlib import Path
 import sys
 from uuid import UUID
 
 import pytest
 
 from scripts.cards import coverage, coverage_records, limited_sheets, refresh_printings
+from scripts.cards.printing_records import Printing, read_printings
 
 
 def identity(index):
@@ -116,7 +119,13 @@ def wave(tmp_path, inventory):
     )
     target_order.write_bytes(order)
     (wave / "review.jsonl").write_text(
-        json.dumps({"oracle_id": identity(1), "defects": ["MTG-42"]})
+        json.dumps(
+            {
+                "oracle_id": identity(1),
+                "cohort": "already admitted",
+                "defects": ["MTG-42"],
+            }
+        )
         + "\n"
         + json.dumps(
             {
@@ -145,13 +154,12 @@ def cards_dir(tmp_path):
     )
     (tests / "fca.rs").write_text('helper("Relic");')
     (tests / "old.rs").write_text('helper("Guest");')
-    src = cards_dir / "src"
-    src.mkdir()
-    (src / "boosters.tsv").write_text("fin.hero\tfin\n")
-    (src / "oracle_ids.tsv").write_text(
-        f"fin.hero\t{identity(1)}\nfca.relic\t{identity(2)}\n"
-        f"fin.banned\t{identity(97)}\n"
+    printings = cards_dir / "src/printings"
+    printings.mkdir(parents=True)
+    (printings / "fin.tsv").write_text(
+        f"fin.hero\t{identity(1)}\t-\tfin\nfin.banned\t{identity(97)}\t-\t-\n"
     )
+    (printings / "fca.tsv").write_text(f"fca.relic\t{identity(2)}\t-\t-\n")
     return cards_dir
 
 
@@ -469,6 +477,7 @@ def test_defects_and_standard_gaps_in_filtered_reports(render):
     result = render("fin", tasks=set())
     assert "| Standard | fin | 2 | 2 | 0 | 1 | 1 | 1 | 1 |" in result
     assert "stale_defect: Hero — MTG-42" in result
+    assert "admitted_review" not in result
     assert standard_problems(result) == STANDARD_GAPS
 
     assert standard_problems(render("fra", mode="missing")) == STANDARD_GAPS
@@ -565,16 +574,20 @@ def test_refresh_requires_bulk_names_for_released_collation_cards(tmp_path):
     assert "fdn" not in future.booster
 
 
-def test_refresh_printings_keeps_only_uncollated_booster_rows(tmp_path, monkeypatch):
+def test_refresh_printings_joins_oracle_ids_reprints_and_uncollated_boosters(
+    tmp_path, monkeypatch
+):
     released = "2025-06-13"
     cards = [
         printing(11, 1, "Hero", "fin", released, booster=True),
         printing(12, 2, "Artificer", "bro", released, booster=True),
         printing(13, 3, "Artifact", "brr", released),
     ]
+    ancestor = printing(15, 4, "Ancestor", "bro", released)
     bulk = tmp_path / "cards.jsonl.gz"
     with gzip.open(bulk, "wt") as target:
-        target.writelines(json.dumps(row) + "\n" for row in cards)
+        reprint = printing(14, 1, "Hero", "vow", released)
+        target.writelines(json.dumps(row) + "\n" for row in [*cards, reprint, ancestor])
     directory = tmp_path / "collation"
     write_collation(directory, "fin", (identity(1), "Hero", False))
     sheets = (
@@ -598,14 +611,60 @@ def test_refresh_printings_keeps_only_uncollated_booster_rows(tmp_path, monkeypa
             ("fin.hero", "bro.artificer", "brr.artifact"), cards, strict=True
         )
     ]
+    out = tmp_path / "printings"
+    out.mkdir()
+    (out / "old.tsv").touch()
     refresh_printings.refresh(
-        bulk, collation_dir=directory, out_dir=tmp_path, definitions=definitions
+        bulk, collation_dir=directory, out_dir=out, definitions=definitions
     )
-    assert (tmp_path / "boosters.tsv").read_text().splitlines()[1:] == [
-        "bro.artificer\tbro",
-        "brr.artifact\tbro",
-    ]
-    assert f"fin.hero\t{identity(1)}\n" in (tmp_path / "oracle_ids.tsv").read_text()
+    assert read_printings(out) == {
+        "bro.artificer": Printing(identity(2), (), ("bro",)),
+        "brr.artifact": Printing(identity(3), (), ("bro",)),
+        "fin.hero": Printing(identity(1), ("vow",), ()),
+    }
+    assert {path.stem for path in out.glob("*.tsv")} == {"bro", "brr", "fin"}
+    sources = (out / "sources.rs").read_text()
+    assert sources.count("include_str!") == 3
+    assert '("fin", include_str!("fin.tsv"))' in sources
+    stable_mtime = 1_000_000_000
+    for path in out.iterdir():
+        os.utime(path, ns=(stable_mtime, stable_mtime))
+    refresh_printings.refresh(
+        bulk, collation_dir=directory, out_dir=out, definitions=definitions
+    )
+    assert all(path.stat().st_mtime_ns == stable_mtime for path in out.iterdir())
+    definitions.append(
+        {
+            "key": "bro.ancestor",
+            "scryfall_id": ancestor["id"],
+            "eligibility": "eligible",
+        }
+    )
+    before = (out / "bro.tsv").read_text()
+    refresh_printings.refresh(
+        bulk, collation_dir=directory, out_dir=out, definitions=definitions
+    )
+    assert (
+        out / "bro.tsv"
+    ).read_text() == before + f"bro.ancestor\t{identity(4)}\t-\t-\n"
+    assert (out / "sources.rs").stat().st_mtime_ns == stable_mtime
+
+
+@pytest.mark.parametrize(
+    ("set_code", "key", "message"),
+    [
+        ("fin", "fin.hero", "duplicate definition key"),
+        ("bro", "bro.hero", "duplicate Oracle ID"),
+    ],
+)
+def test_printing_reader_rejects_duplicate_merge_rows(
+    cards_dir, set_code, key, message
+):
+    directory = cards_dir / "src/printings"
+    with (directory / f"{set_code}.tsv").open("a") as shard:
+        shard.write(f"{key}\t{identity(1)}\t-\t-\n")
+    with pytest.raises(ValueError, match=message):
+        read_printings(directory)
 
 
 def test_rust_strings_count_helper_literals_and_ignore_comments():
@@ -730,3 +789,36 @@ def test_first_owner_reproduces_december_cube_metrics():
         }.items(),
         {"c"},
     ) == {"a": "vow", "b": "fdn", "c": "main", "d": "elemental"}
+
+
+def test_refresh_printings_resolve_bulk_downloads_caches_and_reuses(
+    tmp_path, monkeypatch
+):
+    cache = tmp_path / "scryfall/default-cards.jsonl.gz"
+    explicit = tmp_path / "explicit.jsonl.gz"
+    assert refresh_printings.resolve_bulk(explicit, cache=cache) == explicit
+
+    downloads: list[str] = []
+
+    def fake_check_output(cmd):
+        assert cmd[-1] == refresh_printings.DEFAULT_BULK_URL
+        return json.dumps({"jsonl_download_uri": "https://example.invalid/dc.jsonl.gz"}).encode()
+
+    def fake_run(cmd, *, check):
+        assert check is True
+        downloads.append(cmd[cmd.index("-o") - 1])
+        Path(cmd[cmd.index("-o") + 1]).write_bytes(b"gz-payload")
+
+    monkeypatch.setattr(refresh_printings.subprocess, "check_output", fake_check_output)
+    monkeypatch.setattr(refresh_printings.subprocess, "run", fake_run)
+
+    assert refresh_printings.resolve_bulk(None, cache=cache) == cache
+    assert cache.read_bytes() == b"gz-payload"
+    assert downloads == ["https://example.invalid/dc.jsonl.gz"]
+    assert list(cache.parent.glob("*.tmp")) == []
+
+    # Cached file is reused without a second download unless refresh_cache=True.
+    assert refresh_printings.resolve_bulk(None, cache=cache) == cache
+    assert len(downloads) == 1
+    assert refresh_printings.resolve_bulk(None, refresh_cache=True, cache=cache) == cache
+    assert len(downloads) == 2

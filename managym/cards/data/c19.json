@@ -1,0 +1,61 @@
+[
+  {
+    "key": "c19.dockside_extortionist",
+    "scryfall_id": "571bc9eb-8d13-4008-86b5-2e348a326d58",
+    "name": "Dockside Extortionist",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Pirate"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.treasure",
+              "count": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "Opponent"},
+                    "card_types_any": ["Artifact", "Enchantment"]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, create X Treasure tokens, where X is the number of artifacts and enchantments your opponents control. (Treasure tokens are artifacts with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "c19.k_rrik_son_of_yawgmoth",
+    "scryfall_id": "3592fbe4-8588-486e-99ba-c327b0b6ba24",
+    "name": "K'rrik, Son of Yawgmoth",
+    "mana_cost": "{4}{B/P}{B/P}{B/P}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Horror", "Minion"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"colors_any": ["Black"]}},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "PlayerHas", "modification": {"PayLifeForMana": "Black"}}],
+    "text_box": "({B/P} can be paid with either {B} or 2 life.)\nLifelink\nFor each {B} in a cost, you may pay 2 life rather than pay that mana.\nWhenever you cast a black spell, put a +1/+1 counter on K'rrik."
+  }
+]

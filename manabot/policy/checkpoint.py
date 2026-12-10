@@ -267,11 +267,7 @@ class PolicyCheckpoint:
         )
 
     def record(self) -> dict[str, Any]:
-        return {
-            key: json.loads(value)
-            for key, value in self.metadata.items()
-            if key != "converted_from"
-        }
+        return decode_policy_record(self.metadata)
 
     @property
     def writer_revision(self) -> str | None:
@@ -568,17 +564,22 @@ def read_saved_container(path: str | Path) -> PolicyCheckpoint:
     return policy_from_arrays(arrays, buffers, metadata)
 
 
+def decode_policy_record(metadata: Mapping[str, str]) -> dict[str, Any]:
+    """Decode the writer's JSON fields, excluding the converter's filename."""
+    return {
+        key: json.loads(value)
+        for key, value in metadata.items()
+        if key != "converted_from"
+    }
+
+
 def policy_from_arrays(
     parameters: ParameterArrays,
     buffers: Mapping[str, np.ndarray],
     metadata: Mapping[str, str],
 ) -> PolicyCheckpoint:
     """Recover the writer's model from the policy record and decoded tensors."""
-    meta = {
-        key: json.loads(value)
-        for key, value in metadata.items()
-        if key != "converted_from"
-    }
+    meta = decode_policy_record(metadata)
     if "policy_input" in meta:
         raise UnsupportedPolicy(
             f"this reader requires v11, got {meta['policy_input']!r}"

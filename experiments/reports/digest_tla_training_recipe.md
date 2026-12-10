@@ -1,6 +1,6 @@
 # TLA Trophy Training Recipe & Curriculum Digest
 
-Between late November and early December 2026, we moved Manabot from a ten-deck Elemental sandbox onto **7,859 real human-drafted Avatar: The Last Airbender (TLA) Limited trophy pools** (with 873 held-out pools for evaluation). Thirteen experiments shaped the evolution from the first `w64` pilot through `tla-v1`, `tla-v2`, and the standing `tla-v3` recipe, and began probing multi-set training across FDN, VOW, FRA, and TLA.
+Between late November and early December 2026, we moved Manabot from a ten-deck Elemental sandbox onto **7,859 real human-drafted Avatar: The Last Airbender (TLA) Limited trophy pools** (with 873 held-out pools for evaluation). Fourteen experiments shaped the evolution from the first `w64` pilot through `tla-v1`, `tla-v2`, and the standing `tla-v3` recipe, and began probing multi-set training across FDN, VOW, FRA, and TLA.
 
 ## How the recipe evolved (what won)
 
@@ -18,7 +18,11 @@ Between late November and early December 2026, we moved Manabot from a ten-deck 
 - **Keeping more advantage rows (`tla_learning_utilization`):** Keeping all rows scored **41.7% ± 3.4** at equal time; keeping the top 50% scored **49.9% ± 2.7**. Focusing updates on the top 25% of advantage rows (`advantage_quantile=0.75`) beat both.
 - **Snapshot replay & state forking (`tla_frontier_snapshots`, `state_reinjection` — see [Snapshot Replay & State Forking Digest](digest_snapshot_replay_and_forking.md)):** Both heavy `w64` PLR + Vine-RLOO (`44.9–46.7%` vs `tau ×2`) and targeted 20% `w384` uniform restarts (`42.9–47.0%` vs fresh controls, `+120–162%` contested Value Lens GapMSE, `12–17%` slower) lost cleanly to fresh self-play. Keep the `$0` Value Lens instrument, park snapshot restarts.
 - **Extra epochs or higher LR at `w384l8` (`tla_fdn_epoch_bracket`, `PR #692`):** Two epochs helped smaller `w160l8` BF16 (`53.1%`), but on `w384l8` two epochs tied or lost at equal time (`44.5%` kickstarted, `49.6–50.4%` fresh) and four epochs collapsed (`32–43%`). Raising LR `3×–4×` hurt at every horizon and OOM'd at `4×`.
-- **Credit assignment & multi-set curricula (`tla_turn_lambda`, `credit_assignment_forks`, `fdn_vs_fdn_tla`, `fra_vow_curriculum`):** Turn-level lambda and advantage-scale forks exposed where value calibration still limits credit assignment; expanding `FDN → VOW → FRA → TLA` learned all four sets without catastrophic forgetting (`46.3% / 44.4% / 44.8% / 36.1%` vs `native-v4`) and awaits a matched simultaneous 4-set control.
+- **Credit assignment (`tla_turn_lambda`, `credit_assignment_forks`):** Turn-level lambda and advantage-scale forks exposed where value calibration still limits credit assignment.
+
+## Multi-set curricula need time to consolidate
+
+The [first expansion pilot](fra_vow_curriculum.md) learned all four sets without catastrophic forgetting. The [matched E1 study](four_set_curriculum.md) found that joint training led at u400 and uniform expansion pulled ahead over the next 200 updates. At u600, uniform expansion gained **4.19 pp [2.92, 5.50]** against native-v4, with gains across all four formats and both seeds. Direct head-to-head intervals included an even match. Reweighting the newest set to 75% gave a smaller gain against native-v4 within the scale of the observed seed gaps.
 
 ## Beyond the numbers: behavioral failure modes we learned to watch
 
@@ -28,4 +32,4 @@ Across this entire recipe arc, **combat saturation** (policies collapsing to 100
 
 1. **Use `tla-v3` (`w384l8`, 8-aligned BF16, QK-RMSNorm, z-loss, 1 epoch, `advantage_quantile=0.75`)** as the standing v11 training recipe.
 2. **Avoid re-testing 4 epochs, `3×–4×` LR, `keep-all` advantages, or unaligned BF16 heads.**
-3. **Lock in a fresh `tla-v3` control cohort** and run the matched simultaneous 4-set curriculum comparison once packed L40S/Blackwell capacity is free.
+3. **Compare set expansion with joint training through consolidation.** Use the E1 result to interpret the [set × guild study](curriculum_2x2.md) before adopting a standing multi-set schedule.

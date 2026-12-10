@@ -11,6 +11,7 @@ use schemars::JsonSchema;
 use serde::{de, Deserialize, Deserializer, Serialize};
 
 use crate::state::ability::DayNight;
+use crate::state::player::is_zero_speed;
 
 macro_rules! numeric_id {
     ($name:ident, $inner:ty) => {
@@ -391,6 +392,9 @@ pub struct LegacyCastPermissionView {
     /// Ends as the permitted player's next end step begins.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub until_your_next_end_step: bool,
+    /// Playing a card through this grant ends the rest of its group.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub one_of: bool,
     /// What must hold for the player to use it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub condition: Option<String>,
@@ -414,8 +418,11 @@ pub struct LegacyRestrictedManaView {
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ContinuousEffectView {
-    /// The engine's `Modification` variant.
+    /// The rule variant, including the inner name of a restriction or replacement.
     pub modification: String,
+    /// Display text for the rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub power: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -470,6 +477,8 @@ pub enum PermanentRestriction {
     MustAttack,
     CantAttackAlone,
     CantAttack,
+    CantBecomeUntapped,
+    MinBlockers,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, JsonSchema, Serialize)]
@@ -478,6 +487,8 @@ pub struct RestrictionView {
     pub kind: PermanentRestriction,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount: Option<u32>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, JsonSchema, Serialize)]
@@ -512,11 +523,32 @@ pub struct LegacyPermanentView {
     /// Exhaust abilities this object has used (CR 702.177a).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub exhausted_abilities: u32,
+    /// Power-up activations this object has used.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub power_up_activations: u32,
+    /// Phased out (CR 110.5, 702.26).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub phased_out: bool,
+    /// Designations held (CR 701.60, 701.64, 723.3), by lowercase name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub designations: Vec<String>,
+    /// Class level (CR 717.2d); `0` is level 1 or not a Class.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub class_level: u8,
+    /// Modes a modal trigger already chose on this permanent.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chosen_modes: Vec<usize>,
     /// "Once each turn" abilities this object has used this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub once_each_turn_used: u32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub loyalty_activated_this_turn: bool,
+    /// Cast with an optional additional cost such as kicker (CR 118.8).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub kicked: bool,
+    /// The keyword whose alternative cost paid for the cast, such as `Sneak`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cast_with: Option<String>,
     /// Firebending granted until end of turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub granted_firebending: u32,
@@ -545,6 +577,9 @@ pub struct LegacyPermanentView {
     /// Counters other than +1/+1, by kind (`stun`, `fire`, `double_strike`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub counters: BTreeMap<String, u32>,
+    /// Counter kinds its controller put on it this turn (CR 122.6).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub counters_put_this_turn: Vec<String>,
     /// The permanent or player this Aura or Equipment is attached to (CR 303.4).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attached_to: Option<u32>,
@@ -599,6 +634,9 @@ pub struct LegacyPermanentView {
     pub chosen_permanents: Vec<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ability_resolutions: Vec<(u32, u32)>,
+    /// Resolutions this turn of counted activated abilities, by activated-ability index.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub activation_resolutions: Vec<(u32, u32)>,
     /// It was dealt damage this turn.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dealt_damage_this_turn: bool,
@@ -678,6 +716,9 @@ pub struct LegacyPlayerView {
     /// The enduring story designation (CR 702.195a).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub enduring_story: bool,
+    /// Speed (CR 702.179); `0` is no speed.
+    #[serde(default, skip_serializing_if = "is_zero_speed")]
+    pub speed: u8,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hexproof: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -872,6 +913,9 @@ pub struct StackEntryView {
     /// A spell cast with flashback, exiled as it leaves the stack.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flashback: bool,
+    /// The defender a sneaked creature spell will enter attacking.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sneak_defender: Option<SubjectRef>,
 }
 
 /// Current mana not covered by the pool, alongside all floating mana.
@@ -1014,6 +1058,9 @@ pub struct CombatView {
     /// ordinary native attack legality still applies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attackers: Option<String>,
+    /// An additional main phase follows this combat phase.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub followed_by_main: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]

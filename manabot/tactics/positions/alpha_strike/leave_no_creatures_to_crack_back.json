@@ -1,0 +1,50 @@
+{
+  "name": "leave_no_creatures_to_crack_back",
+  "category": "alpha_strike",
+  "note": "Airbend the opposing board while keeping the Flyer. Leaving the Cavalry in play gives it a turn to attack for lethal before any airbent creature can return to block.",
+  "decks": {
+    "hero": {"Avatar's Wrath": 1, "Earth Kingdom Soldier": 1, "First-Time Flyer": 1, "Plains": 37},
+    "villain": {"Plains": 38, "Rough Rhino Cavalry": 1, "Walltop Sentries": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Avatar's Wrath"],
+      "battlefield": [
+        {"name": "First-Time Flyer", "counters": {"plus_one_plus_one": 2}},
+        {"name": "Earth Kingdom Soldier", "tapped": true},
+        {"name": "Plains"},
+        {"name": "Plains"},
+        {"name": "Plains"},
+        {"name": "Plains"}
+      ]
+    },
+    "villain": {
+      "life": 6,
+      "battlefield": [
+        {"name": "Rough Rhino Cavalry"},
+        {"name": "Walltop Sentries"}
+      ]
+    }
+  },
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "cast", "card": "Avatar's Wrath"},
+    {"kind": "target", "side": "hero", "card": "First-Time Flyer"},
+    {"kind": "attack", "card": "First-Time Flyer"},
+    {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "play_land", "card": "Plains"},
+    {"kind": "cast", "card": "Earth Kingdom Soldier"},
+    {"kind": "pay"},
+    {"kind": "target", "side": "hero", "card": "First-Time Flyer"},
+    {"kind": "target", "side": "hero", "card": "Earth Kingdom Soldier"},
+    {"kind": "attack", "card": "First-Time Flyer"}
+  ],
+  "traps": [
+    [
+      {"kind": "cast", "card": "Avatar's Wrath"},
+      {"kind": "target", "card": "Rough Rhino Cavalry", "side": "villain"}
+    ]
+  ],
+  "win_by": 3
+}

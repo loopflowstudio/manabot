@@ -5,7 +5,7 @@ use crate::binding::ObjectBinding;
 use crate::card::SpellProfile;
 use crate::payment::PaymentReceipt;
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct SpellOnStack {
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub leave_stack: crate::permission::LeaveStack,
@@ -34,15 +34,27 @@ pub struct SpellOnStack {
     /// Whether the kicker cost was paid while casting (CR 702.33).
     pub kicked: bool,
     /// The value of X announced while casting (CR 107.3); its mana value
-    /// on the stack includes it (CR 202.3e).
+    /// on the stack includes it only for printed {X} symbols (CR 202.3e).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub x: u8,
+    /// How many times the replicate cost was paid (CR 702.56a).
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub replicate: u8,
     #[serde(flatten, serialize_with = "serialize_spell_modes")]
     pub chosen_modes: Vec<usize>,
     /// The mana actually spent to cast it (CR 601.2h), for "mana spent to
     /// cast" and converge; empty for a spell cast without paying mana.
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub spent: PaymentReceipt,
+    /// Additional counters this spell enters with from resolved triggers or
+    /// effects targeting/referencing it on the stack (e.g., Wildgrowth Archaic).
+    /// Non-copiable (CR 707.10) and dropped if the spell leaves the stack (CR 400.7).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extra_entry_counters: Option<Box<super::permanent::Counters>>,
+    /// The defender of the attacker returned to pay Sneak (CR 702.190b); the
+    /// permanent spell enters tapped and attacking it if still legal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sneak_defender: Option<super::game_object::AttackTarget>,
 }
 
 /// Preserve the v16 scalar field for positions expressible by a single mode.
@@ -61,17 +73,36 @@ pub fn serialize_spell_modes<S: serde::Serializer>(
 }
 
 /// The choices and face to copy if the triggering spell has left the stack.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct CopiableSpell {
     pub spell: SpellOnStack,
     pub values: super::game_object::CopiableValues,
+}
+
+/// What a trigger's copy effect copies once its triggering stack object has
+/// left the stack: the final spell face and choices, or the ability as it
+/// last was (CR 707.10, 608.2h).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[serde(untagged)]
+pub enum Departed {
+    Spell(CopiableSpell),
+    Ability(StackObject),
+}
+
+impl Departed {
+    pub fn spell(&self) -> Option<&CopiableSpell> {
+        match self {
+            Departed::Spell(copy) => Some(copy),
+            Departed::Ability(_) => None,
+        }
+    }
 }
 
 /// A spell as it is on the stack or last existed there (CR 608.2h): what
 /// "its controller", "the mana spent to cast that spell" and "its mana value"
 /// read after the spell is countered, resolves or otherwise leaves. Copies of
 /// spells are spells too (CR 707.10); one cast without paying mana spent none.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct SpellLki {
     #[serde(serialize_with = "super::game_object::exact")]
     pub object: ObjectId,
@@ -81,6 +112,11 @@ pub struct SpellLki {
     pub profile: SpellProfile,
     /// Including its announced X (CR 202.3e).
     pub mana_value: u8,
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub x: u8,
+    /// Where it was cast from (CR 601.2a), for "cast from outside your hand".
+    #[serde(skip_serializing_if = "super::zone::ZoneType::is_hand")]
+    pub cast_from: super::zone::ZoneType,
     /// The mana actually spent to cast it (CR 601.2h) and the objects
     /// that produced it, for "mana spent to cast" and "mana from a
     /// Treasure was spent" after the spell has left the stack.
@@ -88,9 +124,12 @@ pub struct SpellLki {
     pub spent: PaymentReceipt,
     #[serde(skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub colors: crate::mana::Colors,
+    /// The targets it had, for "those creatures" after it has left (CR 608.2h).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub targets: Vec<Target>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct ActivatedAbilityOnStack {
     /// Chosen effects, captured before costs; resolution never re-reads a source.
     pub effects: Vec<Effect>,
@@ -157,7 +196,7 @@ fn serialize_activation_source<S: serde::Serializer>(
     map.end()
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct TriggeredAbilityOnStack {
     /// Captured characteristics if the catalog row alone cannot identify the
     /// triggering face. Forks and copied abilities share this immutable value.
@@ -165,6 +204,9 @@ pub struct TriggeredAbilityOnStack {
     pub source_face: Option<std::sync::Arc<super::card::PrintedCharacteristics>>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub program: bool,
+    /// Whether this occurrence can find its source's departure arrival (CR 400.7e, f).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub follows_departure: bool,
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub triggering_amount: i32,
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
@@ -175,10 +217,13 @@ pub struct TriggeredAbilityOnStack {
     pub id: PublicId,
     pub controller: PlayerId,
     #[serde(flatten)]
-    pub source_identity: AbilitySource,
+    pub source_identity: Option<AbilitySource>,
     pub source_lki: Option<std::sync::Arc<ObjectLki>>,
-    #[serde(rename = "source_card_registry_key")]
-    pub source_definition_id: CardDefId,
+    #[serde(
+        rename = "source_card_registry_key",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub source_definition_id: Option<CardDefId>,
     pub ability_index: usize,
     pub targets: Vec<Target>,
     pub target_req_indices: Vec<usize>,
@@ -190,8 +235,8 @@ pub struct TriggeredAbilityOnStack {
     /// reference (e.g. the spell that targeted a warded permanent).
     pub context: Option<Target>,
     /// Final copy choices when the triggering spell has already left.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub departed_spell: Option<std::sync::Arc<CopiableSpell>>,
+    #[serde(rename = "departed_spell", skip_serializing_if = "Option::is_none")]
+    pub departed: Option<std::sync::Arc<Departed>>,
     /// The trigger's player ("they": the caster of the triggering spell).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub player: Option<PlayerId>,
@@ -219,7 +264,7 @@ pub struct TriggeredAbilityOnStack {
     pub acquired: Option<super::ability::GrantKey>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum StackObject {
     Spell(SpellOnStack),
     ActivatedAbility(ActivatedAbilityOnStack),
@@ -263,32 +308,34 @@ impl StackObject {
 
     /// An effect of a spell uses the spell itself as its exact source.
     /// Abilities retain the source captured when they were created.
-    pub fn effect_source(&self) -> AbilitySource {
+    pub fn effect_source(&self) -> Option<AbilitySource> {
         match self {
-            Self::Spell(spell) => AbilitySource::new(spell.object, Some(spell.object)),
-            Self::ActivatedAbility(ability) => {
-                AbilitySource::new(ability.source_object, Some(ability.source_object))
-            }
+            Self::Spell(spell) => Some(AbilitySource::new(spell.object, Some(spell.object))),
+            Self::ActivatedAbility(ability) => Some(AbilitySource::new(
+                ability.source_object,
+                Some(ability.source_object),
+            )),
             Self::TriggeredAbility(trigger) => trigger.source_identity,
         }
     }
 
-    pub fn source_object(&self) -> ObjectId {
-        self.effect_source().object()
+    /// `None` only for a player's inherent triggered ability (CR 702.179d).
+    pub fn source_object(&self) -> Option<ObjectId> {
+        self.effect_source().map(AbilitySource::object)
     }
 
     /// The exact source object of an ability; spells have none.
     pub fn source_ref(&self) -> Option<ObjectId> {
         match self {
             Self::Spell(_) => None,
-            ability => ability.effect_source().reference(),
+            ability => ability.effect_source().and_then(AbilitySource::reference),
         }
     }
 
-    pub fn source_definition_id(&self) -> CardDefId {
+    pub fn source_definition_id(&self) -> Option<CardDefId> {
         match self {
-            StackObject::Spell(spell) => spell.source_definition_id,
-            StackObject::ActivatedAbility(ability) => ability.source_definition_id,
+            StackObject::Spell(spell) => Some(spell.source_definition_id),
+            StackObject::ActivatedAbility(ability) => Some(ability.source_definition_id),
             StackObject::TriggeredAbility(triggered) => triggered.source_definition_id,
         }
     }
@@ -296,8 +343,8 @@ impl StackObject {
     /// Legacy numeric observation projection. Internal state uses
     /// [`CardDefId`]; the current Python/observation ABI still exposes an
     /// integer registry key with the same value.
-    pub fn source_card_registry_key(&self) -> PublicId {
-        PublicId(self.source_definition_id().0)
+    pub fn source_card_registry_key(&self) -> Option<PublicId> {
+        self.source_definition_id().map(|id| PublicId(id.0))
     }
 
     /// The spell's kicker choice, including the choice carried by its ETB trigger.
@@ -314,6 +361,16 @@ impl StackObject {
             StackObject::Spell(_) => None,
             StackObject::ActivatedAbility(ability) => Some(ability.ability_index),
             StackObject::TriggeredAbility(triggered) => Some(triggered.ability_index),
+        }
+    }
+
+    /// The mana spent to cast the spell, or to cast the permanent whose
+    /// entering triggered this ability; empty for an activated ability.
+    pub fn spent(&self) -> &PaymentReceipt {
+        match self {
+            Self::Spell(spell) => &spell.spent,
+            Self::TriggeredAbility(trigger) => &trigger.spent,
+            Self::ActivatedAbility(_) => PaymentReceipt::none(),
         }
     }
 
@@ -354,6 +411,10 @@ impl StackObject {
         }
     }
 
+    pub fn follows_departure(&self) -> bool {
+        matches!(self, Self::TriggeredAbility(trigger) if trigger.follows_departure)
+    }
+
     pub fn targets_mut(&mut self) -> &mut [Target] {
         match self {
             StackObject::Spell(spell) => &mut spell.targets,
@@ -367,27 +428,39 @@ impl TriggeredAbilityOnStack {
     pub fn ability_key(&self) -> Option<crate::ability::AbilityKey> {
         use crate::ability::{AbilityKey, AbilitySet, TriggerEvent};
         let set = match self.inline.as_deref().map(|inline| &inline.event) {
-            None => AbilitySet::Printed(self.source_definition_id),
+            None => AbilitySet::Printed(self.source_definition_id?),
             Some(TriggerEvent::Condition(_)) => AbilitySet::Acquired(self.acquired?),
             Some(TriggerEvent::Delayed | TriggerEvent::Reflexive) => return None,
         };
         Some(AbilityKey {
-            source: self.source_object(),
+            source: self.source_object()?,
             set,
             index: self.ability_index,
         })
     }
 
-    pub fn source_object(&self) -> ObjectId {
-        self.source_identity.object()
+    pub fn source_object(&self) -> Option<ObjectId> {
+        self.source_identity.map(AbilitySource::object)
     }
     pub fn source_ref(&self) -> Option<ObjectId> {
-        self.source_identity.reference()
+        self.source_identity.and_then(AbilitySource::reference)
     }
 }
 
 impl ActivatedAbilityOnStack {
     pub fn source_object(&self) -> ObjectId {
         self.source_object
+    }
+
+    /// Per-turn identity of a printed activated ability ("the third time this
+    /// ability has resolved this turn"); lent and granted programs have none.
+    pub fn ability_key(&self) -> Option<crate::ability::AbilityKey> {
+        (self.inherited_from.is_none() && !self.program && self.acquired.is_none()).then(|| {
+            crate::ability::AbilityKey::activated(
+                self.source_object,
+                self.source_definition_id,
+                self.ability_index,
+            )
+        })
     }
 }

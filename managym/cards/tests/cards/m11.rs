@@ -7,9 +7,173 @@ use managym::state::game_object::{PlayerId, Target};
 use crate::support::{
     game::{five_color_setup, move_card, move_to_hand},
     inspect::{can_activate, can_activate_card, permanent_of, tapped},
-    play::{activate_card, settle},
+    play::{activate_card, cast, settle},
 };
-use managym::state::zone::ZoneType;
+use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+#[test]
+fn diminish_changes_base_stats_without_erasing_pump() {
+    use crate::support::game::{set_counters, until_end_of_turn};
+    use managym::state::{effect::Modification, permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Diminish", "Giant Growth", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    until_end_of_turn(
+        &mut s,
+        giant,
+        Modification::SetBasePt {
+            power: Some(5),
+            toughness: Some(5),
+        },
+    );
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(s.game().characteristics(giant).pt(), (6, 6));
+
+    for (spells, intermediate) in [
+        (["Giant Growth", "Diminish"], (9, 9)),
+        (["Diminish", "Giant Growth"], (2, 2)),
+    ] {
+        let mut s = s.clone();
+        let [first, second] = spells;
+        cast(&mut s, first);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(giant).pt(), intermediate);
+        cast(&mut s, second);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(giant).pt(), (5, 5));
+        until_end_of_turn(
+            &mut s,
+            giant,
+            Modification::SetBasePt {
+                power: Some(2),
+                toughness: Some(3),
+            },
+        );
+        assert_eq!(s.game().characteristics(giant).pt(), (6, 7));
+        s.advance_to_active_step(1, StepKind::Main);
+        assert_eq!(s.game().characteristics(giant).pt(), (4, 4));
+    }
+}
+
+#[test]
+fn cr_115_5_retarget_can_point_at_the_resolving_redirect_or_fork() {
+    use crate::support::{
+        inspect::{offered_targets, top_spell, zone_of},
+        play::{cast, pay_rest, resolve_top, target_opponent},
+    };
+
+    for retargeter in ["Redirect", "Fork"] {
+        let mut s = five_color_setup(&["Lightning Bolt", "Cancel", retargeter]);
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        let bolt = top_spell(&s).object;
+        let cancel_card = cast(&mut s, "Cancel");
+        assert!(s.choose_target(Target::StackSpell(bolt)));
+        pay_rest(&mut s);
+        let cancel = Target::StackSpell(top_spell(&s).object);
+        let retargeter_card = cast(&mut s, retargeter);
+        assert!(s.choose_target(cancel));
+        let resolving = Target::StackSpell(top_spell(&s).object);
+        resolve_top(&mut s);
+        assert_eq!(offered_targets(&s).contains(&cancel), retargeter == "Fork");
+        assert!(s.choose_target(resolving));
+        assert_eq!(zone_of(&s, retargeter_card), Some(ZoneType::Graveyard));
+        assert_eq!(top_spell(&s).targets, [resolving]);
+        resolve_top(&mut s);
+        if retargeter == "Fork" {
+            assert_eq!(zone_of(&s, cancel_card), Some(ZoneType::Stack));
+            resolve_top(&mut s);
+            assert_eq!(s.life(1), 20, "the original Cancel still counters Bolt");
+        } else {
+            assert_eq!(zone_of(&s, cancel_card), Some(ZoneType::Graveyard));
+            resolve_top(&mut s);
+            assert_eq!(s.life(1), 17, "the redirected Cancel lost its target");
+        }
+    }
+}
+
+#[test]
+fn redirect_changes_an_aura_target_but_ignores_targetless_spells() {
+    use crate::support::{
+        inspect::{permanent_of, top_spell},
+        play::{cast, pay_rest, resolve_top},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    for name in ["Pacifism", "Bear Cub", "Divination"] {
+        let mut s = five_color_setup(&[name, "Redirect", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let subject = cast(&mut s, name);
+        if name == "Pacifism" {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        pay_rest(&mut s);
+        let original = top_spell(&s).object;
+        cast(&mut s, "Redirect");
+        assert!(s.choose_target(Target::StackSpell(original)));
+        resolve_top(&mut s);
+        if name == "Pacifism" {
+            assert!(s.choose_target(Target::Permanent(giant)));
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(top_spell(&s).object, original);
+        resolve_top(&mut s);
+        if name == "Pacifism" {
+            let aura = permanent_of(&s, subject).unwrap();
+            assert_eq!(
+                s.game().state.permanents[aura]
+                    .as_ref()
+                    .unwrap()
+                    .attached_to,
+                Some(managym::state::game_object::AttachmentTarget::Permanent(
+                    card_of(&s, giant)
+                ))
+            );
+        } else if name == "Bear Cub" {
+            assert!(permanent_of(&s, subject).is_some());
+        } else {
+            s.assert_zone_size(0, ZoneType::Hand, 2);
+        }
+    }
+}
+
+#[test]
+fn redirect_keeps_the_announced_mode_and_an_unreplaceable_target() {
+    use crate::support::{
+        inspect::{keywords, top_spell, zone_of},
+        play::{cast, choose_mode, resolve_top},
+    };
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Emerald Charm", "Redirect", "Serra Angel", "Shivan Dragon"]);
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+    let charm = cast(&mut s, "Emerald Charm");
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    let original = Target::StackSpell(top_spell(&s).object);
+    cast(&mut s, "Redirect");
+    assert!(s.choose_target(original));
+    let mut missing = s.clone();
+    for target in [angel, dragon] {
+        let card = card_of(&missing, target);
+        move_card(&mut missing, card, ZoneType::Graveyard);
+    }
+    resolve_top(&mut missing);
+    assert_eq!(top_spell(&missing).targets, [Target::Permanent(angel)]);
+    resolve_top(&mut missing);
+    assert_eq!(zone_of(&missing, charm), Some(ZoneType::Graveyard));
+
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(dragon)));
+    assert_eq!(top_spell(&s).chosen_modes, [2]);
+    resolve_top(&mut s);
+    assert!(keywords(&s, angel).has(Keyword::Flying));
+    assert!(!keywords(&s, dragon).has(Keyword::Flying));
+}
 
 #[test]
 fn cr_113_6m_reassembling_skeleton_activates_only_from_graveyard() {
@@ -47,7 +211,7 @@ fn cr_115_7e_redirect_can_swap_arc_trails_distinct_targets() {
     use managym::{
         agent::action::Action,
         experience::{RetargetSubjectView, StackRenderId},
-        state::game_object::{PlayerId, Target},
+        state::game_object::PlayerId,
     };
 
     let mut s = five_color_setup(&["Arc Trail", "Redirect", "Runeclaw Bear", "Llanowar Elves"]);
@@ -77,6 +241,14 @@ fn cr_115_7e_redirect_can_swap_arc_trails_distinct_targets() {
     assert_eq!(
         top_spell(&unchanged).targets,
         [Target::Permanent(bear), Target::Permanent(elves)]
+    );
+    let mut one_changed = s.clone();
+    let player = Target::Player(PlayerId(1));
+    assert!(one_changed.choose_target(player));
+    crate::support::play::choose(&mut one_changed, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(
+        top_spell(&one_changed).targets,
+        [player, Target::Permanent(elves)]
     );
     assert!(s.choose_target(Target::Permanent(elves)));
     let snapshot = s.snapshot();
@@ -357,4 +529,160 @@ fn ajanis_pridemate_dies_before_its_simultaneous_lifegain_trigger_resolves() {
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     s.assert_life(0, 21);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Pass priority until the trigger's two-way "you may search" choice.
+fn reach_search_choice(s: &mut Scenario) {
+    use managym::agent::action::Action;
+    for _ in 0..30 {
+        let space = s.action_space();
+        if space
+            .actions
+            .iter()
+            .filter(|a| matches!(a, Action::ChooseMode { .. }))
+            .count()
+            == 2
+        {
+            return;
+        }
+        let index = space
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    panic!("no search choice offered");
+}
+
+/// Primeval Titan's entry search takes up to two lands (nonbasics included),
+/// which enter tapped.
+#[test]
+fn primeval_titan_fetches_two_lands_tapped_on_entry() {
+    use crate::support::play::choose_mode;
+    use crate::support::{inspect::offered_cards_with_aliases, play::select_card};
+    use managym::agent::action::Action;
+    let mut s = five_color_setup(&["Primeval Titan", "Forest", "Plains"]);
+    cast(&mut s, "Primeval Titan");
+    reach_search_choice(&mut s);
+    choose_mode(&mut s, 0);
+    let before = s.battlefield_permanents_named(0, "Forest").len()
+        + s.battlefield_permanents_named(0, "Plains").len();
+    for _ in 0..2 {
+        for _ in 0..30 {
+            if s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. }))
+            {
+                break;
+            }
+            let index = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::PassPriority { .. }))
+                .unwrap_or(0);
+            s.step_action(index);
+        }
+        let offered = offered_cards_with_aliases(&s)[0];
+        select_card(&mut s, offered);
+    }
+    settle(&mut s);
+    let lands: Vec<_> = ["Forest", "Plains"]
+        .iter()
+        .flat_map(|n| s.battlefield_permanents_named(0, n))
+        .collect();
+    assert_eq!(lands.len(), before + 2);
+    assert!(lands.iter().rev().take(2).all(|l| tapped(&s, *l)));
+}
+
+/// "You may search": declining leaves the battlefield and library order
+/// alone, with no shuffle.
+#[test]
+fn primeval_titan_may_decline_its_search_without_shuffling() {
+    use crate::support::play::choose_mode;
+    let mut s = five_color_setup(&["Primeval Titan", "Forest", "Plains"]);
+    cast(&mut s, "Primeval Titan");
+    let lands_before = s.battlefield_permanents_named(0, "Forest").len()
+        + s.battlefield_permanents_named(0, "Plains").len();
+    reach_search_choice(&mut s);
+    let library = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, PlayerId(0))
+        .to_vec();
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Forest").len()
+            + s.battlefield_permanents_named(0, "Plains").len(),
+        lands_before
+    );
+    assert_eq!(
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0))
+            .to_vec(),
+        library
+    );
+}
+
+/// "Land cards", not basic land cards: a nonbasic land is offered too.
+#[test]
+fn primeval_titan_offers_nonbasic_lands() {
+    use crate::support::{
+        inspect::{library_card, offered_cards_with_aliases},
+        play::choose_mode,
+    };
+    use managym::agent::action::Action;
+    let mut s = five_color_setup(&["Primeval Titan", "Dryad Arbor"]);
+    cast(&mut s, "Primeval Titan");
+    reach_search_choice(&mut s);
+    choose_mode(&mut s, 0);
+    for _ in 0..30 {
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. }))
+        {
+            break;
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    let arbor = library_card(&s, 0, "Dryad Arbor");
+    assert!(offered_cards_with_aliases(&s).contains(&arbor));
+}
+
+/// "Whenever Primeval Titan enters or attacks": attacking offers the same
+/// optional search, and the fetched land enters tapped.
+#[test]
+fn primeval_titan_attack_trigger_fetches_a_tapped_land() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::offered_cards_with_aliases,
+        play::{attack_with_group, choose_mode, select_card},
+    };
+    let mut s = five_color_setup(&["Primeval Titan", "Forest"]);
+    let titan = s.force_permanent_on_battlefield(0, "Primeval Titan");
+    clear_summoning_sickness(&mut s, titan);
+    let before = s.battlefield_permanents_named(0, "Forest").len();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[titan]);
+    reach_search_choice(&mut s);
+    choose_mode(&mut s, 0);
+    let offered = offered_cards_with_aliases(&s)[0];
+    select_card(&mut s, offered);
+    settle(&mut s);
+    let forests = s.battlefield_permanents_named(0, "Forest");
+    assert_eq!(forests.len(), before + 1);
+    assert!(tapped(&s, *forests.last().unwrap()));
 }

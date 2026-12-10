@@ -256,6 +256,7 @@ fn witness_protection_removes_the_enchantment_trigger_it_would_cause() {
                     subject: TriggerSubject::you_control(CardPredicate::card_type(
                         CardType::Enchantment,
                     )),
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(1.into())].into(),

@@ -32,6 +32,17 @@ def test_public_api_matches_snapshot() -> None:
     )
 
 
+def test_definitions_digest_accepts_an_iterable_of_references() -> None:
+    from managym import definitions_digest
+
+    names = ("Mountain", "Gray Ogre", "token.treasure")
+    digest = definitions_digest(name for name in names)
+    assert re.fullmatch(r"[0-9a-f]{64}", digest)
+    assert definitions_digest((*reversed(names), "Mountain")) == digest
+    with pytest.raises(ValueError, match="unknown card definition: No such card"):
+        definitions_digest(["Mountain", "No such card"])
+
+
 def test_native_format_requires_published_methods_at_runtime(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

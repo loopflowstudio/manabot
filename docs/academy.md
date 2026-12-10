@@ -315,12 +315,16 @@ ACADEMY_PLAY_ERROR {"code": "replay.ambiguous", "message": ".runs/demo/games hol
   20 of 40 shown
 ```
 
-A game recorded in another world, or with other card content, is refused with
-`replay.rejected`. The message names the managym version, world and engine
-digest that recorded it and the ones running, so you know which build opens
-it. The same world on another engine build opens and says the build differs.
-A record whose two players had different decklist disclosure, or that was
-played without skipping forced decisions, is refused with the reason.
+A record that retains step digests opens across unrelated card additions and
+verifies each decision against its stable-key state digest; if a referenced
+card, runtime token, rules behavior, or state-hash version changed, it stops at
+the first differing decision (**Stopped at decision N · saved recording only**)
+naming both builds. A record with a removed deck card, or a digest-less record
+from a different card catalog, is refused with `replay.rejected`. The message
+names the managym version, card digest, and engine digest that recorded it and
+the ones running, so you know which build opens it. A record whose two players
+had different decklist disclosure, or that was played without skipping forced
+decisions, is refused with the reason.
 
 Files written by earlier releases still open: an evaluation's command trace
 (`traces/<cell-id>.commands.jsonl.gz`), an exported training game, and a
@@ -448,7 +452,7 @@ other. Statistics over a recorded fraction describe that fraction
 |---|---|
 | `replay.missing` for `<out>/games` | The run recorded nothing: `record_games` was 0, or no selected game had started. Run with 1 or a larger fraction. |
 | **Stopped at decision N** | This build does not play the game as the run did. The message names both builds; open it with the one that recorded it. |
-| `replay.rejected` | The games were recorded in another world or with other card content; the message names the build to use. |
+| `replay.rejected` | A deck card is missing from this catalog, or a digest-less record came from another card catalog; the message names the build to use. |
 
 Receipts and exported training games written by earlier releases keep opening.
 
@@ -649,8 +653,10 @@ it, and turning on [Open hands](#open-hands-while-you-play) glides their actual
 cards down face-up over their back row without shifting the battlefield. A
 plate at the left of each half shows the player, life, zone counts (**Hand** is
 a count only, or **Show hand / Tuck hand** on the opponent's plate while Open
-hands is on) and floating mana as mana
-symbols, with any restriction or expiry written under them and wrapped within
+hands is on), active player-level effects (such as `Next creature has flash`
+and `Can't power up`, also read in the plate's accessible label), and floating
+mana as mana symbols, with any restriction or expiry written under them and
+wrapped within
 the plate ("Floating {R}{R} normally expires at step end" shows its pips, not
 braces, and is never cut off); open a graveyard or
 exile count to list its cards. A player who can be targeted has an
@@ -678,8 +684,11 @@ land types, and a card of several colours blended left to right as printed
 hybrid frames are. Power and toughness sit on a plate at the lower right, and
 above it sit the permanent's active state chips, in priority order: damage
 marked (`2 damage` in red), a small spiral mark when a creature is summoning
-sick, active restrictions and statuses (`Can't be blocked`, `Can't block`,
-`Can't attack or block`, `Doesn't untap`, `Must attack`, `Struck first`, or
+sick, active restrictions, statuses, and designations (`Can't be blocked`,
+`Can't be blocked except by N or more creatures` — shortened to `N+ blockers` on
+narrow cards — `Can't block`, `Can't attack or block`, `Doesn't untap`,
+`Must attack`, `Phased out`, `Level N`, `Harnessed`, `Suspected`, `Prepared`,
+`Powered up` / `Powered up ×N`, `Struck first`, or
 `No abilities` / `Lost base abilities`), counters (`+1/+1`, `Charge ×2`), and
 the effective battlefield keywords and keyword abilities it has now (evergreen
 keywords plus `Prowess`, `Ward`, and active `Firebending N`; anything granted
@@ -733,10 +742,14 @@ counter, or the permanent granting the ability, such as Sokka), where its power 
 counters, each effect by its source and duration, and whatever those do not
 explain as "other effects"), and its full battlefield state (summoning sickness
 in words, attacking or blocking, active restrictions from static abilities or
-effects with their provenance, and ability loss). For example, a creature
+effects with their provenance — deduplicating static and continuous `MinBlockers`
+rules with the same threshold — permanent status and designations such as
+`Phased out`, `Level N`, `Harnessed`, `Suspected`, and `Prepared`, power-up
+activations, and ability loss). For example, a creature
 enchanted by Watery Grasp reads “Doesn’t untap · Watery Grasp”. Older recordings without
 extended permanent details still render plain `Defender`, effective keywords,
-recorded effect statuses and granted Firebending. The
+recorded effect statuses (including legacy `Harnessed`, `Suspected`, and
+`ClassLevel` records with their provenance) and granted Firebending. The
 inspection floats beside the card and closes when the pointer leaves, when you
 click or when the game moves on; a card you just clicked does not reopen it
 until the pointer leaves and returns; **Pin the card preview** in Settings keeps it in a pane in the left sidebar
@@ -1700,7 +1713,7 @@ are never part of the game's recording or its exports.
 | **No analysis yet · Analyse with… in Settings** | Your opponent was Random, Passive, Heuristic or Search, and the recommended policy cannot read these decks, or the game is unfinished. | Choose a policy under **Analyse with…** (or click **Analyse**). |
 | **No analysis: no registered policy can read this game** | This server has no trained policy for these decks. | [Register a policy](#trained-opponents-and-other-bots), then restart Academy. |
 | **Analysis stopped after 12 of 81 decisions**, with a reason | The policy failed there, the game stopped replaying as recorded, or Academy restarted. Earlier decisions keep their readings. | **Analyse again**. |
-| A line naming another build | The game was recorded by another world or card set and cannot be replayed here. | Open it with that build. |
+| A line naming another build | A deck card is missing, a referenced card or rules behavior changed, or a digest-less game came from another card set and cannot be replayed here. | Open it with that build. |
 
 A policy with Search is not offered: Search plays out from the real hidden
 cards. One analysis runs per game at a time; an unfinished or stopped game is
@@ -1854,11 +1867,15 @@ and live continuation have their own prerequisites below.
 
 A game you played is also played again from its seed, decks and actions as you
 step through it, which gives your own view at every position and both hands
-after the game. Each step is checked against the stored track: the acting
-board and the action must match, and the final board and result. Where they
-stop matching, or for a game recorded in another world or card set, the board
-is the recorded one, with a line saying how far your own view was replayed and
-which world recorded the game.
+after the game. Played games record `state_digest()` per step and at the end of
+each save, so they continue to replay across unrelated card additions and verify each
+step's digest, action, and final result. Review also compares the saved boards
+when the card catalog matches. A changed catalog can shift the IDs in those
+boards even when the game plays the same way. If a referenced card, token, rules
+behavior, or state-hash encoding changes, Review switches to the stored boards
+at the first difference. It uses the stored boards throughout when the catalog
+differs and any of the game's steps predate digest recording. A line says how
+far your own view was replayed and which build recorded the game.
 
 Games are stored in `play.sqlite` under the traces directory, which defaults
 to `academy/traces` in the directory you launched from. Launch from the same
@@ -1886,15 +1903,18 @@ holds private deal seeds; keep it private.
    the evaluation recorded them. Other outputs are marked **not retained**.
 
 This needs only `managym`. Replaying does not require the original checkpoint.
-A game bound to an incompatible world must be opened with the build that
-recorded it, which the refusal names. Academy keeps the source file as written.
+A record whose deck cards are missing, or a digest-less record from another
+card catalog, must be opened with the build that recorded it, which the refusal
+names; a digest-bearing record whose referenced cards or rules changed stops at
+the first differing decision naming both builds. Academy keeps the source file
+as written.
 
-Two kinds of evaluation game are command traces
-(`traces/<cell-id>.commands.jsonl.gz`) instead: every game of an evaluation
-run before this record, and games that start from a constructed scenario
-position, which no seed and decklist can reproduce. They open through the same
-command and file picker, verified by manabot. Stop any running Academy server
-and install it into the same environment, at the matching release version:
+Evaluation runs recorded before this format use command traces
+(`traces/<cell-id>.commands.jsonl.gz`) instead. They open through the same
+command and file picker, verified by manabot. Traces from the retired S1–S5
+checkpoint scenarios require the manabot build that recorded them. Stop any
+running Academy server and install manabot into the same environment, at the
+matching release version:
 
 ```bash
 uv pip install --python .venv/bin/python --only-binary :all: --torch-backend cpu manabot
@@ -2233,7 +2253,7 @@ and a message, and exits with status 2. From Python the same `code` and
 | `replay.ambiguous` | The file or directory holds several games and none was selected. Select one by index or digest: `--game` in the CLI, or `game=` in Python. |
 | `replay.game_unknown` | The selection is past the end of the file, or matches no digest or more than one. A recording id already names one game; omit `--game` (Python `game=`) when opening it. Selection applies only within a file or directory. |
 | `replay.needs_manabot` | The file is an evaluation command trace or an exported training game from an earlier release, which manabot verifies. Install it at the same version: `uv pip install --python .venv/bin/python --only-binary :all: --torch-backend cpu manabot`. Games recorded by managym need no manabot. |
-| `replay.rejected` | The game was recorded in another world or with other card content, mixes decklist disclosure, or was played without skipping forced decisions. The message says which and names the recording and running builds. |
+| `replay.rejected` | A deck card is missing from this catalog, a digest-less record came from another card catalog, the record mixes decklist disclosure, or it was played without skipping forced decisions. The message says which and names the recording and running builds. |
 | `server.running` | (Python) `serve` was called while an Academy from this process is still open. Close it first. |
 | `server.closed` | (Python) This Academy has already closed. Call `serve` again. |
 | `server.startup` / `server.shutdown` | The server could not start or finish stopping. The message names the failure. |
@@ -2316,10 +2336,14 @@ plain Forest beside an enchanted or targeted one) remain separate offers and
 separate rows. Human usability acceptance (ETU-77)
 remains open.
 
-[managym/academy/fixtures/choice-navigation-w17-token-cards.json](../managym/academy/fixtures/choice-navigation-w17-token-cards.json)
-pins actual GameSession positions (UR Lessons versus GW Allies) for five
+[managym/academy/fixtures/choice-navigation-v1.json](../managym/academy/fixtures/choice-navigation-v1.json)
+pins actual GameSession positions reached from recorded setups and commands for five
 families: `CHOOSE_TARGET`, `DISCARD`, `LEARN`, `DECLARE_BLOCKER` and
-`PAY_OR_NOT`. `tests/academy/test_choice_navigation.py` reconstructs each
+`PAY_OR_NOT`. Retained frames store frame-local definition IDs (`0..k` in name
+order of each frame's own `definition_names`) and the four
+`*-demo-opening-v1.json` fixtures bind match-scoped decision digests, so
+adding unrelated cards to the catalog leaves Academy fixtures unchanged.
+`tests/academy/test_choice_navigation.py` reconstructs each
 prefix and checks offers and stale rejection;
 `academy/ui/e2e/choice-navigation.spec.ts` exercises them in the browser. To
 play a retained position by hand, stop any `./scripts/play` instance and run

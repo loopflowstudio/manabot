@@ -22,7 +22,7 @@ use managym::{
             Ability, DamageKind, DamageRecipientFilter, Effect, EffectValue, ObjectSelector, Per,
             TriggerCondition, TriggerSubject,
         },
-        card::{BlockRestriction, CardType, StaticAbility},
+        card::{BlockRestriction, CardType, Restriction, StaticAbility},
         effect::Modification,
         game_object::PlayerId,
         permanent::CounterKind,
@@ -173,6 +173,8 @@ fn combat_damage_to_a_creature_triggers_deals_damage() {
                 kind: DamageKind::Combat,
                 source: TriggerSubject::you_control(CardPredicate::creature()),
                 to: DamageRecipientFilter::Any,
+                per: managym::state::ability::Per::Object,
+                min_amount: None,
             },
             intervening_if: None,
             program: vec![Effect::gain_life(EffectValue::TriggeringAmount)].into(),
@@ -214,6 +216,8 @@ fn deals_damage_binds_source_as_triggering_object() {
                 kind: DamageKind::Combat,
                 source: TriggerSubject::you_control(CardPredicate::creature()),
                 to: DamageRecipientFilter::Any,
+                per: managym::state::ability::Per::Object,
+                min_amount: None,
             },
             intervening_if: None,
             program: vec![Effect::put_counters(
@@ -319,6 +323,8 @@ fn becomes_tapped_fires_when_attacker_taps() {
             condition: TriggerCondition::BecomesTapped {
                 subject: TriggerSubject::This,
                 toward: None,
+                per: managym::state::ability::Per::Object,
+                first_this_turn: false,
             },
             program: vec![Effect::gain_life(1)].into(),
         },
@@ -354,6 +360,8 @@ fn vigilance_attacker_does_not_become_tapped() {
             condition: TriggerCondition::BecomesTapped {
                 subject: TriggerSubject::This,
                 toward: None,
+                per: managym::state::ability::Per::Object,
+                first_this_turn: false,
             },
             program: vec![Effect::gain_life(1)].into(),
         },
@@ -557,7 +565,11 @@ fn cant_be_blocked_this_turn_blocks_all_blocks() {
         .as_mut()
         .unwrap()
         .summoning_sick = false;
-    until_end_of_turn(&mut s, attacker, Modification::CantBeBlocked);
+    until_end_of_turn(
+        &mut s,
+        attacker,
+        Modification::Restriction(Restriction::CantBeBlocked),
+    );
     s.force_permanent_on_battlefield(1, "Gray Ogre");
 
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -604,7 +616,7 @@ fn counters_on_lands_are_inert_and_persistent() {
 #[test]
 fn observation_encodes_counters_tokens_and_type_tags() {
     let mut s = Scenario::new(
-        deck(&[("Mountain", 24), ("Lightning Bolt", 16)]),
+        deck(&[("Mountain", 24), ("Firebending Lesson", 16)]),
         deck(&[("Plains", 40)]),
         101,
     );
@@ -614,11 +626,8 @@ fn observation_encodes_counters_tokens_and_type_tags() {
     let token = s.battlefield_permanents_named(0, "Ally Token")[0];
     set_counters(&mut s, token, CounterKind::PlusOnePlusOne, 3);
 
-    // A Lesson in the graveyard (subtype injected — no Lesson spell is
-    // registered until Stage 2 machinery lands).
-    let bolt = find_owned_card_off_battlefield(&s, 0, "Lightning Bolt");
-    s.game_mut().state[bolt].subtypes.push("Lesson".to_string());
-    move_card(&mut s, bolt, ZoneType::Graveyard);
+    let lesson = find_owned_card_off_battlefield(&s, 0, "Firebending Lesson");
+    move_card(&mut s, lesson, ZoneType::Graveyard);
     s.pass_priority();
 
     let events = s.game_mut().take_observation_events();
@@ -641,7 +650,7 @@ fn observation_encodes_counters_tokens_and_type_tags() {
 
     let lesson_card = all_cards
         .clone()
-        .find(|object| object.name == "Lightning Bolt")
+        .find(|object| object.zone == ZoneType::Graveyard && object.name == "Firebending Lesson")
         .expect("graveyard lesson should be observable");
     assert!(lesson_card.is_lesson);
 

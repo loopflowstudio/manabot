@@ -6,18 +6,15 @@
 // object (CR 400.7): once that card changes zones it is a new object and the
 // grant is stale, so lookups compare the current incarnation instead of
 // pruning on every zone move. Airbend (CR 701.65) is the first producer.
-// A `HandOnly` restriction ("can't cast spells from anywhere other than
-// their hands") overrides every non-hand casting permission, including
-// graveyard flashback, until the start of its controller's next turn.
 // A card exiled face down (CR 406.3) has a `FaceDownExile` record for that
 // exact appearance, independent of any permission to play it. Its `viewer`
 // may look at it ("you may look at that card for as long as it remains
 // exiled"; a foretold card's owner, CR 702.143), while the record's
-// `condition` holds for them (Flameshape: "if you control a Wizard"). The
-// record alone answers whether an exiled card is face down and who may see
-// it; a play grant never does.
+// `condition` holds for them (Flameshape: "if you control a Wizard").
+// Hideaway adds each controller of the exiling permanent while the card
+// stays in exile (CR 702.75a, 406.3). A play grant never grants visibility.
 
-use std::{borrow::Cow, ops::Deref, sync::Arc};
+use std::{collections::BTreeSet, sync::Arc};
 
 use crate::{
     agent::action::AgentError,
@@ -42,7 +39,7 @@ use crate::{
 };
 
 /// The rule chosen to play one exact object. A grant keeps its key when other grants expire.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
 pub enum PlayRoute {
     Hand,
     Grant(usize),
@@ -98,6 +95,10 @@ pub struct PlayGrant {
     pub fixed_cost: Option<ManaCost>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keyword: Option<PlayKeyword>,
+    /// Grants issued by one `one_of` instruction; playing a card through
+    /// one ends the rest of its group.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<u32>,
 }
 
 impl PlayGrant {
@@ -113,16 +114,7 @@ impl PlayGrant {
             granted_turn: None,
             fixed_cost: None,
             keyword: None,
-        }
-    }
-
-    fn permission(&self) -> PlayPermission<'_> {
-        PlayPermission {
-            terms: PermissionTerms::Borrowed(&self.terms),
-            scope: None,
-            keyword: self.keyword,
-            limit: PlayLimit::Unlimited,
-            fixed_cost: self.fixed_cost.as_ref(),
+            group: None,
         }
     }
 
@@ -131,7 +123,7 @@ impl PlayGrant {
         if face.types.is_land() {
             return None;
         }
-        let cost = self.permission().mana_cost(face)?;
+        let cost = PlayPermission::Grant(self).mana_cost(face)?;
         Some(match self.terms.spending {
             Some(spending) => cost.spent_as(spending),
             None => cost,
@@ -150,49 +142,63 @@ impl PlayGrant {
     }
 
     pub(crate) fn after_turn(&self) -> Option<u32> {
-        self.granted_turn
-            .filter(|_| self.is_keyword(PlayKeyword::Foretold))
+        self.granted_turn.filter(|_| {
+            self.is_keyword(PlayKeyword::Foretold)
+                || self.until == PlayDuration::WhileInExileAfterThisTurn
+        })
     }
 }
 
-pub(super) struct PlayPermission<'a> {
-    pub terms: PermissionTerms<'a>,
-    pub scope: Option<PlayScope>,
-    pub keyword: Option<PlayKeyword>,
-    pub limit: PlayLimit,
-    pub fixed_cost: Option<&'a ManaCost>,
-}
-
-pub(super) enum PermissionTerms<'a> {
-    Borrowed(&'a PlayTerms),
-    Keyword(PlayTerms),
-    Static(Arc<StaticPlay>),
-}
-
-impl Deref for PermissionTerms<'_> {
-    type Target = PlayTerms;
-
-    fn deref(&self) -> &PlayTerms {
-        match self {
-            Self::Borrowed(terms) => terms,
-            Self::Keyword(terms) => terms,
-            Self::Static(play) => &play.terms,
-        }
-    }
+pub(super) enum PlayPermission<'a> {
+    Grant(&'a PlayGrant),
+    Printed(&'a StaticPlay),
+    Static(StaticPlaySource),
 }
 
 impl PlayPermission<'_> {
+    pub(super) fn static_play(&self) -> Option<&StaticPlay> {
+        match self {
+            Self::Grant(_) => None,
+            Self::Printed(play) => Some(play),
+            Self::Static(entry) => Some(&entry.ability),
+        }
+    }
+
+    pub(super) fn terms(&self) -> &PlayTerms {
+        match self {
+            Self::Grant(grant) => &grant.terms,
+            Self::Printed(play) => &play.terms,
+            Self::Static(entry) => &entry.ability.terms,
+        }
+    }
+
+    pub(super) fn keyword(&self) -> Option<PlayKeyword> {
+        match self {
+            Self::Grant(grant) => grant.keyword,
+            Self::Printed(play) => play.keyword,
+            Self::Static(entry) => entry.ability.keyword,
+        }
+    }
+
     pub(super) fn mana_cost(&self, spell: &PrintedCharacteristics) -> Option<ManaCost> {
-        match &self.terms.cost {
+        match &self.terms().cost {
             PlayCost::Normal | PlayCost::OwnManaCost => spell.mana_cost.clone(),
             PlayCost::WithoutPayingManaCost | PlayCost::PayLifeManaValue => {
                 Some(ManaCost::default())
             }
-            PlayCost::Mana(cost) => Some(cost.clone()),
-            PlayCost::WaterbendManaValue => Some(self.fixed_cost.cloned().unwrap_or_else(|| {
-                ManaCost::default()
-                    .with_generic(spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value))
-            })),
+            PlayCost::Mana(cost) | PlayCost::Sneak(Some(cost)) => Some(cost.clone()),
+            PlayCost::Sneak(None) => spell.sneak_cost().cloned(),
+            PlayCost::WaterbendManaValue => {
+                if let Self::Grant(grant) = self {
+                    if let Some(cost) = &grant.fixed_cost {
+                        return Some(cost.clone());
+                    }
+                }
+                Some(
+                    ManaCost::default()
+                        .with_generic(spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value)),
+                )
+            }
             PlayCost::Foretell => spell.foretell().cloned(),
         }
     }
@@ -204,64 +210,60 @@ impl PlayPermission<'_> {
         spell: &PrintedCharacteristics,
     ) -> Option<crate::state::ability::PaymentCost> {
         let life = spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value);
-        (self.terms.cost == PlayCost::PayLifeManaValue && life > 0)
+        (self.terms().cost == PlayCost::PayLifeManaValue && life > 0)
             .then(|| crate::state::ability::PaymentCost::Life(u32::from(life)))
     }
+}
 
-    pub(super) fn code(&self) -> u8 {
-        match self.scope {
-            None => 6,
-            Some(PlayScope::ThisCard(_)) => match self.keyword {
-                Some(PlayKeyword::Flashback) => 4,
-                Some(PlayKeyword::Disturb) => 10,
-                _ => 9,
-            },
-            Some(PlayScope::Zone {
-                zone: ZoneType::Hand,
-                ..
-            }) => 2,
-            Some(PlayScope::LibraryTop { .. }) => {
-                if self.limit == PlayLimit::OnceEachTurn {
-                    11
-                } else {
-                    3
-                }
+fn static_play_code(play: &StaticPlay) -> u8 {
+    match play.from {
+        PlayScope::ThisCard(_) => match play.keyword {
+            Some(PlayKeyword::Flashback) => 4,
+            Some(PlayKeyword::Disturb) => 10,
+            _ => 9,
+        },
+        PlayScope::Zone {
+            zone: ZoneType::Hand,
+            ..
+        } => 2,
+        PlayScope::LibraryTop { .. } if play.limit == PlayLimit::OnceEachTurn => 11,
+        PlayScope::LibraryTop { .. } => 3,
+        PlayScope::Zone {
+            zone: ZoneType::Graveyard,
+            ..
+        } => {
+            if play.terms.leave_stack == LeaveStack::Exile {
+                5
+            } else {
+                7
             }
-            Some(PlayScope::Zone {
-                zone: ZoneType::Graveyard,
-                ..
-            }) => {
-                if self.terms.leave_stack == LeaveStack::Exile {
-                    5
-                } else {
-                    7
-                }
-            }
-            Some(PlayScope::ExiledWithCounter { .. }) => 8,
-            Some(PlayScope::ExiledWithSource | PlayScope::Zone { .. }) => 12,
         }
+        PlayScope::ExiledWithCounter { .. } => 8,
+        PlayScope::ExiledWithSource | PlayScope::Zone { .. } => 12,
     }
 }
 
-/// `player` casts spells only from hand until `until_turn_of` begins a turn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct HandOnly {
-    pub player: PlayerId,
-    pub until_turn_of: PlayerId,
-}
-
-/// An exact appearance exiled face down (CR 406.3), and the player who may
-/// look at it for as long as it remains exiled, while `condition` holds for
-/// them ("if you control a Wizard"). The one authority for whether an
-/// exiled card is face down and who may look at it.
+/// An exact appearance exiled face down (CR 406.3) and its look-at permission.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct FaceDownExile {
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub object: ObjectId,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub viewer: Option<PlayerId>,
+    pub viewer: Option<FaceDownViewer>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub condition: Option<crate::state::ability::Condition>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(untagged)]
+pub enum FaceDownViewer {
+    Player(PlayerId),
+    /// Authorized seats retain permission even after this source leaves.
+    Source {
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        source: ObjectId,
+        viewers: BTreeSet<PlayerId>,
+    },
 }
 
 impl FaceDownExile {
@@ -280,8 +282,6 @@ pub struct CastPermissions {
     #[serde(rename = "exile_grants")] // Retained state digest field.
     pub grants: Vec<PlayGrant>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub hand_only: Vec<HandOnly>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub spent_types: Vec<(PlayerId, PlayRoute)>,
     /// Face-down exiled appearances; an entry for a card that has left
     /// exile is stale and pruned at cleanup.
@@ -293,6 +293,13 @@ impl CastPermissions {
     /// Keep one copy of identical terms and give distinct terms a stable
     /// key within this exact appearance. Cleanup may compact the grant list.
     pub fn grant(&mut self, mut grant: PlayGrant) {
+        if grant.until == PlayDuration::UntilAnotherExiledWithSource {
+            self.grants.retain(|other| {
+                other.until != grant.until
+                    || other.origin != grant.origin
+                    || other.object == grant.object
+            });
+        }
         let mut next = 0;
         for existing in self
             .grants
@@ -309,11 +316,31 @@ impl CastPermissions {
         self.grants.push(grant);
     }
 
+    /// A group number no live grant uses.
+    pub fn next_group(&self) -> u32 {
+        self.grants
+            .iter()
+            .filter_map(|grant| grant.group)
+            .max()
+            .map_or(0, |group| group + 1)
+    }
+
+    /// Playing `object` through grant `key` ends the other grants issued by
+    /// the same instruction.
+    pub fn end_group_of(&mut self, object: ObjectId, key: usize) {
+        let group = self
+            .grants
+            .iter()
+            .find(|grant| grant.object == object && grant.key == key)
+            .and_then(|grant| grant.group);
+        if let Some(group) = group {
+            self.grants
+                .retain(|grant| grant.group != Some(group) || grant.object == object);
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
-        self.grants.is_empty()
-            && self.hand_only.is_empty()
-            && self.spent_types.is_empty()
-            && self.face_down.is_empty()
+        self.grants.is_empty() && self.spent_types.is_empty() && self.face_down.is_empty()
     }
 }
 
@@ -379,22 +406,26 @@ impl Game {
         };
         let object = self.state.object_of(card);
         let owner = self.state[object].owner;
-        let exiled = self.move_object_with_entry(object, ZoneType::Exile, face_down);
-        self.grant_if_exiled(exiled, |object| PlayGrant {
-            granted_turn: Some(turn),
-            keyword: Some(PlayKeyword::Foretold),
-            ..PlayGrant::new(
-                object,
-                player,
-                PlayDuration::WhileInZone,
-                PlayTerms {
-                    face: PlayFace::FrontOnly,
-                    cost: PlayCost::Foretell,
-                    ..PlayTerms::default()
-                },
-            )
-        });
-        self.let_look_at_face_down(exiled, owner, None);
+        if let Some(exiled) = self.latest_appearance(object).and_then(|appearance| {
+            self.move_object_with_entry(appearance, ZoneType::Exile, face_down)
+        }) {
+            let exiled = exiled.arrival.into_id();
+            self.grant_if_exiled(exiled, |object| PlayGrant {
+                granted_turn: Some(turn),
+                keyword: Some(PlayKeyword::Foretold),
+                ..PlayGrant::new(
+                    object,
+                    player,
+                    PlayDuration::WhileInZone,
+                    PlayTerms {
+                        face: PlayFace::FrontOnly,
+                        cost: PlayCost::Foretell,
+                        ..PlayTerms::default()
+                    },
+                )
+            });
+            self.let_look_at_face_down(exiled, FaceDownViewer::Player(owner), None);
+        }
         self.complete_announcement(Announcement::Foretell);
         self.state.priority_mut().on_non_pass_action();
     }
@@ -422,13 +453,12 @@ impl Game {
         self.face_down_record(object).is_some()
     }
 
-    /// "You may look at that card for as long as it remains exiled": `viewer`
-    /// may look at face-down `object` while this appearance stays in exile
-    /// and `condition`, when given, holds for them.
+    /// Grant permission to look at this exact exiled appearance, subject to
+    /// `condition` when present.
     pub(crate) fn let_look_at_face_down(
         &mut self,
         object: ObjectId,
-        viewer: PlayerId,
+        viewer: FaceDownViewer,
         condition: Option<crate::state::ability::Condition>,
     ) {
         if self.state.zones.zone_of(object) != Some(ZoneType::Exile) {
@@ -436,7 +466,7 @@ impl Game {
         }
         if let Some(record) = self
             .state
-            .cast_permissions
+            .cast_permissions_mut()
             .face_down
             .iter_mut()
             .find(|record| record.object == object)
@@ -446,17 +476,24 @@ impl Game {
         }
     }
 
-    /// A face-down card is hidden unless the viewer shares the permitted
-    /// player's information and the permission's condition holds.
+    /// A face-down card is hidden unless the viewer shares a permitted
+    /// player's information and that player's permission condition holds.
     pub(crate) fn hides_face_down_exile(&self, object: ObjectId, viewer: PlayerId) -> bool {
         self.face_down_record(object).is_some_and(|record| {
-            !record.viewer.is_some_and(|player| {
+            let permitted = |player| {
                 self.shares_information(viewer, player)
                     && record
                         .condition
                         .as_ref()
                         .is_none_or(|condition| self.check_static_condition(condition, player))
-            })
+            };
+            !match &record.viewer {
+                None => false,
+                Some(FaceDownViewer::Player(player)) => permitted(*player),
+                Some(FaceDownViewer::Source { viewers, .. }) => {
+                    viewers.iter().copied().any(permitted)
+                }
+            }
         })
     }
 
@@ -487,8 +524,11 @@ impl Game {
         PlayGrant {
             fixed_cost: (terms.cost == PlayCost::WaterbendManaValue)
                 .then(|| ManaCost::default().with_generic(self.object_mana_value(object))),
-            granted_turn: (until == PlayDuration::ThroughYourNextTurn)
-                .then_some(self.state.turn.turn_number),
+            granted_turn: matches!(
+                until,
+                PlayDuration::ThroughYourNextTurn | PlayDuration::WhileInExileAfterThisTurn
+            )
+            .then_some(self.state.turn.turn_number),
             ..PlayGrant::new(object, player, until, terms)
         }
     }
@@ -519,7 +559,7 @@ impl Game {
         {
             return;
         }
-        self.state.cast_permissions.grant(grant(object_id));
+        self.state.cast_permissions_mut().grant(grant(object_id));
     }
 
     /// "This turn" grants end in the cleanup step (CR 514.2), and "until the
@@ -527,22 +567,69 @@ impl Game {
     /// turn.
     pub(crate) fn expire_turn_cast_grants(&mut self) {
         let (active, turn) = (self.active_player(), self.state.turn.turn_number);
-        let state = &mut *self.state;
-        state.cast_permissions.spent_types.clear();
-        state
-            .cast_permissions
+        let keeps = |grant: &PlayGrant| match grant.until {
+            PlayDuration::ThisTurn => false,
+            PlayDuration::ThroughYourNextTurn => !grant
+                .granted_turn
+                .is_some_and(|granted| grant.player == active && turn > granted),
+            _ => true,
+        };
+        let stale = |game: &Self, record: &FaceDownExile| {
+            game.state.zones.zone_of(record.object) != Some(ZoneType::Exile)
+        };
+        let permissions = &self.state.cast_permissions;
+        // Cleanup with nothing to expire writes nothing, so warmed caches
+        // survive every ordinary turn boundary.
+        if permissions.spent_types.is_empty()
+            && permissions.grants.iter().all(keeps)
+            && !permissions
+                .face_down
+                .iter()
+                .any(|record| stale(self, record))
+        {
+            return;
+        }
+        let live: Vec<bool> = permissions
             .face_down
-            .retain(|record| state.zones.zone_of(record.object) == Some(ZoneType::Exile));
-        state
+            .iter()
+            .map(|record| !stale(self, record))
+            .collect();
+        let permissions = self.state.cast_permissions_mut();
+        permissions.spent_types.clear();
+        let mut live = live.into_iter();
+        permissions
+            .face_down
+            .retain(|_| live.next().unwrap_or(true));
+        permissions.grants.retain(keeps);
+    }
+
+    /// "For as long as you control [source]" ends the moment that stops being
+    /// true, and regaining control does not restore it (CR 611.2b).
+    pub(crate) fn prune_lost_control_play_grants(&mut self) {
+        let lost = |game: &Self, grant: &PlayGrant| {
+            grant.until == PlayDuration::WhileControllingSource
+                && game.grant_player(grant).is_none()
+        };
+        if self
+            .state
             .cast_permissions
             .grants
-            .retain(|grant| match grant.until {
-                PlayDuration::ThisTurn => false,
-                PlayDuration::ThroughYourNextTurn => !grant
-                    .granted_turn
-                    .is_some_and(|granted| grant.player == active && turn > granted),
-                _ => true,
-            });
+            .iter()
+            .any(|grant| lost(self, grant))
+        {
+            let kept: Vec<_> = self
+                .state
+                .cast_permissions
+                .grants
+                .iter()
+                .map(|grant| !lost(self, grant))
+                .collect();
+            let mut kept = kept.into_iter();
+            self.state
+                .cast_permissions_mut()
+                .grants
+                .retain(|_| kept.next().unwrap_or(true));
+        }
     }
 
     /// "Until your next end step" grants end as the permitted player's end
@@ -556,27 +643,10 @@ impl Game {
         };
         if self.state.cast_permissions.grants.iter().any(expires) {
             self.state
-                .cast_permissions
+                .cast_permissions_mut()
                 .grants
                 .retain(|grant| !expires(grant));
         }
-    }
-
-    /// "Until your next turn, your opponents can't cast spells from anywhere
-    /// other than their hands."
-    pub(crate) fn restrict_opponent_to_hand(&mut self, controller: PlayerId) {
-        self.state.cast_permissions.hand_only.push(HandOnly {
-            player: PlayerId(1 - controller.0),
-            until_turn_of: controller,
-        });
-    }
-
-    /// Restrictions lasting "until your next turn" end as that turn begins.
-    pub(crate) fn expire_cast_restrictions(&mut self, active: PlayerId) {
-        self.state
-            .cast_permissions
-            .hand_only
-            .retain(|restriction| restriction.until_turn_of != active);
     }
 
     /// Grants issued to an exact appearance, including the one a spell left
@@ -619,7 +689,9 @@ impl Game {
             PlayDuration::ThisTurn
             | PlayDuration::ThroughYourNextTurn
             | PlayDuration::UntilYourNextEndStep
-            | PlayDuration::WhileInZone => Some(grant.player),
+            | PlayDuration::WhileInZone
+            | PlayDuration::WhileInExileAfterThisTurn
+            | PlayDuration::UntilAnotherExiledWithSource => Some(grant.player),
             PlayDuration::WhileControllingSource
             | PlayDuration::WhileSourceOnBattlefield
             | PlayDuration::WhileSourceFunctions => {
@@ -629,11 +701,7 @@ impl Game {
                     PlayDuration::WhileControllingSource => {
                         (controller == grant.player).then_some(controller)
                     }
-                    PlayDuration::WhileSourceFunctions
-                        if self.is_phased_out(id) || self.layer_view(id).abilities_lost =>
-                    {
-                        None
-                    }
+                    PlayDuration::WhileSourceFunctions if !self.source_keeps_abilities(id) => None,
                     _ => Some(controller),
                 }
             }
@@ -678,7 +746,7 @@ impl Game {
             return self
                 .issued_grants(origin.object)
                 .find(|grant| grant.key == key)
-                .map(PlayGrant::permission);
+                .map(PlayPermission::Grant);
         }
         self.resolve_play_permission(object, route)
     }
@@ -688,49 +756,30 @@ impl Game {
         object: ObjectId,
         route: PlayRoute,
     ) -> Option<PlayPermission<'_>> {
-        let (terms, scope, keyword, limit) = match route {
-            PlayRoute::Hand => return None,
-            PlayRoute::Grant(key) => {
-                return self.grant_by_key(object, key).map(PlayGrant::permission)
-            }
+        match route {
+            PlayRoute::Hand => None,
+            PlayRoute::Grant(key) => self.grant_by_key(object, key).map(PlayPermission::Grant),
             PlayRoute::SelfCard(slot) => {
                 // Disturb selects the back face for the spell, but the
                 // permission still comes from the original front.
-                let (play, keyword) = self.state[object]
+                let play = self.state[object]
                     .retained_base()
                     .1
                     .statics
                     .get(usize::from(slot))?
                     .play_permission()?;
-                let (scope, limit) = (play.from, play.limit);
-                let terms = match play {
-                    Cow::Borrowed(play) => PermissionTerms::Borrowed(&play.terms),
-                    Cow::Owned(play) => PermissionTerms::Keyword(play.terms),
-                };
-                (terms, scope, keyword, limit)
+                Some(PlayPermission::Printed(play))
             }
-            PlayRoute::Static { source, slot, .. } => {
-                let board = self.layer_board();
-                let play = board
+            PlayRoute::Static { source, slot, .. } => self.with_layer_board(|board| {
+                board
                     .play_rules
                     .iter()
                     .flat_map(|rules| &rules.play_permissions)
-                    .find(|entry| entry.source == source && entry.slot == slot)?;
-                (
-                    PermissionTerms::Static(Arc::clone(&play.ability)),
-                    play.ability.from,
-                    None,
-                    play.ability.limit,
-                )
-            }
-        };
-        Some(PlayPermission {
-            terms,
-            scope: Some(scope),
-            keyword,
-            limit,
-            fixed_cost: None,
-        })
+                    .find(|entry| entry.source == source && entry.slot == slot)
+                    .cloned()
+                    .map(PlayPermission::Static)
+            }),
+        }
     }
 
     pub fn play_route_code(&self, object: ObjectId, route: PlayRoute) -> Option<u8> {
@@ -738,8 +787,9 @@ impl Game {
             PlayRoute::Hand => Some(1),
             PlayRoute::Grant(_) => Some(6),
             _ => self
-                .resolve_play_permission(object, route)
-                .map(|permission| permission.code()),
+                .resolve_play_permission(object, route)?
+                .static_play()
+                .map(static_play_code),
         }
     }
 
@@ -752,17 +802,6 @@ impl Game {
     ) -> impl Iterator<Item = (&PlayGrant, PlayerId)> {
         self.grants_naming(object)
             .filter_map(|grant| Some((grant, self.grant_player(grant)?)))
-    }
-
-    /// The player whose next turn ends `player`'s hand-only casting
-    /// restriction, while one applies.
-    pub(crate) fn hand_only_until(&self, player: PlayerId) -> Option<PlayerId> {
-        self.state
-            .cast_permissions
-            .hand_only
-            .iter()
-            .find(|restriction| restriction.player == player)
-            .map(|restriction| restriction.until_turn_of)
     }
 
     /// Exiled objects `player` may have a play for, each once: those they
@@ -840,26 +879,15 @@ mod tests {
             for face in std::iter::once(front)
                 .chain(front.inset.iter().map(|inset| inset.characteristics()))
             {
-                for (play, keyword) in face
-                    .statics
-                    .iter()
-                    .filter_map(|ability| ability.play_permission())
-                {
-                    let code = PlayPermission {
-                        terms: PermissionTerms::Borrowed(&play.terms),
-                        scope: Some(play.from),
-                        keyword,
-                        limit: play.limit,
-                        fixed_cost: None,
-                    }
-                    .code();
-                    let expected = match (play.from, keyword, play.limit) {
+                for play in face.play_permissions() {
+                    let code = static_play_code(play);
+                    let expected = match (play.from, play.keyword, play.limit) {
                         (
                             PlayScope::Zone {
                                 zone: ZoneType::Hand,
                                 ..
                             },
-                            None,
+                            None | Some(PlayKeyword::Warp),
                             PlayLimit::Unlimited,
                         ) => 2,
                         (PlayScope::LibraryTop { .. }, None, PlayLimit::Unlimited) => 3,
@@ -881,11 +909,21 @@ mod tests {
                                 zone: ZoneType::Graveyard,
                                 ..
                             },
-                            None,
+                            None
+                            | Some(PlayKeyword::Mayhem | PlayKeyword::Sneak | PlayKeyword::Escape),
                             PlayLimit::OncePerPermanentTypeEachTurn | PlayLimit::Unlimited,
                         ) => 7,
                         (PlayScope::ExiledWithCounter { .. }, None, PlayLimit::Unlimited) => 8,
-                        (PlayScope::ThisCard(ZoneType::Graveyard), None, PlayLimit::Unlimited) => 9,
+                        (
+                            PlayScope::ThisCard(ZoneType::Graveyard),
+                            None | Some(PlayKeyword::Mayhem),
+                            PlayLimit::Unlimited,
+                        ) => 9,
+                        (
+                            PlayScope::ThisCard(ZoneType::Hand | ZoneType::Graveyard),
+                            Some(PlayKeyword::Warp),
+                            PlayLimit::Unlimited,
+                        ) => 9,
                         (
                             PlayScope::ThisCard(ZoneType::Graveyard),
                             Some(PlayKeyword::Disturb),

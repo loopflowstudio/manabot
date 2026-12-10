@@ -188,13 +188,21 @@ def test_stops_changed_during_the_game_are_the_stops_it_resumes_with(
     assert frame["offers"] == live["offers"]
 
 
+@pytest.mark.parametrize("changed", ["action_description", "digest", "final_digest"])
 def test_a_record_the_engine_no_longer_plays_ends_and_stays_replayable(
     tmp_path: Path,
+    changed: str,
 ) -> None:
     game = start(tmp_path)
     identifier = game.match_id
     trace = json.loads(row(tmp_path, identifier)["trace_json"])
-    trace["events"][3]["action_description"] = "Something else"
+    if changed == "final_digest":
+        assert trace["final_digest"] == game.env.state_digest()
+        trace[changed] = "Something else"
+        step = len(trace["events"]) + 1
+    else:
+        trace["events"][3][changed] = "Something else"
+        step = 4
     rewrite(
         tmp_path,
         identifier,
@@ -203,7 +211,7 @@ def test_a_record_the_engine_no_longer_plays_ends_and_stays_replayable(
     )
 
     resumed = server.GameSession(tmp_path)
-    with pytest.raises(ValueError, match="record_diverged.*step 4"):
+    with pytest.raises(ValueError, match=f"record_diverged.*step {step}"):
         resumed.resume(identifier)
 
     stored = row(tmp_path, identifier)
@@ -350,6 +358,7 @@ def test_legacy_sqlite_trace_replays_resumes_and_rewrites_on_save(
     for beat in tracks["0"]:
         by_revision.setdefault(beat["from_revision"], []).append(beat)
     for event in legacy["events"]:
+        del event["digest"]
         revision = event.pop("revision")
         event["presentation"] = by_revision.get(revision, [])
         if decision := event.pop("decision", None):
@@ -403,6 +412,7 @@ def test_legacy_sqlite_trace_replays_resumes_and_rewrites_on_save(
     rewritten = json.loads(row(tmp_path, identifier)["trace_json"])
     assert "canonical_replay" not in rewritten
     assert len(rewritten["events"]) > len(compact["events"])
+    assert "digest" not in rewritten["events"][0] and rewritten["events"][-1]["digest"]
     assert all("presentation" not in event for event in rewritten["events"])
     assert rewritten["presentation_tracks"]["0"][: len(tracks["0"])] == tracks["0"]
     resumed_read = Recording(identifier, rewritten)

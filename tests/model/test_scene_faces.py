@@ -33,6 +33,9 @@ from tests.fixtures.scene_nodes import (
     tokens_in_program,
     word,
 )
+from tests.model.scene_reference import reference_catalog
+
+CAST_FROM_EXILE = [word("field", "cast_from"), word("variant", "ZoneType::Exile")]
 
 
 def programs_about(scene: _Scene) -> list[list[tuple[int, int]]]:
@@ -163,7 +166,8 @@ def test_cascade_offers_both_faces_of_regent_and_declining(policy: ScenePolicy) 
         if face is not None:
             stacked = observe(branch)
             assert programs_about(stacked) == [
-                operand.text for operand in literal_parts(offer)
+                *(operand.text for operand in literal_parts(offer)),
+                CAST_FROM_EXILE,
             ]
             spell = branch.observation_for_player(actor).stack_objects[0]
             assert (
@@ -330,7 +334,7 @@ def test_solstice_scores_public_omen_and_return_to_hand(policy: ScenePolicy) -> 
     env.step(prepared.actions[cast.offered])
     target = observe(env)
     assert ask_text(target)
-    assert programs_about(target) == [body.text, face.text]
+    assert programs_about(target) == [body.text, face.text, CAST_FROM_EXILE]
     assert printing(names, target, focused_target(offer_edges(target)[0])) == ogre
     env.step(policy.prepare(target).actions[0])
     (spell,) = env.decision_observation().stack_objects
@@ -339,7 +343,7 @@ def test_solstice_scores_public_omen_and_return_to_hand(policy: ScenePolicy) -> 
         and spell.characteristics.name == "Charring Bite"
     )
     assert spell.mana_spent == 0
-    assert programs_about(observe(env)) == [body.text, face.text]
+    assert programs_about(observe(env)) == [body.text, face.text, CAST_FROM_EXILE]
     resolve(env)
     after = env.observation_for_player(actor)
     assert not after.opponent_permanents
@@ -415,6 +419,7 @@ def test_etali_scores_remaining_exile_casts_after_charring_bite(
     assert programs_about(target) == [
         literal_parts(bite)[0].text,
         literal_parts(bite)[1].text,
+        CAST_FROM_EXILE,
     ]
     assert printing(names, target, focused_target(offer_edges(target)[0])) == etali
     env.step(policy.prepare(target).actions[0])
@@ -706,8 +711,9 @@ def test_modal_creature_faces_with_empty_spell_text_score_differently(
     # printed text is present there and receives gradient through the scorer.
     row = position.edge_literal[position.offer_edges[back.offered]]
     tokens = tokens_in_program(table, int(row))
-    printed = policy.vocabulary.catalog.expand_word((kind, back_id))
-    words = torch.tensor(policy.vocabulary.catalog.bind(printed).words)
+    catalog = reference_catalog(policy.vocabulary.catalog)
+    printed = catalog.expand_word((kind, back_id))
+    words = torch.tensor(catalog.bind(printed).words)
     starts = (table.words[tokens].unfold(0, len(words), 1) == words).all(1)
     (start,) = starts.nonzero().flatten()
     (gradient,) = torch.autograd.grad(difference, numbers)

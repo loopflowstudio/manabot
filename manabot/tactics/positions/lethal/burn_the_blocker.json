@@ -1,0 +1,30 @@
+{
+  "name": "burn_the_blocker",
+  "category": "lethal",
+  "note": "Use the targeted mode of Iroh's Demonstration to clear the flying blocker and grow First-Time Flyer to lethal power.",
+  "decks": {
+    "hero": {"First-Time Flyer": 1, "Iroh's Demonstration": 1, "Mountain": 38},
+    "villain": {"First-Time Flyer": 1, "Island": 38, "Water Tribe Rallier": 1}
+  },
+  "setup": {
+    "hero": {
+      "hand": ["Iroh's Demonstration"],
+      "battlefield": [{"name": "Mountain"}, {"name": "Mountain"}, {"name": "First-Time Flyer"}]
+    },
+    "villain": {
+      "life": 2,
+      "battlefield": [{"name": "First-Time Flyer"}, {"name": "Water Tribe Rallier", "damage": 1, "tapped": true, "counters": {"plus_one_plus_one": 1}}]
+    }
+  },
+  "tactic_steps": 3,
+  "win": [
+    {"kind": "cast", "card": "Iroh's Demonstration"},
+    {"kind": "mode", "mode": 1},
+    {"kind": "target", "side": "villain", "card": "First-Time Flyer"},
+    {"kind": "attack", "card": "First-Time Flyer"}
+  ],
+  "traps": [
+    [{"kind": "cast", "card": "Iroh's Demonstration"}, {"kind": "mode", "mode": 0}]
+  ],
+  "win_by": 1
+}

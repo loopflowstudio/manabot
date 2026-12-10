@@ -1,7 +1,12 @@
 // semantic_conformance.rs
 // Noninteractive CLI for checked semantic-kernel replay and bounded fuzzing.
 
-use std::{collections::BTreeMap, env, path::PathBuf, process::ExitCode};
+use std::{
+    collections::BTreeMap,
+    env,
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
 
 use managym::conformance::{
     check_root, coverage, fuzz, record_root, replay_receipt, validate_contract_root, CoverageScope,
@@ -13,7 +18,7 @@ const USAGE: &str = "usage: semantic_conformance <command> [options]
   record   --root <dir>
   fuzz     --root <dir> --seed <n> --cases <n> --max-commands <n> --failure-dir <dir>
   coverage (--sets all|<csv> | --cards <set.slug,...>) --seed <n> --max-commands <n>
-           --report <file> --failure-dir <dir> [--case-timeout-ms <n>]
+           --report <file> --failure-dir <dir> [--summary-md <file>] [--case-timeout-ms <n>]
   replay   <receipt.json>";
 
 fn options(arguments: &[String]) -> Result<BTreeMap<String, String>, String> {
@@ -106,6 +111,7 @@ fn run() -> Result<String, String> {
                 _ => return Err("coverage takes exactly one of --sets or --cards".into()),
             };
             let report = PathBuf::from(required(&options, "report")?);
+            let summary_md = options.get("summary-md").map(Path::new);
             let failure_directory = PathBuf::from(required(&options, "failure-dir")?);
             let timeout = if options.contains_key("case-timeout-ms") {
                 number(&options, "case-timeout-ms")?
@@ -118,9 +124,13 @@ fn run() -> Result<String, String> {
                 number(&options, "max-commands")?,
                 timeout,
                 &report,
+                summary_md,
                 &failure_directory,
             )?;
             println!("{summary}\nreport: {}", report.display());
+            if let Some(path) = summary_md {
+                println!("summary: {}", path.display());
+            }
             if summary.failures > 0 {
                 return Err(format!("{} distinct case failures", summary.failures));
             }

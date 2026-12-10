@@ -20,9 +20,9 @@ from uuid import uuid4
 
 from etude.checkpoints import CheckpointRef
 from etude.eval.records import Environment, Match, checkpoint_player
-from etude.eval.resources import detect_accelerator
 from etude.eval.result import Emit, Result, Tables
 from etude.eval.tournament import evaluating
+from etude.hardware import Accelerator, detect_accelerator
 from etude.records import ArtifactRef
 from pydantic import TypeAdapter
 
@@ -56,9 +56,11 @@ from manabot.eval.workers import (
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import file_sha256
 from manabot.infra.provenance import source_bundle_sha256
-from manabot.policy.checkpoint import read_container
+from manabot.policy.checkpoint import read_container, read_metadata
 from manabot.policy.inference import InferenceLayout
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path, read_pools
+from manabot.scene.checkpoint import read_scene_checkpoint, scene_family
+from manabot.scene.config import SceneConfig
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
 import managym
@@ -209,7 +211,7 @@ def select_managed_device(
 ) -> EvalTarget:
     """Resolve precision against the same checkpoint lane Etude will open."""
     detected = detect_accelerator()
-    lane = detected if detected in ("cuda", "metal") else "cpu"
+    lane = detected.kind if isinstance(detected, Accelerator) else "cpu"
     allowed = ("mlx", "mps") if lane == "metal" else (lane,)
     if device is not None and device not in allowed:
         raise ValueError(
@@ -420,7 +422,7 @@ def main() -> None:
         help="disjoint held-out pool pairs (default: 128)",
     )
     policy = parser.add_mutually_exclusive_group()
-    policy.add_argument("--checkpoint", type=Path, help="local v11 policy")
+    policy.add_argument("--checkpoint", type=Path, help="local v11 or Scene policy")
     policy.add_argument("--random-width", type=int, choices=(160, 384), default=384)
     args = parser.parse_args()
     if args.workers is not None:
@@ -451,6 +453,19 @@ def main() -> None:
         parser.error(str(error))
     if args.runner != "vector" and (args.layout is not None or args.profile_inference):
         parser.error("inference comparisons and profiling require --runner vector")
+    path = args.checkpoint
+    checkpoint = None
+    if path is not None:
+        try:
+            record = read_metadata(path)
+            if scene_family(record):
+                if args.layout is not None:
+                    parser.error("--layout padded requires a v11 checkpoint")
+                checkpoint = read_scene_checkpoint(path, record)
+            else:
+                checkpoint = read_container(path)
+        except (KeyError, TypeError, ValueError) as error:
+            parser.error(f"--checkpoint {path}: {error}")
     if not corpus_path().is_file():
         parser.error(
             f"the trophy corpus {corpus_path()} is missing; fetch it with "
@@ -467,12 +482,6 @@ def main() -> None:
 
     import torch
 
-    path = args.checkpoint
-    try:
-        checkpoint = read_container(path) if path is not None else None
-    except ValueError as error:
-        parser.error(f"--checkpoint {path}: {error}")
-
     out.mkdir(parents=True)
     os.environ["ETUDE_OUTPUT_DIR"] = str(out)
     os.environ["OMP_NUM_THREADS"] = "1"
@@ -483,7 +492,11 @@ def main() -> None:
         checkpoint = read_container(path)
     ref = checkpoint_ref(path, ARENA)
     config = checkpoint.model
-    model_name = f"w{config.hidden_dim}l{config.attention_layers}"
+    model_name = (
+        f"w{config.width}l{config.depth}"
+        if isinstance(config, SceneConfig)
+        else f"w{config.hidden_dim}l{config.attention_layers}"
+    )
     precision = (
         resolve_eval_precision(device, config)
         if args.precision == "auto"
@@ -493,6 +506,7 @@ def main() -> None:
     del checkpoint
 
     matches = trophy_matches(ref, deals, precision)
+    layout = InferenceLayout.PADDED if args.layout else None
     load_before = os.getloadavg()
     if args.runner == "managed":
         seconds, run = run_managed(
@@ -527,7 +541,7 @@ def main() -> None:
             workers=workers,
             slots=slots,
             replay_workers=replay_workers,
-            layout=InferenceLayout.PADDED if args.layout else None,
+            layout=layout,
             profile_inference=args.profile_inference,
         )
         load_after = os.getloadavg()
@@ -541,6 +555,8 @@ def main() -> None:
                     ]
                 },
             )
+    if layout is None and not isinstance(config, SceneConfig):
+        layout = InferenceLayout.fastest(device, config.attention_on, rows=1)
     summary = {
         "platform": platform.platform(),
         "torch": torch.__version__,
@@ -548,11 +564,7 @@ def main() -> None:
         "torch_threads": torch.get_num_threads(),
         "device": device,
         "precision": precision,
-        "layout": asdict(
-            InferenceLayout.PADDED
-            if args.layout
-            else InferenceLayout.fastest(device, config.attention_on, rows=1)
-        ),
+        "layout": asdict(layout) if layout is not None else None,
         "runner": args.runner,
         "slots": slots,
         "replay_workers": replay_workers,

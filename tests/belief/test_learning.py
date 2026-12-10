@@ -2,12 +2,19 @@
 
 from dataclasses import FrozenInstanceError, replace
 import json
+import math
 
 import numpy as np
 import pytest
+import torch
 
 from manabot.belief.demo import runtime_env
-from manabot.belief.encoding import belief_schema_from_engine
+from manabot.belief.encoding import (
+    HAND_ZONE_ID,
+    OPPONENT_OWNER_ROLE_ID,
+    BeliefRow,
+    belief_schema_from_engine,
+)
 from manabot.belief.learning_demo import run_demo
 from manabot.belief.population import (
     BehaviorPopulationProvenance,
@@ -15,6 +22,7 @@ from manabot.belief.population import (
     BeliefPopulationEpisode,
     BeliefPopulationEpisodeProvenance,
     BeliefTrainingExample,
+    ExactWorldBeliefModel,
     capture_materialized_world_supervision,
     pack_belief_examples,
     split_belief_population,
@@ -269,3 +277,87 @@ def test_real_population_learning_is_held_out_and_beats_p0() -> None:
     assert len(evidence["split_identity"]) == 64
     assert len(evidence["model_identity"].rsplit(":", 1)[-1]) == 64
     assert len(evidence["replay_model_digest"]) == 64
+
+
+def test_packed_batch_deduplicates_spaces_and_matches_dense_candidate_encoder() -> None:
+    history = replace(
+        fixture_history(),
+        semantic_events=(
+            ViewerHistoryEvent(1, PublicCommitment("play_land", "Mountain")),
+        ),
+    )
+    space = fixture_space(history)
+    base_schema = fixture_schema(space)
+    extra_rows = tuple(
+        BeliefRow(
+            owner_role_id=OPPONENT_OWNER_ROLE_ID,
+            hidden_zone_id=HAND_ZONE_ID,
+            card_def_id=1000 + index,
+            card_name=f"Unused Card {index}",
+        )
+        for index in range(16)
+    )
+    wide_schema = replace(base_schema, rows=base_schema.rows + extra_rows)
+    examples = tuple(
+        BeliefTrainingExample(
+            world_space=space,
+            viewer_history=history,
+            target_world=target,
+            supervision_receipt=f"compact-{target}",
+        )
+        for target in (0, 2, 4)
+    )
+
+    packed = pack_belief_examples(examples, wide_schema)
+
+    assert packed.unique_world_counts.shape == (space.support_size, len(space.pool))
+    assert packed.world_counts.shape == (
+        len(examples) * space.support_size,
+        len(space.pool) + len(extra_rows),
+    )
+
+    torch.manual_seed(197)
+    compact_model = ExactWorldBeliefModel(wide_schema, hidden_dim=4)
+    torch.manual_seed(197)
+    dense_model = ExactWorldBeliefModel(wide_schema, hidden_dim=4)
+    with torch.no_grad():
+        for parameter in compact_model.history_event_encoder.parameters():
+            parameter.normal_(mean=0.0, std=0.25)
+        dense_model.load_state_dict(compact_model.state_dict())
+
+    compact_logits = compact_model.correction_logits(packed)
+    compact_logits.pow(2).mean().backward()
+
+    dense_candidates = dense_model.candidate_encoder(packed.world_counts)
+    decision_count = int(packed.offsets.numel() - 1)
+    dense_contexts = torch.zeros(
+        (decision_count, dense_candidates.shape[-1]),
+        dtype=dense_candidates.dtype,
+    )
+    dense_events = (
+        dense_model.history_actor_embedding(packed.history_actor_role_ids)
+        + dense_model.history_kind_embedding(packed.history_kind_ids)
+        + dense_model.history_card_embedding(packed.history_card_indexes)
+    )
+    dense_contexts.index_add_(
+        0,
+        packed.history_batch,
+        dense_model.history_event_encoder(dense_events),
+    )
+    event_counts = torch.bincount(
+        packed.history_batch, minlength=decision_count
+    ).clamp_min(1)
+    dense_contexts = dense_contexts / event_counts.sqrt().unsqueeze(-1)
+    dense_logits = (dense_candidates * dense_contexts[packed.world_batch]).sum(
+        dim=-1
+    ) / math.sqrt(dense_candidates.shape[-1])
+    dense_logits.pow(2).mean().backward()
+
+    torch.testing.assert_close(compact_logits, dense_logits, atol=1e-6, rtol=1e-6)
+    for (name, compact_param), (_, dense_param) in zip(
+        compact_model.named_parameters(), dense_model.named_parameters(), strict=True
+    ):
+        assert compact_param.grad is not None and dense_param.grad is not None, name
+        torch.testing.assert_close(
+            compact_param.grad, dense_param.grad, atol=1e-6, rtol=1e-6
+        )

@@ -1,0 +1,154 @@
+{
+  "name": "drain_before_combat_damage",
+  "category": "race",
+  "note": "Draw twice in the opponent's turn before either flyer hits. Waterbend with the Leaper and the Fan. Tapping the Scroll for waterbend leaves only one draw and one blocker.",
+  "decks": {
+    "hero": {
+      "Geyser Leaper": 1,
+      "Island": 36,
+      "Kyoshi Battle Fan": 1,
+      "Raven Eagle": 1,
+      "Waterbending Scroll": 1
+    },
+    "villain": {
+      "Glider Kids": 1,
+      "Plains": 38,
+      "Wind Drake": 1
+    }
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "battlefield": [
+        {
+          "name": "Raven Eagle",
+          "tapped": true
+        },
+        {
+          "name": "Waterbending Scroll"
+        },
+        {
+          "name": "Geyser Leaper"
+        },
+        {
+          "name": "Kyoshi Battle Fan"
+        },
+        {
+          "name": "Island"
+        },
+        {
+          "name": "Island"
+        },
+        {
+          "name": "Island"
+        },
+        {
+          "name": "Island"
+        }
+      ]
+    },
+    "villain": {
+      "life": 1,
+      "battlefield": [
+        {
+          "name": "Wind Drake",
+          "tapped": true
+        },
+        {
+          "name": "Glider Kids",
+          "tapped": true
+        }
+      ]
+    }
+  },
+  "prelude": [
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "decline"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "attack",
+      "card": "Glider Kids"
+    },
+    {
+      "kind": "attack",
+      "card": "Wind Drake"
+    },
+    {
+      "kind": "activate",
+      "card": "Geyser Leaper"
+    }
+  ],
+  "tactic_steps": 3,
+  "win": [
+    {
+      "kind": "pay",
+      "card": "Geyser Leaper"
+    },
+    {
+      "kind": "pay",
+      "card": "Kyoshi Battle Fan"
+    },
+    {
+      "kind": "pay"
+    },
+    {
+      "kind": "activate",
+      "card": "Waterbending Scroll"
+    }
+  ],
+  "allow_prefixes": [
+    [
+      {
+        "kind": "pay",
+        "card": "Kyoshi Battle Fan"
+      }
+    ]
+  ],
+  "traps": [
+    [
+      {
+        "kind": "pay",
+        "card": "Waterbending Scroll"
+      }
+    ],
+    [
+      {
+        "kind": "pay"
+      }
+    ]
+  ],
+  "win_by": 2
+}

@@ -1,6 +1,7 @@
 //! Constructed boards where one payment step changes the next step's rules.
 
 use super::{counter_replacement_mana_setup, only_card_in_main, payment_game, step_action};
+use crate::state::card::{ManaPaymentAssist, ManaPaymentAssists};
 use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::{
     agent::action::Action,
@@ -8,7 +9,7 @@ use crate::{
         decision::{Decision, EffectFrame},
         game::Game,
         payment::{
-            CostComponent, CostPermissionContext, Help, PaymentProgress, TapPayment, TapPip,
+            CostComponent, CostPermissionContext, CostPip, Help, PaymentProgress, TapPayment,
         },
     },
     state::{
@@ -19,15 +20,16 @@ use crate::{
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardType,
             DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords, ManaAbility,
-            ReplacementEffect, StaticAbility, StaticKeywordGrant, StaticScope,
+            ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant, StaticScope,
         },
         effect::{EffectDuration, Modification},
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::{Color, Mana, ManaCost},
         payment::{How, Toward},
         permanent::CounterKind,
-        player::ManaFloats,
+        player::{ManaFloats, ManaPayment},
         predicate::CardPredicate,
+        stack_object::StackObject,
         zone::ZoneType,
     },
 };
@@ -116,6 +118,33 @@ fn cast_offer(game: &Game, spell: ObjectId) -> Option<usize> {
         .actions
         .iter()
         .position(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
+}
+
+#[test]
+fn nyxbloom_still_multiplies_after_the_last_mana_trigger_leaves() {
+    let mut game = payment_game(
+        361,
+        [
+            ("Nyxbloom Ancient", 1),
+            ("Kinnan, Bonder Prodigy", 1),
+            ("Sol Ring", 1),
+            ("Forest", 37),
+        ],
+    );
+    game.keep_opening_hands();
+    put(&mut game, "Nyxbloom Ancient");
+    put(&mut game, "Sol Ring");
+    let kinnan = put(&mut game, "Kinnan, Bonder Prodigy");
+    let source = game.live_permanent(kinnan).object;
+    let seven = ManaCost::parse("{7}");
+    assert_eq!(game.producible_mana(PAYER), Mana::parse("CCCCCCC"));
+    assert!(game.can_pay_mana_cost(PAYER, &seven));
+
+    game.move_object(source, ZoneType::Graveyard);
+    assert!(game.with_layer_board(|board| board.mana_trigger_sources[PAYER.0].is_empty()));
+    assert_eq!(game.producible_mana(PAYER), Mana::parse("CCCCCC"));
+    assert!(!game.can_pay_mana_cost(PAYER, &seven));
+    assert!(game.can_pay_mana_cost(PAYER, &ManaCost::parse("{6}")));
 }
 
 #[test]
@@ -218,8 +247,8 @@ fn coupled_payer_replacement_requires_the_completing_order() {
                 .iter()
                 .position(|candidate| {
                     matches!(
-                        candidate.effect,
-                        ReplacementEffect::ModifyCounters { additional: 1, .. }
+                        candidate.effect.declared(),
+                        Some(ReplacementEffect::ModifyCounters { additional: 1, .. })
                     )
                 })
                 .unwrap();
@@ -274,11 +303,7 @@ fn coupled_opponent_replacement_requires_every_order_to_complete() {
         costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![
             Effect::add_mana(Mana::parse("R")),
-            Effect::DealDamageToPlayer {
-                by: None,
-                player: PlayerSelector::EachOpponent,
-                amount: EffectValue::Fixed(1),
-            },
+            Effect::deal_damage(1, ObjectSelector::Players(PlayerSelector::EachOpponent)),
         ],
         ..Default::default()
     }];
@@ -288,8 +313,8 @@ fn coupled_opponent_replacement_requires_every_order_to_complete() {
     ]
     .into_iter()
     .map(|transform| ReplacementEffect::ModifyDamage {
-        source: DamageSource::this(),
-        recipient: DamageRecipient::any(Actor::Opponent),
+        source: DamageSource::This,
+        recipient: DamageRecipient::player_or_their_permanents(Actor::Opponent),
         combat: Some(false),
         transform,
     })
@@ -369,15 +394,13 @@ fn coupled_delve_counts_only_sacrifices_that_reach_the_graveyard() {
                 None,
                 PAYER,
                 [game.affected_permanent(source).unwrap()],
-                Modification::ExileIfWouldDie,
+                Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
                 EffectDuration::Indefinite,
             );
         }
         let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
         game.state[spell].mana_cost = Some(ManaCost::parse("1G"));
-        game.state[spell]
-            .additional_costs
-            .push(AdditionalCost::Delve);
+        game.state[spell].mana_assists = ManaPaymentAssists::new([ManaPaymentAssist::Delve]);
         game.scenario_refresh_priority().unwrap();
         let cast = cast_offer(&game, spell);
         if exile {
@@ -632,8 +655,10 @@ fn coupled_per_permanent_fee_discount_reads_tapped_lands() {
     assert_eq!(game.state.stack_objects.len(), 1);
 }
 
+/// Losing hexproof on tap is unread by payment, so the only payment
+/// (both Druids for black) is folded as on a board without the grant.
 #[test]
-fn independent_druid_tap_reserves_its_other_mana_ability() {
+fn forced_druid_taps_skip_the_payment_decision() {
     let mut game = payment_game(
         546,
         [("Paradise Druid", 2), ("Gray Ogre", 1), ("Forest", 37)],
@@ -654,13 +679,10 @@ fn independent_druid_tap_reserves_its_other_mana_ability() {
     game.scenario_refresh_priority().unwrap();
     game.step(cast_offer(&game, spell).unwrap()).unwrap();
 
-    assert!(!offer(&game, &activate(first, 1)));
-    for druid in [first, second] {
-        step_action(&mut game, activate(druid, 0)).unwrap();
-        choose_mana(&mut game, "B");
-    }
-    finish_payment(&mut game);
     assert_eq!(game.state.stack_objects.len(), 1);
+    for druid in [first, second] {
+        assert!(game.live_permanent(druid).tapped);
+    }
 }
 
 #[test]
@@ -803,7 +825,7 @@ fn graveyard_shortfall_offers_only_sources_whose_sacrifice_can_finish_payment() 
         None,
         PAYER,
         [game.affected_permanent(redirected).unwrap()],
-        Modification::ExileIfWouldDie,
+        Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
         EffectDuration::Indefinite,
     );
     put_in_graveyard(&mut game, "Forest");
@@ -869,9 +891,14 @@ fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
         game.scenario_refresh_priority().unwrap();
         game.step(cast_offer(&game, spell).unwrap()).unwrap();
 
-        // Both any-color sources can go first unless tapping the Druid
-        // switches off the two mana needed from the third creature.
-        assert_eq!(offer(&game, &activate(druid, 0)), !needs_hexproof);
+        if !needs_hexproof {
+            // Nothing reads hexproof: the one payment needs no decision.
+            assert_eq!(game.state.stack_objects.len(), 1);
+            continue;
+        }
+        // Tapping the Druid first switches off the two mana needed from the
+        // third creature.
+        assert!(!offer(&game, &activate(druid, 0)));
         step_action(&mut game, activate(other, 0)).unwrap();
         choose_mana(&mut game, "B");
         step_action(&mut game, activate(reader, 0)).unwrap();
@@ -1270,9 +1297,7 @@ fn coupled_delve_waits_for_graveyard_reading_mana() {
         let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
         let graveyard = put_in_graveyard(&mut game, "Forest");
         game.state[spell].mana_cost = Some(ManaCost::parse("1GGG"));
-        game.state[spell]
-            .additional_costs
-            .push(AdditionalCost::Delve);
+        game.state[spell].mana_assists = ManaPaymentAssists::new([ManaPaymentAssist::Delve]);
         game.scenario_refresh_priority().unwrap();
         game.step(cast_offer(&game, spell).unwrap()).unwrap();
         let exile = Action::SelectCard {
@@ -1432,7 +1457,7 @@ fn coupled_delve_keeps_the_only_creature_for_filtered_mana() {
     let spell = only_card_in_main(&mut game, PAYER, "Swamp");
     game.state[spell].types.types = [CardType::Sorcery].into();
     game.state[spell].mana_cost = Some(ManaCost::parse("1G"));
-    game.state[spell].additional_costs = vec![AdditionalCost::Delve];
+    game.state[spell].mana_assists = ManaPaymentAssists::new([ManaPaymentAssist::Delve]);
     let creature = put_in_graveyard(&mut game, "Gray Ogre");
     let forest = put_in_graveyard(&mut game, "Forest");
     game.scenario_refresh_priority().unwrap();
@@ -1528,13 +1553,22 @@ fn coupled_waterbend_shortfall_counts_a_dual_use_source_once() {
     game.state[object].mana_abilities.push(ManaAbility {
         mana: Mana::parse("GG"),
     });
+    // Ozai's flying and indestructible are payment-inert; a lifelink grant
+    // on the same unspent-mana condition keeps the search coupled.
+    game.state[object]
+        .statics
+        .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+            scope: StaticScope::This,
+            condition: Some(Condition::UnspentManaAtLeast { count: 6 }),
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+        }));
     let affected = game.affected_permanent(gran).unwrap();
     game.record_continuous(
         Some(object),
         Some(object),
         PAYER,
         [affected],
-        Modification::DoesntUntap,
+        Modification::Restriction(Restriction::DoesntUntap),
         EffectDuration::WhileYouControlSource,
     );
     let states = game.payment_cache.borrow().coupled.states;
@@ -1552,6 +1586,61 @@ fn coupled_waterbend_shortfall_counts_a_dual_use_source_once() {
         EffectDuration::Indefinite,
     );
     assert!(can_waterbend(&game, 5, ""));
+}
+
+/// A coupled board (Ozai's unspent-mana reads) still offers the fixed land
+/// taps a waterbend cost needs before its creature taps (CR 601.2g-h).
+#[test]
+fn coupled_waterbend_offers_fixed_taps_before_helper_taps() {
+    let mut game = payment_game(
+        373,
+        [
+            ("Forest", 36),
+            ("Gray Ogre", 2),
+            ("Ozai, the Phoenix King", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    let forest = put(&mut game, "Forest");
+    let other = put(&mut game, "Forest");
+    let ozai = put(&mut game, "Ozai, the Phoenix King");
+    let object = game.permanent_object(ozai).unwrap();
+    game.state[object]
+        .statics
+        .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+            scope: StaticScope::This,
+            condition: Some(Condition::UnspentManaAtLeast { count: 6 }),
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+        }));
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::default());
+    game.state[spell].additional_costs = vec![AdditionalCost::Pay(PaymentCost::Waterbend {
+        generic: 3,
+        x: 0,
+    })];
+    game.scenario_refresh_priority().unwrap();
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+
+    assert!(offer(&game, &tap(forest)) || offer(&game, &tap(other)));
+    for _ in 0..2 {
+        let next = if offer(&game, &tap(forest)) {
+            forest
+        } else {
+            other
+        };
+        assert!(offer(&game, &tap(next)));
+        step_action(&mut game, tap(next)).unwrap();
+    }
+    step_action(
+        &mut game,
+        Action::WaterbendTap {
+            player: PAYER,
+            permanent: ozai,
+        },
+    )
+    .unwrap();
+    finish_payment(&mut game);
+    assert_eq!(game.state.stack_objects.len(), 1);
 }
 
 #[test]
@@ -1682,14 +1771,25 @@ fn counted_mana_tap_commits_after_funding_and_before_output() {
 /// tap, so the colored pip it would pay stays unpaid.
 #[test]
 fn help_tap_cannot_enable_the_mana_for_a_colored_pip() {
-    for (help, helper_name, printed) in [
-        (AdditionalCost::Improvise, "White Lotus Tile", "1G"),
+    for (assists, extra, helper_name, printed) in [
         (
-            AdditionalCost::Pay(PaymentCost::waterbend(1)),
+            ManaPaymentAssists::new([ManaPaymentAssist::Improvise]),
+            None,
+            "White Lotus Tile",
+            "1G",
+        ),
+        (
+            ManaPaymentAssists::default(),
+            Some(AdditionalCost::Pay(PaymentCost::waterbend(1))),
             "White Lotus Tile",
             "G",
         ),
-        (AdditionalCost::Convoke, "Gray Ogre", "1G"),
+        (
+            ManaPaymentAssists::new([ManaPaymentAssist::Convoke]),
+            None,
+            "Gray Ogre",
+            "1G",
+        ),
     ] {
         let mut game = payment_game(
             366,
@@ -1727,7 +1827,8 @@ fn help_tap_cannot_enable_the_mana_for_a_colored_pip() {
         }];
         let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
         game.state[spell].mana_cost = Some(ManaCost::parse(printed));
-        game.state[spell].additional_costs = vec![help];
+        game.state[spell].mana_assists = assists;
+        game.state[spell].additional_costs = extra.into_iter().collect();
         game.scenario_refresh_priority().unwrap();
         assert!(
             cast_offer(&game, spell).is_none(),
@@ -1753,7 +1854,8 @@ fn convoke_cannot_precede_a_mana_sacrifice() {
         ..Default::default()
     }];
     let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
-    game.state[spell].additional_costs = vec![AdditionalCost::Convoke, AdditionalCost::Delve];
+    game.state[spell].mana_assists =
+        ManaPaymentAssists::new([ManaPaymentAssist::Convoke, ManaPaymentAssist::Delve]);
     game.state[spell].mana_cost = Some(ManaCost::parse("1RR"));
     game.scenario_refresh_priority().unwrap();
     // {1}{R}{R}: sacrifice for {R}, Mountain {R}, delve the creature {1}.
@@ -1786,7 +1888,7 @@ fn convoke_tap_ends_the_mana_abilities_but_keeps_land_taps() {
     }];
     let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
     game.state[spell].mana_cost = Some(ManaCost::parse("1R"));
-    game.state[spell].additional_costs = vec![AdditionalCost::Convoke];
+    game.state[spell].mana_assists = ManaPaymentAssists::new([ManaPaymentAssist::Convoke]);
     game.scenario_refresh_priority().unwrap();
     game.step(cast_offer(&game, spell).unwrap()).unwrap();
 
@@ -1825,10 +1927,12 @@ fn delve_witness_can_tap_a_sacrifice_but_skips_an_owed_tap() {
     let second = put(&mut game, "Forest");
     let grantor = put(&mut game, "Gray Ogre");
     let object = game.permanent_object(grantor).unwrap();
-    game.state[object].statics.push(StaticAbility::SpellsHave {
-        predicate: CardPredicate::default(),
-        cost: AdditionalCost::Delve,
-    });
+    game.state[object]
+        .statics
+        .push(StaticAbility::SpellsHaveAssist {
+            predicate: CardPredicate::default(),
+            assist: ManaPaymentAssist::Delve,
+        });
     // Keep the cost on the coupled path even though the remaining pip
     // only needs a fixed tap. This layer reads the graveyard, not taps.
     game.state[object].statics.push(StaticAbility::continuous(
@@ -1850,14 +1954,14 @@ fn delve_witness_can_tap_a_sacrifice_but_skips_an_owed_tap() {
         PAYER,
         &cost,
         CostPermissionContext::from_help(help),
-        0,
+        0.into(),
         true,
     );
     for (reservation, payer) in [
         (SourceReservation::owed(first, false, true), first),
         (SourceReservation::tap(first), second),
     ] {
-        let mut model = game.payment_model_with_help(PAYER, None, help, None);
+        let mut model = game.payment_model_with_help(PAYER, None, help, None, None, false);
         model.reserve(reservation);
         let coupled = model.coupled.as_ref().unwrap();
         let pool = game.pooled_mana(PAYER);
@@ -1893,7 +1997,8 @@ fn delve_search_tries_the_next_card_when_it_changes_a_convoke_color() {
     let ogre = game.move_object(game.permanent_object(ogre).unwrap(), ZoneType::Graveyard);
     assert_eq!(game.graveyard_payers(PAYER, spell), [forest, ogre]);
     game.state[spell].mana_cost = Some(ManaCost::parse("1R"));
-    game.state[spell].additional_costs = vec![AdditionalCost::Delve, AdditionalCost::Convoke];
+    game.state[spell].mana_assists =
+        ManaPaymentAssists::new([ManaPaymentAssist::Delve, ManaPaymentAssist::Convoke]);
     game.scenario_refresh_priority().unwrap();
 
     // Exiling the first card pays {1} but leaves no red creature to convoke.
@@ -1937,7 +2042,8 @@ fn coupled_improvise_must_tap_before_delve_removes_the_artifact_type() {
     let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
     let graveyard = put_in_graveyard(&mut game, "Forest");
     game.state[spell].mana_cost = Some(ManaCost::parse("2GG"));
-    game.state[spell].additional_costs = vec![AdditionalCost::Delve, AdditionalCost::Improvise];
+    game.state[spell].mana_assists =
+        ManaPaymentAssists::new([ManaPaymentAssist::Delve, ManaPaymentAssist::Improvise]);
     game.state
         .mana_pool_mut(PAYER)
         .add(&Mana::parse("GG"), None);
@@ -1976,8 +2082,8 @@ fn coupled_damage_prevention_is_needed_before_sacrifice() {
     let citadel = put(&mut game, "Tarnished Citadel");
     let object = game.permanent_object(protection).unwrap();
     game.state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
-        source: DamageSource::any(Actor::AnyPlayer),
-        recipient: DamageRecipient::any(Actor::You),
+        source: DamageSource::any(),
+        recipient: DamageRecipient::player_or_their_permanents(Actor::You),
         combat: Some(false),
         transform: DamageTransform::PreventAll,
     }];
@@ -2136,7 +2242,8 @@ fn check_published_help_taps(waterbend: bool) {
     game.state[object].types.types.insert(CardType::Artifact);
     let spell = only_card_in_main(game, PAYER, "Gray Ogre");
     game.state[spell].mana_cost = Some(ManaCost::parse(if waterbend { "WR" } else { "1WR" }));
-    game.state[spell].additional_costs = vec![AdditionalCost::Convoke, AdditionalCost::Improvise];
+    game.state[spell].mana_assists =
+        ManaPaymentAssists::new([ManaPaymentAssist::Convoke, ManaPaymentAssist::Improvise]);
     if waterbend {
         game.state[spell]
             .additional_costs
@@ -2209,19 +2316,30 @@ fn check_published_help_taps(waterbend: bool) {
     }
 }
 
-/// Convoking a two-color hybrid pip offers the hybrid pair as a mode, reads
-/// cleanly through Scene admission, and removes that hybrid pip from the
-/// remaining mana cost.
 #[test]
-fn convoke_tap_pays_two_color_hybrid_pip() {
+fn convoke_tap_pays_hybrid_and_phyrexian_pips() {
+    for pip in [
+        CostPip::Hybrid {
+            hybrid: [Color::Red, Color::White],
+        },
+        CostPip::Phyrexian {
+            phyrexian: Color::Red,
+        },
+    ] {
+        convoke_pip(pip);
+    }
+}
+
+fn convoke_pip(pip: CostPip) {
     let mut game = payment_game(372, [("Mountain", 38), ("Gray Ogre", 2)]);
     game.keep_opening_hands();
     let creature = put(&mut game, "Gray Ogre");
     let mountain = put(&mut game, "Mountain");
     let _extra_mountain = put(&mut game, "Mountain");
     let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
-    game.state[spell].mana_cost = Some(ManaCost::parse("{1}{R/W}"));
-    game.state[spell].additional_costs = vec![AdditionalCost::Convoke];
+    let symbol = pip.symbol();
+    game.state[spell].mana_cost = Some(ManaCost::parse(&format!("{{1}}{symbol}")));
+    game.state[spell].mana_assists = ManaPaymentAssists::new([ManaPaymentAssist::Convoke]);
     game.scenario_refresh_priority().unwrap();
     game.step(cast_offer(&game, spell).unwrap()).unwrap();
 
@@ -2233,34 +2351,32 @@ fn convoke_tap_pays_two_color_hybrid_pip() {
         .action_description(&tap_action)
         .expect("convoke tap has a label");
     assert!(
-        tap_label.contains("{R/W}"),
-        "expected hybrid pip in tap offer label, got {tap_label:?}"
+        tap_label.contains(&symbol),
+        "expected {symbol} in tap offer label, got {tap_label:?}"
     );
     crate::scene::project(&game)
         .and_then(crate::scene::Scene::admit)
-        .expect("scene admits hybrid convoke tap offer");
+        .expect("scene admits convoke tap offer");
 
     step_action(&mut game, tap_action).unwrap();
-    let hybrid_payment = TapPayment {
+    let payment = TapPayment {
         toward: Toward::Convoke,
-        pip: TapPip::Hybrid {
-            hybrid: [Color::Red, Color::White],
-        },
+        pip,
     };
     let mode_action = Action::ChooseMode {
         player: PAYER,
-        mode: hybrid_payment.mode(),
+        mode: payment.mode(),
     };
     let mode_label = game
         .action_description(&mode_action)
-        .expect("hybrid convoke mode has a label");
+        .expect("convoke mode has a label");
     assert!(
-        mode_label.contains("{R/W}"),
-        "expected hybrid pip in mode label, got {mode_label:?}"
+        mode_label.contains(&symbol),
+        "expected {symbol} in mode label, got {mode_label:?}"
     );
     crate::scene::project(&game)
         .and_then(crate::scene::Scene::admit)
-        .expect("scene admits hybrid convoke mode choice");
+        .expect("scene admits convoke mode choice");
 
     step_action(&mut game, mode_action).unwrap();
     let context = game.decision_context(PAYER).unwrap();
@@ -2276,4 +2392,288 @@ fn convoke_tap_pays_two_color_hybrid_pip() {
     finish_payment(&mut game);
     assert_eq!(game.state.stack_objects.len(), 1);
     assert!(game.state.permanents[creature].as_ref().unwrap().tapped);
+}
+
+/// A payment-relevant mana-reading static makes every tap stateful (the
+/// coupled model), which empties the help actions while a fixed land is still
+/// needed. Every waterbend still has an action: `Auto` and `Manual` with
+/// floats off both finish the payment.
+#[test]
+fn coupled_announced_waterbend_always_offers_a_legal_action() {
+    for (generic, creatures) in [(3u8, 1usize), (6, 4)] {
+        for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+            let mut game = payment_game(371, [("Swamp", 20), ("Gray Ogre", 20)]);
+            game.keep_opening_hands();
+            game.mana_payment[PAYER.0] = mode;
+            game.mana_floats[PAYER.0] = ManaFloats::Off;
+            let stateful = put(&mut game, "Gray Ogre");
+            let object = game.live_permanent(stateful).object;
+            game.state[object]
+                .statics
+                .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+                    scope: StaticScope::This,
+                    condition: Some(Condition::UnspentManaAtLeast { count: 6 }),
+                    keywords: Keywords::of(&[Keyword::Haste]),
+                }));
+            assert!(game.with_layer_board(|board| board.arithmetic.stateful_tap()));
+            let swamp = put(&mut game, "Swamp");
+            for _ in 0..creatures {
+                put(&mut game, "Gray Ogre");
+            }
+            let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+            game.state[spell].mana_cost = Some(ManaCost::parse("0"));
+            game.state[spell].additional_costs =
+                vec![AdditionalCost::Pay(PaymentCost::waterbend(generic))];
+            game.scenario_refresh_priority().unwrap();
+            let cast = game
+                .action_space()
+                .unwrap()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::CastSpell { object, .. } if *object == spell))
+                .expect("waterbend cast is offered");
+            game.step(cast).unwrap();
+            let on_stack = |game: &Game| {
+                game.paying().is_none()
+                    && matches!(game.state.stack_objects.as_slice(), [StackObject::Spell(_)])
+            };
+            for _ in 0..40 {
+                if on_stack(&game) {
+                    break;
+                }
+                let space = game.action_space().unwrap();
+                assert!(!space.actions.is_empty(), "{mode:?} waterbend {generic}");
+                let pick = space
+                    .actions
+                    .iter()
+                    .position(|a| matches!(a, Action::WaterbendTap { .. } | Action::PayCost { .. }))
+                    .or_else(|| {
+                        space
+                            .actions
+                            .iter()
+                            .position(|a| matches!(a, Action::TapForMana { .. }))
+                    })
+                    .unwrap_or(0);
+                game.step(pick).unwrap();
+                if game
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Stack, PAYER)
+                    .contains(spell)
+                {
+                    break;
+                }
+            }
+            assert!(
+                on_stack(&game),
+                "{mode:?} waterbend {generic} finished casting"
+            );
+            // The creatures alone fall one short, so the Swamp must have paid.
+            assert!(
+                game.state.permanents[swamp].as_ref().unwrap().tapped,
+                "{mode:?} waterbend {generic} taps the Swamp"
+            );
+        }
+    }
+}
+
+/// Indestructible on tapped creatures changes nothing payment reads until a
+/// mana ability inspects keywords; then every tap is ordered.
+#[test]
+fn tapped_keyword_grant_orders_taps_only_for_a_keyword_reader() {
+    for reads_keyword in [false, true] {
+        let mut game = payment_game(
+            547,
+            [("Adept Watershaper", 1), ("Gray Ogre", 1), ("Forest", 38)],
+        );
+        game.keep_opening_hands();
+        put(&mut game, "Adept Watershaper");
+        let reader = put(&mut game, "Gray Ogre");
+        let object = game.live_permanent(reader).object;
+        game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::source(How::Tapped)],
+            restrictions: ActivationRestrictions {
+                condition: reads_keyword.then_some(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate {
+                        keyword: Some(Keyword::Indestructible),
+                        ..Default::default()
+                    })
+                    .count(),
+                    1,
+                )),
+                ..Default::default()
+            },
+            effects: vec![Effect::add_mana(Mana::parse("C"))],
+            ..Default::default()
+        }];
+        game.scenario_refresh_priority().unwrap();
+        let profile = game.with_layer_board(|board| board.arithmetic);
+        assert_eq!(profile.stateful_tap(), reads_keyword);
+    }
+}
+
+/// Offering the fixed taps of a coupled waterbend must not enumerate every
+/// subset of the remaining helper creatures (measured: 56 states).
+#[test]
+fn coupled_waterbend_offers_fixed_taps_within_a_state_bound() {
+    let mut game = payment_game(
+        374,
+        [
+            ("Forest", 30),
+            ("Gray Ogre", 8),
+            ("Ozai, the Phoenix King", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    let forests: Vec<_> = (0..4).map(|_| put(&mut game, "Forest")).collect();
+    for _ in 0..6 {
+        put(&mut game, "Gray Ogre");
+    }
+    let ozai = put(&mut game, "Ozai, the Phoenix King");
+    let object = game.permanent_object(ozai).unwrap();
+    game.state[object]
+        .statics
+        .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+            scope: StaticScope::This,
+            condition: Some(Condition::UnspentManaAtLeast { count: 6 }),
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+        }));
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::default());
+    game.state[spell].additional_costs = vec![AdditionalCost::Pay(PaymentCost::Waterbend {
+        generic: 10,
+        x: 0,
+    })];
+    game.scenario_refresh_priority().unwrap();
+    let before = game.payment_cache.borrow().coupled.states;
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+    assert!(forests.iter().any(|&forest| offer(&game, &tap(forest))));
+    let visited = game.payment_cache.borrow().coupled.states - before;
+    assert!(visited < 500, "{visited}");
+}
+
+/// A resolution waterbend ("unless pays {3}") on a coupled board completes
+/// under both payment modes instead of stranding in an empty action space.
+#[test]
+fn coupled_resolution_waterbend_offers_fixed_taps_in_both_modes() {
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        let mut game = payment_game(
+            375,
+            [
+                ("Forest", 30),
+                ("Gray Ogre", 8),
+                ("Ozai, the Phoenix King", 1),
+            ],
+        );
+        game.keep_opening_hands();
+        game.mana_payment[PAYER.0] = mode;
+        let forests: Vec<_> = (0..3).map(|_| put(&mut game, "Forest")).collect();
+        put(&mut game, "Gray Ogre");
+        let ozai = put(&mut game, "Ozai, the Phoenix King");
+        let object = game.permanent_object(ozai).unwrap();
+        game.state[object]
+            .statics
+            .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::This,
+                condition: Some(Condition::UnspentManaAtLeast { count: 6 }),
+                keywords: Keywords::of(&[Keyword::Lifelink]),
+            }));
+        game.scenario_refresh_priority().unwrap();
+
+        let mut payment = PaymentProgress::new(
+            PAYER,
+            vec![CostComponent::Mana {
+                cost: ManaCost::default().with_generic(5),
+                help: Help {
+                    waterbend: 5,
+                    ..Default::default()
+                },
+            }],
+            Vec::new(),
+            Vec::new(),
+        );
+        payment.committed = true;
+        game.continue_resolution(
+            EffectFrame::new(PAYER, Vec::new()),
+            Some(Decision::Payment(payment)),
+        );
+        game.tick().unwrap();
+
+        for _ in 0..16 {
+            if game.state.suspended_decision.is_none() {
+                break;
+            }
+            let actions = game.action_space().unwrap().actions.clone();
+            assert!(!actions.is_empty(), "{mode:?}: stranded");
+            let next = actions
+                .iter()
+                .find(|a| matches!(a, Action::TapForMana { .. }))
+                .or_else(|| {
+                    actions
+                        .iter()
+                        .find(|a| matches!(a, Action::WaterbendTap { .. }))
+                })
+                .or_else(|| actions.iter().find(|a| matches!(a, Action::PayCost { .. })))
+                .unwrap()
+                .clone();
+            step_action(&mut game, next).unwrap();
+        }
+        assert!(game.state.suspended_decision.is_none(), "{mode:?}");
+        assert!(forests
+            .iter()
+            .chain([&ozai])
+            .any(|&p| game.state.permanents[p].as_ref().unwrap().tapped));
+    }
+}
+
+/// Previewing a fixed tap inside a coupled waterbend reports that the player
+/// still chooses the remaining taps, not that the payment is unavailable.
+#[test]
+fn coupled_waterbend_fixed_tap_previews_as_needs_choice() {
+    let mut game = payment_game(
+        376,
+        [
+            ("Forest", 30),
+            ("Gray Ogre", 8),
+            ("Ozai, the Phoenix King", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    let forest = put(&mut game, "Forest");
+    for _ in 0..6 {
+        put(&mut game, "Gray Ogre");
+    }
+    let ozai = put(&mut game, "Ozai, the Phoenix King");
+    let object = game.permanent_object(ozai).unwrap();
+    game.state[object]
+        .statics
+        .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+            scope: StaticScope::This,
+            condition: Some(Condition::UnspentManaAtLeast { count: 6 }),
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+        }));
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::default());
+    game.state[spell].additional_costs = vec![AdditionalCost::Pay(PaymentCost::Waterbend {
+        generic: 7,
+        x: 0,
+    })];
+    game.scenario_refresh_priority().unwrap();
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+
+    let index = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|action| *action == tap(forest))
+        .expect("the fixed tap is offered");
+    let frame = game.semantic_decision_frame().unwrap();
+    let preview = game
+        .payment_preview(PAYER, frame.revision, &frame.fingerprint, index)
+        .unwrap();
+    assert_eq!(
+        preview.state,
+        crate::flow::mana::preview::PaymentPreviewState::NeedsChoice
+    );
 }

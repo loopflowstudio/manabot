@@ -215,9 +215,10 @@ mod tests {
         let object = incarnation.state.zones.latest().next().expect("first card");
         let zone = incarnation.state.zones.zone_of(object).expect("in a zone");
         let owner = incarnation.state[object].owner;
-        incarnation
+        let appearance = incarnation.latest_appearance(object).unwrap();
+        let _ = incarnation
             .state
-            .mint_appearance(object, owner, zone, false);
+            .mint_appearance(appearance, owner, zone, false);
         assert_authority_change(&baseline, &incarnation, "incarnation");
 
         let permanent = PermanentId(
@@ -242,11 +243,13 @@ mod tests {
         spell_lki.state.spell_lki.insert(
             object,
             crate::state::stack_object::SpellLki {
+                x: 0,
                 object,
                 definition_id: game.state[object].definition_id,
                 controller: PlayerId(0),
                 profile: Default::default(),
                 mana_value: 3,
+                cast_from: crate::state::zone::ZoneType::Hand,
                 spent: {
                     let mut spent = crate::state::payment::PaymentReceipt::default();
                     spent.record_mana((0..3).map(|_| crate::state::payment::SpentMana {
@@ -257,6 +260,7 @@ mod tests {
                     spent
                 },
                 colors: Default::default(),
+                targets: Vec::new(),
             },
         );
         assert_authority_change(&baseline, &spell_lki, "spell LKI");

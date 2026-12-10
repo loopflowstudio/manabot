@@ -254,6 +254,7 @@ describe('experience protocol v1 conformance', () => {
       AbilityGrantView: 'AbilityGrantView',
       KeywordAbilityView: 'KeywordAbilityView',
       RestrictionView: 'RestrictionView',
+      ContinuousEffectView: 'ContinuousEffect',
       LegacyPermanentView: 'PermanentState',
       LegacyPlayerView: 'PlayerState',
       ObjectRenderId: 'ObjectRenderId',

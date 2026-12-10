@@ -11,7 +11,7 @@
 // creature may also tap to pay an owed pip of one of its colors.
 
 use super::*;
-use crate::flow::payment::{CostStage, TapPayment, TapPip};
+use crate::flow::payment::{CostPip, CostStage, TapPayment};
 use crate::state::payment::Toward;
 
 impl Help {
@@ -79,12 +79,12 @@ impl Game {
         let (cost, _) = payment.mana();
         let permissions = payment.mana_permissions();
         let cost = permissions.help.cost_after_arrivals(cost, arrivals);
-        self.cost_obligations(player, &cost, permissions, payment.life(), coupled)
+        self.cost_obligations(player, &cost, permissions, payment.life_cost(), coupled)
     }
 
     /// The cards the payment's chosen sacrifices and discards will put into
     /// its payer's graveyard, while they have not yet happened (`CostStage`).
-    pub(super) fn graveyard_arrivals<A>(
+    pub(in crate::flow) fn graveyard_arrivals<A>(
         &self,
         player: PlayerId,
         payment: &Payment<A>,
@@ -114,7 +114,7 @@ impl Game {
         player: PlayerId,
         cost: &ManaCost,
         permissions: CostPermissionContext,
-        life: u32,
+        life: LifeCost,
         coupled: bool,
     ) -> Vec<Obligation> {
         // Cards the announced payment's chosen discards and sacrifices will
@@ -136,17 +136,17 @@ impl Game {
         }
     }
 
-    pub(super) fn cost_after_delve(
+    pub(super) fn cost_after_delve<'a>(
         &self,
         player: PlayerId,
-        cost: &ManaCost,
+        cost: &'a ManaCost,
         help: Help,
-    ) -> ManaCost {
+    ) -> Cow<'a, ManaCost> {
         let Some(spell) = help.delve else {
-            return cost.clone();
+            return Cow::Borrowed(cost);
         };
         let cards = self.graveyard_payers(player, spell).len();
-        cost.reduced_generic(cards.min(usize::from(u8::MAX)) as u8)
+        Cow::Owned(cost.reduced_generic(cards.min(usize::from(u8::MAX)) as u8))
     }
 
     /// How many cards `spell`'s chosen discards and sacrifices will put into
@@ -167,7 +167,7 @@ impl Game {
         player: PlayerId,
         cost: &ManaCost,
         permissions: CostPermissionContext,
-        life: u32,
+        life: LifeCost,
     ) -> Vec<Obligation> {
         let cost = self.cost_after_delve(player, cost, permissions.help);
         let waterbend = permissions.waterbend.min(cost.generic());
@@ -197,6 +197,7 @@ impl Game {
             self.payment_life_owed(player),
             None,
             None,
+            None,
         )
     }
 
@@ -208,12 +209,20 @@ impl Game {
         pool: &Mana,
         cost: &ManaCost,
         permissions: CostPermissionContext,
-        life: u32,
+        life: LifeCost,
         sacrifice: Option<(&[PermanentId], usize)>,
         graveyard: Option<GraveyardExile>,
+        tapped_return: Option<TappedReturn>,
     ) -> bool {
         let help = permissions.help.for_remaining_cost(cost);
-        let model = self.payment_model_with_help(player, None, help, graveyard);
+        let model = self.payment_model_with_help(
+            player,
+            None,
+            help,
+            graveyard,
+            tapped_return,
+            sacrifice.is_some(),
+        );
         let payable = |model: &PaymentModel<'_>, arrivals| {
             let cost = help.cost_after_arrivals(cost, arrivals);
             let obligations =
@@ -290,7 +299,7 @@ impl Game {
                         )
                         .is_some()
                 };
-                let reads = self.with_layer_board(|board| board.arithmetic.reads.graveyard);
+                let reads = self.with_layer_board(|board| board.arithmetic.reads().graveyard);
                 let mut answers = FastHashMap::default();
                 candidates = reads
                     .payment_keys(self, &candidates)
@@ -300,7 +309,11 @@ impl Game {
                     .collect();
             } else if payment.stage.mana_abilities_open() {
                 // Uncoupled, the graveyard's cards pay alike: ask once.
-                model.close_mana_abilities(self.with_layer_board(|board| board.arithmetic));
+                model.close_mana_abilities(
+                    self,
+                    self.with_layer_board(|board| board.arithmetic),
+                    false,
+                );
                 let permissions = payment.mana_permissions().after_cost_paid();
                 let obligations = self.cost_obligations(
                     player,
@@ -342,14 +355,21 @@ impl Game {
             .paid_as(How::Sacrificed)
             .filter_map(|object| self.state.permanent_of(object))
             .collect();
-        let permissions = payment.mana_permissions();
+        let permissions = payment.mana_permissions().after_cost_paid();
         // `cost_obligations` counts the picked card with the others, so
         // the cost as it stands is the rest once that card pays {1}.
         let rest = cost.clone();
         let help = permissions.help.for_remaining_cost(&rest);
-        let mut model = self.payment_model_with_help(player, None, help, None);
+        let tapped_return = self.announced_tapped_return(payment);
+        let mut model =
+            self.payment_model_with_help(player, None, help, None, tapped_return, false);
+        model.close_mana_abilities(
+            self,
+            self.with_layer_board(|board| board.arithmetic),
+            self.awaiting_return_needs_tap(player, payment),
+        );
         for &permanent in &sacrificed {
-            model.reserve(SourceReservation::tap(permanent));
+            model.reserve(SourceReservation::owed(permanent, true, true));
         }
         let obligations = self.cost_obligations(
             player,
@@ -387,9 +407,19 @@ impl Game {
                 if cost.cost[*color as usize] > 0 {
                     payments.push(fixed(Toward::Convoke, *color));
                 }
+                if cost
+                    .phyrexian
+                    .get(*color as usize)
+                    .is_some_and(|&count| count > 0)
+                {
+                    payments.push(TapPayment {
+                        toward: Toward::Convoke,
+                        pip: CostPip::Phyrexian { phyrexian: *color },
+                    });
+                }
             }
             for &pair in &cost.hybrid {
-                let hybrid = TapPip::Hybrid { hybrid: pair };
+                let hybrid = CostPip::Hybrid { hybrid: pair };
                 let payment = TapPayment {
                     toward: Toward::Convoke,
                     pip: hybrid,
@@ -429,12 +459,18 @@ impl Game {
     ) -> Vec<(PermanentId, Vec<TapPayment>)> {
         let help = permissions.help.for_remaining_cost(cost);
         let profile = self.with_layer_board(|board| board.arithmetic);
-        let mut model = self.payment_model_with_help(player, None, help, None);
+        let payment = self.paying().filter(|(payer, _, _)| *payer == player);
+        let tapped_return =
+            payment.and_then(|(_, payment, _)| self.announced_tapped_return(payment));
+        let mut model =
+            self.payment_model_with_help(player, None, help, None, tapped_return, false);
         if let Some(permanent) = permissions.reserved_tap {
             model.reserve(SourceReservation::tap(permanent));
         }
         // Help taps occur after the mana-ability window (CR 601.2h).
-        model.close_mana_abilities(profile);
+        let awaiting =
+            payment.is_some_and(|(_, payment, _)| self.awaiting_return_needs_tap(player, payment));
+        model.close_mana_abilities(self, profile, awaiting);
         let pool = self.pooled_mana(player);
         let life = self.payment_life_owed(player);
         let coupled = model

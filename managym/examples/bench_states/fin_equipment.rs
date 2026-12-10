@@ -1,7 +1,8 @@
 //! Equipment choices, linked exile and replacement effects from Final Fantasy.
 use super::{
     actions, advance_to, before_resolution, combat, damage, follow, hob, settle, Action,
-    ActionSpaceKind, AttachmentTarget, CounterKind, Env, PlayerId, Recipe, Seat, Target, ZoneType,
+    ActionSpaceKind, AttachmentTarget, CounterKind, Env, PlayerId, Recipe, Seat, State, Target,
+    ZoneType,
 };
 use managym::{
     flow::zones::TransformCause,
@@ -12,22 +13,48 @@ use managym::{
     },
 };
 
-pub(super) const STATES: &[(&str, &str)] = &[
-    ("beatrix-equipment-attach", "Beatrix chooses any of N Equipment to attach to one of N other creatures"),
-    ("quina-doubled-tokens", "N Job select triggers with Quina and Anointed Procession; order replacements and choose the bearer"),
-    ("masamune-emblem-deaths", "Day of Judgment kills N creatures including The Masamune's bearer beside N Sephiroth emblems; the wipe offers 2N² triggers to order"),
-    ("adamantoise-damage-redirect", "N attackers facing Ancient Adamantoise and N blockers; redirect combat damage"),
-    ("ultima-blight-lands", "Ultima beside N Starting Towns and N blighted Forests, pricing a spell and targeting a land in combat; search allocates 9.8 to 72.9 MB from N=4 to 16"),
-    ("zack-fair-equipment-lki", "Zack Fair sacrifices himself wearing N Equipment; choose a recipient among N other creatures, then one Equipment; search tries four simulations per Equipment"),
-    ("cloud-equip-discount", "N Colossus Hammers can equip Cloud at a discount or any of N other creatures at full price; equip-target search allocates 2.4 to 19.0 MB from N=4 to 16"),
-    ("magitek-crew-choices", "Magitek Armor crews with any of N creatures of differing power, then offers excess crew"),
-    ("darkness-crystal-exile", "The Darkness Crystal exiles N opposing creatures in a wipe, then targets one"),
-    ("machinist-arsenal-artifacts", "A Hero equipped with Machinist's Arsenal attacks beside N other artifacts"),
+pub(super) const STATES: &[State] = &[
+    State::new(
+        "beatrix-equipment-attach",
+        "Beatrix chooses any of N Equipment to attach to one of N other creatures",
+    ),
+    State::new(
+        "quina-doubled-tokens",
+        "N Job select triggers with Quina and Anointed Procession; order replacements and choose the bearer",
+    ),
+    State::new(
+        "masamune-emblem-deaths",
+        "Day of Judgment kills N creatures including The Masamune's bearer beside N Sephiroth emblems; the wipe offers 2N² triggers to order",
+    ),
+    State::new(
+        "adamantoise-damage-redirect",
+        "N attackers facing Ancient Adamantoise and N blockers; redirect combat damage",
+    ),
+    State::new(
+        "ultima-blight-lands",
+        "Ultima beside N Starting Towns and N blighted Forests, pricing a spell and targeting a land in combat; search allocates 9.8 to 72.9 MB from N=4 to 16",
+    ),
+    State::new(
+        "zack-fair-equipment-lki",
+        "Zack Fair sacrifices himself wearing N Equipment; choose a recipient among N other creatures, then one Equipment; search tries four simulations per Equipment",
+    ),
+    State::new(
+        "cloud-equip-discount",
+        "N Colossus Hammers can equip Cloud at a discount or any of N other creatures at full price; equip-target search allocates 2.4 to 19.0 MB from N=4 to 16",
+    ),
+    State::new(
+        "magitek-crew-choices",
+        "Magitek Armor crews with any of N creatures of differing power, then offers excess crew",
+    ),
+    State::new(
+        "darkness-crystal-exile",
+        "The Darkness Crystal exiles N opposing creatures in a wipe, then targets one",
+    ),
+    State::new(
+        "machinist-arsenal-artifacts",
+        "A Hero equipped with Machinist's Arsenal attacks beside N other artifacts",
+    ),
 ];
-
-pub(super) fn contains(name: &str) -> bool {
-    STATES.iter().any(|&(state, _)| state == name)
-}
 
 pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
     let [seat, other] = seats;
@@ -226,10 +253,11 @@ fn wipe(root: &Env) -> Env {
     before_resolution(env, false)
 }
 
-pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
+pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     let size = recipe.size;
     let mut env = root.fork().unwrap();
-    match recipe.state.as_str() {
+    let mut points = vec![("priority".into(), root.fork().unwrap())];
+    let following: Vec<(String, Env)> = match recipe.state.as_str() {
         "beatrix-equipment-attach" => {
             let target = advance_to(env, ActionSpaceKind::ChooseTarget);
             env = advance_to(target.fork().unwrap(), ActionSpaceKind::LookAndSelect);
@@ -361,5 +389,7 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
         }
         "machinist-arsenal-artifacts" => vec![("attack".into(), combat(root, false).unwrap())],
         _ => unreachable!(),
-    }
+    };
+    points.extend(following);
+    points
 }

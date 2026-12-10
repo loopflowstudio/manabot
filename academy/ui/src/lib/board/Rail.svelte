@@ -341,7 +341,7 @@
             {@const referenced = targetStackIds.has(item.entry.id)}
             {@const hitPlayers = item.entry.combat_damage_to_players?.map(seat => mine(seat) ? 'you' : opponentName).join(' and ')}
             {@const damageHistory = hitPlayers ? `Source dealt combat damage to ${hitPlayers} this turn` : ''}
-            {@const provenance = stackProvenance(item.entry)}
+            {@const provenance = stackProvenance(item.entry, item.sneakDefender)}
             <li>
               <button type="button" class="stack-entry" class:legal={live && item.offers.length > 0} class:top={index === 0}
                 data-testid="stack-entry" data-stack-entry={item.entry.id} data-connect-source={stackSources?.has(item.entry.id) || undefined} data-drop={drop === item.entry.id || undefined}

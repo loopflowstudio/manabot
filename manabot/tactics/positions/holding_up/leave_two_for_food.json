@@ -1,0 +1,173 @@
+{
+  "name": "leave_two_for_food",
+  "category": "holding_up",
+  "note": "Pass with two lands for Food. The Raider blocks the Mammoth and the three life cover trample. Spending the lands on Battle Fan leaves lethal damage even with the new blocker.",
+  "decks": {
+    "hero": {
+      "Fire Nation Raider": 1,
+      "Forest": 36,
+      "Glider Kids": 1,
+      "Kyoshi Battle Fan": 1,
+      "Leaves from the Vine": 1
+    },
+    "villain": {
+      "Forest": 39,
+      "War Mammoth": 1
+    }
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": [
+        "Leaves from the Vine",
+        "Kyoshi Battle Fan"
+      ],
+      "battlefield": [
+        {
+          "name": "Fire Nation Raider"
+        },
+        {
+          "name": "Glider Kids",
+          "tapped": true,
+          "counters": {
+            "plus_one_plus_one": 1
+          }
+        },
+        {
+          "name": "Forest"
+        },
+        {
+          "name": "Forest"
+        },
+        {
+          "name": "Forest"
+        },
+        {
+          "name": "Forest"
+        }
+      ]
+    },
+    "villain": {
+      "life": 3,
+      "battlefield": [
+        {
+          "name": "War Mammoth",
+          "counters": {
+            "plus_one_plus_one": 2
+          }
+        }
+      ]
+    }
+  },
+  "prelude": [
+    {
+      "kind": "cast",
+      "card": "Leaves from the Vine"
+    }
+  ],
+  "tactic_steps": 1,
+  "win": [
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "decline"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "attack",
+      "card": "War Mammoth"
+    },
+    {
+      "kind": "activate",
+      "card": "Food Token"
+    },
+    {
+      "kind": "block",
+      "card": "Fire Nation Raider",
+      "attacker": "War Mammoth"
+    },
+    {
+      "kind": "mode",
+      "mode": 5
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "target",
+      "side": "hero",
+      "card": "Glider Kids"
+    },
+    {
+      "kind": "cast",
+      "card": "Kyoshi Battle Fan"
+    },
+    {
+      "kind": "play_land",
+      "card": "Forest"
+    },
+    {
+      "kind": "activate",
+      "card": "Kyoshi Battle Fan"
+    },
+    {
+      "kind": "target",
+      "side": "hero",
+      "card": "Glider Kids"
+    },
+    {
+      "kind": "pay"
+    },
+    {
+      "kind": "attack",
+      "card": "Glider Kids"
+    }
+  ],
+  "allow_prefixes": [
+    [
+      {
+        "kind": "activate",
+        "card": "Food Token"
+      }
+    ]
+  ],
+  "traps": [
+    [
+      {
+        "kind": "cast",
+        "card": "Kyoshi Battle Fan"
+      }
+    ]
+  ],
+  "win_by": 3
+}

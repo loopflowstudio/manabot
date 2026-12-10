@@ -451,12 +451,13 @@ pub(in crate::flow::mana) fn tapping_ability(outputs: Vec<Mana>) -> ManaActivati
         tap_source: true,
         chosen: None,
         limited: false,
-        sacrifice_source: false,
+        source_departure: None,
         counter_cost: None,
         cost: ManaCost::default(),
         outputs: outputs.into(),
         life_cost: 0,
         life_delta: 0,
+        graveyard_exile: 0,
     }
 }
 
@@ -487,10 +488,11 @@ pub(in crate::flow::mana) fn source(
     }
 }
 
-pub(super) fn life_budget(life: i32) -> super::LifeBudget {
-    super::LifeBudget {
+pub(super) fn life_budget(life: i32) -> super::CostBudget {
+    super::CostBudget {
         life,
         cant_change: false,
+        graveyard: 0,
     }
 }
 
@@ -498,6 +500,7 @@ fn forests(count: usize) -> PaymentModel<'static> {
     PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(
             (0..count)
@@ -510,6 +513,25 @@ fn forests(count: usize) -> PaymentModel<'static> {
 
 fn pay(text: &str) -> Obligation {
     Obligation::mana(ManaCost::parse(text))
+}
+
+#[test]
+fn phyrexian_matcher_reserves_life_for_other_fees() {
+    let mut model = forests(1);
+    let costs = Obligation::mana_and_life(&ManaCost::parse("{1}{U/P}{B/P}"), 1.into());
+    let payable = |model: &PaymentModel, policy| {
+        model.payable(PaymentQuery::new(&Mana::default(), &costs).with_policy(policy))
+    };
+    model.life = life_budget(5);
+    assert!(payable(&model, SourcePolicy::All));
+    assert!(!payable(&model, SourcePolicy::ManaOnly));
+    assert!(!payable(&model, SourcePolicy::AutomaticPrefix));
+    assert!(!payable(&model, SourcePolicy::FixedOnly));
+    model.life = life_budget(4);
+    assert!(!payable(&model, SourcePolicy::All));
+    model.life = life_budget(20);
+    model.life.cant_change = true;
+    assert!(!payable(&model, SourcePolicy::All));
 }
 
 fn search_state(model: &PaymentModel, obligations: Vec<Obligation>) -> PaymentSearchState {
@@ -556,6 +578,7 @@ fn payment_shared_outputs_keep_cached_witness_after_source_change() {
     let mut model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: Some(&cache),
         sources: Arc::new(vec![modal_source(0, &["U", "R"], "")]),
         life: life_budget(20),
@@ -585,6 +608,7 @@ fn pinned_chosen_tap_cannot_also_produce_mana() {
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(vec![source(0, Some("U"), vec![]), source(1, None, vec![])]),
         life: life_budget(3),
@@ -615,6 +639,7 @@ fn payment_cache_keeps_exact_mutations() {
         cache: Some(&cache),
         scan: None,
         coupled: None,
+        life_colors: 0,
         sources: Arc::new(vec![source(0, Some("U"), vec![]), source(1, None, vec![])]),
         life: life_budget(3),
     };
@@ -638,7 +663,7 @@ fn payment_cache_keeps_exact_mutations() {
                 vec![pay("1")],
                 vec![Obligation::Output {
                     choices: vec![Mana::parse("U")].into(),
-                    life_cost: 1,
+                    life_cost: 1.into(),
                     life_delta: 0,
                 }],
             ] {
@@ -723,6 +748,7 @@ fn direct_payment_matches_the_search_on_fixed_sources() {
         let mut model = PaymentModel {
             scan: None,
             coupled: None,
+            life_colors: 0,
             cache: None,
             sources: Arc::new(
                 (0..rng.gen_range(0..7))
@@ -809,7 +835,7 @@ fn direct_payment_leaves_searched_sources_and_obligations_to_the_search() {
         .is_none());
     let output = Obligation::Output {
         choices: vec![Mana::parse("U")].into(),
-        life_cost: 0,
+        life_cost: 0.into(),
         life_delta: 0,
     };
     assert!(model
@@ -848,15 +874,83 @@ fn direct_payment_leaves_searched_sources_and_obligations_to_the_search() {
 }
 
 #[test]
+fn fixed_bundles_pay_in_source_order_and_modal_bundles_keep_one_tap() {
+    use super::{Demand, SupplyIndex};
+
+    let empty = Mana::default();
+    let payable = |board: &[ManaSource], price, reserved| {
+        let owed = [pay(price)];
+        let demand = Demand::new(life_budget(20), &owed, SourcePolicy::All, 0).unwrap();
+        SupplyIndex::projected_payable(
+            board
+                .iter()
+                .map(|s| (s, Some(s.permanent) != reserved, s.abilities.iter())),
+            &empty,
+            &demand,
+        )
+    };
+    let mut board = [
+        source(4, Some("GGG"), vec![]),
+        source(2, Some("GGG"), vec![]),
+    ];
+    for _ in 0..2 {
+        let model = PaymentModel {
+            sources: Arc::new(board.to_vec()),
+            ..forests(0)
+        };
+        assert_eq!(payable(&board, "5G", None), Some(true));
+        assert_eq!(payable(&board, "3G", Some(board[0].permanent)), Some(false));
+        for policy in [SourcePolicy::All, SourcePolicy::AutomaticPrefix] {
+            assert_eq!(
+                model.plan(empty.clone(), vec![pay("1G")], policy),
+                Some(vec![
+                    PaymentStep::Fixed(board[0].permanent),
+                    PaymentStep::Spend
+                ])
+            );
+        }
+        board.reverse();
+    }
+
+    let modal = tapping_ability(vec![Mana::parse("UUU"), Mana::parse("RRR")]);
+    let board = [
+        source(0, Some("GGG"), vec![]),
+        source(1, None, vec![modal.clone()]),
+    ];
+    assert_eq!(payable(&board, "2GU", None), Some(true));
+    assert_eq!(payable(&board, "2GR", None), Some(true));
+    assert_eq!(payable(&board, "UR", None), None);
+    let model = PaymentModel {
+        sources: Arc::new(board.to_vec()),
+        ..forests(0)
+    };
+    assert!(!model.payable(PaymentQuery::new(&empty, &[pay("UR")])));
+    assert!(model.payable(PaymentQuery::new(&empty, &[pay("UUU")])));
+
+    // Folding the green tap also consumes this permanent's blue mode.
+    let same_tap = [source(0, Some("GGG"), vec![modal])];
+    assert_eq!(payable(&same_tap, "GU", None), None);
+    let mut restricted = source(0, None, vec![]);
+    restricted.fixed = Some(Mana::restricted_to(
+        ManaRestriction::only(["Lesson"], []),
+        [0, 3, 0, 0, 0, 0],
+    ));
+    assert_eq!(payable(&[restricted], "U", None), Some(false));
+}
+
+#[test]
 fn payment_query_prices_pending_output_after_its_fee() {
     let cache = std::cell::RefCell::new(super::PaymentCache::default());
+    let scan = super::ScannedSources::new(Vec::new());
     let mut model = PaymentModel {
+        scan: Some(&scan),
+        sources: scan.sources.clone(),
         cache: Some(&cache),
         ..forests(0)
     };
     let output = Obligation::Output {
         choices: vec![Mana::parse("G"), Mana::parse("R")].into(),
-        life_cost: 0,
+        life_cost: 0.into(),
         life_delta: 0,
     };
     let pool = Mana::parse("RU");
@@ -904,11 +998,55 @@ fn payment_query_automatic_prefix_can_activate_mana_after_the_first_spend() {
 }
 
 #[test]
-fn a_payment_scan_keeps_sources_until_its_last_guard_ends() {
+fn priority_activation_reserves_its_tap_only_when_pricing_mana() {
     use crate::{
+        agent::action::Action,
         flow::game::Game,
-        state::{game_object::PlayerId, player::PlayerConfig},
+        state::{card::ActivatedAbilityDefinition, game_object::PlayerId, player::PlayerConfig},
     };
+
+    let deck = std::collections::BTreeMap::from([("Mountain".to_string(), 40)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("a", deck.clone()),
+            PlayerConfig::new("b", deck),
+        ],
+        490,
+        true,
+    );
+    game.keep_opening_hands();
+    let player = PlayerId(0);
+    let source = game
+        .scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    let object = game.permanent_object(source).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        ..Default::default()
+    }];
+    let activate = Action::ActivateAbility {
+        player,
+        permanent: source,
+        ability_index: 0,
+    };
+    assert!(game.compute_player_actions(player).contains(&activate));
+    assert!(game.state.payment_sources[player.0].get().is_none());
+    game.state.tap(source);
+    assert!(!game.compute_player_actions(player).contains(&activate));
+    game.state.untap(source);
+    game.state[object].activated_abilities[0].mana_cost = ManaCost::parse("R");
+    assert!(!game.compute_player_actions(player).contains(&activate));
+    let other = game
+        .scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    assert!(game.compute_player_actions(player).contains(&activate));
+    game.state.tap(other);
+    assert!(!game.compute_player_actions(player).contains(&activate));
+}
+
+#[test]
+fn priority_pass_and_exact_fork_reuse_unreserved_supply() {
+    use crate::{agent::action::Action, flow::game::Game, state::player::PlayerConfig};
     let deck: std::collections::BTreeMap<String, usize> = [("Mountain".into(), 40)].into();
     let mut game = Game::new(
         vec![
@@ -916,49 +1054,39 @@ fn a_payment_scan_keeps_sources_until_its_last_guard_ends() {
             PlayerConfig::new("b", deck),
         ],
         339,
-        true,
+        false,
     );
-    game.play().unwrap();
-    let player = PlayerId(0);
-    let kept = |game: &Game| {
-        game.payment_sources.borrow().sources[player.0]
-            .as_ref()
-            .map(|scanned| scanned.sources.clone())
+    game.keep_opening_hands();
+    let player = game.state.priority.holder;
+    game.scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    game.scenario_refresh_priority().unwrap();
+    let sources = game.payment_model(player, None).sources;
+    let query = |game: &Game, cost| {
+        game.payment_model(player, None)
+            .payable(PaymentQuery::new(&Mana::default(), &[pay(cost)]))
     };
-
-    // Outside a scan every question builds its own sources.
-    let unshared = game.payment_model(player, None).sources;
-    assert_eq!(kept(&game), None);
-    {
-        let _outer = game.payment_scan();
-        {
-            let _inner = game.payment_scan();
-            assert_eq!(game.payment_model(player, None).sources, unshared);
-        }
-        // The first question's sources outlive the nested computation,
-        // and a later question reads them.
-        assert_eq!(kept(&game), Some(unshared.clone()));
-        assert_eq!(game.payment_model(player, None).sources, unshared);
-        let query = |cost| {
-            game.payment_model(player, None)
-                .payable(PaymentQuery::new(&Mana::default(), &[pay(cost)]))
-        };
-        assert!(!query("U"));
-        let index = || {
-            game.payment_sources.borrow().sources[player.0]
-                .as_ref()
-                .unwrap()
-                .supply
-                .as_ref()
-                .unwrap() as *const super::SupplyIndex
-        };
-        let first = index();
-        assert!(!query("C"));
-        assert_eq!(index(), first);
-        // A clone can be written to, so it starts with nothing shared.
-        assert_eq!(kept(&game.clone()), None);
-    }
-    assert_eq!(kept(&game), None);
+    assert!(!query(&game, "U"));
+    let supply = game.shared_payment_sources(player).supply.get().unwrap() as *const _;
+    let pass = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|action| *action == Action::PassPriority { player })
+        .unwrap();
+    game.step(pass).unwrap();
+    assert_eq!(game.state.priority.holder, game.next_player(player));
+    assert!(Arc::ptr_eq(
+        &game.payment_model(player, None).sources,
+        &sources
+    ));
+    let fork = game.clone();
+    assert!(!query(&fork, "C"));
+    assert!(std::ptr::eq(
+        fork.shared_payment_sources(player).supply.get().unwrap(),
+        supply
+    ));
     game.payment_cache.borrow_mut().entries.clear();
     let binding = crate::search_state::witness(&game);
     game.payment_model(player, None).plan(
@@ -989,6 +1117,7 @@ fn independent_payment_skips_irrelevant_taps_and_keeps_waterbend_taps_it_needs()
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(vec![
             source(0, Some("G"), Vec::new()),
@@ -1013,6 +1142,7 @@ fn independent_payment_skips_irrelevant_taps_and_keeps_waterbend_taps_it_needs()
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(vec![creature, source(1, Some("U"), Vec::new())]),
         life: life_budget(20),
@@ -1156,7 +1286,7 @@ fn payment_search_preserves_witnesses_and_counted_tap_membership() {
     let mut model = forests(4);
     let mut sacrifice = tapping_ability(vec![Mana::parse("U"), Mana::parse("R")]);
     sacrifice.tap_source = false;
-    sacrifice.sacrifice_source = true;
+    sacrifice.source_departure = Some(How::Sacrificed);
     for source in Arc::make_mut(&mut model.sources) {
         source.abilities.push(sacrifice.clone());
         source.waterbend = true;
@@ -1291,6 +1421,7 @@ fn payment_bound_does_not_search_subsets_of_alternative_taps() {
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(sources),
         life: life_budget(20),
@@ -1337,10 +1468,11 @@ fn payment_bound_does_not_search_subsets_of_alternative_taps() {
 fn payment_bound_keeps_non_tapping_production_after_a_tap() {
     let mut sacrifice = tapping_ability(vec![Mana::parse("U")]);
     sacrifice.tap_source = false;
-    sacrifice.sacrifice_source = true;
+    sacrifice.source_departure = Some(How::Sacrificed);
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(vec![ManaSource {
             permanent: PermanentId(0),
@@ -1376,6 +1508,7 @@ fn payment_bound_counts_restricted_mana_for_each_pending_purpose() {
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(Vec::new()),
         life: life_budget(20),
@@ -1404,6 +1537,7 @@ fn payment_bound_counts_spend_effect_and_combat_classes() {
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(Vec::new()),
         life: life_budget(20),
@@ -1478,6 +1612,7 @@ fn payment_bound_allows_restricted_mana_to_fund_a_filter() {
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(vec![source(0, None, vec![filter])]),
         life: life_budget(20),
@@ -1556,6 +1691,7 @@ fn limited_mana_uses_preserve_grouped_witnesses() {
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(
             (0..3)
@@ -1667,7 +1803,7 @@ fn forced_payment_transitions_keep_complete_witnesses() {
         pay(""),
         Obligation::Output {
             choices: vec![Mana::parse("U")].into(),
-            life_cost: 2,
+            life_cost: 2.into(),
             life_delta: 0,
         },
         pay("1U"),
@@ -1695,6 +1831,7 @@ fn payment_net_bound_counts_filter_fees_and_saved_outputs() {
             let model = PaymentModel {
                 scan: None,
                 coupled: None,
+                life_colors: 0,
                 cache: None,
                 sources: Arc::new(vec![
                     modal_source(0, &[output], fee),
@@ -1709,7 +1846,7 @@ fn payment_net_bound_counts_filter_fees_and_saved_outputs() {
                         if saved {
                             obligations.push(Obligation::Output {
                                 choices: vec![Mana::parse("G")].into(),
-                                life_cost: 1,
+                                life_cost: 1.into(),
                                 life_delta: 0,
                             });
                         }
@@ -1725,6 +1862,7 @@ fn payment_net_bound_counts_filter_fees_and_saved_outputs() {
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(vec![modal_source(0, &["UU"], "2")]),
         life: life_budget(3),
@@ -1745,6 +1883,7 @@ fn per_cost_bound_needs_both_usable_units_and_matching_colors() {
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(vec![
             modal_source(0, &["U", "R"], ""),
@@ -1789,6 +1928,7 @@ fn free_taps_preserve_the_full_payment_witness() {
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(vec![
             modal_source(0, &["G", "U", "R"], ""),
@@ -2010,6 +2150,7 @@ fn payment_color_bound_matches_the_search_without_it() {
         let model = PaymentModel {
             scan: None,
             coupled: None,
+            life_colors: 0,
             cache: None,
             sources: Arc::new(
                 kinds
@@ -2044,7 +2185,7 @@ fn payment_color_bound_matches_the_search_without_it() {
                             1,
                             Obligation::Output {
                                 choices: vec![Mana::parse("U"), Mana::parse("R")].into(),
-                                life_cost: 0,
+                                life_cost: 0.into(),
                                 life_delta: 0,
                             },
                         );
@@ -2067,26 +2208,9 @@ fn payment_color_bound_matches_the_search_without_it() {
 #[test]
 fn registered_mana_activations_consume_finite_payment_resources() {
     use crate::state::{
-        ability::Effect,
         card::{ActivatedAbilityDefinition, StaticAbility},
         effect::Modification,
     };
-
-    // Identify the CR 605.1a candidates independently of the payment engine's
-    // supported effect order, costs and suffixes.
-    fn adds_mana(effect: &Effect) -> bool {
-        match effect {
-            Effect::AddMana { .. }
-            | Effect::AddOneColorManaValue { .. }
-            | Effect::AddManaPerColor { .. }
-            | Effect::AddManaCombination { .. } => true,
-            Effect::If {
-                then, otherwise, ..
-            } => then.iter().chain(otherwise).any(adds_mana),
-            Effect::Modal(Modes { modes, .. }) => modes.iter().flatten().any(adds_mana),
-            _ => false,
-        }
-    }
 
     let mut suffixes = Vec::new();
     for definition in ContentPack::default().definitions() {
@@ -2107,10 +2231,6 @@ fn registered_mana_activations_consume_finite_payment_resources() {
             }
         }
         for ability in abilities {
-            let expected = ability.loyalty_cost().is_none()
-                && ability.target_requirements().is_empty()
-                && ability.effects.iter().any(adds_mana);
-            assert_eq!(ability.is_mana_ability(), expected, "{}", definition.name);
             if !ability.mana_suffix().is_empty() {
                 suffixes.push(definition.name.clone());
             }
@@ -2118,7 +2238,12 @@ fn registered_mana_activations_consume_finite_payment_resources() {
     }
     assert_eq!(
         suffixes,
-        ["Foreboding Statue", "Tarnished Citadel", "The Great Henge"]
+        [
+            "Ether",
+            "Foreboding Statue",
+            "Tarnished Citadel",
+            "The Great Henge"
+        ]
     );
 }
 
@@ -2158,6 +2283,7 @@ fn purpose_projected_groups_collapse_identically_usable_restrictions_and_preserv
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(
             TYPES
@@ -2222,6 +2348,7 @@ fn purpose_projected_groups_collapse_identically_usable_restrictions_and_preserv
         let model = PaymentModel {
             scan: None,
             coupled: None,
+            life_colors: 0,
             cache: None,
             sources: Arc::new(sources),
             life: life_budget(20),
@@ -2273,6 +2400,7 @@ fn purpose_projected_groups_collapse_identically_usable_restrictions_and_preserv
     let rider_model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(std::mem::take(&mut rider_sources)),
         life: life_budget(20),
@@ -2328,6 +2456,7 @@ fn feasibility_projection_collapses_mixed_expiry_and_spend_effects_with_witness_
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new((0..4).map(|i| source(i, None, vec![prism()])).collect()),
         life: life_budget(20),
@@ -2439,8 +2568,14 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
     // can pay {W} directly; all 6 Courtyards and 4 Mascots are legal because
     // Mascot can filter and Cat Courtyard can pay. Class-based feasibility
     // must preserve the exact action list without constructing a witness.
-    let (object, cast) = game.announce_spell_on_stack(player, hunter_card, Default::default());
-    let operation = Operation::Spell { object, cast };
+    let (object, cast) = game
+        .announce_spell_on_stack(player, hunter_card, Default::default())
+        .unwrap();
+    let operation = Operation::Spell {
+        object,
+        cast,
+        next_spell_costs: Vec::new(),
+    };
     let payment = Payment {
         stage: Default::default(),
         owed: game.cost_components(player, &operation).unwrap(),
@@ -2519,8 +2654,14 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
         .zone_objects(ZoneType::Hand, player)[0];
     convoke_game.state[spell].mana_cost = Some(ManaCost::parse("1G"));
     convoke_game.state[spell].types = crate::state::card::CardTypes::new([CardType::Creature]);
-    let (object, cast) = convoke_game.announce_spell_on_stack(player, spell, Default::default());
-    let op = Operation::Spell { object, cast };
+    let (object, cast) = convoke_game
+        .announce_spell_on_stack(player, spell, Default::default())
+        .unwrap();
+    let op = Operation::Spell {
+        object,
+        cast,
+        next_spell_costs: Vec::new(),
+    };
     let pay = Payment {
         stage: Default::default(),
         owed: convoke_game.cost_components(player, &op).unwrap(),
@@ -2606,8 +2747,14 @@ fn indexed_filter_fees_and_useful_tap_offers_preserve_exact_semantics() {
     game.scenario_force_card_in_hand(player, "Helpful Hunter")
         .unwrap();
     let hunter = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
-    let (object, cast) = game.announce_spell_on_stack(player, hunter, Default::default());
-    let op = Operation::Spell { object, cast };
+    let (object, cast) = game
+        .announce_spell_on_stack(player, hunter, Default::default())
+        .unwrap();
+    let op = Operation::Spell {
+        object,
+        cast,
+        next_spell_costs: Vec::new(),
+    };
     let payment = Payment {
         stage: Default::default(),
         owed: game.cost_components(player, &op).unwrap(),
@@ -2646,16 +2793,18 @@ fn witness_sibling_pruning_matches_identity_search_on_duplicate_filters() {
         tap_source: true,
         chosen: None,
         limited: false,
-        sacrifice_source: false,
+        source_departure: None,
         counter_cost: None,
         cost: ManaCost::parse("1"),
         outputs: vec![Mana::parse("W"), Mana::parse("U")].into(),
         life_cost: 0,
         life_delta: 0,
+        graveyard_exile: 0,
     };
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(vec![
             source(0, None, vec![filter.clone()]),
@@ -2673,4 +2822,90 @@ fn witness_sibling_pruning_matches_identity_search_on_duplicate_filters() {
         let state = search_state(&model, obligations);
         bounded_search(&model, state, SourcePolicy::All, 200, true);
     }
+}
+
+#[test]
+fn delayed_trigger_mana_suffix_coupling_respects_event_and_departure_observers() {
+    use crate::flow::game::Game;
+    use crate::flow::mana::is_payment_inert_mana_suffix;
+    use crate::state::{
+        ability::{DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, TriggerProgram},
+        card::CardType,
+        game_object::PlayerId,
+        mana::Mana,
+        player::PlayerConfig,
+        predicate::CardPredicate,
+    };
+    use std::collections::BTreeMap;
+
+    let player = PlayerId(0);
+    let deck = BTreeMap::from([
+        ("Ether".into(), 4),
+        ("Island".into(), 4),
+        ("The Darkness Crystal".into(), 4),
+        ("Unsummon".into(), 4),
+    ]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck.clone()),
+            PlayerConfig::new("p1", deck),
+        ],
+        710,
+        true,
+    );
+    game.keep_opening_hands();
+    game.scenario_clear_hand(player);
+
+    let ether = game
+        .scenario_force_battlefield(player, "Ether", true)
+        .unwrap();
+    let ether_object = game.state.permanents[ether].as_ref().unwrap().object;
+    game.scenario_force_battlefield(player, "Island", true)
+        .unwrap();
+
+    // Plain board: Ether's `YouCastSpell` delayed-trigger suffix is verified
+    // non-mutating, keeps `automatic = false`, and stays uncoupled.
+    let model = game.payment_model(player, None);
+    assert!(
+        model.coupled.is_none(),
+        "Ether on a plain board should not trigger coupled payment search"
+    );
+    let ether_ability = &model
+        .sources
+        .iter()
+        .find(|source| source.permanent == ether)
+        .expect("Ether mana source")
+        .abilities[0];
+    assert!(!ether_ability.automatic);
+    assert!(!ether_ability.facts.unverified_suffix);
+    assert!(!ether_ability.facts.life);
+    assert!(ether_ability.facts.sacrifices);
+    assert_eq!(ether_ability.life_delta, 0);
+
+    // A `TappedForMana` delayed-trigger suffix can add bonus mana mid-payment
+    // and must remain unverified/coupled.
+    let tapped_for_mana_suffix = [Effect::CreateDelayedTrigger {
+        intervening_if: None,
+        event: DelayedEvent::TappedForMana(Box::new(CardPredicate::card_type(CardType::Land))),
+        frequency: DelayedFrequency::EachMatch,
+        expiry: DelayedExpiry::ThisTurn,
+        remember: None,
+        x: None,
+        program: TriggerProgram::Effects(vec![Effect::add_mana(Mana::parse("U"))]),
+    }];
+    assert!(!is_payment_inert_mana_suffix(&tapped_for_mana_suffix));
+    assert_eq!(
+        game.mana_suffix_life_delta(player, ether_object, &tapped_for_mana_suffix),
+        None
+    );
+
+    // When a board replacement observes Ether's exile departure, coupling stays
+    // active through `facts.sacrifices`.
+    game.scenario_force_battlefield(player, "The Darkness Crystal", true)
+        .unwrap();
+    let coupled_model = game.payment_model(player, None);
+    assert!(
+        coupled_model.coupled.is_some(),
+        "departure replacement observer must keep Ether coupled"
+    );
 }

@@ -123,11 +123,43 @@ fn wilt_leaf_enters_when_paying_an_opponents_ward_discard() {
 }
 
 #[test]
+fn dawnglow_infusion_counts_colors_in_the_whole_payment_as_one_life_gain() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{counters, top_spell},
+        play::{cast, choose_mode, resolve_top},
+    };
+    use managym::state::mana::Mana;
+
+    for (pool, life) in [("GGGRR", 24), ("GWWRR", 28)] {
+        let mut s = five_color_unfunded_setup(&["Dawnglow Infusion", "Ajani's Pridemate"]);
+        let pridemate = s.force_permanent_on_battlefield(0, "Ajani's Pridemate");
+        s.set_player_mana_pool(0, pool);
+        cast(&mut s, "Dawnglow Infusion");
+        choose_mode(&mut s, 4);
+        assert_eq!(top_spell(&s).x, 4);
+        assert_eq!(top_spell(&s).spent.amounts(), Mana::parse(pool).mana);
+        resolve_top(&mut s);
+        s.assert_life(0, life);
+        settle(&mut s);
+        assert_eq!(
+            counters(&s, pridemate),
+            1,
+            "one life-gain trigger for {pool}"
+        );
+    }
+}
+
+#[test]
 fn cr_707_10_dawnglow_infusion_copy_spent_no_mana() {
-    use crate::support::play::{cast, choose_mode, resolve_top, spend_named};
+    use crate::support::{
+        inspect::counters,
+        play::{cast, choose_mode, resolve_top, spend_named},
+    };
     use managym::state::stack_object::StackObject;
 
-    let mut s = five_color_setup(&["Dawnglow Infusion", "Fork"]);
+    let mut s = five_color_setup(&["Dawnglow Infusion", "Fork", "Ajani's Pridemate"]);
+    let pridemate = s.force_permanent_on_battlefield(0, "Ajani's Pridemate");
     s.set_player_mana_pool(0, "GW");
     cast(&mut s, "Dawnglow Infusion");
     choose_mode(&mut s, 1);
@@ -158,8 +190,15 @@ fn cr_707_10_dawnglow_infusion_copy_spent_no_mana() {
 
     resolve_top(&mut s);
     s.assert_life(0, 20);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "no life-gain trigger for the copy"
+    );
     resolve_top(&mut s);
     s.assert_life(0, 22);
+    settle(&mut s);
+    assert_eq!(counters(&s, pridemate), 1);
 }
 
 #[test]
@@ -200,4 +239,147 @@ fn wilt_leaf_lieges_owner_chooses_between_discard_replacements() {
     });
     assert!(destinations.contains(&ZoneType::Battlefield));
     assert!(destinations.contains(&ZoneType::Exile));
+}
+
+/// Bidding starts with the caster and goes around until everyone passes in a
+/// row: paying resets the round, so a player who passed may pay later. Rats
+/// arrive only at the end, for every player at once (rulings 4 and 5).
+#[test]
+fn plague_of_vermin_bids_until_a_full_round_passes() {
+    use crate::support::play::{cast, resolve_top};
+
+    for (bids, rats) in [
+        (&[2, 0, 0][..], [2, 0]),
+        (&[0, 3, 4, 0, 0], [4, 3]),
+        (&[0, 0], [0, 0]),
+    ] {
+        let mut s = five_color_setup(&["Plague of Vermin"]);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        cast(&mut s, "Plague of Vermin");
+        resolve_top(&mut s);
+        assert_plague_bids(&mut s, bids, rats);
+    }
+}
+
+#[test]
+fn plague_of_vermin_cast_with_flash_on_opponents_turn_starts_bidding_with_controller() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::{cast_card, castable, resolve_top},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, player::ManaPayment},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Plague of Vermin", "High Fae Trickster"]);
+    let spell = move_to_hand(&mut s, "Plague of Vermin");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "6B");
+    assert!(!castable(&mut s, spell), "sorcery timing without Trickster");
+    s.force_permanent_on_battlefield(0, "High Fae Trickster");
+    cast_card(&mut s, spell);
+    resolve_top(&mut s);
+
+    assert_eq!(s.active_player(), 1);
+    assert_plague_bids(&mut s, &[2, 3, 0, 0], [2, 3]);
+}
+
+fn assert_plague_bids(s: &mut crate::support::game::Scenario, bids: &[u32], rats: [usize; 2]) {
+    use crate::support::play::pay_life;
+    use managym::state::game_object::PlayerId;
+
+    for (turn, &bid) in bids.iter().enumerate() {
+        assert_eq!(s.action_space().player, Some(PlayerId(turn % 2)));
+        for seat in 0..2 {
+            assert!(s.battlefield_permanents_named(seat, "Rat Token").is_empty());
+        }
+        pay_life(s, bid);
+    }
+    settle(s);
+    for (seat, count) in rats.into_iter().enumerate() {
+        assert_eq!(
+            s.battlefield_permanents_named(seat, "Rat Token").len(),
+            count
+        );
+        assert_eq!(s.life(seat), 20 - count as i32);
+    }
+}
+
+/// CR 119.8: a player whose life total can't change can't pay life, so the
+/// only offer is 0; the other player may still pay. A fork taken in the middle
+/// of the bid finishes with the same Rats as the original.
+#[test]
+fn plague_of_vermin_locked_bidder_pays_zero_and_forks_mid_bid() {
+    use crate::support::play::{cast, pay_life, resolve_top};
+    use managym::state::effect::{Affected, EffectDuration, Modification};
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_setup(&["Plague of Vermin"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [Affected::Player(PlayerId(0))],
+        Modification::LifeTotalCantChange,
+        EffectDuration::UntilYourNextTurn,
+    );
+    cast(&mut s, "Plague of Vermin");
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    let offers = s.game().semantic_decision_frame().unwrap().offers;
+    assert!(
+        offers
+            .iter()
+            .all(|o| !o.label.starts_with("Pay") || o.label == "Pay 0 life"),
+        "a locked life total offers no payment"
+    );
+    pay_life(&mut s, 0);
+    pay_life(&mut s, 3);
+
+    let mut fork = s.clone();
+    for branch in [&mut s, &mut fork] {
+        pay_life(branch, 0);
+        pay_life(branch, 0);
+        settle(branch);
+        assert_eq!(branch.battlefield_permanents_named(0, "Rat Token").len(), 0);
+        assert_eq!(branch.battlefield_permanents_named(1, "Rat Token").len(), 3);
+        assert_eq!((branch.life(0), branch.life(1)), (20, 17));
+    }
+}
+
+/// A bid may not exceed the bidder's life total (CR 119.4): at 3 life the
+/// largest offer is 3, and a bidder who already holds 1 less is offered less.
+#[test]
+fn plague_of_vermin_bid_is_capped_at_the_bidders_life_total() {
+    use crate::support::play::{cast, pay_life, resolve_top};
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_setup(&["Plague of Vermin"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_set_life(PlayerId(0), 3);
+    cast(&mut s, "Plague of Vermin");
+    resolve_top(&mut s);
+    let largest = |s: &crate::support::game::Scenario| {
+        s.game()
+            .semantic_decision_frame()
+            .unwrap()
+            .offers
+            .iter()
+            .filter_map(|o| {
+                o.label
+                    .strip_prefix("Pay ")?
+                    .strip_suffix(" life")?
+                    .parse::<u32>()
+                    .ok()
+            })
+            .max()
+    };
+    assert_eq!(largest(&s), Some(3), "capped at the caster's 3 life");
+    pay_life(&mut s, 2);
+    pay_life(&mut s, 0);
+    assert_eq!(largest(&s), Some(1), "only 1 life left to bid");
 }

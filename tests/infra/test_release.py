@@ -66,16 +66,13 @@ def test_release_projects_preserve_native_paths_and_runtime_data(
         "src/bin/semantic_conformance.rs",
         "state/Cargo.toml",
         "state/src/lib.rs",
+        "state/derive/Cargo.toml",
+        "state/derive/src/lib.rs",
         "cards/Cargo.toml",
+        "cards/build.rs",
         "cards/src/lib.rs",
-        "cards/src/lea.rs",
-        "cards/src/tokens.rs",
-        "cards/sets/h_l/Cargo.toml",
-        "cards/sets/h_l/src/lib.rs",
-        "cards/shared/Cargo.toml",
-        "cards/shared/src/lib.rs",
-        "cards/tokens/Cargo.toml",
-        "cards/tokens/src/lib.rs",
+        "cards/data/lea.json",
+        "cards/data/tokens.json",
     ):
         assert (engine / "managym" / name).read_bytes() == (
             ROOT / "managym" / name
@@ -146,11 +143,11 @@ def test_release_requires_matching_tag_and_notes(
     )
     (tmp_path / "managym/Cargo.toml").write_text(
         "[package]\nversion.workspace = true\n"
-        '[workspace]\nmembers = ["cards/sets/*"]\n'
+        '[workspace]\nmembers = ["cards"]\n'
         '[workspace.package]\nversion = "9.9.9"\n'
     )
     (tmp_path / "managym/pyproject.toml").write_text('[project]\nversion = "9.9.9"\n')
-    member = tmp_path / "managym/cards/sets/tla/Cargo.toml"
+    member = tmp_path / "managym/cards/Cargo.toml"
     member.parent.mkdir(parents=True)
     member.write_text("[package]\nversion.workspace = true\n")
     monkeypatch.setattr(module, "ROOT", tmp_path)
@@ -171,7 +168,7 @@ def _artifacts(
     directory: Path,
     *,
     legacy_academy_sdist: bool = False,
-    etude_requirement: str = "etude-sdk~=0.5.1",
+    etude_requirement: str = "etude-sdk<0.8,>=0.7.0",
 ) -> None:
     """Small archives exercise paired inventories without compiling the engine."""
     for project in ("managym", "manabot"):
@@ -256,7 +253,7 @@ def test_release_requires_both_platforms_and_interpreters(tmp_path: Path) -> Non
 
 
 def test_release_rejects_unbounded_etude_dependency(tmp_path: Path) -> None:
-    _artifacts(tmp_path, etude_requirement="etude-sdk>=0.5.1")
+    _artifacts(tmp_path, etude_requirement="etude-sdk>=0.7.0")
     with pytest.raises(ValueError, match="supported Etude series"):
         _load("validate").validate(tmp_path, True)
 
@@ -302,7 +299,7 @@ def test_engine_wheel_ships_the_files_training_provenance_hashes(
         (b"Name: manabot", b"Name: managym"),
         (b"Version: 0.2.0", b"Version: 9.9.9"),
         (b">=3.12, <3.14", b">=3.12, <3.13"),
-        (b"etude-sdk~=0.5.1", b"etude-sdk==0.3.2"),
+        (b"etude-sdk<0.8,>=0.7.0", b"etude-sdk==0.3.2"),
     ],
 )
 def test_source_metadata_must_match_wheels(
@@ -452,20 +449,20 @@ def test_incomplete_github_release_fails(
             "managym/Cargo.toml",
             '[workspace]\nmembers = []\n[workspace.package]\nversion = "9.9.9"\n',
         ),
-        ("managym/cards/sets/fra/Cargo.toml", '[package]\nversion = "9.9.9"\n'),
+        ("managym/cards/Cargo.toml", '[package]\nversion = "9.9.9"\n'),
     ],
 )
 def test_each_package_version_must_match(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path: str, contents: str
 ) -> None:
-    member = tmp_path / "managym/cards/sets/fra/Cargo.toml"
+    member = tmp_path / "managym/cards/Cargo.toml"
     member.parent.mkdir(parents=True)
     member.write_text("[package]\nversion.workspace = true\n")
     (tmp_path / "pyproject.toml").write_text('[project]\nversion = "1.2.3"\n')
     (tmp_path / "managym/pyproject.toml").write_text('[project]\nversion = "1.2.3"\n')
     (tmp_path / "managym/Cargo.toml").write_text(
         "[package]\nversion.workspace = true\n"
-        '[workspace]\nmembers = ["cards/sets/*"]\n'
+        '[workspace]\nmembers = ["cards"]\n'
         '[workspace.package]\nversion = "1.2.3"\n'
     )
     (tmp_path / path).write_text(contents)

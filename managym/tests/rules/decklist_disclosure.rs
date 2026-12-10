@@ -9,8 +9,10 @@ use managym::{
         action::ActionSpaceKind,
         env::{BranchMode, RestoreOptions},
         observation::{EventData, EventEntityKind, EventType, Observation, PlayerData},
-        observation_encoder::ObservationEncoderConfig,
-        observation_rows::InputRows,
+        observation_encoder::{ObservationEncodeError, ObservationEncoderConfig},
+        observation_layout::configured_arrays,
+        observation_rows::{InputRows, PackedRows},
+        vector_env::ObservationWriteError,
     },
     cards::setups::authored_setup,
     decision::Command,
@@ -146,7 +148,7 @@ fn closed_decklists_hide_the_opponents_lists_but_never_ones_own() {
 
 fn assert_deck_blocks(game: &Game, deck_size: usize) {
     for (seat, player) in game.state.players.iter().enumerate() {
-        let mut deck = player.deck.clone();
+        let mut deck = player.deck.to_vec();
         deck.sort_unstable_by_key(|&card| game.state.object_of(card).slot());
         assert_eq!(deck.len(), deck_size);
         for (index, card) in deck.into_iter().enumerate() {
@@ -457,6 +459,59 @@ fn decklist_rows_encode_known_lists_and_zero_for_a_closed_opponent() {
         match disclosure {
             DecklistDisclosure::Open => assert_eq!(main_total(opponent), 40.0),
             DecklistDisclosure::Closed => assert!(opponent.is_empty()),
+        }
+    }
+}
+
+#[test]
+fn packed_decklists_match_both_viewers_across_disclosure_and_capacity_failure() {
+    let config = ObservationEncoderConfig::default();
+    let arrays = configured_arrays(&config.layout).unwrap();
+    let mut actual = PackedRows::new(&arrays);
+    let mut expected = PackedRows::new(&arrays);
+    for disclosure in [DecklistDisclosure::Open, DecklistDisclosure::Closed] {
+        let mut game = Game::new(configs(disclosure), 7, true);
+        for owner in [PlayerId(0), PlayerId(1)] {
+            let hand = game.state.zones.zone_objects(ZoneType::Hand, owner)[0];
+            let known = game.state[hand].definition_id;
+            game.state.players[owner.0].known_hand.insert(known, 1);
+            let top = game.state.zones.top(ZoneType::Library, owner).unwrap();
+            let known = game.state[top].definition_id;
+            game.state.players[owner.0]
+                .known_library
+                .own
+                .insert(0, known);
+        }
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let obs = Observation::for_player(&game, viewer);
+            let mut limited = config;
+            // Card rows fit. The decklist fails after those rows have been written.
+            limited.layout.limits.cards_per_player =
+                obs.agent_cards.len() + obs.agent_sideboard.len();
+            let error = PackedRows::new(&arrays).append(&obs, &limited).unwrap_err();
+            assert!(matches!(
+                &error,
+                ObservationEncodeError::Capacity {
+                    field: "decklist definitions",
+                    ..
+                }
+            ));
+            let direct = actual.append_game(&game, viewer, &limited).unwrap_err();
+            assert!(matches!(direct, ObservationWriteError::Encoding(e) if e == error));
+            expected.append(&obs, &config).unwrap();
+            actual.append_game(&game, viewer, &config).unwrap();
+            for (name, table) in expected.tables() {
+                assert_eq!(
+                    actual.table(name).offsets,
+                    table.offsets,
+                    "{name} {viewer:?} {disclosure:?}"
+                );
+                assert_eq!(
+                    actual.table(name).values,
+                    table.values,
+                    "{name} {viewer:?} {disclosure:?}"
+                );
+            }
         }
     }
 }

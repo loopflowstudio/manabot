@@ -506,6 +506,13 @@ fn cr_201_2b_contract_excludes_a_nameless_demon() {
     s.force_permanent_on_battlefield(0, "Rune-Scarred Demon");
     s.advance_to_active_step(1, StepKind::Upkeep);
     s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    let mut lost_demon = s.clone();
+    let demon = lost_demon.battlefield_permanents_named(0, "Rune-Scarred Demon")[0];
+    let card = crate::support::inspect::card_of(&lost_demon, demon);
+    lost_demon.game_mut().move_object(card, ZoneType::Hand);
+    resolve_top(&mut lost_demon);
+    assert!(!lost_demon.game().is_game_over());
     resolve_top(&mut s);
     s.assert_winner(0);
 }

@@ -411,7 +411,10 @@ fn trigger_mode_needs_as_many_legal_targets_as_its_clause_minimum() {
             min: 0,
             up_to: None,
             unchosen: false,
+            unchosen_this_turn: false,
+            allow_repeat: false,
             when_kicked: None,
+            costs: Vec::new(),
         }),
     }];
     s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -453,7 +456,10 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
             min: 0,
             up_to: None,
             unchosen: false,
+            unchosen_this_turn: false,
+            allow_repeat: false,
             when_kicked: None,
+            costs: Vec::new(),
         }),
     }];
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -536,7 +542,7 @@ fn granted_targeted_trigger_spends_on_firing_even_if_it_does_not_resolve() {
         effects: vec![Effect::OnNthResolutionThisTurn {
             n: 1,
             effect: Box::new(Effect::put_counters(
-                ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
+                ObjectSelector::target(TargetSpec::creature_opponent_controls()),
                 CounterKind::PlusOnePlusOne,
                 1,
             )),
@@ -577,12 +583,20 @@ fn granted_targeted_trigger_spends_on_firing_even_if_it_does_not_resolve() {
         panic!("expected the granted trigger");
     };
     let key = trigger.ability_key().unwrap();
-    assert_eq!(s.game().state.turn.ability_triggers_this_turn[&key], 1);
+    assert_eq!(
+        s.game().state.turn.ability_triggers_this_turn.get(&key),
+        Some(1)
+    );
     let mut held = s.clone();
     settle(&mut held);
     assert_eq!(counters(&held, target), 1);
     assert_eq!(
-        held.game().state.turn.ability_resolutions_this_turn[&key],
+        held.game()
+            .state
+            .turn
+            .ability_resolutions_this_turn
+            .get(&key)
+            .unwrap(),
         1
     );
 
@@ -590,7 +604,10 @@ fn granted_targeted_trigger_spends_on_firing_even_if_it_does_not_resolve() {
     move_card(&mut s, other, ZoneType::Graveyard);
     settle(&mut s);
     assert_eq!(counters(&s, target), 0);
-    assert_eq!(s.game().state.turn.ability_triggers_this_turn[&key], 1);
+    assert_eq!(
+        s.game().state.turn.ability_triggers_this_turn.get(&key),
+        Some(1)
+    );
     assert!(s.game().state.turn.ability_resolutions_this_turn.is_empty());
 }
 
@@ -631,7 +648,7 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
                             TargetSpec::creature_opponent_controls(),
                         ),
                         effects: vec![Effect::put_counters(
-                            ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
+                            ObjectSelector::target(TargetSpec::creature_opponent_controls()),
                             CounterKind::PlusOnePlusOne,
                             1,
                         )],
@@ -642,7 +659,10 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
             min: 0,
             up_to: None,
             unchosen: false,
+            unchosen_this_turn: false,
+            allow_repeat: false,
             when_kicked: None,
+            costs: Vec::new(),
         })),
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::ThisTurn,
@@ -869,8 +889,8 @@ fn attack_trigger_with_no_chosen_target_does_not_fall_back_to_attacker() {
         agent::action::ActionType,
         state::{
             ability::{
-                Ability, Condition, Effect, EffectValue, ObjectSelector, Per, PlayerSelector,
-                TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+                Ability, Condition, Effect, ObjectSelector, Per, PlayerSelector, TargetRequirement,
+                TargetSpec, TriggerCondition, TriggerSubject,
             },
             predicate::CardPredicate,
         },
@@ -888,16 +908,15 @@ fn attack_trigger_with_no_chosen_target_does_not_fall_back_to_attacker() {
                 requirement: TargetRequirement::up_to(1, spec.clone()),
                 effects: vec![
                     Effect::If {
-                        condition: Condition::TargetMatches(CardPredicate::creature()),
+                        condition: Condition::target_matches(CardPredicate::creature()),
                         then: vec![Effect::gain_life(4)],
                         otherwise: vec![],
                     },
-                    Effect::DealDamageToPlayer {
-                        by: None,
-                        player: PlayerSelector::TargetController,
-                        amount: EffectValue::Fixed(3),
-                    },
-                    Effect::exile(ObjectSelector::Target(spec)),
+                    Effect::deal_damage(
+                        3,
+                        ObjectSelector::Players(PlayerSelector::TargetController),
+                    ),
+                    Effect::exile(ObjectSelector::target(spec)),
                 ],
             }]
             .into(),
@@ -1131,4 +1150,19 @@ fn ordeal_of_nylea_checks_counters_only_when_its_attack_trigger_resolves() {
     attack_with(&mut s, bane);
     resolve_top(&mut s);
     assert_eq!(zone_of(&s, ordeal), Some(ZoneType::Graveyard));
+}
+
+/// CR 113.3d, 717.2a — "as long as ..., this has [a triggered ability]" is a
+/// static ability, so the object has no such ability while the gate is false.
+#[test]
+#[ignore = "be72cb: possession gates are TriggerCondition::ActiveIf, so the ability is always had"]
+fn cr_113_3d_unmet_possession_gate_grants_no_triggered_ability() {
+    let mut s = five_color_setup(&["Fire Nation Cadets", "Leader's Talent"]);
+    let cadets = s.force_permanent_on_battlefield(0, "Fire Nation Cadets");
+    let talent = s.force_permanent_on_battlefield(0, "Leader's Talent");
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    let had = |id| s.game().characteristics(id).triggered_abilities.len();
+    // No Lesson in the graveyard; a level 1 Class has only its first ability.
+    assert_eq!((had(cadets), had(talent)), (0, 1));
 }

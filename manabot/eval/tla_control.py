@@ -17,6 +17,7 @@ from pathlib import Path
 from statistics import fmean
 from typing import TYPE_CHECKING, Literal
 
+from etude import Resources
 from etude.checkpoints import CheckpointRecord, CheckpointRef, in_role
 from etude.eval.query import statsdb
 from etude.eval.records import (
@@ -66,6 +67,7 @@ if TYPE_CHECKING:
 DEALS = 32
 ENDPOINT_DEALS = 160
 TIME_TOLERANCE = 0.15
+DEFAULT_EVAL_RESOURCES = Resources(vram_gb=6, ram_gb=6, vcpus=6)
 type Family = Literal["heuristic", "equal-updates", "equal-time", "anchors"]
 type EndpointFamily = Literal["equal-time", "equal-updates"]
 type EndpointMissing = Literal[
@@ -382,6 +384,7 @@ def control_evaluations[C: BaseModel](
     training: TrainingJob[C],
     preset: Preset,
     version: str,
+    resources: Resources | None = DEFAULT_EVAL_RESOURCES,
 ) -> list[EvalJob]:
     """Seat the declared training seeds against the comparison cohort."""
     from etude.jobs import EvalJob
@@ -438,6 +441,7 @@ def control_evaluations[C: BaseModel](
             inputs=(pools,),
             setup=setup,
             extras=("artifacts", "evaluation"),
+            resources=resources,
             max_hours=1.0 if extended else 0.5,
             max_usd=Decimal("1.30" if extended else "0.65"),
             max_attempts=1,
@@ -529,13 +533,14 @@ def read_endpoint_deals(
         """
     rows = db.execute(
         f"""
-        select m.match, m.run, m.execution, {score}
+        select m.match, r.name, m.execution, {score}
         from matches m join runs r using (run)
         {join}
         where r.environment = $environment and m.match in (select unnest($keys::varchar[]))
           and case when $run is null then m.newest = 1
-                   else m.run = $run and m.state = 'done' end
-        group by m.match, m.run, m.execution
+                   else (m.run = $run or r.name = $run) and m.state = 'done' end
+        group by m.match, m.run, r.name, m.execution, m.wall_ms
+        order by m.wall_ms asc, m.run asc
     """,
         {"environment": environment.identity, "keys": keys, "run": run},
     ).fetchall()

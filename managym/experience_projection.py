@@ -54,8 +54,21 @@ def _mana_symbols(cost: managym.ManaCost) -> str:
         for symbol, count in zip("WUBRGC", cost.cost, strict=True)
     )
     hybrid = "".join(f"{{{'WUBRG'[a]}/{'WUBRG'[b]}}}" for a, b in cost.hybrid)
-    generic = int(cost.mana_value) - sum(cost.cost) - len(cost.hybrid)
-    return (f"{{{generic}}}" if generic else "") + colored + hybrid or "{0}"
+    phyrexian = (
+        "".join(
+            f"{{{symbol}/P}}" * count
+            for symbol, count in zip("WUBRG", cost.phyrexian, strict=True)
+        )
+        + "{P}" * cost.phyrexian_any
+    )
+    generic = (
+        int(cost.mana_value)
+        - sum(cost.cost)
+        - len(cost.hybrid)
+        - sum(cost.phyrexian)
+        - cost.phyrexian_any
+    )
+    return (f"{{{generic}}}" if generic else "") + colored + hybrid + phyrexian or "{0}"
 
 
 def _serialize_cast_permission(permission: managym.CastPermission) -> dict[str, Any]:
@@ -80,6 +93,7 @@ def _serialize_cast_permission(permission: managym.CastPermission) -> dict[str, 
         "pay_life",
         "put_lore_counter_on_source",
         "until_your_next_end_step",
+        "one_of",
     ):
         if getattr(permission, key):
             terms[key] = True
@@ -178,11 +192,19 @@ def _serialize_permanent(
             for field in (
                 "transforms",
                 "exhausted_abilities",
+                "power_up_activations",
                 "once_each_turn_used",
                 "granted_firebending",
+                "class_level",
             )
             if getattr(permanent, field)
         },
+        **{
+            field: list(getattr(permanent, field))
+            for field in ("designations", "chosen_modes")
+            if getattr(permanent, field)
+        },
+        **({"phased_out": True} if permanent.phased_out else {}),
         **(
             {"temp_subtypes": list(permanent.temp_subtypes)}
             if permanent.temp_subtypes
@@ -209,6 +231,7 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
     counters = {kind: int(count) for kind, count in permanent.counters.items() if count}
     values: dict[str, Any] = {
         "counters": counters or None,
+        "counters_put_this_turn": list(permanent.counters_put_this_turn) or None,
         "attached_to": permanent.attached_to,
         "chosen": permanent.chosen,
         "creature_types": permanent.creature_types,
@@ -231,8 +254,11 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "crewed_vehicles": list(permanent.crewed_vehicles) or None,
         "chosen_permanents": list(permanent.chosen_permanents) or None,
         "ability_resolutions": list(permanent.ability_resolutions) or None,
+        "activation_resolutions": list(permanent.activation_resolutions) or None,
         "used_abilities": list(permanent.used_abilities) or None,
         "attacked_this_turn": bool(permanent.attacked_this_turn) or None,
+        "kicked": bool(permanent.kicked) or None,
+        "cast_with": permanent.cast_with,
         "entered_this_turn": bool(permanent.entered_this_turn) or None,
         "dealt_damage_this_turn": bool(permanent.dealt_damage_this_turn) or None,
         "effects": _effects(permanent.effects) or None,
@@ -263,12 +289,14 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "warped_this_turn": history.warped_this_turn,
         "loyalty_abilities_activated": history.loyalty_abilities_activated,
         "exhaust_abilities_activated": history.exhaust_abilities_activated,
+        "speed_trigger_fired": history.speed_trigger_fired,
         "cards_discarded": history.cards_discarded,
         "cards_from_library_to_graveyard": history.cards_from_library_to_graveyard,
         "scried": history.scried,
         "surveilled": history.surveilled,
         "proliferated": history.proliferated,
         "flipped_coin": history.flipped_coin,
+        "plays_outside_hand": history.plays_outside_hand,
         "plus_one_counters_put_on_creatures": history.plus_one_counters_put_on_creatures,
         "searched_library": history.searched_library,
         "noncombat_damage_taken": history.noncombat_damage_taken,
@@ -296,6 +324,7 @@ def _effects(effects: list[managym.ContinuousEffect]) -> list[dict[str, Any]]:
     for effect in effects:
         values: dict[str, Any] = {
             "modification": effect.modification,
+            "description": effect.description,
             "power": effect.power,
             "toughness": effect.toughness,
             "amount": effect.amount,
@@ -495,6 +524,7 @@ def _serialize_player(
         **({"hexproof": True} if player.hexproof else {}),
         **({"no_maximum_hand_size": True} if player.no_maximum_hand_size else {}),
         **({"enduring_story": True} if player.enduring_story else {}),
+        **({"speed": player.speed} if player.speed else {}),
         **({"effects": _effects(player.effects)} if player.effects else {}),
         "hand": grouped_cards["HAND"],
         "graveyard": grouped_cards["GRAVEYARD"],
@@ -605,12 +635,9 @@ def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
         data["decision_context"] = context
     names = definition_names(env)
     data["stack_objects"] = stack_entries(env, observation, names)
-    # The manifest covers both decklists, so a closed opponent narrows it.
-    visible = (
-        names.keys()
-        if observation.opponent.main_counts is not None
-        else _definitions_known_to_viewer(observation)
-    )
+    visible = _definitions_known_to_viewer(observation)
+    visible.update(observation.opponent.main_counts or {})
+    visible.update(observation.opponent.sideboard_counts or {})
     data["definition_names"] = {str(key): names[key] for key in visible if key in names}
     redact_observation(data)
     return LegacyHeroObservation.model_validate(data).model_dump(mode="json")
@@ -620,7 +647,17 @@ def stack_entries(
     env: managym.Env, observation: managym.Observation, names: dict[int, str]
 ) -> list[dict[str, Any]]:
     """Public stack rows with the native IDs used in decision references."""
+    entries = observation.stack_objects
+    if not entries:
+        return []
     subjects = json.loads(env.presentation_subjects_json())
+    # Players and visible objects share the observation's public ID space.
+    by_id: dict[int, dict[str, Any]] = {}
+    for subject in subjects.values():
+        if subject["kind"] == "object":
+            by_id[subject["id"]["entity"]] = subject
+        elif subject["kind"] == "player":
+            by_id[subject["id"]] = subject
     return [
         {
             "combat_damage_to_players": list(entry.combat_damage_to_players),
@@ -644,12 +681,15 @@ def stack_entries(
             "source_object": stack_source(entry, subjects),
             "ability_index": entry.ability_index,
             "chosen_mode": entry.chosen_mode,
-            "targets": stack_target_subjects(entry, subjects),
+            "targets": stack_target_subjects(entry, by_id),
             "x": int(entry.x) or None,
+            "sneak_defender": by_id.get(entry.sneak_defender)
+            if entry.sneak_defender is not None
+            else None,
             "from_prepared": entry.from_prepared,
             "flashback": entry.flashback,
         }
-        for entry in observation.stack_objects
+        for entry in entries
     ]
 
 
@@ -701,37 +741,23 @@ def stack_source(
 
 
 def stack_target_subjects(
-    entry: managym.StackObject, subjects: dict[str, dict[str, Any]]
+    entry: managym.StackObject, by_id: dict[int, dict[str, Any]]
 ) -> list[dict[str, Any]]:
-    """The targets of one stack entry as the subjects the board draws.
-
-    ``subjects`` is the native ``presentation_subjects_json`` of the same
-    position. The observation names a targeted permanent or card by the id
-    the viewer sees, which is the ``entity`` of its public subject. A target
-    with no public subject (a card in a zone the board does not draw) is left
-    out rather than guessed.
-    """
-    objects = {
-        int(subject["id"]["entity"]): subject
-        for subject in subjects.values()
-        if subject["kind"] == "object"
-    }
+    """The entry's targets that have a subject on the viewer's board."""
     found: list[dict[str, Any]] = []
     for target in entry.targets:
         if target.stack_object_id is not None:
             found.append({"kind": "stack", "id": int(target.stack_object_id)})
-        elif target.player_id is not None:
-            subject = subjects.get(f"player:{int(target.player_id)}")
-            if subject is not None:
-                found.append(subject)
         else:
-            seen = (
-                target.permanent_id
-                if target.permanent_id is not None
-                else target.card_id
-            )
-            if seen is not None and int(seen) in objects:
-                found.append(objects[int(seen)])
+            seen = target.player_id
+            if seen is None:
+                seen = (
+                    target.permanent_id
+                    if target.permanent_id is not None
+                    else target.card_id
+                )
+            if seen is not None and seen in by_id:
+                found.append(by_id[seen])
     return found
 
 

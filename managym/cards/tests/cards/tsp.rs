@@ -227,3 +227,32 @@ fn think_twice_draws_from_hand_then_graveyard() {
 fn think_twice_flashback_pays_the_alternative_cost_and_exiles_on_departure() {
     crate::support::cards::flashback_cast_and_departure("Think Twice", "2U", 2);
 }
+
+#[test]
+fn paradise_plume_with_no_chosen_color_neither_triggers_nor_adds_colorless() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{permanent, top_spell},
+        play::{cast_card, settle, tap_for_mana},
+    };
+    use managym::state::mana::Mana;
+
+    let mut s = five_color_unfunded_setup(&["Paradise Plume", "Sol Ring"]);
+    // Set up the no-choice state directly, as if Plume's text was acquired
+    // after the permanent entered.
+    let plume = s.force_permanent_on_battlefield(0, "Paradise Plume");
+    let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    s.set_player_mana_pool(0, "1");
+    cast_card(&mut s, ring);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(top_spell(&s).object, crate::support::inspect::now(&s, ring));
+    settle(&mut s);
+    s.assert_life(0, 20);
+    let empty = Mana::parse("");
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    tap_for_mana(&mut s, plume);
+    assert!(permanent(&s, plume).tapped);
+    assert_eq!(s.game().state.players[0].mana_pool.mana(), &empty);
+    assert!(s.game().state.stack_objects.is_empty());
+}

@@ -1,28 +1,100 @@
 """Refresh Oracle IDs, set membership, and uncollated boosters from Scryfall.
 
-Pass the downloaded .jsonl.gz file after rebuilding the extension for the
-current catalog. Join the authored printing by Scryfall ID, then collect the
-sets and booster pools of all printings with the same Oracle ID. Uncollated
-booster pools combine Scryfall's booster flags with their indexed bonus sheets.
-Collated sets get their booster membership directly from the collation files.
+Run after rebuilding the extension for the current catalog. Pass a local
+Default Cards .jsonl.gz path, or omit it to reuse or download
+.cache/scryfall/default-cards.jsonl.gz automatically. Join the authored
+printing by Scryfall ID, then collect the sets and booster pools of all
+printings with the same Oracle ID. Uncollated booster pools combine Scryfall's
+booster flags with their indexed bonus sheets. Collated sets get their booster
+membership directly from the collation files.
 """
 
 import argparse
 from collections import defaultdict
 from collections.abc import Iterable
+import json
 from pathlib import Path
+import subprocess
+from tempfile import NamedTemporaryFile
 
 if __package__:
     from . import limited_sheets
+    from .printing_records import (
+        ORACLE_ID,
+        PRINTINGS_DIR,
+        SET_CODE,
+        write_printing_rows,
+    )
 else:
     import limited_sheets
+    from printing_records import ORACLE_ID, PRINTINGS_DIR, SET_CODE, write_printing_rows
+
+DEFAULT_BULK_URL = "https://api.scryfall.com/bulk-data/default-cards"
+DEFAULT_BULK_CACHE = (
+    Path(__file__).resolve().parents[2] / ".cache/scryfall/default-cards.jsonl.gz"
+)
+
+
+def fetch_default_cards(destination: Path = DEFAULT_BULK_CACHE) -> Path:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    bulk = json.loads(
+        subprocess.check_output(
+            [
+                "curl",
+                "-fsSL",
+                "--connect-timeout",
+                "15",
+                "--max-time",
+                "60",
+                DEFAULT_BULK_URL,
+            ]
+        )
+    )
+    url = bulk["jsonl_download_uri"]
+    with NamedTemporaryFile(
+        dir=destination.parent, prefix="default-cards-", suffix=".tmp", delete=False
+    ) as staged:
+        staged_path = Path(staged.name)
+    try:
+        subprocess.run(
+            [
+                "curl",
+                "-fsSL",
+                "--connect-timeout",
+                "15",
+                "--max-time",
+                "300",
+                url,
+                "-o",
+                str(staged_path),
+            ],
+            check=True,
+        )
+        staged_path.replace(destination)
+    except BaseException:
+        staged_path.unlink(missing_ok=True)
+        raise
+    return destination
+
+
+def resolve_bulk(
+    bulk: Path | None,
+    *,
+    refresh_cache: bool = False,
+    cache: Path = DEFAULT_BULK_CACHE,
+) -> Path:
+    if bulk is not None:
+        return bulk
+    if not refresh_cache and cache.is_file():
+        return cache
+    return fetch_default_cards(cache)
 
 
 def refresh(
     bulk: Path,
     *,
     collation_dir: Path = limited_sheets.COLLATION_DIR,
-    out_dir: Path = limited_sheets.COLLATION_DIR.parent,
+    out_dir: Path = PRINTINGS_DIR,
     definitions: Iterable[dict] | None = None,
 ) -> None:
     if definitions is None:
@@ -79,29 +151,64 @@ def refresh(
             f"Bonus sheets have no indexed host in {bulk.name}: {missing_hosts}"
         )
 
-    header = f"# Scryfall Default Cards ({bulk.name})\n"
-    reprint_rows = [header]
-    booster_rows = [header]
-    oracle_rows = [header]
+    if len(set(oracle_by_key.values())) != len(oracle_by_key):
+        raise ValueError(
+            f"Duplicate Oracle IDs in the admitted catalog from {bulk.name}"
+        )
+
+    by_set: dict[str, dict[str, str]] = defaultdict(dict)
     for key, oracle in sorted(oracle_by_key.items()):
-        authored_set = key.split(".", 1)[0]
+        authored_set, _, name = key.partition(".")
         sets = sets_by_oracle[oracle]
+        boosters = boosters_by_oracle.get(oracle, set())
+        if (
+            not name
+            or not ORACLE_ID.fullmatch(oracle)
+            or not all(map(SET_CODE.fullmatch, sets | boosters))
+        ):
+            raise ValueError(f"{key}: invalid printing record in {bulk.name}")
         if authored_set not in sets:
             raise ValueError(f"{key} has no Scryfall printing in {authored_set}")
-        oracle_rows.append(f"{key}\t{oracle}\n")
-        if reprints := sorted(sets - {authored_set}):
-            reprint_rows.append(f"{key}\t{' '.join(reprints)}\n")
-        if boosters := sorted(boosters_by_oracle.get(oracle, ())):
-            booster_rows.append(f"{key}\t{' '.join(boosters)}\n")
-    (out_dir / "reprints.tsv").write_text("".join(reprint_rows), encoding="utf-8")
-    (out_dir / "boosters.tsv").write_text("".join(booster_rows), encoding="utf-8")
-    (out_dir / "oracle_ids.tsv").write_text("".join(oracle_rows), encoding="utf-8")
+        reprint_codes = " ".join(sorted(sets - {authored_set})) or "-"
+        booster_codes = " ".join(sorted(boosters)) or "-"
+        by_set[authored_set][key] = f"{key}\t{oracle}\t{reprint_codes}\t{booster_codes}"
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    sources = {}
+    for code, records in by_set.items():
+        filename = f"{code}.tsv"
+        write_printing_rows(
+            out_dir / filename, records, lambda line: line.partition("\t")[0]
+        )
+        include = f'    ("{code}", include_str!("{filename}")),'
+        sources[include] = include
+    write_printing_rows(
+        out_dir / "sources.rs",
+        sources,
+        header="// Generated by scripts/cards/refresh_printings.py.\n"
+        "pub(super) const SOURCES: &[(&str, &str)] = &[\n",
+        footer="];\n",
+    )
+    for path in out_dir.glob("*.tsv"):
+        if path.stem not in by_set:
+            path.unlink()
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("bulk", type=Path, help="Scryfall Default Cards .jsonl.gz")
-    refresh(parser.parse_args().bulk)
+    parser.add_argument(
+        "bulk",
+        nargs="?",
+        type=Path,
+        help="Scryfall Default Cards .jsonl.gz (defaults to .cache/scryfall/default-cards.jsonl.gz, downloading when absent)",
+    )
+    parser.add_argument(
+        "--refresh-cache",
+        action="store_true",
+        help="Re-download Scryfall Default Cards into the local cache",
+    )
+    args = parser.parse_args(argv)
+    refresh(resolve_bulk(args.bulk, refresh_cache=args.refresh_cache))
 
 
 if __name__ == "__main__":

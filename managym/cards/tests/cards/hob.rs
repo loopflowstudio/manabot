@@ -1,4 +1,5 @@
 //! Beorn's real combat trigger composes with Kellan's independently resolved upgrades.
+use managym::state::card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect};
 use managym::state::permission::PlayCost;
 
 use managym::state::permission::{PlayDuration, PlayTerms};
@@ -3096,7 +3097,12 @@ fn old_fat_spider_draws_once_above_a_spell_that_targets_it_twice() {
     let spider = s.force_permanent_on_battlefield(1, "Old Fat Spider");
     let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
     // Two independent target clauses may name the same object (CR 115.3).
-    s.game_mut().state[bolt].targeting = vec![TargetRequirement::one(TargetSpec::creature()); 2];
+    let declared = managym::state::ability::Effect::declare_target(TargetRequirement::one(
+        TargetSpec::creature(),
+    ));
+    s.game_mut().state[bolt]
+        .spell_effects
+        .splice(0..0, [declared.clone(), declared]);
     let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
     let before = hand(&s, 1).len();
     cast_card(&mut s, bolt);
@@ -3657,6 +3663,7 @@ fn bard_doubled_twins_enter_together_and_both_leave_at_the_end_step() {
         Ability::Triggered {
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::you_control(tokens.clone()),
+                per: managym_state::ability::Per::Object,
             },
             intervening_if: Some(Condition::at_least(
                 ObjectSelector::each_you_control(tokens).count(),
@@ -3828,9 +3835,7 @@ fn bard_doubles_created_tokens_but_not_permanent_spell_copies() {
         inspect::{card_of, now, offered_cards_with_aliases, permanent_of},
         play::{cast, cast_card, resolve_top, spend_colorless},
     };
-    use managym::state::ability::{
-        CopyTargets, Effect, ObjectSelector, TargetRequirement, TargetSpec,
-    };
+    use managym::state::ability::{CopyTargets, Effect, ObjectSelector, TargetSpec};
 
     let mut s = five_color_setup(&[
         "Bard, King of Dale",
@@ -3841,9 +3846,8 @@ fn bard_doubles_created_tokens_but_not_permanent_spell_copies() {
     enter_and_settle(&mut s, "Bard, King of Dale");
     let copier = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
     let spec = TargetSpec::spell();
-    s.game_mut().state[copier].targeting = vec![TargetRequirement::one(spec.clone())];
     s.game_mut().state[copier].spell_effects = vec![Effect::CopySpell {
-        what: ObjectSelector::Target(spec),
+        what: ObjectSelector::target(spec),
         exceptions: Vec::new(),
         targets: CopyTargets::MayChooseNew,
     }];
@@ -4386,9 +4390,15 @@ fn old_fat_spider_duration_control_change_ability_loss_and_unpreventable() {
     assert!(s.choose_target(Target::Permanent(pacified)));
     settle(&mut s);
     let prevents = |s: &crate::support::game::Scenario| {
-        s.game()
-            .effects_on(pacified)
-            .any(|effect| effect.modification == Modification::PreventDamageDealtBy)
+        s.game().effects_on(pacified).any(|effect| {
+            effect.modification
+                == Modification::replacement(ReplacementEffect::ModifyDamage {
+                    source: DamageSource::This,
+                    recipient: DamageRecipient::any(),
+                    combat: None,
+                    transform: DamageTransform::PreventAll,
+                })
+        })
     };
     assert!(prevents(&s));
 
@@ -5847,6 +5857,25 @@ mod attack_tax {
         id
     }
 
+    pub(super) fn must_attack_elves(s: &mut Scenario) -> PermanentId {
+        use managym::state::{
+            card::{Restriction, StaticAbility, StaticRestriction, StaticScope},
+            effect::Modification,
+        };
+
+        let elves = attacker(s, "Llanowar Elves");
+        crate::support::game::until_end_of_turn(
+            s,
+            elves,
+            Modification::GrantStatic(Box::new(StaticAbility::Restriction(StaticRestriction {
+                kind: Restriction::AttacksEachCombat,
+                scope: StaticScope::This,
+                unless: None,
+            }))),
+        );
+        elves
+    }
+
     pub(super) fn walker(s: &mut Scenario) -> PermanentId {
         let id = s.force_permanent_on_battlefield(1, CHANDRA);
         set_counters(s, id, CounterKind::Loyalty, 3);
@@ -6078,26 +6107,10 @@ fn dain_tax_checks_that_a_creature_that_cant_attack_alone_can_afford_a_partner()
 
 #[test]
 fn dain_tax_preserves_a_later_required_attack_on_a_planeswalker() {
-    use crate::support::game::until_end_of_turn;
-    use managym::{
-        flow::combat::AttackTarget,
-        state::{
-            card::{Restriction, StaticAbility, StaticRestriction, StaticScope},
-            effect::Modification,
-        },
-    };
+    use managym::flow::combat::AttackTarget;
 
     let mut s = dain_board(true);
-    let elves = attack_tax::attacker(&mut s, "Llanowar Elves");
-    until_end_of_turn(
-        &mut s,
-        elves,
-        Modification::GrantStatic(Box::new(StaticAbility::Restriction(StaticRestriction {
-            kind: Restriction::AttacksEachCombat,
-            scope: StaticScope::This,
-            unless: None,
-        }))),
-    );
+    let elves = attack_tax::must_attack_elves(&mut s);
     attack_tax::attacker(&mut s, "Gray Ogre");
     let walker = attack_tax::walker(&mut s);
     let walker = Some(AttackTarget::Permanent(
@@ -6109,6 +6122,119 @@ fn dain_tax_preserves_a_later_required_attack_on_a_planeswalker() {
     assert_eq!(attack_tax::offers(&s), vec![walker]);
     attack_tax::declare(&mut s, walker);
     assert_eq!(attack_tax::attackers(&s), vec![elves]);
+}
+
+#[test]
+fn dain_tax_can_be_paid_by_a_required_attacker_with_vigilance() {
+    use managym::{
+        flow::combat::AttackTarget,
+        state::{card::Keywords, effect::Modification},
+    };
+
+    let mut s = dain_board(true);
+    let elves = attack_tax::must_attack_elves(&mut s);
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        elves,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Vigilance])),
+    );
+    attack_tax::attacker(&mut s, "Gray Ogre");
+    let walker = attack_tax::walker(&mut s);
+    let walker = Some(AttackTarget::Permanent(
+        s.game().permanent_object(walker).unwrap(),
+    ));
+    attack_tax::to_declaration(&mut s);
+    attack_tax::declare(&mut s, attack_tax::PLAYER);
+    assert_eq!(attack_tax::offers(&s), vec![walker]);
+    attack_tax::declare(&mut s, walker);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert!(!crate::support::inspect::tapped(&s, elves));
+    s.step_action(0);
+    assert!(crate::support::inspect::tapped(&s, elves));
+}
+
+#[test]
+fn dain_tax_allows_an_attack_when_only_the_second_completion_is_payable() {
+    use managym::flow::combat::AttackTarget;
+
+    let mut s = dain_board(true);
+    let elves = attack_tax::must_attack_elves(&mut s);
+    let juggernaut = attack_tax::attacker(&mut s, "Juggernaut");
+    let ogre = attack_tax::attacker(&mut s, "Gray Ogre");
+    let plains = s.force_permanent_on_battlefield(0, "Plains");
+    let walker = attack_tax::walker(&mut s);
+    let walker = Some(AttackTarget::Permanent(
+        s.game().permanent_object(walker).unwrap(),
+    ));
+
+    attack_tax::to_declaration(&mut s);
+    assert_eq!(
+        attack_tax::offers(&s),
+        vec![attack_tax::PLAYER, None, walker]
+    );
+    attack_tax::declare(&mut s, attack_tax::PLAYER);
+    // Juggernaut could pay a second tax with the Elves, but they must also attack.
+    assert_eq!(attack_tax::offers(&s), vec![walker]);
+    attack_tax::declare(&mut s, walker);
+    assert_eq!(attack_tax::offers(&s), vec![walker]);
+    attack_tax::declare(&mut s, walker);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    s.step_action(0);
+    assert!(crate::support::inspect::tapped(&s, plains));
+    assert_eq!(attack_tax::attackers(&s), vec![ogre, juggernaut, elves]);
+}
+
+#[test]
+fn dain_tax_keeps_both_choices_after_forced_planeswalker_attacks() {
+    use managym::{decision::Command, flow::combat::AttackTarget};
+
+    let mut s = dain_board(true);
+    let optional = attack_tax::attacker(&mut s, "Gray Ogre");
+    let elves = attack_tax::must_attack_elves(&mut s);
+    let forced = (0..3)
+        .map(|_| attack_tax::attacker(&mut s, "Juggernaut"))
+        .collect::<Vec<_>>();
+    attack_tax::attacker(&mut s, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Plains");
+    let walker = attack_tax::walker(&mut s);
+    let target = Some(AttackTarget::Permanent(
+        s.game().permanent_object(walker).unwrap(),
+    ));
+    s.game_mut().skip_trivial = true;
+    attack_tax::to_declaration(&mut s);
+    let start = s.snapshot();
+    attack_tax::declare(&mut s, attack_tax::PLAYER);
+    let combat = s.game().state.combat.as_ref().unwrap();
+    assert!(forced
+        .into_iter()
+        .chain([elves])
+        .all(|id| combat.defender(id) == target));
+    assert_eq!(attack_tax::offers(&s), vec![target, None]);
+    let frame = s.game().semantic_decision_frame().unwrap();
+    let [defender] = frame.object_candidates.as_slice() else {
+        panic!("expected one planeswalker defender");
+    };
+    let command = Command {
+        command_id: "ogre-attacks-chandra".into(),
+        expected_revision: frame.revision,
+        offer_id: frame.offers[0].id.0,
+        object_preconditions: vec![defender.clone()],
+    };
+    s.game_mut().execute_semantic_command(&command).unwrap();
+    assert_eq!(
+        s.game().state.combat.as_ref().unwrap().defender(optional),
+        target
+    );
+    let end = s.snapshot();
+
+    s.restore(&start);
+    attack_tax::declare(&mut s, attack_tax::PLAYER);
+    assert_eq!(
+        s.game().semantic_decision_frame().unwrap().offers,
+        frame.offers
+    );
+    s.game_mut().execute_semantic_command(&command).unwrap();
+    assert_eq!(s.snapshot().state_digest(), end.state_digest());
 }
 
 mod treasure_provenance {
@@ -6413,12 +6539,41 @@ fn bolgs_company_mana_ability_reserves_goblin_jointly_and_library_mover_uses_sta
     };
     assert!(tap_for_green(vec![]).is_mana_ability());
     assert!(!tap_for_green(vec![Effect::draw_cards(EffectValue::Fixed(1))]).is_mana_ability());
-    assert!(!tap_for_green(vec![Effect::MillCards {
-        count: EffectValue::Fixed(1),
-        target: None,
-        player: None,
-    }])
-    .is_mana_ability());
+    assert!(!tap_for_green(vec![Effect::mill(1)]).is_mana_ability());
+}
+
+/// CR 602.2a, 113.7a: an activated ability is on the stack before its costs
+/// are paid, so sacrificing its source to Bolg's Company's mana ability while
+/// paying for it leaves the ability on the stack, resolving from last known
+/// information.
+#[test]
+fn an_ability_whose_source_is_sacrificed_for_its_own_mana_still_resolves() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, ready},
+        inspect::{keywords, now, zone_of},
+        play::{activate, choose, select_card, settle},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+    let mut s =
+        five_color_unfunded_setup(&["Bolg's Company", "Dropkick Bomber", "Front Porch Sentries"]);
+    s.force_permanent_on_battlefield(0, "Bolg's Company");
+    let bomber = s.force_permanent_on_battlefield(0, "Dropkick Bomber");
+    let sentries = s.force_permanent_on_battlefield(0, "Front Porch Sentries");
+    ready(&mut s, "Bolg's Company");
+    let bomber_object = s.game().state.permanents[bomber].as_ref().unwrap().object;
+    activate(&mut s, bomber, 0);
+    assert!(s.choose_target(Target::Permanent(sentries)));
+    choose(&mut s, |a| matches!(a, Action::ActivateAbility { .. }));
+    select_card(&mut s, bomber_object);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, now(&s, bomber_object)),
+        Some(ZoneType::Graveyard)
+    );
+    assert!(
+        keywords(&s, sentries).has(Keyword::Flying),
+        "the ability resolved without its source"
+    );
 }
 
 /// Storied Kíli lets its controller pay {0} rather than the whole equip
@@ -8335,8 +8490,8 @@ fn bilbos_gambit_gift_order_uncounterable_return_and_prohibition() {
         agent::action::{Action, ActionSpaceKind},
         flow::event::GameEvent,
         state::{
-            effect::Affected, effect::EffectDuration, effect::Modification, game_object::PlayerId,
-            zone::ZoneType,
+            card::StaticAbility, effect::Affected, effect::EffectDuration, effect::Modification,
+            game_object::PlayerId, zone::ZoneType,
         },
     };
 
@@ -8349,7 +8504,7 @@ fn bilbos_gambit_gift_order_uncounterable_return_and_prohibition() {
             None,
             PlayerId(0),
             [Affected::Object(ogre)],
-            Modification::CantBeCountered,
+            Modification::GrantStatic(Box::new(StaticAbility::CantBeCountered)),
             EffectDuration::EndOfTurn,
         );
         let gambit = force_new_card_in_hand(&mut s, 0, "Bilbo's Gambit");
@@ -8842,7 +8997,7 @@ fn thranduils_decree_keeps_additional_costs_but_not_another_alternative_or_posit
         agent::action::Action,
         state::{
             ability::{Condition, PaymentCost},
-            card::AdditionalCost,
+            card::{AdditionalCost, AlternativeCost},
             mana::ManaCost,
             player::ManaPayment,
             zone::ZoneType,
@@ -8895,11 +9050,11 @@ fn thranduils_decree_keeps_additional_costs_but_not_another_alternative_or_posit
     let hydra = now(&s, hydra);
     assert_eq!(zone_of(&s, hydra), Some(ZoneType::Exile));
     s.game_mut().state[hydra]
-        .additional_costs
-        .push(AdditionalCost::AlternativeMana {
-            cost: ManaCost::parse("{1}"),
-            condition: Condition::Always,
-        });
+        .alternative_costs
+        .push(AlternativeCost::pay_mana(
+            ManaCost::parse("{1}"),
+            Condition::Always,
+        ));
     s.set_player_mana_pool(0, "5G");
     cast_card(&mut s, hydra);
     assert_eq!(
@@ -10593,7 +10748,7 @@ fn bolg_has_separate_response_windows_and_only_its_own_sacrifice_triggers_damage
     let initial = s.game().state.stack_objects.last().unwrap().clone();
     assert_eq!(
         initial.source_object(),
-        crate::support::inspect::now(&s, bolg)
+        Some(crate::support::inspect::now(&s, bolg))
     );
     assert!(initial.targets().is_empty());
     cast(&mut s, "Altar's Reap");
@@ -11212,11 +11367,10 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
         .push(Ability::Triggered {
             condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
-            program: vec![Effect::DealDamageToPlayer {
-                by: None,
-                player: PlayerSelector::EachOpponent,
-                amount: ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
-            }]
+            program: vec![Effect::deal_damage(
+                ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                ObjectSelector::Players(PlayerSelector::EachOpponent),
+            )]
             .into(),
         });
     s.game_mut().state[host_object]
@@ -11227,6 +11381,8 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
                     subject: TriggerSubject::This,
                     by: Actor::You,
                     spell: None,
+                    players: false,
+                    abilities_only: false,
                 }),
             },
             intervening_if: None,

@@ -668,7 +668,8 @@ fn heuristic_casts_swallowed_by_leviathan_only_when_the_graveyard_tax_bites() {
             .iter()
             .rfind(|object| game.state[**object].name == "Gray Ogre")
             .unwrap();
-        game.push_spell_to_stack(ogre, them, Vec::new(), Vec::new(), Default::default());
+        game.announce_spell_on_stack(them, ogre, Default::default())
+            .unwrap();
         game.state.players[me.0].mana_pool = Mana::parse("UUU").into();
         game.state.players[them.0].mana_pool = Mana::parse("CC").into();
         game.refresh_priority_actions(me);

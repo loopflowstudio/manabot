@@ -3,14 +3,16 @@
 from collections.abc import Iterator, Sequence
 from dataclasses import replace
 from hashlib import sha256
+import json
 from pathlib import Path
 
+from etude.eval.query import statsdb
 from etude.eval.records import (
     Benchmark,
     Match,
 )
 from etude.eval.result import Result, Tables
-from etude.eval.tournament import evaluating, stored_runs
+from etude.eval.tournament import evaluating
 import pytest
 
 from experiments import eval_throughput, tla_trial_template, tla_trophies
@@ -102,6 +104,24 @@ def test_evaluation_environment_binds_the_loaded_catalog(
     changed = tla_trophy_deals.trophy_environment(corpus.sha256)
     assert changed.files == original.files
     assert changed.identity != original.identity
+
+
+def test_scorer_source_paths_match_in_the_etude_archive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tracked = {
+        path.relative_to(tla_trophy_deals.ROOT)
+        for path in tla_trophy_deals.scoring_sources()
+    }
+    for relative in tracked:
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    monkeypatch.setattr(tla_trophy_deals, "ROOT", tmp_path)
+    archived = {
+        path.relative_to(tmp_path) for path in tla_trophy_deals.scoring_sources()
+    }
+    assert archived == tracked
 
 
 @pytest.mark.parametrize("delivered", [False, True], ids=["checkout", "delivered"])
@@ -249,11 +269,12 @@ def test_worker_keeps_corpus_positions_and_records_the_selected_policy_target(
         ) as active:
             tla_trophy_deals.play_batch([match], active.store)
 
-        stored = stored_runs(EXPERIMENT, directory=directory)
-        (folder,) = stored.folders
-        (record,) = stored.records(folder)
-        assert record.match.key == key
-        assert record.execution == {
+        with statsdb(EXPERIMENT, directory) as db:
+            row = db.execute("select match, execution from matches").fetchone()
+        assert row is not None
+        recorded_match, recorded_execution = row
+        assert recorded_match == key
+        assert json.loads(recorded_execution) == {
             **fingerprints,
             "backend": backend,
             "device": device,

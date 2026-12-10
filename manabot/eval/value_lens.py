@@ -33,6 +33,23 @@ from managym.enums import ZoneEnum
 
 MAX_GAME_STEPS = 10_000
 DECILES = 10
+Continuation = Literal["parent", "self"]
+
+
+class LensCapture(StrictModel):
+    games: int = Field(gt=0)
+    roots: int = Field(gt=0)
+    streams: int = Field(gt=0)
+    pilot: int = Field(default=16, gt=0)
+    half: int = Field(default=16, gt=0)
+    max_steps: int = Field(default=MAX_GAME_STEPS, gt=0)
+    seed: int = Field(default=78801, ge=0)
+
+    @model_validator(mode="after")
+    def _enough_games(self) -> "LensCapture":
+        if self.roots > self.games:
+            raise ValueError("root quota exceeds the opening game budget")
+        return self
 
 
 class ValueLensRoot(StrictModel):
@@ -191,6 +208,64 @@ class RootPack(StrictModel):
                 "every cached root needs the same pilot and split-half budgets"
             )
         return self
+
+
+def capture_root_pack(
+    policy: PolicyEvaluator[V11Policy],
+    parent_sha256: str,
+    groups: Sequence[Sequence[managym.Deck]],
+    capture: LensCapture,
+) -> tuple[RootPack, Counter[Failure | Literal["no_decision"]]]:
+    """Play closed-deck mirrors and freeze the pilot and both scoring halves."""
+    if policy.policy.value_semantic != "signed_outcome":
+        raise ValueError("value lens requires a signed-outcome critic")
+    deal_seed, capture_seed, branch_seed = np.random.SeedSequence(capture.seed).spawn(3)
+    rng = np.random.default_rng(deal_seed)
+    config = policy.policy.observation_space.config
+
+    def games() -> Iterable[PolicyGame]:
+        # Balance populations without tying their order to progress deciles.
+        for index in rng.permutation(np.arange(capture.games) % len(groups)):
+            group = groups[index]
+            a, b = rng.choice(len(group), size=2, replace=False)
+            players = (group[a].player(), group[b].player())
+            validate_agent_decks(policy.policy, players)
+            yield PolicyGame(
+                managym.GameSetup(
+                    players,
+                    decklists="closed",
+                    mana_floats=(config.mana_floats,) * 2,
+                    mana_payment=(config.mana_payment,) * 2,
+                ),
+                int(rng.bit_generator.random_raw()),
+            )
+
+    roots, failures = capture_stratified_roots(
+        policy,
+        games(),
+        count=capture.roots,
+        streams=capture.streams,
+        rng=np.random.default_rng(capture_seed),
+        max_steps=capture.max_steps,
+    )
+    if not roots:
+        raise ValueError(f"no completed held-out decisions to branch: {dict(failures)}")
+    seed = int(branch_seed.generate_state(1, np.uint64)[0])
+    results = run_split_half_rollouts(
+        policy,
+        roots,
+        pilot=capture.pilot,
+        half=capture.half,
+        streams=capture.streams,
+        seed=seed,
+        max_steps=capture.max_steps,
+    )
+    return RootPack(
+        parent_sha256=parent_sha256,
+        seed=seed,
+        max_steps=capture.max_steps,
+        roots=results,
+    ), failures
 
 
 def save_root_pack(path: Path, pack: RootPack) -> None:
@@ -356,6 +431,37 @@ class ValueLensReport:
     failed_pilot_rollouts: int
     failed_scoring_rollouts: int
     slices: dict[str, SliceMetrics]
+
+
+def score_root_pack(
+    policy: PolicyEvaluator[V11Policy],
+    pack: RootPack,
+    *,
+    streams: int,
+    continuations: Sequence[Continuation],
+) -> dict[Continuation, ValueLensReport]:
+    """Read each critic once. Replaying halves never changes the parent pilot."""
+    roots = [row.root for row in pack.roots]
+    predictions = score_critic_on_roots(policy, roots, streams=streams)
+    reports = {}
+    for mode in continuations:
+        results = pack.roots
+        if mode == "self":
+            scoring = run_split_half_rollouts(
+                policy,
+                roots,
+                pilot=0,
+                half=len(results[0].half_a),
+                streams=streams,
+                seed=pack.seed,
+                max_steps=pack.max_steps,
+            )
+            results = tuple(
+                rerun.model_copy(update={"pilot": parent.pilot})
+                for parent, rerun in zip(results, scoring, strict=True)
+            )
+        reports[mode] = summarize_value_lens(predictions, results)
+    return reports
 
 
 def summarize_value_lens(

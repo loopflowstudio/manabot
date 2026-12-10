@@ -1,0 +1,51 @@
+{
+  "name": "leave_the_counter_carrier_alive",
+  "category": "threat_assessment",
+  "note": "Strip the reach blocker's three counters so the burn can kill it. The destroy mode can kill the ordinary Soldier and still leave the aerial attack blocked.",
+  "decks": {
+    "hero": {"Glider Kids": 1, "Heartless Act": 1, "Lightning Bolt": 1, "Mountain": 2, "Swamp": 35},
+    "villain": {"Earth Kingdom Soldier": 1, "Plains": 38, "Walltop Sentries": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Heartless Act", "Lightning Bolt"],
+      "battlefield": [
+        {"name": "Glider Kids", "counters": {"plus_one_plus_one": 2}},
+        {"name": "Swamp"},
+        {"name": "Mountain"},
+        {"name": "Mountain"}
+      ]
+    },
+    "villain": {
+      "life": 4,
+      "battlefield": [
+        {"name": "Walltop Sentries", "counters": {"plus_one_plus_one": 3}},
+        {"name": "Earth Kingdom Soldier"}
+      ]
+    }
+  },
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "cast", "card": "Heartless Act"},
+    {"kind": "mode", "mode": 1},
+    {"kind": "target", "side": "villain", "card": "Walltop Sentries"},
+    {"kind": "cast", "card": "Lightning Bolt"},
+    {"kind": "target", "side": "villain", "card": "Walltop Sentries"},
+    {"kind": "mode", "mode": 0},
+    {"kind": "mode", "mode": 0},
+    {"kind": "mode", "mode": 0},
+    {"kind": "attack", "card": "Glider Kids"}
+  ],
+  "allow_prefixes": [
+    [{"kind": "cast", "card": "Lightning Bolt"}],
+    [{"kind": "pass"}]
+  ],
+  "traps": [
+    [
+      {"kind": "cast", "card": "Heartless Act"},
+      {"kind": "mode", "mode": 0}
+    ]
+  ],
+  "win_by": 1
+}

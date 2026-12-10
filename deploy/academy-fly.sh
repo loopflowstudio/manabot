@@ -21,7 +21,7 @@ Commands:
 
 Environment:
   ACADEMY_FLY_APP=fantasia-website
-  ACADEMY_FLY_ORG=loopflow-studio
+  ACADEMY_FLY_ORG=personal
   ACADEMY_FLY_REGION=sjc
 USAGE
 }
@@ -34,10 +34,10 @@ fi
 shift || true
 
 app="${ACADEMY_FLY_APP:-fantasia-website}"
-org="${ACADEMY_FLY_ORG:-loopflow-studio}"
+org="${ACADEMY_FLY_ORG:-personal}"
 region="${ACADEMY_FLY_REGION:-sjc}"
 repo="$(git rev-parse --show-toplevel)"
-website_domains=(manabot.gg www.manabot.gg etude.gg www.etude.gg etudefantasia.com www.etudefantasia.com etudefantasia.gg www.etudefantasia.gg)
+website_domains=(manabot.gg www.manabot.gg etudefantasia.com www.etudefantasia.com etudefantasia.gg www.etudefantasia.gg)
 
 config="$repo/website/fly.toml"
 context="$repo/website"

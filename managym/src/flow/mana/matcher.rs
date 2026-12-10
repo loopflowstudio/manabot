@@ -1,6 +1,6 @@
-//! Match payments funded by independent single-unit taps.
-//! Each permanent contributes one unit, however many mana modes or help
-//! options that tap has. Concrete steps and receipts still use the engine.
+//! Match payments funded by independent taps.
+//! A permanent can contribute its fixed bundle or one of its tap modes.
+//! Concrete steps and receipts still use the engine.
 
 use super::*;
 
@@ -57,6 +57,11 @@ pub(super) fn unfunded(cost: &ManaCost, pool: &Mana) -> ManaCost {
         *owed -= paid as u8;
         *amount -= paid;
     }
+    for (owed, amount) in remaining.phyrexian.iter_mut().zip(&mut available) {
+        let paid = u32::from(*owed).min(*amount);
+        *owed -= paid as u8;
+        *amount -= paid;
+    }
     let mut surplus = available.iter().sum::<u32>();
     if surplus != 0 && !cost.hybrid.is_empty() {
         let mut flow = Flow::new(&cost.hybrid, |_| 1, 0);
@@ -69,7 +74,13 @@ pub(super) fn unfunded(cost: &ManaCost, pool: &Mana) -> ManaCost {
         surplus -= total - flow.unpaid(total);
         remaining.hybrid = flow.unfunded_pips().copied().collect();
     }
-    remaining.reduced_generic(surplus.min(u32::from(remaining.generic())) as u8)
+    let generic = surplus.min(u32::from(remaining.generic()));
+    surplus -= generic;
+    remaining.phyrexian_any = remaining
+        .phyrexian_any
+        .saturating_sub(surplus.min(255) as u8);
+    remaining.set_generic(remaining.generic() - generic as u8);
+    remaining
 }
 
 #[derive(Debug, Default, PartialEq, Eq, Hash)]
@@ -87,6 +98,7 @@ impl TapSupply {
     fn from_source<'a>(
         source: &ManaSource,
         abilities: impl Iterator<Item = &'a ManaActivation> + Clone,
+        payment_pool: Option<&mut Cow<'_, Mana>>,
     ) -> Self {
         let mut supply = Self {
             convoke: source.convoke_colors,
@@ -94,22 +106,41 @@ impl TapSupply {
             waterbend: source.waterbend,
             ..Self::default()
         };
+        let abilities = abilities.filter(|ability| ability.tap_source);
+        let proving_payment = payment_pool.is_some();
         if let Some(fixed) = &source.fixed {
-            supply.include_output(fixed);
+            match (fixed.total(), payment_pool) {
+                (1, _) => supply.include_colors(fixed),
+                // Committing the bundle gives up every other use of this tap.
+                (2.., Some(pool)) => {
+                    pool.to_mut().add(fixed);
+                    return Self {
+                        incomplete: source.waterbend
+                            || source.keyword
+                            || !source.convoke_colors.is_empty()
+                            || abilities.clone().next().is_some(),
+                        ..Self::default()
+                    };
+                }
+                _ => supply.incomplete = true,
+            }
         }
         let mut filters = false;
-        let abilities = abilities.filter(|ability| ability.tap_source);
         for ability in abilities.clone() {
-            if fixed_fee_unit_tap(ability) {
-                if ability.cost.mana_value == 0 {
-                    for output in ability.outputs.iter() {
-                        supply.include_output(output);
-                    }
-                } else {
-                    filters = true;
-                }
-            } else {
+            if !fixed_fee_tap(ability) {
                 supply.incomplete = true;
+                continue;
+            }
+            let single_unit = ability.outputs.iter().all(|out| out.total() == 1);
+            supply.incomplete |= !single_unit;
+            if ability.cost.mana_value > 0 {
+                filters = true;
+            } else if single_unit || proving_payment {
+                // One unit of any free mode suffices for a proof. An ordered
+                // witness can only use modes it can execute as single units.
+                for output in ability.outputs.iter() {
+                    supply.include_colors(output);
+                }
             }
         }
         supply.restricted.sort_unstable();
@@ -117,7 +148,7 @@ impl TapSupply {
         if filters && !supply.incomplete {
             // Taking the free alternative leaves the fee unspent and offers
             // the same unit from the same tap, without a later output stage.
-            supply.incomplete = abilities.filter(|a| fixed_fee_unit_tap(a)).any(|a| {
+            supply.incomplete = abilities.filter(|a| a.cost.mana_value > 0).any(|a| {
                 a.outputs.iter().any(|output| {
                     let unit = Unit::from_output(output).unwrap();
                     !supply.ordinary.contains(unit.color)
@@ -128,15 +159,15 @@ impl TapSupply {
         supply
     }
 
-    fn include_output(&mut self, output: &Mana) {
-        if let Some(unit) = Unit::from_output(output) {
-            if unit.restriction.is_none() {
-                self.ordinary.insert(ManaTypeSet::bit(unit.color));
-            } else {
-                self.restricted.push(unit);
+    fn include_colors(&mut self, output: &Mana) {
+        for (color, restriction, _) in pooled_units(output) {
+            match restriction {
+                None => self.ordinary.insert(ManaTypeSet::bit(color)),
+                Some(_) => self.restricted.push(Unit {
+                    color,
+                    restriction: restriction.cloned(),
+                }),
             }
-        } else {
-            self.incomplete = true;
         }
     }
 
@@ -158,15 +189,16 @@ fn pays_with(output: &Mana, pip: &Pip<'_>) -> bool {
     pooled_units(output).any(|(color, restriction, _)| pip.accepts(color, restriction))
 }
 
-/// A tap whose only other cost is a fixed mana fee (possibly zero), and
-/// whose output is one unit. Only use this on independent projections.
-fn fixed_fee_unit_tap(ability: &ManaActivation) -> bool {
+/// An independent tap whose only other cost is a fixed mana fee (possibly zero).
+/// Its output has no other resource effects. Only use this on independent projections.
+fn fixed_fee_tap(ability: &ManaActivation) -> bool {
     ability.tap_source
         && ability.chosen.is_none()
         && !ability.limited
-        && !ability.sacrifice_source
+        && ability.source_departure.is_none()
         && ability.life_cost == 0
         && ability.life_delta == 0
+        && ability.graveyard_exile == 0
         && ability.counter_cost.is_none()
         && !ability.facts.counters
         && !ability.facts.life
@@ -176,7 +208,10 @@ fn fixed_fee_unit_tap(ability: &ManaActivation) -> bool {
         && !ability.facts.unverified_suffix
         && ability.cost.monocolored_hybrid.is_none()
         && !ability.outputs.is_empty()
-        && ability.outputs.iter().all(|output| output.total() == 1)
+}
+
+fn fixed_fee_unit_tap(ability: &ManaActivation) -> bool {
+    fixed_fee_tap(ability) && ability.outputs.iter().all(|output| output.total() == 1)
 }
 
 /// A non-tapping ability whose mana is bounded by a shared set of chosen taps.
@@ -185,9 +220,10 @@ fn counted_unit_cost(ability: &ManaActivation) -> Option<&ChosenObjects> {
     (cost.how == How::Tapped
         && cost.remaining > 0
         && ability.cost.mana_value == 0
-        && !ability.sacrifice_source
+        && ability.source_departure.is_none()
         && ability.life_cost == 0
         && ability.life_delta == 0
+        && ability.graveyard_exile == 0
         && !ability.facts.life
         && !ability.facts.unverified_suffix
         && ability.outputs.iter().all(|out| out.total() == 1))
@@ -233,15 +269,35 @@ impl SupplyIndex {
         )
     }
 
-    pub(super) fn projected<'a>(
-        sources: impl Iterator<
-            Item = (
-                &'a ManaSource,
-                bool,
-                impl Iterator<Item = &'a ManaActivation> + Clone,
-            ),
-        >,
-    ) -> Self {
+    pub(super) fn projected<'a, A>(sources: impl Iterator<Item = (&'a ManaSource, bool, A)>) -> Self
+    where
+        A: Iterator<Item = &'a ManaActivation> + Clone,
+    {
+        Self::build(sources, None)
+    }
+
+    /// This projection has no reserved or counted tap candidates. Fold fixed
+    /// bundles into its pool only after the mutating taps have been excluded.
+    pub(super) fn projected_payable<'a, A>(
+        sources: impl Iterator<Item = (&'a ManaSource, bool, A)>,
+        pool: &Mana,
+        demand: &Demand<'_>,
+    ) -> Option<bool>
+    where
+        A: Iterator<Item = &'a ManaActivation> + Clone,
+    {
+        let mut pool = Cow::Borrowed(pool);
+        let index = Self::build(sources, Some(&mut pool));
+        index.payable(&pool, demand, [None; 3], None)
+    }
+
+    fn build<'a, A>(
+        sources: impl Iterator<Item = (&'a ManaSource, bool, A)>,
+        mut payment_pool: Option<&mut Cow<'_, Mana>>,
+    ) -> Self
+    where
+        A: Iterator<Item = &'a ManaActivation> + Clone,
+    {
         #[cfg(feature = "benchmark")]
         crate::benchmark_payments::supply_index();
         let mut groups = FastHashMap::default();
@@ -263,7 +319,7 @@ impl SupplyIndex {
             if !keep_tap || !source.untapped {
                 continue;
             }
-            let supply = TapSupply::from_source(source, abilities);
+            let supply = TapSupply::from_source(source, abilities, payment_pool.as_deref_mut());
             let next = groups.len();
             let (class, count) = groups.entry(supply).or_insert((next, 0));
             *count += 1;
@@ -343,6 +399,43 @@ impl SupplyIndex {
             &eligible,
             remaining_taps,
         )
+    }
+
+    /// `payable` for a demand with no mana and no life: only the counted
+    /// taps matter. Walks `candidates` lazily and stops once enough are
+    /// eligible and any selected tap has been seen.
+    pub(super) fn counted_taps_suffice(
+        &self,
+        candidates: impl Iterator<Item = PermanentId>,
+        count: usize,
+        selected: Option<PermanentId>,
+        excluded: [Option<PermanentId>; 3],
+    ) -> bool {
+        if selected.is_some_and(|id| count == 0 || excluded.contains(&Some(id))) {
+            return false;
+        }
+        // A lone selected tap is checked without counting the others.
+        let needed = if selected.is_some() && count == 1 {
+            0
+        } else {
+            count
+        };
+        let mut eligible = 0;
+        let mut found = selected.is_none();
+        for id in candidates {
+            let usable = !excluded.contains(&Some(id)) && self.untapped.contains_key(&id);
+            if Some(id) == selected {
+                if !usable {
+                    return false;
+                }
+                found = true;
+            }
+            eligible += usize::from(usable);
+            if found && eligible >= needed {
+                return true;
+            }
+        }
+        found && eligible >= needed
     }
 
     /// Realize a single mana-only cost. No spending choices are needed in
@@ -557,7 +650,8 @@ impl SupplyIndex {
                     .filter(|&(color, restriction, _)| pip.accepts(color, restriction))
                     .map(|(_, _, count)| u32::from(count))
                     .sum::<u32>();
-                let mut remaining = pip.count.saturating_sub(available_pool);
+                let life = if pip.life { demand.life_capacity } else { 0 };
+                let mut remaining = pip.count.saturating_sub(available_pool + life);
                 for (class, (supply, count)) in self.classes.iter().enumerate() {
                     if remaining == 0 {
                         break;
@@ -575,6 +669,7 @@ impl SupplyIndex {
             }
         }
         let mut flow = Flow::new(&demand.pips, |pip| pip.count, remaining_taps);
+        flow.supply(demand.life_capacity, false, |pip| pip.life);
         for (index, (supply, count)) in self.classes.iter().enumerate() {
             let count = available(index, *count);
             let eligible = if remaining_taps == 0 {
@@ -621,6 +716,7 @@ struct Pip<'a> {
     colors: ManaTypeSet,
     help: Taps,
     fee: bool,
+    life: bool,
     count: u32,
 }
 
@@ -635,13 +731,16 @@ pub(super) struct Demand<'a> {
     pips: Vec<Pip<'a>>,
     total: u32,
     life_payable: bool,
+    life_capacity: u32,
+    life_eligible: u32,
 }
 
 impl<'a> Demand<'a> {
     pub(super) fn new(
-        mut life: LifeBudget,
+        mut life: CostBudget,
         obligations: &'a [Obligation],
         policy: SourcePolicy,
+        life_colors: u8,
     ) -> Option<Self> {
         // AutomaticPrefix restricts only the prefix before the first Spend.
         // A fixed-only projection would miss later activations on saved callers.
@@ -651,6 +750,7 @@ impl<'a> Demand<'a> {
         {
             return None;
         }
+        let life_allowed = policy == SourcePolicy::All;
         let mut outputs: Option<&[Mana]> = None;
         let has_output = obligations
             .iter()
@@ -663,27 +763,39 @@ impl<'a> Demand<'a> {
                 return None;
             }
             let start = pips.len();
-            let mut push = |colors, help, count: u8| {
+            let mut push = |colors, help, count: u8, life| {
                 if count != 0 {
                     pips.push(Pip {
                         purpose: &cost.purpose,
                         colors,
                         help,
                         fee,
+                        life,
                         count: count.into(),
                     });
                 }
             };
+            let phyrexian = cost.has_phyrexian();
             for color in Color::MANA_TYPES {
+                let help = if taps == Taps::Convoke && color != Color::Colorless {
+                    Taps::Convoke
+                } else {
+                    Taps::None
+                };
                 push(
                     ManaTypeSet::of(color),
-                    if taps == Taps::Convoke && color != Color::Colorless {
-                        Taps::Convoke
-                    } else {
-                        Taps::None
-                    },
+                    help,
                     cost.cost[color as usize],
+                    life_allowed && color != Color::Colorless && life_colors & color.bit() != 0,
                 );
+                if phyrexian && color != Color::Colorless {
+                    push(
+                        ManaTypeSet::of(color),
+                        help,
+                        cost.phyrexian[color as usize],
+                        life_allowed,
+                    );
+                }
             }
             push(
                 ManaTypeSet::ANY,
@@ -693,9 +805,21 @@ impl<'a> Demand<'a> {
                     taps
                 },
                 cost.generic(),
+                false,
+            );
+            push(
+                ManaTypeSet::ANY,
+                Taps::None,
+                cost.phyrexian_any,
+                life_allowed,
             );
             for &pair in &cost.hybrid {
-                push(ManaTypeSet::hybrid(pair), Taps::None, 1);
+                push(
+                    ManaTypeSet::hybrid(pair),
+                    Taps::None,
+                    1,
+                    life_allowed && life_colors & (pair[0].bit() | pair[1].bit()) != 0,
+                );
             }
             let amount = pips[start..].iter().map(|pip| pip.count).sum::<u32>();
             total += amount;
@@ -718,17 +842,21 @@ impl<'a> Demand<'a> {
                     },
                     has_output && outputs.is_none(),
                 )?,
-                Obligation::PayLife(amount) => match life.pay(*amount) {
-                    Some(remaining) => life = remaining,
-                    None => life_payable = false,
-                },
+                Obligation::PayLife(cost) => {
+                    life_payable &= cost.permits(life_colors);
+                    match life.pay(cost.amount) {
+                        Some(remaining) => life = remaining,
+                        None => life_payable = false,
+                    }
+                }
                 Obligation::Output {
                     choices,
                     life_cost,
                     life_delta,
                 } if outputs.is_none() && !choices.is_empty() => {
                     outputs = Some(choices);
-                    match life.activate(*life_cost, *life_delta) {
+                    life_payable &= life_cost.permits(life_colors);
+                    match life.activate(life_cost.amount, *life_delta) {
                         Some(remaining) => life = remaining,
                         None => life_payable = false,
                     }
@@ -737,6 +865,17 @@ impl<'a> Demand<'a> {
                 _ => return None,
             }
         }
+        // Fees and callers can sit on opposite sides of life gained or paid
+        // by production. A single life node cannot enforce that order.
+        let life_eligible: u32 = pips
+            .iter()
+            .filter(|pip| pip.life)
+            .map(|pip| pip.count)
+            .sum();
+        if has_output && life_eligible != 0 {
+            return None;
+        }
+        let life_capacity = life_eligible.min(life.most_payable() / LifePayment::LIFE);
         // Combine duplicate hybrid pips (including oppositely spelled pairs)
         // and the same demand across identical adjacent cost tiers.
         let mut unique: Vec<Pip<'a>> = Vec::new();
@@ -746,6 +885,7 @@ impl<'a> Demand<'a> {
                     && prev.help == pip.help
                     && prev.purpose == pip.purpose
                     && prev.fee == pip.fee
+                    && prev.life == pip.life
             }) {
                 prev.count += pip.count;
             } else {
@@ -757,6 +897,8 @@ impl<'a> Demand<'a> {
             pips: unique,
             total,
             life_payable,
+            life_capacity,
+            life_eligible,
         })
     }
 
@@ -773,11 +915,23 @@ impl<'a> Demand<'a> {
                 .filter(|&(color, restriction, _)| pip.accepts(color, restriction))
                 .map(|(_, _, count)| u32::from(count))
                 .sum::<u32>();
-            if pooled >= pip.count {
+            let life = if pip.life { self.life_capacity } else { 0 };
+            if pooled + life >= pip.count {
                 return Some(true);
             }
         }
         None
+    }
+
+    /// A saved production can still fund its caller. Leave it and classed
+    /// pools to the matcher so the shortfall check takes constant time.
+    pub(super) fn exceeds_taps(&self, pool: &Mana, ceiling: u64) -> bool {
+        // A source omitted by the matcher could increase the life budget.
+        let owed = u64::from(self.total - self.life_eligible);
+        self.outputs.is_none()
+            && ceiling < owed
+            && pool.classes.is_none()
+            && ceiling + u64::from(pool.total()) < owed
     }
 }
 

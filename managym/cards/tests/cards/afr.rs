@@ -302,3 +302,70 @@ fn power_word_kill_cannot_target_a_changeling() {
     s.force_permanent_on_battlefield(1, "Gray Ogre");
     assert!(castable(&mut s, kill));
 }
+
+#[test]
+fn minsc_sets_new_base_power_below_pumps_and_counters() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, set_counters, until_end_of_turn},
+        play::{activate, choose_mode, pay_rest, settle},
+    };
+    use managym::state::{effect::Modification, game_object::Target, permanent::CounterKind};
+
+    let mut s = five_color_unfunded_setup(&["Minsc, Beloved Ranger", "Gray Ogre"]);
+    let minsc = s.force_permanent_on_battlefield(0, "Minsc, Beloved Ranger");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::SetBasePt {
+            power: Some(7),
+            toughness: Some(7),
+        },
+    );
+    until_end_of_turn(&mut s, ogre, Modification::pump(2, 3));
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(s.game().characteristics(ogre).pt(), (10, 11));
+    s.set_player_mana_pool(0, "4");
+    activate(&mut s, minsc, 0);
+    choose_mode(&mut s, 4);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (7, 8));
+}
+
+#[test]
+fn teleportation_circle_blinks_a_target_at_your_end_step_or_nothing() {
+    use crate::support::{
+        game::set_counters,
+        inspect::{counters_of, now, permanent},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::permanent::CounterKind,
+    };
+    for decline in [false, true] {
+        let mut s = five_color_setup(&["Teleportation Circle", "Gray Ogre", "Plains"]);
+        s.force_permanent_on_battlefield(0, "Teleportation Circle");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+        let before = s.game().state.permanents[ogre].as_ref().unwrap().object;
+        // Lands are neither artifacts nor creatures.
+        s.force_permanent_on_battlefield(0, "Plains");
+        s.advance_to_step(StepKind::End);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        if decline {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            settle(&mut s);
+            assert_eq!(now(&s, before), before, "up to one: no target, no blink");
+            assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+        } else {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            settle(&mut s);
+            let returned = now(&s, before);
+            assert_ne!(returned, before, "exiled and returned as a new object");
+            let id = s.game().state.permanent_of(returned).unwrap();
+            assert_eq!(permanent(&s, id).controller, PlayerId(0));
+            assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 0);
+        }
+    }
+}

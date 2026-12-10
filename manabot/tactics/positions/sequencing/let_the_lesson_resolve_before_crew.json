@@ -1,0 +1,52 @@
+{
+  "name": "let_the_lesson_resolve_before_crew",
+  "category": "sequencing",
+  "note": "Kill the reach blocker and let the Lesson reach the graveyard first. The Flyer then has enough power to crew on its own, leaving the Soldier for the attack.",
+  "decks": {
+    "hero": {"Combustion Technique": 1, "Earth Kingdom Soldier": 1, "Fire Nation Warship": 1, "First-Time Flyer": 1, "Mountain": 36},
+    "villain": {"Glider Kids": 1, "Plains": 38, "Walltop Sentries": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Combustion Technique"],
+      "battlefield": [
+        {"name": "First-Time Flyer"},
+        {"name": "Earth Kingdom Soldier"},
+        {"name": "Fire Nation Warship"},
+        {"name": "Mountain"},
+        {"name": "Mountain"}
+      ]
+    },
+    "villain": {
+      "life": 7,
+      "battlefield": [
+        {"name": "Walltop Sentries", "damage": 1},
+        {"name": "Glider Kids", "tapped": true}
+      ]
+    }
+  },
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "cast", "card": "Combustion Technique"},
+    {"kind": "target", "side": "villain", "card": "Walltop Sentries"},
+    {"kind": "pass"},
+    {"kind": "activate", "card": "Fire Nation Warship"},
+    {"kind": "select", "card": "First-Time Flyer"},
+    {"kind": "pay"},
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "attack", "card": "Fire Nation Warship"},
+    {"kind": "attack", "card": "Earth Kingdom Soldier"},
+    {"kind": "activate", "card": "Fire Nation Warship"}
+  ],
+  "allow_prefixes": [
+    [{"kind": "pass"}]
+  ],
+  "traps": [
+    [
+      {"kind": "activate", "card": "Fire Nation Warship"},
+      {"kind": "select", "card": "Earth Kingdom Soldier"}
+    ]
+  ],
+  "win_by": 1
+}

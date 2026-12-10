@@ -388,6 +388,7 @@ fn felidar_retreat_grants_vigilance_without_counters_but_not_to_a_late_creature(
     s.game_mut().state[source]
         .replacement_effects
         .push(ReplacementEffect::ModifyCounters {
+            controlled_by: managym::state::ability::Actor::You,
             effects_only: true,
             kind: Some(CounterKind::PlusOnePlusOne),
             predicate: CardPredicate {
@@ -396,6 +397,7 @@ fn felidar_retreat_grants_vigilance_without_counters_but_not_to_a_late_creature(
             },
             multiplier: 0,
             additional: 0,
+            who: managym::state::ability::Actor::AnyPlayer,
         });
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let land = library_card(&s, 0, "Plains");
@@ -489,7 +491,7 @@ fn gnarlid_colony_copies_its_kicker_on_the_stack_but_not_on_the_battlefield() {
     let colony = move_to_hand(&mut s, "Gnarlid Colony");
     let copy = move_to_hand(&mut s, "Counterspell");
     s.game_mut().state[copy].spell_effects = vec![Effect::CopySpell {
-        what: ObjectSelector::Target(TargetSpec::spell()),
+        what: ObjectSelector::target(TargetSpec::spell()),
         exceptions: vec![],
         targets: CopyTargets::MayChooseNew,
     }];
@@ -515,4 +517,142 @@ fn gnarlid_colony_copies_its_kicker_on_the_stack_but_not_on_the_battlefield() {
     assert_eq!(counters(&s, original), 2);
     let clone = cast_clone_as(&mut s, original);
     assert_eq!(counters(&s, permanent_of(&s, clone).unwrap()), 0);
+}
+
+#[test]
+fn glasspool_mana_value_tracks_the_face_in_use() {
+    use crate::support::{
+        game::{move_card, move_to_hand},
+        inspect::{current_object, permanent_of},
+        play::{cast_card, choose, spend_colorless},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{card::SpellProfile, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Glasspool Mimic"]);
+    let card = move_to_hand(&mut s, "Glasspool Mimic");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let value = |s: &crate::support::game::Scenario| current_object(s, card).mana_value_with_x(0);
+    assert_eq!(value(&s), 3);
+
+    let mut front = s.clone();
+    cast_card(&mut front, card);
+    spend_colorless(&mut front);
+    assert_eq!(value(&front), 3);
+    settle(&mut front);
+    assert_eq!(value(&front), 3);
+
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, profile: SpellProfile::BackFace, .. } if *object == card),
+    );
+    assert!(permanent_of(&s, card).is_some());
+    assert_eq!(current_object(&s, card).name, "Glasspool Shore");
+    assert_eq!(value(&s), 0);
+
+    for zone in [
+        ZoneType::Hand,
+        ZoneType::Graveyard,
+        ZoneType::Exile,
+        ZoneType::Library,
+    ] {
+        let mut returned = s.clone();
+        move_card(&mut returned, card, zone);
+        assert_eq!(
+            current_object(&returned, card).name,
+            "Glasspool Mimic",
+            "{zone:?}"
+        );
+        assert_eq!(value(&returned), 3, "{zone:?}");
+    }
+}
+
+#[test]
+fn glasspool_chosen_name_matches_only_the_face_cast_or_played() {
+    use crate::support::{
+        game::{inject_ability, move_to_hand},
+        inspect::card_of,
+        play::{cast_card, choose, choose_entry_value, spend_colorless},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            ability::{Ability, Actor, Effect, TriggerCondition},
+            card::SpellProfile,
+            predicate::{CardPredicate, SourceRelation},
+        },
+    };
+
+    let mut s = five_color_setup(&["Sorcerous Spyglass", "Glasspool Mimic"]);
+    cast(&mut s, "Sorcerous Spyglass");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    for (name, choose_land) in [("Glasspool Mimic", false), ("Glasspool Shore", true)] {
+        let mut s = s.clone();
+        choose_entry_value(&mut s, name);
+        let spyglass = s.battlefield_permanents_named(0, "Sorcerous Spyglass")[0];
+        let source = card_of(&s, spyglass);
+        let named = CardPredicate {
+            source_relation: Some(SourceRelation::ChosenName),
+            ..Default::default()
+        };
+        // Use the Spyglass's real name choice with both event predicates.
+        // Their different life gains identify which face matched.
+        for (condition, amount) in [
+            (TriggerCondition::casts(Actor::You, named.clone()), 1),
+            (TriggerCondition::plays_land(Actor::You, named), 2),
+        ] {
+            inject_ability(
+                &mut s,
+                source,
+                Ability::Triggered {
+                    condition,
+                    intervening_if: None,
+                    program: vec![Effect::gain_life(amount)].into(),
+                },
+            );
+        }
+        let spell = move_to_hand(&mut s, "Glasspool Mimic");
+        let land = move_to_hand(&mut s, "Glasspool Mimic");
+        cast_card(&mut s, spell);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.life(0), if choose_land { 20 } else { 21 });
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, profile: SpellProfile::BackFace, .. } if *object == land),
+        );
+        settle(&mut s);
+        assert_eq!(s.life(0), if choose_land { 22 } else { 21 });
+    }
+}
+
+#[test]
+fn glasspool_mimics_added_types_are_copiable() {
+    use crate::support::{
+        inspect::permanent_of,
+        play::{cast_clone_as, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Glasspool Mimic", "Hill Giant", "Clone"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let object = cast(&mut s, "Glasspool Mimic");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    let mimic = permanent_of(&s, object).unwrap();
+    let clone = cast_clone_as(&mut s, mimic);
+    let clone = permanent_of(&s, clone).unwrap();
+
+    for id in [mimic, clone] {
+        let view = s.game().characteristics(id);
+        assert_eq!(view.name, "Hill Giant");
+        assert!(view.has_subtype("Giant"));
+        assert!(view.has_subtype("Rogue"));
+        assert!(view.has_subtype("Shapeshifter"));
+    }
 }

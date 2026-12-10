@@ -1157,7 +1157,7 @@ fn observed_predicate_atoms(
         source_relation,
         named,
         keyword,
-        no_counters,
+        counters,
         in_combat,
         attacking_alone,
         token,
@@ -1167,9 +1167,13 @@ fn observed_predicate_atoms(
         entered_this_turn,
         from_battlefield_this_turn,
         put_into_graveyard_this_turn,
+        discarded_this_turn,
         subtypes_any,
         colors_any,
+        has_mana_symbol,
+        has_x_in_mana_cost,
         no_abilities,
+        has_flashback,
         even_mana_value,
         supertype,
         any_of: _,
@@ -1180,7 +1184,11 @@ fn observed_predicate_atoms(
         toughness_greater_than_power,
         attacked_this_turn,
         dealt_damage_this_turn,
+        has_dealt_damage_this_turn,
+        counter_put_by_you_this_turn,
+        crewed_source_this_turn,
         equipped,
+        modified,
         card_type: _,
         card_types_any: _,
         subtype,
@@ -1190,13 +1198,17 @@ fn observed_predicate_atoms(
     } = rule;
     // Whether an Equipment is attached needs the other permanents' rows.
     let unknown = *equipped
+        || *modified
         || *attacking_alone
         || source_relation.is_some()
         || subtype.is_some()
         || !subtypes_any.is_empty()
         || !colors_any.is_empty()
+        || has_mana_symbol.is_some()
+        || *has_x_in_mana_cost
         || *no_abilities
-        || *no_counters
+        || *has_flashback
+        || !counters.is_unconstrained()
         || with_counter.is_some()
         || keyword.is_some_and(|k| k != Keyword::Flying);
     let creature = permanent.map_or(c.card_types.is_creature, value::is_creature);
@@ -1219,6 +1231,9 @@ fn observed_predicate_atoms(
             && !attacking
             && !attacked_this_turn
             && !dealt_damage_this_turn
+            && !has_dealt_damage_this_turn
+            && counter_put_by_you_this_turn.is_none()
+            && !crewed_source_this_turn
             && !tapped
             && !entered_this_turn
             && !from_battlefield_this_turn
@@ -1257,6 +1272,7 @@ fn observed_predicate_atoms(
         || (*token && !p.is_token)
         || *from_battlefield_this_turn
         || *put_into_graveyard_this_turn
+        || *discarded_this_turn
         || !rule.accepts_name(&p.characteristics.name)
     {
         return Some(false);

@@ -23,6 +23,44 @@ fn prowess_resolves_above_the_noncreature_spell() {
     settle(&mut s);
 }
 
+#[test]
+fn prowess_ignores_artifact_creatures_and_land_plays() {
+    use crate::support::play::play_land;
+    let mut s = five_color_setup(&["Monastery Swiftspear", "Juggernaut", "Abandon Attachments"]);
+    let swift = s.force_permanent_on_battlefield(0, "Monastery Swiftspear");
+    play_land(&mut s, "Mountain");
+    assert!(s.game().state.stack_objects.is_empty());
+    s.set_player_mana_pool(0, "4");
+    cast(&mut s, "Juggernaut");
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(swift).pt(), (1, 2));
+
+    s.set_player_mana_pool(0, "1U");
+    cast(&mut s, "Abandon Attachments");
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(swift).pt(), (2, 3));
+}
+
+#[test]
+fn prowess_still_resolves_if_the_noncreature_spell_is_countered() {
+    use crate::support::cards::counter_pending_spell;
+    let mut s = five_color_setup(&[
+        "Monastery Swiftspear",
+        "Abandon Attachments",
+        "Counterspell",
+    ]);
+    let swift = s.force_permanent_on_battlefield(0, "Monastery Swiftspear");
+    s.set_player_mana_pool(0, "1U");
+    let spell = cast(&mut s, "Abandon Attachments");
+    s.set_player_mana_pool(1, "UU");
+    counter_pending_spell(&mut s, spell, 1);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(s.game().characteristics(swift).pt(), (1, 2));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(swift).pt(), (2, 3));
+}
+
 /// The ten gain-lands enter tapped, gain 1 life as they enter and pay either
 /// of their two colors, and no other.
 #[test]

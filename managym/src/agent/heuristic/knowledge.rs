@@ -199,32 +199,41 @@ impl Effects {
 
     fn compile(effects: &'static [Effect], kicked: bool) -> Self {
         let mut result = Self::default();
-        for effect in effects {
-            if let Effect::TargetClause {
-                requirement,
-                effects,
-            } = effect
-            {
-                let mut clause = Self {
-                    targeting: vec![requirement.clone()],
-                    ..Self::default()
-                };
-                clause.visit(effects, kicked, 1.0, 1);
-                result.clauses.push(clause);
-            } else {
-                result.visit(std::slice::from_ref(effect), kicked, 1.0, 1);
-            }
-        }
-        if result.clauses.is_empty() {
+        // Clauses that act on nothing only declare targets, so the whole
+        // program is read together against all of them.
+        let flat = !effects.iter().any(
+            |effect| matches!(effect, Effect::TargetClause { effects, .. } if !effects.is_empty()),
+        );
+        if flat {
             result.targeting = effect_target_requirements(effects).into_owned();
+        }
+        for effect in effects {
+            match effect {
+                Effect::TargetClause {
+                    requirement,
+                    effects,
+                } if !flat => {
+                    let mut clause = Self {
+                        targeting: vec![requirement.clone()],
+                        ..Self::default()
+                    };
+                    clause.visit(effects, kicked, 1.0, 1);
+                    result.clauses.push(clause);
+                }
+                _ => result.visit(std::slice::from_ref(effect), kicked, 1.0, 1),
+            }
         }
         result
     }
 
     fn add_modes(&mut self, rule: &'static Modes, kicked: bool) {
         let Modes { modes, .. } = rule;
-        for mode in modes {
-            let mode = Self::compile(mode, kicked);
+        for effects in modes {
+            let mut mode = Self::compile(effects, kicked);
+            // A bullet that declares no target reads the enclosing clause's.
+            if mode.targeting.is_empty() && effects.iter().any(Effect::reads_target) {
+                mode.targeting = self.targeting.clone();
+            }
             for part in mode.parts() {
                 self.mana |= part.mana;
             }
@@ -242,22 +251,30 @@ impl Effects {
             .any(|effects| effects.polarity == Polarity::Harmful)
     }
 
-    fn set_targeting(&mut self, requirements: &[TargetRequirement]) {
-        if self.clauses.is_empty() {
-            self.targeting = requirements.to_vec();
-        } else {
-            for (clause, requirement) in self.clauses.iter_mut().zip(requirements) {
-                clause.targeting[0] = requirement.clone();
-            }
-        }
-    }
-
     pub(super) fn target(&self, clause: usize) -> Option<&TargetSpec> {
         self.targeting.get(clause).map(|target| &target.spec)
     }
 
+    /// The spec a back-reference ("it") reads: the active clause's.
+    fn referenced_target(&self, what: &ObjectSelector) -> Option<&TargetSpec> {
+        matches!(
+            what,
+            ObjectSelector::Target(None)
+                | ObjectSelector::Targets
+                | ObjectSelector::TargetAndSameName(None)
+        )
+        .then(|| self.target(0))
+        .flatten()
+    }
+
     fn mark(&mut self, target: &'static ObjectSelector, polarity: Polarity) {
-        if target.target_spec().is_some() || matches!(target, ObjectSelector::ClauseTarget(_)) {
+        visit_recipients(target, &mut |recipient| {
+            self.mark_recipient(recipient, polarity)
+        });
+    }
+
+    fn mark_recipient(&mut self, target: &'static ObjectSelector, polarity: Polarity) {
+        if names_chosen_target(target) {
             self.polarity.include(polarity);
         }
         if let ObjectSelector::Each {
@@ -292,7 +309,7 @@ impl Effects {
                 Polarity::Beneficial
             },
         );
-        self.self_pump |= matches!(target, ObjectSelector::This | ObjectSelector::ExactSource);
+        self.self_pump |= matches!(target, ObjectSelector::This);
         self.pump.add(power, toughness);
     }
 
@@ -351,8 +368,7 @@ impl Effects {
                     // "Look at the top N cards. Put up to `max` of them into
                     // your hand (or onto the battlefield) and the rest on the
                     // bottom" selects cards; moving the rest removes nothing.
-                    if let (ObjectSelector::LibraryTop(_), Some(to)) =
-                        (from, selected_destination(effects))
+                    if let (true, Some(to)) = (from.is_library_top(), selected_destination(effects))
                     {
                         let count = match max {
                             EffectValue::Fixed(n) => *n as f32,
@@ -371,18 +387,36 @@ impl Effects {
                     self.visit(if_declined, kicked, 0.25 * weight, repeat);
                 }
                 Effect::DealDamage { amount, what, by } => {
-                    self.mark(what, Polarity::Harmful);
-                    self.bite |= by.is_some() && matches!(amount, EffectValue::Property { .. });
-                    if !self.bite {
+                    let mut hits_each_opponent = false;
+                    let mut hits_objects_or_targets = false;
+                    visit_recipients(what, &mut |recipient| match recipient {
+                        ObjectSelector::Players(who) => {
+                            hits_each_opponent |= *who == PlayerSelector::EachOpponent;
+                        }
+                        _ => {
+                            hits_objects_or_targets = true;
+                            self.mark_recipient(recipient, Polarity::Harmful);
+                        }
+                    });
+                    if hits_each_opponent {
+                        self.burn.add(amount, repeat);
+                    }
+                    if !hits_objects_or_targets {
+                        continue;
+                    }
+                    let power_bite = by.is_some() && matches!(amount, EffectValue::Property { .. });
+                    if power_bite
+                        && matches!(by, Some(ObjectSelector::ClauseTarget(0)))
+                        && matches!(what, ObjectSelector::ClauseTarget(1))
+                    {
+                        self.bite_sources = 1;
+                    } else if power_bite {
+                        self.bite = true;
+                    } else {
                         self.damage.add(amount, repeat);
                     }
                 }
-                Effect::DealDamageToPlayer {
-                    player: PlayerSelector::EachOpponent,
-                    amount,
-                    ..
-                }
-                | Effect::LoseLife {
+                Effect::LoseLife {
                     player: PlayerSelector::EachOpponent,
                     amount,
                 }
@@ -392,11 +426,6 @@ impl Effects {
                 Effect::LoseLife {
                     player: PlayerSelector::Target(_) | PlayerSelector::TargetClause(_),
                     amount,
-                }
-                | Effect::DealDamageToPlayer {
-                    player: PlayerSelector::Target(_) | PlayerSelector::TargetClause(_),
-                    amount,
-                    ..
                 } => {
                     self.polarity.include(Polarity::Harmful);
                     self.damage.add(amount, repeat);
@@ -409,8 +438,8 @@ impl Effects {
                     self.mark(what, Polarity::Harmful);
                     self.counter = true;
                 }
-                Effect::CounterUnlessPays { cost, x, .. } => {
-                    self.polarity.include(Polarity::Harmful);
+                Effect::CounterUnlessPays { what, cost, x, .. } => {
+                    self.mark(what, Polarity::Harmful);
                     self.counter = true;
                     self.counter_tax = Some(cost);
                     self.counter_tax_x = x.as_deref();
@@ -437,7 +466,8 @@ impl Effects {
                 Effect::Move { what, to, .. }
                     if matches!(to, ZoneType::Hand | ZoneType::Battlefield)
                         && what
-                            .target_spec()
+                            .declared_target()
+                            .or_else(|| self.referenced_target(what))
                             .is_some_and(|spec| spec.accepts_zone(ZoneType::Graveyard)) =>
                 {
                     self.mark(what, Polarity::Beneficial);
@@ -447,23 +477,21 @@ impl Effects {
                     what,
                     to: ZoneType::Hand,
                     ..
-                } if what.target_spec().is_some()
-                    || matches!(what, ObjectSelector::ClauseTarget(_)) =>
-                {
+                } if names_chosen_target(what) => {
                     self.remove(what, Removal::Bounce);
                 }
                 Effect::GainControl { what, duration, .. } => {
                     self.remove(what, Removal::Control);
-                    self.lasting |= *duration != EffectDuration::EndOfTurn;
-                }
-                Effect::TargetCreaturesDealPowerDamageToLastTarget => {
-                    self.polarity.include(Polarity::Harmful);
-                    self.bite_sources = 1;
+                    self.lasting |= !matches!(
+                        duration,
+                        EffectDuration::EndOfTurn | EffectDuration::EndOfCombat
+                    );
                 }
                 Effect::Prepare { what } => self.mark(what, Polarity::Beneficial),
                 Effect::Unprepare { what } => self.mark(what, Polarity::Harmful),
                 Effect::Unattach { what } => self.mark(what, Polarity::Harmful),
                 Effect::Harness { what } => self.mark(what, Polarity::Beneficial),
+                Effect::Suspect { what } => self.mark(what, Polarity::Harmful),
                 Effect::Connive { what } => self.mark(what, Polarity::Beneficial),
                 Effect::Untap { what } => {
                     self.mark(what, Polarity::Beneficial);
@@ -473,6 +501,12 @@ impl Effects {
                     on,
                     kind: CounterKind::PlusOnePlusOne,
                     amount,
+                }
+                | Effect::MoveCounters {
+                    to: on,
+                    kind: CounterKind::PlusOnePlusOne,
+                    count: amount,
+                    ..
                 } => {
                     let count = estimate(amount) as i32 * repeat;
                     self.boost(on, count, count);
@@ -505,30 +539,34 @@ impl Effects {
                         }
                         Modification::AddKeywords(keywords) => {
                             self.mark(affected, Polarity::Beneficial);
-                            self.self_pump |= matches!(
-                                affected,
-                                ObjectSelector::This | ObjectSelector::ExactSource
-                            );
+                            self.self_pump |= matches!(affected, ObjectSelector::This);
                             self.pump.keywords = self.pump.keywords.union(*keywords);
                         }
                         Modification::LoseAllAbilities
                         | Modification::LoseNonManaAbilities
                         | Modification::SetBasePt { .. }
-                        | Modification::CantActivateAbilities => {
-                            self.remove(affected, Removal::Disable)
+                        | Modification::Restriction(
+                            Restriction::CantActivateAbilities
+                            | Restriction::CantActivateNonmanaAbilities,
+                        ) => self.remove(affected, Removal::Disable),
+                        Modification::Restriction(Restriction::CantBlock) => {
+                            self.remove(affected, Removal::CantBlock)
                         }
-                        Modification::CantBlock => self.remove(affected, Removal::CantBlock),
-                        Modification::DoesntUntap => self.remove(affected, Removal::Freeze),
-                        Modification::CantBeBlocked => self.mark(affected, Polarity::Beneficial),
+                        Modification::Restriction(
+                            Restriction::DoesntUntap | Restriction::CantBecomeUntapped,
+                        ) => self.remove(affected, Removal::Freeze),
+                        Modification::Restriction(Restriction::CantBeBlocked) => {
+                            self.mark(affected, Polarity::Beneficial)
+                        }
                         Modification::BecomeCreature => {
-                            self.animates_source |= matches!(
-                                affected,
-                                ObjectSelector::This | ObjectSelector::ExactSource
-                            );
+                            self.animates_source |= matches!(affected, ObjectSelector::This);
                         }
                         _ => (),
                     }
-                    self.lasting |= *duration != EffectDuration::EndOfTurn;
+                    self.lasting |= !matches!(
+                        duration,
+                        EffectDuration::EndOfTurn | EffectDuration::EndOfCombat
+                    );
                 }
                 Effect::Attach { what, .. } => {
                     self.mark(what, Polarity::Beneficial);
@@ -566,9 +604,13 @@ impl Effects {
                 Effect::Amass { count, .. } => {
                     self.tokens += weight * repeat as f32 * estimate(count) / 2.0
                 }
-                Effect::Scry { count } | Effect::Surveil { count } => {
+                Effect::Scry { count } => {
                     self.filters_draws = true;
                     self.cards += 0.22 * weight * *count as f32
+                }
+                Effect::Surveil { count } => {
+                    self.filters_draws = true;
+                    self.cards += 0.22 * weight * estimate(count)
                 }
                 Effect::GainLife { amount } => {
                     self.life += weight * repeat as f32 * estimate(amount)
@@ -684,7 +726,8 @@ impl Profile {
             if matches!(
                 condition,
                 TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This
+                    subject: TriggerSubject::This,
+                    ..
                 }
             ) {
                 profile.entry_bonus += impact;
@@ -726,7 +769,9 @@ impl Profile {
                         attached_removal = match rule.kind {
                             Restriction::CantAttackOrBlock
                             | Restriction::CantActivateNonmanaAbilities => Some(Removal::Disable),
-                            Restriction::DoesntUntap => Some(Removal::Freeze),
+                            Restriction::DoesntUntap | Restriction::CantBecomeUntapped => {
+                                Some(Removal::Freeze)
+                            }
                             _ => attached_removal,
                         };
                     }
@@ -755,20 +800,15 @@ impl Profile {
                             profile.attachment.keywords =
                                 profile.attachment.keywords.union(*keywords);
                         }
-                        Modification::SetBasePt { .. }
-                        | Modification::LoseAllAbilities
-                        | Modification::CantActivateAbilities => {
+                        Modification::SetBasePt { .. } | Modification::LoseAllAbilities => {
                             attached_removal = Some(Removal::Disable);
                         }
-                        Modification::DoesntUntap => {
-                            attached_removal = Some(Removal::Freeze);
-                            profile.attached_restrictions.push(Restriction::DoesntUntap);
-                        }
-                        Modification::CantBlock => attached_removal = Some(Removal::CantBlock),
                         _ => (),
                     }
                 }
-            } else {
+            } else if effect.modifications.iter().any(|modification| {
+                !matches!(modification, Modification::StateBasedActionDoesntApply(_))
+            }) {
                 profile.board_bonus += if matches!(
                     &effect.scope,
                     StaticScope::Matching { whose, .. } if whose.controlled_by == Actor::You
@@ -779,15 +819,17 @@ impl Profile {
                 };
             }
         }
+        // A bite declared ahead of the whole program may take several biters.
+        let biters = p
+            .spell_effects
+            .iter()
+            .any(|e| matches!(e, Effect::TargetClause { effects, .. } if effects.is_empty()))
+            .then(|| p.target_requirements())
+            .and_then(|clauses| clauses.first().map(|clause| clause.max))
+            .unwrap_or(1);
         for spell in std::iter::once(&mut profile.spell).chain(profile.kicked.iter_mut()) {
-            if !p.targeting.is_empty() {
-                spell.set_targeting(&p.targeting);
-                for mode in &mut spell.modes {
-                    mode.set_targeting(&p.targeting);
-                }
-            }
             if spell.bite_sources > 0 {
-                spell.bite_sources = p.targeting.first().map_or(1, |req| req.max);
+                spell.bite_sources = biters;
             }
             if aura
                 && (profile.attachment.power < 0
@@ -866,6 +908,28 @@ pub(super) fn profile(key: i32, spell_profile: u8) -> Option<&'static Profile> {
     }
 }
 
+/// Whether a recipient is one chosen target the heuristic can mark. A sweep
+/// over `AllTargets`, or the players of another clause, says nothing about the
+/// side of any single slot.
+fn names_chosen_target(selector: &ObjectSelector) -> bool {
+    selector.reads_target()
+        && !matches!(
+            selector,
+            ObjectSelector::AllTargets | ObjectSelector::Players(PlayerSelector::TargetClause(_))
+        )
+}
+
+fn visit_recipients<'a>(selector: &'a ObjectSelector, visit: &mut impl FnMut(&'a ObjectSelector)) {
+    match selector {
+        ObjectSelector::Union(members) => {
+            for member in members {
+                visit_recipients(member, visit);
+            }
+        }
+        recipient => visit(recipient),
+    }
+}
+
 /// Where a selection from the library's top puts the chosen cards, when it
 /// takes them into the hand or onto the battlefield.
 fn selected_destination(effects: &[Effect]) -> Option<ZoneType> {
@@ -877,4 +941,31 @@ fn selected_destination(effects: &[Effect]) -> Option<ZoneType> {
         } => Some(*to),
         _ => None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn end_the_festivities_scores_both_sweep_and_burn() {
+        let pack = default_content_pack();
+        let card = pack
+            .definition(pack.definition_id("End the Festivities").unwrap())
+            .unwrap();
+        let effects = Effects::compile(&card.printed.spell_effects, false);
+        assert!(effects.sweep.is_some());
+        assert_eq!((effects.damage.fixed, effects.burn.fixed), (1, 1));
+    }
+
+    #[test]
+    fn player_damage_to_you_is_not_removal_or_burn() {
+        let effects = Effects::compile(
+            Box::leak(Box::new([Effect::deal_damage(2, ObjectSelector::you())])),
+            false,
+        );
+        assert!(effects.damage == Damage::default() && effects.burn == Damage::default());
+        assert!(effects.polarity == Polarity::Unknown);
+        assert!(effects.sweep.is_none() && !effects.bite);
+    }
 }

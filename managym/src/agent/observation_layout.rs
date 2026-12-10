@@ -8,6 +8,11 @@
 //! the per-array description `managym.observation_layout()` publishes.
 //! Capacities (cards, permanents, actions, events, facts) stay the caller's
 //! allocation contract and are published as `None` extents.
+//!
+//! Legacy `v11` columns and widths are frozen for `0.4.0` removal: do not
+//! append columns or bump ABI widths. Project new mechanic state into
+//! `Observation`, `Experience`, `Scene`, `text_observation`, and `Academy`,
+//! and mark it `Excluded("v11 policy inputs are frozen")` in `observability.rs`.
 
 use std::collections::BTreeMap;
 
@@ -303,6 +308,7 @@ columns! { turn_state {
     31: COMBAT_PHASES => ("combat_phases", ValueLayout::COUNT),
     32: END_STEPS => ("end_steps", ValueLayout::COUNT),
     33: FLIPPED_COIN => ("flipped_coin", ValueLayout::FLAG),
+    34: PLAYS_OUTSIDE_HAND => ("plays_outside_hand", ValueLayout::COUNT),
 } }
 
 columns! { card {
@@ -434,6 +440,8 @@ columns! { permanent {
     // An Aura enchanting a player (CR 303.4, 702.5d), relative to the viewer.
     64: ATTACHED_TO_ME => ("attached_to_me", ValueLayout::FLAG),
     65: ATTACHED_TO_OPPONENT => ("attached_to_opponent", ValueLayout::FLAG),
+    // Cast with its additional cost paid (kicker, Sneak); CR 400.7d.
+    66: KICKED => ("kicked", ValueLayout::FLAG),
 } }
 
 // One row per spell or ability on the stack, top first (input v11). The
@@ -488,6 +496,8 @@ columns! { stack {
     45: PAID_AMOUNT => ("paid_amount", ValueLayout::NUMBER_TENTHS),
     46: CAST_FROM_GRAVEYARD => ("cast_from_graveyard", ValueLayout::FLAG),
     47: PRINTED_LOYALTY => ("printed_loyalty", ValueLayout::COUNT),
+    // The defender a Sneak spell enters attacking (CR 702.190b).
+    48: SNEAK_DEFENDER => ("sneak_defender", ValueLayout::OBJECT_REFERENCE),
 } }
 
 columns! { action {
@@ -761,7 +771,7 @@ columns! { relation {
     24: REFERENCE => ("reference", ValueLayout::OBJECT_REFERENCE),
     25: REFERENCE_PLAYER => ("reference_player", ValueLayout::new(ValueKind::Category { size: 2 }, "0 absent, 1 agent, 2 opponent", "0..2")),
     26: HYBRID_FIRST => ("hybrid_first", ValueLayout::new(ValueKind::Category { size: 7 }, "Color index + 1; 7 means two generic", "0..7")),
-    27: HYBRID_SECOND => ("hybrid_second", ValueLayout::new(ValueKind::Category { size: 6 }, "Color index + 1; 0 absent", "0..6")),
+    27: HYBRID_SECOND => ("hybrid_second", ValueLayout::new(ValueKind::Category { size: 6 }, "Color index + 1; 0 on a payment pip means two life", "0..6")),
     28: DECISION => ("decision", ValueLayout::new(ValueKind::Category { size: MAX_DECISION_CODE as u16 }, "Frame decision code. Kind-9 rows: delayed frequency 1 once / 2 each match", "nonnegative integer codes")),
     29: ORDINAL => ("ordinal", ValueLayout::new(ValueKind::Selector, "Reference ordinal + 1; kind 10 is effect-execution reference slot", "nonnegative integers; 0 absent")),
     30: RESOLUTIONS_THIS_TURN => ("resolutions_this_turn", ValueLayout::COUNT),
@@ -919,6 +929,7 @@ fn fact_row_kind(kind: FactKind) -> (&'static str, &'static str) {
         FactKind::ChosenOpponent => ("chosen_opponent", "id: viewer-relative chosen opponent token; value: 1"),
         FactKind::ChosenParity => ("chosen_parity", "id: Parity::Odd or Parity::Even token; value: 1"),
         FactKind::CombatDamageSource => ("combat_damage_source", "object: the damaged player; source_definition: the source's shown definition as it dealt combat damage this turn (0 face down); value: 1 if it was legendary then"),
+        FactKind::CounterPutThisTurn => ("counter_put_this_turn", "id: counter kind token its controller put on this permanent this turn; value: 1"),
         FactKind::SetName => ("set_name", "id: set-name token; value: 1"),
         FactKind::Keyword => ("keyword", "id: keyword token; value: 1"),
         FactKind::SetCreatureType => ("set_creature_type", "id: creature-type token; value: 1"),
@@ -1102,7 +1113,7 @@ pub fn observation_layout(policy_history: bool) -> BTreeMap<String, ArrayLayout>
         (2, "Target: clause, ordinal, reference_definition/reference/reference_player, legal_at_resolution_start and division (assigned share)"),
         (3, "Event context: reference_definition/reference/reference_player"),
         (4, "Sacrifice: reference_definition/reference/reference_player"),
-        (5, "Hybrid payment: hybrid_first/hybrid_second are alternative colors"),
+        (5, "Alternative payment pip: hybrid_first/hybrid_second encode mana options; second 0 means two life, with first 0 meaning any mana"),
         (6, "Mana output: mode, mana_white..mana_colorless and restricted flag; generic retains header cost"),
         (7, "Inherited ability lender: reference_definition/reference/reference_player"),
         (8, "Remembered subject: reference_definition/reference/reference_player and ordinal"),
@@ -1213,12 +1224,14 @@ mod tests {
                     assert!(!column.value.encoding.is_empty() && !column.value.range.is_empty());
                 }
             }
-            // Numeric ABI: changing a width is a layout change that checkpoints see.
+            // Frozen legacy v11 ABI (scheduled for 0.4.0 removal): do not append
+            // columns or bump these widths; mark new state
+            // `Excluded("v11 policy inputs are frozen")` in observability.rs.
             for (key, width, abi) in [
                 ("agent_player", player::WIDTH, 80),
                 ("agent_cards", card::WIDTH, 58),
-                ("agent_permanents", permanent::WIDTH, 66),
-                ("player_turn_state", turn_state::WIDTH, 34),
+                ("agent_permanents", permanent::WIDTH, 67),
+                ("player_turn_state", turn_state::WIDTH, 35),
                 ("actions", action::WIDTH, 31),
                 (
                     "events",
@@ -1239,10 +1252,17 @@ mod tests {
                 ("known_hand", known_hand::WIDTH, 2),
             ] {
                 assert_eq!(layout[key].columns.len(), width, "{key}");
-                assert_eq!(width, abi, "{key}");
+                assert_eq!(
+                    width, abi,
+                    "{key}: legacy v11 ABI is frozen for 0.4.0 removal; do not widen"
+                );
             }
             assert_eq!(layout["stack"].columns.len(), stack::WIDTH);
-            assert_eq!(stack::WIDTH, 48);
+            assert_eq!(
+                stack::WIDTH,
+                49,
+                "stack: legacy v11 ABI is frozen for 0.4.0 removal; do not widen"
+            );
             assert_eq!(stack::VALID - stack::FLYING, KEYWORD_COUNT);
             assert_eq!(relation::THIS_TURN - relation::FLYING, KEYWORD_COUNT);
             assert_eq!(layout["agent_permanents"].columns[24].name, "definition");

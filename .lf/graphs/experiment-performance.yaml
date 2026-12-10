@@ -1,10 +1,11 @@
+# Sync once, then measure and improve against that fixed base: syncing between
+# passes would move the baseline and mix main's changes into each measurement.
 - loop:
+    - cmd: sync
     - experiment-measure
     - loop:
-        - loop:
-            - cmd: sync
-            - experiment-implement               # one measured improvement; updates scratch/plan.md and decides: next slice or review
-        - experiment-performance-review          # decides: another bottleneck, or done
+        - experiment-implement                   # one measured improvement; updates scratch/plan.md
+        - experiment-performance-review          # decides: another bottleneck (iterate), or done
     - compress
     - review-and-publish
     - interactive: ship-review

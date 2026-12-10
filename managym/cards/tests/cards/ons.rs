@@ -11,6 +11,35 @@ use managym::{
 };
 
 #[test]
+fn goblin_sharpshooter_untaps_when_a_creature_dies_but_skips_its_untap_step() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{activate, bolt},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Goblin Sharpshooter", "Gray Ogre", "Lightning Bolt"]);
+    let shooter = s.force_permanent_on_battlefield(0, "Goblin Sharpshooter");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, shooter);
+    activate(&mut s, shooter, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 19);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(tapped(&s, shooter));
+
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    assert!(!tapped(&s, shooter));
+    activate(&mut s, shooter, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 18);
+}
+
+#[test]
 fn insurrection_untaps_and_steals_every_creature_with_haste_this_turn() {
     let mut s = five_color_setup(&["Insurrection", "Gray Ogre"]);
     let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");

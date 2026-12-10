@@ -7,7 +7,7 @@ from shutil import copytree
 from typing import Literal
 from unittest.mock import Mock, call
 
-from etude.records import Continuation
+from etude.records import Continuation, RunRecord
 from etude.train.read import read
 from etude.train.tracking import Stopped
 import numpy as np
@@ -301,7 +301,7 @@ def test_resume_requires_the_saved_learning_settings(
         experiment="test", run="policy", clocks=CLOCKS, directory=track
     ) as run:
         self_play(settings, run, updates=1)
-        parent = run.files.run_file()
+        parent = RunRecord.read(run.files.root)
         assert parent is not None
     records = out / "runs/test/policy/_training"
     config_path = records / "config.json"

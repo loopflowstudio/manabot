@@ -1,0 +1,6 @@
+mh1.force_of_negation
+mh1.goblin_oriflamme
+mh1.good_fortune_unicorn
+mh1.prismatic_vista
+mh1.ravenous_giant
+mh1.sunbaked_canyon

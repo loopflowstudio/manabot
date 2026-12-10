@@ -1,5 +1,6 @@
 use crate::{cast_prepared_insets, support::game::Scenario};
 use managym::state::cost_modification::{CostModification, CostSubject};
+use managym::state::permanent::Designation;
 use managym::state::permission::LeaveStack;
 
 use managym::state::{ability::PaymentCost, predicate::CardPredicate};
@@ -33,7 +34,6 @@ fn croaking_counterpart_prepares_unwind_history_without_copy_exceptions() {
     };
     use managym::state::{
         card::CardType,
-        effect::Modification,
         game_object::{ObjectKind, PlayerId, Target},
         mana::Color,
         player::ManaPayment,
@@ -66,10 +66,9 @@ fn croaking_counterpart_prepares_unwind_history_without_copy_exceptions() {
         view.colors.iter().copied().collect::<Vec<_>>(),
         [Color::Green]
     );
-    assert!(s
-        .game()
-        .effects_on(frog)
-        .any(|effect| effect.modification == Modification::Prepared));
+    assert!(s.game().state.permanents[frog]
+        .as_ref()
+        .is_some_and(|p| p.has_designation(Designation::Prepared)));
 
     let copies = s
         .game()
@@ -97,17 +96,15 @@ fn unwind_history_with_no_legal_target_does_not_surveil_or_reprepare() {
         inspect::{card_of, find_owned_card_off_battlefield, top_spell, zone_of},
         play::{bolt, cast_card, settle},
     };
-    use managym::state::{
-        effect::Modification, game_object::Target, player::ManaPayment, zone::ZoneType,
-    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
 
     let mut s = five_color_unfunded_setup(&["Diviner of Victory", "Gray Ogre", "Lightning Bolt"]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     let diviner = enter_battlefield(&mut s, "Diviner of Victory");
     let is_prepared = |s: &Scenario| {
-        s.game()
-            .effects_on(diviner)
-            .any(|effect| effect.modification == Modification::Prepared)
+        s.game().state.permanents[diviner]
+            .as_ref()
+            .is_some_and(|p| p.has_designation(Designation::Prepared))
     };
     assert!(is_prepared(&s));
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -146,7 +143,6 @@ fn prepared_spells_accept_independent_alternative_costs() {
     use managym::{
         flow::cast_permission::PlayGrant,
         state::{
-            effect::Modification,
             game_object::PlayerId,
             mana::ManaCost,
             permission::{PlayCost, PlayDuration, PlayTerms},
@@ -183,10 +179,9 @@ fn prepared_spells_accept_independent_alternative_costs() {
         assert_eq!(spell.spent.total(), spent);
         assert_eq!(spell.cast_from, ZoneType::Exile);
         assert!(spell.from_prepared);
-        assert!(!s
-            .game()
-            .effects_on(improviser)
-            .any(|effect| effect.modification == Modification::Prepared));
+        assert!(!s.game().state.permanents[improviser]
+            .as_ref()
+            .is_some_and(|p| p.has_designation(Designation::Prepared)));
         settle(&mut s);
         assert_eq!(
             s.battlefield_permanents_named(0, "Heartwood Token").len(),
@@ -646,7 +641,7 @@ fn minus_x_loyalty_survives_target_selection_payment_and_resolution() {
                 effects: vec![
                     Effect::TargetClause {
                         requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
-                        effects: vec![Effect::return_to_hand(ObjectSelector::Target(
+                        effects: vec![Effect::return_to_hand(ObjectSelector::target(
                             TargetSpec::creature(),
                         ))],
                     },
@@ -830,6 +825,7 @@ fn empower_reuses_existing_tokens_and_chooses_only_one() {
             let object = card_of(&branch, oath);
             branch.game_mut().state[object].replacement_effects =
                 vec![ReplacementEffect::EntersWithCounters {
+                    tapped_if: None,
                     on: EntryScope::other_you_control(CardPredicate::card_type(
                         CardType::Planeswalker,
                     )),
@@ -1199,13 +1195,11 @@ fn proxy_protects_the_next_cast_and_plan_counts_only_noncreature_casts() {
         .agent
         .effects
         .iter()
-        .find(|effect| effect.modification == "CantBeCountered")
+        .find(|effect| effect.modification == "GrantStatic")
         .unwrap();
-    assert!(permission
-        .description
-        .as_deref()
-        .unwrap()
-        .contains("next spell you cast"));
+    let description = permission.description.as_deref().unwrap();
+    assert!(description.contains("next spell you cast"));
+    assert!(description.contains("can't be countered"));
     InputRows::read(&waiting, &ObservationEncoderConfig::default()).unwrap();
     for expected in [ZoneType::Battlefield, ZoneType::Graveyard] {
         s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
@@ -1217,7 +1211,7 @@ fn proxy_protects_the_next_cast_and_plan_counts_only_noncreature_casts() {
             .as_deref()
             .unwrap_or_default()
             .iter()
-            .find(|effect| effect.effect.modification == "CantBeCountered");
+            .find(|effect| effect.effect.modification == "GrantStatic");
         if expected == ZoneType::Battlefield {
             InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
             assert_eq!(
@@ -5186,9 +5180,9 @@ fn warriors_blades_only_offers_targets_with_payable_equip_costs() {
 #[test]
 fn twinned_vision_draws_two_only_when_cast_from_outside_hand() {
     use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
         inspect::{top_spell, zone_of},
-        play::{cast, cast_card, castable, resolve_top, select_card, settle},
+        play::{cast, cast_card, resolve_top, select_card, settle},
     };
     use managym::agent::observation::Observation;
     use managym::state::{
@@ -5204,11 +5198,9 @@ fn twinned_vision_draws_two_only_when_cast_from_outside_hand() {
     cast_card(&mut s, hand_cast);
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
-    let flashback = plant_in_graveyard(&mut s, 0, "Twinned Vision");
     let discard = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     s.set_player_mana_pool(0, "1UR");
-    assert!(castable(&mut s, flashback));
-    cast_card(&mut s, flashback);
+    cast_card(&mut s, hand_cast);
     select_card(&mut s, discard);
     assert_eq!(top_spell(&s).spent.total(), 3);
     let original = top_spell(&s).object;
@@ -5230,7 +5222,7 @@ fn twinned_vision_draws_two_only_when_cast_from_outside_hand() {
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Library), library - 4);
     assert_eq!(zone_of(&s, discard), Some(ZoneType::Graveyard));
-    assert_eq!(zone_of(&s, flashback), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, original), Some(ZoneType::Exile));
 }
 
 #[test]
@@ -6037,7 +6029,12 @@ fn twinned_vision_flashback_hybrid_is_announced_before_colored_reduction() {
         inspect::top_spell,
         play::{cast_card, castable, select_card},
     };
-    use managym::state::{mana::ManaCost, player::ManaPayment};
+    use managym::state::{
+        effect::{Affected, EffectDuration, Modification},
+        game_object::PlayerId,
+        mana::ManaCost,
+        player::ManaPayment,
+    };
     let mut s =
         five_color_unfunded_setup(&["Twinned Vision", "Gray Ogre", "Geist of Saint Thalia"]);
     let vision = plant_in_graveyard(&mut s, 0, "Twinned Vision");
@@ -6046,17 +6043,29 @@ fn twinned_vision_flashback_hybrid_is_announced_before_colored_reduction() {
     s.set_player_mana_pool(0, "1U");
     assert!(!castable(&mut s, vision));
 
-    let reducer = s.force_permanent_on_battlefield(0, "Geist of Saint Thalia");
-    let reducer = s.game().permanent_object(reducer).unwrap();
-    s.game_mut().state[reducer].statics = vec![CostModification::reduce(
+    let discount = CostModification::reduce(
         CostSubject::spells(CardPredicate::default()),
         ManaCost::parse("{U}"),
-    )
-    .into()];
-    assert!(castable(&mut s, vision));
-    cast_card(&mut s, vision);
-    select_card(&mut s, discard);
-    assert_eq!(top_spell(&s).spent.total(), 2);
+    );
+    let mut recorded = s.clone();
+    let player = PlayerId(0);
+    recorded.game_mut().apply_continuous(
+        None,
+        player,
+        [Affected::Player(player)],
+        Modification::SpellCost(discount.clone().into()),
+        EffectDuration::EndOfTurn,
+    );
+    let reducer = s.force_permanent_on_battlefield(0, "Geist of Saint Thalia");
+    let reducer = s.game().permanent_object(reducer).unwrap();
+    s.game_mut().state[reducer].statics = vec![discount.into()];
+
+    for game in [&mut s, &mut recorded] {
+        assert!(castable(game, vision));
+        cast_card(game, vision);
+        select_card(game, discard);
+        assert_eq!(top_spell(game).spent.total(), 2);
+    }
 }
 
 #[test]
@@ -7832,7 +7841,7 @@ fn bloodline_recollector_prepares_after_three_creature_deaths() {
         s.advance_to_active_step(active, StepKind::End);
         assert!(matches!(
             s.game().state.stack_objects.as_slice(),
-            [ability @ StackObject::TriggeredAbility(_)] if ability.source_object() == source
+            [ability @ StackObject::TriggeredAbility(_)] if ability.source_object() == Some(source)
         ));
         settle(s);
     };
@@ -9414,7 +9423,7 @@ fn jiang_yanggu_alone_and_titanbones_towering_heart_use_committed_discards() {
                 Some(ZoneType::Exile)
             );
         }
-        let turns_discards = 1 + u32::from(has_hand);
+        let turns_discards = 1 + u16::from(has_hand);
         assert_eq!(line.game().state.turn.history[0].cards_drawn, draws + 1);
         assert_eq!(
             line.game().state.turn.history[0].cards_discarded,
@@ -9482,6 +9491,7 @@ fn titanbones_discard_trigger_is_one_discard_event_by_subject() {
                 whose: Actor::You,
                 predicate: CardPredicate::default(),
                 except_from: None,
+                per: managym_state::ability::Per::Object,
             },
             intervening_if: None,
             program: vec![Effect::gain_life(100)].into(),
@@ -10175,8 +10185,11 @@ fn danitha_disjunction_counts_overlapping_alternatives_once() {
 
     s.set_player_mana_pool(0, "3");
     let equipment = move_to_hand(&mut s, "Fireshrieker");
-    s.game_mut().state[equipment].targeting =
-        vec![TargetRequirement::one(TargetSpec::creature_you_control())];
+    s.game_mut().state[equipment].spell_effects.push(
+        managym::state::ability::Effect::declare_target(TargetRequirement::one(
+            TargetSpec::creature_you_control(),
+        )),
+    );
     // Check each alternative separately, then their union without the turn limit.
     for condition in conditions {
         let mut branch = s.clone();
@@ -14062,12 +14075,7 @@ fn diviner_keeps_its_spell_through_ability_type_and_copy_changes() {
         "Diviner of Victory"
     );
     s.assert_zone_size(0, ZoneType::Exile, 1);
-    assert!(!s
-        .game()
-        .state
-        .effects
-        .on(card_of(&s, receiver))
-        .any(|effect| effect.modification == Modification::Prepared));
+    assert!(!s.game().is_prepared(card_of(&s, receiver)));
 
     let island_values = copy(&s, island);
     for modification in [
@@ -14136,7 +14144,7 @@ fn coursework_removes_the_prepare_copy_and_a_fizzled_cast_still_spends_it() {
         inspect::{card_of, find_owned_card_off_battlefield, zone_of},
         play::{cast_card, castable, enter_and_settle, settle},
     };
-    use managym::state::{effect::Modification, game_object::Target, zone::ZoneType};
+    use managym::state::{game_object::Target, zone::ZoneType};
     let mut s =
         response_priority_setup(&["Diviner of Victory", "Infinite Coursework", "Gray Ogre"]);
     s.game_mut().skip_trivial = false;
@@ -14163,12 +14171,7 @@ fn coursework_removes_the_prepare_copy_and_a_fizzled_cast_still_spends_it() {
     let target = card_of(&s, ogre);
     s.game_mut().move_object(target, ZoneType::Graveyard);
     let source = card_of(&s, diviner);
-    assert!(!s
-        .game()
-        .state
-        .effects
-        .on(source)
-        .any(|effect| effect.modification == Modification::Prepared));
+    assert!(!s.game().is_prepared(source));
     let library = s.zone_size(0, ZoneType::Library);
     settle(&mut s);
     assert_eq!(
@@ -14196,7 +14199,6 @@ fn diviners_prepare_copy_can_be_cast_free_and_still_unprepares_it() {
     use managym::{
         flow::cast_permission::PlayGrant,
         state::{
-            effect::Modification,
             game_object::{PlayerId, Target},
             permission::{PlayCost, PlayDuration, PlayTerms},
         },
@@ -14225,12 +14227,7 @@ fn diviners_prepare_copy_can_be_cast_free_and_still_unprepares_it() {
     settle(&mut s);
     assert!(s.game().permanent_object(ogre).is_none());
     let source = card_of(&s, diviner);
-    assert!(!s
-        .game()
-        .state
-        .effects
-        .on(source)
-        .any(|effect| effect.modification == Modification::Prepared));
+    assert!(!s.game().is_prepared(source));
 }
 
 // Release notes: fra/prepare #14 (CR 723.3c)
@@ -14355,7 +14352,7 @@ fn fra_life_gain_triggers_once_per_simultaneous_lifelink_source() {
         assert_eq!(
             stack
                 .iter()
-                .filter(|item| item.source_object() == source)
+                .filter(|item| item.source_object() == Some(source))
                 .count(),
             2,
             "{} must trigger for each source of life gain",
@@ -14438,7 +14435,7 @@ fn fra_life_gain_counters_resolve_after_lethal_combat_damage() {
                 .state
                 .stack_objects
                 .iter()
-                .any(|item| { item.source_object() == source_object }));
+                .any(|item| { item.source_object() == Some(source_object) }));
             if lethal {
                 assert!(branch
                     .battlefield_permanents_named(0, victim_name)
@@ -14474,14 +14471,13 @@ fn through_upkeep(
     spell: &str,
 ) -> Option<managym::state::game_object::ObjectId> {
     use crate::support::play::settle;
-    use managym::state::{effect::Modification, game_object::PlayerId, zone::ZoneType};
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
     s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
     s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
     settle(s);
-    let prepared = s
-        .game()
-        .effects_on(creature)
-        .any(|effect| effect.modification == Modification::Prepared);
+    let prepared = s.game().state.permanents[creature]
+        .as_ref()
+        .is_some_and(|p| p.has_designation(Designation::Prepared));
     let copy = s
         .game()
         .state
@@ -14495,10 +14491,9 @@ fn through_upkeep(
 }
 
 fn is_unprepared(s: &Scenario, creature: managym::state::game_object::PermanentId) -> bool {
-    use managym::state::effect::Modification;
-    !s.game()
-        .effects_on(creature)
-        .any(|effect| effect.modification == Modification::Prepared)
+    !s.game().state.permanents[creature]
+        .as_ref()
+        .is_some_and(|p| p.has_designation(Designation::Prepared))
 }
 
 #[test]

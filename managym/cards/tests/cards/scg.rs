@@ -1,6 +1,47 @@
 //! Scourge card behavior.
 
 #[test]
+fn stifle_counters_the_ability_and_the_sacrifice_stays_paid() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, offered_targets, zone_of},
+        play::{activate, cast, cast_card, castable, play_land, select_card, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&[
+        "Stifle",
+        "Goblin Bombardment",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let bombardment = s.force_permanent_on_battlefield(0, "Goblin Bombardment");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let fodder = card_of(&s, ogre);
+    let stifle = force_new_card_in_hand(&mut s, 0, "Stifle");
+    play_land(&mut s, "Island");
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(!castable(&mut s, stifle));
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(!castable(&mut s, stifle));
+    activate(&mut s, bombardment, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    select_card(&mut s, fodder);
+    assert_eq!(zone_of(&s, fodder), Some(ZoneType::Graveyard));
+    let ability = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
+    cast_card(&mut s, stifle);
+    assert_eq!(offered_targets(&s), vec![ability]);
+    assert!(s.choose_target(ability));
+    settle(&mut s);
+    s.assert_life(1, 17);
+    assert_eq!(zone_of(&s, fodder), Some(ZoneType::Graveyard));
+}
+
+#[test]
 fn foundations_5d_fierce_empath() {
     crate::assert_optional_revealed_search(
         "Fierce Empath",

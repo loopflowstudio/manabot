@@ -761,11 +761,14 @@ fn returns_next_turn(board: &Board<'_>, p: &PermanentData) -> bool {
         && !attached_restriction(board, p.id, Restriction::CantAttackOrBlock)
         && (!p.tapped
             || (p.counters.get("stun").copied().unwrap_or(0) == 0
-                && !p
-                    .effects
-                    .iter()
-                    .any(|e| e.modification == "DoesntUntap" && e.duration != "EndOfTurn")
-                && !attached_restriction(board, p.id, Restriction::DoesntUntap)))
+                && !p.effects.iter().any(|e| {
+                    matches!(
+                        e.modification.as_str(),
+                        "DoesntUntap" | "CantBecomeUntapped"
+                    ) && !matches!(e.duration.as_str(), "EndOfTurn" | "EndOfCombat")
+                })
+                && !attached_restriction(board, p.id, Restriction::DoesntUntap)
+                && !attached_restriction(board, p.id, Restriction::CantBecomeUntapped)))
 }
 
 fn declared_attack(p: Fighter<'_>) -> Attack<'_> {

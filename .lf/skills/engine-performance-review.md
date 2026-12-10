@@ -10,5 +10,5 @@ Verify the optimization delivers a real, behavior-identical speedup on the same 
 3. **Record what held and what didn't** in `.lf/scratch/plan.md` (filing pre-existing global hotspots as `engine-performance` follow-ups on `card-perf` branches).
 
 ## Loop decision
-- **`iterate`:** a profile shows another credible gain or an unprofiled regression remains.
-- **`advance`:** none remains (note what was ruled out; clearing the 10% budget floor alone doesn't finish optimization).
+- **`iterate`:** boards are still paying for work they don't need, an unprofiled regression remains, or the profile shows easy, credible headroom worth taking.
+- **`advance`:** no worthwhile headroom remains (note what was ruled out; clearing CI's budget floor is a safety net, not a sign to stop).

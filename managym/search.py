@@ -277,12 +277,37 @@ class RolloutValues:
     by_depth: FloatArray  # [depth, worlds, actions], carrying finished results forward
     commands: NDArray[np.int64]
     terminal: NDArray[np.bool_]
+    truncated_decisions: int
+    # [worlds, actions], valid for nonterminal leaves
+    leaf_turns: FloatArray | None = None
 
 
 Evaluate = Callable[
     [managym.ObservationBatch], tuple[NDArray[np.floating], NDArray[np.floating]]
 ]
 FORWARD_ROWS = 1024
+
+
+def truncated_action_slots(
+    vector: managym.VectorEnv,
+    rows: Sequence[tuple[managym.ObservationBatch, int]],
+    active: Sequence[bool],
+    capacity: int,
+) -> list[int]:
+    """Read native offers only where the encoded row could have hit the cap."""
+    counts: dict[managym.ObservationBatch, list[int]] = {}
+    saturated = []
+    for (batch, row), live in zip(rows, active, strict=True):
+        if live and batch not in counts:
+            counts[batch] = batch.action_counts
+        saturated.append(live and counts[batch][row] == capacity)
+    if not any(saturated):
+        return []
+    return [
+        slot
+        for slot, frame in enumerate(vector.semantic_decision_frames_json(saturated))
+        if frame is not None and len(DecisionFrame.from_json(frame).offers) > capacity
+    ]
 
 
 def policy_probabilities(
@@ -358,28 +383,39 @@ def rollout_values(
     check: Callable[[], None],
     profiler: PhaseTimer | None = None,
     command_trace: list[list[int]] | None = None,
+    _read_turns: Callable[[managym.ObservationBatch], FloatArray] | None = None,
+    _turn_limits: Sequence[int] | None = None,
+    _rollout_mana_payment: managym.ManaPayment | None = None,
 ) -> list[RolloutValues]:
     """Step one native Command per live branch and evaluate each ply's frontier.
 
-    Terminal results use the native winner. Cutoffs use the signed value from
-    the next chooser's perspective. Only forwards over the row bound split a
-    frontier. Deadline checks bracket native steps and inference. An optional
-    trace receives one row per vector step, with -1 for inactive slots.
+    Terminal results use the native winner. At a cutoff, the next chooser's
+    estimate is signed for the root viewer and carried forward. The internal
+    turn cutoff uses one absolute native turn per root and reads the policy
+    frontier. Only forwards over the row bound split a frontier. Deadline
+    checks bracket native steps and inference. An optional trace receives
+    one row per vector step, with -1 for inactive slots.
     """
     if depth < 1:
         raise ValueError("rollouts require positive depth")
     if forward_rows < 1:
         raise ValueError("rollouts require a positive forward row limit")
+    if _turn_limits is not None:
+        if len(_turn_limits) != len(roots):
+            raise ValueError("turn cutoffs require one limit per root")
+        if _read_turns is None:
+            raise ValueError("turn cutoffs require a frontier turn reader")
     grouped: dict[tuple[bool, bool], list[tuple[int, managym.SlotLoad]]] = {}
     weights_by_root: list[FloatArray] = []
     spans: list[slice] = []
     choices: list[int] = []
     viewers: list[int] = []
+    branch_turn_limits: list[int] = []
     rngs: list[np.random.Generator] = []
     # The evaluator controls both branch seats even when the live game uses a
     # built-in opponent. Retain visible history without appending to memory.
-    options = managym.RestoreOptions._rollout()
-    for root in roots:
+    options = managym.RestoreOptions._rollout(mana_payment=_rollout_mana_payment)
+    for root_index, root in enumerate(roots):
         weights = np.asarray(root.weights, dtype=np.float64)
         shape = (len(root.worlds), len(root.actions))
         if (
@@ -417,6 +453,10 @@ def rollout_values(
                 rngs.append(np.random.default_rng(seeds[row][col]))
         weights_by_root.append(weights)
         spans.append(slice(start, len(choices)))
+        if _turn_limits is not None:
+            branch_turn_limits.extend(
+                [_turn_limits[root_index]] * (len(choices) - start)
+            )
 
     pools = []
     with _phase(profiler, "load"):
@@ -445,12 +485,15 @@ def rollout_values(
             check()
 
     commands = np.zeros(len(choices), dtype=np.int64)
+    truncated_decisions = np.zeros(len(choices), dtype=np.int64)
+    action_cap = layout.limits.actions
     terminal = np.zeros(len(choices), dtype=np.bool_)
     values = np.zeros(len(choices), dtype=np.float64)
+    leaf_turns = np.zeros_like(values) if _read_turns is not None else None
     by_depth = np.empty((depth, len(choices)), dtype=np.float64)
     for ply in range(depth):
         rows: list[tuple[managym.ObservationBatch, int]] = []
-        pending: list[tuple[int, int]] = []
+        pending: list[tuple[RolloutSlots, int, int]] = []
         for pool in pools:
             if not any(pool.active):
                 continue
@@ -475,6 +518,17 @@ def rollout_values(
             actors = pool.vector.current_agent_indices()
             winners = pool.vector.winner_indices()
             slot_rows = pool.vector.observation_rows()
+            if action_overflow == "first-legal":
+                live = [
+                    active and not ended
+                    for active, ended in zip(
+                        pool.active, pool.outcomes["terminated"], strict=True
+                    )
+                ]
+                for slot in truncated_action_slots(
+                    pool.vector, slot_rows, live, action_cap
+                ):
+                    truncated_decisions[pool.indices[slot]] += 1
             for slot, (index, active) in enumerate(
                 zip(pool.indices, pool.active, strict=True)
             ):
@@ -490,8 +544,9 @@ def rollout_values(
                     )
                 else:
                     rows.append(slot_rows[slot])
-                    pending.append((index, actors[slot]))
+                    pending.append((pool, slot, actors[slot]))
 
+        continued = False
         for start in range(0, len(rows), forward_rows):
             check()
             with _phase(profiler, "gather"):
@@ -505,24 +560,38 @@ def rollout_values(
                     for at, (source, row) in enumerate(chunk)
                 ):
                     batch = batch.gather(chunk)
+            turns = _read_turns(batch) if _read_turns is not None else None
             logits, estimates = evaluate(batch)
             check()
             if estimates.shape != (len(chunk),) or not np.isfinite(estimates).all():
                 raise SearchError("mirror_numerical_failure", "Invalid rollout values.")
             with _phase(profiler, "sample"):
                 probabilities = policy_probabilities(logits, batch.action_counts)
-                for (index, actor), p, estimate in zip(
-                    pending[start : start + forward_rows],
-                    probabilities,
-                    estimates,
-                    strict=True,
+                for row, ((pool, slot, actor), p, estimate) in enumerate(
+                    zip(
+                        pending[start : start + forward_rows],
+                        probabilities,
+                        estimates,
+                        strict=True,
+                    )
                 ):
+                    index = pool.indices[slot]
                     values[index] = estimate if actor == viewers[index] else -estimate
+                    if turns is not None:
+                        turn = turns[row]
+                        leaf_turns[index] = turn
+                        if (
+                            _turn_limits is not None
+                            and turn >= branch_turn_limits[index]
+                        ):
+                            pool.active[slot] = False
+                            continue
                     if ply + 1 < depth:
                         choices[index] = int(rngs[index].choice(len(p), p=p))
+                        continued = True
 
         by_depth[ply] = values
-        if not pending:
+        if not continued:
             by_depth[ply + 1 :] = values
             break
 
@@ -537,6 +606,8 @@ def rollout_values(
                 by_depth[:, span].reshape(depth, *shape),
                 commands[span].reshape(shape),
                 terminal[span].reshape(shape),
+                int(truncated_decisions[span].sum()),
+                leaf_turns[span].reshape(shape) if leaf_turns is not None else None,
             )
         )
     return results

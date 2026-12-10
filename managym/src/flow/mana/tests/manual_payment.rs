@@ -1,6 +1,7 @@
 //! Constructed positions for manual mana activations, their callers and their costs.
 mod coupled_boards;
 
+use crate::state::card::{ManaPaymentAssist, ManaPaymentAssists};
 use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::state::{ability::PaymentCost, payment::How};
 use crate::{
@@ -118,6 +119,133 @@ fn cast_only_card(game: &mut Game, player: PlayerId, name: &str) {
 }
 
 #[test]
+fn phyrexian_cast_waits_for_the_player_in_auto_mode() {
+    let player = PlayerId(0);
+    let mut game = payment_game(419, [("Forest", 38), ("Swamp", 1), ("Gray Ogre", 1)]);
+    game.keep_opening_hands();
+    game.mana_payment[player.0] = ManaPayment::Auto;
+    let forest = game
+        .scenario_force_battlefield(player, "Forest", true)
+        .unwrap();
+    let swamp = game
+        .scenario_force_battlefield(player, "Swamp", true)
+        .unwrap();
+    let spell = only_card_in_main(&mut game, player, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::parse("{1}{B/P}"));
+    game.tick().unwrap();
+    let cast = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .find(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
+        .unwrap()
+        .clone();
+    step_action(&mut game, cast).unwrap();
+    let life = Action::ChooseMode {
+        player,
+        mode: Color::Black as usize,
+    };
+    let pay = Action::PayCost { player };
+    assert!(game.action_space().unwrap().actions.contains(&life));
+    assert!(game.action_space().unwrap().actions.contains(&pay));
+    assert_eq!(
+        game.action_description(&life).as_deref(),
+        Some("Pay 2 life for {B/P}")
+    );
+    let context = game.decision_context(player).unwrap();
+    assert_eq!(context.mana_cost.0.as_deref(), Some("{1}{B/P}"));
+    assert_eq!(context.mana_progress.unwrap().remaining, "{1}{B/P}");
+    let frame = game.semantic_decision_frame().unwrap();
+    let index = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|action| *action == life)
+        .unwrap();
+    let preview = game
+        .payment_preview(player, frame.revision, &frame.fingerprint, index)
+        .unwrap();
+    assert_eq!(preview.state, PaymentPreviewState::NotApplicable);
+    crate::scene::project(&game).unwrap().admit().unwrap();
+    assert_eq!(game.state.players[player.0].life, 20);
+    assert!(!game.state.permanents[forest].as_ref().unwrap().tapped);
+    assert!(!game.state.permanents[swamp].as_ref().unwrap().tapped);
+
+    let mut mana = game.clone();
+    step_action(&mut mana, pay).unwrap();
+    assert_eq!(mana.state.players[player.0].life, 20);
+    assert!(mana.state.permanents[swamp].as_ref().unwrap().tapped);
+    assert!(mana.state.permanents[forest].as_ref().unwrap().tapped);
+    let [StackObject::Spell(spell)] = mana.state.stack_objects.as_slice() else {
+        panic!("the mana-paid spell should be on the stack");
+    };
+    assert_eq!(spell.spent.life(), 0);
+    assert_eq!(spell.spent.mana().len(), 2);
+
+    step_action(&mut game, life).unwrap();
+    assert_eq!(game.state.players[player.0].life, 18);
+    assert_ne!(
+        game.state.permanents[swamp].as_ref().unwrap().tapped,
+        game.state.permanents[forest].as_ref().unwrap().tapped
+    );
+    let [StackObject::Spell(spell)] = game.state.stack_objects.as_slice() else {
+        panic!("the life-paid spell should be on the stack");
+    };
+    assert_eq!(spell.spent.life(), 2);
+    assert_eq!(spell.spent.mana().len(), 1);
+}
+
+#[test]
+fn phyrexian_cast_counts_a_mana_ability_life_fee() {
+    let player = PlayerId(0);
+    let mut game = payment_game(
+        419,
+        [("Forest", 38), ("Sunbaked Canyon", 1), ("Gray Ogre", 1)],
+    );
+    game.keep_opening_hands();
+    let canyon = game
+        .scenario_force_battlefield(player, "Sunbaked Canyon", true)
+        .unwrap();
+    let spell = only_card_in_main(&mut game, player, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::parse("{W}{B/P}"));
+    let cast = |game: &Game| {
+        game.action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .find(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
+            .cloned()
+    };
+    game.state.players[player.0].life = 2;
+    game.tick().unwrap();
+    assert!(cast(&game).is_none());
+
+    game.state.players[player.0].life = 4;
+    game.tick().unwrap();
+    let cast = cast(&game).unwrap();
+    step_action(&mut game, cast).unwrap();
+    let life = Action::ChooseMode {
+        player,
+        mode: Color::Black as usize,
+    };
+    step_action(&mut game, life).unwrap();
+    assert_eq!(game.state.players[player.0].life, 4);
+    step_action(
+        &mut game,
+        Action::ActivateAbility {
+            player,
+            permanent: canyon,
+            ability_index: 0,
+        },
+    )
+    .unwrap();
+    step_action(&mut game, Action::ChooseMode { player, mode: 1 }).unwrap();
+    assert_eq!(game.state.players[player.0].life, 1);
+}
+
+#[test]
 fn resolving_cast_payornot_mana_ability() {
     let player = PlayerId(0);
     let mut game = payment_game(
@@ -191,6 +319,97 @@ fn resolving_cast_payornot_mana_ability() {
 }
 
 #[test]
+fn rallier_counts_each_waterbend_or_mana_tap_once_at_priority() {
+    let player = PlayerId(0);
+    let mut game = payment_game(
+        343,
+        [
+            ("Forest", 38),
+            ("Water Tribe Rallier", 1),
+            ("Llanowar Elves", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    let rallier = game
+        .scenario_force_battlefield(player, "Water Tribe Rallier", false)
+        .unwrap();
+    let elves = game
+        .scenario_force_battlefield(player, "Llanowar Elves", true)
+        .unwrap();
+    game.mana_payment[player.0] = ManaPayment::Auto;
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("2"), None);
+    game.tick().unwrap();
+    let activate = Action::ActivateAbility {
+        player,
+        permanent: rallier,
+        ability_index: 0,
+    };
+    assert!(!game.action_space().unwrap().actions.contains(&activate));
+
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("1"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_action(&mut game, activate).unwrap();
+    assert!(matches!(
+        game.state.stack_objects.last(),
+        Some(StackObject::ActivatedAbility(_))
+    ));
+    assert!(game.live_permanent(rallier).tapped && game.live_permanent(elves).tapped);
+    assert_eq!(game.pooled_mana(player), Mana::default());
+}
+
+#[test]
+fn counted_sacrifices_offer_only_cards_that_can_fund_delve() {
+    use crate::state::card::AdditionalCost;
+
+    let player = PlayerId(0);
+    let mut game = payment_game(
+        343,
+        [("Gray Ogre", 4), ("Runeclaw Bear", 4), ("Forest", 32)],
+    );
+    game.keep_opening_hands();
+    let spell = only_card_in_main(&mut game, player, "Gray Ogre");
+    let soldier = game.create_token("token.soldier", player).unwrap();
+    let token = game.live_permanent(soldier).object;
+    let [ogre, bear] = ["Gray Ogre", "Runeclaw Bear"].map(|name| {
+        let id = game.scenario_force_battlefield(player, name, true).unwrap();
+        game.live_permanent(id).object
+    });
+    game.state[spell].mana_cost = Some(ManaCost::parse("2"));
+    game.state[spell].mana_assists = ManaPaymentAssists::new([ManaPaymentAssist::Delve]);
+    game.state[spell].additional_costs =
+        vec![AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
+            predicate: CardPredicate::creature(),
+            another: false,
+            count: 2,
+            attached_to_source: false,
+        }))];
+    game.scenario_refresh_priority().unwrap();
+    let cast = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
+        .unwrap();
+    game.step(cast).unwrap();
+
+    let select = |object| Action::SelectCard { player, object };
+    assert_eq!(
+        game.action_space().unwrap().actions,
+        [select(ogre), select(bear)]
+    );
+    assert!(game.pay_with_object(player, token).is_err());
+    step_action(&mut game, select(bear)).unwrap();
+    assert_eq!(game.action_space().unwrap().actions, [select(ogre)]);
+    assert!(game.pay_with_object(player, bear).is_err());
+    step_action(&mut game, select(ogre)).unwrap();
+}
+
+#[test]
 fn non_x_activation_can_waterbend_before_committing_multiple_sacrifices() {
     let player = PlayerId(0);
     let mut game = payment_game(343, [("Gray Ogre", 4), ("Forest", 36)]);
@@ -207,6 +426,7 @@ fn non_x_activation_can_waterbend_before_committing_multiple_sacrifices() {
             predicate: CardPredicate::creature(),
             another: true,
             count: 2,
+            attached_to_source: false,
         })],
         effects: vec![Effect::gain_life(1)],
         ..Default::default()
@@ -311,7 +531,7 @@ fn owned_activation_keeps_its_targets_and_effect_when_mana_ends_the_grant() {
             } else {
                 2.into()
             },
-            ObjectSelector::Target(TargetSpec::player()),
+            ObjectSelector::target(TargetSpec::player()),
         );
         let scope = StaticScope::you_control(CardPredicate {
             named: Some("Gray Ogre".into()),
@@ -405,6 +625,98 @@ fn owned_activation_keeps_its_targets_and_effect_when_mana_ends_the_grant() {
             game.state.players[opponent.0].life,
             if announces_x { 19 } else { 18 }
         );
+    }
+}
+
+#[test]
+fn phyrexian_mana_fee_leaves_the_saved_callers_life_choice() {
+    let player = PlayerId(0);
+    for coupled in [false, true] {
+        let mut game = payment_game(419, [("Forest", 37), ("Swamp", 1), ("Gray Ogre", 2)]);
+        game.keep_opening_hands();
+        game.mana_floats[player.0] = ManaFloats::Off;
+        let source = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let swamp = game
+            .scenario_force_battlefield(player, "Swamp", true)
+            .unwrap();
+        let mut costs = vec![PaymentCost::source(How::Tapped)];
+        if coupled {
+            costs.push(PaymentCost::AddCounters {
+                kind: CounterKind::PlusOnePlusOne,
+                count: 1,
+            });
+        }
+        let source_object = game.permanent_object(source).unwrap();
+        game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("{B/P}"),
+            costs,
+            effects: vec![Effect::add_mana(Mana::parse("R"))],
+            ..Default::default()
+        }];
+        assert_eq!(game.payment_model(player, None).coupled.is_some(), coupled);
+        let spell = only_card_in_main(&mut game, player, "Gray Ogre");
+        game.state[spell].mana_cost = Some(ManaCost::parse("{R}{W/P}"));
+        game.tick().unwrap();
+        let cast = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .find(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
+            .unwrap()
+            .clone();
+        step_action(&mut game, cast).unwrap();
+        step_action(
+            &mut game,
+            Action::ActivateAbility {
+                player,
+                permanent: source,
+                ability_index: 0,
+            },
+        )
+        .unwrap();
+        let fee_life = Action::ChooseMode {
+            player,
+            mode: Color::Black as usize,
+        };
+        let pay = Action::PayCost { player };
+        assert!(game.action_space().unwrap().actions.contains(&pay));
+        assert_eq!(
+            game.action_description(&fee_life).as_deref(),
+            Some("Pay 2 life for {B/P}")
+        );
+        assert_eq!(game.state.players[0].life, 20);
+        crate::scene::project(&game).unwrap().admit().unwrap();
+
+        for (fee, life_left, swamp_tapped) in [(pay.clone(), 20, true), (fee_life, 18, false)] {
+            let mut branch = game.clone();
+            step_action(&mut branch, fee).unwrap();
+            assert_eq!(branch.state.players[0].life, life_left);
+            assert_eq!(
+                branch.state.permanents[swamp].as_ref().unwrap().tapped,
+                swamp_tapped
+            );
+            step_action(&mut branch, Action::ChooseMode { player, mode: 0 }).unwrap();
+            step_action(
+                &mut branch,
+                Action::ChooseMode {
+                    player,
+                    mode: Color::White as usize,
+                },
+            )
+            .unwrap();
+            if branch.action_space().unwrap().actions.contains(&pay) {
+                step_action(&mut branch, pay.clone()).unwrap();
+            }
+            assert_eq!(branch.state.players[0].life, life_left - 2);
+            let [StackObject::Spell(spell)] = branch.state.stack_objects.as_slice() else {
+                panic!("the caller should be on the stack");
+            };
+            assert_eq!(spell.spent.life(), 2);
+            assert_eq!(spell.spent.mana().len(), 1);
+        }
     }
 }
 
@@ -604,8 +916,8 @@ fn fixed_mana_suffix_reads_life_through_damage_replacement() {
         .unwrap();
     let object = game.permanent_object(source).unwrap();
     game.state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
-        source: DamageSource::any(Actor::You),
-        recipient: DamageRecipient::any(Actor::You),
+        source: DamageSource::controlled_by(Actor::You),
+        recipient: DamageRecipient::player_or_their_permanents(Actor::You),
         combat: Some(false),
         transform: DamageTransform::add(EffectValue::this_turn_count(
             PlayerSelector::You,
@@ -618,6 +930,20 @@ fn fixed_mana_suffix_reads_life_through_damage_replacement() {
         effects: vec![Effect::gain_life(1)],
         ..Default::default()
     }];
+    let citadel_damage = |game: &Game| {
+        let scan = game.shared_payment_sources(player);
+        scan.sources
+            .iter()
+            .find(|source| source.permanent == citadel)
+            .unwrap()
+            .abilities[0]
+            .life_delta
+    };
+    assert_eq!(citadel_damage(&game), -3);
+    let mut fork = game.clone();
+    fork.change_life(player, 1);
+    assert_eq!(citadel_damage(&fork), -4);
+    assert_eq!(citadel_damage(&game), -3);
     announce_activation(&mut game, player, source);
     let activate = |permanent| Action::ActivateAbility {
         player,
@@ -638,6 +964,69 @@ fn fixed_mana_suffix_reads_life_through_damage_replacement() {
     assert_eq!(game.state.players[0].life, 1);
     assert!(game.pending_choice.is_none());
     assert_eq!(game.state.stack_objects.len(), 1);
+}
+
+#[test]
+fn mana_triggers_keep_battlefield_order_and_read_delayed_bonuses_at_production() {
+    use crate::{
+        flow::trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
+        state::{
+            ability::{DelayedExpiry, DelayedFrequency},
+            game_object::AbilitySource,
+        },
+    };
+
+    let player = PlayerId(0);
+    let mut game = payment_game(490, [("Forest", 38), ("Heartbeat of Spring", 2)]);
+    game.keep_opening_hands();
+    let land = game
+        .scenario_force_battlefield(player, "Forest", true)
+        .unwrap();
+    let [first, second] = std::array::from_fn(|_| {
+        let id = game
+            .scenario_force_battlefield(player, "Heartbeat of Spring", true)
+            .unwrap();
+        game.permanent_object(id).unwrap()
+    });
+    game.state
+        .zones
+        .reposition(ZoneType::Battlefield, player, second, 0);
+    let tapped = game.tapped_for_mana(player, land);
+    let bonuses = |game: &Game| {
+        game.production_bonuses(player, &tapped)
+            .into_iter()
+            .map(|bonus| (bonus.source, bonus.printed_index))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(bonuses(&game), [(second, Some(0)), (first, Some(0))]);
+    assert_eq!(game.producible_mana(player), Mana::parse("GGG"));
+
+    game.phase_out([game.lookup_current_permanent(second).unwrap()]);
+    assert_eq!(bonuses(&game), [(first, Some(0))]);
+    let can_pay_red =
+        |game: &Game| game.can_pay_with_mana_abilities(player, &ManaCost::parse("R"), None);
+    assert!(!can_pay_red(&game));
+    let board = game.layer_board();
+    let land_object = game.permanent_object(land).unwrap();
+    game.add_delayed_trigger(DelayedTrigger {
+        source_identity: AbilitySource::exact(land_object),
+        controller: player,
+        event: DelayedTriggerEvent::TappedForMana(Box::new(CardPredicate::card_type(
+            CardType::Land,
+        ))),
+        effects: DelayedEffects::new(vec![Effect::add_mana(Mana::parse("R"))]),
+        remembered: vec![],
+        frequency: DelayedFrequency::Once,
+        expiry: DelayedExpiry::Never,
+        x: 0,
+    });
+    assert!(Arc::ptr_eq(&board, &game.layer_board()));
+    assert_eq!(bonuses(&game), [(first, Some(0)), (land_object, None)]);
+    assert_eq!(game.producible_mana(player), Mana::parse("GGR"));
+    assert!(can_pay_red(&game));
+    game.state.delayed_triggers_mut().clear();
+    assert!(!can_pay_red(&game));
+    assert_eq!(game.producible_mana(player), Mana::parse("GG"));
 }
 
 #[test]
@@ -1089,7 +1478,8 @@ fn repeatable_mana_suffix_uses_the_stack() {
         ],
         ..Default::default()
     }];
-    assert!(!game.characteristics(permanent).activated_abilities[0].is_mana_ability());
+    assert!(!game.characteristics(permanent).activated_abilities[0].pays_inline());
+    assert!(game.characteristics(permanent).activated_abilities[0].is_mana_ability());
     assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("U"), None));
     game.tick().unwrap();
 
@@ -1145,15 +1535,16 @@ fn counter_cost_cannot_be_replenished_by_another_counter_only_mana_ability() {
             effects: green(),
             ..Default::default()
         };
-        assert!(!ability.is_mana_ability());
+        assert!(!ability.pays_inline());
         assert!(ability.mana_choices().is_none());
+        assert!(ability.is_mana_ability());
     }
     let ability = ActivatedAbilityDefinition {
         costs: vec![remove(plus)],
         effects: green(),
         ..Default::default()
     };
-    assert!(ability.is_mana_ability());
+    assert!(ability.pays_inline());
 }
 
 fn counter_replacement_mana_setup(output: Effect) -> (Env, PermanentId) {
@@ -1371,17 +1762,13 @@ fn mana_counter_cost_preserves_enclosing_payment() {
         let ogre_object = game.permanent_object(ogre).unwrap();
         game.state[ogre_object].activated_abilities[0]
             .effects
-            .push(Effect::DealDamageToPlayer {
-                by: None,
-                player: PlayerSelector::You,
-                amount: EffectValue::Fixed(1),
-            });
+            .push(Effect::deal_damage(1, ObjectSelector::you()));
         game.state[ogre_object].replacement_effects =
             [DamageTransform::Double, DamageTransform::PreventAll]
                 .into_iter()
                 .map(|transform| ReplacementEffect::ModifyDamage {
-                    source: DamageSource::this(),
-                    recipient: DamageRecipient::any(Actor::You),
+                    source: DamageSource::This,
+                    recipient: DamageRecipient::player_or_their_permanents(Actor::You),
                     combat: Some(false),
                     transform,
                 })
@@ -1475,14 +1862,8 @@ fn mana_counter_cost_preserves_enclosing_payment() {
                 ),
                 "{obligations:?}"
             );
-            assert_eq!(
-                &obligations[3..],
-                if resolving {
-                    &[Obligation::PayLife(2)][..]
-                } else {
-                    &[]
-                },
-            );
+            let life = [Obligation::PayLife(2.into())];
+            assert_eq!(&obligations[3..], if resolving { &life[..] } else { &[] });
             step_action(game, Action::ChooseMode { player, mode: 0 }).unwrap();
         }
 
@@ -1535,7 +1916,10 @@ fn declinable_ward_with_life_allows_floating_mana() {
         .unwrap()
         .actions
         .contains(&Action::PayCost { player }));
-    assert_eq!(game.saved_obligations(player), [Obligation::PayLife(2)]);
+    assert_eq!(
+        game.saved_obligations(player),
+        [Obligation::PayLife(2.into())]
+    );
 
     step_action(
         &mut game,
@@ -1593,6 +1977,7 @@ fn chosen_mana_sacrifice_rejects_reserved_and_stale_objects() {
             predicate: CardPredicate::namesake(),
             another: true,
             count: 2,
+            attached_to_source: false,
         })],
         effects: vec![Effect::add_mana(Mana::parse("R"))],
         ..Default::default()
@@ -1670,6 +2055,131 @@ fn chosen_mana_tap_must_leave_the_activation_fee_payable() {
 }
 
 #[test]
+fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
+    use crate::flow::turn::PhaseKind;
+
+    let player = PlayerId(0);
+    let mut game = payment_game(490, [("Forest", 36), ("Gray Ogre", 4)]);
+    game.keep_opening_hands();
+    game.state.turn.active_player = player;
+    game.state.turn.current_phase = PhaseKind::PrecombatMain as usize;
+    game.state.turn.current_step = 0;
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let object = game.permanent_object(ogre).unwrap();
+    let ability = ActivatedAbilityDefinition {
+        restrictions: ActivationRestrictions {
+            once_each_turn: true,
+            sorcery_timing: true,
+            ..Default::default()
+        },
+        effects: vec![Effect::add_mana(Mana::parse("U"))],
+        ..Default::default()
+    };
+    game.state[object].activated_abilities = vec![ability.clone()];
+    let blue = |game: &Game| {
+        assert_eq!(
+            *game.shared_payment_sources(player).sources,
+            game.payment_sources(player)
+        );
+        game.can_pay_with_mana_abilities(player, &ManaCost::parse("U"), None)
+    };
+    assert!(blue(&game));
+
+    let mut fork = game.clone();
+    fork.state.record_activation(ogre, 0, &ability);
+    assert!(!blue(&fork));
+    assert!(blue(&game));
+    fork.state.clear_permanent_turn_history(ogre);
+    assert!(blue(&fork));
+    fork.state.advance_step_from(0, [false; 2]);
+    assert!(!blue(&fork));
+    assert_eq!(game.state.revisions(), fork.state.revisions());
+
+    game.scenario_clear_hand(player);
+    game.scenario_force_card_in_hand(player, "Gray Ogre")
+        .unwrap();
+    let spell = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+    game.push_spell_to_stack(
+        game.latest_appearance(spell).unwrap(),
+        player,
+        vec![],
+        vec![],
+        Default::default(),
+    )
+    .unwrap();
+    assert!(!blue(&game));
+    let revisions = game.state.revisions();
+    game.state.stack_objects_mut().pop().unwrap();
+    assert!(blue(&game));
+    assert_eq!(game.state.revisions(), revisions);
+}
+
+#[test]
+fn tap_ceiling_rejects_a_shortfall_before_indexing_and_keeps_the_boundary_payable() {
+    let player = PlayerId(0);
+    let mut game = payment_game(490, [("Mountain", 39), ("Gray Ogre", 1)]);
+    let [land, _] = ["Mountain", "Gray Ogre"]
+        .map(|name| game.scenario_force_battlefield(player, name, true).unwrap());
+    let object = game.permanent_object(land).unwrap();
+    game.state[object].mana_abilities = vec![ManaAbility {
+        mana: Mana::parse("RR"),
+    }];
+    // The land's two modes compete for the same tap. The Ogre can waterbend.
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::add_mana(Mana::parse("UUU"))],
+        ..Default::default()
+    }];
+    let pool = Mana::parse("W");
+    let payable = |cost, split| {
+        let owed = super::waterbend(&ManaCost::parse(cost), split);
+        game.payment_model(player, None)
+            .payable(super::PaymentQuery::new(&pool, &owed))
+    };
+    assert!(!payable("2UUUW", 1));
+    assert!(game.shared_payment_sources(player).supply.get().is_none());
+    assert!(payable("1UUUW", 1));
+    assert!(!payable("1RRUW", 1));
+}
+
+#[test]
+fn summoning_sick_sources_can_waterbend_or_pay_a_nontap_mana_cost() {
+    let player = PlayerId(0);
+    let mut game = payment_game(
+        490,
+        [("Forest", 38), ("Gray Ogre", 1), ("Instant Ramen", 1)],
+    );
+    let [ogre, ramen, _land] = ["Gray Ogre", "Instant Ramen", "Forest"].map(|name| {
+        game.scenario_force_battlefield(player, name, false)
+            .unwrap()
+    });
+    let object = game.permanent_object(ogre).unwrap();
+    game.state[object].activated_abilities = vec![
+        ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::source(How::Tapped)],
+            effects: vec![Effect::add_mana(Mana::parse("U"))],
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::source(How::Sacrificed)],
+            effects: vec![Effect::add_mana(Mana::parse("R"))],
+            ..Default::default()
+        },
+    ];
+    assert_eq!(game.waterbend_candidates(player), [ogre, ramen]);
+    assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("U"), None));
+    assert!(game.can_pay_with_mana_abilities(player, &ManaCost::parse("R"), None));
+    game.state.clear_summoning_sickness(ogre);
+    assert!(game.can_pay_with_mana_abilities(player, &ManaCost::parse("U"), None));
+    game.state.tap(ogre);
+    assert_eq!(game.waterbend_candidates(player), [ramen]);
+    assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("U"), None));
+    assert!(game.can_pay_with_mana_abilities(player, &ManaCost::parse("R"), None));
+}
+
+#[test]
 fn colored_cost_with_improvise_and_reserved_tap_reuses_scan_supply() {
     use crate::flow::payment::{CostPermissionContext, Help};
 
@@ -1677,7 +2187,6 @@ fn colored_cost_with_improvise_and_reserved_tap_reuses_scan_supply() {
     let mut game = payment_game(343, [("Mountain", 39), ("Instant Ramen", 1)]);
     let [mountain, ramen] = ["Mountain", "Instant Ramen"]
         .map(|name| game.scenario_force_battlefield(player, name, true).unwrap());
-    let _scan = game.payment_scan();
     let permissions = CostPermissionContext::from_help(Help {
         improvise: true,
         ..Help::default()
@@ -1692,10 +2201,11 @@ fn colored_cost_with_improvise_and_reserved_tap_reuses_scan_supply() {
         &red,
         permissions.with_reserved_tap(Some(mountain)),
     ));
-    assert!(game.payment_sources.borrow().sources[player.0]
-        .as_ref()
+    assert!(game.state.payment_sources[player.0]
+        .get()
         .unwrap()
         .supply
+        .get()
         .is_some());
     assert!(game.payable_with_help(player, &pool, &red, permissions));
     let generic_and_red = ManaCost::parse("1R");
@@ -1787,10 +2297,7 @@ fn sacrificing_treasure_changes_battlefield_mana_conditions() {
         effects: vec![Effect::add_mana(Mana::parse("G"))],
         ..Default::default()
     }];
-    let offers_mana = |game: &Game| {
-        let _scan = game.payment_scan();
-        game.can_activate_mana_ability(player, source, 0)
-    };
+    let offers_mana = |game: &Game| game.can_activate_mana_ability(player, source, 0);
     assert!(offers_mana(&game));
     game.activate_mana_ability(player, treasure, 0).unwrap();
     assert!(!offers_mana(&game));
@@ -1839,6 +2346,7 @@ fn active_mana_upfront_decision_context_uses_mana_frame_and_keeps_spell_caller_a
                     ..Default::default()
                 },
                 count: 2,
+                another: false,
             },
             Toward::Printed,
         )],
@@ -1850,7 +2358,7 @@ fn active_mana_upfront_decision_context_uses_mana_frame_and_keeps_spell_caller_a
         game.pending_choice,
         Some(PendingChoice::Pay { .. })
     ));
-    let spell = game.state.stack_objects[0].source_object();
+    let spell = game.state.stack_objects[0].source_object().unwrap();
     step_action(
         game,
         Action::ActivateAbility {

@@ -32,6 +32,7 @@ use crate::{
             single_mode, DelayedExpiry, DelayedFrequency, Effect, TriggerCondition, TriggerEvent,
             TriggerProgram, TriggerRuleBody,
         },
+        card::CardDefId,
         game_object::{ObjectId, PlayerId, PublicId, Target},
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
@@ -109,9 +110,9 @@ pub struct VisibleReference {
 }
 
 impl VisibleReference {
-    pub(crate) fn definition(definition: Option<u32>) -> Self {
+    pub(crate) fn definition(definition: Option<CardDefId>) -> Self {
         Self {
-            definition,
+            definition: definition.and_then(CardDefId::catalog_id).map(|id| id.0),
             ..Self::default()
         }
     }
@@ -201,7 +202,7 @@ pub struct ContinuationFrame {
     /// 4 announcement, 5 resolution, 6 obligation, 7 waiting trigger,
     /// 8 trigger being placed, 9 two-pass placement cursor, 10 waiting
     /// delayed trigger (CR 603.7; `decision` names its event, see
-    /// [`delayed_event_code`]), 11 scheduled turn, 12 additional combat,
+    /// [`delayed_event_code`]), 11 scheduled turn, 12 additional combat (decision: 1 when an extra main follows),
     /// 13 player control (context: controlled player, decision: 1 combat/2 turn,
     /// mode: 0 pending/1 active; creation order), 14 delegated decision
     /// (controller: chooser, context: player whose decision it is), 15 opening hands.
@@ -225,6 +226,10 @@ pub struct ContinuationFrame {
     pub sacrifice: Option<VisibleReference>,
     pub cost: Option<[u8; 7]>,
     pub hybrid: Vec<[u8; 2]>,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub phyrexian: [u8; 5],
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub phyrexian_any: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mana_remaining: Option<UnfundedMana>,
     /// The payment has a purpose (a cast spell or an activation), so some
@@ -267,6 +272,10 @@ pub struct ContinuationFrame {
 pub struct UnfundedMana {
     pub cost: [u8; 7],
     pub hybrid: Vec<[u8; 2]>,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub phyrexian: [u8; 5],
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub phyrexian_any: u8,
 }
 
 pub const MAX_DELAYED_EVENT_CODE: u8 = 9;
@@ -394,6 +403,8 @@ impl ContinuationFrame {
     }
     fn cost(&mut self, cost: &ManaCost) {
         self.cost = Some(cost.cost);
+        self.phyrexian = cost.phyrexian;
+        self.phyrexian_any = cost.phyrexian_any;
         self.hybrid = cost
             .hybrid
             .iter()
@@ -434,8 +445,8 @@ pub(super) fn stack_receipt(object: &StackObject) -> Option<&PaymentReceipt> {
     };
     super::effect_execution::receipt_matters(
         spent,
-        Some(object.source_definition_id()),
-        Some(object.source_object()),
+        object.source_definition_id(),
+        object.source_object(),
     )
     .then_some(spent)
 }
@@ -507,14 +518,11 @@ impl<'a> VisibleObjects<'a> {
     }
 
     /// A resolving ability keeps its stack row after its source leaves view (CR 113.7a).
-    pub(crate) fn source_focus(&self, source: Option<ObjectId>) -> Vec<PublicId> {
-        source
-            .and_then(|object| {
-                self.focus_id(object)
-                    .or_else(|| self.game.resolving_abilities().next_back())
-            })
-            .into_iter()
-            .collect()
+    pub(crate) fn source_focus(&self, source: Option<ObjectId>) -> Option<PublicId> {
+        source.and_then(|object| {
+            self.focus_id(object)
+                .or_else(|| self.game.resolving_abilities().next_back())
+        })
     }
 
     pub(crate) fn object_reference(&self, object_id: ObjectId) -> VisibleReference {
@@ -539,14 +547,16 @@ impl<'a> VisibleObjects<'a> {
             Target::Permanent(id) => match game.permanent_object(id) {
                 Some(object) => self.reference(object),
                 None => VisibleReference::definition(
-                    game.departed_permanent_lki(id)
-                        .map(|lki| lki.definition_id.0),
+                    game.departed_permanent_lki(id).map(|lki| lki.definition_id),
                 ),
             },
             Target::StackSpell(_) | Target::StackAbility(_) => match stack {
                 Some(entry) => VisibleReference {
                     object: Some(entry.id().0 as i32),
-                    definition: entry.source_definition_id().catalog_id().map(|id| id.0),
+                    definition: entry
+                        .source_definition_id()
+                        .and_then(|id| id.catalog_id())
+                        .map(|id| id.0),
                     player: None,
                 },
                 // A departed spell keeps its public definition (CR 608.2h).
@@ -555,7 +565,7 @@ impl<'a> VisibleObjects<'a> {
                         .state
                         .spell_lki
                         .get(&object)
-                        .map(|spell| spell.definition_id.0),
+                        .map(|spell| spell.definition_id),
                     _ => None,
                 }),
             },
@@ -576,6 +586,8 @@ impl Game {
         let remaining = self.unfunded_mana(payer, cost);
         frame.mana_remaining = Some(UnfundedMana {
             cost: remaining.cost,
+            phyrexian: remaining.phyrexian,
+            phyrexian_any: remaining.phyrexian_any,
             hybrid: remaining
                 .hybrid
                 .iter()
@@ -728,15 +740,15 @@ impl Game {
                 ..Default::default()
             });
         }
-        if let Some(attackers) = &self.state.turn.combat_attackers {
+        if self.state.turn.combat_attackers.is_some() || self.state.turn.combat_followed_by_main {
             frames.push(ContinuationFrame {
                 kind: kind::ADDITIONAL_COMBAT,
                 controller: self.active_player().0,
+                decision: u8::from(self.state.turn.combat_followed_by_main).into(),
                 mode: Some(0),
-                attackers: Some(super::ability_description::predicate_description(
-                    attackers,
-                    "creatures",
-                )),
+                attackers: self.state.turn.combat_attackers.as_ref().map(|attackers| {
+                    super::ability_description::predicate_description(attackers, "creatures")
+                }),
                 ..Default::default()
             });
         }
@@ -744,6 +756,7 @@ impl Game {
             frames.push(ContinuationFrame {
                 kind: kind::ADDITIONAL_COMBAT,
                 controller: self.active_player().0,
+                decision: u8::from(combat.followed_by_main).into(),
                 mode: Some(index + 1),
                 attackers: combat.attackers.as_ref().map(|predicate| {
                     super::ability_description::predicate_description(predicate, "creatures")
@@ -1063,7 +1076,7 @@ impl Game {
         }
         // Stack definitions remain public after the original source departs;
         // a face-down source's ability records none (CR 708.2).
-        if let Some(definition) = object.source_definition_id().catalog_id() {
+        if let Some(definition) = object.source_definition_id().and_then(|id| id.catalog_id()) {
             frame.source.definition = Some(definition.0);
         }
         frame.targets = self.clause_targets(
@@ -1141,7 +1154,14 @@ impl Game {
                         frame.waterbend = payment.waterbends();
                         self.project_payment_cost(&mut frame, *player, payment.mana().0);
                     }
-                    CostComponent::Behold(_) => frame.decision = obligation::BEHOLD,
+                    // Several beholds show how many picks are still owed.
+                    CostComponent::Behold { remaining, .. } => {
+                        frame.decision = obligation::BEHOLD;
+                        if *remaining > 1 {
+                            frame.mode = Some(usize::from(*remaining));
+                        }
+                    }
+                    CostComponent::Blight(_) => {}
                     // A cost of several taps shows how many are still owed.
                     CostComponent::Tap(cost, _)
                         if cost.count
@@ -1216,7 +1236,8 @@ impl Game {
                 }
             }
             PendingChoice::AdditionalCost { object, cast, .. }
-            | PendingChoice::KickerChoice { object, cast, .. }
+            | PendingChoice::FreeCastChoice { object, cast, .. }
+            | PendingChoice::CastCostChoice { object, cast, .. }
             | PendingChoice::AnnounceX { object, cast, .. } => {
                 frame.source = self.object_reference(*object, viewer);
                 frame.spell_profile = spell_profile_code(cast.profile);
@@ -1225,11 +1246,18 @@ impl Game {
                 self.fill_activated_targeting(targeting, viewer, &mut frame);
             }
             PendingChoice::ActivationX {
-                permanent,
+                source,
                 ability_index,
                 ..
             } => {
-                frame.source = self.target_reference(Target::Permanent(*permanent), viewer);
+                frame.source = match *source {
+                    ActivationSource::Permanent(permanent) => {
+                        self.target_reference(Target::Permanent(permanent), viewer)
+                    }
+                    ActivationSource::Card(card) => {
+                        self.object_reference(self.state.object_of(card), viewer)
+                    }
+                };
                 frame.ability = Some(*ability_index);
             }
         }
@@ -1557,6 +1585,11 @@ fn relation_count(frames: &[ContinuationFrame]) -> usize {
                 + f.remembered.len()
                 + usize::from(f.delayed_frequency.is_some())
                 + f.hybrid.len()
+                + f.phyrexian
+                    .iter()
+                    .map(|&count| usize::from(count))
+                    .sum::<usize>()
+                + usize::from(f.phyrexian_any)
                 + 2 * f.mana_outputs.len()
         })
         .sum()
@@ -1612,7 +1645,13 @@ fn relation_rows(
         if let Some(cost) = &frame.mana_remaining {
             header[relation::MANA_REMAINING] =
                 cost.cost.iter().map(|&pips| i64::from(pips)).sum::<i64>()
-                    + cost.hybrid.len() as i64;
+                    + cost.hybrid.len() as i64
+                    + cost
+                        .phyrexian
+                        .iter()
+                        .map(|&count| i64::from(count))
+                        .sum::<i64>()
+                    + i64::from(cost.phyrexian_any);
         }
         emit(&header)?;
         let mut reference_row = |kind: i64,
@@ -1677,6 +1716,22 @@ fn relation_rows(
             row[relation::HYBRID_SECOND] = (pair[1] + 1) as i64;
             emit(&row)?;
         }
+        // A zero second color denotes paying with life. A zero first color
+        // denotes any mana after a spending permission.
+        for (color, count) in frame
+            .phyrexian
+            .iter()
+            .enumerate()
+            .map(|(index, &count)| (index as i64 + 1, count))
+            .chain([(0, frame.phyrexian_any)])
+        {
+            for _ in 0..count {
+                let mut row = header;
+                row[relation::KIND] = 5;
+                row[relation::HYBRID_FIRST] = color;
+                emit(&row)?;
+            }
+        }
         for output in &frame.mana_outputs {
             for (restricted, amounts) in [(false, output.mana), (true, output.lesson)] {
                 let mut row = header;
@@ -1721,6 +1776,8 @@ mod tests {
             frame,
             Some(Decision::ChoosePaymentX {
                 player: actor,
+                min: 0,
+                max: None,
                 if_paid: vec![],
             }),
         );
@@ -1866,8 +1923,9 @@ mod tests {
                 scope: crate::cards::names::NameScope {
                     start: 0,
                     end: 5,
-                    artifact_only: false,
+                    filter: crate::cards::names::NameFilter::Any,
                 },
+                bid: None,
             },
             Decision::ChooseConniver {
                 player,
@@ -1900,6 +1958,8 @@ mod tests {
             },
             Decision::ChoosePaymentX {
                 player,
+                min: 0,
+                max: None,
                 if_paid: Vec::new(),
             },
             Decision::SearchNamed {
@@ -1968,6 +2028,8 @@ mod tests {
                 pool: vec![],
                 candidates: vec![],
                 selected: vec![],
+                max_total_mana_value: None,
+                slots: None,
                 min: 0,
                 max: 1,
                 effects: vec![],
@@ -1984,6 +2046,8 @@ mod tests {
                 pool: vec![],
                 candidates: vec![],
                 selected: vec![],
+                max_total_mana_value: None,
+                slots: None,
                 min: 0,
                 max: 1,
                 effects: vec![],
@@ -1997,6 +2061,7 @@ mod tests {
                     waiting: vec![],
                     chosen: vec![],
                     unchosen: vec![],
+                    discard_in_place: false,
                 })),
             },
             Decision::Scry {

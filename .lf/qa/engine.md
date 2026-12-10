@@ -6,6 +6,7 @@
   ```sh
   CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 --ignore-default-filter
   ```
+- For an empty or wrong choice-space bug, play seeded random `managym.Env` games with decks of the affected cards (both `ManaPayment` modes, via `GameSetup`) on the fix and on a base wheel under `.runs/`. A clean sweep counts only if the base one fails.
 - Check Python bindings quickly without linking: `cargo check --manifest-path managym/Cargo.toml -p managym --features python`.
 - Rebuild the release Python extension from `managym/` and install the matching `.so` atomically (`mv`) to avoid macOS codesign `SIGKILL`:
   ```sh
@@ -15,7 +16,7 @@
 
 ## Conformance, replay, and fixtures
 
-- When `MATCH_STATE_HASH_VERSION` or name-ordered definition IDs change:
+- When `MATCH_STATE_HASH_VERSION`, rules behavior, or a card referenced by the Academy demos or conformance matchups changes (adding unrelated cards leaves these untouched):
   1. Rebuild the native extension.
   2. Run `uv run --extra dev python scripts/refresh_academy_fixtures.py`.
   3. Inspect any drifted case first, then run `./scripts/record-conformance` to re-record the three canonical receipts in place (never add suffixed copies or new `-vN` directories).
@@ -28,6 +29,13 @@
 - Compare uninstrumented release `bench_steps` and `bench_search` (`cargo run --release --locked --manifest-path managym/Cargo.toml --example bench_steps`) against an isolated Loopflow checkout of the base on the same idle host.
 - Match Cargo package flags (`-p managym` vs workspace default `fixtures`) so feature unification stays identical across arms, and confirm game digests match byte-for-byte.
 
+- For card-data or description changes, seeded games reach few cards. Also
+  dump text on both trees: append a temporary `#[test]` to
+  `managym/src/agent/ability_description.rs` that writes `effects_description`
+  (spells, activations) and `trigger_description` for every
+  `default_content_pack().definitions()` row, run it with
+  `cargo test -p managym-engine --lib <name>`, diff, and restore the file.
+
 ## Card capture
 
 - Run `uv run python -m pytest tests/env/test_card_capture.py` on the rebuilt extension. The fixtures cover tokens that have not yet entered a zone and cards entering from the original sideboard.
@@ -38,3 +46,12 @@
 
 - Add `--test rules_tests -E 'test(decklist_disclosure)'` to the debug command above. London mulligan redraws and bottoming must retain the move but omit the slot for an opponent who doesn't control that seat.
 - For a parity sweep, compare seeded games on branch and base release wheels. Check `state_digest()`, observation JSON with `recent_events` removed, and then the event rows for each seat. The waiting seat's event view is available through `managym._managym._observation_for_player_with_events`.
+
+## Card authoring reference (`docs/engine.md`)
+
+- The snippet test checks JSON shape only. Put changed examples that exist on no
+  card into a temporary card at the end of `managym/cards/data/lea.json` and run
+  `cargo build -p managym-cards` from `managym/`; the build also validates rows.
+  `--test catalog` should then fail only
+  `every_admitted_card_is_named_in_its_definition_set_tests`. Restore the file.
+- Compare examples that name a card with that card's data: no test does.

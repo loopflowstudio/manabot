@@ -553,13 +553,11 @@ token or record name, add its old spelling and optional live successor to
 (Structure, "ManaUse", None),
 ```
 
-With `Some(new)`, the successor inherits the old vector unless the checkpoint
-learned both names. In that case the live successor keeps its own vector.
-Stored card programs always read their original vectors.
-
-Use `None` for a name that was removed or split. When several names fold into
-one, choose one predecessor to supply the successor's vector and mark the
-others `None`.
+With `Some(new)`, the live successor uses its own learned vector when present
+and inherits a predecessor's vector otherwise. When several old tokens share a
+successor, the first learned predecessor in table order supplies the vector.
+Stored card programs always read their original vectors. Use `None` for a name
+that was removed or split.
 
 A learned key that is neither in the running vocabulary nor in this table
 refuses the load:
@@ -568,6 +566,8 @@ refuses the load:
 ValueError: unexplained record_name key 5779523629; classify it in
 managym/src/cards/token_renames.rs; it records no source revision
 ```
+
+One refusal lists every unclassified key in a family, comma-separated.
 
 Run `uv run python scripts/pinned_pilot.py names --at ab2b757d9` with the
 writer revision. It traces the names hashed by that revision's Rust engine
@@ -578,7 +578,7 @@ record_name 5779523629 execution/6/land choices remaining
 ```
 
 The Rust tests check that successors are live and unique. The checkpoint
-regressions catch missing entries for keys the tested policies learned.
+regressions catch missing entries for keys the enrolled policies learned.
 See [pinned pilots](development.md#pinned-pilots).
 
 ### Checkpoints written before keys were recorded
@@ -950,7 +950,8 @@ and 7 {1} of the waterbend part (the column holds selector + 1). Only payable
 modes are offered, and the choice's focus is the permanent just tapped.
 
 The same `mode` column carries every indexed choice: a mode of a modal spell,
-a mana-spend option, a replacement order and a value of X. Columns 23
+a mana-spend option, a life-for-mana pip choice, a replacement order and a
+value of X. Columns 23
 and 24 say when the index is a number. `has_x` is 1 on an offer that chooses a
 value for X (for a spell, an activation or a payment, or a replicate count)
 or an amount of combat damage an attacker assigns to a blocker, and `x` is

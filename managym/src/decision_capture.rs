@@ -425,7 +425,7 @@ mod tests {
         });
         game.emit(GameEvent::AbilityCountered {
             ability: PublicId(0),
-            source_object: bounced,
+            source_object: Some(bounced),
             controller: owner,
             by: None,
         });
@@ -464,13 +464,12 @@ mod tests {
         ]
     }
 
-    /// Two roots that differ only in which card backs each manifest give the
-    /// choosing opponent identical offer subjects, context, presentation
-    /// subjects and capture (CR 708.2).
+    /// Changing the backing of the manifest still on the battlefield gives
+    /// the choosing opponent identical projections (CR 708.2).
     #[test]
-    fn swapped_manifests_project_alike_to_the_choosing_opponent() {
-        let ogre_first = manifest_root(Backing::Untouched("Gray Ogre"), "Forest");
-        let forest_first = manifest_root(Backing::Untouched("Forest"), "Gray Ogre");
+    fn hidden_manifest_backings_project_alike_to_the_choosing_opponent() {
+        let ogre_first = manifest_root(Backing::Untouched("Gray Ogre"), "Mountain");
+        let forest_first = manifest_root(Backing::Untouched("Forest"), "Mountain");
         for (index, (left, right)) in ogre_first.iter().zip(&forest_first).enumerate() {
             assert_eq!(left, right, "projection {index}");
         }

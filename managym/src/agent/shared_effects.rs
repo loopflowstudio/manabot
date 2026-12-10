@@ -176,8 +176,24 @@ pub fn encode(
     limits: super::observation_limits::ObservationLimits,
     out: &mut impl RowWriter,
 ) -> Result<[usize; 3], super::observation_encoder::ObservationEncodeError> {
+    encode_with_ranks(
+        observation,
+        objects,
+        |stamp| ranks.get(&stamp).copied(),
+        limits,
+        out,
+    )
+}
+
+pub(super) fn encode_with_ranks(
+    observation: &super::observation::Observation,
+    objects: &HashMap<i32, i32>,
+    rank: impl Fn(i32) -> Option<i64>,
+    limits: super::observation_limits::ObservationLimits,
+    out: &mut impl RowWriter,
+) -> Result<[usize; 3], super::observation_encoder::ObservationEncodeError> {
     use super::observation_encoder::{check_capacity, ObservationEncodeError as Error};
-    use crate::cards::tokens::name_value;
+    use crate::cards::tokens::{name_value, name_value_fmt};
 
     let records = observation
         .shared_effects
@@ -214,7 +230,7 @@ pub fn encode(
     for (slot, record) in records.iter().enumerate() {
         let mut row = [Cell::ZERO; EFFECT_DIM];
         let effect = &record.effect;
-        row[effect::MODIFICATION_HIGH] = Word(name_value(&format!(
+        row[effect::MODIFICATION_HIGH] = Word(name_value_fmt(format_args!(
             "Modification::{}",
             effect.modification
         )));
@@ -233,19 +249,20 @@ pub fn encode(
                 ))?,
         );
         row[effect::TIMESTAMP] = Integer(
-            *ranks
-                .get(&effect.timestamp)
-                .ok_or(Error::InvalidShared("missing effect timestamp"))?,
+            rank(effect.timestamp).ok_or(Error::InvalidShared("missing effect timestamp"))?,
         );
         row[effect::CONTROLLER] = join(Some(record.controller_id))?;
         row[effect::SOURCE_DEFINITION] =
             Integer(effect.source_registry_key.map_or(0, |id| i64::from(id) + 1));
-        row[effect::SOURCE] = record
-            .source
-            .as_ref()
-            .map(|source| join(source.object_id))
-            .transpose()?
-            .unwrap_or(Cell::ZERO);
+        // A source that left the public board (a resolved planeswalker ability
+        // whose permanent died) has no object row: the effect keeps its
+        // definition and incarnation but joins to nothing.
+        row[effect::SOURCE] = match record.source.as_ref().and_then(|source| source.object_id) {
+            Some(id) => objects
+                .get(&id)
+                .map_or(Cell::ZERO, |index| Integer(i64::from(*index) + 1)),
+            None => Cell::ZERO,
+        };
         let detail_start = d;
         row[effect::DETAIL_OFFSET] = Integer(d as i64);
         for (kind, token) in effect
@@ -257,7 +274,7 @@ pub fn encode(
                 effect
                     .color
                     .iter()
-                    .map(|s| (3, name_value(&format!("Color::{s}")))),
+                    .map(|s| (3, name_value_fmt(format_args!("Color::{s}")))),
             )
         {
             out.write(
@@ -331,6 +348,8 @@ pub(super) fn duration_code(duration: &str) -> Option<i64> {
         "WhileSourceOnBattlefield" => Some(7),
         "UntilEndOfYourNextTurn" => Some(8),
         name if name.starts_with("WhileAffectedHasCounter(") => Some(9),
+        "EndOfCombat" => Some(10),
+        "YourNextUntapStep" => Some(11),
         _ => None,
     }
 }

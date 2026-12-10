@@ -1,0 +1,90 @@
+{
+  "name": "send_three_into_flash_reinforcements",
+  "category": "playing_around",
+  "note": "Send all three attackers. Invasion Reinforcements and its Ally token can stop two attackers, but the third deals lethal.",
+  "decks": {
+    "hero": {
+      "Avatar Enthusiasts": 1,
+      "Fire Nation Raider": 1,
+      "Plains": 37,
+      "Water Tribe Rallier": 1
+    },
+    "villain": {
+      "Invasion Reinforcements": 1,
+      "Plains": 39
+    }
+  },
+  "setup": {
+    "hero": {
+      "battlefield": [
+        {
+          "name": "Fire Nation Raider"
+        },
+        {
+          "name": "Avatar Enthusiasts"
+        },
+        {
+          "name": "Water Tribe Rallier"
+        }
+      ]
+    },
+    "villain": {
+      "life": 2,
+      "battlefield": [
+        {
+          "name": "Plains"
+        },
+        {
+          "name": "Plains"
+        }
+      ]
+    }
+  },
+  "villain_hidden_cards": 1,
+  "tactic_steps": 3,
+  "win": [
+    {
+      "kind": "attack",
+      "card": "Water Tribe Rallier"
+    },
+    {
+      "kind": "attack",
+      "card": "Avatar Enthusiasts"
+    },
+    {
+      "kind": "attack",
+      "card": "Fire Nation Raider"
+    }
+  ],
+  "traps": [
+    [
+      {
+        "kind": "attack",
+        "card": "Water Tribe Rallier"
+      },
+      {
+        "kind": "attack",
+        "card": "Avatar Enthusiasts"
+      },
+      {
+        "kind": "decline",
+        "card": "Fire Nation Raider"
+      }
+    ],
+    [
+      {
+        "kind": "decline",
+        "card": "Water Tribe Rallier"
+      },
+      {
+        "kind": "attack",
+        "card": "Avatar Enthusiasts"
+      },
+      {
+        "kind": "attack",
+        "card": "Fire Nation Raider"
+      }
+    ]
+  ],
+  "win_by": 1
+}

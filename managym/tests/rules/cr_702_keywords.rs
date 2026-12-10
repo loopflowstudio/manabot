@@ -845,10 +845,11 @@ fn cr_702_ward_counters_an_opponents_triggered_ability() {
             intervening_if: None,
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
+                per: managym::state::ability::Per::Object,
             },
             program: vec![Effect::deal_damage(
                 2,
-                ObjectSelector::Target(TargetSpec::creature()),
+                ObjectSelector::target(TargetSpec::creature()),
             )]
             .into(),
         },
@@ -972,51 +973,26 @@ fn cr_702_24a_cumulative_upkeep_pays_each_hybrid_age_counter() {
 fn two_creatures_and_a_phased_out_creature() -> (Scenario, [PermanentId; 3]) {
     let mut s = five_color_setup(&["Day of Judgment", "Gray Ogre"]);
     let creatures = [(); 3].map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"));
-    let affected = s.game().affected_permanent(creatures[2]).unwrap();
-    s.game_mut().phase_out(None, PlayerId(0), [affected]);
+    s.game_mut().phase_out([creatures[2]]);
     assert!(s.game().is_phased_out(creatures[2]));
     (s, creatures)
 }
 
-/// Bounded phase-out requests still route through `Game::phase_out`: they stay
-/// phased out past cleanup and other players' turns, phasing in only at the
-/// permanent's controller's untap step (CR 702.26a).
+/// A phased-out permanent stays out past cleanup and other players' turns,
+/// phasing in only at its controller's untap step (CR 702.26a).
 #[test]
-fn cr_702_26_bounded_phase_out_request_phases_in_at_controllers_untap_step() {
-    use managym::state::effect::{EffectDuration, Modification};
-    for duration in [
-        EffectDuration::EndOfTurn,
-        EffectDuration::UntilYourNextTurn,
-        EffectDuration::ControllersNextUntapStep,
-        EffectDuration::WhileYouControlSource,
-        EffectDuration::WhileSourceOnBattlefield,
-        EffectDuration::UntilSourceCastFromExile,
-    ] {
-        let (mut s, creatures) = two_creatures_and_a_phased_out_creature();
-        let ogre = creatures[0];
-        let affected = s.game().affected_permanent(ogre).unwrap();
-        s.game_mut().apply_continuous(
-            None,
-            PlayerId(1),
-            [affected],
-            Modification::PhasedOut,
-            duration,
-        );
-        assert!(
-            s.game().is_phased_out(ogre),
-            "{duration:?} should still phase the permanent out"
-        );
-        s.advance_to_active_step(1, StepKind::Upkeep);
-        assert!(
-            s.game().is_phased_out(ogre),
-            "{duration:?} must not expire before the permanent's controller's untap step"
-        );
-        s.advance_to_active_step(0, StepKind::Upkeep);
-        assert!(
-            !s.game().is_phased_out(ogre),
-            "{duration:?} must phase in at the permanent's controller's untap step"
-        );
-    }
+fn cr_702_26_phase_out_phases_in_at_controllers_untap_step() {
+    let (mut s, creatures) = two_creatures_and_a_phased_out_creature();
+    let ogre = creatures[0];
+    s.game_mut().phase_out([ogre]);
+    assert!(s.game().is_phased_out(ogre));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(
+        s.game().is_phased_out(ogre),
+        "must not phase in before the controller's untap step"
+    );
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(!s.game().is_phased_out(ogre));
 }
 
 /// CR 702.26g: a permanent phasing out takes its Aura and Equipment along; all
@@ -1024,8 +1000,7 @@ fn cr_702_26_bounded_phase_out_request_phases_in_at_controllers_untap_step() {
 #[test]
 fn cr_702_26g_phasing_out_takes_attachments_along_and_they_phase_in_together() {
     let (mut s, [ogre, aura, axe]) = crate::rules::cr_704_sba::enchanted_and_equipped_ogre();
-    let affected = s.game().affected_permanent(ogre).unwrap();
-    s.game_mut().phase_out(None, PlayerId(0), [affected]);
+    s.game_mut().phase_out([ogre]);
     for id in [ogre, aura, axe] {
         assert!(s.game().is_phased_out(id));
     }
@@ -1141,8 +1116,8 @@ fn cr_702_11c_player_hexproof_checks_the_abilitys_controller() {
         // Use the targeting and discard of the planeswalker's loyalty ability.
         s.game_mut().state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
             effects: vec![Effect::Discard {
-                what: ObjectSelector::Target(TargetSpec::player()),
-                count: 1,
+                what: ObjectSelector::target(TargetSpec::player()),
+                count: 1.into(),
             }],
             ..Default::default()
         }];

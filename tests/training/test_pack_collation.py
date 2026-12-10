@@ -98,18 +98,6 @@ def test_hob_booster_pool_comes_from_its_collation() -> None:
     assert managym.CARD_DEFINITION_COUNT == len(hob.cards)
 
 
-# 17Lands Arena Premier Draft unopened packs (tests/fixtures/collation) against
-# packs opened here. FIN's Through the Ages sheet gives too little weight to
-# mythics (0.0233 per pack modeled vs. 0.0337 observed). Bound the two affected
-# z-scores separately so that gap cannot grow unnoticed.
-Z_LIMIT = 3.0
-KNOWN_GAPS: dict[tuple[str, str], float] = {
-    ("fin", "mythic"): -3.6,
-    ("fin", "mythic_rate"): -3.7,
-}
-GAP_SLACK = 1.0
-
-
 @pytest.fixture(scope="module")
 def sample() -> dict:
     return json.loads(validate_collation.FIXTURE.read_text(encoding="utf-8"))["sets"]
@@ -132,11 +120,24 @@ def test_opened_packs_match_17lands_unopened_packs(set_code: str, sample: dict) 
     bonus_names = set(validate_collation.bonus_cards(collation).values())
     scores = validate_collation.z_scores(_opened(set_code), real, bonus_names)
     for metric, z in scores.items():
-        gap = KNOWN_GAPS.get((set_code, metric))
-        if gap is None:
-            assert abs(z) <= Z_LIMIT, (metric, z)
-        else:
-            assert abs(z - gap) <= GAP_SLACK, (metric, z, gap)
+        assert abs(z) <= 3.0, (metric, z)
+
+
+@pytest.mark.parametrize("set_code", validate_collation.SETS)
+def test_individual_card_rates_match_17lands(set_code: str, sample: dict) -> None:
+    opened, real = _opened(set_code), sample[set_code]
+    cards = opened["cards"].keys() | real["cards"].keys()
+    outliers = {}
+    for card in sorted(cards):
+        z = validate_collation.proportion_z(
+            opened["cards"].get(card, 0),
+            opened["packs"],
+            real["cards"].get(card, 0),
+            real["packs"],
+        )
+        if abs(z) > 5.0:
+            outliers[card] = z
+    assert not outliers
 
 
 @pytest.mark.parametrize("set_code", validate_collation.SETS)
@@ -167,25 +168,6 @@ def test_balanced_common_sheet_rates_match_17lands_by_color_count(
                 sheet_name,
                 arity,
             )
-
-
-@pytest.mark.parametrize("set_code", validate_collation.SETS)
-def test_a_rare_card_is_as_many_times_likelier_than_a_mythic_as_in_17lands(
-    set_code: str, sample: dict
-) -> None:
-    cards = validate_collation.cards_by_name(
-        validate_collation.load_collation(set_code)
-    )
-
-    def ratio(appearances: dict[str, int]) -> float:
-        def per_card(rarity: str) -> float:
-            names = [n for n, c in cards.items() if c["rarity"] == rarity]
-            return sum(appearances.get(n, 0) for n in names) / len(names)
-
-        return per_card("rare") / per_card("mythic")
-
-    real, opened = ratio(sample[set_code]["cards"]), ratio(_opened(set_code)["cards"])
-    assert opened == pytest.approx(real, rel=0.2)
 
 
 @pytest.mark.parametrize("set_code", COMPLETE)

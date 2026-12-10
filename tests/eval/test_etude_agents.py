@@ -245,32 +245,32 @@ def test_apple_mlx_selection_does_not_import_torch(
     assert select_device() == "mlx"
 
 
-@pytest.mark.parametrize("mps", [True, False])
-def test_scene_selects_a_common_torch_device(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mps: bool
+def test_scene_and_v11_select_mlx(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
     monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
-    available = {"cpu": True, "mps": mps, "mlx": True, "cuda": False}
+    available = {"cpu": True, "mps": True, "mlx": True, "cuda": False}
     monkeypatch.setattr(inference, "device_available", available.__getitem__)
     monkeypatch.setattr(
         inference,
         "read_metadata",
-        lambda _: {"policy_input": "scene", "hypers": {"observation_hypers": {}}},
+        lambda path: {
+            **({"policy_input": "scene"} if path.stem == "scene" else {}),
+            "hypers": {"agent_hypers": {}, "observation_hypers": {}},
+        },
     )
-    checkpoints = (tmp_path / "scene.safetensors",)
-    assert select_device() == "mlx"
-    assert select_device(etude_device="metal") == "mlx"
-    assert select_device(checkpoints=checkpoints) == ("mps" if mps else "cpu")
-    assert select_device(etude_device="metal", checkpoints=checkpoints) == (
-        "mps" if mps else "cpu"
-    )
+    checkpoints = (tmp_path / "scene.safetensors", tmp_path / "v11.safetensors")
+    assert select_device(checkpoints=checkpoints) == "mlx"
+    assert select_device(etude_device="metal", checkpoints=checkpoints) == "mlx"
+    assert select_device("mlx", checkpoints=checkpoints) == "mlx"
     assert select_device("cpu", checkpoints=checkpoints) == "cpu"
-    with pytest.raises(ValueError, match="Scene.*MLX"):
+    available["mlx"] = False
+    assert select_device(etude_device="metal", checkpoints=checkpoints) == "mps"
+    available["mps"] = False
+    assert select_device(checkpoints=checkpoints) == "cpu"
+    with pytest.raises(ValueError, match="uv sync --extra mlx"):
         select_device("mlx", checkpoints=checkpoints)
-    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "mlx")
-    with pytest.raises(ValueError, match="Scene.*MLX"):
-        select_device(checkpoints=checkpoints)
 
 
 def test_each_model_field_has_an_mlx_support_decision() -> None:
@@ -373,6 +373,23 @@ def test_recommended_evaluation_precision(
         hidden_dim=width, num_attention_heads=heads, attention_on=attention
     )
     assert agent_loader.recommended_eval_precision(device, model) == expected
+
+
+@pytest.mark.parametrize(
+    ("device", "width", "expected"),
+    [("mlx", 152, "float32"), ("mlx", 160, "bf16"), ("cuda", 160, "float32")],
+)
+def test_recommended_scene_precision(
+    device: EvalTarget, width: int, expected: EvalPrecision
+) -> None:
+    from manabot.scene.config import SceneConfig
+
+    assert (
+        agent_loader.recommended_eval_precision(
+            device, SceneConfig(width, heads=4, depth=1)
+        )
+        == expected
+    )
 
 
 @pytest.mark.parametrize("device", ["cuda", "mlx"])

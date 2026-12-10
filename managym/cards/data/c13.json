@@ -1,0 +1,32 @@
+[
+  {
+    "key": "c13.angel_of_finality",
+    "scryfall_id": "bd3c34c9-2072-4ebb-93ef-34173015bfb8",
+    "name": "Angel of Finality",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Angel"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "ZoneOf",
+                "player": {"Target": {"players": "AnyPlayer"}},
+                "zone": "Graveyard"
+              },
+              "to": "Exile"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, exile target player's graveyard."
+  }
+]

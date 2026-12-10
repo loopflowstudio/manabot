@@ -1,0 +1,93 @@
+{
+  "name": "deny_the_rings_excess_damage",
+  "category": "playing_around",
+  "note": "Attack with the countered Soldier alone. Razor Rings cannot kill it. If either small creature attacks, the Rings can kill it and gain enough life to survive the Soldier.",
+  "decks": {
+    "hero": {
+      "Earth Kingdom Soldier": 1,
+      "First-Time Flyer": 1,
+      "Jeong Jeong's Deserters": 1,
+      "Plains": 37
+    },
+    "villain": {
+      "Plains": 39,
+      "Razor Rings": 1
+    }
+  },
+  "setup": {
+    "hero": {
+      "battlefield": [
+        {
+          "name": "Earth Kingdom Soldier",
+          "counters": {
+            "plus_one_plus_one": 2
+          }
+        },
+        {
+          "name": "First-Time Flyer"
+        },
+        {
+          "name": "Jeong Jeong's Deserters"
+        }
+      ]
+    },
+    "villain": {
+      "life": 5,
+      "battlefield": [
+        {
+          "name": "Plains"
+        },
+        {
+          "name": "Plains"
+        }
+      ]
+    }
+  },
+  "villain_hidden_cards": 1,
+  "tactic_steps": 3,
+  "win": [
+    {
+      "kind": "decline",
+      "card": "Jeong Jeong's Deserters"
+    },
+    {
+      "kind": "decline",
+      "card": "First-Time Flyer"
+    },
+    {
+      "kind": "attack",
+      "card": "Earth Kingdom Soldier"
+    }
+  ],
+  "traps": [
+    [
+      {
+        "kind": "attack",
+        "card": "Jeong Jeong's Deserters"
+      },
+      {
+        "kind": "decline",
+        "card": "First-Time Flyer"
+      },
+      {
+        "kind": "attack",
+        "card": "Earth Kingdom Soldier"
+      }
+    ],
+    [
+      {
+        "kind": "decline",
+        "card": "Jeong Jeong's Deserters"
+      },
+      {
+        "kind": "attack",
+        "card": "First-Time Flyer"
+      },
+      {
+        "kind": "attack",
+        "card": "Earth Kingdom Soldier"
+      }
+    ]
+  ],
+  "win_by": 1
+}

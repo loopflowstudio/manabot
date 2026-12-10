@@ -1,0 +1,2 @@
+{"id":"bcd82cb0-ff4b-4f4d-b3d0-3ac53883b099","set":"teld","layout":"token","name":"Faerie","type_line":"Token Creature — Faerie","mana_cost":"","colors":["U"],"power":"1","toughness":"1","oracle_text":"Flying","keywords":["Flying"]}
+{"id":"bf36408d-ed85-497f-8e68-d3a922c388a0","set":"teld","layout":"token","name":"Food","type_line":"Token Artifact — Food","mana_cost":"","colors":[],"oracle_text":"{2}, {T}, Sacrifice this token: You gain 3 life.","keywords":[]}

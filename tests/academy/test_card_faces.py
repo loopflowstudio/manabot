@@ -59,6 +59,14 @@ def test_an_artifact_creature_uses_printed_type_order() -> None:
     assert face["type_line"] == "Legendary Artifact Creature — Golem"
 
 
+def test_k_rrik_prints_phyrexian_pips_and_black_color() -> None:
+    name = "K'rrik, Son of Yawgmoth"
+    with TestClient(server.app) as client:
+        face = client.get("/api/card-faces", params={"names": [name]}).json()[name]
+    assert face["cost"] == "{4}{B/P}{B/P}{B/P}"
+    assert face["colors"] == ["B"]
+
+
 def test_a_retired_token_name_reads_its_current_face() -> None:
     """Recordings from before CR 111.4 naming say "Ally"; the label stays."""
     with TestClient(server.app) as client:

@@ -9,7 +9,6 @@ The game record, decision timings and score travel with each verified deal.
 
 from collections.abc import Callable
 from contextlib import closing
-from dataclasses import dataclass
 from decimal import Decimal
 from hashlib import sha256
 from itertools import islice, product
@@ -45,6 +44,7 @@ from manabot.model.world import validate_agent_setup
 from manabot.policy.game_input import game_input
 from manabot.policy.inference import InferenceLayout, PolicyEvaluator, V11Policy
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path
+from manabot.sim.search.flat_mirror import SearchChoice, flat_mirror
 from manabot.sim.search.mirror_tree import mirror_tree
 import managym
 from managym.decision import DecisionFrame
@@ -53,14 +53,11 @@ from managym.recording import ScalarCapture, read_record
 from managym.replay import walk
 from managym.search import (
     FloatArray,
-    Root,
+    PhysicalSearchWorld,
     physical_search_worlds,
     policy_probabilities,
-    regularized_update,
     restrict_prior,
-    rollout_values,
     sample_search_target,
-    worlds_for_rollouts,
 )
 
 type Interior = Literal["plain", "floor", "top2", "mass95", "sharp"]
@@ -138,16 +135,6 @@ def predict(
     return prior, float(values[0])
 
 
-@dataclass(frozen=True)
-class Choice:
-    action: int
-    reason: str
-    branches: int = 0
-    depth: int = 0
-    commands: int = 0
-    mean_leaf_ply: float = 0.0
-
-
 def flat_choice(
     arm: Arm,
     env: managym.Env,
@@ -155,22 +142,17 @@ def flat_choice(
     model: PolicyEvaluator[V11Policy],
     seed: int,
     check: Callable[[], None],
-) -> Choice:
-    restricted, actions = restrict_prior(prior, arm.root_floor)
-    if arm.gate == "floor":
-        if np.count_nonzero(prior >= 0.01) <= 1:
-            return Choice(int(prior.argmax()), "floor-skip")
-    elif arm.gate == "confidence" and prior.max() >= 0.98:
-        return Choice(int(prior.argmax()), "confidence-skip")
-    if len(actions) == 1:
-        return Choice(actions[0], "single-retained")
-
-    frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
-    samples = physical_search_worlds(
-        env, frame, env.semantic_viewer_state_hash(frame.actor), seed=seed, check=check
-    )
-    worlds = list(islice(samples, worlds_for_rollouts(arm.budget, len(actions))))
-    root = Root.from_physical_worlds(frame.actor, worlds, actions)
+) -> SearchChoice:
+    def draw_worlds(count: int) -> list[PhysicalSearchWorld]:
+        frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
+        samples = physical_search_worlds(
+            env,
+            frame,
+            env.semantic_viewer_state_hash(frame.actor),
+            seed=seed,
+            check=check,
+        )
+        return list(islice(samples, count))
 
     def evaluate(batch: managym.ObservationBatch) -> tuple[np.ndarray, np.ndarray]:
         logits, values = forward(model, batch)
@@ -184,25 +166,17 @@ def flat_choice(
                 row[: len(p)][interior_prior(p, arm.interior) == 0] = -np.inf
         return logits, values
 
-    (result,) = rollout_values(
-        [root],
+    return flat_mirror(
+        prior,
+        draw_worlds,
         evaluate,
         model.policy.observation_space.layout,
+        gate=arm.gate,
+        root_floor=arm.root_floor,
+        budget=arm.budget,
         depth=arm.depth,
+        seed=seed,
         check=check,
-    )
-    q = np.full_like(prior, np.nan)
-    q[actions] = result.pooled
-    target = regularized_update(
-        restricted, q, np.full_like(prior, 1 / len(prior)), alpha=0.02, beta=1
-    )
-    return Choice(
-        sample_search_target(target, seed=seed),
-        "search",
-        result.commands.size,
-        int(result.commands.max()),
-        int(result.commands.sum()),
-        float(result.commands.mean()),
     )
 
 
@@ -222,9 +196,9 @@ def choose(
 
     prior, _ = predict(model, obs)
     if len(prior) == 1:
-        choice = Choice(0, "forced")
+        choice = SearchChoice(0, "forced")
     elif arm.method == "raw":
-        choice = Choice(sample_search_target(prior, seed=seed), "raw")
+        choice = SearchChoice(sample_search_target(prior, seed=seed), "raw")
     elif arm.method == "flat":
         choice = flat_choice(arm, env, prior, model, seed, check)
     else:
@@ -269,7 +243,7 @@ def choose(
             include_own=worlds[0].decision_memory_include_own,
             check=check,
         )
-        choice = Choice(
+        choice = SearchChoice(
             sample_search_target(tree.policy, seed=seed),
             "search",
             len(worlds) * len(prior),
@@ -282,7 +256,7 @@ def choose(
     return choice.action, {
         "seconds": elapsed,
         "reason": choice.reason,
-        "branches": choice.branches,
+        "branches": choice.root_branches,
         "deepest_ply": choice.depth,
         "mean_leaf_ply": choice.mean_leaf_ply,
         "simulated_commands": choice.commands,

@@ -1,0 +1,148 @@
+{
+  "name": "shrink_the_trampler_with_a_blocker",
+  "category": "holding_up",
+  "note": "Keep an Island for Diminish. The Mammoth keeps its counters, so shrink it and block with Sentries to prevent trample damage. Boots consume the mana needed to survive until the flyer untaps.",
+  "decks": {
+    "hero": {
+      "Diminish": 1,
+      "Forest": 1,
+      "Glider Kids": 1,
+      "Island": 35,
+      "Swiftfoot Boots": 1,
+      "Walltop Sentries": 1
+    },
+    "villain": {
+      "Forest": 39,
+      "War Mammoth": 1
+    }
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": [
+        "Diminish",
+        "Swiftfoot Boots"
+      ],
+      "battlefield": [
+        {
+          "name": "Walltop Sentries"
+        },
+        {
+          "name": "Glider Kids",
+          "tapped": true,
+          "counters": {
+            "plus_one_plus_one": 1
+          }
+        },
+        {
+          "name": "Island"
+        },
+        {
+          "name": "Forest"
+        }
+      ]
+    },
+    "villain": {
+      "life": 3,
+      "battlefield": [
+        {
+          "name": "War Mammoth",
+          "counters": {
+            "plus_one_plus_one": 2
+          }
+        }
+      ]
+    }
+  },
+  "tactic_steps": 1,
+  "win": [
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "decline"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "attack",
+      "card": "War Mammoth"
+    },
+    {
+      "kind": "cast",
+      "card": "Diminish"
+    },
+    {
+      "kind": "target",
+      "side": "villain",
+      "card": "War Mammoth"
+    },
+    {
+      "kind": "block",
+      "card": "Walltop Sentries",
+      "attacker": "War Mammoth"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "cast",
+      "card": "Swiftfoot Boots"
+    },
+    {
+      "kind": "play_land",
+      "card": "Island"
+    },
+    {
+      "kind": "activate",
+      "card": "Swiftfoot Boots"
+    },
+    {
+      "kind": "attack",
+      "card": "Glider Kids"
+    }
+  ],
+  "traps": [
+    [
+      {
+        "kind": "cast",
+        "card": "Diminish"
+      }
+    ],
+    [
+      {
+        "kind": "cast",
+        "card": "Swiftfoot Boots"
+      }
+    ]
+  ],
+  "win_by": 3
+}

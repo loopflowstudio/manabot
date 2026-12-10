@@ -1,0 +1,82 @@
+[
+  {
+    "key": "scg.dragon_mage",
+    "scryfall_id": "7687a201-0ecc-4739-86e3-3b4090d345a8",
+    "name": "Dragon Mage",
+    "mana_cost": "{5}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon", "Wizard"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachPlayer",
+              "effects": [{"effect": "Move", "what": {"Zone": "Hand"}, "to": "Graveyard"}]
+            },
+            {"effect": "DrawCards", "who": "EachPlayer", "count": 7}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever this creature deals combat damage to a player, each player discards their hand, then draws seven cards."
+  },
+  {
+    "key": "scg.fierce_empath",
+    "scryfall_id": "d237e169-f152-4ddf-a5a1-32ca46cfa16d",
+    "name": "Fierce Empath",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Modal",
+              "modes": [
+                [
+                  {
+                    "effect": "SelectCards",
+                    "from": {"Zone": "Library"},
+                    "predicate": {"card_type": "Creature", "min_mana_value": 6},
+                    "max": 1,
+                    "effects": [
+                      {"effect": "Move", "what": "Selected", "to": "Hand"},
+                      "ShuffleLibrary"
+                    ],
+                    "if_declined": ["ShuffleLibrary"]
+                  }
+                ],
+                []
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may search your library for a creature card with mana value 6 or greater, reveal it, put it into your hand, then shuffle."
+  },
+  {
+    "key": "scg.stifle",
+    "scryfall_id": "2d7643c0-b2db-478f-944e-b27b77bad3eb",
+    "name": "Stifle",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [{"effect": "Counter", "what": {"select": "Target", "abilities": {}}}],
+    "text_box": "Counter target activated or triggered ability. (Mana abilities can't be targeted.)"
+  }
+]

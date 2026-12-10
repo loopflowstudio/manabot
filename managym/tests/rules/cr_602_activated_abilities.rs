@@ -45,6 +45,53 @@ fn cr_601_2f_own_reduction_precedes_training_grounds_floor() {
 }
 
 #[test]
+fn cr_602_prices_targeted_activation_after_announcing_x() {
+    use crate::support::{
+        inspect::{card_of, mode_labels, offered_targets, top_activation},
+        play::{activate, choose_mode, spend_colorless},
+    };
+    use managym::state::{
+        ability::{Effect, EffectValue, TargetRequirement, TargetSpec},
+        card::ActivatedAbilityDefinition,
+        cost_modification::{CostModification, CostSubject},
+        game_object::Target,
+        mana::ManaCost,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Gray Ogre", "Hill Giant", "Training Grounds"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Training Grounds");
+    let source = card_of(&s, ogre);
+    s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{X}"),
+        cost_modifications: vec![CostModification::reduce(CostSubject::This, 2)],
+        effects: vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(TargetSpec::creature()),
+            effects: vec![Effect::gain_life(EffectValue::X)],
+        }],
+        ..Default::default()
+    }];
+
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, ogre, 0);
+    assert_eq!(
+        mode_labels(&s),
+        ["X = 0", "X = 1", "X = 2", "X = 3", "X = 4", "X = 5"]
+    );
+    // A previously offered X must still be payable when chosen.
+    s.set_player_mana_pool(0, "0");
+    assert_eq!(s.game_mut().step(5).unwrap_err().0, "illegal value of X");
+    s.set_player_mana_pool(0, "1");
+    choose_mode(&mut s, 3);
+    assert!(offered_targets(&s).contains(&Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    // The ability's own reduction leaves {1} before Training Grounds applies.
+    assert_eq!(top_activation(&s).paid.total(), 1);
+}
+
+#[test]
 fn cr_601_2f_equip_target_reduction_follows_training_grounds_floor() {
     use crate::support::{
         inspect::{card_of, offered_targets, top_activation},
@@ -509,7 +556,7 @@ fn cr_115_1a_a_cycling_trigger_targets_independently_of_its_sorcery() {
         condition: TriggerCondition::YouCycleThis,
         intervening_if: None,
         program: vec![Effect::until_end_of_turn(
-            ObjectSelector::Target(TargetSpec::creature()),
+            ObjectSelector::target(TargetSpec::creature()),
             Modification::pump(-1, -1),
         )]
         .into(),
@@ -531,4 +578,53 @@ fn cr_115_1a_a_cycling_trigger_targets_independently_of_its_sorcery() {
     s.assert_zone_size(0, ZoneType::Hand, 0);
     resolve_top(&mut s);
     s.assert_zone_size(0, ZoneType::Hand, 1);
+}
+
+/// CR 602.5b — a use restriction follows the ability, not its position among
+/// the object's abilities.
+#[test]
+#[ignore = "acf673: once-each-turn use is keyed by ability list index"]
+fn cr_602_5b_once_each_turn_survives_an_earlier_grant_ending() {
+    use crate::support::play::{activate, offers_ability, settle};
+    use managym::state::{
+        ability::Effect,
+        card::{ActivatedAbilityDefinition, ActivationRestrictions},
+        effect::{Affected, EffectDuration, Modification},
+        game_object::PlayerId,
+        permanent::CounterKind,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::Charge, 1);
+    let gain = |life: i32| {
+        Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
+            effects: vec![Effect::gain_life(life)],
+            restrictions: ActivationRestrictions::once_each_turn(),
+            ..Default::default()
+        }))
+    };
+    // The earlier grant lasts only while the Ogre has a charge counter.
+    let affected = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [Affected::Object(affected)],
+        gain(1),
+        EffectDuration::WhileAffectedHasCounter(CounterKind::Charge),
+    );
+    until_end_of_turn(&mut s, ogre, gain(2));
+
+    assert!(offers_ability(&mut s, ogre, 1));
+    activate(&mut s, ogre, 1);
+    settle(&mut s);
+    s.assert_life(0, 22);
+    set_counters(&mut s, ogre, CounterKind::Charge, 0);
+
+    assert!(
+        !offers_ability(&mut s, ogre, 0),
+        "the used ability is spent"
+    );
+    until_end_of_turn(&mut s, ogre, gain(3));
+    assert!(offers_ability(&mut s, ogre, 1), "a new ability is unused");
 }

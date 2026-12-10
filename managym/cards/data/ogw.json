@@ -1,0 +1,153 @@
+[
+  {
+    "key": "ogw.ayli_eternal_pilgrim",
+    "scryfall_id": "e7b5893d-6df6-4cae-ae70-d02d443d1740",
+    "notes": ["Its toughness as it last existed on the battlefield (CR 608.2h)."],
+    "name": "Ayli, Eternal Pilgrim",
+    "mana_cost": "{W}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Kor", "Cleric"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["deathtouch"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Creature"}, "another": true}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "GainLife",
+            "amount": {"value": "Property", "of": {"Paid": "Sacrificed"}, "property": "Toughness"}
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Creature"}, "another": true}],
+        "mana_cost": "{1}{W}{B}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Arithmetic",
+              "op": "Sub",
+              "left": {"value": "Player", "who": "You", "quantity": "LifeTotal"},
+              "right": {"value": "Player", "who": "You", "quantity": "StartingLife"}
+            },
+            "op": "Ge",
+            "right": 10
+          }
+        },
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "none_of": [{"card_type": "Land"}]
+            },
+            "to": "Exile"
+          }
+        ]
+      }
+    ],
+    "text_box": "Deathtouch\n{1}, Sacrifice another creature: You gain life equal to the sacrificed creature's toughness.\n{1}{W}{B}, Sacrifice another creature: Exile target nonland permanent. Activate only if you have at least 10 life more than your starting life total."
+  },
+  {
+    "key": "ogw.make_a_stand",
+    "scryfall_id": "30cace63-91ca-493c-b67f-740fbbf06370",
+    "name": "Make a Stand",
+    "mana_cost": "{2}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"AddKeywords": ["indestructible"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Creatures you control get +1/+0 and gain indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy them.)"
+  },
+  {
+    "key": "ogw.sphinx_of_the_final_word",
+    "scryfall_id": "866f92a3-2738-4e0f-adda-3ff9227dc17a",
+    "name": "Sphinx of the Final Word",
+    "mana_cost": "{5}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Sphinx"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["flying", "hexproof"],
+    "statics": [
+      "CantBeCountered",
+      {"static": "SpellsCantBeCountered", "card_types_any": ["Instant", "Sorcery"]}
+    ],
+    "text_box": "This spell can't be countered.\nFlying\nHexproof (This creature can't be the target of spells or abilities your opponents control.)\nInstant and sorcery spells you control can't be countered."
+  },
+  {
+    "key": "ogw.tajuru_pathwarden",
+    "scryfall_id": "b073e75b-b432-41a5-a71e-d169fecf774f",
+    "name": "Tajuru Pathwarden",
+    "mana_cost": "{4}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Warrior", "Ally"],
+    "power": 5,
+    "toughness": 4,
+    "keywords": ["vigilance", "trample"],
+    "text_box": "Vigilance (Attacking doesn't cause this creature to tap.)\nTrample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)"
+  },
+  {
+    "key": "ogw.untamed_hunger",
+    "scryfall_id": "595deb86-b6cf-4e4f-a6cf-f5ff128b720d",
+    "name": "Untamed Hunger",
+    "mana_cost": "{2}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"AddKeywords": ["menace"]}, {"ModifyPt": {"power": 2, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Enchant creature\nEnchanted creature gets +2/+1 and has menace. (It can't be blocked except by two or more creatures.)"
+  },
+  {
+    "key": "ogw.wastes",
+    "scryfall_id": "9cc070d3-4b83-4684-9caf-063e5c473a77",
+    "notes": ["The colorless basic land: basic supertype, no basic land type (CR 205.3i)."],
+    "name": "Wastes",
+    "supertypes": ["basic"],
+    "types": ["Land"],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}."
+  }
+]

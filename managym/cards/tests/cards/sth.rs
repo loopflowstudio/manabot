@@ -2,10 +2,37 @@
 
 use crate::support::{
     game::five_color_setup,
-    inspect::tapped,
-    play::{enter_and_settle, settle},
+    inspect::{card_of, tapped, zone_of},
+    play::{cast, enter_and_settle, select_card, settle, spend_colorless},
 };
-use managym::flow::turn::StepKind;
+use managym::{
+    flow::turn::StepKind,
+    state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    },
+};
+
+#[test]
+fn fling_deals_the_sacrificed_creatures_last_known_power() {
+    let mut s = five_color_setup(&["Fling", "Giant Growth", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let fodder = card_of(&s, giant);
+    cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+
+    cast(&mut s, "Fling");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    select_card(&mut s, fodder);
+    spend_colorless(&mut s);
+    assert_eq!(zone_of(&s, fodder), Some(ZoneType::Graveyard));
+    assert!(s.game().state.permanents[ogre].is_some());
+    s.assert_life(1, 20);
+    settle(&mut s);
+    s.assert_life(1, 14);
+}
 
 #[test]
 fn intruder_alarm_stops_untapping_until_a_creature_enters() {
@@ -24,6 +51,28 @@ fn intruder_alarm_stops_untapping_until_a_creature_enters() {
     enter_and_settle(&mut s, "Gray Ogre");
     settle(&mut s);
     assert!(!tapped(&s, ogre));
+}
+
+#[test]
+fn intruder_alarm_triggers_for_each_creature_in_the_same_entry_batch() {
+    use crate::support::{
+        inspect::card_of,
+        play::{cast, resolve_top, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Intruder Alarm", "Dragon Fodder"]);
+    let alarm = s.force_permanent_on_battlefield(0, "Intruder Alarm");
+    cast(&mut s, "Dragon Fodder");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    let stack = &s.game().state.stack_objects;
+    assert_eq!(stack.len(), 2);
+    assert!(stack
+        .iter()
+        .all(|trigger| trigger.source_object() == Some(card_of(&s, alarm))));
 }
 
 #[test]
@@ -66,42 +115,47 @@ fn cr_608_2k_wall_of_tears_returns_a_blocked_noncreature() {
 fn cr_707_10_fling_copy_uses_the_original_sacrifice() {
     use crate::support::{
         game::{five_color_setup, until_end_of_turn},
-        inspect::{card_of, zone_of},
+        inspect::{card_of, top_spell, zone_of},
         play::{cast, choose, resolve_top, select_card, settle, spend_colorless, target_opponent},
     };
     use managym::{
         agent::action::Action,
-        state::{effect::Modification, zone::ZoneType},
+        state::{effect::Modification, game_object::Target, zone::ZoneType},
     };
 
-    let mut s = five_color_setup(&["Fling", "Teach by Example", "Gray Ogre"]);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let sacrifice = card_of(&s, ogre);
-    until_end_of_turn(&mut s, ogre, Modification::pump(3, 0));
-    s.set_player_mana_pool(0, "UU");
-    cast(&mut s, "Teach by Example");
-    settle(&mut s);
-    s.set_player_mana_pool(0, "1R");
-    cast(&mut s, "Fling");
-    target_opponent(&mut s);
-    if zone_of(&s, sacrifice) != Some(ZoneType::Graveyard) {
-        select_card(&mut s, sacrifice);
-    }
-    spend_colorless(&mut s);
-    assert_eq!(zone_of(&s, sacrifice), Some(ZoneType::Graveyard));
-    resolve_top(&mut s);
-    if s.action_space()
-        .actions
-        .iter()
-        .any(|a| matches!(a, Action::Decline { .. }))
-    {
+    for copier in ["Teach by Example", "Fork"] {
+        let mut s = five_color_setup(&["Fling", copier, "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let sacrifice = card_of(&s, ogre);
+        until_end_of_turn(&mut s, ogre, Modification::pump(3, 0));
+        if copier == "Teach by Example" {
+            s.set_player_mana_pool(0, "UU");
+            cast(&mut s, copier);
+            settle(&mut s);
+        }
+        s.set_player_mana_pool(0, "1R");
+        cast(&mut s, "Fling");
+        target_opponent(&mut s);
+        if zone_of(&s, sacrifice) != Some(ZoneType::Graveyard) {
+            select_card(&mut s, sacrifice);
+        }
+        spend_colorless(&mut s);
+        assert_eq!(zone_of(&s, sacrifice), Some(ZoneType::Graveyard));
+        if copier == "Fork" {
+            let fling = top_spell(&s).object;
+            s.set_player_mana_pool(0, "RR");
+            cast(&mut s, copier);
+            assert!(s.choose_target(Target::StackSpell(fling)));
+        }
+        resolve_top(&mut s);
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        assert_eq!(s.game().state.stack_objects.len(), 2);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        resolve_top(&mut s);
+        s.assert_life(1, 15);
+        resolve_top(&mut s);
+        s.assert_life(1, 10);
     }
-    assert_eq!(s.game().state.stack_objects.len(), 2);
-    resolve_top(&mut s);
-    s.assert_life(1, 15);
-    resolve_top(&mut s);
-    s.assert_life(1, 10);
 }
 
 /// Mulch puts the revealed lands into the hand and the rest into the
@@ -143,4 +197,14 @@ fn youthful_knight_attacks_with_first_strike() {
         1,
         &[managym::state::card::Keyword::FirstStrike],
     );
+}
+
+#[test]
+fn shock_deals_two_damage_to_any_target() {
+    let mut s = five_color_setup(&["Shock"]);
+    cast(&mut s, "Shock");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 18);
 }

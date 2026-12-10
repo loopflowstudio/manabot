@@ -1,5 +1,25 @@
 //! Tests for cards filed in `src/mrd.rs`, in card order.
 
+#[test]
+fn seething_song_turns_three_mana_into_five_red() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::mana::Mana;
+
+    let mut s = five_color_setup(&["Seething Song"]);
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Seething Song");
+    spend_colorless(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("RRRRR")
+    );
+}
+
 /// Gilded Lotus adds three mana of one chosen color: alone it casts a spell
 /// with two pips of one color, and never one that needs three colors.
 #[test]
@@ -151,4 +171,53 @@ fn viridian_joiner_adds_green_equal_to_its_pumped_power() {
         s.game().state.players[0].mana_pool.mana(),
         &Mana::parse("GGGG")
     );
+}
+
+/// Thirst for Knowledge draws three, then discards one artifact card or two
+/// cards, which may both be artifacts (WotC ruling 2020-11-10).
+#[test]
+fn thirst_for_knowledge_discards_one_artifact_or_two_cards_including_two_artifacts() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{hand, zone_of},
+        play::{cast, choose, resolve_top, settle, spend_colorless},
+    };
+    use managym::agent::action::Action;
+    use managym::state::zone::ZoneType;
+    // (top three, pay with an artifact, expected hand size)
+    for (top, pay, kept) in [
+        (["Glider Staff", "Gray Ogre", "Hill Giant"], true, 2),
+        (["Glider Staff", "Gray Ogre", "Hill Giant"], false, 1),
+        (["Gray Ogre", "Hill Giant", "Gray Ogre"], false, 1),
+    ] {
+        let mut s = five_color_setup(&[
+            "Thirst for Knowledge",
+            "Glider Staff",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
+        pin_top(&mut s, &top);
+        cast(&mut s, "Thirst for Knowledge");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        if top[0] == "Glider Staff" {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }) != pay);
+        }
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), kept, "{top:?} {pay}");
+    }
+    // Two artifact cards may be discarded as the two cards.
+    let mut s = five_color_setup(&["Thirst for Knowledge", "Glider Staff"]);
+    let drawn = pin_top(&mut s, &["Glider Staff", "Glider Staff", "Glider Staff"]);
+    cast(&mut s, "Thirst for Knowledge");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 1);
+    let gone = drawn
+        .iter()
+        .filter(|o| zone_of(&s, crate::support::inspect::now(&s, **o)) == Some(ZoneType::Graveyard))
+        .count();
+    assert_eq!(gone, 2);
 }

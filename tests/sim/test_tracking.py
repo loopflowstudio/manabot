@@ -55,14 +55,16 @@ def test_simulation_admits_exact_etude_checkpoint(
     record.write_text(
         read(directory, "fixture", "producer").checkpoints[0].model_dump_json()
     )
-    retained = Path(unquote(urlsplit(reference.uri).path))
+    retained = Path(unquote(urlsplit(reference.artifact.uri).path))
     if remote:
         storage = DirectoryStorage(tmp_path / "bucket")
         storage.put_file("policy.pt", retained)
-        reference = reference.model_copy(update={"uri": "s3://fixture/policy.pt"})
+        artifact = reference.artifact.model_copy(
+            update={"uri": "s3://fixture/policy.pt"}
+        )
         stored = CheckpointRecord.model_validate_json(record.read_bytes())
         record.write_text(
-            stored.model_copy(update={"artifact": reference}).model_dump_json()
+            stored.model_copy(update={"artifact": artifact}).model_dump_json()
         )
         monkeypatch.setattr(artifacts, "storage_from_uri", lambda _: storage)
         retained = tmp_path / "bucket/policy.pt"

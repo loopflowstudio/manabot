@@ -8,15 +8,20 @@ Scryfall; use --bulk with a local Default Cards .jsonl.gz to refresh offline.
 from __future__ import annotations
 
 import argparse
+from collections import defaultdict
 import json
 from pathlib import Path
 import sys
 
 import managym
-from managym.cards.tests.cards.check_scryfall import printing_rows, printings
+from managym.cards.tests.cards.check_scryfall import SNAPSHOT, printing_rows, printings
+
+if __package__:
+    from .cards.printing_records import SET_CODE, write_printing_rows
+else:
+    from cards.printing_records import SET_CODE, write_printing_rows
 
 REPO = Path(__file__).resolve().parent.parent
-FIXTURE = Path("managym/tests/fixtures/scryfall_cards.json")
 FACE_FIELDS = (
     "name",
     "type_line",
@@ -71,11 +76,27 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{label}: missing Scryfall printing {printing_id}", file=sys.stderr)
         return 1
 
-    snapshot = {id_: snapshot_printing(cards[id_]) for id_ in sorted(ids)}
-    (REPO / FIXTURE).write_text(
-        json.dumps(snapshot, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
-    print(f"wrote {FIXTURE} ({len(snapshot)} printings)")
+    records: dict[str, dict[str, str]] = defaultdict(dict)
+    for printing_id in sorted(ids):
+        card = snapshot_printing(cards[printing_id])
+        set_code = card["set"]
+        if not isinstance(set_code, str) or not SET_CODE.fullmatch(set_code):
+            print(f"{printing_id}: invalid Scryfall set {set_code!r}", file=sys.stderr)
+            return 1
+        records[set_code][printing_id] = json.dumps(
+            card, ensure_ascii=False, separators=(",", ":")
+        )
+
+    directory = REPO / SNAPSHOT
+    directory.mkdir(parents=True, exist_ok=True)
+    paths = set()
+    for set_code, shard in sorted(records.items()):
+        path = directory / f"{set_code}.jsonl"
+        paths.add(path)
+        write_printing_rows(path, shard, lambda line: json.loads(line)["id"])
+    for stale in sorted(set(directory.glob("*.jsonl")) - paths):
+        stale.unlink()
+    print(f"wrote {SNAPSHOT} ({len(ids)} printings across {len(paths)} sets)")
     return 0
 
 

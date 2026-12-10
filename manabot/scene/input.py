@@ -1,34 +1,38 @@
-"""Bind packed Scene rows to shared runtime programs and printed card text.
+"""Bind packed Scene rows to shared runtime programs and card rules.
 
 Node, offer and edge references select rows in one embedding table. The
-printed card bank supplies one row per visible definition. Runtime text and
-printed programs share contextual encoding, including referenced printings.
+card bank supplies one row per visible definition. Runtime text and card
+rules share the contextual program encoder.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from functools import cache, cached_property
 from itertools import accumulate
 from typing import NamedTuple
 
 import numpy as np
 
-from manabot.policy.prepare import Prepared, pack
+from manabot.policy.prepare import Prepared
 from manabot.policy.readings import (
     ColumnKind,
     ColumnReading,
-    input_width,
     kind_reading,
-    read_numeric,
     signed_log,
 )
 from manabot.scene.config import Encoder
 from manabot.scene.rows import PackedScenes, SceneRow, SceneRows
 from manabot.semantic.learning import TOKEN_KINDS
 import managym
-from managym._managym import _Scene
+from managym._managym import (
+    _PackedScenes,
+    _PreparedBuffer,
+    _Scene,
+    _SceneCatalog,
+    _ScenePreparer,
+)
 
 type Word = tuple[int, int]
 type Program = tuple[Word, ...]
@@ -39,102 +43,42 @@ _NUMBER_KINDS = (TOKEN_KINDS["integer"], TOKEN_KINDS["boolean"])
 _DEFINITION = TOKEN_KINDS["definition_ref"]
 
 
-class BoundProgram(NamedTuple):
-    words: tuple[int, ...]
-    numbers: tuple[int, ...]
-
-
 @dataclass(frozen=True)
 class ProgramCatalog:
-    """The installed word rows and printing programs shared by all Scene layouts."""
+    """Installed word rows and card rules shared by all Scene layouts."""
 
     words: dict[Word, int]
-    printed: tuple[tuple[Program, ...], ...]
+    card_rules: tuple[tuple[Program, ...], ...]
+
+    def __reduce__(self):
+        # Rust handles cached below are not copyable; rebuild them on demand.
+        return ProgramCatalog, (self.words, self.card_rules)
+
+    @cached_property
+    def ordered_words(self) -> tuple[Word, ...]:
+        return tuple(sorted(self.words, key=self.words.__getitem__))
+
+    @cached_property
+    def binding(self) -> _SceneCatalog:
+        return _SceneCatalog(
+            self.words, self.card_rules, signed_log(np.arange(256)).tolist()
+        )
 
     @cached_property
     def card_bank(self) -> tuple[tuple[Program, ...], ...]:
         return tuple(
-            tuple(
-                tuple(word for token in text for word in self.expand_word(token))
-                if any(kind == _DEFINITION for kind, _ in text)
-                else text
-                for text in texts
-            )
-            for texts in self.printed
+            tuple(tuple(program) for program in rules)
+            for rules in self.binding.card_bank()
         )
-
-    @cached_property
-    def definition_text(self) -> dict[int, Program]:
-        """Expand referenced printings, stopping only at an ancestor on this path."""
-        marker = (_DEFINITION, 0)
-
-        @cache
-        def expand(definition: int, ancestors: frozenset[int]) -> Program:
-            if definition in ancestors:
-                return (marker,)
-            if not 0 <= definition < len(self.printed):
-                raise ValueError(f"unadmitted Scene definition reference {definition}")
-            path = ancestors | {definition}
-            return tuple(
-                word
-                for program in self.printed[definition]
-                for kind, value in program
-                for word in (
-                    expand(value, path) if kind == _DEFINITION else ((kind, value),)
-                )
-            )
-
-        references = {
-            value
-            for printing in self.printed
-            for program in printing
-            for kind, value in program
-            if kind == _DEFINITION
-        }
-        return {
-            definition: expand(definition, frozenset()) for definition in references
-        }
-
-    def expand_word(self, word: Word) -> Program:
-        kind, definition = word
-        if kind != _DEFINITION:
-            return (word,)
-        if not 0 <= definition < len(self.printed):
-            raise ValueError(f"unadmitted Scene definition reference {definition}")
-        # A runtime instruction can introduce a reference absent in printed
-        # programs. Its descendants are already in the printed closure.
-        expanded = self.definition_text.get(definition)
-        if expanded is not None:
-            return expanded
-        return tuple(word for program in self.card_bank[definition] for word in program)
-
-    @cached_property
-    def bound_printed(self) -> dict[Program, BoundProgram]:
-        # Cache the static lookup indices, independent of the model weights.
-        return {
-            text: self.bind(text)
-            for text in dict.fromkeys(
-                text for texts in self.card_bank for text in texts
-            )
-        }
-
-    def bind(self, text: Program) -> BoundProgram:
-        words, numbers = [], []
-        for kind, value in text:
-            numeric = kind in _NUMBER_KINDS
-            key = (kind, 0 if numeric else value)
-            try:
-                words.append(self.words[key])
-            except KeyError:
-                raise ValueError(f"unadmitted Scene program word {key}") from None
-            numbers.append(value if numeric else 0)
-        return BoundProgram(tuple(words), tuple(numbers))
 
 
 @dataclass(frozen=True)
 class Vocabulary:
     catalog: ProgramCatalog
     card_frames: bool
+
+    def __reduce__(self):
+        return Vocabulary, (self.catalog, self.card_frames)
 
     @cached_property
     def columns(self) -> dict[Word, tuple[ColumnReading, ...]]:
@@ -150,6 +94,18 @@ class Vocabulary:
             for kind, fields in scene_columns(self.card_frames)
             for column, (name, *_) in enumerate(fields)
             if name == "is_viewer"
+        )
+
+    @cached_property
+    def preparer(self) -> _ScenePreparer:
+        return _ScenePreparer(
+            self.catalog.binding,
+            [
+                (kind, tuple(map(str, readings)))
+                for kind, readings in self.columns.items()
+            ],
+            self.viewer_column,
+            self.card_frames,
         )
 
 
@@ -213,27 +169,6 @@ class RecurrentPrograms[A](NamedTuple):
     sizes: tuple[int, ...]
 
 
-def program_schedule[A](
-    encoder: Encoder,
-    tokens: list[int],
-    lengths: list[int],
-    array: Callable[[np.ndarray], A],
-) -> JaggedPrograms[A] | RecurrentPrograms[A] | None:
-    if not lengths:
-        return None
-    gather = np.asarray(tokens, np.int64)
-    if encoder != "transformer":
-        packed = pack(lengths)
-        return RecurrentPrograms(array(gather[packed.gather]), packed.sizes)
-    offsets = np.fromiter(accumulate(lengths, initial=0), dtype=np.int64)
-    positions = np.arange(len(tokens), dtype=np.int64) - np.repeat(
-        offsets[:-1], lengths
-    )
-    return JaggedPrograms(
-        array(gather), array(offsets), array(positions), tuple(lengths)
-    )
-
-
 class ProgramTable[A](NamedTuple):
     words: A
     numbers: A
@@ -243,129 +178,15 @@ class ProgramTable[A](NamedTuple):
     divisor: A
     card_definitions: tuple[int, ...]
     card_rows: A
+    card_batch: CardBatch[A] | None = None
 
 
-class PrintingPrograms[A](NamedTuple):
-    table: ProgramTable[A]
-    rows: A
+class CardBatch[A](NamedTuple):
+    """Map each pooled program occurrence to its definition's slot."""
 
-
-class ProgramRanges:
-    """A reference identifies one range of one content-interned program."""
-
-    def __init__(self, encoder: Encoder, catalog: ProgramCatalog) -> None:
-        self.encoder = encoder
-        self.catalog = catalog
-        self.programs: dict[Program, int] = {}
-        self.ranges: dict[tuple[int, int, int], int] = {}
-        self.cards: dict[int, int] = {}
-        self.expansions: dict[Program, tuple[Program, list[int]]] = {}
-        self.native_programs: dict[tuple[int, int], Program] = {}
-        self.native_ranges: dict[tuple[int, int, tuple[int, int] | None], int] = {}
-
-    def native_reference(
-        self, batch: PackedScenes, index: int, span: tuple[int, int] | None = None
-    ) -> int:
-        program = (id(batch), index)
-        key = (*program, span)
-        if key not in self.native_ranges:
-            if program not in self.native_programs:
-                self.native_programs[program] = batch.program(index)
-            self.native_ranges[key] = self.reference(
-                self.native_programs[program], span
-            )
-        return self.native_ranges[key]
-
-    def printing(self, definition: int) -> int:
-        if definition < 0:
-            return 0
-        return self.cards.setdefault(definition, 1 + len(self.ranges) + len(self.cards))
-
-    def reference(self, text: Program, span: tuple[int, int] | None = None) -> int:
-        start, end = span if span is not None else (0, len(text))
-        if not 0 <= start <= end <= len(text):
-            raise ValueError("Scene instruction outside its source text")
-        # Spans address native tokens. Translate their boundaries after each
-        # referenced definition has contributed its full public text.
-        if text not in self.expansions and any(kind == _DEFINITION for kind, _ in text):
-            expanded: list[Word] = []
-            offsets = [0]
-            for word in text:
-                expanded.extend(self.catalog.expand_word(word))
-                offsets.append(len(expanded))
-            self.expansions[text] = (tuple(expanded), offsets)
-        if text in self.expansions:
-            text, offsets = self.expansions[text]
-            start, end = offsets[start], offsets[end]
-        return self.expanded_reference(text, start, end)
-
-    def expanded_reference(self, text: Program, start: int, end: int) -> int:
-        if start == end:
-            return 0
-        if self.encoder == "separate-gru":
-            text = text[start:end]
-            start, end = 0, len(text)
-        program = self.programs.setdefault(text, len(self.programs))
-        row = 1 + len(self.ranges) + len(self.cards)
-        return self.ranges.setdefault((program, start, end), row)
-
-    def table[A](self, array: Callable[[np.ndarray], A]) -> ProgramTable[A]:
-        words, numbers = [], []
-        offsets = [0]
-        long_tokens: list[int] = []
-        lengths: list[int] = []
-        printed = self.catalog.bound_printed
-        for text in self.programs:
-            start = len(words)
-            bound = printed.get(text)
-            if bound is None:
-                bound = self.catalog.bind(text)
-            words.extend(bound.words)
-            numbers.extend(bound.numbers)
-            offsets.append(len(words))
-            if len(text) > 2:
-                lengths.append(len(text))
-                long_tokens.extend(range(start, len(words)))
-
-        pool_tokens = []
-        rows = 1 + len(self.ranges) + len(self.cards)
-        pool_lengths = [0] * rows
-        divisor = [1] * rows
-        for (program, start, end), row in self.ranges.items():
-            pool_tokens.extend(range(offsets[program] + start, offsets[program] + end))
-            pool_lengths[row] = end - start
-            # Short programs use the embedding sum; long programs and their
-            # instruction spans use the mean of contextual token states.
-            if offsets[program + 1] - offsets[program] > 2:
-                divisor[row] = end - start
-        return ProgramTable(
-            array(np.asarray(words, np.int64)),
-            array(signed_log(np.asarray(numbers))),
-            program_schedule(self.encoder, long_tokens, lengths, array),
-            array(np.asarray(pool_tokens, np.int64)),
-            array(np.fromiter(accumulate(pool_lengths, initial=0), np.int64, rows + 1)),
-            array(np.asarray(divisor, np.float32)),
-            tuple(self.cards),
-            array(
-                np.fromiter(self.cards.values(), dtype=np.int64, count=len(self.cards))
-            ),
-        )
-
-
-def prepare_printing[A](
-    definition: int,
-    catalog: ProgramCatalog,
-    array: Callable[[np.ndarray], A],
-    encoder: Encoder,
-) -> PrintingPrograms[A]:
-    ranges = ProgramRanges(encoder, catalog)
-    rows = [
-        ranges.expanded_reference(program, 0, len(program))
-        for program in catalog.card_bank[definition]
-    ]
-    return PrintingPrograms(
-        ranges.table(array), array(np.asarray(rows, dtype=np.int64))
-    )
+    programs: ProgramTable[A]
+    program_rows: A
+    card_slots: A
 
 
 @dataclass(frozen=True)
@@ -375,7 +196,7 @@ class SceneGraph[A]:
     text_node: A
     node_kind: A
     node_count: A
-    printed_text: A
+    node_card: A  # One card vector row per node, or the empty row (0).
     # One matrix per native column set, with its destinations in the shared sequence.
     value_nodes: tuple[A, ...]
     node_values: tuple[A, ...]
@@ -392,14 +213,10 @@ class SceneGraph[A]:
 
 
 @dataclass(frozen=True)
-class SceneNodes[A](SceneGraph[A]):
+class SceneInput[A](SceneGraph[A]):
     viewer_player: int
     turn: int
     actions: tuple[int, ...]
-
-
-@dataclass(frozen=True)
-class SceneInput[A](SceneNodes[A]):
     programs: ProgramTable[A]
 
 
@@ -425,103 +242,8 @@ class PreparedScene[A](Prepared[A]):
     bucket_needs: None = None
 
 
-def prepare_nodes[A](
-    scene: SceneRow,
-    vocabulary: Vocabulary,
-    ranges: ProgramRanges,
-    array: Callable[[np.ndarray], A],
-    *,
-    node_features: Callable[[np.ndarray, tuple[ColumnReading, ...]], A],
-) -> SceneNodes[A]:
-    def indices(values: list[int] | np.ndarray) -> A:
-        return array(np.array(values, dtype=np.int64))
-
-    batch = scene.batch
-    nodes = scene.nodes
-    node_kinds = list(zip(nodes["kind"].tolist(), nodes["value"].tolist(), strict=True))
-    by_kind: dict[Word, list[int]] = {kind: [] for kind in vocabulary.columns}
-    node_text, text_node, printed_text = [], [], []
-    printings = nodes["definition"].tolist()
-    starts = nodes["program_start"].tolist()
-    ends = nodes["program_end"].tolist()
-    for i, (kind, definition, start, end) in enumerate(
-        zip(node_kinds, printings, starts, ends, strict=True)
-    ):
-        refs = (
-            [ranges.native_reference(batch, p) for p in batch.node_programs[start:end]]
-            if start != end
-            else []
-        )
-        node_text.extend(refs)
-        text_node.extend([i] * len(refs))
-        by_kind[kind].append(i)
-        printed_text.append(ranges.printing(definition))
-
-    edges = scene.edges
-    offered = edges["offered"] >= 0
-    offer_edges = np.flatnonzero(offered)
-    # Native spans address the holder's complete program. Pool the indicated
-    # token states after encoding that program, including any surrounding text.
-    edge_span = [
-        0 if program < 0 else ranges.native_reference(batch, program, (start, end))
-        for program, start, end in zip(
-            edges["program"], edges["start"], edges["end"], strict=True
-        )
-    ]
-    edge_literal = [ranges.native_reference(batch, row) for row in edges["literal"]]
-    values = []
-    for kind, readings in vocabulary.columns.items():
-        selected = by_kind[kind]
-        if selected:
-            value_starts = nodes["value_start"][selected, None]
-            # Native nodes of each kind have the width declared by its layout.
-            raw = batch.values[value_starts + np.arange(len(readings))].astype(
-                np.float32
-            )
-        else:
-            raw = np.empty((0, len(readings)), dtype=np.float32)
-        values.append(node_features(raw, readings))
-    player_kind, viewer_column = vocabulary.viewer_column
-    words = vocabulary.catalog.words
-    viewer_player = next(
-        row
-        for row in by_kind[player_kind]
-        if batch.values[nodes["value_start"][row] + viewer_column]
-    )
-    return SceneNodes(
-        node_text=indices(node_text),
-        text_node=indices(text_node),
-        node_kind=indices([words[kind] for kind in node_kinds]),
-        node_count=array(nodes["count"].copy()),
-        printed_text=indices(printed_text),
-        value_nodes=tuple(indices(selected) for selected in by_kind.values()),
-        node_values=tuple(values),
-        edge_source=indices(edges["source"]),
-        edge_target=indices(edges["target"]),
-        edge_span=indices(edge_span),
-        edge_label=indices(
-            [
-                ranges.reference(((kind, value),)) if kind else 0
-                for kind, value in zip(
-                    edges["label_kind"], edges["label_value"], strict=True
-                )
-            ]
-        ),
-        edge_literal=indices(edge_literal),
-        edge_kind=indices(
-            [words[k, v] for k, v in zip(edges["kind"], edges["value"], strict=True)]
-        ),
-        edge_slot=array(edges["slot"].astype(np.float32) / 128),
-        edge_offered=array(offered),
-        offer_edges=indices(offer_edges),
-        viewer_player=viewer_player,
-        turn=scene.turn,
-        actions=tuple(edges["offered"][offer_edges].tolist()),
-    )
-
-
 def pack_nodes[A](
-    scenes: Sequence[SceneNodes[A]],
+    scenes: Sequence[SceneInput[A]],
     concatenate: Callable[[tuple[A, ...]], A],
     indices: Callable[[np.ndarray], A],
 ) -> SceneBatch[A]:
@@ -539,7 +261,7 @@ def pack_nodes[A](
         ),
         node_kind=concatenate(tuple(s.node_kind for s in scenes)),
         node_count=concatenate(tuple(s.node_count for s in scenes)),
-        printed_text=concatenate(tuple(s.printed_text for s in scenes)),
+        node_card=concatenate(tuple(s.node_card for s in scenes)),
         value_nodes=tuple(
             concatenate(
                 tuple(group + i for group, i in zip(groups, positions, strict=True))
@@ -583,55 +305,139 @@ def pack_nodes[A](
     )
 
 
-def prepare[A](
-    scenes: Sequence[_Scene | SceneRow],
-    vocabulary: Vocabulary,
+_SLAB_DTYPES = tuple(map(np.dtype, (np.float32, np.int64, np.bool_)))
+
+
+def _slab_arrays(
+    buffers: Sequence[_PreparedBuffer],
+    descriptions: Sequence[tuple[str, int, int, Sequence[int]]],
+) -> dict[str, np.ndarray]:
+    arrays = {}
+    for name, dtype, start, shape in descriptions:
+        kind = _SLAB_DTYPES[dtype]
+        arrays[name] = np.ndarray(
+            shape, dtype=kind, buffer=buffers[dtype], offset=start * kind.itemsize
+        )
+    return arrays
+
+
+def _program_table[A](
+    arrays: dict[str, np.ndarray],
+    prefix: str,
+    steps: Sequence[int],
+    encoder: Encoder,
     array: Callable[[np.ndarray], A],
     *,
+    card_definitions: tuple[int, ...] = (),
+    card_batch: CardBatch[A] | None = None,
+) -> ProgramTable[A]:
+    def get(name: str) -> A:
+        return array(arrays[f"{prefix}/{name}"])
+
+    schedule = None
+    if steps:
+        schedule = (
+            JaggedPrograms(
+                get("gather"), get("offsets"), get("positions"), tuple(steps)
+            )
+            if encoder == "transformer"
+            else RecurrentPrograms(get("gather"), tuple(steps))
+        )
+    return ProgramTable(
+        get("words"),
+        get("numbers"),
+        schedule,
+        get("pool_tokens"),
+        get("pool_offsets"),
+        get("divisor"),
+        card_definitions,
+        get("card_rows"),
+        card_batch,
+    )
+
+
+def _card_batch[A](
+    arrays: dict[str, np.ndarray],
+    steps: Sequence[int],
     encoder: Encoder,
-) -> list[SceneInput[A]]:
-    native = [scene for scene in scenes if isinstance(scene, _Scene)]
-    packed: Iterator[SceneRow] = iter(())
-    if native:
-        batch = PackedScenes.from_scenes(native)
-        packed = (batch.row(i) for i in range(len(native)))
-    rows = [scene if isinstance(scene, SceneRow) else next(packed) for scene in scenes]
-    nodes, table = bind_rows(
-        rows,
-        vocabulary,
+    array: Callable[[np.ndarray], A],
+) -> CardBatch[A]:
+    return CardBatch(
+        _program_table(arrays, "cards/programs", steps, encoder, array),
+        array(arrays["cards/program_rows"]),
+        array(arrays["cards/card_slots"]),
+    )
+
+
+def prepare_card_batch[A](
+    definitions: tuple[int, ...],
+    catalog: ProgramCatalog,
+    array: Callable[[np.ndarray], A],
+    encoder: Encoder,
+) -> CardBatch[A]:
+    """Pack each distinct card program across the requested definitions."""
+    buffers, descriptions, steps = catalog.binding.prepare_card_batch(
+        definitions, encoder
+    )
+    return _card_batch(_slab_arrays(buffers, descriptions), steps, encoder, array)
+
+
+def _prepare_batch[A](
+    rows: SceneRows,
+    vocabulary: Vocabulary,
+    array: Callable[[np.ndarray], A],
+    encoder: Encoder,
+    prepare_cards: bool,
+) -> tuple[SceneBatch[np.ndarray], np.ndarray, np.ndarray, ProgramTable[A]]:
+    owner_indexes: dict[_PackedScenes, int] = {}
+    selection = [
+        (owner_indexes.setdefault(row.batch.handle, len(owner_indexes)), row.index)
+        for row in rows.scenes
+    ]
+    buffers, descriptions, node_lengths, steps, definitions, card_steps = (
+        vocabulary.preparer.prepare_rows(
+            list(owner_indexes), selection, rows.action_capacity, encoder, prepare_cards
+        )
+    )
+    arrays = _slab_arrays(buffers, descriptions)
+    kinds = range(len(vocabulary.columns))
+    graph = SceneBatch(
+        node_text=arrays["node_text"],
+        text_node=arrays["text_node"],
+        node_kind=arrays["node_kind"],
+        node_count=arrays["node_count"],
+        node_card=arrays["node_card"],
+        value_nodes=tuple(arrays[f"value_nodes/{kind}"] for kind in kinds),
+        node_values=tuple(arrays[f"node_values/{kind}"] for kind in kinds),
+        edge_source=arrays["edge_source"],
+        edge_target=arrays["edge_target"],
+        edge_span=arrays["edge_span"],
+        edge_label=arrays["edge_label"],
+        edge_literal=arrays["edge_literal"],
+        edge_kind=arrays["edge_kind"],
+        edge_slot=arrays["edge_slot"],
+        edge_offered=arrays["edge_offered"],
+        offer_edges=arrays["offer_edges"],
+        node_offsets=arrays["node_offsets"],
+        node_lengths=tuple(node_lengths),
+        node_games=arrays["node_games"],
+        viewer_players=arrays["viewer_players"],
+        turns=arrays["turns"],
+    )
+    programs = _program_table(
+        arrays,
+        "programs",
+        steps,
+        encoder,
         array,
-        encoder=encoder,
-        node_features=lambda values, readings: array(
-            read_node_values(values, readings)
+        card_definitions=tuple(definitions),
+        card_batch=(
+            None
+            if card_steps is None
+            else _card_batch(arrays, card_steps, encoder, array)
         ),
     )
-    return [SceneInput(**vars(node), programs=table) for node in nodes]
-
-
-def bind_rows[A](
-    scenes: Sequence[SceneRow],
-    vocabulary: Vocabulary,
-    array: Callable[[np.ndarray], A],
-    *,
-    encoder: Encoder,
-    node_features: Callable[[np.ndarray, tuple[ColumnReading, ...]], A],
-) -> tuple[tuple[SceneNodes[A], ...], ProgramTable[A]]:
-    if any(scene.card_frames != vocabulary.card_frames for scene in scenes):
-        raise ValueError("Scene rows and vocabulary have different card frame layouts")
-    ranges = ProgramRanges(encoder, vocabulary.catalog)
-    nodes = tuple(
-        prepare_nodes(scene, vocabulary, ranges, array, node_features=node_features)
-        for scene in scenes
-    )
-    return nodes, ranges.table(array)
-
-
-def read_node_values(
-    values: np.ndarray, readings: tuple[ColumnReading, ...]
-) -> np.ndarray:
-    if len(values):
-        return read_numeric(values, readings)
-    return np.empty((0, sum(map(input_width, readings))), dtype=np.float32)
+    return graph, arrays["legal"], arrays["offer_slots"], programs
 
 
 def prepare_rows(
@@ -639,42 +445,85 @@ def prepare_rows(
     vocabulary: Vocabulary,
     *,
     encoder: Encoder,
+    prepare_cards: bool = True,
 ) -> PreparedScene[np.ndarray]:
     rows.check_action_support()
-    counts = rows.action_counts
-    nodes, programs = bind_rows(
-        rows.scenes,
-        vocabulary,
-        np.asarray,
-        encoder=encoder,
-        node_features=lambda values, _readings: values,
+    if not rows.scenes:
+        raise IndexError("tuple index out of range")
+    graph, legal, offer_slots, programs = _prepare_batch(
+        rows, vocabulary, np.asarray, encoder, prepare_cards
     )
-    legal = np.arange(rows.action_capacity) < counts[:, None]
-    offer_slots = np.fromiter(
-        (
-            i * rows.action_capacity + slot
-            for i, scene in enumerate(nodes)
-            for slot in scene.actions
-        ),
-        dtype=np.int64,
-        count=int(counts.sum()),
+    return PreparedScene(len(rows), legal, graph, programs, offer_slots)
+
+
+def prepare[A](
+    scenes: Sequence[_Scene | SceneRow],
+    vocabulary: Vocabulary,
+    array: Callable[[np.ndarray], A],
+    *,
+    encoder: Encoder,
+    prepare_cards: bool = True,
+) -> list[SceneInput[A]]:
+    if not scenes:
+        return []
+    projected = [scene for scene in scenes if isinstance(scene, _Scene)]
+    packed: Iterator[SceneRow] = iter(())
+    if projected:
+        batch = PackedScenes.from_scenes(projected)
+        packed = (batch.row(i) for i in range(len(projected)))
+    selected = tuple(
+        scene if isinstance(scene, SceneRow) else next(packed) for scene in scenes
     )
-    graph = pack_nodes(nodes, np.concatenate, np.asarray)
-    # Packing preserves selection order for both the stored values and their
-    # joins. Apply the readings once per live kind across the execution chunk.
-    graph = replace(
-        graph,
-        node_values=tuple(
-            read_node_values(values, readings)
-            for values, readings in zip(
-                graph.node_values, vocabulary.columns.values(), strict=True
+    capacity = max(row.action_count for row in selected)
+    graph, _, offer_slots, programs = _prepare_batch(
+        SceneRows(selected, capacity), vocabulary, array, encoder, prepare_cards
+    )
+
+    # The scalar interface uses local coordinates and shares the batch program table.
+    edge_offsets = tuple(accumulate((len(row.edges) for row in selected), initial=0))
+    text_offsets = graph.text_node.searchsorted(graph.node_offsets)
+    offer_offsets = graph.offer_edges.searchsorted(edge_offsets)
+    value_offsets = tuple(
+        nodes.searchsorted(graph.node_offsets) for nodes in graph.value_nodes
+    )
+    result = []
+    for game, node_start in enumerate(graph.node_offsets[:-1]):
+        edge_start = edge_offsets[game]
+        nodes = slice(node_start, graph.node_offsets[game + 1])
+        edges = slice(edge_start, edge_offsets[game + 1])
+        text = slice(text_offsets[game], text_offsets[game + 1])
+        offers = slice(offer_offsets[game], offer_offsets[game + 1])
+        values = tuple(
+            slice(offsets[game], offsets[game + 1]) for offsets in value_offsets
+        )
+        result.append(
+            SceneInput(
+                node_text=array(graph.node_text[text]),
+                text_node=array(graph.text_node[text] - node_start),
+                node_kind=array(graph.node_kind[nodes]),
+                node_count=array(graph.node_count[nodes]),
+                node_card=array(graph.node_card[nodes]),
+                value_nodes=tuple(
+                    array(group[rows] - node_start)
+                    for group, rows in zip(graph.value_nodes, values, strict=True)
+                ),
+                node_values=tuple(
+                    array(group[rows])
+                    for group, rows in zip(graph.node_values, values, strict=True)
+                ),
+                edge_source=array(graph.edge_source[edges] - node_start),
+                edge_target=array(graph.edge_target[edges] - node_start),
+                edge_span=array(graph.edge_span[edges]),
+                edge_label=array(graph.edge_label[edges]),
+                edge_literal=array(graph.edge_literal[edges]),
+                edge_kind=array(graph.edge_kind[edges]),
+                edge_slot=array(graph.edge_slot[edges]),
+                edge_offered=array(graph.edge_offered[edges]),
+                offer_edges=array(graph.offer_edges[offers] - edge_start),
+                viewer_player=int(graph.viewer_players[game] - node_start),
+                turn=int(graph.turns[game] - node_start),
+                actions=tuple((offer_slots[offers] - game * capacity).tolist()),
+                programs=programs,
             )
-        ),
-    )
-    return PreparedScene(
-        len(rows),
-        legal,
-        graph,
-        programs,
-        offer_slots,
-    )
+        )
+    return result

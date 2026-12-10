@@ -110,6 +110,8 @@ impl Projection<'_> {
                 return Ok(());
             }
             EntryChoice::Parity(parity) => (EntryChoiceKind::Parity, program(parity)?),
+            EntryChoice::CardType(t) => (EntryChoiceKind::NoncreatureCardType, program(t)?),
+            EntryChoice::BasicLandType(s) => (EntryChoiceKind::BasicLandType, program(s)?),
             // Number is resolution-only; Objects links permanents in standing_edges.
             EntryChoice::Number(_) | EntryChoice::Objects(_) => return Ok(()),
         };
@@ -172,7 +174,7 @@ impl Projection<'_> {
         }
         let record = self.game.state.entry_object(object);
         let node = self.node(
-            NodeData::Object(self.live_frame(object, record, || record.keywords)),
+            NodeData::Object(self.live_frame(object, record, record.keywords)),
             Some(record.definition_id),
             Vec::new(),
         );
@@ -285,6 +287,7 @@ impl Projection<'_> {
                 player,
                 kind,
                 delta,
+                ..
             } => (
                 EventWord::CounterChange,
                 program(&(kind, delta))?,
@@ -382,6 +385,12 @@ impl Projection<'_> {
                 Some(self.target(Target::Player(*player))),
                 frame.source(),
             ),
+            ProposedEvent::Mill { player, count } => (
+                EventWord::Mill,
+                program(count)?,
+                Some(self.target(Target::Player(*player))),
+                frame.source(),
+            ),
             ProposedEvent::Connive { conniver, .. } => (
                 EventWord::Connive,
                 program(&())?,
@@ -424,7 +433,7 @@ impl Projection<'_> {
         }
         self.offers(actions, |view, action| match action {
             Action::ChooseTarget {
-                target: target @ Target::Permanent(_),
+                target: target @ (Target::Permanent(_) | Target::GraveyardCard(_)),
                 ..
             } => Ok((copy.clone(), Some(view.target(*target)))),
             Action::Decline { .. } => Ok((vec![TextTerm::Decline.word()], None)),
@@ -524,6 +533,19 @@ impl Projection<'_> {
                     number(i32::from(min) + row as i32)
                 }
                 (EntryChoiceKind::LifeToPay, Some(NameOption::Name(row))) => number(row as i32),
+                (EntryChoiceKind::NoncreatureCardType, Some(NameOption::Name(row))) => {
+                    program(&crate::state::card::CardType::NONCREATURE[row])?
+                }
+                (EntryChoiceKind::BasicLandType, Some(NameOption::Name(row))) => {
+                    program(&crate::state::subtype::BASIC_LAND_TYPES[row])?
+                }
+                // CR 702.136a: row 0 is the +1/+1 counter, row 1 is haste.
+                (EntryChoiceKind::Riot, Some(NameOption::Name(0))) => {
+                    program(&crate::state::permanent::CounterKind::PlusOnePlusOne)?
+                }
+                (EntryChoiceKind::Riot, Some(NameOption::Name(1))) => {
+                    program(&crate::state::card::Keyword::Haste)?
+                }
                 (EntryChoiceKind::Parity, Some(NameOption::Name(row))) => {
                     program(&crate::state::permanent::Parity::ALL[row])?
                 }
@@ -558,15 +580,16 @@ impl Projection<'_> {
                 self.event_prompt(frame)?;
                 self.ask_text.extend(program(&question.kind)?);
             }
-            AfterNaming::Exile { count } => {
+            AfterNaming::Exile { player, count } => {
                 let node = self.resolving_choice(frame, decision)?;
                 let text = effect_program(&[Effect::NameAndExileFromTargetPlayer {
+                    player: player.clone(),
                     count: *count,
-                    artifact_only: scope.artifact_only,
+                    artifact_only: scope.artifact_only(),
                 }])?;
                 let span = self.instruction_span(node, text);
-                if let Some(target) = self.game.present_primary_target(frame) {
-                    let target = self.target(target);
+                if let Some(target) = self.game.selected_player(player, frame) {
+                    let target = self.target(Target::Player(target));
                     self.instruction_edge(node, span, answer(AnswerLabel::Target), target, 0);
                 }
             }

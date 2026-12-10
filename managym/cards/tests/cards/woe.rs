@@ -3,8 +3,8 @@ use crate::support::{
     game::{five_color_unfunded_setup, force_new_card_in_hand, move_from_library},
     inspect::{card_of, has_action, now, offered_cards, top_spell},
     play::{
-        cast_card, castable, choose, command, fork_selecting, pass_until, pay_rest, select_card,
-        settle,
+        activate, cast_card, castable, choose, command, fork_selecting, pass_until, pay_rest,
+        select_card, settle,
     },
 };
 use managym::{
@@ -141,17 +141,25 @@ fn archons_glory_gains_flying_and_lifelink_only_when_bargained() {
 }
 
 /// Which permanent is sacrificed to bargain is the player's choice under
-/// automatic payment too: both are offered, each choice is its own line of
-/// play that casts the spell once, and the mana is paid for the player.
+/// automatic payment too: all three kinds are offered, each choice sacrifices
+/// just that permanent, and the mana is paid for the player.
 #[test]
 fn archons_glory_bargain_sacrifice_is_chosen_under_auto_and_forks() {
-    let mut s = five_color_unfunded_setup(&["Archon's Glory", "Gray Ogre"]);
+    let mut s = five_color_unfunded_setup(&[
+        "Archon's Glory",
+        "Gray Ogre",
+        "Sol Ring",
+        "Weaponize the Monsters",
+    ]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     s.force_permanent_on_battlefield(0, "Plains");
-    let tokens = ["token.treasure", "token.food"].map(|key| {
-        let token = s.game_mut().create_token(key, PlayerId(0)).unwrap();
-        card_of(&s, token)
-    });
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let weapon = s.force_permanent_on_battlefield(0, "Weaponize the Monsters");
+    let saproling = s
+        .game_mut()
+        .create_token("token.saproling", PlayerId(0))
+        .unwrap();
+    let eligible = [ring, weapon, saproling].map(|id| card_of(&s, id));
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     let glory = force_new_card_in_hand(&mut s, 0, "Archon's Glory");
     cast_card(&mut s, glory);
@@ -160,11 +168,11 @@ fn archons_glory_bargain_sacrifice_is_chosen_under_auto_and_forks() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     let mut offered = offered_cards(&s);
     offered.sort();
-    let mut expected = tokens.to_vec();
+    let mut expected = eligible;
     expected.sort();
     assert_eq!(offered, expected);
 
-    for (chosen, kept) in [(tokens[0], tokens[1]), (tokens[1], tokens[0])] {
+    for chosen in eligible {
         let fork = fork_selecting(&s, chosen);
         let [StackObject::Spell(spell)] = fork.game().state.stack_objects.as_slice() else {
             panic!("the spell is cast once, its mana paid automatically")
@@ -177,17 +185,71 @@ fn archons_glory_bargain_sacrifice_is_chosen_under_auto_and_forks() {
             [chosen]
         );
         assert_eq!(spell.spent.total(), 1);
-        assert!(fork.game().state.permanent_of(chosen).is_none());
-        assert!(fork.game().state.permanent_of(kept).is_some());
+        for card in eligible {
+            assert_eq!(
+                fork.game().state.permanent_of(card).is_some(),
+                card != chosen
+            );
+        }
     }
 }
 
-/// Delve pays Thalia's tax while the enchantment pays for bargain. With
-/// flashback, the spell itself is already committed and cannot pay for delve.
+#[test]
+fn archons_glory_copy_keeps_bargain_without_another_sacrifice() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{cast, resolve_top},
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Archon's Glory",
+        "Fork",
+        "Gray Ogre",
+        "Hill Giant",
+        "Sol Ring",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "WRR");
+    cast(&mut s, "Archon's Glory");
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let sacrifice = card_of(&s, ring);
+    select_card(&mut s, sacrifice);
+    assert!(s.game().permanent_object(ring).is_none());
+    let glory = top_spell(&s).object;
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(Target::StackSpell(glory)));
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(top_spell(&s).spent.mana().is_empty());
+    resolve_top(&mut s);
+    assert!(s
+        .game()
+        .characteristics(giant)
+        .keywords
+        .has(Keyword::Flying));
+    assert!(s
+        .game()
+        .characteristics(giant)
+        .keywords
+        .has(Keyword::Lifelink));
+    assert!(!s.game().characteristics(ogre).keywords.has(Keyword::Flying));
+}
+
+/// Delve pays Thalia's tax. When only the bargained enchantment can fund
+/// delve, bargaining is mandatory. Flashback commits the spell itself.
 #[test]
 fn archons_glory_bargain_uses_delve_from_teval() {
-    for origin in [ZoneType::Hand, ZoneType::Graveyard] {
-        for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+    for (origin, payment) in [
+        (ZoneType::Hand, ManaPayment::Manual),
+        (ZoneType::Hand, ManaPayment::Auto),
+        (ZoneType::Graveyard, ManaPayment::Manual),
+        (ZoneType::Graveyard, ManaPayment::Auto),
+    ] {
+        for has_graveyard_card in [false, true] {
             let mut s = five_color_unfunded_setup(&[
                 "Archon's Glory",
                 "Iroh, Grand Lotus",
@@ -200,24 +262,33 @@ fn archons_glory_bargain_uses_delve_from_teval() {
                 s.force_permanent_on_battlefield(0, "Iroh, Grand Lotus");
             }
             let teval = s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
-            let moon = s.force_permanent_on_battlefield(0, "Howling Moon");
-            let moon = card_of(&s, moon);
             s.force_permanent_on_battlefield(0, "Plains");
             s.force_permanent_on_battlefield(1, "Thalia, the Survivor");
             s.game_mut().mana_payment[0] = payment;
 
             let glory = move_from_library(&mut s, 0, "Archon's Glory", origin);
             assert!(!castable(&mut s, glory), "{origin:?} {payment:?}");
-            let giant = move_from_library(&mut s, 0, "Hill Giant", ZoneType::Graveyard);
+            let moon = s.force_permanent_on_battlefield(0, "Howling Moon");
+            let moon = card_of(&s, moon);
+            let giant = has_graveyard_card
+                .then(|| move_from_library(&mut s, 0, "Hill Giant", ZoneType::Graveyard));
             cast_card(&mut s, glory);
-            assert!(has_action(&s, |a| matches!(a, Action::Decline { .. })));
-            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            assert_eq!(
+                has_action(&s, |a| matches!(a, Action::Decline { .. })),
+                has_graveyard_card,
+                "{origin:?} {payment:?}"
+            );
+            if has_graveyard_card {
+                choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            }
             assert!(s.choose_target(Target::Permanent(teval)));
             assert_eq!(offered_cards(&s), [moon]);
             select_card(&mut s, moon);
             // The bargained Moon could be delved as well (CR 601.2h).
-            assert_eq!(offered_cards(&s), [giant, moon]);
-            select_card(&mut s, giant);
+            let delve_candidates: Vec<_> = giant.into_iter().chain([moon]).collect();
+            assert_eq!(offered_cards(&s), delve_candidates);
+            let delved = giant.unwrap_or(moon);
+            select_card(&mut s, delved);
 
             let spent = &top_spell(&s).spent;
             assert_eq!(spent.total(), 1);
@@ -231,7 +302,7 @@ fn archons_glory_bargain_uses_delve_from_teval() {
                 spent
                     .contributed(How::Exiled, Toward::Delve)
                     .collect::<Vec<_>>(),
-                [now(&s, giant)]
+                [now(&s, delved)]
             );
             assert!(s.game().state.permanent_of(moon).is_none());
         }
@@ -269,6 +340,47 @@ fn archons_glory_bargain_reserves_sacrifice_against_treasure_mana() {
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     assert!(s.choose_target(Target::Permanent(teval)));
     assert_eq!(offered_cards(&s), [card_of(&s, bond)]);
+}
+
+#[test]
+fn archons_glory_can_delve_the_bargained_card_after_floating_white() {
+    let mut s = five_color_unfunded_setup(&[
+        "Archon's Glory",
+        "Teval, Arbiter of Virtue",
+        "Elemental Bond",
+        "Thalia, the Survivor",
+    ]);
+    let teval = s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+    let bond = s.force_permanent_on_battlefield(0, "Elemental Bond");
+    let bond = card_of(&s, bond);
+    s.force_permanent_on_battlefield(1, "Thalia, the Survivor");
+    let treasure = s
+        .game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
+    s.set_player_mana_pool(0, "R");
+    let glory = force_new_card_in_hand(&mut s, 0, "Archon's Glory");
+
+    cast_card(&mut s, glory);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert!(s.choose_target(Target::Permanent(teval)));
+    select_card(&mut s, bond);
+
+    // Delving the bargained card pays the tax and closes the mana-ability window.
+    assert_eq!(offered_cards(&s), []);
+    activate(&mut s, treasure, 0);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    assert_eq!(offered_cards(&s), [bond]);
+    select_card(&mut s, bond);
+    pay_rest(&mut s);
+    assert_eq!(
+        top_spell(&s)
+            .spent
+            .contributed(How::Exiled, Toward::Delve)
+            .collect::<Vec<_>>(),
+        [now(&s, bond)]
+    );
 }
 
 #[test]

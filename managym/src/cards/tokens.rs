@@ -28,7 +28,7 @@ use serde::ser::{self, Serialize};
 use super::ContentError;
 use crate::cards::content_pack::ContentPack;
 use crate::state::{
-    ability::{Effect, TargetRequirement},
+    ability::Effect,
     card::{
         ActivatedAbilityDefinition, CardDefId, ObjectDefinition, PrintedCharacteristics,
         QualityLeaf,
@@ -129,7 +129,20 @@ const PROGRAM_FIELDS: [&str; 6] = [
 
 /// Stable token value for a Rust name or printed category.
 pub fn name_value(name: &str) -> i32 {
-    let hash = blake3::hash(name.as_bytes());
+    token_value(blake3::hash(name.as_bytes()))
+}
+
+/// Hash the same UTF-8 spelling as `name_value` without allocating a String.
+pub(crate) fn name_value_fmt(name: std::fmt::Arguments<'_>) -> i32 {
+    use std::io::Write;
+    let mut hasher = blake3::Hasher::new();
+    hasher
+        .write_fmt(name)
+        .expect("writing a name to an in-memory hash");
+    token_value(hasher.finalize())
+}
+
+fn token_value(hash: blake3::Hash) -> i32 {
     let bytes = hash.as_bytes();
     (u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) & 0x7fff_ffff) as i32
 }
@@ -252,11 +265,10 @@ fn append(out: &mut CatalogTokens, span: Span) {
     }
 }
 
-/// The spell's resolution and its explicit targeting clauses form one program.
+/// The spell's resolution, targeting clauses included.
 #[derive(serde::Serialize)]
 struct SpellProgram<'a> {
     effects: &'a [Effect],
-    targeting: &'a [TargetRequirement],
 }
 
 fn definition_programs_of(
@@ -281,10 +293,9 @@ fn definition_programs_of(
     for ability in &definition.activated_abilities {
         out.push((ProgramKind::Activated, tokens(ability, pack)?));
     }
-    if !definition.spell_effects.is_empty() || !definition.targeting.is_empty() {
+    if !definition.spell_effects.is_empty() {
         let spell = SpellProgram {
             effects: &definition.spell_effects,
-            targeting: &definition.targeting,
         };
         out.push((ProgramKind::Spell, tokens(&spell, pack)?));
     }
@@ -639,6 +650,8 @@ impl<'a, 'p, N: TokenNames> ser::Serializer for &'a mut TokenWriter<'p, N> {
         self.variant(name, variant);
         if (name, variant) == ("EntryChoice", "CardName") {
             self.field_value(StringField::ChosenCardName, value)?;
+        } else if (name, variant) == ("Modification", "SetName") {
+            self.field_value(StringField::Named("named"), value)?;
         } else {
             value.serialize(&mut *self)?;
         }
@@ -863,6 +876,21 @@ mod tests {
     use super::*;
     use crate::cards::content_pack::default_content_pack;
     use crate::state::ability::{Aggregate, EffectValue, HistoryTurn, PlayerSelector, TurnCount};
+
+    #[test]
+    fn formatted_names_match_the_single_string_token() {
+        for suffix in ["charge", "", "Æther", &"x".repeat(1024)] {
+            assert_eq!(
+                name_value_fmt(format_args!("CounterKind::{suffix}")),
+                name_value(&format!("CounterKind::{suffix}"))
+            );
+        }
+        let color = crate::state::mana::Color::Blue;
+        assert_eq!(
+            name_value_fmt(format_args!("Color::{color:?}")),
+            name_value("Color::Blue")
+        );
+    }
 
     #[cfg(debug_assertions)]
     #[test]

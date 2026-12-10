@@ -1,0 +1,4 @@
+ons.daunting_defender
+ons.glory_seeker
+ons.goblin_sharpshooter
+ons.gratuitous_violence

@@ -1,0 +1,97 @@
+[
+  {
+    "scryfall_id": "70b94f21-4f01-46f8-ad50-e2bb0b68ea33",
+    "name": "Chittering Host",
+    "types": ["Creature"],
+    "subtypes": ["Eldrazi", "Horror"],
+    "power": 5,
+    "toughness": 6,
+    "keywords": ["haste", "menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "except": "This"
+              },
+              "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "except": "This"
+              },
+              "modification": {"AddKeywords": ["menace"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Haste\nMenace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, other creatures you control get +1/+0 and gain menace until end of turn."
+  },
+  {
+    "scryfall_id": "a951cc35-bd29-467f-b28c-5d57340e7450",
+    "notes": ["The meld result of Fang and Vanille (CR 713.2g, 713.5c)."],
+    "name": "Ragnarok, Divine Deliverance",
+    "color_override": ["Black", "Green"],
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Beast", "Avatar"],
+    "power": 7,
+    "toughness": 6,
+    "keywords": ["reach", "haste", "vigilance", "trample", "menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Battlefield"]}, "min": 1, "max": 1},
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "none_of": [{"supertype": "legendary"}],
+                  "card_types_any": [
+                    "Artifact",
+                    "Battle",
+                    "Creature",
+                    "Enchantment",
+                    "Land",
+                    "Planeswalker"
+                  ]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Reach, vigilance, menace, trample, haste\nWhen Ragnarok dies, destroy target permanent and return target nonlegendary permanent card from your graveyard to the battlefield."
+  }
+]

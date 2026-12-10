@@ -1,29 +1,55 @@
 //! FIN transforming cards, chapter abilities and copies.
 use super::{
     actions, advance_to, before_resolution, combat, follow, hob, reach, settle, until, Action,
-    ActionSpaceKind, CounterKind, Env, PlayerId, Recipe, Seat, StepKind, Target, ZoneType,
+    ActionSpaceKind, CounterKind, Env, PlayerId, Recipe, Seat, State, StepKind, Target, ZoneType,
 };
 use managym::{
     flow::{decision::Decision, zones::TransformCause},
     state::{game_object::ObjectKind, mana::Mana},
 };
 
-pub(super) const STATES: &[(&str, &str)] = &[
-    ("gogo-ping-copies", "Gogo copies a Firebrand ping N times beside N Islands, N floating mana and N opposing creatures"),
-    ("phoenix-graveyard-targets", "Phoenix chapter III selects among N distinct three-mana creatures in the graveyard under a total mana value cap"),
-    ("sin-land-copies", "Sin attacks with N lands and no other cards in its graveyard"),
-    ("esper-terra-saga-copies", "Anointed Processions multiply Esper Terra's copy of Summon: Anima to N Sagas (power of two); add two lore to each and sacrifice at end step"),
-    ("knights-of-round-combat", "Summon: Knights of Round attacks beside N interchangeable Knight tokens"),
-    ("kefka-hand-choices", "Kefka attacks with N cards in each hand; both players choose before discarding"),
-    ("sephiroth-emblem-deaths", "Transformed Sephiroth attacks with N sacrifice candidates and two Sephiroth emblems"),
-    ("bahamut-mega-flare", "Summon: Bahamut resolves chapter IV beside N Gray Ogres"),
-    ("clive-red-devotion", "Clive discards a card and draws for N Gray Ogres and its own two red symbols"),
-    ("firion-equipment-copies", "Firion copies N Colossus Hammers; only the copies can equip for six mana, then expire at upkeep"),
+pub(super) const STATES: &[State] = &[
+    State::new(
+        "gogo-ping-copies",
+        "Gogo copies a Firebrand ping N times beside N Islands, N floating mana and N opposing creatures",
+    ),
+    State::new(
+        "phoenix-graveyard-targets",
+        "Phoenix chapter III selects among N distinct three-mana creatures in the graveyard under a total mana value cap",
+    ),
+    State::new(
+        "sin-land-copies",
+        "Sin attacks with N lands and no other cards in its graveyard",
+    ),
+    State::new(
+        "esper-terra-saga-copies",
+        "Anointed Processions multiply Esper Terra's copy of Summon: Anima to N Sagas (power of two); add two lore to each and sacrifice at end step",
+    ),
+    State::new(
+        "knights-of-round-combat",
+        "Summon: Knights of Round attacks beside N interchangeable Knight tokens",
+    ),
+    State::new(
+        "kefka-hand-choices",
+        "Kefka attacks with N cards in each hand; both players choose before discarding",
+    ),
+    State::new(
+        "sephiroth-emblem-deaths",
+        "Transformed Sephiroth attacks with N sacrifice candidates and two Sephiroth emblems",
+    ),
+    State::new(
+        "bahamut-mega-flare",
+        "Summon: Bahamut resolves chapter IV beside N Gray Ogres",
+    ),
+    State::new(
+        "clive-red-devotion",
+        "Clive discards a card and draws for N Gray Ogres and its own two red symbols",
+    ),
+    State::new(
+        "firion-equipment-copies",
+        "Firion copies N Colossus Hammers; only the copies can equip for six mana, then expire at upkeep",
+    ),
 ];
-
-pub(super) fn contains(name: &str) -> bool {
-    STATES.iter().any(|&(state, _)| state == name)
-}
 
 pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
     let [seat, opponent] = seats;
@@ -169,10 +195,10 @@ fn last_pass(env: &mut Env) -> bool {
         && env.action_space_kind() == Some(ActionSpaceKind::Priority)
 }
 
-pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
+pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     let size = recipe.size;
+    let mut points = vec![("priority".into(), root.fork().unwrap())];
     let mut env = root.fork().unwrap();
-    let mut points = Vec::new();
     match recipe.state.as_str() {
         "gogo-ping-copies" => {
             hob::choose_named(&mut env, "Fanatical Firebrand");

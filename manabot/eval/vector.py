@@ -36,6 +36,7 @@ from etude.eval.result import Result
 import numpy as np
 from pydantic_core import to_jsonable_python
 
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.failures import PolicyActionCutoffs, RecordedVectorEnv
 from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import step_buffers
@@ -227,11 +228,16 @@ def admit_active_match[M: Match](
         name: seat.player_policy if isinstance(seat, NativeHeuristic) else "agent"
         for name, seat in code_seats.items()
     }
-    schedule = pairing_legs(
-        match,
-        spec,
-        {name: decision_settings(entry.space) for name, entry in inputs.items()},
-    )
+    settings = {name: decision_settings(entry.space) for name, entry in inputs.items()}
+    for name, player in checkpoints.items():
+        if "mana_payment" in player.config:
+            settings[name] = DecisionSettings.model_validate(
+                {
+                    **settings[name].model_dump(),
+                    "mana_payment": player.config["mana_payment"],
+                }
+            )
+    schedule = pairing_legs(match, spec, settings)
     legs: deque[PendingLeg[M]] = deque()
     for leg in schedule:
         choosers: dict[str, Sampler | GameChoice] = {}

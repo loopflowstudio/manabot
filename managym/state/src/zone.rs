@@ -6,7 +6,21 @@ use rand::seq::SliceRandom;
 
 use super::game_object::{CardId, Object, ObjectId, ObjectVec, PlayerId};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
 #[repr(u8)]
 pub enum ZoneType {
     Library = 0,
@@ -19,6 +33,10 @@ pub enum ZoneType {
 }
 
 impl ZoneType {
+    pub fn is_hand(&self) -> bool {
+        *self == ZoneType::Hand
+    }
+
     pub const ALL: [Self; 7] = [
         Self::Library,
         Self::Hand,
@@ -253,7 +271,7 @@ impl PartialEq for ZoneObjects<'_> {
     }
 }
 
-#[derive(Clone, Debug, Default, serde::Serialize)]
+#[derive(Clone, Debug, Default, serde::Serialize, crate::walk::Walk)]
 pub struct ZoneManager {
     library: [Vec<CardZoneEntry>; 2],
     hand: [Vec<CardZoneEntry>; 2],
@@ -267,6 +285,7 @@ pub struct ZoneManager {
     /// a slot holds (CR 400.7); the record serializes only the zones, and the
     /// state hash records the generations beside them.
     #[serde(rename = "card_zones", serialize_with = "serialize_card_zones")]
+    #[walk(skip)]
     slots: Vec<SlotState>,
     /// The second physical card of each melded battlefield appearance.
     #[serde(
@@ -546,6 +565,10 @@ impl ZoneManager {
         &self.battlefield[player.0]
     }
 
+    /// One player's slice of `zone`. The zones players share (battlefield,
+    /// stack, exile, command) are also stored per player, so a slice says
+    /// nothing about order across players. Stack order (CR 405.2) lives in
+    /// `GameState::stack_objects`.
     #[inline]
     pub fn zone_objects(&self, zone: ZoneType, player: PlayerId) -> ZoneObjects<'_> {
         let idx = player.0;
@@ -714,5 +737,17 @@ impl ZoneManager {
             .into_iter()
             .map(|object| CardZoneEntry::new(objects, object))
             .collect();
+    }
+}
+
+impl crate::walk::Walk for ZoneSet {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+    }
+}
+
+impl crate::walk::Walk for CardZoneEntry {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        self.object.walk(v);
     }
 }

@@ -49,11 +49,11 @@ fn heartfire_immolator_deals_its_power_at_sacrifice_after_returning() {
 fn sanguine_indulgence_costs_three_less_after_three_life_gained_this_turn() {
     use crate::support::{
         game::{force_new_card_in_hand, plant_in_graveyard},
-        inspect::{now, top_spell},
+        inspect::top_spell,
         play::{cast_card, select_card},
     };
     use managym::state::{
-        ability::Condition, card::AdditionalCost, game_object::PlayerId, mana::ManaCost,
+        ability::Condition, card::AlternativeCost, game_object::PlayerId, mana::ManaCost,
         player::ManaPayment,
     };
     // Each gain sacrifices a creature to Ayli for its toughness.
@@ -109,16 +109,15 @@ fn sanguine_indulgence_costs_three_less_after_three_life_gained_this_turn() {
         if alternate {
             // The reduction must see the tax even when the base cost has no generic mana.
             s.game_mut().state[spell]
-                .additional_costs
-                .push(AdditionalCost::AlternativeMana {
-                    cost: ManaCost::parse("{B}"),
-                    condition: Condition::YourTurn,
-                });
+                .alternative_costs
+                .push(AlternativeCost::pay_mana(
+                    ManaCost::parse("{B}"),
+                    Condition::YourTurn,
+                ));
             s.set_player_mana_pool(0, "B");
         }
         cast_card(&mut s, spell);
-        for creature in &creatures {
-            let card = now(&s, *creature);
+        for card in creatures {
             assert!(s.choose_target(Target::GraveyardCard(card)));
         }
         if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
@@ -133,9 +132,14 @@ fn sanguine_indulgence_costs_three_less_after_three_life_gained_this_turn() {
             s.game().state[casting.object].mana_value_with_x(casting.x),
             4
         );
+        let targets = casting.targets.clone();
+        assert_eq!(targets.len(), returned);
         settle(&mut s);
-        for creature in creatures {
-            assert_eq!(zone_of(&s, now(&s, creature)), Some(ZoneType::Hand));
+        for target in targets {
+            let Target::GraveyardCard(card) = target else {
+                panic!("expected a graveyard target");
+            };
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
         }
     }
 }
@@ -576,10 +580,17 @@ fn sublime_epiphany_binds_each_target_to_its_chosen_mode() {
 fn sublime_epiphany_counters_a_spell_and_an_ability_then_draws_for_its_target() {
     use crate::support::play::choose_mode;
 
-    let mut s = five_color_setup(&["Sublime Epiphany", "Lightning Bolt", "Mazemind Tome"]);
+    let mut s = five_color_setup(&[
+        "Sublime Epiphany",
+        "Lightning Bolt",
+        "Shivan Dragon",
+        "Anthem of Champions",
+    ]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
-    let tome = s.force_permanent_on_battlefield(0, "Mazemind Tome");
-    activate(&mut s, tome, 0);
+    s.force_permanent_on_battlefield(0, "Anthem of Champions");
+    let dragon = s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    assert_eq!(s.game().characteristics(dragon).power, 6);
+    activate(&mut s, dragon, 0);
     let ability = s.game().state.stack_objects.last().unwrap().as_target();
     cast(&mut s, "Lightning Bolt");
     assert!(s.choose_target(Target::Player(PlayerId(1))));
@@ -596,4 +607,64 @@ fn sublime_epiphany_counters_a_spell_and_an_ability_then_draws_for_its_target() 
     assert!(s.game().state.stack_objects.is_empty());
     assert_eq!(s.life(1), 20);
     assert_eq!(s.zone_size(1, ZoneType::Hand), before + 1);
+    assert_eq!(s.game().characteristics(dragon).power, 6);
+    activate(&mut s, dragon, 0);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(dragon).power, 7);
+}
+
+#[test]
+fn sublime_epiphany_copies_only_copiable_values_and_runs_entry() {
+    crate::support::cards::check_creature_token_copy("Sublime Epiphany", false);
+}
+
+#[test]
+fn sublime_epiphany_modes_are_unique_and_resolve_in_printed_order() {
+    use crate::support::{
+        inspect::now,
+        play::{choose_mode, resolve_top},
+    };
+    use managym::{agent::action::Action, flow::event::GameEvent};
+
+    let mut s = five_color_setup(&["Sublime Epiphany", "Lightning Bolt", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "8UUR");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let bolt = now(&s, bolt);
+    cast(&mut s, "Sublime Epiphany");
+    for mode in [0, 2, 4] {
+        choose_mode(&mut s, mode);
+        if mode != 4 {
+            assert!(!s.action_space().actions.iter().any(
+                |action| matches!(action, Action::ChooseMode { mode: offered, .. } if *offered == mode)
+            ));
+        }
+    }
+    for target in [
+        Target::StackSpell(bolt),
+        Target::Permanent(ogre),
+        Target::Player(PlayerId(0)),
+    ] {
+        assert!(s.choose_target(target));
+    }
+    s.drain_events();
+    resolve_top(&mut s);
+    let events: Vec<_> = s
+        .drain_events()
+        .into_iter()
+        .filter_map(|event| match event {
+            GameEvent::SpellCountered { .. } => Some("counter"),
+            GameEvent::CardMoved {
+                departed: Some(object),
+                to: ZoneType::Hand,
+                ..
+            } if object == card => Some("return"),
+            GameEvent::CardDrawn { .. } => Some("draw"),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(events, ["counter", "return", "draw"]);
 }

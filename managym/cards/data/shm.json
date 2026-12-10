@@ -1,0 +1,118 @@
+[
+  {
+    "key": "shm.dawnglow_infusion",
+    "scryfall_id": "038bec82-24a0-4764-a1a0-671f597ebc35",
+    "name": "Dawnglow Infusion",
+    "mana_cost": "{X}{G/W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "GainLife",
+        "amount": {
+          "value": "Arithmetic",
+          "op": "Mul",
+          "left": "X",
+          "right": {
+            "value": "Arithmetic",
+            "op": "Add",
+            "left": {
+              "value": "Arithmetic",
+              "op": "Min",
+              "left": {"value": "ManaSpentToCast", "color": "Green"},
+              "right": 1
+            },
+            "right": {
+              "value": "Arithmetic",
+              "op": "Min",
+              "left": {"value": "ManaSpentToCast", "color": "White"},
+              "right": 1
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "You gain X life if {G} was spent to cast this spell and X life if {W} was spent to cast this spell. (Do both if {G}{W} was spent.)"
+  },
+  {
+    "key": "shm.plague_of_vermin",
+    "scryfall_id": "231613d6-d3b8-4b41-bc93-4d5da3fec5d0",
+    "name": "Plague of Vermin",
+    "mana_cost": "{6}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "PayLifeBid", "token": "token.black_rat"}],
+    "text_box": "Starting with you, each player may pay any amount of life. Repeat this process until no one pays life. Each player creates a 1/1 black Rat creature token for each 1 life they paid this way."
+  },
+  {
+    "key": "shm.rhys_the_redeemed",
+    "scryfall_id": "59327a58-cd41-479c-81c7-31c9d3b29508",
+    "name": "Rhys the Redeemed",
+    "mana_cost": "{G/W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Warrior"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}{G/W}",
+        "effects": [{"effect": "CreateToken", "token": "token.elf_warrior", "count": 1}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{4}{G/W}{G/W}",
+        "effects": [
+          {
+            "effect": "CreateTokenCopy",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "token": true,
+                "card_type": "Creature"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{2}{G/W}, {T}: Create a 1/1 green and white Elf Warrior creature token.\n{4}{G/W}{G/W}, {T}: For each creature token you control, create a token that's a copy of that creature."
+  },
+  {
+    "key": "shm.wilt_leaf_liege",
+    "scryfall_id": "e6a2881f-e771-47d7-a39e-692054ee727f",
+    "name": "Wilt-Leaf Liege",
+    "mana_cost": "{1}{G/W}{G/W}{G/W}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Knight"],
+    "power": 4,
+    "toughness": 4,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"colors_any": ["Green"], "card_type": "Creature"},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      },
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"colors_any": ["White"], "card_type": "Creature"},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "replacement_effects": [{"replace": "DiscardedInstead", "by": "Opponent", "to": "Battlefield"}],
+    "text_box": "({G/W} can be paid with either {G} or {W}.)\nOther green creatures you control get +1/+1.\nOther white creatures you control get +1/+1.\nIf a spell or ability an opponent controls causes you to discard this card, put it onto the battlefield instead of putting it into your graveyard."
+  }
+]

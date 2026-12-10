@@ -242,7 +242,7 @@ pub(crate) fn record(game: &mut Game, event: &GameEvent) {
             Countered,
             0,
             source_reference(game, *by),
-            vec![source_reference(game, Some(*source_object))],
+            vec![source_reference(game, *source_object)],
         ),
         _ => return,
     };
@@ -536,8 +536,9 @@ mod tests {
             let (source, destination) = (objects[source], objects[destination]);
             game.scenario_clear_hand(PlayerId(0));
             game.scenario_clear_hand(PlayerId(1));
-            let source =
-                game.push_spell_to_stack(source, PlayerId(0), vec![], vec![], Default::default());
+            let (source, _) = game
+                .announce_spell_on_stack(PlayerId(0), source, Default::default())
+                .unwrap();
             let destination = game.move_object(destination, ZoneType::Battlefield);
             let target = game.state.permanent_of(destination).unwrap();
             game.emit(GameEvent::SpellCast {

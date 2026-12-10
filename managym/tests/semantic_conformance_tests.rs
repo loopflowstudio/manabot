@@ -119,10 +119,6 @@ fn frozen_case_inventory_covers_the_complete_manifest_and_evidence() {
     assert_eq!(manifest.fuzz, evidence.fuzz);
     assert_eq!(evidence.schema_version, manifest.schema_version);
     assert_eq!(evidence.contract_id, manifest.contract_id);
-    assert_eq!(
-        evidence.content_digest,
-        managym::cards::content_pack::default_content_pack().content_digest()
-    );
 }
 
 #[test]
@@ -135,6 +131,10 @@ fn regenerated_case_replays_through_the_public_handoff() {
         max_commands: 2000,
     };
     let case = generate_case(&spec).expect("generated case");
+    assert_ne!(
+        case.content_digest,
+        managym::cards::content_pack::default_content_pack().content_digest()
+    );
     let path = std::env::temp_dir().join(format!(
         "semantic-conformance-handoff-{}.json",
         std::process::id()
@@ -216,9 +216,8 @@ fn coverage_cli_resolves_programs_with_battlefield_graveyard_and_stack_targets()
     let keys = expected.map(|(definition, _)| definition).join(",");
     let root = std::env::temp_dir().join(format!("semantic-coverage-{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();
-    let path = root.join("coverage.json");
     let mut command = Command::new(env!("CARGO_BIN_EXE_semantic_conformance"));
-    command.args([
+    command.current_dir(&root).args([
         "coverage",
         "--cards",
         &keys,
@@ -227,14 +226,23 @@ fn coverage_cli_resolves_programs_with_battlefield_graveyard_and_stack_targets()
         "--max-commands",
         "128",
         "--report",
+        "coverage.json",
+        "--summary-md",
+        "summary.md",
+        "--failure-dir",
+        "failures",
     ]);
-    command
-        .arg(&path)
-        .arg("--failure-dir")
-        .arg(root.join("failures"));
-    let first = coverage_report(&mut command, &path);
+    let first = coverage_report(&mut command, &root.join("coverage.json"));
+    let markdown = fs::read_to_string(root.join("summary.md")).unwrap();
     fs::remove_dir_all(&root).unwrap();
     assert_eq!(first["cases"], expected.len());
+    assert!(markdown.starts_with(&format!(
+        "# Ability Coverage\n\n{} cases, {} commands, 0 failures in ",
+        first["cases"], first["commands"]
+    )));
+    assert!(markdown.contains("\n## Coverage\n\n"));
+    assert!(markdown.contains("- spell: resolved: 4\n"));
+    assert!(markdown.contains("- triggered: resolved: 1\n"));
     let cards = first["cards"].as_array().unwrap();
     assert_eq!(cards.len(), expected.len());
     for (definition, kind) in expected {
@@ -322,16 +330,26 @@ fn coverage_cli_repeats_a_set_and_preserves_the_card_row_across_scopes() {
     let set = run("--sets", "jou");
     assert_eq!(set["not_run"], serde_json::json!([]));
     assert_eq!(set, run("--sets", "jou"));
-    let key = "jou.dictate_of_kruphix";
-    let row = set["cards"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|row| row["definition"] == key)
-        .unwrap();
-    assert_eq!(row["abilities"][0]["status"], "resolved");
-    let single = run("--cards", key);
-    assert_eq!(*row, single["cards"][0]);
+    let set_row = |key: &str| {
+        set["cards"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["definition"] == key)
+            .unwrap_or_else(|| panic!("missing {key} in jou coverage report"))
+    };
+    assert_eq!(
+        set_row("jou.dictate_of_kruphix")["abilities"][0]["status"],
+        "resolved"
+    );
+    for key in [
+        "jou.dictate_of_kruphix",
+        "jou.temple_of_epiphany",
+        "jou.temple_of_malady",
+    ] {
+        let single = run("--cards", key);
+        assert_eq!(set_row(key), &single["cards"][0], "{key}");
+    }
 
     // Garruk enters with loyalty from the rules and resolves a printed
     // activation. Only the activation has a printed coverage coordinate.
@@ -351,6 +369,7 @@ fn coverage_cli_rejects_an_unknown_set_before_writing_a_report() {
     use std::process::Command;
 
     let path = std::env::temp_dir().join(format!("unknown-set-{}.json", std::process::id()));
+    let summary = path.with_extension("md");
     let output = Command::new(env!("CARGO_BIN_EXE_semantic_conformance"))
         .args([
             "coverage",
@@ -363,6 +382,8 @@ fn coverage_cli_rejects_an_unknown_set_before_writing_a_report() {
             "--report",
         ])
         .arg(&path)
+        .arg("--summary-md")
+        .arg(&summary)
         .arg("--failure-dir")
         .arg(path.with_extension("failures"))
         .output()
@@ -370,4 +391,5 @@ fn coverage_cli_rejects_an_unknown_set_before_writing_a_report() {
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("unknown set"));
     assert!(!path.exists());
+    assert!(!summary.exists());
 }

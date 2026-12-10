@@ -38,6 +38,20 @@ pub struct OpeningHands {
 }
 
 impl OpeningHands {
+    #[cfg(any(test, feature = "python"))]
+    pub(super) fn external(seat: PlayerId, count: u8, bottom: bool) -> Self {
+        let mut opening = Self {
+            seat: seat.0 as u8,
+            ..Default::default()
+        };
+        opening.mulligans[seat.0] = count;
+        if bottom {
+            opening.stage = Stage::Bottom;
+            opening.kept = [true; 2];
+        }
+        opening
+    }
+
     pub(crate) fn instruction(&self) -> (&'static str, &'static str) {
         match self.stage {
             Stage::Declare => ("opening_hand", "Keep your hand or take a mulligan."),
@@ -127,12 +141,19 @@ impl Game {
             .zone_objects(ZoneType::Hand, player)
             .to_vec()
         {
-            self.move_object(object, ZoneType::Library);
+            if let Some(appearance) = self.latest_appearance(object) {
+                let _ = self.move_appearance(appearance, ZoneType::Library);
+            }
         }
         self.shuffle_library(player);
         for _ in 0..7 {
-            if let Some(object) = self.state.zones.top(ZoneType::Library, player) {
-                self.move_object(object, ZoneType::Hand);
+            if let Some(appearance) = self
+                .state
+                .zones
+                .top(ZoneType::Library, player)
+                .and_then(|object| self.latest_appearance(object))
+            {
+                let _ = self.move_appearance(appearance, ZoneType::Hand);
             }
         }
     }
@@ -212,8 +233,17 @@ impl Game {
                 self.record_public_choice(player, choice, u32::from(opening.mulligans[seat]), 0);
             }
             OpeningChoice::Bottom(object) => {
-                let object = self.move_object(object, ZoneType::Library);
-                self.reposition_library_object(player, object, usize::from(opening.bottomed));
+                let moved = self
+                    .latest_appearance(object)
+                    .and_then(|appearance| self.move_appearance(appearance, ZoneType::Library))
+                    .ok_or_else(|| {
+                        AgentError("mulligan card did not move to the library".into())
+                    })?;
+                self.reposition_library_object(
+                    player,
+                    moved.arrival,
+                    usize::from(opening.bottomed),
+                );
                 opening.bottomed += 1;
                 let bottom: Vec<_> = self
                     .state
@@ -238,7 +268,9 @@ impl Game {
                     .is_empty();
             }
             OpeningChoice::Enter(object) => {
-                self.move_object(object, ZoneType::Battlefield);
+                if let Some(appearance) = self.latest_appearance(object) {
+                    let _ = self.move_appearance(appearance, ZoneType::Battlefield);
+                }
             }
             OpeningChoice::Finish => opening.seat += 1,
         }

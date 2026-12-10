@@ -223,9 +223,9 @@ collation and returns the admitted cards in it. For example, `["fra"]` includes
 all 285 Reality Fracture cards and 10 Special Guests (295 total), `["fdn"]`
 includes 276 Foundations Play Booster cards and 10 Special Guests (286 total),
 `["tla"]` includes the 61 TLE Source Material cards (347 total), and `["hob"]`
-includes all 193 Hobbit Play Booster cards. Uncollated sets fall back to
-`boosters.tsv` (for example, `["stx"]` includes supported Mystical Archive
-cards).
+includes all 193 Hobbit Play Booster cards. Uncollated sets use booster
+membership from the printing records. For example, `["stx"]` includes supported
+Mystical Archive cards. [Printing records](../managym/cards/src/printings/)
 
 Standalone `spg` and unindexed sets such as `sos`, `msh`, `tmt`, and `trk`
 raise `ValueError`. Use `Limited(cards)` with a verified card list for those

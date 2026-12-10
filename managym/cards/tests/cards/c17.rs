@@ -4,7 +4,7 @@ use crate::support::{
     game::{
         clear_summoning_sickness, five_color_setup, force_new_card_in_hand, set_counters, Scenario,
     },
-    inspect::zone_of,
+    inspect::{card_of, zone_of},
     play::{attack_with, cast, cast_card, offers_ability, pass_until, settle},
 };
 use managym::{
@@ -52,6 +52,7 @@ fn teferis_protection_phases_out_the_casters_permanents_until_their_untap_step()
         "Gray Ogre",
         "Hill Giant",
         "Bastion of Remembrance",
+        "Llanowar Elves",
         "Pyroclasm",
         "Lightning Bolt",
     ]);
@@ -59,16 +60,23 @@ fn teferis_protection_phases_out_the_casters_permanents_until_their_untap_step()
     set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
     s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
     let bastion = s.force_permanent_on_battlefield(0, "Bastion of Remembrance");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let soldier = s
+        .game_mut()
+        .create_token("token.soldier", PlayerId(0))
+        .unwrap();
     let soldiers = tokens(&s, 0);
     let rows = Observation::for_player(s.game(), PlayerId(1))
         .opponent_permanents
         .len();
+    let seen = [ogre, bastion, elves, soldier].map(|id| card_of(&s, id));
 
     let protection = cast(&mut s, "Teferi's Protection");
     settle(&mut s);
     assert_eq!(zone_of(&s, protection), Some(ZoneType::Exile));
     assert!(s.game().is_phased_out(ogre));
     assert!(s.game().is_phased_out(bastion));
+    assert!(s.game().is_phased_out(soldier));
     assert_eq!(
         Observation::for_player(s.game(), PlayerId(1))
             .opponent_permanents
@@ -109,11 +117,101 @@ fn teferis_protection_phases_out_the_casters_permanents_until_their_untap_step()
     s.advance_to_active_step(0, StepKind::Upkeep);
     assert!(!s.game().is_phased_out(ogre));
     assert!(!s.game().is_phased_out(bastion));
+    assert!(!s.game().is_phased_out(soldier));
+    assert!(!s.game().is_phased_out(elves));
+    assert!(!s.game().state.events.iter().any(|event| matches!(
+        event,
+        managym::flow::event::GameEvent::CardMoved { departed: Some(object), .. } if seen.contains(object)
+    )));
     let permanent = s.game().state.permanents[ogre].as_ref().unwrap();
     assert!(!permanent.tapped, "it phased in before the untap");
     assert_eq!(permanent.counter_count(CounterKind::PlusOnePlusOne), 1);
     assert_eq!(tokens(&s, 0), soldiers, "phasing in is no zone change");
     assert_eq!(s.game().player_effects(PlayerId(0)).count(), 0);
+    s.allow_priority_floats();
+    crate::support::play::tap_for_mana(&mut s, elves);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+}
+
+#[test]
+fn teferis_protection_does_not_stop_nontargeted_discard() {
+    use crate::support::game::force_new_card_in_hand;
+
+    let mut s = five_color_setup(&["Teferi's Protection", "Kefka, Court Mage", "Gray Ogre"]);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    cast(&mut s, "Teferi's Protection");
+    settle(&mut s);
+    let discard = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    assert_eq!(zone_of(&s, discard), Some(ZoneType::Hand));
+    s.advance_to_active_step(1, StepKind::Main);
+    let kefka = force_new_card_in_hand(&mut s, 1, "Kefka, Court Mage");
+    s.set_player_mana_pool(1, "2UBR");
+    cast_card(&mut s, kefka);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, discard), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn teferis_protection_rechecks_pending_spell_targets() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::{now, permanent},
+        play::choose,
+    };
+    use managym::flow::event::GameEvent;
+
+    for two_targets in [false, true] {
+        let mut s = five_color_setup(&[
+            "Teferi's Protection",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Arc Trail",
+        ]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let protection = move_from_library(&mut s, 0, "Teferi's Protection", ZoneType::Hand);
+        let name = if two_targets {
+            "Arc Trail"
+        } else {
+            "Lightning Bolt"
+        };
+        let spell = move_from_library(&mut s, 1, name, ZoneType::Hand);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+        s.set_player_mana_pool(1, "1R");
+        s.set_player_mana_pool(0, "2W");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(if two_targets {
+            Target::Permanent(mine)
+        } else {
+            Target::Player(PlayerId(0))
+        }));
+        if two_targets {
+            assert!(s.choose_target(Target::Permanent(theirs)));
+        }
+        let stacked = now(&s, spell);
+        s.pass_priority();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == protection),
+        );
+        settle(&mut s);
+        assert!(s.game().is_phased_out(mine));
+        assert_eq!(permanent(&s, mine).damage, 0);
+        assert_eq!(
+            permanent(&s, theirs).damage,
+            if two_targets { 1 } else { 0 }
+        );
+        assert_eq!(
+            s.game().state.events.iter().any(|event| matches!(
+                event, GameEvent::SpellResolved { object_id } if *object_id == stacked
+            )),
+            two_targets
+        );
+        s.assert_life(0, 20);
+    }
 }
 
 /// While the caster's life total can't change, a life payment is refused;
@@ -189,9 +287,7 @@ fn phased_out_blocker_leaves_combat_while_attacker_stays_blocked() {
         s.step_action(block_index);
         pass_until(&mut s, ActionSpaceKind::Priority);
 
-        let blocker_affected = s.game().affected_permanent(blocker).unwrap();
-        s.game_mut()
-            .phase_out(None, PlayerId(1), [blocker_affected]);
+        s.game_mut().phase_out([blocker]);
 
         let view = Observation::for_player(s.game(), PlayerId(0));
         let attacker_row = view
@@ -365,4 +461,424 @@ fn ramos_counts_colors_only_after_the_spell_is_paid_for() {
     resolve_top(&mut s);
     assert_eq!(counters(&s, ramos), 5);
     assert_eq!(s.game().state.stack_objects.len(), 1);
+}
+
+#[test]
+fn teferis_protection_competes_with_damage_doubling_after_exiling_itself() {
+    use crate::support::{
+        inspect::{mode_labels, top_spell},
+        play::{choose_mode, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Teferi's Protection", "Twinflame Tyrant", "Aardvark Sloth"]);
+    cast(&mut s, "Teferi's Protection");
+    spend_colorless(&mut s);
+    let spell = top_spell(&s).object;
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+    let protection = s
+        .game()
+        .player_effects(PlayerId(0))
+        .find(|effect| effect.modification == Modification::ProtectionFromEverything)
+        .unwrap();
+    assert_eq!(protection.source_object, Some(spell));
+
+    let sloth = s.force_permanent_on_battlefield(1, "Aardvark Sloth");
+    s.force_permanent_on_battlefield(1, "Twinflame Tyrant");
+    clear_summoning_sickness(&mut s, sloth);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, sloth);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    let labels = mode_labels(&s);
+    assert_eq!(labels.len(), 2);
+    for label in [
+        "Teferi's Protection: Prevent all damage",
+        "Twinflame Tyrant: Double the damage",
+    ] {
+        let mut branch = s.clone();
+        choose_mode(
+            &mut branch,
+            labels.iter().position(|offer| offer == label).unwrap(),
+        );
+        branch.advance_to_step(StepKind::EndOfCombat);
+        branch.assert_life(0, 20);
+        branch.assert_life(1, 20);
+    }
+}
+
+#[test]
+fn teferis_protection_locks_life_without_preventing_unpreventable_combat_damage() {
+    use crate::support::play::enter_and_settle;
+    use managym::flow::event::GameEvent;
+
+    let mut s = five_color_setup(&[
+        "Teferi's Protection",
+        "Inspiring Overseer",
+        "Aardvark Sloth",
+    ]);
+    cast(&mut s, "Teferi's Protection");
+    settle(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    // Return an Overseer from the library so only its trigger alters the hand.
+    enter_and_settle(&mut s, "Inspiring Overseer");
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+    s.assert_life(0, 20);
+    // Remove the blocker so the lifelinker can hit the protected player.
+    let overseer = s.battlefield_permanents_named(0, "Inspiring Overseer")[0];
+    let object = card_of(&s, overseer);
+    crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    let sloth = s.force_permanent_on_battlefield(1, "Aardvark Sloth");
+    clear_summoning_sickness(&mut s, sloth);
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [Affected::Player(PlayerId(1))],
+        Modification::DamageCantBePrevented,
+        EffectDuration::EndOfTurn,
+    );
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, sloth);
+    s.advance_to_active_step(1, StepKind::EndOfCombat);
+    s.assert_life(0, 20);
+    s.assert_life(1, 23);
+    assert!(s
+        .game()
+        .state
+        .events
+        .iter()
+        .any(|event| matches!(event, GameEvent::DamageDealt { amount: 3, .. })));
+}
+
+#[test]
+fn teferis_protection_phases_out_banishing_light_without_returning_its_card() {
+    let mut s = five_color_setup(&[
+        "Teferi's Protection",
+        "Banishing Light",
+        "Gray Ogre",
+        "Disenchant",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let object = card_of(&s, ogre);
+    let light = cast(&mut s, "Banishing Light");
+    crate::support::play::spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+
+    cast(&mut s, "Teferi's Protection");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    let light = crate::support::inspect::permanent_of(&s, light).unwrap();
+    assert!(!s.game().is_phased_out(light));
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(light)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn teferis_protection_preserves_entry_choices_and_suspends_static_and_triggered_abilities() {
+    use crate::support::{
+        inspect::permanent_of,
+        play::{choose_entry_value, enter_and_settle, resolve_top, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&[
+        "Teferi's Protection",
+        "Adaptive Automaton",
+        "Llanowar Elves",
+        "Koma, Cosmos Serpent",
+    ]);
+    let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let automaton = cast(&mut s, "Adaptive Automaton");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Elf");
+    let automaton = permanent_of(&s, automaton).unwrap();
+    settle(&mut s);
+    s.force_permanent_on_battlefield(0, "Koma, Cosmos Serpent");
+
+    let ours = enter_and_settle(&mut s, "Llanowar Elves");
+    let ours = permanent_of(&s, ours).unwrap();
+    assert_eq!(s.game().characteristics(ours).power, 2);
+    assert_eq!(s.game().characteristics(elves).power, 1);
+
+    cast(&mut s, "Teferi's Protection");
+    settle(&mut s);
+    let newcomer = enter_and_settle(&mut s, "Llanowar Elves");
+    let newcomer = permanent_of(&s, newcomer).unwrap();
+    assert_eq!(
+        s.game().characteristics(newcomer).power,
+        1,
+        "the phased-out lord grants nothing"
+    );
+    s.advance_to_active_step(1, StepKind::Draw);
+    assert_eq!(tokens(&s, 0), 0, "the phased-out Koma misses upkeep");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(!s.game().is_phased_out(automaton));
+    assert_eq!(
+        s.game().characteristics(newcomer).power,
+        2,
+        "the Elf choice survived phasing"
+    );
+    settle(&mut s);
+    assert_eq!(tokens(&s, 0), 1);
+}
+
+#[test]
+fn teferis_protection_phases_a_temporary_theft_back_in_on_the_borrowers_untap() {
+    use crate::support::{inspect::permanent, play::spend_colorless};
+    let mut s = five_color_setup(&["Teferi's Protection", "Act of Treason", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Act of Treason");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(permanent(&s, ogre).controller, PlayerId(0));
+
+    cast(&mut s, "Teferi's Protection");
+    settle(&mut s);
+    assert!(s.game().is_phased_out(ogre));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(
+        s.game().is_phased_out(ogre),
+        "the owner's untap is too early"
+    );
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(!s.game().is_phased_out(ogre));
+    assert_eq!(permanent(&s, ogre).controller, PlayerId(1));
+}
+
+#[test]
+fn teferis_protection_phases_direct_attachments_back_with_only_live_hosts() {
+    use crate::support::{
+        game::move_card,
+        inspect::{permanent, permanent_of},
+    };
+    use managym::state::game_object::AttachmentTarget;
+
+    for remove_host in [false, true] {
+        let mut s = five_color_setup(&[
+            "Teferi's Protection",
+            "Pacifism",
+            "Swiftfoot Boots",
+            "Gray Ogre",
+            "Curse of Hospitality",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let host = card_of(&s, ogre);
+        let aura = s.force_permanent_on_battlefield(0, "Pacifism");
+        let boots = s.force_permanent_on_battlefield(0, "Swiftfoot Boots");
+        let curse = s.force_permanent_on_battlefield(0, "Curse of Hospitality");
+        let aura_card = card_of(&s, aura);
+        let foe = AttachmentTarget::of_player(PlayerId(1));
+        for (id, target) in [
+            (aura, AttachmentTarget::Permanent(host)),
+            (boots, AttachmentTarget::Permanent(host)),
+            (curse, foe),
+        ] {
+            s.game_mut().state.permanents[id]
+                .as_mut()
+                .unwrap()
+                .attached_to = Some(target);
+        }
+
+        cast(&mut s, "Teferi's Protection");
+        settle(&mut s);
+        assert!(!s.game().is_phased_out(ogre));
+        assert!([aura, boots, curse]
+            .into_iter()
+            .all(|id| s.game().is_phased_out(id)));
+        if remove_host {
+            move_card(&mut s, host, ZoneType::Graveyard);
+        }
+        s.advance_to_active_step(1, StepKind::Main);
+        assert!(s.game().is_phased_out(boots));
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert!(!s.game().is_phased_out(boots));
+        assert_eq!(
+            permanent(&s, boots).attached_object(),
+            (!remove_host).then_some(host)
+        );
+        assert_eq!(permanent(&s, curse).attached_to, Some(foe));
+        if remove_host {
+            assert_eq!(zone_of(&s, aura_card), Some(ZoneType::Graveyard));
+        } else {
+            assert_eq!(
+                permanent(&s, permanent_of(&s, aura_card).unwrap()).attached_object(),
+                Some(host)
+            );
+        }
+    }
+}
+
+#[test]
+fn teferis_protection_ends_effects_that_last_while_a_phased_permanent_has_a_counter() {
+    let mut s = five_color_setup(&["Teferi's Protection", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let object = card_of(&s, ogre);
+    set_counters(&mut s, ogre, CounterKind::Quest, 1);
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [Affected::Object(object)],
+        Modification::ModifyPt {
+            power: 2,
+            toughness: 2,
+        },
+        EffectDuration::WhileAffectedHasCounter(CounterKind::Quest),
+    );
+    assert_eq!(s.game().characteristics(ogre).power, 4);
+    cast(&mut s, "Teferi's Protection");
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(
+        s.game().state.permanents[ogre]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::Quest),
+        1
+    );
+    assert_eq!(
+        s.game().characteristics(ogre).power,
+        2,
+        "the duration ended despite the retained counter"
+    );
+}
+
+#[test]
+fn teferis_protection_prevents_damage_and_player_targeting_and_ends_enchantment() {
+    use crate::support::{game::five_color_unfunded_setup, inspect::permanent};
+    use managym::{
+        flow::event::GameEvent,
+        state::{game_object::AttachmentTarget, player::ManaPayment},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Teferi's Protection",
+        "Curse of Hospitality",
+        "Lightning Bolt",
+        "Hill Giant",
+    ]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let curse = s.force_permanent_on_battlefield(1, "Curse of Hospitality");
+    let curse_card = card_of(&s, curse);
+    let attachment = Some(AttachmentTarget::of_player(PlayerId(0)));
+    s.game_mut().state.permanents[curse]
+        .as_mut()
+        .unwrap()
+        .attached_to = attachment;
+    assert_eq!(permanent(&s, curse).attached_to, attachment);
+    s.set_player_mana_pool(0, "2W");
+    cast(&mut s, "Teferi's Protection");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, curse_card), Some(ZoneType::Graveyard));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    clear_summoning_sickness(&mut s, giant);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
+    cast_card(&mut s, bolt);
+    assert!(!offered_targets(&s).contains(&Target::Player(PlayerId(0))));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.drain_events();
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, giant);
+    s.advance_to_active_step(1, StepKind::EndOfCombat);
+    assert!(
+        !s.game()
+            .state
+            .events
+            .iter()
+            .any(|event| matches!(event, GameEvent::DamageDealt { combat: true, .. })),
+        "damage itself is prevented, not just the resulting life loss"
+    );
+    s.assert_life(0, 20);
+}
+
+#[test]
+fn teferis_protection_blocks_life_gain_before_replacement_choice() {
+    use crate::support::play::{choose_mode, enter_and_settle, resolve_top};
+    use managym::state::player::ManaPayment;
+
+    for locked in [false, true] {
+        let mut s = five_color_setup(&[
+            "Teferi's Protection",
+            "Angel of Vitality",
+            "The Wind Crystal",
+            "Inspiring Overseer",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        if locked {
+            cast(&mut s, "Teferi's Protection");
+            settle(&mut s);
+        }
+        enter_and_settle(&mut s, "Angel of Vitality");
+        enter_and_settle(&mut s, "The Wind Crystal");
+        cast(&mut s, "Inspiring Overseer");
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind == ActionSpaceKind::Modal, !locked);
+        if locked {
+            settle(&mut s);
+            s.assert_life(0, 20);
+        } else {
+            let mut lives = Vec::new();
+            for mode in 0..2 {
+                let mut branch = s.clone();
+                choose_mode(&mut branch, mode);
+                settle(&mut branch);
+                lives.push(branch.game().state.players[0].life);
+            }
+            lives.sort_unstable();
+            assert_eq!(lives, [23, 24]);
+        }
+    }
+}
+
+#[test]
+fn teferis_protection_ends_a_theft_bound_to_a_phased_source() {
+    use crate::support::{
+        inspect::{permanent, permanent_of},
+        play::enter_until_target,
+    };
+    use managym::state::player::ManaPayment;
+
+    for before_theft in [false, true] {
+        let mut s = five_color_setup(&["Teferi's Protection", "Master Thief", "Sol Ring"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        s.force_permanent_on_battlefield(1, "Sol Ring");
+        let thief = enter_until_target(&mut s, "Master Thief");
+        assert!(s.choose_target(Target::Permanent(ring)));
+        if before_theft {
+            let thief = permanent_of(&s, thief).unwrap();
+            s.game_mut().phase_out([thief]);
+        } else {
+            settle(&mut s);
+            assert_eq!(permanent(&s, ring).controller, PlayerId(0));
+            if s.action_space().player == Some(PlayerId(1)) {
+                s.pass_priority();
+            }
+            cast(&mut s, "Teferi's Protection");
+        }
+        settle(&mut s);
+        assert_eq!(s.game().is_phased_out(ring), !before_theft);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert_eq!(s.game().is_phased_out(ring), !before_theft);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert!(!s.game().is_phased_out(ring));
+        assert_eq!(permanent(&s, ring).controller, PlayerId(1));
+    }
 }

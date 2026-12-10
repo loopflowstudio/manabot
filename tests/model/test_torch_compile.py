@@ -4,7 +4,7 @@ from copy import deepcopy
 import logging
 from pathlib import Path
 import re
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 import pytest
@@ -32,6 +32,7 @@ from manabot.training.rollout.collection import close_collector, collect, open_c
 from tests.fixtures.layouts import layout
 from tests.model.policy_fixture import recipe
 from tests.model.prepared_routes import device_input
+from tests.model.test_inference import _policy
 
 
 def _make_agent(
@@ -162,21 +163,25 @@ def test_compiled_forward_preserves_state_dict_ema_guards_and_continuation(
     torch._dynamo.reset()
     torch_compile._COMPILED_FORWARDS.clear()
 
-    agent._compile_forward = True
-    with patch(
-        "manabot.backends.torch.compile.torch.compile", side_effect=cpu_dynamo_compile
-    ):
-        # Invoke the compiled path directly for no_grad and grad_enabled.
-        fn_eval = torch_compile.compiled_forward_body(
-            agent, type(agent)._forward_distribution_body, grad_enabled=False
+    def score(model: ActorCritic):
+        return torch_compile.run_compiled_forward(
+            model,
+            type(model)._forward_distribution_body,
+            eager_obs,
+            None,
+            grad_enabled=torch.is_grad_enabled(),
+            device=eager_obs.legal.device,
+            make_key=unused_key,
         )
-        fn_train = torch_compile.compiled_forward_body(
-            agent, type(agent)._forward_distribution_body, grad_enabled=True
-        )
-        assert fn_eval is not fn_train
 
+    unused_key = Mock()
+    agent._compile_forward = True
+    with (
+        patch.object(torch_compile, "cache_enabled", return_value=False),
+        patch("torch.compile", side_effect=cpu_dynamo_compile) as compile_body,
+    ):
         with torch.no_grad():
-            got_logits, got_values = fn_eval(agent, eager_obs, None)
+            got_logits, got_values = score(agent)
         torch.testing.assert_close(got_logits, ref_logits)
         torch.testing.assert_close(got_values, ref_values)
 
@@ -192,11 +197,7 @@ def test_compiled_forward_preserves_state_dict_ema_guards_and_continuation(
         with torch.no_grad():
             for param in ema.parameters():
                 param.add_(0.25)
-            ema_fn = torch_compile.compiled_forward_body(
-                ema, type(ema)._forward_distribution_body, grad_enabled=False
-            )
-            assert ema_fn is not fn_eval
-            ema_logits, ema_values = ema_fn(ema, eager_obs, None)
+            ema_logits, ema_values = score(ema)
             ema_ref_logits, ema_ref_values = ema._forward_distribution_body(
                 eager_obs, None
             )
@@ -207,7 +208,9 @@ def test_compiled_forward_preserves_state_dict_ema_guards_and_continuation(
         # Compiled backward + Adam step preserves optimizer parameter identity
         # and continuation state restores cleanly into a fresh learner.
         learner = Learner(agent, "cpu", minibatch_rows=2, compile_forward=False)
-        logits, values = fn_train(learner.agent, eager_obs, None)
+        logits, values = score(learner.agent)
+        assert compile_body.call_count == 3  # agent eval, EMA eval, agent train
+        unused_key.assert_not_called()
         loss = logits[eager_obs.legal].square().mean() + values.square().mean()
         learner.step(loss, max_grad_norm=1.0)
         assert [id(p) for p in learner.agent.parameters()] == expected_params
@@ -297,6 +300,28 @@ def test_packed_gru_schedule_avoids_dynamo_recompiles() -> None:
 
     # Pre-break + post-break frames compile once; no recompile per len(sizes).
     assert torch._dynamo.utils.counters["frames"]["total"] <= 4
+
+
+def test_compiled_inference_on_bucketed_checkpoint_rows() -> None:
+    threads = torch.get_num_threads()
+    try:
+        case = _policy(semantic=True)
+        agent = case.agent.eval()
+        host = agent.prepare(case.obs, inference=True, layout=layout(bucketed=True))
+        assert isinstance(host.bucket_needs, np.ndarray)
+        assert host.bucketed
+        with torch.inference_mode():
+            agent.cache_programs()
+            obs = device_input(agent, host)
+            expected = agent.forward_distribution(obs)
+            forward = torch.compile(
+                type(agent)._forward_distribution_body, backend="eager", dynamic=True
+            )
+            actual = forward(agent, obs, agent._prepared_programs(obs))
+        torch.testing.assert_close(actual, expected)
+    finally:
+        torch._dynamo.reset()
+        torch.set_num_threads(threads)
 
 
 def test_decision_memory_gru_compiles_with_exact_quota_rollout() -> None:

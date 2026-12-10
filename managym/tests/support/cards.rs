@@ -1357,12 +1357,15 @@ pub fn landfall_entry_and_trigger_order(sources: [&str; 2], target_seat: usize) 
         else {
             panic!("both landfall triggers must be stacked");
         };
-        let pair = [bottom.source_object(), top.source_object()];
+        let pair = [
+            bottom.source_object().unwrap(),
+            top.source_object().unwrap(),
+        ];
         resolve_top(s);
         let [StackObject::TriggeredAbility(remaining)] = &s.game().state.stack_objects[..] else {
             panic!("only the landfall trigger put on first remains");
         };
-        assert_eq!(remaining.source_object(), pair[0]);
+        assert_eq!(remaining.source_object(), Some(pair[0]));
         pair
     };
     let check_both_orders = |s: &mut Scenario| {
@@ -1491,7 +1494,10 @@ pub fn check_creature_token_copy(source: &str, haste: bool) {
         } else {
             s.set_player_mana_pool(0, "9UUR");
             cast(s, source);
-            if source == "Rite of Replication" {
+            if source == "Sublime Epiphany" {
+                choose_mode(s, 3);
+                choose(s, |action| matches!(action, Action::Decline { .. }));
+            } else if source == "Rite of Replication" {
                 choose(s, |action| matches!(action, Action::Decline { .. }));
             }
         }
@@ -1594,7 +1600,7 @@ pub fn check_creature_token_copy(source: &str, haste: bool) {
     assert_eq!(s.game().characteristics(copy).pt(), (0, 4));
     assert!(matches!(
         s.game().state.stack_objects.last(),
-        Some(StackObject::TriggeredAbility(trigger)) if trigger.source_object() == card_of(&s, copy)
+        Some(StackObject::TriggeredAbility(trigger)) if trigger.source_object() == Some(card_of(&s, copy))
     ));
     let before = hand(&s, 0).len();
     resolve_top(&mut s);

@@ -3,15 +3,27 @@
 use crate::support::game::move_card;
 use crate::support::inspect::zone_of;
 use crate::support::{
-    game::{five_color_setup, Scenario},
-    inspect::{can_cast, library_card, now, permanent_named},
-    play::{activate_named, cast, choose, enter_and_settle, settle, spend_named},
+    game::{
+        clear_summoning_sickness, five_color_setup, force_new_card_in_hand, move_to_hand, Scenario,
+    },
+    inspect::{
+        can_activate, can_cast, counters_of, current_object, keywords, library_card, now,
+        permanent, permanent_named,
+    },
+    play::{
+        activate, activate_named, bolt, cast, cast_card, choose, choose_mode, enter_and_settle,
+        resolve_top, settle, spend_colorless, spend_named,
+    },
 };
 use managym::{
     agent::action::Action,
+    flow::turn::StepKind,
     state::{
-        game_object::{ObjectId, PlayerId},
+        card::{Keyword, StaticAbility},
+        game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Mana, ManaRestriction},
+        permanent::CounterKind,
+        stack_object::StackObject,
         zone::ZoneType,
     },
 };
@@ -743,190 +755,346 @@ fn cr_707_5_clone_triggers_wall_of_omens_on_entry() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
 
-mod splinter_twin {
+fn twin_setup() -> Scenario {
+    five_color_setup(&[
+        "Splinter Twin",
+        "Gray Ogre",
+        "Consign to Memory",
+        "Flesh Duplicate",
+    ])
+}
+
+/// Cast Splinter Twin from player 0's hand onto `creature`.
+fn enchant_twin(s: &mut Scenario, creature: PermanentId) -> ObjectId {
+    let twin = cast(s, "Splinter Twin");
+    assert!(s.choose_target(Target::Permanent(creature)));
+    settle(s);
+    let aura = crate::support::inspect::permanent_of(s, twin).unwrap();
+    let enchanted = permanent(s, creature).object;
+    assert_eq!(permanent(s, aura).attached_object(), Some(enchanted));
+    twin
+}
+
+/// Player 0's tokens named `name`.
+fn twin_tokens(s: &Scenario, name: &str) -> Vec<PermanentId> {
+    s.battlefield_permanents_named(0, name)
+        .into_iter()
+        .filter(|&id| !s.game().state[permanent(s, id).object].is_card())
+        .collect()
+}
+
+/// The enchanted creature taps to make a hasty token copy of itself
+/// (CR 707.9b exception), which lacks the granted ability (CR 707.2: the
+/// Aura's grant is not a copiable value) and is exiled at the beginning
+/// of the next end step.
+#[test]
+fn twin_copies_the_enchanted_creature_until_the_next_end_step() {
     use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand, Scenario},
-        inspect::{can_activate, counters_of, current_object, keywords, permanent},
-        play::{
-            activate, bolt, cast, cast_card, choose_mode, resolve_top, settle, spend_colorless,
-        },
+        game::{set_counters, until_end_of_turn},
+        inspect::{card_of, tapped},
     };
-    use managym::{
-        flow::turn::StepKind,
-        state::{
-            card::{Keyword, StaticAbility},
-            game_object::{PermanentId, Target},
-            permanent::CounterKind,
-            stack_object::StackObject,
-        },
-    };
+    use managym::state::{card::CardType, effect::Modification, mana::Color};
+    let mut s = five_color_setup(&["Splinter Twin", "Gray Ogre", "Pacifism"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    enchant_twin(&mut s, ogre);
+    let pacifism = cast(&mut s, "Pacifism");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddTypes(vec![CardType::Artifact]),
+    );
+    until_end_of_turn(&mut s, ogre, Modification::SetColors([Color::Blue].into()));
+    until_end_of_turn(&mut s, ogre, Modification::pump(3, 3));
+    activate(&mut s, ogre, 0);
+    settle(&mut s);
+    assert!(permanent(&s, ogre).tapped);
+    let token = twin_tokens(&s, "Gray Ogre");
+    assert_eq!(token.len(), 1);
+    let view = s.game().characteristics(token[0]);
+    assert!(keywords(&s, token[0]).has(Keyword::Haste));
+    assert_eq!(view.pt(), (2, 2));
+    assert!(!view.types.is_artifact());
+    assert_eq!(view.colors, [Color::Red].into());
+    assert_eq!(counters_of(&s, token[0], CounterKind::PlusOnePlusOne), 0);
+    assert!(!tapped(&s, token[0]));
+    assert!(view.activated_abilities.is_empty());
+    let pacifism = crate::support::inspect::permanent_of(&s, pacifism).unwrap();
+    assert_eq!(
+        permanent(&s, pacifism).attached_object(),
+        Some(card_of(&s, ogre))
+    );
 
-    fn setup() -> Scenario {
-        five_color_setup(&[
-            "Splinter Twin",
-            "Gray Ogre",
-            "Consign to Memory",
-            "Flesh Duplicate",
-            "Lightning Bolt",
-        ])
-    }
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert!(twin_tokens(&s, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), vec![ogre]);
+}
 
-    /// Cast Splinter Twin from player 0's hand onto `creature`.
-    fn enchant(s: &mut Scenario, creature: PermanentId) {
-        cast(s, "Splinter Twin");
-        assert!(s.choose_target(Target::Permanent(creature)));
-        settle(s);
-        let twin = s.battlefield_permanents_named(0, "Splinter Twin")[0];
-        let enchanted = permanent(s, creature).object;
-        assert_eq!(permanent(s, twin).attached_object(), Some(enchanted));
-    }
+/// CR 113.7a, 707.4: the ability uses the dead Clone's last copiable values.
+#[test]
+fn splinter_twin_copies_a_creature_killed_in_response() {
+    use crate::support::{inspect::permanent_of, play::cast_clone_as};
 
-    /// Player 0's tokens named `name`.
-    fn tokens(s: &Scenario, name: &str) -> Vec<PermanentId> {
-        s.battlefield_permanents_named(0, name)
-            .into_iter()
-            .filter(|&id| !s.game().state[permanent(s, id).object].is_card())
-            .collect()
-    }
+    let mut s = five_color_setup(&["Splinter Twin", "Runeclaw Bear", "Clone", "Lightning Bolt"]);
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let clone = cast_clone_as(&mut s, bear);
+    let copy = permanent_of(&s, clone).unwrap();
+    clear_summoning_sickness(&mut s, copy);
+    let twin = enchant_twin(&mut s, copy);
+    activate(&mut s, copy, 0);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    bolt(&mut s, copy);
+    assert_eq!(zone_of(&s, clone), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, twin), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert_eq!(twin_tokens(&s, "Runeclaw Bear").len(), 1);
+}
 
-    /// The enchanted creature taps to make a hasty token copy of itself
-    /// (CR 707.9b exception), which lacks the granted ability (CR 707.2: the
-    /// Aura's grant is not a copiable value) and is exiled at the beginning
-    /// of the next end step.
-    #[test]
-    fn copies_the_enchanted_creature_until_the_next_end_step() {
-        let mut s = setup();
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        clear_summoning_sickness(&mut s, ogre);
-        enchant(&mut s, ogre);
-        activate(&mut s, ogre, 0);
-        settle(&mut s);
-        assert!(permanent(&s, ogre).tapped);
-        let token = tokens(&s, "Gray Ogre");
-        assert_eq!(token.len(), 1);
-        let view = s.game().characteristics(token[0]);
-        assert!(keywords(&s, token[0]).has(Keyword::Haste));
-        assert_eq!(view.pt(), (2, 2));
-        assert!(view.activated_abilities.is_empty());
+/// An opponent's enchanted creature gives its controller the ability.
+#[test]
+fn twin_the_enchanted_creatures_controller_activates_it() {
+    let mut s = twin_setup();
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, theirs);
+    enchant_twin(&mut s, theirs);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, theirs));
+    let card = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast_card(&mut s, card);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    assert!(can_activate(&s, theirs));
+    activate(&mut s, theirs, 0);
+    resolve_top(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 2);
+    assert!(twin_tokens(&s, "Gray Ogre").is_empty());
+}
 
-        s.advance_to_active_step(0, StepKind::End);
-        settle(&mut s);
-        assert!(tokens(&s, "Gray Ogre").is_empty());
-        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), vec![ogre]);
-    }
-
-    /// The ability copies the creature as it last existed (CR 707.4,
-    /// 113.7a) when the creature dies in response.
-    #[test]
-    fn copies_last_known_information_after_the_creature_dies() {
-        let mut s = setup();
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        clear_summoning_sickness(&mut s, ogre);
-        enchant(&mut s, ogre);
-        activate(&mut s, ogre, 0);
-        bolt(&mut s, ogre);
-        assert!(s.game().state.permanents[ogre].is_none());
-        settle(&mut s);
-        assert_eq!(tokens(&s, "Gray Ogre").len(), 1);
-    }
-
-    /// An opponent's enchanted creature gives its controller the ability.
-    #[test]
-    fn the_enchanted_creatures_controller_activates_it() {
-        let mut s = setup();
-        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        clear_summoning_sickness(&mut s, theirs);
-        enchant(&mut s, theirs);
-        s.game_mut().scenario_refresh_priority().unwrap();
-        assert!(!can_activate(&s, theirs));
-        let card = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
-        cast_card(&mut s, card);
-        spend_colorless(&mut s);
+/// Countering the delayed exile trigger (CR 603.7) lets the token stay.
+#[test]
+fn twin_countering_the_delayed_trigger_keeps_the_token() {
+    let mut s = five_color_setup(&["Splinter Twin", "Gray Ogre", "Consign to Memory", "Stifle"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    enchant_twin(&mut s, ogre);
+    activate(&mut s, ogre, 0);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    let trigger = s
+        .game()
+        .state
+        .stack_objects
+        .iter()
+        .find(|object| matches!(object, StackObject::TriggeredAbility(_)))
+        .map(|object| Target::StackAbility(object.id()))
+        .expect("the delayed trigger is on the stack");
+    s.set_player_mana_pool(1, "U");
+    for name in ["Consign to Memory", "Stifle"] {
+        let mut s = s.clone();
+        let counter = force_new_card_in_hand(&mut s, 1, name);
         s.pass_priority();
-        assert!(can_activate(&s, theirs));
-    }
-
-    /// Consign to Memory counters the delayed exile trigger (CR 603.7), so
-    /// the token stays.
-    #[test]
-    fn countering_the_delayed_trigger_keeps_the_token() {
-        let mut s = setup();
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        clear_summoning_sickness(&mut s, ogre);
-        enchant(&mut s, ogre);
-        activate(&mut s, ogre, 0);
-        settle(&mut s);
-        s.advance_to_active_step(0, StepKind::End);
-        let trigger = s
-            .game()
-            .state
-            .stack_objects
-            .iter()
-            .find(|object| matches!(object, StackObject::TriggeredAbility(_)))
-            .map(|object| Target::StackAbility(object.id()))
-            .expect("the delayed trigger is on the stack");
-        s.set_player_mana_pool(1, "U");
-        let consign = force_new_card_in_hand(&mut s, 1, "Consign to Memory");
-        s.pass_priority();
-        cast_card(&mut s, consign);
-        choose_mode(&mut s, 0);
+        cast_card(&mut s, counter);
+        if name == "Consign to Memory" {
+            choose_mode(&mut s, 0);
+        }
         assert!(s.choose_target(trigger));
         settle(&mut s);
-        s.advance_to_active_step(1, StepKind::Upkeep);
-        assert_eq!(tokens(&s, "Gray Ogre").len(), 1);
-    }
-
-    /// A token copy of a Flesh Duplicate copies its vanishing 3 exception
-    /// (CR 707.9b), so it enters with three time counters (CR 702.63a).
-    #[test]
-    fn a_copy_of_flesh_duplicate_keeps_vanishing() {
-        let mut s = setup();
-        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        let card = force_new_card_in_hand(&mut s, 0, "Flesh Duplicate");
-        cast_card(&mut s, card);
-        resolve_top(&mut s);
-        assert!(s.choose_target(Target::Permanent(ogre)));
+        s.advance_to_active_step(1, StepKind::End);
         settle(&mut s);
-        let flesh = s.battlefield_permanents_named(0, "Gray Ogre")[0];
-        clear_summoning_sickness(&mut s, flesh);
-        enchant(&mut s, flesh);
-        activate(&mut s, flesh, 0);
-        settle(&mut s);
-        let token = tokens(&s, "Gray Ogre");
+        let token = twin_tokens(&s, "Gray Ogre");
         assert_eq!(token.len(), 1);
-        assert!(current_object(&s, permanent(&s, token[0]).object)
-            .statics
-            .contains(&StaticAbility::Vanishing(3)));
-        assert_eq!(counters_of(&s, token[0], CounterKind::Time), 3);
+        assert!(keywords(&s, token[0]).has(Keyword::Haste));
     }
 }
 
-/// CR 113.7a: Splinter Twin's granted ability resolves after its source dies
-/// in response, copying the creature's last known information.
+/// A token copy of a Flesh Duplicate copies its vanishing 3 exception
+/// (CR 707.9b), so it enters with three time counters (CR 702.63a).
 #[test]
-fn splinter_twin_copies_a_creature_killed_in_response() {
-    use crate::support::{
-        game::clear_summoning_sickness,
-        inspect::card_of,
-        play::{activate, bolt, spend_colorless},
-    };
-    use managym::state::game_object::Target;
+fn twin_copy_of_flesh_duplicate_keeps_vanishing() {
+    let mut s = twin_setup();
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Flesh Duplicate");
+    cast_card(&mut s, card);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let flesh = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    clear_summoning_sickness(&mut s, flesh);
+    enchant_twin(&mut s, flesh);
+    activate(&mut s, flesh, 0);
+    settle(&mut s);
+    let token = twin_tokens(&s, "Gray Ogre");
+    assert_eq!(token.len(), 1);
+    assert!(keywords(&s, token[0]).has(Keyword::Haste));
+    assert!(current_object(&s, permanent(&s, token[0]).object)
+        .statics
+        .contains(&StaticAbility::Vanishing(3)));
+    assert_eq!(counters_of(&s, token[0], CounterKind::Time), 3);
+}
 
-    let mut s = five_color_setup(&["Splinter Twin", "Runeclaw Bear", "Lightning Bolt"]);
-    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
-    let bear_card = card_of(&s, bear);
-    clear_summoning_sickness(&mut s, bear);
-    let twin = cast(&mut s, "Splinter Twin");
-    assert!(s.choose_target(Target::Permanent(bear)));
+#[test]
+fn twin_copies_a_token_and_exiles_it_at_the_following_end_step() {
+    use crate::support::{game::set_counters, inspect::card_of};
+    use managym::state::effect::{EffectDuration, Modification};
+
+    let mut s = five_color_setup(&["Splinter Twin"]);
+    let cadet = s
+        .game_mut()
+        .create_token("token.cadet", PlayerId(0))
+        .unwrap();
+    let expected = s.game().characteristics(cadet).pt();
+    set_counters(&mut s, cadet, CounterKind::PlusOnePlusOne, 2);
+    clear_summoning_sickness(&mut s, cadet);
+    enchant_twin(&mut s, cadet);
+    s.advance_to_active_step(0, StepKind::End);
+    activate(&mut s, cadet, 0);
+    settle(&mut s);
+    let copy = twin_tokens(&s, "Cadet")
+        .into_iter()
+        .find(|&id| id != cadet)
+        .unwrap();
+    assert_eq!(s.game().characteristics(copy).pt(), expected);
+    assert!(keywords(&s, copy).has(Keyword::Haste));
+    let original = card_of(&s, cadet);
+    move_card(&mut s, original, ZoneType::Exile);
+    let affected = s.game().affected_permanent(copy).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [affected],
+        Modification::Control,
+        EffectDuration::Indefinite,
+    );
+    assert_eq!(s.battlefield_permanents_named(1, "Cadet"), [copy]);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(s.battlefield_permanents_named(1, "Cadet"), [copy]);
+    s.advance_to_active_step(1, StepKind::End);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Cadet").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Splinter Twin")
+        .is_empty());
+}
+
+#[test]
+fn twin_token_runs_entry_instead_of_copying_old_choices() {
+    use crate::support::{
+        inspect::{hand, permanent_of, top_spell},
+        play::choose_entry_value,
+    };
+    let mut s = five_color_setup(&[
+        "Splinter Twin",
+        "Gnarlid Colony",
+        "Wall of Omens",
+        "Adaptive Automaton",
+        "Mossborn Hydra",
+    ]);
+    let colony = cast(&mut s, "Gnarlid Colony");
+    choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
     spend_colorless(&mut s);
+    assert!(top_spell(&s).kicked);
     settle(&mut s);
-    activate(&mut s, bear, 0);
-    assert_eq!(s.game().state.stack_objects.len(), 1);
-    bolt(&mut s, bear);
+    let colony = permanent_of(&s, colony).unwrap();
+    assert_eq!(counters_of(&s, colony, CounterKind::PlusOnePlusOne), 2);
+
+    let wall = s.force_permanent_on_battlefield(0, "Wall of Omens");
+    let hydra = cast(&mut s, "Mossborn Hydra");
     settle(&mut s);
-    assert_eq!(zone_of(&s, bear_card), Some(ZoneType::Graveyard));
-    assert_eq!(zone_of(&s, twin), Some(ZoneType::Graveyard));
-    assert_eq!(s.battlefield_permanents_named(0, "Runeclaw Bear").len(), 1);
+    let hydra = permanent_of(&s, hydra).unwrap();
+    let automaton = cast(&mut s, "Adaptive Automaton");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Elf");
+    let automaton = permanent_of(&s, automaton).unwrap();
+    for (creature, name) in [
+        (colony, "Gnarlid Colony"),
+        (wall, "Wall of Omens"),
+        (automaton, "Adaptive Automaton"),
+        (hydra, "Mossborn Hydra"),
+    ] {
+        s.set_player_mana_pool(0, "2RR");
+        clear_summoning_sickness(&mut s, creature);
+        enchant_twin(&mut s, creature);
+        let before = hand(&s, 0).len();
+        activate(&mut s, creature, 0);
+        resolve_top(&mut s);
+        if creature == automaton {
+            choose_entry_value(&mut s, "Goblin");
+        }
+        settle(&mut s);
+        let [copy] = twin_tokens(&s, name)[..] else {
+            panic!("expected exactly one token")
+        };
+        assert_eq!(
+            counters_of(&s, copy, CounterKind::PlusOnePlusOne),
+            i32::from(creature == hydra)
+        );
+        assert_eq!(hand(&s, 0).len(), before + usize::from(creature == wall));
+        if creature == automaton {
+            assert!(s.game().characteristics(copy).has_subtype("Goblin"));
+            assert!(!s.game().characteristics(copy).has_subtype("Elf"));
+        }
+    }
+}
+
+#[test]
+fn twin_legendary_token_invokes_the_legend_rule() {
+    use crate::support::inspect::card_of;
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&["Splinter Twin", "Geralf, Visionary Stitcher"]);
+    let legend = s.force_permanent_on_battlefield(0, "Geralf, Visionary Stitcher");
+    let original = card_of(&s, legend);
+    clear_summoning_sickness(&mut s, legend);
+    enchant_twin(&mut s, legend);
+    activate(&mut s, legend, 1);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
+    let mut keep_original = s.clone();
+    keep_original.step_action(0);
+    s.step_action(1);
+    let branch = [&s, &keep_original];
+    assert!(branch
+        .iter()
+        .any(|s| zone_of(s, original) == Some(ZoneType::Graveyard)));
+    assert!(branch
+        .iter()
+        .any(|s| zone_of(s, original) == Some(ZoneType::Battlefield)));
+    for line in branch {
+        assert_eq!(
+            line.battlefield_permanents_named(0, "Geralf, Visionary Stitcher")
+                .len(),
+            1
+        );
+    }
+}
+
+#[test]
+fn twin_token_uses_zero_for_x() {
+    use crate::support::inspect::{observed, permanent_of, top_spell};
+
+    let mut s = five_color_setup(&["Splinter Twin", "Wildwood Scourge", "Anthem of Champions"]);
+    s.force_permanent_on_battlefield(0, "Anthem of Champions");
+    let scourge = cast(&mut s, "Wildwood Scourge");
+    choose_mode(&mut s, 4);
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).x, 4);
+    settle(&mut s);
+    let original = permanent_of(&s, scourge).unwrap();
+    assert_eq!(counters_of(&s, original, CounterKind::PlusOnePlusOne), 4);
+    clear_summoning_sickness(&mut s, original);
+    enchant_twin(&mut s, original);
+    activate(&mut s, original, 0);
+    settle(&mut s);
+    let [copy] = twin_tokens(&s, "Wildwood Scourge")[..] else {
+        panic!("expected a Scourge token");
+    };
+    assert_eq!(observed(&s, copy).mana_value(), 1);
+    assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 0);
 }
 
 #[test]
@@ -948,7 +1116,10 @@ fn battle_rattle_shaman_pumps_before_attackers_in_each_combat() {
         .state
         .turn
         .additional_combats
-        .push(AdditionalCombat { attackers: None });
+        .push(AdditionalCombat {
+            attackers: None,
+            followed_by_main: false,
+        });
     for power in [4, 6] {
         s.advance_to_active_step(0, StepKind::BeginningOfCombat);
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
@@ -960,4 +1131,277 @@ fn battle_rattle_shaman_pumps_before_attackers_in_each_combat() {
         assert_eq!(s.game().characteristics(ogre).power, power);
         s.advance_to_active_step(0, StepKind::EndOfCombat);
     }
+}
+
+#[test]
+fn training_grounds_only_reduces_generic_mana_without_adding_a_fee() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::{card_of, tapped, top_activation},
+        play::{activate, spend_colorless},
+    };
+    use managym::state::{
+        ability::{Effect, PaymentCost},
+        card::ActivatedAbilityDefinition,
+        mana::ManaCost,
+        payment::How,
+    };
+    for (printed, pool, paid) in [("2G", "G", 1), ("2", "1", 1), ("RR", "RR", 2), ("0", "", 0)] {
+        let mut s = five_color_unfunded_setup(&["Training Grounds", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Training Grounds");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let source = card_of(&s, ogre);
+        s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::source(How::Tapped)],
+            mana_cost: ManaCost::parse(printed),
+            effects: vec![Effect::gain_life(1)],
+            ..Default::default()
+        }];
+        clear_summoning_sickness(&mut s, ogre);
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, ogre, 0);
+        spend_colorless(&mut s);
+        assert_eq!(top_activation(&s).paid.total(), paid, "{printed}");
+        assert!(tapped(&s, ogre), "{printed}");
+    }
+}
+
+#[test]
+fn training_grounds_reduces_announced_x_without_changing_x_or_colored_mana() {
+    use crate::support::{
+        inspect::{mode_labels, top_activation},
+        play::offers_ability,
+    };
+    use managym::{decision::Command, state::mana::Color};
+
+    let (mut s, ogre) = training_grounds_x_activation("{X}{B}{B}", 1);
+    s.set_player_mana_pool(0, "5");
+    assert!(!offers_ability(&mut s, ogre, 0));
+
+    // Issue an object address for the Ogre while it is a legal Bolt target.
+    let _bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let frame = s.game().semantic_decision_frame().unwrap();
+    let [address] = frame.object_candidates.as_slice() else {
+        panic!("expected the Ogre's object address");
+    };
+
+    s.set_player_mana_pool(0, "3BB");
+    activate(&mut s, ogre, 0);
+    assert_eq!(mode_labels(&s), x_labels(0..=5));
+    let frame = s.game().semantic_decision_frame().unwrap();
+    let command = Command {
+        command_id: "training-grounds-x-five".into(),
+        expected_revision: frame.revision,
+        offer_id: frame.offers[5].id.0,
+        object_preconditions: vec![address.clone()],
+    };
+    s.assert_exact_restore(|s| {
+        s.game_mut().execute_semantic_command(&command).unwrap();
+        spend_colorless(s);
+        let paid = &top_activation(s).paid;
+        assert_eq!(paid.total(), 5);
+        assert_eq!(
+            paid.mana()
+                .iter()
+                .filter(|unit| unit.color == Color::Black as u8)
+                .count(),
+            2
+        );
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        settle(s);
+        s.assert_life(0, 25);
+    });
+}
+
+fn training_grounds_x_activation(printed: &str, grounds: usize) -> (Scenario, PermanentId) {
+    use crate::support::{game::five_color_unfunded_setup, inspect::card_of};
+    use managym::state::{
+        ability::{Effect, EffectValue},
+        card::ActivatedAbilityDefinition,
+        mana::ManaCost,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Training Grounds", "Gray Ogre", "Lightning Bolt"]);
+    for _ in 0..grounds {
+        s.force_permanent_on_battlefield(0, "Training Grounds");
+    }
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let object = card_of(&s, ogre);
+    s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse(printed),
+        effects: vec![Effect::gain_life(EffectValue::X)],
+        ..Default::default()
+    }];
+    (s, ogre)
+}
+
+fn x_labels(values: std::ops::RangeInclusive<usize>) -> Vec<String> {
+    values.map(|x| format!("X = {x}")).collect()
+}
+
+#[test]
+fn training_grounds_floors_announced_generic_x_costs() {
+    use crate::support::inspect::{mode_labels, top_activation};
+
+    for (printed, grounds, pool, prices) in [
+        ("{X}", 1, "3", &[0, 1, 1, 1, 2, 3][..]),
+        ("{2}{X}", 1, "3", &[1, 1, 2, 3][..]),
+        ("{X}{X}", 2, "2", &[0, 1, 1, 2][..]),
+    ] {
+        let (mut s, ogre) = training_grounds_x_activation(printed, grounds);
+        s.set_player_mana_pool(0, pool);
+        activate(&mut s, ogre, 0);
+        assert_eq!(mode_labels(&s), x_labels(0..=prices.len() - 1), "{printed}");
+        for (x, &price) in prices.iter().enumerate() {
+            let mut line = s.clone();
+            choose_mode(&mut line, x);
+            spend_colorless(&mut line);
+            assert_eq!(
+                top_activation(&line).paid.total(),
+                price,
+                "{printed}, X={x}"
+            );
+        }
+    }
+}
+
+#[test]
+fn training_grounds_preserves_constrained_mana_when_pricing_x() {
+    use crate::support::{
+        inspect::{mode_labels, top_activation},
+        play::offers_ability,
+    };
+    use managym::state::mana::Color;
+
+    for (printed, missing, pool, pip) in [
+        ("{X}{B/G}", "3", "2B", Color::Black),
+        ("{X}{B/G}", "3", "2G", Color::Green),
+        ("{X}{C}", "GGG", "3", Color::Colorless),
+    ] {
+        let (mut s, ogre) = training_grounds_x_activation(printed, 1);
+        s.set_player_mana_pool(0, missing);
+        assert!(!offers_ability(&mut s, ogre, 0), "{printed} with {missing}");
+        s.set_player_mana_pool(0, pool);
+        let restricted =
+            Mana::restricted_to(ManaRestriction::spell(["Lesson"]), [0, 0, 0, 0, 0, 2]);
+        s.game_mut().state.players[0]
+            .mana_pool
+            .add(&restricted, None);
+        activate(&mut s, ogre, 0);
+        assert_eq!(mode_labels(&s), x_labels(0..=4), "{printed} with {pool}");
+        choose_mode(&mut s, 4);
+        spend_colorless(&mut s);
+        let paid = &top_activation(&s).paid;
+        assert_eq!(paid.total(), 3);
+        assert!(paid.mana().iter().any(|unit| unit.color == pip as u8));
+        let remaining = &s.game().state.players[0].mana_pool;
+        assert_eq!(remaining.total(), 2);
+        assert_eq!(remaining.classes(), restricted.classes());
+    }
+}
+
+#[test]
+fn training_grounds_reduces_announced_waterbend_x() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{card_of, mode_labels, tapped, top_activation},
+    };
+    use managym::state::payment::{How, Toward};
+
+    let katara = "Katara, Water Tribe's Hope";
+    let mut s = five_color_unfunded_setup(&["Training Grounds", katara, "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Training Grounds");
+    let katara = s.force_permanent_on_battlefield(0, katara);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, katara, 0);
+    assert_eq!(mode_labels(&s), x_labels(1..=4));
+    choose_mode(&mut s, 4);
+    assert!(s.choose_waterbend_tap(ogre));
+    assert!(s.choose_waterbend_tap(katara));
+    let paid = &top_activation(&s).paid;
+    assert_eq!(paid.total(), 0);
+    assert_eq!(
+        paid.contributed(How::Tapped, Toward::Waterbend)
+            .collect::<Vec<_>>(),
+        [card_of(&s, ogre), card_of(&s, katara)]
+    );
+    assert!(tapped(&s, ogre) && tapped(&s, katara));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+}
+
+#[test]
+fn training_grounds_does_not_reduce_cycling_or_unearth() {
+    use crate::support::game::{five_color_unfunded_setup, plant_in_graveyard};
+
+    for (name, zone, short, full) in [
+        ("Giant Koi", ZoneType::Hand, "1", "2"),
+        ("Cityscape Leveler", ZoneType::Graveyard, "6", "8"),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Training Grounds", name]);
+        s.force_permanent_on_battlefield(0, "Training Grounds");
+        let object = match zone {
+            ZoneType::Hand => move_to_hand(&mut s, name),
+            _ => plant_in_graveyard(&mut s, 0, name),
+        };
+        for (mana, expected) in [(short, false), (full, true)] {
+            s.set_player_mana_pool(0, mana);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert_eq!(
+                s.action_space().actions.iter().any(|action| {
+                    matches!(action, Action::ActivateCardAbility { object: id, .. } if *id == object)
+                }),
+                expected, "{name} with {mana}"
+            );
+        }
+    }
+}
+
+#[test]
+fn training_grounds_reduces_waterbend_activations_but_not_spell_kicker() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::top_spell,
+        play::{activate, offers_ability, spend_colorless},
+    };
+
+    let mut s =
+        five_color_unfunded_setup(&["Training Grounds", "Giant Koi", "Spirit Water Revival"]);
+    s.force_permanent_on_battlefield(0, "Training Grounds");
+    let koi = s.force_permanent_on_battlefield(0, "Giant Koi");
+    s.set_player_mana_pool(0, "1");
+    assert!(offers_ability(&mut s, koi, 1));
+    activate(&mut s, koi, 1);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let revival = move_to_hand(&mut s, "Spirit Water Revival");
+    s.set_player_mana_pool(0, "4UU");
+    cast_card(&mut s, revival);
+    spend_colorless(&mut s);
+    assert!(
+        !top_spell(&s).kicked,
+        "four generic mana and a Koi cannot pay an unreduced {{1}}+{{6}}"
+    );
+}
+
+#[test]
+fn training_grounds_does_not_reduce_a_payment_during_resolution() {
+    use crate::support::game::five_color_unfunded_setup;
+
+    let mut s =
+        five_color_unfunded_setup(&["Training Grounds", "Giant Koi", "Waterbending Lesson"]);
+    s.force_permanent_on_battlefield(0, "Training Grounds");
+    let koi = s.force_permanent_on_battlefield(0, "Giant Koi");
+    s.set_player_mana_pool(0, "3U");
+    let lesson = cast(&mut s, "Waterbending Lesson");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    // The lone Koi cannot waterbend {2} with no mana. The Lesson draws
+    // three, then discards one rather than paying a discounted cost.
+    assert!(!crate::support::inspect::tapped(&s, koi));
+    s.assert_zone_size(0, ZoneType::Hand, hand + 2);
+    assert_eq!(zone_of(&s, lesson), Some(ZoneType::Graveyard));
 }

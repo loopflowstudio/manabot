@@ -1447,6 +1447,9 @@
           "counters": {
             "kind": "attribute"
           },
+          "discarded_this_turn": {
+            "kind": "attribute"
+          },
           "face_down": {
             "kind": "attribute"
           },
@@ -1567,6 +1570,9 @@
             "kind": "attribute"
           },
           "on_adventure": {
+            "kind": "attribute"
+          },
+          "one_of": {
             "kind": "attribute"
           },
           "own_turn_only": {
@@ -1756,6 +1762,12 @@
             "kind": "attribute"
           },
           "parent": {
+            "kind": "attribute"
+          },
+          "phyrexian": {
+            "kind": "attribute"
+          },
+          "phyrexian_any": {
             "kind": "attribute"
           },
           "program": {
@@ -2553,9 +2565,17 @@
       "GameStateEdit": {
         "kind": "class",
         "members": {
+          "clear_hand": {
+            "kind": "staticmethod",
+            "signature": "(player)"
+          },
           "create_token": {
             "kind": "staticmethod",
             "signature": "(key, controller, *, ready=..., tapped=...)"
+          },
+          "move_card": {
+            "kind": "staticmethod",
+            "signature": "(player, name, to=..., zone=...)"
           },
           "move_permanent": {
             "kind": "staticmethod",
@@ -2763,6 +2783,12 @@
             "kind": "attribute"
           },
           "monocolored_hybrid": {
+            "kind": "attribute"
+          },
+          "phyrexian": {
+            "kind": "attribute"
+          },
+          "phyrexian_any": {
             "kind": "attribute"
           },
           "x": {
@@ -3190,6 +3216,9 @@
           "ability_resolutions": {
             "kind": "attribute"
           },
+          "activation_resolutions": {
+            "kind": "attribute"
+          },
           "attached_to": {
             "kind": "attribute"
           },
@@ -3220,7 +3249,13 @@
           "chosen": {
             "kind": "attribute"
           },
+          "chosen_modes": {
+            "kind": "attribute"
+          },
           "chosen_permanents": {
+            "kind": "attribute"
+          },
+          "class_level": {
             "kind": "attribute"
           },
           "colors": {
@@ -3236,6 +3271,9 @@
             "kind": "attribute"
           },
           "counters": {
+            "kind": "attribute"
+          },
+          "counters_put_this_turn": {
             "kind": "attribute"
           },
           "creature_types": {
@@ -3254,6 +3292,9 @@
             "kind": "attribute"
           },
           "dealt_damage_this_turn": {
+            "kind": "attribute"
+          },
+          "designations": {
             "kind": "attribute"
           },
           "effects": {
@@ -3304,6 +3345,9 @@
           "keyword_counter_timestamps": {
             "kind": "attribute"
           },
+          "kicked": {
+            "kind": "attribute"
+          },
           "loyalty_activated_this_turn": {
             "kind": "attribute"
           },
@@ -3322,7 +3366,13 @@
           "owner_id": {
             "kind": "attribute"
           },
+          "phased_out": {
+            "kind": "attribute"
+          },
           "plus1_counters": {
+            "kind": "attribute"
+          },
+          "power_up_activations": {
             "kind": "attribute"
           },
           "protection_from": {
@@ -3460,6 +3510,9 @@
           "sideboard_counts": {
             "kind": "attribute"
           },
+          "speed": {
+            "kind": "attribute"
+          },
           "spells_cast": {
             "kind": "attribute"
           },
@@ -3576,6 +3629,9 @@
           "permanents_sacrificed": {
             "kind": "attribute"
           },
+          "plays_outside_hand": {
+            "kind": "attribute"
+          },
           "plus_one_counters_put_on_creatures": {
             "kind": "attribute"
           },
@@ -3586,6 +3642,9 @@
             "kind": "attribute"
           },
           "searched_library": {
+            "kind": "attribute"
+          },
+          "speed_trigger_fired": {
             "kind": "attribute"
           },
           "surveilled": {
@@ -3998,6 +4057,9 @@
           "paid_amount": {
             "kind": "attribute"
           },
+          "sneak_defender": {
+            "kind": "property"
+          },
           "source_card_registry_key": {
             "kind": "attribute"
           },
@@ -4214,6 +4276,12 @@
             "kind": "attribute"
           },
           "hybrid": {
+            "kind": "attribute"
+          },
+          "phyrexian": {
+            "kind": "attribute"
+          },
+          "phyrexian_any": {
             "kind": "attribute"
           }
         }
@@ -4511,6 +4579,10 @@
       "decision_memory_names": {
         "kind": "function",
         "signature": "()"
+      },
+      "definitions_digest": {
+        "kind": "function",
+        "signature": "(names)"
       },
       "encode_observation_batch": {
         "kind": "function",

@@ -2,8 +2,8 @@
 use super::{
     actions, advance_to, before_resolution, combat, follow, hob,
     msh::{choose, permanent},
-    settle, until, Action, ActionSpaceKind, CounterKind, Env, PlayerId, Recipe, Seat, Target,
-    ZoneType,
+    settle, until, Action, ActionSpaceKind, CounterKind, Env, PlayerId, Recipe, Seat, State,
+    Target, ZoneType,
 };
 use managym::{
     flow::decision::Decision,
@@ -23,19 +23,36 @@ const DRONE: &str = "S.H.I.E.L.D. Deployment Drone";
 const SAGA: &str = "Avengers: Under Siege";
 const VILLAIN: &str = "Volcanic Villain";
 
-pub(super) const STATES: &[(&str, &str)] = &[
-    ("squirrel-girl-swarm", "Squirrel Girl doubles the swarm beside N Squirrel tokens, then attacks into a blocker"),
-    ("leader-replacements", "N Leaders under Sakashima replace M.O.D.O.K.'s connive beside Madame Masque, with N distinct cards in hand"),
-    ("simultaneous-connivers", "Synthetic M.O.D.O.K. activation makes N Ogres split between both players connive in APNAP order"),
-    ("mind-stone-blink", "Harness The Mind Stone and blink a Deployment Drone among N nonland targets"),
-    ("swordsman-attach", "A Villain enters beside Swordsman, N Equipment and N distinct creatures; select both target clauses"),
-    ("arc-reactor-improvise", "Cast Arc Reactor with a Mountain beside N artifacts cycling Clue, Treasure, Sturdy Shield and Robot"),
-    ("under-siege-treasures", "Cast a Villain beside Madame Hydra, Baron Strucker, Yellowjacket and N Villain tokens; resolve chapter III"),
+pub(super) const STATES: &[State] = &[
+    State::new(
+        "squirrel-girl-swarm",
+        "Squirrel Girl doubles the swarm beside N Squirrel tokens, then attacks into a blocker",
+    ),
+    State::new(
+        "leader-replacements",
+        "N Leaders under Sakashima replace M.O.D.O.K.'s connive beside Madame Masque, with N distinct cards in hand",
+    ),
+    State::new(
+        "simultaneous-connivers",
+        "Synthetic M.O.D.O.K. activation makes N Ogres split between both players connive in APNAP order",
+    ),
+    State::new(
+        "mind-stone-blink",
+        "Harness The Mind Stone and blink a Deployment Drone among N nonland targets",
+    ),
+    State::new(
+        "swordsman-attach",
+        "A Villain enters beside Swordsman, N Equipment and N distinct creatures; select both target clauses",
+    ),
+    State::new(
+        "arc-reactor-improvise",
+        "Cast Arc Reactor with a Mountain beside N artifacts cycling Clue, Treasure, Sturdy Shield and Robot",
+    ),
+    State::new(
+        "under-siege-treasures",
+        "Cast a Villain beside Madame Hydra, Baron Strucker, Yellowjacket and N Villain tokens; resolve chapter III",
+    ),
 ];
-
-pub(super) fn contains(name: &str) -> bool {
-    STATES.iter().any(|&(state, _)| state == name)
-}
 
 pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
     let [seat, opponent] = seats;
@@ -153,7 +170,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
         .add(&Mana::parse(pool), None);
 }
 
-fn cast(env: &mut Env, name: &str) {
+pub(super) fn cast(env: &mut Env, name: &str) {
     let game = env.fixture_game_mut();
     let spell = *game
         .state
@@ -298,7 +315,7 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             points.push(("villain-entry".into(), env.fork().unwrap()));
             env = until(env, "chapter III", |e| {
                 let game = e.fixture_game_mut();
-                matches!(game.state.stack_objects.last(), Some(StackObject::TriggeredAbility(trigger)) if trigger.ability_index == 2 && game.state[trigger.source_identity.object()].name == SAGA)
+                matches!(game.state.stack_objects.last(), Some(StackObject::TriggeredAbility(trigger)) if trigger.ability_index == 2 && trigger.source_object().is_some_and(|id| game.state[id].name == SAGA))
             });
             let resolution = before_resolution(env, false);
             let mut after = settle(resolution.fork().unwrap());

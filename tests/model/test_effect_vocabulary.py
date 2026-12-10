@@ -268,7 +268,7 @@ def test_fin_chosen_permanents_and_lore_grant_reach_tokens_and_policy_tensors(
     for variant in (
         "Effect::RecordSourceChoice",
         "TriggerSubject::ChosenBySource",
-        "Condition::PutLoreCounterOnSourceThisTurn",
+        "Condition::PutCounterOnSourceThisTurn",
     ):
         pair = (3, managym.catalog_token_value(variant))
         assert pair in printed, variant

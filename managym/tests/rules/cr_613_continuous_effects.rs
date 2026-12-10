@@ -801,6 +801,7 @@ fn cr_613_two_recipients_of_one_static_grant_have_independent_turn_limits() {
         condition: TriggerCondition::OnceEachTurn {
             condition: Box::new(TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::any(CardPredicate::card_type(CardType::Land)),
+                per: managym::state::ability::Per::Object,
             }),
         },
         intervening_if: None,
@@ -825,7 +826,7 @@ fn cr_613_two_recipients_of_one_static_grant_have_independent_turn_limits() {
         ),
     );
     enter_and_settle(&mut s, "Forest");
-    let used = &s.game().state.turn.ability_triggers_this_turn;
+    let used = s.game().state.turn.ability_triggers_this_turn.clone();
     assert_eq!(used.len(), 2);
     let mut keys = used.keys();
     let (first, second) = (keys.next().unwrap(), keys.next().unwrap());
@@ -1465,6 +1466,7 @@ fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
         Ability::Triggered {
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
+                per: managym::state::ability::Per::Object,
             },
             intervening_if: None,
             program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
@@ -1990,14 +1992,15 @@ fn cr_613_copiable_definition_changes_detach_warmed_forks() {
 #[cfg(debug_assertions)]
 #[should_panic(expected = "has no layer")]
 fn cr_613_continuous_static_without_a_layer_is_refused() {
-    use managym::state::card::StaticScope;
+    use managym::state::card::{Restriction, StaticScope};
 
     let (s, ogre) = ogre_scenario();
     let object = card_of(&s, ogre);
     let mut game = s.game().clone();
-    game.state[object]
-        .statics
-        .push(continuous(StaticScope::This, vec![Modification::CantBlock]));
+    game.state[object].statics.push(continuous(
+        StaticScope::This,
+        vec![Modification::Restriction(Restriction::CantBlock)],
+    ));
     game.characteristics(ogre);
 }
 
@@ -2192,6 +2195,7 @@ fn cr_611_3c_entry_triggers_see_the_static_boost_immediately() {
                         max_power: Some(max_power),
                         ..CardPredicate::creature()
                     }),
+                    per: managym::state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::gain_life(life)].into(),

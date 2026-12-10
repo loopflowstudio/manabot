@@ -1,0 +1,3 @@
+mir.gravebane_zombie
+mir.pacifism
+mir.quirion_elves

@@ -252,9 +252,10 @@ def test_trace_record_preserves_nested_policy_evidence() -> None:
     expected.pop("recording_import")
     expected.pop("played_from")
     expected.pop("seat_swaps")
-    for omitted in ("boards", "opponent_hand", "revision", "decision"):
+    for omitted in ("boards", "opponent_hand", "revision", "decision", "digest"):
         expected["events"][0].pop(omitted)
     expected.pop("final_opponent_hand")
+    expected.pop("final_digest")
     expected["events"][0].pop("analysis_shown")
     expected["events"][0].pop("open_hands")
     expected["config"].pop("open_hands")

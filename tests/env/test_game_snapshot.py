@@ -213,7 +213,7 @@ def test_snapshot_rejects_corrupt_replay_and_retains_unjournaled_hot_state() -> 
             },
             "unknown field",
         ),
-        ({"card_digest": "bad"}, "card_digest"),
+        ({"card_digest": "bad"}, "replay_digest"),
         ({"state_digest": "bad"}, "replay_digest"),
         ({"player_policies": ["random", "random"]}, "replay_digest"),
         ({"decision_memory": True}, "replay_digest"),
@@ -570,13 +570,40 @@ print(json.dumps([before, position_evidence(env)]))
 
 
 def checksummed_replay(env: managym.Env, **fields: object) -> str:
-    """Simulate a writer with different rules while retaining a valid replay checksum."""
+    """Encode a replay with amended fields and a valid checksum."""
     saved = json.loads(env.snapshot().to_replay_json()) | fields
     del saved["replay_digest"]
     canonical = json.dumps(
         saved, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode()
     return json.dumps(saved | {"replay_digest": blake3(canonical).hexdigest()})
+
+
+def test_snapshot_from_another_catalog_opens_in_replay_and_academy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from managym.academy import trace
+    from managym.academy.watch import import_game
+
+    monkeypatch.setattr(trace, "TRACES_DIR", tmp_path / "academy")
+    env = managym.Env(seed=42)
+    env.reset(setup())
+    env.step(0)
+    raw = checksummed_replay(env, card_digest="other-catalog")
+
+    snapshot = managym.GameSnapshot.from_replay_json(raw)
+    assert snapshot.restore().state_digest() == env.state_digest()
+
+    path = tmp_path / "branch.json"
+    path.write_text(raw)
+    replay = walk(read_record(path))
+    assert replay.cards_differ and replay.build_differs
+    assert [decision.chosen for decision in replay] == [0]
+    assert replay.stop is not None and replay.stop.status == "interrupted"
+    assert replay.env.state_digest() == env.state_digest()
+
+    imported = import_game(json.loads(raw))
+    assert (imported["stop"], imported["count"]) == ("interrupted", 1)
 
 
 @pytest.mark.parametrize(
@@ -593,8 +620,8 @@ def test_valid_replay_from_changed_rules_keeps_verified_decisions(
     env.reset(setup())
     env.step(0)
     env.step(0)
-    raw = checksummed_replay(env, **fields)
-    with pytest.raises(managym.AgentError, match=reason):
+    raw = checksummed_replay(env, card_digest="other-catalog", **fields)
+    with pytest.raises(managym.AgentError, match=rf"{reason}.*snapshot cards differ:"):
         managym.GameSnapshot.from_replay_json(raw)
     path = tmp_path / "branch.json"
     path.write_text(raw)
@@ -603,6 +630,23 @@ def test_valid_replay_from_changed_rules_keeps_verified_decisions(
     assert [decision.index for decision in replay] == [0]
     assert replay.stop is not None
     assert (replay.stop.status, replay.stop.index) == ("diverged", 1)
+    assert replay.stop.reason and replay.stop.reason.startswith("record cards differ:")
+
+
+def test_snapshot_from_another_catalog_rejects_missing_deck_card() -> None:
+    env = managym.Env(seed=42)
+    env.reset(setup())
+    players = json.loads(env.snapshot().to_replay_json())["player_configs"]
+    players[0]["decklist"] = {"Unknown card": 12}
+    raw = checksummed_replay(env, card_digest="other-catalog", player_configs=players)
+
+    with pytest.raises(
+        managym.AgentError, match="unknown card.*snapshot cards differ:"
+    ):
+        managym.GameSnapshot.from_replay_json(raw)
+    record = record_from_row(json.loads(raw))
+    with pytest.raises(ValueError, match=r"record cards differ:.*Open it with managym"):
+        walk(record)
 
 
 @pytest.mark.parametrize(
@@ -647,7 +691,7 @@ def test_record_reader_checks_snapshot_replay_before_projection(field: str) -> N
     env.reset(setup())
     saved = json.loads(env.snapshot().to_replay_json())
     saved[field] = "edited"
-    with pytest.raises(ValueError, match="digest mismatch"):
+    with pytest.raises(ValueError, match="replay_digest mismatch"):
         records_from_source(saved)
 
 

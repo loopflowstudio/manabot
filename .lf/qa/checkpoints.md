@@ -89,3 +89,8 @@ Read when the change touches checkpoint loading, input readings or files an earl
   and click `primary-action`, else the first `action-option`. Rebuild the
   extension after any merge from `main` first: a stale `.so` predates engine
   changes the checkpoint must bind against.
+  World-bound ones need submitted decks outside Academy: pass
+  `manabot.eval.head_to_head --opponent heuristic --matchup` an authored
+  matchup with `"world":"world"`; a warm start needs `deck_source`
+  (`UniformDecks`), `match=None` and the checkpoint header's
+  `agent_hypers` and observation config.

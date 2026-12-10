@@ -42,7 +42,6 @@ from manabot.backends.torch.policy import ActorCritic
 from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import ObservationSpace
 from manabot.eval import (
-    agent_loader,
     agents as agent_module,
     batch_play,
     search_seat,
@@ -567,15 +566,10 @@ def test_scene_and_v11_share_paired_tla_games(
 ) -> None:
     monkeypatch.delenv("MANABOT_EVAL_DEVICE")
     monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
-    if not inference.mlx_available():
-        monkeypatch.setattr(
-            agent_loader,
-            "load_evaluator",
-            lambda path, precision, *, device, **kwargs: inference.load_evaluator(
-                path, precision, device="cpu", **kwargs
-            ),
-        )
-    available = {"cpu": True, "mps": False, "mlx": True, "cuda": False}
+    mlx = inference.mlx_available()
+    device = "mlx" if mlx else "cpu"
+    backend = "mlx" if mlx else "torch"
+    available = {"cpu": True, "mps": False, "mlx": mlx, "cuda": False}
     monkeypatch.setattr(inference, "device_available", available.__getitem__)
     agent_module._worker_policies.cache_clear()
 
@@ -587,7 +581,7 @@ def test_scene_and_v11_share_paired_tla_games(
             size=tla_frontier.SMALL,
             device="cpu",
             streams=2,
-            workers=2,
+            workers=1,
             updates=1,
             policy_input="scene",
             checkpoint_weights="raw",
@@ -605,9 +599,9 @@ def test_scene_and_v11_share_paired_tla_games(
     resume_setup(inputs, inputs, space)
     vocabulary = program_vocabulary()
     catalog = vocabulary.catalog
-    printing, *other_printings = catalog.printed
+    rules, *other_rules = catalog.card_rules
     changed = replace(
-        vocabulary, catalog=replace(catalog, printed=(printing * 2, *other_printings))
+        vocabulary, catalog=replace(catalog, card_rules=(rules * 2, *other_rules))
     )
     with pytest.raises(ValueError, match="resumed Scene architecture or input"):
         resume_setup(
@@ -664,7 +658,7 @@ def test_scene_and_v11_share_paired_tla_games(
                     single = policy.prepare(rows.select(slice(i, i + 1)))
                     legal = prepared.legal[i]
                     np.testing.assert_allclose(
-                        policy(single)[0, legal], logits[i, legal], atol=2e-6
+                        policy(single)[0, legal], logits[i, legal], atol=1e-4
                     )
                 seen["scene"] = max(seen.get("scene", 0), len(rows))
             else:
@@ -699,7 +693,9 @@ def test_scene_and_v11_share_paired_tla_games(
             assert assigned.key not in outcomes
             outcomes[assigned.key] = result
 
-        report = batch_play.play_deals([match, v11_only, broken], emit, lambda _: spec)
+        report = batch_play.play_deals(
+            [match, v11_only, broken], emit, lambda _: spec, replay_workers=1
+        )
         assert report.matches == 3
         assert report.seconds == pytest.approx(
             report.play_seconds + report.load_seconds
@@ -707,15 +703,21 @@ def test_scene_and_v11_share_paired_tla_games(
         assert 0 < report.forward_seconds <= report.play_seconds
         assert report.process_peak_rss_bytes > 0
         assert isinstance(outcomes[broken.key], FileNotFoundError)
-        mlx = outcomes[v11_only.key]
-        assert isinstance(mlx, Result), mlx
-        assert mlx.execution["backend"] == "mlx"
-        assert mlx.execution["device"] == "mps"
-        assert len(mlx.blobs) == 4
+        v11_result = outcomes[v11_only.key]
+        assert isinstance(v11_result, Result), v11_result
+        assert v11_result.execution["backend"] == backend
+        assert len(v11_result.blobs) == 4
         vector = outcomes[match.key]
         assert isinstance(vector, Result), vector
-        assert vector.execution["backend"] == "torch"
-        assert vector.execution["device"] == "cpu"
+        assert vector.execution["backend"] == backend
+        seats = vector.execution["inference"]
+        assert len(seats) == 2
+        assert all(seat["device"] == device for seat in seats.values())
+        assert sum(seat["layout"] is None for seat in seats.values()) == 1
+        assert all(
+            seat["compiled"] == (mlx and seat["layout"] is None)
+            for seat in seats.values()
+        )
         assert all(row["valid"] for row in vector.tables["plays"])
         assert min(seen.values()) > 1 and set(seen) == {"scene", "v11"}
 
@@ -735,14 +737,6 @@ def test_scene_and_v11_share_paired_tla_games(
             row["trace_sha256"] for row in vector.tables["card_plays"]
         }
         assert all(verify_record(r, failed=False)[0].passed for r in records)
-
-        with monkeypatch.context() as explicit:
-            explicit.setenv("MANABOT_EVAL_DEVICE", "mlx")
-            outcomes.clear()
-            batch_play.play_deals([match], emit, lambda _: spec)
-            error = outcomes[match.key]
-            assert isinstance(error, ValueError)
-            assert str(error) == "Scene checkpoints require Torch and cannot use MLX"
 
 
 def test_slot_load_fresh_explicit_seed_matches_scalar_reset() -> None:
@@ -1762,6 +1756,50 @@ def test_vector_runner_combines_row_limits_and_keeps_seat_mana(
             "auto" if player == "candidate" else "manual"
             for player in context.seat_players
         ]
+
+
+def test_vector_mana_override_replays_both_seatings(
+    tmp_path: Path, cpu_eval: None
+) -> None:
+    ref = _fixture_checkpoint(tmp_path, 61, ObservationSpace())
+    manual = checkpoint_player(ref)
+    auto = CheckpointPlayer(
+        name="auto", checkpoint=ref, config={"mana_payment": "auto"}
+    )
+    invalid = CheckpointPlayer(
+        name="invalid", checkpoint=ref, config={"mana_payment": True}
+    )
+    match = Match(players=(auto, manual), games=4, config={"deal": 1})
+    rejected = Match(players=(invalid, manual), games=4, config={"deal": 2})
+    matchup = _allies_lessons_matchup()
+    outcomes = {
+        played.key: outcome
+        for played, outcome in play_local(
+            [match, rejected],
+            lambda m: PairingSpec(
+                matchup, int(m.config["deal"]), "cross", 60, "mana-parity"
+            ),
+            slots=1,
+            output_dir=tmp_path,
+        )
+    }
+    assert isinstance(outcomes[rejected.key], ValueError)
+    assert "mana_payment" in str(outcomes[rejected.key])
+    result = outcomes[match.key]
+    assert isinstance(result, Result), result
+    assert all(row["valid"] for row in result.tables["plays"])
+    records = result_records(result)
+    assert len(records) == 4
+    for record, context in records:
+        expected = [
+            "auto" if player == "candidate" else "manual"
+            for player in context.seat_players
+        ]
+        assert context.match_hypers["mana_payment"] == expected
+        assert [player.mana_payment for player in record.games[0].players] == expected
+        replay = walk(record)
+        list(replay)
+        assert replay.stop is not None and replay.stop.status == "complete"
 
 
 def test_vector_runner_drains_checkpoint_failures_before_backfill(

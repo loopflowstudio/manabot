@@ -49,7 +49,7 @@ fn counted_mana_rejects_colored_shortfalls_without_claiming_a_witness() {
     sources.push(source(6, Some("G"), vec![]));
     let payable = |sources: &[ManaSource], price, pool| {
         let costs = [cost(price)];
-        let demand = Demand::new(life_budget(20), &costs, SourcePolicy::All).unwrap();
+        let demand = Demand::new(life_budget(20), &costs, SourcePolicy::All, 0).unwrap();
         SupplyIndex::all(sources).payable(&Mana::parse(pool), &demand, [None; 3], None)
     };
 
@@ -65,7 +65,7 @@ fn counted_mana_rejects_colored_shortfalls_without_claiming_a_witness() {
 
     // A source not covered by the bound still requires exact search.
     ability.chosen = None;
-    ability.sacrifice_source = true;
+    ability.source_departure = Some(How::Sacrificed);
     ability.outputs = vec![Mana::parse("B")].into();
     sources[4].abilities.push(ability);
     assert_eq!(payable(&sources, "B", ""), None);
@@ -216,7 +216,7 @@ fn indexed_payment_matches_exhaustive_taps_and_spends() {
             let index = SupplyIndex::all(&board);
             for pool in [Mana::default(), Mana::parse("U"), blue.clone()] {
                 for costs in &cases {
-                    let demand = Demand::new(life_budget(20), costs, SourcePolicy::All).unwrap();
+                    let demand = Demand::new(life_budget(20), costs, SourcePolicy::All, 0).unwrap();
                     for excluded in [None, Some(PermanentId(1))] {
                         assert_eq!(
                             index.payable(&pool, &demand, [excluded, None, None], None),
@@ -285,7 +285,7 @@ fn indexed_plan_reroutes_a_floating_unit_and_expands_distinct_class_members() {
     let red = Mana::parse("R");
     let cost = ManaCost::parse("{R/G}{U/R}");
     let owed = [Obligation::mana(cost.clone())];
-    let demand = Demand::new(life_budget(20), &owed, SourcePolicy::All).unwrap();
+    let demand = Demand::new(life_budget(20), &owed, SourcePolicy::All, 0).unwrap();
     let index = SupplyIndex::all(std::slice::from_ref(&blue));
     let plan = index
         .plan(std::slice::from_ref(&blue), &red, &demand)
@@ -338,7 +338,7 @@ fn indexed_payment_does_not_split_a_bundle_or_dismiss_a_filter() {
     assert_eq!(
         index.payable(
             &Mana::default(),
-            &Demand::new(life_budget(20), &blue, SourcePolicy::All).unwrap(),
+            &Demand::new(life_budget(20), &blue, SourcePolicy::All, 0).unwrap(),
             [None; 3],
             None,
         ),
@@ -347,7 +347,7 @@ fn indexed_payment_does_not_split_a_bundle_or_dismiss_a_filter() {
     assert_eq!(
         index.payable(
             &Mana::default(),
-            &Demand::new(life_budget(20), &both, SourcePolicy::All).unwrap(),
+            &Demand::new(life_budget(20), &both, SourcePolicy::All, 0).unwrap(),
             [None; 3],
             None,
         ),
@@ -365,7 +365,7 @@ fn indexed_dominance_requires_the_same_tap_color_and_spending_permission() {
     };
     let mut blue = source(0, Some("U"), vec![filter(restricted.clone())]);
     let costs = [cost("R")];
-    let demand = Demand::new(life_budget(20), &costs, SourcePolicy::All).unwrap();
+    let demand = Demand::new(life_budget(20), &costs, SourcePolicy::All, 0).unwrap();
     let spare = source(1, Some("U"), vec![]);
     let payable = |blue: &ManaSource, excluded| {
         SupplyIndex::all(&[blue.clone(), spare.clone()]).payable(
@@ -428,7 +428,7 @@ fn indexed_pinned_filter_matches_exhaustive_fee_then_caller_spends() {
                     assert_eq!(
                         index.payable(
                             pool,
-                            &Demand::new(life_budget(20), &concrete, SourcePolicy::All).unwrap(),
+                            &Demand::new(life_budget(20), &concrete, SourcePolicy::All, 0).unwrap(),
                             [Some(pinned.permanent), None, None],
                             None,
                         ),
@@ -450,7 +450,7 @@ fn indexed_counted_taps_split_a_supply_class_by_eligibility() {
     ]);
     let [dual_use, mana_only, tap_only] = [0, 1, 2].map(PermanentId);
     let costs = [cost("R")];
-    let demand = Demand::new(life_budget(20), &costs, SourcePolicy::All).unwrap();
+    let demand = Demand::new(life_budget(20), &costs, SourcePolicy::All, 0).unwrap();
     let payable = |selected, excluded, pool| {
         index.payable(
             &Mana::parse(pool),

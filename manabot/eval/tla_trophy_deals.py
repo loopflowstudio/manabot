@@ -175,15 +175,13 @@ def scoring_sources() -> list[Path]:
         "content/semantic/current/setups.json",
         "managym/Cargo.lock",
         "managym/Cargo.toml",
-        "managym/extension.rs",
         "managym/src",
         "managym/state/Cargo.toml",
         "managym/state/src",
         "managym/cards/Cargo.toml",
         "managym/cards/src",
-        "managym/cards/sets",
-        "managym/cards/shared",
-        "managym/cards/tokens",
+        "managym/cards/data",
+        "managym/cards/build.rs",
     )
     engine_python = "managym/*.py"
     if (ROOT / ".git").exists():

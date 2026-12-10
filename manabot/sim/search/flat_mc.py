@@ -19,7 +19,6 @@ players.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-import math
 import time
 from typing import Any, Protocol
 
@@ -28,6 +27,7 @@ import numpy as np
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace, shared_space
+from manabot.infra.confidence import wilson_interval
 from manabot.infra.config import (
     MatchConfig,
     RewardConfig,
@@ -61,21 +61,6 @@ ACTION_SPACE_KIND_NAMES = {
     12: "legend_rule",
     13: "order_triggers",
 }
-
-
-def wilson_interval(wins: int, total: int, z: float = 1.96) -> tuple[float, float]:
-    """Two-sided Wilson score interval for a Bernoulli rate."""
-
-    if total <= 0:
-        return (0.0, 1.0)
-    p = wins / total
-    denom = 1.0 + (z**2) / total
-    center = p + (z**2) / (2 * total)
-    margin = z * math.sqrt((p * (1 - p) + (z**2) / (4 * total)) / total)
-    return (
-        max(0.0, (center - margin) / denom),
-        min(1.0, (center + margin) / denom),
-    )
 
 
 # -----------------------------------------------------------------------------

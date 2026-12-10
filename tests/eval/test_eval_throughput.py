@@ -2,21 +2,25 @@
 
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
+import json
 import os
 from pathlib import Path
 import pickle
 
 from etude.eval.records import Environment, Match
 from etude.eval.result import Emit
+from etude.hardware import GPU, Accelerator
 from etude.spec import Input
 from pydantic import TypeAdapter
 import pytest
+import torch
 
 from experiments import eval_throughput, tla_trophies
 from experiments.eval_throughput import ManagedWave, managed_reports
 from manabot.backends import inference
 from manabot.eval import tla_trophy_deals
 from manabot.eval.batch_play import BatchReport, MatchConfig, SpecFor
+from manabot.policy.inference import EvalTarget, InferenceLayout
 from manabot.pools import Pool
 from manabot.sim.registration import EvalPrecision
 
@@ -125,7 +129,78 @@ def test_managed_sweep_uses_the_same_pairings_as_local_runners(
 
     monkeypatch.setattr(eval_throughput, "play_deals", play)
     eval_throughput.play_sweep(matches, lambda match, result: None)
-    assert managed_reports(tmp_path, deals=1)[0] == ("mps" if scene else "mlx")
+    assert managed_reports(tmp_path, deals=1)[0] == "mlx"
+
+
+@pytest.mark.parametrize("padded", [False, True])
+def test_vector_cli_loads_scene_checkpoints(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    padded: bool,
+) -> None:
+    from manabot.backends.torch.checkpoint import BACKEND
+    from manabot.backends.torch.scene_policy import ScenePolicy
+
+    policy = ScenePolicy(16, 2, depth=1)
+    path = tmp_path / "scene.safetensors"
+    BACKEND.save_policy(policy, policy.observation_space, path, player_configs=None)
+    out = tmp_path / "arm"
+    monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path))
+    monkeypatch.setenv("OMP_NUM_THREADS", "1")
+    monkeypatch.setattr(eval_throughput, "corpus_path", lambda: path)
+    monkeypatch.setattr(eval_throughput, "verified_corpus_sha256", lambda _: "a" * 64)
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "eval_throughput",
+            "--output-dir",
+            str(out),
+            "--checkpoint",
+            str(path),
+            "--device",
+            "cpu",
+            "--deals",
+            "1",
+            "--workers",
+            "1",
+            *(["--layout", "padded"] if padded else []),
+        ],
+    )
+    if padded:
+        with pytest.raises(SystemExit) as error:
+            eval_throughput.main()
+        assert error.value.code == 2
+        assert "--layout padded requires a v11 checkpoint" in capsys.readouterr().err
+        assert not out.exists()
+        return
+
+    def run_vector(
+        matches: Sequence[Match],
+        output_dir: Path,
+        *,
+        device: EvalTarget,
+        layout: InferenceLayout | None,
+        **settings: int | bool,
+    ) -> tuple[float, list[BatchReport], int]:
+        assert len(matches) == 1 and output_dir == out
+        assert (
+            tla_trophy_deals.Deal.model_validate(matches[0].config).precision
+            == "float32"
+        )
+        assert device == "cpu" and layout is None
+        return 10, [BatchReport(1, 10, 8, 2, 3, (4, 8), 200)], 4
+
+    monkeypatch.setattr(eval_throughput, "run_vector", run_vector)
+    previous = torch.get_num_threads()
+    try:
+        eval_throughput.main()
+    finally:
+        torch.set_num_threads(previous)
+    summary = json.loads((out / "summary.json").read_text())
+    assert summary["model"] == "w16l1"
+    assert summary["parameters"] == policy.parameter_count
+    assert summary["layout"] is None
 
 
 @pytest.mark.parametrize("device", [None, "mps"])
@@ -171,7 +246,11 @@ def test_managed_sweep_routes_and_restores_overrides_on_failure(
 def test_managed_device_defaults_to_etude_lane_despite_ambient_overrides(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(eval_throughput, "detect_accelerator", lambda: "metal")
+    monkeypatch.setattr(
+        eval_throughput,
+        "detect_accelerator",
+        lambda: Accelerator("metal", (GPU("M4"),)),
+    )
     monkeypatch.setattr(inference, "mlx_available", lambda: True)
     monkeypatch.setenv("ETUDE_EVAL_DEVICE", "cpu")
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
@@ -181,8 +260,8 @@ def test_managed_device_defaults_to_etude_lane_despite_ambient_overrides(
 @pytest.mark.parametrize(
     ("detected", "device", "lane"),
     [
-        ("metal", "cpu", "metal"),
-        ("cuda", "mps", "cuda"),
+        (Accelerator("metal", (GPU("M4"),)), "cpu", "metal"),
+        (Accelerator("cuda", (GPU("L4", 23040),)), "mps", "cuda"),
         ("no accelerator detected", "cuda", "cpu"),
     ],
 )
@@ -190,7 +269,7 @@ def test_managed_cli_rejects_a_device_outside_etudes_lane(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
-    detected: str,
+    detected: Accelerator | str,
     device: str,
     lane: str,
 ) -> None:

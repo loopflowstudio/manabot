@@ -1,0 +1,80 @@
+[
+  {
+    "key": "tsp.cancel",
+    "scryfall_id": "b4e175f7-f649-451b-9ee5-ad1140b2e8a7",
+    "name": "Cancel",
+    "mana_cost": "{1}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": [{"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}}],
+    "text_box": "Counter target spell."
+  },
+  {
+    "key": "tsp.mystical_teachings",
+    "scryfall_id": "a057e5f3-b6bd-4995-b990-714201f36989",
+    "name": "Mystical Teachings",
+    "mana_cost": "{3}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"any_of": [{"card_type": "Instant"}, {"keyword": "flash"}]},
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{5}{B}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Search your library for an instant card or a card with flash, reveal it, put it into your hand, then shuffle.\nFlashback {5}{B} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
+    "key": "tsp.paradise_plume",
+    "scryfall_id": "1205ac7e-4d4e-4849-b3ae-1e4e0558fd96",
+    "name": "Paradise Plume",
+    "mana_cost": "{4}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "predicate": {"source_relation": "ChosenColor"}},
+          "program": [{"effect": "Modal", "modes": [[{"effect": "GainLife", "amount": 1}], []]}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddOneColorManaValue", "amount": 1, "chosen_color": true}]
+      }
+    ],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "Color"}],
+    "text_box": "As this artifact enters, choose a color.\nWhenever a player casts a spell of the chosen color, you may gain 1 life.\n{T}: Add one mana of the chosen color."
+  },
+  {
+    "key": "tsp.think_twice",
+    "scryfall_id": "352d99db-de6d-4405-90ec-b144abbaa5a4",
+    "name": "Think Twice",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [{"effect": "DrawCards", "count": 1}],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{2}{U}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Draw a card.\nFlashback {2}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  }
+]

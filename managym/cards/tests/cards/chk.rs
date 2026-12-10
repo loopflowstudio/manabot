@@ -241,7 +241,10 @@ fn time_stop_exiles_the_stack_during_opposing_combat() {
         .state
         .turn
         .additional_combats
-        .push(AdditionalCombat { attackers: None });
+        .push(AdditionalCombat {
+            attackers: None,
+            followed_by_main: false,
+        });
     s.game_mut()
         .state
         .turn
@@ -506,4 +509,72 @@ fn cr_713_8c_otherworldly_journey_returns_both_meld_cards_with_counters() {
         assert_eq!(permanent(&s, returned).controller, PlayerId(0));
         assert_eq!(counters(&s, returned), 1);
     }
+}
+
+// CR 400.7, 513.2, 704.5m and 704.5n.
+#[test]
+fn otherworldly_journey_cast_in_end_step_returns_a_new_creature_next_turn() {
+    use crate::support::{
+        game::set_counters,
+        inspect::{counters, permanent_of},
+        play::{enter_and_settle, equip_hammer},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+
+    let mut s = five_color_setup(&[
+        "Otherworldly Journey",
+        "Graft Surgeon",
+        "Pacifism",
+        "Colossus Hammer",
+    ]);
+    let card = enter_and_settle(&mut s, "Graft Surgeon");
+    let surgeon = permanent_of(&s, card).unwrap();
+    let old = card_of(&s, surgeon);
+    assert_eq!(counters(&s, surgeon), 1);
+    set_counters(&mut s, surgeon, CounterKind::PlusOnePlusOne, 4);
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    equip_hammer(&mut s, hammer, surgeon);
+    s.set_player_mana_pool(0, "1W");
+    let aura = cast(&mut s, "Pacifism");
+    assert!(s.choose_target(Target::Permanent(surgeon)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Battlefield));
+    assert_eq!(permanent(&s, hammer).attached_object(), Some(old));
+
+    s.advance_to_active_step(0, StepKind::End);
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Otherworldly Journey");
+    assert!(s.choose_target(Target::Permanent(surgeon)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+    assert_eq!(permanent(&s, hammer).attached_object(), None);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    s.advance_to_active_step(1, StepKind::End);
+    settle(&mut s);
+    let returned = permanent_of(&s, card).unwrap();
+    assert_ne!(card_of(&s, returned), old);
+    assert_eq!(counters(&s, returned), 2);
+    assert_eq!(permanent(&s, hammer).attached_object(), None);
+}
+
+#[test]
+fn heartbeat_of_spring_does_not_copy_mana_spending_restrictions() {
+    use managym::state::mana::ManaRestriction;
+    let (mut s, lands) = heartbeat_setup(0, &["Forest"]);
+    s.allow_priority_floats();
+    let ability = add_tap_ability(&mut s, lands[0], "G", false);
+    let object = card_of(&s, lands[0]);
+    let restricted =
+        Mana::restricted_to(ManaRestriction::ExceptNonartifactSpells, [0, 0, 0, 0, 1, 0]);
+    s.game_mut().state[object].activated_abilities[ability].effects =
+        vec![Effect::add_mana(restricted.clone())];
+    activate(&mut s, lands[0], ability);
+    take_single_output(&mut s);
+    let mut expected = restricted;
+    expected.add(&Mana::parse("G"));
+    assert_eq!(pool(&s, 0), &expected);
 }

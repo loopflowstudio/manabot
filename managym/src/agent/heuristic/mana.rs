@@ -52,7 +52,10 @@ impl Mana {
             costs
                 .iter()
                 .flatten()
-                .map(|cost| i32::from(cost.cost[color]))
+                .map(|cost| {
+                    i32::from(cost.cost[color])
+                        + i32::from(cost.phyrexian.get(color).copied().unwrap_or_default())
+                })
                 .sum()
         });
         let hybrid = || {

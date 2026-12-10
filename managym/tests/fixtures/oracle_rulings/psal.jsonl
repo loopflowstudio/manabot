@@ -1,0 +1,1 @@
+{"card":"psal.frenzied_goblin","published_at":"2018-03-16","ruling_hash":"a8cf0dc0fd72","status":"tested","summary":"Frenzied Goblin's trigger targets only one creature and offers a single red mana payment.","test":"cards::psal::frenzied_goblin_attack_trigger_pays_red_to_stop_a_blocker"}

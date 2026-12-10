@@ -294,3 +294,71 @@ fn tireless_provisioner_makes_the_chosen_token_on_landfall() {
         assert!(s.battlefield_permanents_named(0, other).is_empty());
     }
 }
+
+#[test]
+fn carth_modifiers_stack_and_the_combined_payment_is_replaced_once() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{card_of, counters_of, permanent_of},
+        play::{activate, cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::{
+        card::{CardType, ReplacementEffect},
+        game_object::Target,
+        permanent::CounterKind,
+        predicate::CardPredicate,
+    };
+
+    for replace in [false, true] {
+        let mut s = five_color_setup(&[
+            "Carth the Lion",
+            "Sakashima of a Thousand Faces",
+            "Chandra, Flameshaper",
+            "Gray Ogre",
+        ]);
+        let carth = s.force_permanent_on_battlefield(0, "Carth the Lion");
+        let walker = enter_battlefield(&mut s, "Chandra, Flameshaper");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        if replace {
+            // A replacement that applies to placement from costs as well as effects.
+            let source = card_of(&s, ogre);
+            s.game_mut().state[source].replacement_effects.push(
+                ReplacementEffect::ModifyCounters {
+                    controlled_by: managym::state::ability::Actor::You,
+                    effects_only: false,
+                    kind: Some(CounterKind::Loyalty),
+                    predicate: CardPredicate {
+                        card_type: Some(CardType::Planeswalker),
+                        ..Default::default()
+                    },
+                    multiplier: 2,
+                    additional: 1,
+                    who: managym::state::ability::Actor::AnyPlayer,
+                },
+            );
+        }
+        let copy = cast(&mut s, "Sakashima of a Thousand Faces");
+        spend_colorless(&mut s);
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            1,
+            "{:?}",
+            s.action_space()
+        );
+        resolve_top(&mut s);
+        let offer = format!("{:?}", s.action_space());
+        assert!(s.choose_target(Target::Permanent(carth)), "{offer}");
+        settle(&mut s);
+        let copied = permanent_of(&s, copy).unwrap();
+        assert_eq!(s.game().characteristics(copied).name, "Carth the Lion");
+
+        let starting = counters_of(&s, walker, CounterKind::Loyalty);
+        activate(&mut s, walker, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let added = if replace { 7 } else { 3 };
+        assert_eq!(
+            counters_of(&s, walker, CounterKind::Loyalty),
+            starting + added
+        );
+    }
+}

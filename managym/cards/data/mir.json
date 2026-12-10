@@ -1,0 +1,87 @@
+[
+  {
+    "key": "mir.gravebane_zombie",
+    "scryfall_id": "6e16f8bc-3200-4a0a-b298-c7e7b4e8376c",
+    "name": "Gravebane Zombie",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie"],
+    "power": 3,
+    "toughness": 2,
+    "replacement_effects": [
+      {
+        "replace": "GraveyardInstead",
+        "what": "ThisPermanent",
+        "to": {"OwnerLibrary": {"end": "Top"}}
+      }
+    ],
+    "text_box": "If this creature would die, put it on top of its owner's library instead."
+  },
+  {
+    "key": "mir.maro",
+    "scryfall_id": "bcfec2de-cff3-4015-9a43-a58be525a2da",
+    "name": "Maro",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 0,
+    "toughness": 0,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+              "toughness": {"value": "Player", "who": "You", "quantity": "CardsInHand"}
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Maro's power and toughness are each equal to the number of cards in your hand."
+  },
+  {
+    "key": "mir.pacifism",
+    "scryfall_id": "c891df1b-bae6-4d6d-85ee-42901c149f98",
+    "name": "Pacifism",
+    "mana_cost": "{1}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "Attached", "kind": "CantAttackOrBlock"}],
+    "text_box": "Enchant creature\nEnchanted creature can't attack or block."
+  },
+  {
+    "key": "mir.quirion_elves",
+    "scryfall_id": "be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b",
+    "name": "Quirion Elves",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{G}"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddOneColorManaValue", "amount": 1, "chosen_color": true}]
+      }
+    ],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "Color"}],
+    "text_box": "As this creature enters, choose a color.\n{T}: Add {G}.\n{T}: Add one mana of the chosen color."
+  }
+]

@@ -23,6 +23,7 @@ use crate::support::{
     },
 };
 use managym::state::ability::TriggerProgram;
+use managym::state::card::{DamageRecipient, DamageSource, DamageTransform};
 use managym::{
     agent::action::{Action, ActionSpaceKind, ActionType},
     experience::PresentationKind,
@@ -37,13 +38,14 @@ use managym::{
         },
         card::{
             CardType, EntryCopyScope, EntryScope, Keyword, Keywords, ReplacementEffect,
-            SpellProfile, StaticAbility, StaticScope,
+            Restriction, SpellProfile, StaticAbility, StaticScope,
         },
         effect::{EffectDuration, Modification},
         game_object::{AttachmentTarget, ObjectId, PermanentId, PlayerId, Target},
         mana::Color,
         payment::How,
         permanent::CounterKind,
+        permission::PlayKeyword,
         predicate::CardPredicate,
         stack_object::StackObject,
         zone::ZoneType,
@@ -570,7 +572,16 @@ fn ill_tempered_loner_does_not_trigger_on_prevented_damage() {
     let loner = s.force_permanent_on_battlefield(0, "Ill-Tempered Loner");
     s.force_permanent_on_battlefield(1, "Gray Ogre");
     clear_summoning_sickness(&mut s, loner);
-    until_end_of_turn(&mut s, loner, Modification::PreventCombatDamage);
+    until_end_of_turn(
+        &mut s,
+        loner,
+        Modification::replacement(ReplacementEffect::ModifyDamage {
+            source: DamageSource::any(),
+            recipient: DamageRecipient::This,
+            combat: Some(true),
+            transform: DamageTransform::PreventAll,
+        }),
+    );
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, loner);
     s.advance_to_active_step(0, StepKind::DeclareBlockers);
@@ -629,7 +640,7 @@ fn ballista_wielder_keeps_a_damaged_creature_from_blocking() {
     assert!(s.choose_target(Target::Permanent(giant)));
     settle(&mut s);
     assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 1);
-    assert!(s.game().cant_block(giant));
+    assert_eq!(cant_block_sources(&s, giant), [None]);
 
     activate(&mut s, ballista, 0);
     assert_eq!(settle_counting_opponent_targets(&mut s), 1);
@@ -652,7 +663,7 @@ fn ballista_faces_keep_their_own_blocking_effects() {
     assert_eq!(name(&s, ballista), "Ballista Wielder");
     settle(&mut s);
     assert_eq!(permanent(&s, giant).damage, 1);
-    assert!(!s.game().cant_block(giant));
+    assert!(cant_block_sources(&s, giant).is_empty());
 
     activate(&mut s, ballista, 0);
     assert!(s.choose_target(Target::Permanent(giant)));
@@ -849,7 +860,11 @@ fn kessig_wolfrider_exiles_the_clone_it_sacrificed_for_mana() {
         .unwrap();
     clear_summoning_sickness(&mut two_treasures, token);
     let mut redirected = two_treasures.clone();
-    until_end_of_turn(&mut redirected, clone, Modification::ExileIfWouldDie);
+    until_end_of_turn(
+        &mut redirected,
+        clone,
+        Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
+    );
     redirected.game_mut().scenario_refresh_priority().unwrap();
     assert!(
         !can_activate(&redirected, wolfrider),
@@ -1149,7 +1164,7 @@ fn ragged_recluse_transforms_after_a_discard_into_an_attacking_witch() {
         settle(&mut s);
         assert_eq!(
             s.game().state.turn.history[0].cards_discarded,
-            u32::from(discard)
+            u16::from(discard)
         );
         s.advance_to_active_step(0, StepKind::End);
         settle(&mut s);
@@ -1628,8 +1643,7 @@ fn entry_replacements_see_the_face_a_werewolf_enters_with_at_night() {
 fn a_werewolf_phasing_in_is_reconciled_before_the_day_night_check() {
     let mut s = five_color_setup(&["Howlpack Piper", "Gray Ogre"]);
     let piper = s.force_permanent_on_battlefield(1, "Howlpack Piper");
-    let affected = s.game().affected_permanent(piper).unwrap();
-    s.game_mut().phase_out(None, PlayerId(1), [affected]);
+    s.game_mut().phase_out([piper]);
     s.game_mut().scenario_set_day_night(DayNight::Night);
     assert_eq!(name(&s, piper), "Howlpack Piper");
     for _ in 0..2 {
@@ -1655,14 +1669,12 @@ fn a_werewolf_phasing_in_is_reconciled_before_the_day_night_check() {
 fn daybound_takes_precedence_when_both_faces_phase_in_to_neither() {
     let mut s = five_color_setup(&["Fearful Villager", "Gray Ogre"]);
     let daybound = s.force_permanent_on_battlefield(1, "Fearful Villager");
-    let day = s.game().affected_permanent(daybound).unwrap();
-    s.game_mut().phase_out(None, PlayerId(1), [day]);
+    s.game_mut().phase_out([daybound]);
     let nightbound = s.force_permanent_on_battlefield(1, "Fearful Villager");
     s.game_mut().scenario_set_day_night(DayNight::Night);
     assert_eq!(name(&s, daybound), "Fearful Villager");
     assert_eq!(name(&s, nightbound), "Fearsome Werewolf");
-    let night = s.game().affected_permanent(nightbound).unwrap();
-    s.game_mut().phase_out(None, PlayerId(1), [night]);
+    s.game_mut().phase_out([nightbound]);
     // Seed the unusual pre-untap state with neither face on the live board.
     s.game_mut().state.turn.day_night = None;
     // Keep the subsequent untap-step spell-count check from changing it back.
@@ -1740,6 +1752,7 @@ fn villager_copying_at_night() -> (Scenario, PermanentId) {
             on: EntryCopyScope::This(managym_state::ability::ObjectClause::creature()),
             exceptions: vec![],
             additional_counters: None,
+            then: Vec::new(),
         });
     while s.action_space().kind == ActionSpaceKind::Modal {
         s.step_action(0); // spend the pool's mana for the generic part
@@ -1880,6 +1893,7 @@ fn an_entry_counter_that_grants_daybound_enters_transformed_at_night() {
     s.game_mut().state[forest]
         .replacement_effects
         .push(ReplacementEffect::EntersWithCounters {
+            tapped_if: None,
             on: EntryScope::other_you_control(CardPredicate::creature()),
             kind: CounterKind::PlusOnePlusOne,
             count: 1.into(),
@@ -1993,8 +2007,18 @@ fn a_bite_names_only_the_creature_it_damaged_this_way() {
                 1,
                 ObjectSelector::each_you_control(CardPredicate::creature()),
             ),
-            Effect::TargetCreaturesDealPowerDamageToLastTarget,
-            Effect::until_end_of_turn(ObjectSelector::DamagedThisWay, Modification::CantBlock),
+            Effect::DealDamage {
+                amount: ObjectSelector::Affected.property(
+                    managym::state::ability::ObjectProperty::Power,
+                    managym::state::ability::Aggregate::Sum,
+                ),
+                what: ObjectSelector::ClauseTarget(1),
+                by: Some(ObjectSelector::ClauseTarget(0)),
+            },
+            Effect::until_end_of_turn(
+                ObjectSelector::DamagedThisWay,
+                Modification::Restriction(Restriction::CantBlock),
+            ),
         ],
     );
     s.set_player_mana_pool(0, "RRR");
@@ -2005,7 +2029,7 @@ fn a_bite_names_only_the_creature_it_damaged_this_way() {
     move_card(&mut s, giant_card, ZoneType::Hand);
     resolve_top(&mut s);
     assert_eq!(s.game().state.permanents[ogre].as_ref().unwrap().damage, 1);
-    assert!(!s.game().cant_block(ogre));
+    assert!(cant_block_sources(&s, ogre).is_empty());
 }
 
 // ---------------------------------------------------------------------------
@@ -2191,7 +2215,7 @@ fn anarchist_damage_feeds_howlpack_avenger_and_ballista_wielder_clears_a_blocker
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert_eq!(s.game().state.permanents[ogre].as_ref().unwrap().damage, 1);
-    assert!(s.game().cant_block(ogre));
+    assert_eq!(cant_block_sources(&s, ogre), [None]);
     s.assert_life(1, 16);
 }
 
@@ -3009,7 +3033,7 @@ fn magma_pummeler_returns_only_the_counters_lost_to_noncombat_damage() {
         let spell = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
         s.game_mut().state[spell].spell_effects = vec![Effect::deal_damage(
             damage,
-            ObjectSelector::Target(TargetSpec::any_target()),
+            ObjectSelector::target(TargetSpec::any_target()),
         )];
         cast_card(&mut s, spell);
         assert!(s.choose_target(Target::Permanent(pummeler)));
@@ -4101,7 +4125,7 @@ fn returning_attacking_outside_combat_just_enters() {
                     unrevealed: false,
                     face_down: false,
                     library_end: None,
-                    what: ObjectSelector::Target(spec),
+                    what: ObjectSelector::target(spec),
                     to: ZoneType::Battlefield,
                     tapped: true,
                     transformed: false,
@@ -4110,6 +4134,7 @@ fn returning_attacking_outside_combat_just_enters() {
                     with_counter: None,
                     entry_modifications: Vec::new(),
                     linked: None,
+                    attacking_player: None,
                     attach_to: None,
                 }],
             }]
@@ -4208,6 +4233,9 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
         may: false,
         from,
         predicate: CardPredicate::default(),
+        max_total_mana_value: None,
+        exact_mana_value: None,
+        slots: Vec::new(),
         max_mana_value: None,
         min: 0,
         max: EffectValue::Fixed(1),
@@ -5414,7 +5442,7 @@ fn gluttonous_guest_gains_per_blood_and_blood_hypnotist_once_a_turn() {
     sacrifice_blood(&mut s, first);
     settle_targeting(&mut s, Target::Permanent(ogre));
     s.assert_life(0, 21);
-    assert!(s.game().cant_block(ogre));
+    assert_eq!(cant_block_sources(&s, ogre), [None]);
 
     s.set_player_mana_pool(0, "CC");
     let second = card_of(&s, second);
@@ -5428,7 +5456,7 @@ fn gluttonous_guest_gains_per_blood_and_blood_hypnotist_once_a_turn() {
     settle(&mut s);
     s.assert_life(0, 24);
     s.assert_life(1, 18);
-    assert!(!s.game().cant_block(giant));
+    assert!(cant_block_sources(&s, giant).is_empty());
 }
 
 #[test]
@@ -6682,6 +6710,43 @@ fn markov_purifier_may_pay_to_draw_after_gaining_life() {
 }
 
 #[test]
+fn markov_purifiers_optional_payment_waits_for_resolution_even_if_it_dies() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::cast_card;
+
+    let mut s = five_color_setup(&["Markov Purifier", "Lightning Bolt"]);
+    let purifier = s.force_permanent_on_battlefield(0, "Markov Purifier");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    attack_and_settle(&mut s, &[purifier]);
+    s.set_player_mana_pool(0, "0");
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(purifier)));
+    play::resolve_top(&mut s);
+    assert!(s.game().state.permanents[purifier].is_none());
+
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "CC");
+    play::resolve_top(&mut s);
+    let mut decline = s.clone();
+    choose(&mut decline, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut decline);
+    decline.assert_zone_size(0, ZoneType::Hand, hand);
+    choose(&mut s, |a| {
+        !matches!(a, Action::Decline { .. } | Action::PassPriority { .. })
+    });
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+}
+
+#[test]
 fn markov_waltzer_pumps_up_to_two_of_your_creatures() {
     let mut s = five_color_setup(&["Markov Waltzer", "Gray Ogre", "Llanowar Elves"]);
     s.force_permanent_on_battlefield(0, "Markov Waltzer");
@@ -6784,7 +6849,7 @@ fn disturb_onto(s: &mut Scenario, card: &str, host: PermanentId) -> ObjectId {
 
 // Disturb (CR 702.146) -----------------------------------------------------
 
-/// CR 702.146a-b, 712.8e, 712.11: disturb casts the back face from the
+/// CR 702.146a-b, 712.6b, 712.8a: disturb casts the back face from the
 /// graveyard for the disturb cost, as an Aura with the front face's mana
 /// value. Only disturb casts that face, and only from the graveyard; a
 /// "spells only from hand" prohibition stops it.
@@ -6801,9 +6866,8 @@ fn drogskol_infantry_disturbs_its_back_face_from_the_graveyard_only() {
     let card = move_from_library(&mut s, 0, "Drogskol Infantry", ZoneType::Hand);
     let has_disturb = |object: &managym::state::game_object::Object| {
         object
-            .statics
-            .iter()
-            .any(|ability| matches!(ability, StaticAbility::Disturb(_)))
+            .play_permissions()
+            .any(|play| play.keyword == Some(PlayKeyword::Disturb))
     };
     assert!(has_disturb(current_object(&s, card)));
     refresh(&mut s);
@@ -6963,9 +7027,12 @@ fn mirrorhall_mimic_copies_as_a_spirit_then_disturbs_into_ghastly_mimicry() {
 
     move_card(&mut s, mimic, ZoneType::Graveyard);
     assert_eq!(current_object(&s, mimic).name, "Mirrorhall Mimic");
-    let card = disturb_onto(&mut s, "Mirrorhall Mimic", ogre);
+    play::cast_profile(&mut s, mimic, SpellProfile::BackFace);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
     settle(&mut s);
-    assert_eq!(current_object(&s, card).name, "Ghastly Mimicry");
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+    assert_eq!(current_object(&s, mimic).name, "Ghastly Mimicry");
 
     s.advance_to_active_step(0, StepKind::Upkeep);
     settle(&mut s);
@@ -8033,6 +8100,7 @@ fn militia_rallier_never_attacks_alone() {
             vec![managym::experience::RestrictionView {
                 kind: managym::experience::PermanentRestriction::CantAttackAlone,
                 source: None,
+                amount: None,
             }]
         );
     }
@@ -8528,7 +8596,7 @@ fn voice_of_the_blessed_dies_before_its_life_gain_trigger_resolves() {
         s.assert_life(0, 21);
         assert!(matches!(
             s.game().state.stack_objects.last(),
-            Some(trigger @ StackObject::TriggeredAbility(_)) if trigger.source_object() == voice_card
+            Some(trigger @ StackObject::TriggeredAbility(_)) if trigger.source_object() == Some(voice_card)
         ));
         if lethal {
             assert_eq!(zone_of(&s, voice_card), Some(ZoneType::Graveyard));
@@ -8851,7 +8919,11 @@ fn blood_hypnotist_cant_block_and_reports_itself_once() {
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
     assert_eq!(cant_block_sources(&s, hypnotist), [None]);
-    until_end_of_turn(&mut s, hypnotist, Modification::CantBlock);
+    until_end_of_turn(
+        &mut s,
+        hypnotist,
+        Modification::Restriction(Restriction::CantBlock),
+    );
     assert_eq!(cant_block_sources(&s, hypnotist), [None]);
     assert_eq!(blocks_against(&mut s, attacker), [(ogre, vec![attacker])]);
 }
@@ -11102,6 +11174,29 @@ fn cemetery_illuminator_tests_the_cast_face_against_the_exiled_card_type() {
         }
         only(&s, 0, "Cemetery Illuminator");
     }
+}
+
+#[test]
+fn cemetery_desecrator_can_exile_itself_on_entry_but_not_on_death() {
+    use crate::support::game::enter_battlefield;
+
+    let mut s = five_color_setup(&["Cemetery Desecrator"]);
+    let desecrator = enter_battlefield(&mut s, "Cemetery Desecrator");
+    let object = card_of(&s, desecrator);
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 1, "entry trigger");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 2, "death above entry");
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        let arrival = now(&s, object);
+        select_card(&mut s, arrival);
+    }
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
 }
 
 /// Dying, Desecrator exiles another card, never the card it became. "When

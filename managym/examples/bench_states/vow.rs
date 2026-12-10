@@ -2,6 +2,7 @@ use super::{
     actions, advance_to, before_resolution, combat, first_action, follow, reach, settle, Recipe,
     Seat,
 };
+use managym::state::card::ReplacementEffect;
 use managym::{
     agent::{
         action::{Action, ActionSpaceKind},
@@ -54,6 +55,29 @@ const CEMETERIES: &[&str] = &[
     "Cemetery Illuminator",
 ];
 
+pub(super) fn is_state(name: &str) -> bool {
+    matches!(
+        name,
+        "exploit-watchers"
+            | "training-attack"
+            | "initiate-payment"
+            | "crawler-exile"
+            | "necroduality-copies"
+            | "pummeler-blockers"
+            | "window-attack"
+            | "syncopate-payment"
+            | "survey-selection"
+            | "swarm-attack"
+            | "cathars-targets"
+            | "cleave-hand"
+            | "prowler-exile"
+            | "toxrill-slime"
+            | "grolnok-croak"
+            | "kaya-tokens"
+            | "dollhouse-constructs"
+    )
+}
+
 pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
     let seat = &mut seats[0];
     match name {
@@ -92,7 +116,7 @@ pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
                 "Sower of Chaos",
                 "Dawnwing Marshal",
                 "Treetop Snarespinner",
-                "Suspicious Shambler",
+                "Mild-Mannered Librarian",
                 "Squad Rallier",
                 "Dropkick Bomber",
                 "Rune-Sealed Wall",
@@ -222,7 +246,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                     source,
                     ability_set,
                     exiled_object,
-                    returns: false,
+                    return_to: None,
                 });
             }
             let id = game.lookup_current_permanent(source).unwrap();
@@ -274,7 +298,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                         source,
                         ability_set,
                         exiled_object,
-                        returns: false,
+                        return_to: None,
                     });
                 } else {
                     game.state
@@ -327,7 +351,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                 kaya,
                 PlayerId(0),
                 [Affected::Player(PlayerId(0))],
-                Modification::MultiplyTokens(2),
+                Modification::replacement(ReplacementEffect::MultiplyTokens { multiplier: 2 }),
                 EffectDuration::EndOfTurn,
             );
             let state = &mut *game.state;

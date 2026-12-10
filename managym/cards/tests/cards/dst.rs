@@ -151,3 +151,36 @@ fn colossus_survives_damage_but_shuffles_after_sacrifice_or_zero_toughness() {
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
 }
+
+/// Modular 1 counts +1/+1 counters as the Ravager last existed (CR 704.8,
+/// 603.10a), /// and its sacrifice ability feeds the counter back onto itself.
+#[test]
+fn arcbound_ravager_grows_by_sacrifice_and_passes_its_counters_on_dying() {
+    use crate::support::{
+        game::set_counters,
+        inspect::{card_of, counters, counters_of},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{permanent::CounterKind, target::Target},
+    };
+    let mut s = five_color_setup(&["Arcbound Ravager", "Darksteel Colossus", "Lightning Bolt"]);
+    let ravager = s.force_permanent_on_battlefield(0, "Arcbound Ravager");
+    let colossus = s.force_permanent_on_battlefield(0, "Darksteel Colossus");
+    // Printed 0/0: it is a creature only through its entry counter.
+    set_counters(&mut s, ravager, CounterKind::PlusOnePlusOne, 1);
+    // Sacrificing the Colossus (it shuffles into the library) feeds the Ravager.
+    let colossus_card = card_of(&s, colossus);
+    activate(&mut s, ravager, 0);
+    select_card(&mut s, colossus_card);
+    settle(&mut s);
+    assert_eq!(counters(&s, ravager), 2);
+    let colossus = s.force_permanent_on_battlefield(0, "Darksteel Colossus");
+    // A 2/2 dies to Bolt; its two +1/+1 counters were on it as it died.
+    crate::support::play::bolt(&mut s, ravager);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.game().state.permanents[ravager].is_none());
+    assert!(s.choose_target(Target::Permanent(colossus)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, colossus, CounterKind::PlusOnePlusOne), 2);
+}

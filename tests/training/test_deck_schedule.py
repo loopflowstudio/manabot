@@ -272,7 +272,7 @@ def test_mixed_blend_boundary_counts_only_played_roots_and_actual_choosers(
         decks=(elves, ogres),
         sampling="uniform-independent-v1",
         group_sizes=(1, 1),
-        decklists="closed",
+        decklists="open",
     )
     mixed = settings.model_copy(
         update={"deck_schedule": schedule, "deck_source": source, "transitions": 13}

@@ -1,0 +1,46 @@
+[
+  {
+    "key": "eve.bloom_tender",
+    "scryfall_id": "d7cc2828-dfe7-410b-9735-10bb7211f0f5",
+    "name": "Bloom Tender",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddManaPerColor"}]
+      }
+    ],
+    "text_box": "Vivid — {T}: For each color among permanents you control, add one mana of that color."
+  },
+  {
+    "key": "eve.waves_of_aggression",
+    "scryfall_id": "83d52ba7-ffb3-4c24-85d8-8635ef1880d9",
+    "name": "Waves of Aggression",
+    "mana_cost": "{3}{R/W}{R/W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Untap",
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_type": "Creature", "attacked_this_turn": true}
+        }
+      },
+      {"effect": "AdditionalCombatPhase", "followed_by_main": true}
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "terms": {"additional_costs": [{"cost": "DiscardMatching", "card_type": "Land"}]}
+      }
+    ],
+    "text_box": "Untap all creatures that attacked this turn. After this main phase, there is an additional combat phase followed by an additional main phase.\nRetrace (You may cast this card from your graveyard by discarding a land card in addition to paying its other costs.)"
+  }
+]

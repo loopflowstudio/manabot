@@ -15,13 +15,16 @@ def inventory(tmp_path):
         destination.write_text(content, encoding="utf-8")
         return destination
 
+    ids = {key: f"00000000-0000-0000-0000-{key:0>12}" for key in "abcd"}
     write(
-        census.PRINTINGS / "oracle_ids.tsv",
-        "# Scryfall Default Cards\nabc.bolt\ta\nabc.island\tb\nabc.new_mechanic\tc\nxyz.other\td\n",
+        census.PRINTINGS / "abc.tsv",
+        f"abc.island\t{ids['b']}\t-\t-\n"
+        f"abc.bolt\t{ids['a']}\t-\t-\n"
+        f"abc.new_mechanic\t{ids['c']}\t-\t-\n",
     )
-    write(census.PRINTINGS / "reprints.tsv", "xyz.other\tabc\n")
-    write(census.LEDGER, "")
-    write(census.NONE, "abc.island\nabc.new_mechanic\n")
+    write(census.PRINTINGS / "xyz.tsv", f"xyz.other\t{ids['d']}\tabc\t-\n")
+    write(census.LEDGER / "abc.jsonl", "")
+    write(census.LEDGER / "abc.none.txt", "abc.island\nabc.new_mechanic\n")
     bulk = tmp_path / "rulings.jsonl.gz"
     with gzip.open(bulk, "wt", encoding="utf-8") as file:
         for oracle, when, text, source in [
@@ -34,7 +37,7 @@ def inventory(tmp_path):
             file.write(
                 json.dumps(
                     {
-                        "oracle_id": oracle,
+                        "oracle_id": ids[oracle],
                         "published_at": when,
                         "comment": text,
                         "source": source,
@@ -55,7 +58,15 @@ def inventory(tmp_path):
     other = dict(bolt, card="xyz.other", published_at="2023-01-02")
 
     def write_ledger(*rows):
-        write(census.LEDGER, "".join(json.dumps(row) + "\n" for row in rows))
+        for code in ("abc", "xyz"):
+            write(
+                census.LEDGER / f"{code}.jsonl",
+                "".join(
+                    json.dumps(row) + "\n"
+                    for row in rows
+                    if row["card"].startswith(f"{code}.")
+                ),
+            )
 
     def check(*sets, dump=False):
         return census.check(tmp_path, bulk, sets, dump, "fixture")
@@ -96,7 +107,7 @@ def test_reports_date_drift_removed_rulings_and_stale_zero_list(inventory, capsy
     changed = dict(bolt, published_at="2022-01-02")
     removed = dict(bolt, ruling_hash="123456789abc")
     write_ledger(changed, removed, other)
-    write(census.NONE, "abc.bolt\nabc.island\n")
+    write(census.LEDGER / "abc.none.txt", "abc.bolt\nabc.island\n")
     assert not check()
     output = capsys.readouterr().out
     assert "expected published_at 2021-01-02" in output
@@ -118,17 +129,15 @@ def test_checks_needs_against_full_catalog(inventory, capsys):
 def test_rejects_broken_ledger_at_the_line(inventory):
     write, write_ledger, check, bolt, other = inventory
     write_ledger(bolt, dict(bolt, published_at="2022-01-02"))
-    with pytest.raises(ValueError, match=r"oracle_rulings.jsonl:2: duplicate ruling"):
+    with pytest.raises(ValueError, match=r"abc\.jsonl:2: duplicate ruling"):
         check()
 
     write_ledger(bolt, dict(other, summary="A different claim."))
-    with pytest.raises(
-        ValueError, match=r"oracle_rulings.jsonl:2: inconsistent classification"
-    ):
+    with pytest.raises(ValueError, match=r"xyz\.jsonl:1: inconsistent classification"):
         check()
 
-    write(census.LEDGER, "{broken}\n")
-    with pytest.raises(ValueError, match=r"oracle_rulings.jsonl:1:"):
+    write(census.LEDGER / "abc.jsonl", "{broken}\n")
+    with pytest.raises(ValueError, match=r"abc\.jsonl:1:"):
         check()
 
 
@@ -141,3 +150,17 @@ def test_rejects_malformed_upstream(inventory):
         census.rulings(bulk, {"a": "abc.bolt"})
     with pytest.raises(ValueError, match="no built cards in scope"):
         check("unknown")
+
+
+def test_zero_ruling_shard_allows_unsorted_rows_and_rejects_duplicates(inventory):
+    write, write_ledger, check, bolt, other = inventory
+    write_ledger(bolt, other)
+    path = census.LEDGER / "abc.none.txt"
+    rows = "abc.new_mechanic\nabc.island\n"
+    write(path, rows)
+    assert check()
+    write(path, rows + "abc.new_mechanic\n")
+    with pytest.raises(
+        ValueError, match=r"abc\.none\.txt:3: duplicate zero-ruling card"
+    ):
+        check()

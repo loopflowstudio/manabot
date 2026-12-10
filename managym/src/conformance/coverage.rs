@@ -1,49 +1,41 @@
 use std::{
     borrow::Cow,
     collections::{BTreeMap, BTreeSet},
+    fmt::Write,
     path::{Path, PathBuf},
     time::Instant,
 };
 
-use rand::Rng;
-use rand_chacha::ChaCha8Rng;
 use serde::Serialize;
 
 use super::{
-    atomic_write_json,
+    atomic_write, atomic_write_json,
     bounded::{case_clock, run_case, Actions, Case, PermanentCounters},
     FailureReceipt, Start,
 };
 use crate::{
-    agent::action::{Action, ActionSpace, ActionSpaceKind},
     cards::content_pack::{default_content_pack, DefinitionKind},
     flow::{
         ability_coverage::{
             has_spell_program, keyword_trigger_slots, AbilityCounts, AbilityKind, CoverageKey,
         },
-        decision::Decision,
-        game::{ActivationSource, Game, PendingChoice},
-        payment::{CostComponent, Operation},
+        game::Game,
         state_edit::{CardDestination, GameStateEdit},
-        statics::Asker,
         turn::StepKind,
     },
     state::{
         ability::{
             Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, DamageKind,
-            DamageRecipientFilter, DayNight, Effect, EffectValue, HistoryTurn, KeywordAction,
-            ObjectProperty, ObjectSelector, PaymentCost, PlayerQuantity, PlayerSelector,
-            SpellTargetFilter, TriggerCondition, TriggerProgram, TriggerSubject, TurnCount,
-            TurnStep,
+            DamageRecipientFilter, Effect, EffectValue, HistoryTurn, KeywordAction, ObjectProperty,
+            ObjectSelector, PaymentCost, PlayerQuantity, PlayerSelector, SpellTargetFilter,
+            TriggerCondition, TriggerProgram, TriggerSubject, TurnCount, TurnStep,
         },
         card::{
-            AbilityRating, ActivationZone, CardDefId, CardType, EntryChoiceKind, InsetSpell,
-            Keyword, LoyaltyCost, PrintedCharacteristics, ReplacementEffect, SpellProfile,
-            StaticAbility, StaticScope,
+            AbilityRating, CardDefId, CardType, EntryChoiceKind, InsetSpell, Keyword,
+            PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticScope,
         },
         effect::Modification,
-        game_object::{ObjectId, ObjectKind, PermanentId, PlayerId, Target},
-        mana::Color,
+        game_object::{ObjectKind, PermanentId, PlayerId, Target},
         payment::Toward,
         permanent::CounterKind,
         permission::PlayScope,
@@ -52,6 +44,9 @@ use crate::{
         zone::ZoneType,
     },
 };
+
+mod choose;
+use choose::choose;
 
 #[derive(Clone, Copy)]
 pub enum CoverageScope<'a> {
@@ -672,6 +667,7 @@ enum CastAim {
 impl CastAim {
     fn for_trigger(trigger: &TriggerCondition) -> Option<Self> {
         let TriggerCondition::Casts {
+            owner: _,
             who: Actor::You,
             predicate,
             nth: None,
@@ -679,6 +675,7 @@ impl CastAim {
                 SpellTargetFilter::Matches {
                     player, permanent, ..
                 },
+            ..
         } = trigger
         else {
             return None;
@@ -788,9 +785,8 @@ impl CastWindow {
         };
         // The prop is one unrestricted cast, with no matching target or
         // earlier cast required.
-        matches!(event.as_ref(), TriggerCondition::Casts {
-            who: Actor::You, predicate, nth: None, targets,
-        } if *predicate == CardPredicate::default() && targets.is_any())
+        matches!(event.as_ref(), TriggerCondition::Casts { owner: _,
+            who: Actor::You, predicate, nth: None, targets, .. } if *predicate == CardPredicate::default() && targets.is_any())
         .then_some(window)
     }
 }
@@ -847,6 +843,7 @@ fn life_history_need(
     match event {
         TriggerCondition::EntersTheBattlefield {
             subject: TriggerSubject::This,
+            ..
         } if matches!(
             (who, count),
             (PlayerSelector::EachOpponent, TurnCount::LifeLost)
@@ -1089,10 +1086,6 @@ fn static_grants_mana(ability: &StaticAbility) -> bool {
 
 fn threshold_need(condition: &Condition, printed: &PrintedCharacteristics) -> Option<Need> {
     match condition {
-        Condition::DealtNoncombatDamage {
-            who: Actor::Opponent,
-            turn: HistoryTurn::ThisTurn,
-        } => return Some(Need::BurnOpponent(BurnTiming::NoncombatDamage)),
         Condition::PerformedThisTurn { who, any_of } => {
             return any_of
                 .iter()
@@ -1113,6 +1106,14 @@ fn threshold_need(condition: &Condition, printed: &PrintedCharacteristics) -> Op
         _ => return None,
     };
     match left.as_ref() {
+        EffectValue::TurnHistory {
+            who: PlayerSelector::EachOpponent,
+            count: TurnCount::NoncombatDamageTaken,
+            turn: HistoryTurn::ThisTurn,
+            ..
+        } if minimum == 1 && *op != CompareOp::Eq => {
+            Some(Need::BurnOpponent(BurnTiming::NoncombatDamage))
+        }
         EffectValue::TurnHistory {
             who: PlayerSelector::You | PlayerSelector::EachPlayer,
             count: TurnCount::CreaturesDied,
@@ -1518,6 +1519,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 event,
                 TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    ..
                 }
             );
             enters |= self_entry;
@@ -1589,7 +1591,8 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                         } | TriggerCondition::Sacrificed {
                             subject: TriggerSubject::This
                         } | TriggerCondition::LeavesTheBattlefield {
-                            subject: TriggerSubject::This
+                            subject: TriggerSubject::This,
+                            to: None
                         }
                     ),
                 Need::SacrificeSource,
@@ -1609,10 +1612,12 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
             needs.extend(CastAim::for_trigger(event).map(Need::TargetedCast));
             match event {
                 TriggerCondition::Casts {
+                    owner: _,
                     who,
                     predicate,
                     nth: None,
                     targets,
+                    ..
                 } if from == Some(ZoneType::Exile)
                     && !who.is_opponent()
                     && *predicate == CardPredicate::default()
@@ -1646,6 +1651,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                             whose, predicate, ..
                         },
                     to: DamageRecipientFilter::Player(Actor::Opponent),
+                    ..
                 } if !whose.controlled_by.is_opponent()
                     && !whose.owned_by.is_opponent()
                     && **predicate == CardPredicate::default() =>
@@ -1682,8 +1688,9 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 } => {
                     needs.push(Need::Exploit);
                 }
-                TriggerCondition::Crews {
+                TriggerCondition::CrewsOrSaddles {
                     subject: TriggerSubject::This,
+                    ..
                 } => needs.extend(crew_with_source(front, None)),
                 TriggerCondition::Attacks {
                     subject: TriggerSubject::CrewedByThis { predicate },
@@ -1729,10 +1736,12 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                     needs.push(Need::CastChosenColor(*who));
                 }
                 TriggerCondition::Casts {
+                    owner: _,
                     who: Actor::You,
                     predicate,
                     nth: None,
                     targets,
+                    ..
                 } if from.is_none() && targets.is_any() => {
                     needs.extend(
                         characteristic_prop(front, predicate, |card| card.types.is_castable())
@@ -1753,6 +1762,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                         TriggerSubject::Matching {
                             whose, predicate, ..
                         },
+                    ..
                 } if !whose.controlled_by.is_opponent() && !whose.owned_by.is_opponent() => {
                     match from {
                         Some(ZoneType::Exile) if **predicate == CardPredicate::default() => {
@@ -1785,7 +1795,8 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
         {
             visit_condition(condition, &mut |condition| {
                 if is_intervening {
-                    if *condition == Condition::AttackedThisTurn {
+                    if matches!(condition, Condition::AttackedThisTurn(predicate) if predicate.is_default())
+                    {
                         needs.push(Need::Raid);
                     }
                     life_gained |= matches!(condition,
@@ -1827,9 +1838,8 @@ fn followup_origin(front: CardDefId, key: CoverageKey, needs: &[Need]) -> ZoneTy
     let pack = default_content_pack();
     let card = pack.definition(front).unwrap();
     let casts_from_graveyard = || {
-        card.statics
-            .iter()
-            .any(|ability| ability.play_scope() == Some(PlayScope::ThisCard(ZoneType::Graveyard)))
+        card.play_permissions()
+            .any(|play| play.from == PlayScope::ThisCard(ZoneType::Graveyard))
     };
     let can_stage_permanent = card.types.is_permanent() && !card.has_subtype("Aura");
     if needs.contains(&Need::EnterAtNight) {
@@ -1903,985 +1913,6 @@ enum Attempt {
     First,
     Shared(Followup, u64),
     Solo(CoverageKey),
-}
-
-fn sacrifices_target(game: &Game, object: ObjectId) -> bool {
-    fn matches_sacrifice(
-        game: &Game,
-        object: ObjectId,
-        source: ObjectId,
-        cost: &PaymentCost,
-    ) -> bool {
-        match cost {
-            PaymentCost::Sacrifice(cost) => {
-                game.object_matches_predicate(object, &cost.predicate, Asker::Source(source))
-            }
-            PaymentCost::All(costs) => costs
-                .iter()
-                .any(|cost| matches_sacrifice(game, object, source, cost)),
-            _ => false,
-        }
-    }
-    match &game.pending_choice {
-        Some(PendingChoice::ActivatedTarget(activation)) => {
-            let source = match activation.source {
-                ActivationSource::Permanent(id) => game.permanent_object(id),
-                ActivationSource::Card(id) => Some(game.state.object_of(id)),
-            };
-            source.is_some_and(|source| {
-                (source == object && activation.ability.sacrifices_source())
-                    || activation
-                        .ability
-                        .costs
-                        .iter()
-                        .any(|cost| matches_sacrifice(game, object, source, cost))
-            })
-        }
-        Some(PendingChoice::ChooseTargets { targeting, .. }) => targeting
-            .cast
-            .spell(&game.state[targeting.object])
-            .payment_costs()
-            .any(|cost| matches_sacrifice(game, object, targeting.object, cost)),
-        _ => false,
-    }
-}
-
-fn choose(
-    game: &Game,
-    space: &ActionSpace,
-    rng: &mut ChaCha8Rng,
-    card: CardDefId,
-    wanted: &Exercise<'_>,
-    followup: Option<ZoneType>,
-) -> Option<usize> {
-    let pack = default_content_pack();
-    let coverage = game.ability_coverage.as_ref().expect("coverage game");
-    let unresolved = |key: &CoverageKey| {
-        coverage
-            .counts
-            .get(key)
-            .is_none_or(|count| count.resolved == 0)
-    };
-    let active = || wanted.keys().copied().filter(unresolved);
-    if followup.is_some() && active().next().is_none() {
-        return None;
-    }
-    let keyed_needs = || {
-        wanted
-            .iter()
-            .filter(|(key, _)| unresolved(key))
-            .flat_map(|(key, needs)| needs.iter().map(move |need| (key, need)))
-    };
-    let active_needs = || keyed_needs().map(|(_, need)| need);
-    let needs = |need| active_needs().any(|active| *active == need);
-    let matches_prop = |need: &Need, who, zone, object: ObjectId| {
-        need.props().any(|prop| {
-            prop.zone == zone
-                && prop.who.includes(PlayerId(0), who)
-                && game.state[object].name == prop.name
-        })
-    };
-    let wants = |key| wanted.contains_key(&key) && unresolved(&key);
-    let reaches_with = |key| followup.is_some() && needs(Need::ReachWith(key));
-    let is_card = |object: ObjectId| {
-        let row = &game.state[object];
-        row.owner == PlayerId(0)
-            && (pack.card_of_face(row.definition_id) == card || row.retained_base().0 == card)
-    };
-    let player = space.player == Some(PlayerId(0));
-    let priority = space.kind == ActionSpaceKind::Priority;
-    // Passing lets the wanted program finish before another activation
-    // buries it or removes its target.
-    let waiting_for_stack = priority
-        && (player || followup.is_some())
-        && game.state.stack_objects.iter().any(|stack| {
-            coverage
-                .stacked_key(stack)
-                .is_some_and(|key| wants(key) || reaches_with(key))
-        });
-    let combat_decision = matches!(
-        space.kind,
-        ActionSpaceKind::DeclareAttacker | ActionSpaceKind::DeclareBlocker
-    );
-    let raid = followup.is_some()
-        && (priority || combat_decision)
-        && !game.state.turn.history[0].attacked
-        && needs(Need::Raid);
-    let needs_life_before_entry = followup == Some(ZoneType::Hand)
-        && priority
-        && player
-        && game.state.turn.history[0].life_gained == 0
-        && needs(Need::Cast(CastProp::LifeBeforeEntry));
-    let wants_discard =
-        followup == Some(ZoneType::Hand) && player && needs(Need::Cast(CastProp::DiscardSource));
-    let wants_friendly_target =
-        followup.is_some() && player && needs(Need::Cast(CastProp::TargetSource));
-    let attack_with_host = followup.is_some() && needs(Need::AttackWithHost);
-    let host_outlet =
-        followup.and_then(|_| active_needs().find(|need| **need == Need::SacrificeHost));
-    let exercise_host = attack_with_host || host_outlet.is_some();
-    let combat = combat_decision && (attack_with_host || needs(Need::Combat));
-    let defending = followup.is_some() && combat_decision && needs(Need::Defend);
-    let training = combat && needs(Need::Train);
-    let choose_target = space.kind == ActionSpaceKind::ChooseTarget;
-    let paying_crew = if player && followup.is_some() {
-        game.paying().and_then(
-            |(_, payment, component)| match (&payment.operation, component) {
-                (
-                    Operation::Activation {
-                        source: ActivationSource::Permanent(vehicle),
-                        ..
-                    },
-                    CostComponent::TapPower {
-                        toward: Toward::Crew,
-                        ..
-                    },
-                ) => Some(*vehicle),
-                _ => None,
-            },
-        )
-    } else {
-        None
-    };
-    let own_board = if (priority && (player || followup.is_some()))
-        || combat
-        || defending
-        || (choose_target && followup.is_some())
-        || paying_crew.is_some()
-    {
-        game.battlefield_permanents(PlayerId(0))
-    } else {
-        Vec::new()
-    };
-    let on_board = own_board.iter().find_map(|&permanent| {
-        game.permanent_object(permanent)
-            .filter(|&object| is_card(object))
-            .map(|object| (permanent, object))
-    });
-    let source_for = |key: &CoverageKey| {
-        on_board.filter(|&(_, object)| game.state[object].definition_id == key.0)
-    };
-    let graveyard_source = if followup == Some(ZoneType::Graveyard) {
-        game.state
-            .zones
-            .zone_objects(ZoneType::Graveyard, PlayerId(0))
-            .iter()
-            .copied()
-            .find(|&object| is_card(object))
-    } else {
-        None
-    };
-    let in_graveyard = |key: &CoverageKey| {
-        graveyard_source.is_some_and(|object| game.state[object].definition_id == key.0)
-    };
-    let wants_food = followup.is_some()
-        && player
-        && priority
-        && active_needs().any(|need| {
-            matches!(*need, Need::GainLife { face, timing }
-                if on_board.is_some_and(|(_, object)| game.state[object].definition_id == face)
-                    && timing.ready(game))
-        });
-    let aiming_cast = if choose_target && player && followup.is_some() {
-        match &game.pending_choice {
-            Some(PendingChoice::ChooseTargets { targeting, .. })
-                if targeting.player == PlayerId(0)
-                    && targeting.cast.profile == SpellProfile::Front =>
-            {
-                Some(targeting.object)
-            }
-            _ => None,
-        }
-    } else {
-        None
-    };
-    let wants_exiler = |object| {
-        keyed_needs().any(|(key, need)| {
-            *need == Need::ExileGraveyard
-                && source_for(key).is_some()
-                && matches_prop(need, PlayerId(0), ZoneType::Battlefield, object)
-        })
-    };
-    let life_lost = game.state.turn.history[1].life_lost;
-    let waiting_for_burn = followup == Some(ZoneType::Hand)
-        && priority
-        && player
-        && active_needs().any(|need| {
-            matches!(need, Need::BurnOpponent(BurnTiming::BeforeEntry(min)) if life_lost < *min)
-        });
-    let burn_opponent = |object| {
-        followup.is_some()
-            && player
-            && (priority || choose_target)
-            && keyed_needs().any(|(key, need)| {
-                let Need::BurnOpponent(timing) = *need else {
-                    return false;
-                };
-                if !matches_prop(need, PlayerId(0), ZoneType::Hand, object) {
-                    return false;
-                }
-                let source_ready = source_for(key).is_some();
-                match timing {
-                    BurnTiming::WithSource => source_ready,
-                    BurnTiming::BeforeEntry(min) => on_board.is_none() && life_lost < min,
-                    BurnTiming::BeforeEndStep(min) => {
-                        source_ready
-                            && life_lost < min
-                            && game.state.turn.active_player == PlayerId(0)
-                            && game.state.turn.current_step_kind() < StepKind::End
-                    }
-                    BurnTiming::NoncombatDamage => {
-                        (source_ready || in_graveyard(key))
-                            && game.state.turn.history[1].noncombat_damage_taken == 0
-                    }
-                }
-            })
-    };
-    let aiming_burn = choose_target
-        && matches!(&game.pending_choice, Some(PendingChoice::ChooseTargets { targeting, .. })
-            if burn_opponent(targeting.object));
-    let entry_source = if priority
-        && player
-        && followup.is_some()
-        && active_needs().any(|need| matches!(need, Need::PermanentEntry { .. }))
-    {
-        if followup == Some(ZoneType::Graveyard) {
-            graveyard_source
-        } else {
-            on_board.map(|(_, object)| object)
-        }
-    } else {
-        None
-    };
-    let enters_for_source = |object: ObjectId, via_spell: bool| {
-        entry_source.is_some_and(|source| {
-            active_needs().any(|need| {
-                matches!(need, Need::PermanentEntry { predicate, .. }
-                    if (!via_spell || matches_prop(need, PlayerId(0), ZoneType::Hand, object))
-                        && game.object_matches_predicate(object, predicate, Asker::Source(source)))
-            })
-        })
-    };
-    let host = on_board.and_then(|(permanent, _)| {
-        game.state.permanents[permanent]
-            .as_ref()?
-            .attached_to?
-            .object()
-            .and_then(|object| game.state.permanent_of(object))
-    });
-    let targeting_host = player
-        && choose_target
-        && exercise_host
-        && matches!(&game.pending_choice, Some(PendingChoice::ChooseTargets { targeting, .. })
-            if is_card(targeting.object)
-                && targeting.cast.spell(&game.state[targeting.object]).has_subtype("Aura"));
-    let can_sacrifice_host = host_outlet.is_some()
-        && host.is_some_and(|host| {
-            game.state.permanents[host]
-                .as_ref()
-                .is_some_and(|row| row.controller == PlayerId(0))
-        });
-    let sacrifice_outlet = |permanent| {
-        host_outlet.is_some_and(|need| {
-            game.permanent_object(permanent).is_some_and(|object| {
-                matches_prop(need, PlayerId(0), ZoneType::Battlefield, object)
-            })
-        })
-    };
-    let host_to_pay = host.filter(|_| {
-        host_outlet.is_some()
-            && player
-            && game.paying().is_some_and(|(_, payment, component)| {
-                matches!((&payment.operation, component), (Operation::Activation {
-            source: ActivationSource::Permanent(outlet), ..
-        }, CostComponent::Sacrifice(..)) if sacrifice_outlet(*outlet))
-            })
-    });
-    let combat_source = host.or(on_board.map(|(permanent, _)| permanent));
-    let animate_vehicle = followup.is_some()
-        && needs(Need::AnimateVehicle)
-        && on_board.is_some_and(|(source, _)| !game.characteristics(source).is_creature());
-    let saddle_source = followup.is_some()
-        && needs(Need::SaddleSource)
-        && on_board.is_some_and(|(source, _)| {
-            !game
-                .effects_on(source)
-                .any(|effect| effect.modification == Modification::Saddled)
-        });
-    let crew_with_source = if followup.is_some() && on_board.is_some() {
-        active_needs().find_map(|need| match *need {
-            Need::CrewWithSource { attack } => Some((need, attack)),
-            _ => None,
-        })
-    } else {
-        None
-    };
-    let crew_partner = crew_with_source.and_then(|(need, _)| {
-        own_board.iter().find_map(|&permanent| {
-            game.permanent_object(permanent)
-                .filter(|&object| matches_prop(need, PlayerId(0), ZoneType::Battlefield, object))
-                .map(|object| (permanent, object))
-        })
-    });
-    let crewed_by_source = match (on_board, crew_partner) {
-        (Some((_, source)), Some((_, vehicle))) => game.state.turn.crewed_by(source, vehicle),
-        _ => false,
-    };
-    let attacking_source = if crew_with_source.is_some_and(|(_, attack)| attack) {
-        crew_partner
-            .filter(|_| crewed_by_source)
-            .map(|(vehicle, _)| vehicle)
-    } else {
-        combat_source.filter(|_| !saddle_source)
-    };
-    let large_board = priority
-        && player
-        && own_board
-            .iter()
-            .filter(|&&permanent| {
-                game.permanent_object(permanent)
-                    .is_some_and(|object| game.state[object].types.is_land())
-            })
-            .count()
-            >= 10;
-    let waiting_for_night = priority
-        && player
-        && game.state.turn.day_night == Some(DayNight::Day)
-        && on_board.is_some_and(|(_, object)| {
-            pack.back_face_row(card).is_some_and(|(back, face)| {
-                game.state[object].definition_id != back
-                    && face.keywords.iter().any(|key| key == Keyword::Nightbound)
-                    && active().any(|key| key.0 == back)
-            })
-        });
-    let night_entry = followup == Some(ZoneType::Hand) && needs(Need::EnterAtNight);
-    let wait_to_enter_at_night = night_entry
-        && (!player
-            || game.state.turn.active_player != PlayerId(0)
-            || game.state.turn.day_night != Some(DayNight::Night));
-    let upkeep_transform = if priority && followup.is_some() {
-        on_board.and_then(|(_, source)| {
-            active_needs().find(|need| {
-                matches!(need, Need::UpkeepTransform { face, .. }
-                    if game.state[source].definition_id == *face)
-            })
-        })
-    } else {
-        None
-    };
-    let cast_for_upkeep = upkeep_transform.filter(|need| {
-        player
-            && game.state.stack_objects.is_empty()
-            && game
-                .state
-                .turn
-                .casts_for(PlayerId(0), HistoryTurn::ThisTurn)
-                .len()
-                < need.props().count()
-    });
-    let reserve_upkeep_spell = |object| {
-        followup.is_some()
-            && active_needs().any(|need| {
-                matches!(need, Need::UpkeepTransform { .. })
-                    && matches_prop(need, PlayerId(0), ZoneType::Hand, object)
-            })
-    };
-    let wants_main_face = active().any(|CoverageKey(face, kind, index)| match kind {
-        AbilityKind::Adventure | AbilityKind::Omen => false,
-        AbilityKind::Activated => {
-            pack.definition(face).unwrap().activated_abilities[index].zone
-                == ActivationZone::Battlefield
-        }
-        _ => true,
-    });
-    let wants_bonus_mana = active().any(|key| key.1 == AbilityKind::TriggeredMana);
-    let wants_back = followup.is_some()
-        && pack
-            .back_face_row(card)
-            .is_some_and(|(back, _)| active().any(|key| key.0 == back));
-    let wants_fodder = followup == Some(ZoneType::Battlefield)
-        && priority
-        && player
-        && keyed_needs().any(|(key, need)| *need == Need::Fodder && source_for(key).is_some());
-    let wants_creature_deaths = player && {
-        let deaths = game.state.turn.history[0].creatures_died;
-        keyed_needs().any(|(key, need)| {
-            matches!(need, Need::CreatureDeaths(count) if deaths < *count)
-                && (followup == Some(ZoneType::Battlefield) || in_graveyard(key))
-        })
-    };
-    let wants_inset = followup.is_some() && needs(Need::CastInset);
-    // A tapped source or summoning-sick creature may need another untap.
-    // Keep the targeted props, but save steps on unrelated spells and combat.
-    let wants_mana = followup.is_some() && needs(Need::FloatMana);
-    // Giant Growth is green and available to the opponent, or staged in hand
-    // when the ability can trigger from the card owner's cast.
-    let wants_chosen_color =
-        followup.is_some() && active_needs().any(|need| matches!(need, Need::CastChosenColor(_)));
-    let choose_entry_color = player
-        && wants_chosen_color
-        && game
-            .state
-            .suspended_decision
-            .as_ref()
-            .is_some_and(|suspended| {
-                matches!(&suspended.decision, Decision::ChooseEntryValue { question, .. }
-                if question.kind == EntryChoiceKind::Color && question.object.is_some_and(is_card))
-            });
-    let casts_chosen_color = |object| {
-        wants_chosen_color
-            && space.player.is_some_and(|caster| {
-                active_needs().any(|need| {
-                    matches!(need, Need::CastChosenColor(_))
-                        && matches_prop(need, caster, ZoneType::Hand, object)
-                })
-            })
-    };
-    let wants_opposing_target = followup.is_some() && !player && needs(Need::OpposingTarget);
-    let wants_opposing_cast = followup.is_some() && !player && needs(Need::OpposingCast);
-    let granted_mana = |key: CoverageKey| {
-        key.1 == AbilityKind::Static && wants(key) && wanted[&key].contains(&Need::FloatMana)
-    };
-    let wants_opposing_mana = !player && followup.is_some() && active().any(granted_mana);
-    let loyalty_to_remove = if priority && followup.is_some() {
-        space.player.and_then(|actor| {
-            active_needs()
-                .filter_map(|need| match *need {
-                    Need::Planeswalker {
-                        who,
-                        use_walker: WalkerUse::Activate(min),
-                    } if who.includes(PlayerId(0), actor) => Some(min),
-                    _ => None,
-                })
-                .max()
-        })
-    } else {
-        None
-    };
-    let damage_planeswalker =
-        player && followup.is_some() && needs(Need::Cast(CastProp::DamagePlaneswalker));
-    let walker_to_damage = |controller, object| {
-        damage_planeswalker
-            && active_needs().any(|need| {
-                matches!(
-                    need,
-                    Need::Planeswalker {
-                        use_walker: WalkerUse::Die,
-                        ..
-                    }
-                ) && matches_prop(need, controller, ZoneType::Battlefield, object)
-            })
-    };
-    let spending_loyalty = player
-        && followup == Some(ZoneType::Battlefield)
-        && matches!(&game.pending_choice, Some(PendingChoice::ActivationX { ability, permanent, .. })
-            if ability.loyalty_cost() == Some(LoyaltyCost::MinusX)
-                    && game.permanent_object(*permanent).is_some_and(is_card));
-    let exploiting = player
-        && followup.is_some()
-        && needs(Need::Exploit)
-        && game
-            .state
-            .suspended_decision
-            .as_ref()
-            .is_some_and(|suspended| {
-                matches!(&suspended.decision, Decision::ChooseObject { effect, .. }
-                if matches!(effect.as_ref(), Effect::Sacrifice { exploit: true, .. }))
-            });
-    let advance_turn = followup == Some(ZoneType::Battlefield)
-        && active_needs().any(|need| match need {
-            Need::BeforeChapter(_) => {
-                on_board.is_some_and(|(_, object)| game.state[object].definition_id == card)
-            }
-            Need::AdvanceTurn
-            | Need::Planeswalker {
-                use_walker: WalkerUse::Activate(_),
-                ..
-            } => true,
-            _ => false,
-        });
-    let protect_source =
-        followup.is_some() && !player && !wants_opposing_target && !needs(Need::ExposeSource);
-    let paying_sacrifice = matches!(&game.pending_choice, Some(PendingChoice::Pay { payment, .. })
-        if matches!(payment.owed.first(), Some(CostComponent::Sacrifice(..))));
-    let sacrifice_source = followup == Some(ZoneType::Battlefield)
-        && player
-        && paying_sacrifice
-        && needs(Need::SacrificeSource);
-    let preferred_spell = [
-        (CastProp::DiscardSource, wants_discard),
-        (CastProp::LifeBeforeEntry, needs_life_before_entry),
-        (CastProp::DamagePlaneswalker, damage_planeswalker),
-        (
-            CastProp::TargetSource,
-            wants_friendly_target && on_board.is_some(),
-        ),
-    ];
-    let staged_cast_rank = |caster, object: ObjectId, profile| {
-        followup?;
-        keyed_needs()
-            .filter_map(|(key, need)| {
-                if !matches_prop(need, caster, ZoneType::Hand, object) {
-                    return None;
-                }
-                let source = || source_for(key);
-                let ready = match *need {
-                    Need::TargetedCast(_) | Need::CharacteristicCast(_)
-                        if profile == SpellProfile::Front =>
-                    {
-                        source().is_some()
-                    }
-                    Need::LibraryEvent { event, .. } => {
-                        (source().is_some() || in_graveyard(key)) && event.ready(game, caster)
-                    }
-                    Need::TimedCast(window) => {
-                        source().is_some_and(|(permanent, _)| match window {
-                            CastWindow::SourceAttacking => game.state.permanents[permanent]
-                                .as_ref()
-                                .is_some_and(|source| source.attacking),
-                            CastWindow::OpponentsTurn => game.state.turn.active_player != caster,
-                        })
-                    }
-                    Need::CastFromExile => {
-                        source().is_some()
-                            && matches!(
-                                (profile, game.state.zones.zone_of(object)),
-                                (SpellProfile::Adventure, Some(ZoneType::Hand))
-                                    | (SpellProfile::Front, Some(ZoneType::Exile))
-                            )
-                    }
-                    _ => return None,
-                };
-                Some(if ready { 5 } else { -1 })
-            })
-            .max()
-    };
-    let score = |action: &Action| {
-        if (waiting_for_stack
-            || waiting_for_night
-            || wait_to_enter_at_night
-            || upkeep_transform.is_some())
-            && matches!(action, Action::PassPriority { .. })
-        {
-            return 9;
-        }
-        if cast_for_upkeep.is_some_and(|need| {
-            matches!(*action, Action::CastSpell { object, .. }
-                if matches_prop(need, PlayerId(0), ZoneType::Hand, object))
-        }) {
-            return 10;
-        }
-        if player
-            && matches!(*action, Action::CastSpell { object, .. } if is_card(object))
-            && (wants_discard
-                || needs_life_before_entry
-                || waiting_for_burn
-                || (raid
-                    && on_board.is_none()
-                    && game.state.turn.current_step_kind() == StepKind::Main))
-        {
-            return -2;
-        }
-        if player
-            && wants_back
-            && matches!(*action,
-                Action::CastSpell { object, profile: SpellProfile::BackFace, .. }
-                | Action::PlayLand { object, profile: SpellProfile::BackFace, .. } if is_card(object)
-            )
-        {
-            return 8;
-        }
-        let inset = matches!(
-            action,
-            Action::CastSpell {
-                profile: SpellProfile::Adventure | SpellProfile::Omen,
-                ..
-            }
-        );
-        if player && (!inset || !wants_main_face) && game.coverage_offer_matches(action, wants) {
-            return 8;
-        }
-        if let Action::ActivateAbility {
-            permanent,
-            ability_index,
-            ..
-        } = *action
-        {
-            if player && followup.is_some() && game.state.stack_objects.is_empty() {
-                if can_sacrifice_host && sacrifice_outlet(permanent) {
-                    return 7;
-                }
-                if wants_food
-                    && game.permanent_object(permanent).is_some_and(|object| {
-                        pack.definition(game.state[object].definition_id)
-                            .is_some_and(|row| row.key == FOOD_TOKEN)
-                    })
-                {
-                    return 7;
-                }
-                if game.permanent_object(permanent).is_some_and(wants_exiler) {
-                    return 7;
-                }
-                let own_cost = if on_board.is_some_and(|(source, _)| source == permanent) {
-                    if animate_vehicle {
-                        Some(Toward::Crew)
-                    } else if saddle_source {
-                        Some(Toward::Saddle)
-                    } else {
-                        None
-                    }
-                } else if crew_partner.is_some_and(|(vehicle, _)| vehicle == permanent)
-                    && !crewed_by_source
-                    && on_board.is_some_and(|(source, _)| {
-                        game.state.permanents[source]
-                            .as_ref()
-                            .is_some_and(|row| !row.tapped)
-                            && game.characteristics(source).is_creature()
-                    })
-                {
-                    Some(Toward::Crew)
-                } else {
-                    None
-                };
-                if let Some(toward) = own_cost {
-                    if game.characteristics(permanent).activated_abilities[ability_index]
-                        .tap_power()
-                        .is_some_and(|(_, cost)| cost == toward)
-                    {
-                        return 7;
-                    }
-                }
-            }
-        }
-        if player
-            && matches!(action, Action::ActivateAbility { .. })
-            && game.coverage_offer_matches(action, reaches_with)
-        {
-            return 7;
-        }
-        if wants_opposing_mana
-            && matches!(action, Action::ActivateAbility { .. })
-            && game.coverage_offer_matches(action, granted_mana)
-        {
-            return 8;
-        }
-        if let Action::CastSpell {
-            player,
-            object,
-            profile,
-            ..
-        } = *action
-        {
-            if let Some(rank) = staged_cast_rank(player, object, profile) {
-                return rank;
-            }
-        }
-        match *action {
-            Action::ChooseTarget { target, .. }
-                if aiming_cast.is_some_and(|object| {
-                    keyed_needs().any(|(key, need)| {
-                        matches!(*need, Need::TargetedCast(aim)
-                        if matches_prop(need, PlayerId(0), ZoneType::Hand, object)
-                        && source_for(key).is_some_and(|(permanent, _)| {
-                            aim.matches(game, permanent, target)
-                        }))
-                    })
-                }) =>
-            {
-                7
-            }
-            Action::ChooseMode { mode, .. } if spending_loyalty => {
-                // Choose the smallest positive X to exercise the effect
-                // without spending loyalty reserved for another ability.
-                if mode == 0 {
-                    i32::MIN
-                } else {
-                    -(mode as i32)
-                }
-            }
-            Action::ChooseMode { mode, .. }
-                if choose_entry_color && Color::COLORS.get(mode) == Some(&Color::Green) =>
-            {
-                5
-            }
-            Action::CastSpell { object, .. } if casts_chosen_color(object) => {
-                if on_board.is_some() {
-                    5
-                } else {
-                    -1
-                }
-            }
-            Action::TapForMana { permanent, .. } if player && wants_bonus_mana => {
-                let view = game.characteristics(permanent);
-                i32::from(view.types.is_land() && view.types.is_creature()) * 3
-            }
-            Action::PlayLand { object, .. }
-            | Action::CastSpell { object, .. }
-            | Action::Foretell { object, .. }
-            | Action::TurnFaceUp { object, .. }
-                if player && is_card(object) =>
-            {
-                if wants_inset && !inset {
-                    -2
-                } else if inset {
-                    4
-                } else {
-                    6
-                }
-            }
-            Action::CastSpell { object, .. } if burn_opponent(object) => 6,
-            Action::CastSpell { object, .. }
-                if player
-                    && preferred_spell.iter().any(|(prop, wanted)| {
-                        *wanted
-                            && matches_prop(&Need::Cast(*prop), PlayerId(0), ZoneType::Hand, object)
-                    }) =>
-            {
-                5
-            }
-            Action::CastSpell {
-                object,
-                profile: SpellProfile::Front,
-                ..
-            } if enters_for_source(object, true) => 5,
-            Action::CastSpell { object, .. }
-                if player && SUPPORT_SPELLS.contains(&game.state[object].name.as_str()) =>
-            {
-                if !wants_mana
-                    && !advance_turn
-                    && !exercise_host
-                    && (on_board.is_some() || followup == Some(ZoneType::Graveyard))
-                {
-                    3
-                } else {
-                    -1
-                }
-            }
-            Action::CastSpell { object, .. }
-                if !player
-                    && wants_opposing_target
-                    && OPPONENT_INTERACTION.contains(&game.state[object].name.as_str()) =>
-            {
-                match (combat_source, game.state[object].name.as_str()) {
-                    (Some(target), FRIENDLY_TARGET_SPELL)
-                        if game.characteristics(target).types.is_creature() =>
-                    {
-                        5
-                    }
-                    (Some(_), _) => 4,
-                    (None, _) => -1,
-                }
-            }
-            Action::CastSpell { .. }
-                if !player
-                    && (followup == Some(ZoneType::Battlefield) || wants_mana || exercise_host)
-                    && protect_source
-                    && !wants_opposing_cast =>
-            {
-                -1
-            }
-            Action::CastSpell { .. } if wants_opposing_cast && on_board.is_none() => -1,
-            Action::CastSpell { .. } if !player => 3,
-            Action::ActivateAbility {
-                permanent,
-                ability_index,
-                ..
-            } if let Some(min) = loyalty_to_remove => {
-                match game.characteristics(permanent).activated_abilities[ability_index]
-                    .loyalty_cost()
-                {
-                    Some(LoyaltyCost::Fixed(cost)) if min == 0 && cost >= 0 => 5,
-                    Some(LoyaltyCost::Fixed(cost)) if -i32::from(cost) >= min => 4,
-                    _ => 0,
-                }
-            }
-            Action::ActivateAbility { permanent, .. } if wants_fodder || wants_creature_deaths => {
-                let Some(object) = game.permanent_object(permanent) else {
-                    return 0;
-                };
-                let row = &game.state[object];
-                if (row.name == SACRIFICE_OUTLET && !animate_vehicle)
-                    || (wants_fodder
-                        && pack
-                            .definition(row.definition_id)
-                            .is_some_and(|row| SUPPORT_TOKENS.contains(&row.key)))
-                {
-                    4
-                } else {
-                    0
-                }
-            }
-            Action::ActivateAbility { permanent, .. }
-                if priority
-                    && !player
-                    && game
-                        .permanent_object(permanent)
-                        .is_some_and(|object| game.state[object].name == "Waterbending Scroll") =>
-            {
-                -1
-            }
-            Action::PlayLand { object, .. } if enters_for_source(object, false) => 4,
-            Action::PlayLand { object, .. }
-                if large_board && BASIC_LANDS.contains(&game.state[object].name.as_str()) =>
-            {
-                -1
-            }
-            Action::ChooseTarget {
-                target: Target::Player(PlayerId(1)),
-                ..
-            } if aiming_burn => 6,
-            Action::ChooseTarget {
-                player,
-                target: Target::Permanent(permanent),
-            } => {
-                let Some(object) = game.permanent_object(permanent) else {
-                    return 0;
-                };
-                let controller = game.state.permanents[permanent]
-                    .as_ref()
-                    .unwrap()
-                    .controller;
-                if walker_to_damage(controller, object) {
-                    5
-                } else if targeting_host
-                    && controller == player
-                    && game.characteristics(permanent).is_creature()
-                {
-                    4 + i32::from(attack_with_host && game.characteristics(permanent).power > 2)
-                } else if controller == player && sacrifices_target(game, object) {
-                    -2
-                } else if player == PlayerId(0)
-                    && wants_friendly_target
-                    && combat_source == Some(permanent)
-                {
-                    3
-                } else if player != PlayerId(0)
-                    && (is_card(object) || (wants_opposing_target && host == Some(permanent)))
-                {
-                    if protect_source {
-                        -1
-                    } else {
-                        3
-                    }
-                } else {
-                    0
-                }
-            }
-            Action::SelectCard { object, .. }
-                if crew_partner.is_some_and(|(vehicle, _)| paying_crew == Some(vehicle))
-                    && on_board.is_some_and(|(_, source)| object == source) =>
-            {
-                6
-            }
-            Action::SelectCard { object, .. }
-                if space.kind == ActionSpaceKind::Discard
-                    && ((night_entry && is_card(object)) || reserve_upkeep_spell(object)) =>
-            {
-                -2
-            }
-            Action::SelectCard { object, .. }
-                if wants_discard && space.kind == ActionSpaceKind::Discard && is_card(object) =>
-            {
-                5
-            }
-            Action::SelectCard { object, .. }
-                if wants_creature_deaths
-                    && paying_sacrifice
-                    && pack
-                        .definition(game.state[object].definition_id)
-                        .is_some_and(|row| row.key == SACRIFICE_CREATURE) =>
-            {
-                6
-            }
-            Action::SelectCard { object, .. } if sacrifice_source && is_card(object) => 5,
-            Action::SelectCard { object, .. }
-                if host_to_pay
-                    .is_some_and(|host| game.state.permanent_of(object) == Some(host)) =>
-            {
-                6
-            }
-            Action::SelectCard { object, .. } if exploiting && !is_card(object) => 3,
-            Action::Decline { .. } if exploiting => -1,
-            Action::PayCost { .. } => 2,
-            Action::DeclareAttacker {
-                attack: Some(_), ..
-            } if night_entry => -1,
-            Action::DeclareAttacker {
-                attack: Some(_), ..
-            } if !player && defending => 3,
-            Action::DeclareAttacker {
-                attack: Some(_), ..
-            } if player && raid => 3,
-            Action::DeclareBlocker {
-                blocker,
-                attacker: Some(_),
-                ..
-            } if player && defending && combat_source == Some(blocker) => 3,
-            Action::DeclareAttacker {
-                permanent,
-                attack: Some(_),
-                ..
-            } if player && combat => {
-                if let Some(tested) = attacking_source {
-                    if tested == permanent
-                        || (training
-                            && game.characteristics(permanent).power
-                                > game.characteristics(tested).power)
-                    {
-                        return 3;
-                    }
-                }
-                if attack_with_host {
-                    -1
-                } else {
-                    0
-                }
-            }
-            Action::DeclareBlocker {
-                attacker: Some(attacker),
-                ..
-            } if !player && (raid || (combat && attacking_source == Some(attacker))) => -1,
-            Action::DeclareAttacker {
-                attack: Some(_), ..
-            }
-            | Action::DeclareBlocker {
-                attacker: Some(_), ..
-            } if attack_with_host => -1,
-            Action::DeclareAttacker {
-                attack: Some(_), ..
-            }
-            | Action::DeclareBlocker {
-                attacker: Some(_), ..
-            } if (followup == Some(ZoneType::Battlefield) || wants_mana)
-                && !combat
-                && !defending =>
-            {
-                -1
-            }
-            Action::PassPriority { player }
-                if followup == Some(ZoneType::Battlefield)
-                    || exercise_host
-                    || !game.mana_float_mode(player).is_off() =>
-            {
-                1
-            }
-            _ => 0,
-        }
-    };
-    // Reservoir sampling keeps tie-breaking seeded without allocating per decision.
-    let (mut best, mut selected, mut tied) = (i32::MIN, 0, 0);
-    for (index, action) in space.actions.iter().enumerate() {
-        let rank = score(action);
-        if rank > best {
-            (best, selected, tied) = (rank, index, 1);
-        } else if rank == best {
-            tied += 1;
-            if rng.gen_range(0..tied) == 0 {
-                selected = index;
-            }
-        }
-    }
-    Some(selected)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -3054,6 +2085,86 @@ struct Report<'a> {
     failures: Vec<Failure<'a>>,
 }
 
+const REPLAY_COMMAND: &str =
+    "cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- replay";
+
+fn summary_markdown(report: &Report<'_>) -> String {
+    let mut summary = format!(
+        "# Ability Coverage\n\n{} cases, {} commands, {} failures in {} s.\n",
+        report.cases,
+        report.commands,
+        report.failures.len(),
+        report.elapsed_ms as f64 / 1000.0,
+    );
+    if let Some(key) = report.stopped_at {
+        writeln!(summary, "Stopped at {}.", code_span(key)).unwrap();
+    }
+    if !report.totals.is_empty() {
+        summary.push_str("\n## Coverage\n\n");
+        for (kind, counts) in &report.totals {
+            let detail = counts
+                .iter()
+                .map(|(status, count)| format!("{}: {count}", serialized_name(status)))
+                .collect::<Vec<_>>()
+                .join(", ");
+            writeln!(summary, "- {}: {detail}", serialized_name(kind)).unwrap();
+        }
+    }
+    if !report.failures.is_empty() {
+        summary.push_str("\n## Failures\n\n");
+        for failure in &report.failures {
+            let receipt = failure.receipt.to_string_lossy();
+            let replay = code_span(&format!("{REPLAY_COMMAND} {}", shell_quote(&receipt)));
+            writeln!(
+                summary,
+                "- {}\n  Reproduce with {replay}.",
+                code_span(failure.error)
+            )
+            .unwrap();
+        }
+    }
+    summary
+}
+
+fn serialized_name(value: &impl Serialize) -> String {
+    let serde_json::Value::String(name) = serde_json::to_value(value).unwrap() else {
+        unreachable!("ability kinds and statuses serialize as strings");
+    };
+    name
+}
+
+fn code_span(text: &str) -> String {
+    let line = text
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .lines()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let longest = line
+        .split(|character| character != '`')
+        .map(str::len)
+        .max()
+        .unwrap_or(0);
+    let fence = "`".repeat(longest + 1);
+    if longest > 0 || line.starts_with(' ') || line.ends_with(' ') {
+        format!("{fence} {line} {fence}")
+    } else {
+        format!("{fence}{line}{fence}")
+    }
+}
+
+fn shell_quote(path: &str) -> Cow<'_, str> {
+    if !path.is_empty()
+        && path
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"_@%+=:,./-".contains(&byte))
+    {
+        Cow::Borrowed(path)
+    } else {
+        Cow::Owned(format!("'{}'", path.replace('\'', "'\"'\"'")))
+    }
+}
+
 #[derive(Debug)]
 pub struct CoverageSummary {
     pub cases: usize,
@@ -3092,6 +2203,7 @@ struct Sweep<'a> {
     max_commands: usize,
     case_timeout_ms: u64,
     report_path: &'a Path,
+    summary_md_path: Option<&'a Path>,
     failure_directory: &'a Path,
     began: Instant,
     counts: BTreeMap<CoverageKey, AbilityCounts>,
@@ -3121,9 +2233,8 @@ impl Sweep<'_> {
         &self,
         stopped: Option<(&str, &FailureReceipt)>,
     ) -> Result<CoverageSummary, String> {
-        let timeout_receipt = stopped
-            .map(|(key, receipt)| receipt.persist(self.failure_directory, key))
-            .transpose();
+        let timeout = stopped
+            .map(|(key, receipt)| (&receipt.error, receipt.persist(self.failure_directory, key)));
         let stopped_at = stopped.map(|(key, _)| key);
         let not_run = stopped_at.map_or_else(Vec::new, |key| {
             self.definitions
@@ -3155,8 +2266,19 @@ impl Sweep<'_> {
                 .entry(ability.status)
                 .or_default() += 1;
         }
+        let mut failures = self
+            .failures
+            .iter()
+            .map(|(error, (_, receipt))| Failure { error, receipt })
+            .collect::<Vec<_>>();
+        if let Some((error, Ok(path))) = &timeout {
+            failures.push(Failure {
+                error,
+                receipt: path,
+            });
+        }
         let status = |key| totals.values().filter_map(|row| row.get(&key)).sum();
-        let mut summary = CoverageSummary {
+        let summary = CoverageSummary {
             cases: self.completed.len(),
             commands: self.commands,
             definitions: cards.len(),
@@ -3166,20 +2288,8 @@ impl Sweep<'_> {
             never_reached: status(Status::NeverReached),
             applied: status(Status::Applied),
             never_applied: status(Status::NeverApplied),
-            failures: self.failures.len(),
+            failures: failures.len(),
         };
-        let mut failures = self
-            .failures
-            .iter()
-            .map(|(error, (_, receipt))| Failure { error, receipt })
-            .collect::<Vec<_>>();
-        if let (Some((_, receipt)), Ok(Some(path))) = (stopped, &timeout_receipt) {
-            failures.push(Failure {
-                error: &receipt.error,
-                receipt: path,
-            });
-            summary.failures += 1;
-        }
         let report = Report {
             schema_version: 2,
             content_digest: default_content_pack().content_digest(),
@@ -3198,12 +2308,14 @@ impl Sweep<'_> {
             failures,
         };
         atomic_write_json(self.report_path, &report)?;
-        if let Some((_, receipt)) = stopped {
-            let path = timeout_receipt?.expect("a timeout writes a receipt");
+        if let Some(path) = self.summary_md_path {
+            atomic_write(path, summary_markdown(&report).as_bytes())?;
+        }
+        if let Some((error, path)) = timeout {
+            let path = path?;
             println!("{summary}");
             return Err(format!(
-                "{}; replay {}; partial report {}",
-                receipt.error,
+                "{error}; replay {}; partial report {}",
                 path.display(),
                 self.report_path.display()
             ));
@@ -3235,6 +2347,7 @@ pub fn coverage(
     max_commands: usize,
     case_timeout_ms: u64,
     report_path: &Path,
+    summary_md_path: Option<&Path>,
     failure_directory: &Path,
 ) -> Result<CoverageSummary, String> {
     coverage_with(
@@ -3243,6 +2356,7 @@ pub fn coverage(
         max_commands,
         case_timeout_ms,
         report_path,
+        summary_md_path,
         failure_directory,
         case_clock,
         || {},
@@ -3255,6 +2369,7 @@ fn coverage_with(
     max_commands: usize,
     case_timeout_ms: u64,
     report_path: &Path,
+    summary_md_path: Option<&Path>,
     failure_directory: &Path,
     clock: impl Fn() -> std::time::Duration + Sync,
     mut after_step: impl FnMut(),
@@ -3270,6 +2385,7 @@ fn coverage_with(
         max_commands,
         case_timeout_ms,
         report_path,
+        summary_md_path,
         failure_directory,
         began: Instant::now(),
         counts: BTreeMap::new(),
@@ -3416,6 +2532,7 @@ fn coverage_with(
 mod tests {
     use super::super::bounded::{replay_failure_with, Execution, DEFAULT_CASE_TIMEOUT_MS};
     use super::*;
+    use crate::agent::action::Action;
     use std::{
         sync::atomic::{AtomicU64, Ordering},
         time::Duration,
@@ -3638,6 +2755,7 @@ mod tests {
             128,
             DEFAULT_CASE_TIMEOUT_MS,
             &root.join("coverage.json"),
+            None,
             &root,
         )
         .unwrap();
@@ -3661,6 +2779,7 @@ mod tests {
             128,
             DEFAULT_CASE_TIMEOUT_MS,
             &root.join("coverage.json"),
+            None,
             &root,
         )
         .unwrap();
@@ -3712,7 +2831,7 @@ mod tests {
     }
 
     #[test]
-    fn coverage_followups_reach_staged_programs() {
+    fn coverage_resolves_staged_programs_and_land_mana() {
         let cards = [
             ("hob.thranduil_the_elvenking", AbilityKind::Triggered, 0),
             ("ori.elemental_bond", AbilityKind::Triggered, 0),
@@ -3771,6 +2890,12 @@ mod tests {
             ("sos.harmonized_trio", AbilityKind::Prepared, 0),
             ("sos.skycoach_conductor", AbilityKind::Prepared, 0),
             ("sos.tam_observant_sequencer", AbilityKind::Prepared, 0),
+            ("lea.plains", AbilityKind::Mana, 0),
+            ("rtr.azorius_guildgate", AbilityKind::Activated, 0),
+            ("jou.temple_of_epiphany", AbilityKind::Activated, 0),
+            ("jou.temple_of_malady", AbilityKind::Activated, 0),
+            ("tla.abandoned_air_temple", AbilityKind::Mana, 0),
+            ("fin.crossroads_village", AbilityKind::Activated, 0),
         ];
         let root = std::env::temp_dir().join(format!("coverage-followups-{}", std::process::id()));
         let report = root.join("coverage.json");
@@ -3781,6 +2906,7 @@ mod tests {
             128,
             DEFAULT_CASE_TIMEOUT_MS,
             &report,
+            None,
             &root,
         )
         .unwrap();
@@ -3801,7 +2927,10 @@ mod tests {
                 })
             })
             .collect();
-        assert!(missing.is_empty(), "{missing:?}");
+        assert!(
+            missing.is_empty(),
+            "unresolved printed abilities: {missing:?}"
+        );
     }
 
     #[test]
@@ -3947,6 +3076,33 @@ mod tests {
     }
 
     #[test]
+    fn coverage_writes_a_summary_with_a_quoted_replay_for_a_failed_case() {
+        let root = std::env::temp_dir().join(format!("coverage-failure-{}", std::process::id()));
+        let report_path = root.join("coverage.json");
+        let summary_path = root.join("summary.md");
+        let failure_dir = root.join("it's `evidence`");
+        let summary = coverage_with(
+            CoverageScope::Cards("lea.lightning_bolt"),
+            24301,
+            1,
+            DEFAULT_CASE_TIMEOUT_MS,
+            &report_path,
+            Some(&summary_path),
+            &failure_dir,
+            || Duration::ZERO,
+            || panic!("failed with ``code``\r\n@someone <img>"),
+        )
+        .unwrap();
+        assert_eq!(summary.failures, 1);
+        let markdown = std::fs::read_to_string(&summary_path).unwrap();
+        assert!(markdown.contains("- ``` panic: failed with ``code`` @someone <img> ```\n"));
+        assert!(markdown.contains(&format!("  Reproduce with `` {REPLAY_COMMAND} '")));
+        assert!(markdown.contains("/it'\"'\"'s `evidence`/lea.lightning_bolt-game-"));
+        assert!(markdown.ends_with(".json' ``.\n"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn coverage_watchdog_child() {
         let Some(root) = std::env::var_os("MANAGYM_COVERAGE_WATCHDOG_DIR").map(PathBuf::from)
         else {
@@ -3962,6 +3118,7 @@ mod tests {
             1,
             1_000,
             &root.join("coverage.json"),
+            Some(&root.join("summary.md")),
             &root.join("failures"),
             || Duration::from_millis(cpu_ms.load(Ordering::Relaxed)),
             || {
@@ -3983,15 +3140,18 @@ mod tests {
         use std::{fs, process::Command};
 
         let root = std::env::temp_dir().join(format!("coverage-timeout-{}", std::process::id()));
-        let output = Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "conformance::coverage::tests::coverage_watchdog_child",
-                "--nocapture",
-            ])
-            .env("MANAGYM_COVERAGE_WATCHDOG_DIR", &root)
-            .output()
-            .unwrap();
+        let run_watchdog = || {
+            Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "conformance::coverage::tests::coverage_watchdog_child",
+                    "--nocapture",
+                ])
+                .env("MANAGYM_COVERAGE_WATCHDOG_DIR", &root)
+                .output()
+                .unwrap()
+        };
+        let output = run_watchdog();
         assert_eq!(output.status.code(), Some(1), "{output:?}");
         assert!(String::from_utf8_lossy(&output.stderr).contains("timeout: step exceeded 1000 ms"));
         assert!(
@@ -4024,6 +3184,34 @@ mod tests {
             report["failures"][0]["error"].as_str().unwrap()
         );
         assert!(receipt.last_matching_checkpoint.is_some());
+        let summary = fs::read_to_string(root.join("summary.md")).unwrap();
+        assert_eq!(
+            summary,
+            format!(
+                concat!(
+                    "# Ability Coverage\n\n1 cases, 1 commands, 1 failures in {} s.\n",
+                    "Stopped at `jou.dictate_of_kruphix`.\n\n",
+                    "## Coverage\n\n- triggered: never_reached: 1\n\n",
+                    "## Failures\n\n- `{}`\n",
+                    "  Reproduce with {}.\n",
+                ),
+                report["elapsed_ms"].as_u64().unwrap() as f64 / 1000.0,
+                receipt.error,
+                code_span(&format!(
+                    "cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- replay {}",
+                    shell_quote(path.to_str().unwrap())
+                )),
+            )
+        );
+        fs::remove_dir_all(&root).unwrap();
+
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("failures"), "").unwrap();
+        let output = run_watchdog();
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let summary = fs::read_to_string(root.join("summary.md")).unwrap();
+        assert!(summary.contains("Stopped at `jou.dictate_of_kruphix`."));
+        assert!(!summary.contains("## Failures"));
         fs::remove_dir_all(root).unwrap();
     }
 

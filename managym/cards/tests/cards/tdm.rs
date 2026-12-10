@@ -154,6 +154,29 @@ fn teval_delve_never_pays_a_colored_pip() {
     assert!(!can_cast(&s, ogre));
 }
 
+#[test]
+fn teval_counts_the_announced_x_even_when_delve_pays_for_it() {
+    use crate::support::play::choose_mode;
+
+    let mut s =
+        five_color_unfunded_setup(&["Teval, Arbiter of Virtue", "Exsanguinate", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.game_mut().skip_trivial = false;
+    s.set_player_mana_pool(0, "BB");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Exsanguinate");
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 1);
+    let ogre = now(&s, ogre);
+    select_card(&mut s, ogre);
+    assert_eq!(top_spell(&s).spent.total(), 2);
+    crate::support::play::resolve_top(&mut s);
+    s.assert_life(0, 17);
+    settle(&mut s);
+    s.assert_life(1, 19);
+}
+
 /// A spell cast from the graveyard is not a card its own delve can exile
 /// (CR 601.2a: it is already on the stack as costs are paid).
 #[test]
@@ -286,6 +309,73 @@ fn vizier_filters_twinmaw_profiles_and_mana() {
 }
 
 #[test]
+fn omen_card_has_only_its_normal_characteristics_outside_the_stack() {
+    use crate::support::{
+        game::response_priority_setup,
+        inspect::offered_targets,
+        play::{cast, resolve_top},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = response_priority_setup(&["Twinmaw Stormbrood", "Stingcaster Mage", "Think Twice"]);
+    s.game_mut().skip_trivial = false;
+    let dragon = plant_in_graveyard(&mut s, 0, "Twinmaw Stormbrood");
+    let instant = plant_in_graveyard(&mut s, 0, "Think Twice");
+    let card = &s.game().state[dragon];
+    assert_eq!(card.name, "Twinmaw Stormbrood");
+    assert!(card.types.is_creature());
+    assert_eq!(card.colors(), [Color::White].into_iter().collect());
+    assert_eq!(card.mana_value_with_x(0), 6);
+    cast(&mut s, "Stingcaster Mage");
+    resolve_top(&mut s);
+    assert!(offered_targets(&s).contains(&Target::GraveyardCard(instant)));
+    assert!(!offered_targets(&s).contains(&Target::GraveyardCard(dragon)));
+}
+
+#[test]
+fn omen_names_use_their_own_characteristics() {
+    use crate::support::{
+        game::{move_from_library, response_priority_setup},
+        play::{cast, choose_entry_value, enter_and_settle, resolve_top, target_opponent},
+    };
+    use managym::{agent::observation::Observation, flow::turn::StepKind};
+
+    let mut s = response_priority_setup(&["The Rise of Sozin", "Bloomvine Regent", "Dispossess"]);
+    s.game_mut().skip_trivial = false;
+    let regent = move_from_library(&mut s, 1, "Bloomvine Regent", ZoneType::Hand);
+    let mut artifact_only = s.clone();
+    cast(&mut artifact_only, "Dispossess");
+    target_opponent(&mut artifact_only);
+    resolve_top(&mut artifact_only);
+    let mut groups = vec![artifact_only];
+    while let Some(group) = groups.pop() {
+        let observation = Observation::for_player(group.game(), PlayerId(0));
+        for (index, action) in observation.action_space.actions.iter().enumerate() {
+            if action.name_group.is_some() {
+                assert!(action.name_group_artifact_only);
+                let mut branch = group.clone();
+                branch.step_action(index);
+                groups.push(branch);
+            } else {
+                assert!(action.name_index.is_some());
+                assert_ne!(action.description.as_deref(), Some("Name Claim Territory"));
+            }
+        }
+    }
+
+    enter_and_settle(&mut s, "The Rise of Sozin");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    target_opponent(&mut s);
+    resolve_top(&mut s);
+    let mut base = s.clone();
+    choose_entry_value(&mut base, "Bloomvine Regent");
+    assert!(offered_cards(&base).contains(&regent));
+    choose_entry_value(&mut s, "Claim Territory");
+    assert!(offered_cards(&s).is_empty());
+}
+
+#[test]
 fn countered_omen_keeps_its_cast_profile_for_the_waiting_trigger() {
     use crate::support::{
         game::{five_color_setup, inject_ability},
@@ -365,7 +455,8 @@ fn charring_bite_uses_the_selected_profiles_alternative_cost() {
     use managym::{
         agent::action::Action,
         state::{
-            card::{AdditionalCost, InsetSpell, SpellProfile},
+            ability::PaymentCost,
+            card::{AlternativeCost, InsetSpell, SpellProfile},
             game_object::Target,
             predicate::CardPredicate,
         },
@@ -379,15 +470,15 @@ fn charring_bite_uses_the_selected_profiles_alternative_cost() {
     let Some(InsetSpell::Omen(omen)) = &mut s.game_mut().state[dragon].inset else {
         unreachable!()
     };
-    std::sync::Arc::make_mut(omen).additional_costs.push(
-        AdditionalCost::ExileFromHandAlternative {
-            predicate: CardPredicate {
+    std::sync::Arc::make_mut(omen)
+        .alternative_costs
+        .push(AlternativeCost::Pay {
+            cost: PaymentCost::ExileFromHand(Box::new(CardPredicate {
                 colors_any: vec![Color::Red],
                 ..Default::default()
-            },
-            not_your_turn: false,
-        },
-    );
+            })),
+            condition: None,
+        });
     s.set_player_mana_pool(0, "RR");
     s.game_mut().scenario_refresh_priority().unwrap();
     choose(
@@ -410,7 +501,7 @@ fn charring_bite_uses_the_selected_profiles_alternative_cost() {
 fn charring_bite_shuffles_only_on_resolution() {
     use crate::support::{
         game::{force_lands, move_from_library},
-        inspect::zone_of,
+        inspect::{top_spell, zone_of},
         play::{choose, fork_choosing},
     };
     use managym::{
@@ -422,6 +513,7 @@ fn charring_bite_shuffles_only_on_resolution() {
         "Gray Ogre",
         "Lightning Bolt",
         "Counterspell",
+        "Divide by Zero",
     ]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let flyer = s.force_permanent_on_battlefield(1, "Twinmaw Stormbrood");
@@ -429,8 +521,9 @@ fn charring_bite_shuffles_only_on_resolution() {
     let spell = move_from_library(&mut s, 0, "Twinmaw Stormbrood", ZoneType::Hand);
     let bolt = move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Hand);
     let counter = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
+    let bounce = move_from_library(&mut s, 1, "Divide by Zero", ZoneType::Hand);
     force_lands(&mut s, 0, "Mountain", 2);
-    force_lands(&mut s, 1, "Island", 2);
+    force_lands(&mut s, 1, "Island", 3);
     force_lands(&mut s, 1, "Mountain", 1);
     s.game_mut().scenario_refresh_priority().unwrap();
     choose(
@@ -439,6 +532,11 @@ fn charring_bite_shuffles_only_on_resolution() {
     );
     assert!(!s.choose_target(Target::Permanent(flyer)));
     assert!(s.choose_target(Target::Permanent(ogre)));
+    let cast = &s.game().state[top_spell(&s).object];
+    assert_eq!(cast.name, "Charring Bite");
+    assert!(!cast.types.is_creature());
+    assert_eq!(cast.colors(), [Color::Red].into_iter().collect());
+    assert_eq!(cast.mana_value_with_x(0), 2);
     s.pass_priority();
     let rng = s.game().state.rng.get_word_pos();
     let mut lost = fork_choosing(
@@ -459,6 +557,21 @@ fn charring_bite_shuffles_only_on_resolution() {
     assert_eq!(zone_of(&countered, spell), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&countered, target), Some(ZoneType::Battlefield));
     assert_eq!(countered.game().state.rng.get_word_pos(), rng);
+
+    let mut returned = fork_choosing(
+        &s,
+        |a| matches!(a,Action::CastSpell{object,..} if *object==bounce),
+    );
+    let stack_id = now(&returned, spell);
+    assert!(returned.choose_target(Target::StackSpell(stack_id)));
+    settle(&mut returned);
+    assert_eq!(zone_of(&returned, spell), Some(ZoneType::Hand));
+    let card = &returned.game().state[now(&returned, spell)];
+    assert_eq!(card.name, "Twinmaw Stormbrood");
+    assert!(card.types.is_creature());
+    assert_eq!(card.colors(), [Color::White].into_iter().collect());
+    assert_eq!(card.mana_value_with_x(0), 6);
+    assert_eq!(returned.game().state.rng.get_word_pos(), rng);
     let mut replay = fork_choosing(&s, |a| matches!(a, Action::PassPriority { .. }));
     settle(&mut replay);
     settle(&mut s);
@@ -508,10 +621,38 @@ fn copied_charring_bite_shuffles_before_the_original_loses_its_target() {
         |a| matches!(a, Action::CastSpell {object, profile: SpellProfile::Omen, ..} if *object == spell),
     );
     assert!(s.choose_target(Target::Permanent(ogre)));
+    let ogre = card_of(&s, ogre);
     settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
     s.assert_zone_size(0, ZoneType::Library, size);
     assert_ne!(s.game().state.rng.get_word_pos(), rng);
+}
+
+#[test]
+fn petty_revenge_does_not_shuffle_when_its_only_target_grows() {
+    use crate::support::{
+        game::{move_from_library, response_priority_setup},
+        inspect::zone_of,
+        play::cast_profile,
+    };
+    use managym::state::{card::SpellProfile, game_object::Target};
+
+    let mut s = response_priority_setup(&["Disruptive Stormbrood", "Gray Ogre", "Giant Growth"]);
+    s.game_mut().skip_trivial = false;
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = move_from_library(&mut s, 0, "Disruptive Stormbrood", ZoneType::Hand);
+    let pump = move_from_library(&mut s, 1, "Giant Growth", ZoneType::Hand);
+    cast_profile(&mut s, card, SpellProfile::Omen);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    cast_card(&mut s, pump);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let rng = s.game().state.rng.get_word_pos();
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (5, 5));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.rng.get_word_pos(), rng);
 }
 
 #[test]
@@ -645,7 +786,7 @@ fn scavenger_regent_cast_as_an_omen_during_resolution_shuffles_into_library() {
         mana_cost: ManaCost::parse("{G}"),
         costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::MayCast(
-            CastWindow::new(CastFrom::Exiled(ObjectSelector::Zone(ZoneType::Exile))).free(),
+            CastWindow::new(CastFrom::Objects(ObjectSelector::Zone(ZoneType::Exile))).free(),
         )],
         ..Default::default()
     }];
@@ -827,6 +968,7 @@ fn skimming_strike_can_use_a_graveyard_cast_permission_and_still_shuffle() {
     let source_card = card_of(&s, source);
     s.game_mut().state[source_card].statics = vec![StaticAbility::PlayPermission(
         StaticPlay {
+            keyword: None,
             from: PlayScope::Zone {
                 zone: ZoneType::Graveyard,
                 owner: Actor::You,
@@ -1236,6 +1378,30 @@ fn bloomvine_regent_gains_life_for_dragons_and_claim_territory_splits_two_forest
     settle(&mut s);
     // Twinmaw's own enter trigger gains 5 more.
     assert_eq!(s.life(0), life + 3 + 3 + 5);
+}
+
+#[test]
+fn bloomvine_regent_triggers_for_each_dragon_entering_alongside_it() {
+    use crate::support::{
+        game::{plant_in_graveyard, response_priority_setup},
+        play::cast,
+    };
+
+    let mut s = response_priority_setup(&[
+        "Rise of the Dark Realms",
+        "Bloomvine Regent",
+        "Scavenger Regent",
+        "Gray Ogre",
+    ]);
+    plant_in_graveyard(&mut s, 0, "Bloomvine Regent");
+    plant_in_graveyard(&mut s, 1, "Scavenger Regent");
+    plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    cast(&mut s, "Rise of the Dark Realms");
+    settle(&mut s);
+    s.assert_life(0, 26);
+    for name in ["Bloomvine Regent", "Scavenger Regent", "Gray Ogre"] {
+        assert_eq!(s.battlefield_permanents_named(0, name).len(), 1);
+    }
 }
 
 fn resolve_search(s: &mut crate::support::game::Scenario) {

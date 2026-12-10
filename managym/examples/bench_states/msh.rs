@@ -1,7 +1,7 @@
 //! Marvel Super Heroes payment, activation, layers, entry and combat decisions.
 use super::{
     actions, advance_to, before_resolution, combat, follow, hob, settle, Action, ActionSpaceKind,
-    AttachmentTarget, CounterKind, Env, PlayerId, Recipe, Seat,
+    AttachmentTarget, CounterKind, Env, PlayerId, Recipe, Seat, State,
 };
 use managym::{
     flow::{decision::Decision, zones::TransformCause},
@@ -12,18 +12,34 @@ const HEROES: &str = "Earth's Mightiest Heroes";
 const ADAPTOID: &str = "Super-Adaptoid";
 const CAPTAIN: &str = "Captain America, Super-Soldier";
 
-pub(super) const STATES: &[(&str, &str)] = &[
-    ("teamwork-elves", "Go Nuts! and Earth's Mightiest Heroes with N Llanowar Elves, N Runeclaw Bears and mixed lands; reserve taps before paying mana"),
-    ("wonder-man-power-up", "Wonder Man and Hulk beside N mixed power-up creatures, half newly entered; activate Volcanic Villain twice"),
-    ("adaptoid-counters", "Super-Adaptoid attacks beside N distinct legends with keyword counters, Anthem of Champions and Witness Protection"),
-    ("heroes-entry", "Earth's Mightiest Heroes selects N of eight revealed creatures beside two Impact Tremors (1..8)"),
-    ("heroes-entry-observers", "Earth's Mightiest Heroes puts two of eight creatures onto the battlefield beside N Impact Tremors"),
-    ("shield-blockers", "Captain America with N shields faces N blockers including Black Panther under Gratuitous Violence"),
+pub(super) const STATES: &[State] = &[
+    State::new(
+        "teamwork-elves",
+        "Go Nuts! and Earth's Mightiest Heroes with N Llanowar Elves, N Runeclaw Bears and mixed lands; reserve taps before paying mana",
+    ),
+    State::new(
+        "wonder-man-power-up",
+        "Wonder Man and Hulk beside N mixed power-up creatures, half newly entered; activate Volcanic Villain twice",
+    ),
+    State::new(
+        "adaptoid-counters",
+        "Super-Adaptoid attacks beside N distinct legends with keyword counters, Anthem of Champions and Witness Protection",
+    ),
+    State::sized(
+        "heroes-entry",
+        "Earth's Mightiest Heroes selects N of eight revealed creatures beside two Impact Tremors (1..8)",
+        &[2, 4, 8],
+    ),
+    State::new(
+        "heroes-entry-observers",
+        "Earth's Mightiest Heroes puts two of eight creatures onto the battlefield beside N Impact Tremors",
+    ),
+    State::sized(
+        "shield-blockers",
+        "Captain America with N shields faces N blockers including Black Panther under Gratuitous Violence",
+        &[2, 4, 8],
+    ),
 ];
-
-pub(super) fn contains(name: &str) -> bool {
-    STATES.iter().any(|&(state, _)| state == name)
-}
 
 pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
     let [seat, opponent] = seats;

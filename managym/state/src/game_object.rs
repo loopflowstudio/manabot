@@ -8,12 +8,14 @@ use std::{collections::BTreeMap, num::NonZeroU32, sync::Arc};
 
 use super::zone::ZoneType;
 use super::{
-    ability::{Effect, ObjectSelector, TargetSpec},
+    ability::{Ability, Effect, ObjectSelector, TargetSpec},
     card::{CardDefId, PrintedCharacteristics, SpellProfile},
     mana::ManaCost,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
+)]
 pub struct PublicId(pub u32);
 
 /// One zone appearance of a card, token or copy (CR 109, 400.7). It goes
@@ -149,7 +151,7 @@ impl<T: ExactIds, U: serde::Serialize, V: serde::Serialize> ExactIds for (T, U, 
 /// One source identity and whether its creator captured an exact reference.
 /// Presence remains recorded even for spell and graveyard sources; it is not
 /// inferred from the source's zone at serialization time.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, crate::walk::Walk)]
 pub struct AbilitySource {
     object: ObjectId,
     captured: bool,
@@ -296,7 +298,7 @@ impl std::ops::Index<CardId> for CardVec {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum ObjectLookupError {
     /// No object was ever stored there.
     Missing,
@@ -306,7 +308,7 @@ pub enum ObjectLookupError {
 }
 
 /// The values copied from one exact appearance, before new exceptions apply.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct CopiableValues {
     pub definition_id: Option<CardDefId>,
     pub definition: crate::card::ObjectDefinition,
@@ -321,7 +323,7 @@ pub struct CopiableValues {
 }
 
 /// Effective characteristics and permanent status used by battlefield predicates.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct BattlefieldFacts {
     pub types: crate::card::CardTypes,
     pub subtypes: Vec<String>,
@@ -336,6 +338,10 @@ pub struct BattlefieldFacts {
     pub attacking: bool,
     pub in_combat: bool,
     pub tapped: bool,
+    /// It was modified (CR 700.9) immediately before it left, so leaves-the-
+    /// battlefield triggers can look back at its counters and attachments.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub modified: bool,
     /// The exact object's battlefield entry turn, zero for a preexisting object.
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub entry_turn: u32,
@@ -361,7 +367,7 @@ impl BattlefieldFacts {
 ///
 /// Ordinary copiable values resolve through the immutable catalog. A departure
 /// with a distinct form retains its shared definition and copy exceptions.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct ObjectLki {
     /// Ordinary appearances use their immutable catalog row directly.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -419,6 +425,16 @@ pub struct ObjectLki {
 }
 
 impl ObjectLki {
+    /// The printed triggered abilities it had as it left: none if it had lost
+    /// all abilities.
+    pub fn printed_triggers<'a>(&self, face: &'a PrintedCharacteristics) -> &'a [Ability] {
+        if self.abilities_lost {
+            &[]
+        } else {
+            &face.abilities
+        }
+    }
+
     /// Whether it was a creature immediately before departure (CR 603.10a).
     pub fn was_creature(&self) -> bool {
         self.battlefield.types.is_creature()
@@ -511,18 +527,30 @@ impl ObjectLkiLog {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
+)]
 pub struct PermanentId(pub usize);
 
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 pub struct PlayerId(pub usize);
 
 /// What an Aura or Equipment is attached to (CR 301.5, 303.4): an exact
 /// battlefield object, or a player for an Aura with enchant player (CR
 /// 303.4, 702.5d). A 32-bit seat keeps the permanent row compact.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, crate::walk::Walk)]
 pub enum AttachmentTarget {
     Permanent(ObjectId),
     Player(u32),
@@ -566,7 +594,9 @@ impl ExactIds for AttachmentTarget {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
+)]
 pub enum Target {
     Player(PlayerId),
     Permanent(PermanentId),
@@ -574,13 +604,14 @@ pub enum Target {
     /// An activated or triggered ability on the stack, by its stack object id.
     StackAbility(PublicId),
     GraveyardCard(#[serde(serialize_with = "exact")] ObjectId),
-    /// A card in exile, linked to the targeting ability's source (CR 607.2a).
+    /// A card in exile. Whether it must be linked to the targeting source
+    /// (CR 607.2a) is the targeting spec's `exiled_with_source` flag.
     ExiledCard(#[serde(serialize_with = "exact")] ObjectId),
 }
 
 // Typed index wrappers — prevent accidental cross-collection indexing.
 
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize, crate::walk::Walk)]
 pub struct ObjectVec<T>(pub Vec<T>);
 
 impl<T> Default for ObjectVec<T> {
@@ -622,7 +653,7 @@ impl ObjectVec<Object> {
     }
 }
 
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize, crate::walk::Walk)]
 pub struct PermanentVec<T>(pub Vec<T>);
 
 impl<T> Default for PermanentVec<T> {
@@ -660,7 +691,7 @@ impl<T> std::ops::IndexMut<PermanentId> for PermanentVec<T> {
     }
 }
 
-#[derive(Debug, Default, Clone, serde::Serialize)]
+#[derive(Debug, Default, Clone, serde::Serialize, crate::walk::Walk)]
 pub struct IdGenerator {
     next_id: u32,
 }
@@ -683,7 +714,7 @@ impl IdGenerator {
 /// The kind of object a runtime object is (CR 109.1). An object keeps its
 /// kind for its whole life. A copy of a permanent spell resolves into a new
 /// token appearance (CR 111.12, 608.3f); the zone mint sets that successor kind.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 pub enum ObjectKind {
     /// A Magic card (CR 108.2), from a card definition.
     Card,
@@ -705,11 +736,11 @@ pub type Face = (CardDefId, Arc<PrintedCharacteristics>);
 /// transforming double-faced card, or a transforming token made as a copy of
 /// one (CR 707.8a). Copy exceptions are never written into these faces; each
 /// face transition applies them to the face it shows (CR 707.9b).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct TransformingFaces {
     pub front: Face,
     pub back: Face,
-    /// The back face is up (CR 712.8).
+    /// The back face is up (CR 712.6d).
     pub back_up: bool,
 }
 
@@ -745,7 +776,7 @@ impl TransformingFaces {
 pub struct ObjectForm {
     /// The object's own printing while it shows another face (a manifest's
     /// 2/2, a meld result, an entry copy, an inset spell, a modal back face),
-    /// restored by its next zone move (CR 400.7, 707.5, 708.9, 712.4c).
+    /// restored by its next zone move (CR 400.7, 707.5, 708.9, 713.8).
     backing: Option<Face>,
     /// A transforming object's raw faces. A double-faced card that has not
     /// transformed reads them from the catalog instead.
@@ -1024,11 +1055,11 @@ impl Object {
             if let Some(form) = self.form.as_deref_mut() {
                 if let Some((id, definition)) = form.backing.take() {
                     // An entry copy, meld or face-down form ends with its
-                    // appearance (CR 707.5, 708.9, 712.4c).
+                    // appearance (CR 707.5, 708.9, 713.8).
                     self.form = None;
                     self.show(id, definition);
                 } else if let Some(faces) = form.faces.as_ref().filter(|faces| faces.back_up) {
-                    // CR 712.8a. A token made as a copy keeps its inherent
+                    // CR 712.6a. A token made as a copy keeps its inherent
                     // copy exceptions on its front face, just as on a transform.
                     let front = faces.turned_over();
                     self.show_transforming_face(front);
@@ -1091,14 +1122,14 @@ impl Object {
             .map_or(0, |cost| cost.mana_value_at(x))
     }
 
-    /// Whether its back face is up (CR 712.8).
+    /// Whether its back face is up (CR 712.6d).
     pub fn is_transformed(&self) -> bool {
         self.form_faces().is_some_and(|faces| faces.back_up)
     }
 
     /// Show the up face of `faces`, applying the copy effect's exceptions
-    /// once to that raw face (CR 707.8a, 707.9b, 712.8). Whether the object
-    /// may transform at all is the caller's question (CR 712.9, 712.10).
+    /// once to that raw face (CR 707.8a, 707.9b, 712.6). Whether the object
+    /// may transform at all is the caller's question (CR 712.7).
     pub fn show_transforming_face(&mut self, faces: TransformingFaces) {
         let shown = (!self.copy_overrides_faces()).then(|| faces.shown().clone());
         self.form.get_or_insert_with(Default::default).faces = Some(faces);
@@ -1108,7 +1139,7 @@ impl Object {
         self.settle_form();
     }
 
-    /// Show a meld result (CR 712.4c), keeping the primary card's printing
+    /// Show a meld result (CR 713.5c), keeping the primary card's printing
     /// for its next zone move.
     pub fn show_melded(&mut self, id: CardDefId, definition: Arc<PrintedCharacteristics>) {
         self.show_over_backing(id, definition);
@@ -1197,6 +1228,7 @@ impl Object {
     }
 
     /// The shared characteristics used to announce, pay for and stack a spell.
+    #[inline]
     pub fn front_or_inset(&self, profile: SpellProfile) -> Option<&Arc<PrintedCharacteristics>> {
         if profile.is_front() {
             Some(&self.definition)
@@ -1245,7 +1277,7 @@ impl PrintedCharacteristics {
                 attachment: ObjectSelector::This,
                 what,
                 ..
-            } => what.target_spec(),
+            } => what.declared_target(),
             _ => None,
         })
     }
@@ -1271,5 +1303,26 @@ impl std::ops::DerefMut for Object {
 impl std::fmt::Display for Object {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{{name: {}}}", self.name)
+    }
+}
+
+/// CR 508.1b. A permanent defender is bound to its battlefield appearance.
+#[derive(
+    Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, serde::Serialize, crate::walk::Walk,
+)]
+pub enum AttackTarget {
+    Player(PlayerId),
+    Permanent(#[serde(serialize_with = "exact")] ObjectId),
+}
+
+impl crate::walk::Walk for ObjectId {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+    }
+}
+
+impl crate::walk::Walk for CardId {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
     }
 }

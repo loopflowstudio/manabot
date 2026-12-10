@@ -1,5 +1,5 @@
 // Oracle text and keyword conformance for every registered printed face.
-// Refresh tests/fixtures/scryfall_cards.json with
+// Refresh tests/fixtures/scryfall_cards/*.jsonl with
 // `uv run python scripts/refresh_card_fixture.py`. Printing structure and
 // shell fields are checked by tests/infra/test_check_scryfall.py.
 //
@@ -8,6 +8,7 @@
 // is collapsed within lines; newlines between ability paragraphs stay.
 
 use std::collections::{BTreeSet, HashMap};
+use std::path::Path;
 
 use managym::cards::content_pack::{default_content_pack, DefinitionKind};
 use managym::state::card::{
@@ -27,6 +28,8 @@ const NOT_REAL_CARDS: &[&str] = &[
 
 #[derive(serde::Deserialize)]
 struct FixturePrinting {
+    id: String,
+    set: String,
     layout: String,
     keywords: Vec<String>,
     #[serde(flatten)]
@@ -52,13 +55,40 @@ impl FixturePrinting {
 }
 
 fn fixture() -> HashMap<String, FixturePrinting> {
-    let path = concat!(
+    let directory = Path::new(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/tests/fixtures/scryfall_cards.json"
-    );
-    let text = std::fs::read_to_string(path)
-        .unwrap_or_else(|e| panic!("cannot read Scryfall fixture {path}: {e}"));
-    serde_json::from_str(&text).expect("fixture JSON is malformed")
+        "/tests/fixtures/scryfall_cards"
+    ));
+    let mut printings = HashMap::new();
+    let paths: BTreeSet<_> = std::fs::read_dir(directory)
+        .unwrap_or_else(|error| panic!("{}: {error}", directory.display()))
+        .map(|entry| entry.expect("Scryfall snapshot directory entry").path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "jsonl"))
+        .collect();
+    for path in paths {
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        for (line, row) in text.lines().enumerate() {
+            let label = || format!("{}:{}", path.display(), line + 1);
+            let printing: FixturePrinting =
+                serde_json::from_str(row).unwrap_or_else(|error| panic!("{}: {error}", label()));
+            let id = printing.id.clone();
+            assert!(!id.is_empty(), "{}: expected a printing ID", label());
+            assert_eq!(
+                path.file_stem().and_then(|set| set.to_str()),
+                Some(printing.set.as_str()),
+                "{}: printing {id} belongs to {}",
+                label(),
+                printing.set
+            );
+            assert!(
+                printings.insert(id.clone(), printing).is_none(),
+                "{}: duplicate printing ID {id}",
+                label()
+            );
+        }
+    }
+    printings
 }
 
 /// Strip reminder text and normalize whitespace; see module docs.

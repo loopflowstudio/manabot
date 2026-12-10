@@ -1,5 +1,5 @@
 //! Per-set Play Booster tables, parsed from `collation/<set>.json` and joined
-//! to definition keys through `oracle_ids.tsv`, the one `oracle_id -> key`
+//! to definition keys through the printing records, the one `oracle_id -> key`
 //! authority. Authoring a card admits it here without touching the JSON.
 
 use std::{collections::HashMap, sync::OnceLock};
@@ -7,12 +7,15 @@ use std::{collections::HashMap, sync::OnceLock};
 use managym_state::collation::{Booster, CollationCard, SetCollation, Sheet, Variant};
 use serde::Deserialize;
 
+use crate::printings::keys_by_oracle_id;
+
 const SOURCES: &[(&str, &str)] = &[
     ("fdn", include_str!("collation/fdn.json")),
     ("fin", include_str!("collation/fin.json")),
     ("fra", include_str!("collation/fra.json")),
     ("hob", include_str!("collation/hob.json")),
     ("tla", include_str!("collation/tla.json")),
+    ("tmt", include_str!("collation/tmt.json")),
     ("vow", include_str!("collation/vow.json")),
 ];
 
@@ -73,17 +76,6 @@ pub fn collations() -> &'static [SetCollation] {
             .map(|&(set, text)| parse(set, text, &keys))
             .collect()
     })
-}
-
-fn keys_by_oracle_id() -> HashMap<&'static str, &'static str> {
-    include_str!("oracle_ids.tsv")
-        .lines()
-        .filter(|line| !line.starts_with('#'))
-        .map(|line| {
-            let (key, oracle_id) = line.split_once('\t').expect("oracle id record");
-            (oracle_id, key)
-        })
-        .collect()
 }
 
 fn parse(set: &'static str, text: &str, keys: &HashMap<&str, &'static str>) -> SetCollation {

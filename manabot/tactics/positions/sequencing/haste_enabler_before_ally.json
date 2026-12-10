@@ -1,0 +1,36 @@
+{
+  "name": "haste_enabler_before_ally",
+  "category": "sequencing",
+  "note": "Cast Wartime Protestors before an Ally so the Ally enters larger and can attack immediately.",
+  "decks": {
+    "hero": {"Earth Kingdom Protectors": 1, "First-Time Flyer": 1, "Mountain": 36, "Plains": 1, "Wartime Protestors": 1},
+    "villain": {"Plains": 39, "Serpent of the Pass": 1}
+  },
+  "setup": {
+    "hero": {
+      "hand": ["Wartime Protestors", "Earth Kingdom Protectors"],
+      "battlefield": [{"name": "Plains"}, {"name": "Mountain"}, {"name": "Mountain"}, {"name": "Mountain"}, {"name": "Mountain"}, {"name": "First-Time Flyer"}]
+    },
+    "villain": {
+      "battlefield": [{"name": "Serpent of the Pass", "tapped": true}],
+      "life": 7
+    }
+  },
+  "win": [
+    {"kind": "cast", "card": "Wartime Protestors"},
+    {"kind": "pay"},
+    {"kind": "cast", "card": "Earth Kingdom Protectors"},
+    {"kind": "pass"},
+    {"kind": "pass"},
+    {"kind": "pass"},
+    {"kind": "attack", "card": "Earth Kingdom Protectors"},
+    {"kind": "attack", "card": "Wartime Protestors"},
+    {"kind": "attack", "card": "First-Time Flyer"},
+    {"kind": "pass"},
+    {"kind": "pass"}
+  ],
+  "traps": [
+    [{"kind": "cast", "card": "Earth Kingdom Protectors"}]
+  ],
+  "win_by": 1
+}

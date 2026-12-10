@@ -1,6 +1,33 @@
 //! Tempest card behavior.
 
 #[test]
+fn goblin_bombardment_sacrifices_before_dealing_damage() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{card_of, zone_of},
+        play::{activate, select_card, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Goblin Bombardment", "Gray Ogre", "Hill Giant"]);
+    let enchantment = s.force_permanent_on_battlefield(0, "Goblin Bombardment");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let fodder = card_of(&s, giant);
+    activate(&mut s, enchantment, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    select_card(&mut s, fodder);
+    assert_eq!(zone_of(&s, fodder), Some(ZoneType::Graveyard));
+    assert!(s.game().state.permanents[ogre].is_some());
+    s.assert_life(1, 20);
+    settle(&mut s);
+    s.assert_life(1, 19);
+}
+
+#[test]
 fn cr_707_4_shapeshifter_keeps_giant_growth_when_it_changes_copy() {
     use crate::support::{
         game::five_color_setup,
@@ -175,43 +202,69 @@ fn cr_701_23c_lobotomy_searches_an_empty_hands_owner_without_a_name() {
 }
 
 #[test]
-fn lobotomy_uses_the_selected_nonbasic_cards_name() {
+fn lobotomy_chooses_one_name_and_requires_only_public_matches() {
     use crate::support::{
         game::{five_color_setup, move_from_library},
-        inspect::zone_of,
-        play::{cast, resolve_top, settle},
+        inspect::{card_of, offered_cards, zone_of},
+        play::{cast, choose, resolve_top, select_card, settle},
     };
     use managym::{
         agent::action::Action,
-        flow::decision::Decision,
         state::{
             game_object::{PlayerId, Target},
             zone::ZoneType,
         },
     };
 
-    let mut s = five_color_setup(&["Lobotomy", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Lobotomy", "Gray Ogre", "Hill Giant"]);
+    let creature = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let battlefield_match = card_of(&s, creature);
     let basic = move_from_library(&mut s, 1, "Island", ZoneType::Hand);
+    let other = move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
     let chosen = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Hand);
     let public_match = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Graveyard);
+    let library_match = crate::support::inspect::library_card(&s, 1, "Gray Ogre");
+    assert_ne!(library_match, battlefield_match);
     s.set_player_mana_pool(0, "2UB");
     cast(&mut s, "Lobotomy");
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     resolve_top(&mut s);
-    assert!(matches!(
-        &s.action_space().actions[..],
-        [Action::SelectCard { object, .. }] if *object == chosen
-    ));
-    s.step_action(0);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 2);
+    assert!([chosen, other].iter().all(|card| offered.contains(card)));
+    select_card(&mut s, chosen);
 
-    let decision = &s.game().state.suspended_decision.as_ref().unwrap().decision;
-    assert!(matches!(
-        decision,
-        Decision::SearchNamed { name: Some(name), .. } if name == "Gray Ogre"
-    ));
-    settle(&mut s);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 3);
+    assert!([chosen, public_match, library_match]
+        .iter()
+        .all(|card| offered.contains(card)));
+    let can_stop = |a: &Action| matches!(a, Action::Decline { .. });
+    assert!(!s.action_space().actions.iter().any(can_stop));
+    select_card(&mut s, public_match);
     assert_eq!(zone_of(&s, public_match), Some(ZoneType::Exile));
-    assert_eq!(zone_of(&s, basic), Some(ZoneType::Hand));
+
+    for take_private_matches in [false, true] {
+        let mut branch = s.clone();
+        if take_private_matches {
+            for card in [chosen, library_match] {
+                select_card(&mut branch, card);
+                assert_eq!(zone_of(&branch, card), Some(ZoneType::Exile));
+            }
+        }
+        choose(&mut branch, can_stop);
+        settle(&mut branch);
+        assert_eq!(
+            zone_of(&branch, battlefield_match),
+            Some(ZoneType::Battlefield)
+        );
+        assert_eq!(zone_of(&branch, basic), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&branch, other), Some(ZoneType::Hand));
+        if !take_private_matches {
+            assert_eq!(zone_of(&branch, chosen), Some(ZoneType::Hand));
+            assert_eq!(zone_of(&branch, library_match), Some(ZoneType::Library));
+        }
+    }
 }
 
 /// "Artifacts and lands enter tapped" applies to every player's artifacts
@@ -273,8 +326,218 @@ fn rolling_thunder_divides_x_damage_among_chosen_targets() {
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     assert!(s.choose_target(Target::Permanent(giant)));
     assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    assert_eq!(
+        s.action_space().actions.len(),
+        2,
+        "both targets must receive damage"
+    );
     choose_mode(&mut s, 2);
     settle(&mut s);
     assert_eq!(s.life(1), 18);
     assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 1);
+}
+
+#[test]
+fn rolling_thunder_at_zero_cannot_choose_targets() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::top_spell,
+        play::{cast, choose_mode, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_unfunded_setup(&["Rolling Thunder"]);
+    s.set_player_mana_pool(0, "1RR");
+    cast(&mut s, "Rolling Thunder");
+    choose_mode(&mut s, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(top_spell(&s).targets.is_empty());
+    assert_eq!(top_spell(&s).x, 0);
+    settle(&mut s);
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn rolling_thunder_keeps_its_division_with_copied_or_illegal_targets() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{now, permanent, zone_of},
+        play::{cast, choose, choose_mode, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::event::GameEvent,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Rolling Thunder",
+        "Fork",
+        "Unsummon",
+        "Hill Giant",
+        "Gray Ogre",
+    ]);
+    let first = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let second = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "3RR");
+    let thunder = cast(&mut s, "Rolling Thunder");
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::Permanent(first)));
+    assert!(s.choose_target(Target::Permanent(second)));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose_mode(&mut s, 2);
+
+    let mut copied = s.clone();
+    copied.set_player_mana_pool(0, "RR");
+    cast(&mut copied, "Fork");
+    let original = now(&copied, thunder);
+    assert!(copied.choose_target(Target::StackSpell(original)));
+    resolve_top(&mut copied);
+    assert!(copied.choose_target(Target::Player(PlayerId(1))));
+    choose(&mut copied, |a| matches!(a, Action::Decline { .. }));
+    resolve_top(&mut copied);
+    copied.assert_life(1, 18);
+    assert_eq!(permanent(&copied, first).damage, 0);
+    assert_eq!(permanent(&copied, second).damage, 1);
+
+    s.set_player_mana_pool(0, "UU");
+    for all_illegal in [false, true] {
+        let mut branch = s.clone();
+        for target in [first, second]
+            .into_iter()
+            .take(if all_illegal { 2 } else { 1 })
+        {
+            cast(&mut branch, "Unsummon");
+            assert!(branch.choose_target(Target::Permanent(target)));
+            resolve_top(&mut branch);
+        }
+        let spell = now(&branch, thunder);
+        branch.drain_events();
+        settle(&mut branch);
+        let resolved = branch.drain_events().iter().any(
+            |event| matches!(event, GameEvent::SpellResolved { object_id } if *object_id == spell),
+        );
+        assert_eq!(resolved, !all_illegal);
+        assert_eq!(zone_of(&branch, thunder), Some(ZoneType::Graveyard));
+        if !all_illegal {
+            assert_eq!(permanent(&branch, second).damage, 1);
+        }
+    }
+}
+
+#[test]
+fn shapeshifter_copies_a_shrouded_creature_without_replaying_entry() {
+    use crate::support::{
+        game::{five_color_setup, until_end_of_turn},
+        play::{cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Unstable Shapeshifter", "Wall of Omens"]);
+    let shifter = s.force_permanent_on_battlefield(0, "Unstable Shapeshifter");
+    let wall = cast(&mut s, "Wall of Omens");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let wall = crate::support::inspect::permanent_of(&s, wall).unwrap();
+    until_end_of_turn(
+        &mut s,
+        wall,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Shroud])),
+    );
+    let before = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    let view = s.game().characteristics(shifter);
+    assert_eq!(view.name, "Wall of Omens");
+    assert!(!view.keywords.has(Keyword::Shroud));
+    s.assert_zone_size(0, ZoneType::Hand, before + 1);
+}
+
+#[test]
+fn shapeshifter_recalculates_copied_power_and_toughness() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        play::play_and_settle,
+    };
+
+    let mut s = five_color_setup(&[
+        "Unstable Shapeshifter",
+        "Tarmogoyf",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let shifter = s.force_permanent_on_battlefield(0, "Unstable Shapeshifter");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    play_and_settle(&mut s, "Tarmogoyf");
+    assert_eq!(s.game().characteristics(shifter).pt(), (1, 2));
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    assert_eq!(s.game().characteristics(shifter).pt(), (2, 3));
+}
+
+#[test]
+fn shapeshifter_copies_both_triggers_then_returns_to_one() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_top, settle, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Unstable Shapeshifter", "Gray Ogre"]);
+    let first = s.force_permanent_on_battlefield(0, "Unstable Shapeshifter");
+    cast(&mut s, "Unstable Shapeshifter");
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(first).triggered_abilities.len(), 2);
+
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::OrderTriggers
+    );
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    let host = crate::support::inspect::card_of(&s, first);
+    assert_eq!(
+        s.game()
+            .state
+            .stack_objects
+            .iter()
+            .filter(|ability| ability.source_object() == Some(host))
+            .count(),
+        2,
+    );
+    settle(&mut s);
+    let view = s.game().characteristics(first);
+    assert_eq!(view.name, "Gray Ogre");
+    assert_eq!(view.triggered_abilities.len(), 1);
+}
+
+#[test]
+fn shapeshifter_loses_its_retained_trigger_to_an_earlier_ability_loss() {
+    use crate::support::{
+        game::{five_color_setup, until_end_of_turn},
+        play::{cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::effect::Modification;
+
+    let mut s = five_color_setup(&["Unstable Shapeshifter", "Gray Ogre", "Hill Giant"]);
+    let shifter = s.force_permanent_on_battlefield(0, "Unstable Shapeshifter");
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    until_end_of_turn(&mut s, shifter, Modification::LoseAllAbilities);
+    settle(&mut s);
+    let view = s.game().characteristics(shifter);
+    assert_eq!(view.name, "Gray Ogre");
+    assert!(view.triggered_abilities.is_empty());
+    cast(&mut s, "Hill Giant");
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(shifter).name, "Gray Ogre");
 }

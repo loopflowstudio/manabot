@@ -450,7 +450,7 @@ impl Game {
         let [requirement] = requirements.as_ref() else {
             return None;
         };
-        (card.optional_cost().is_none()
+        (!card.has_cast_choice()
             && requirement.spec.is_any_target()
             && requirement.min == 1
             && requirement.max == 1)

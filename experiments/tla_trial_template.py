@@ -1,11 +1,11 @@
 """Canonical template to copy for new standing TLA trophy (`tla-v3`, `w384l8`) trials.
 
-    uv run etude launch experiments/tla_trial_template.py --revision COMMIT --rent l40s
+    uv run etude check experiments/tla_trial_template.py
+    uv run etude launch experiments/tla_trial_template.py --revision COMMIT --quote
     uv run etude report experiments/tla_trial_template.py --source r2://manabot/jobs --open
 
-Default GPU rental: packed RunPod L40S (4-6 slots, best games/$) or RunPod RTX
-PRO 6000 Blackwell / G4 (6-8 slots, best games/hr); avoid L4 unless reproducing
-an earlier Colab L4 control (`experiments/reports/gpu_packing_bench.md`).
+The standing training and evaluation builders set `etude.Resources` for shared
+GPUs. See docs/experiments.md#running-a-trial for reservations and overrides.
 
 Copy this file to `experiments/<name>.py`, subclass `tla_trophy.Config` for your
 override, adjust `settings(config)`, and declare matched baseline/candidate jobs

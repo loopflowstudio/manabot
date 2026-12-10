@@ -31,7 +31,7 @@ import duckdb
 from etude.errors import EtudeError
 from etude.eval.query import REPLICATES, Estimate, estimate, read_blobs, statsdb
 from etude.eval.records import Match, TournamentRun, assemble
-from etude.run import as_storage, run_folders
+from etude.run import RunListing, as_storage, run_key
 from etude.storage import Storage
 import numpy as np
 import numpy.typing as npt
@@ -199,7 +199,10 @@ def _select(
     if selection.opponents:
         among("r.opponents[1]", _players(db, selection.opponents))
     if selection.runs:
-        among("r.run", selection.runs)
+        placeholders = ", ".join("?" for _ in selection.runs)
+        where.append(f"(r.run in ({placeholders}) or rn.name in ({placeholders}))")
+        parameters.extend(selection.runs)
+        parameters.extend(selection.runs)
     if selection.commits:
         where.append(
             "(" + " or ".join("r.source_commit like ?" for _ in selection.commits) + ")"
@@ -216,8 +219,9 @@ def _select(
     # A view cannot take parameters, so the selection is materialized.
     db.execute(
         f"create or replace temp table {table} as"
-        " select r.*, s.name as subject, o.name as opponent"
-        f" from {rollup} r join players s on s.player = r.player"
+        " select r.*, rn.name as run_name, s.name as subject, o.name as opponent"
+        f" from {rollup} r join runs rn on rn.run = r.run"
+        " join players s on s.player = r.player"
         " join players o on o.player = r.opponents[1]"
         f" where {' and '.join(where)}",
         parameters,
@@ -439,12 +443,16 @@ def card_variants(
         if len(values) == 1
     }
     dims = tuple(d for d in dimensions if d not in fixed)
-    runs = {
-        variant: tuple(run_list)
-        for variant, (run_list,) in _game_groups(
-            db, dims, (), "list(distinct run order by run)"
-        )
-    }
+    runs: dict[Variant, tuple[str, ...]] = {}
+    run_keys: dict[Variant, tuple[str, ...]] = {}
+    for variant, (run_names, keys_list) in _game_groups(
+        db,
+        dims,
+        (),
+        "list(distinct run_name order by run_name), list(distinct run order by run)",
+    ):
+        runs[variant] = tuple(run_names)
+        run_keys[variant] = tuple(keys_list)
     opponents: dict[Variant, dict[str, int]] = defaultdict(dict)
     excluded: dict[Variant, dict[str, int]] = defaultdict(dict)
     subjects: dict[Variant, set[str]] = defaultdict(set)
@@ -536,7 +544,9 @@ def card_variants(
                 deals=deal_count,
                 win_rate=wins / games if games else None,
                 excluded=excluded.get(variant, {}),
-                failed_matches=sum(int(failed.get(run, 0)) for run in variant_runs),
+                failed_matches=sum(
+                    int(failed.get(run, 0)) for run in run_keys[variant]
+                ),
                 cards=(),
             ),
             columns=_card_columns(
@@ -731,14 +741,6 @@ def card_data(db: duckdb.DuckDBPyConnection, selection: CardSelection) -> CardDa
 # ---- Evidence: export and audit ----------------------------------------------
 
 
-def _folder(store: Storage, run: str, key: str) -> str:
-    """The folder of `run` that holds `key`; replicas hold the same bytes."""
-    for folder in run_folders(store.keys("")).get(run, []):
-        if folder + key in store.keys(folder):
-            return folder
-    raise ValueError(f"{key} unavailable for run {run}")
-
-
 def _reference(digest: str, size: int, game: str) -> EvidenceRef:
     return EvidenceRef(path=evidence_key(digest), sha256=digest, bytes=size, game=game)
 
@@ -753,9 +755,10 @@ def load_game(
     if not _has_cards(db):
         raise NoCardEvaluations
     found = db.execute(
-        "select distinct evidence_sha256, evidence_bytes from card_plays"
-        " where run = ? and game = ?",
-        [run, game],
+        "select distinct c.evidence_sha256, c.evidence_bytes"
+        " from card_plays c join runs r on r.run = c.run"
+        " where (c.run = ? or r.name = ?) and c.game = ?",
+        [run, run, game],
     ).fetchall()
     if len(found) != 1:
         raise ValueError("run and game must identify exactly one retained game")
@@ -784,6 +787,7 @@ def audit(
     if not _has_cards(db):
         raise NoCardEvaluations
     store = as_storage(source)
+    listing = RunListing.read(store)
     columns = {r[0] for r in db.execute("describe card_plays").fetchall()}
     play_fields = tuple(
         field for field in PLAY_FIELDS if field != "game_seat" or field in columns
@@ -811,7 +815,7 @@ def audit(
         named: list[str | None],
     ) -> None:
         if run not in held:
-            held[run] = _card_schedule(store, run)
+            held[run] = _card_schedule(listing, run)
         schedule = held[run]
         if schedule is not None and match_key in schedule[0]:
             participants = admit_card_game(game, schedule[0][match_key])
@@ -870,15 +874,24 @@ def replays(game: GameEvidence) -> bool:
 
 
 def _card_schedule(
-    store: Storage, run: str
+    listing: RunListing, run: str
 ) -> tuple[dict[str, Match], TournamentRun] | None:
     """A card evaluation's scheduled matches by key; None for any other eval run."""
-    try:
-        folder = _folder(store, run, "tournament.json")
-    except ValueError:
+    folder = next(
+        (
+            candidate
+            for folders in listing.folders.values()
+            for candidate in folders
+            if candidate + "tournament.json" in listing.objects
+            and (declaration := listing.declaration(candidate)) is not None
+            and run_key(declaration) == run
+        ),
+        None,
+    )
+    if folder is None:
         return None
     tournament = TournamentRun.model_validate_json(
-        store.get(folder + "tournament.json")
+        listing.storage.get(folder + "tournament.json")
     )
     matches = {s.match.key: s.match for s in assemble([tournament]).schedule()}
     if not all(_is_card_match(m) for m in matches.values()):

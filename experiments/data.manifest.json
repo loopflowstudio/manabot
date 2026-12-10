@@ -48954,6 +48954,18 @@
    "sha256": "b2b8d2c76e3273c4772f3b18fb0cd6d8b092cabcbb37ca5f1a24b23f19a091bc",
    "bytes": 907072
   },
+  "experiments/data/mtg535/tactics-calibration/checkpoints.json": {
+   "sha256": "2ff2e5ebb473edcf932af1cf0df9ae3a61804cd74aeef0447b86afbb5b438ad7",
+   "bytes": 2829
+  },
+  "experiments/data/mtg535/tactics-calibration/results.json": {
+   "sha256": "f8b76ed662cc7a42b8081f0f79fbea0034b6418979170c05f8d55151346349b2",
+   "bytes": 4696533
+  },
+  "experiments/data/mtg535/tactics-win-or-lose-calibration/results.json": {
+   "sha256": "39c060741085574bd16527716d6650cbbaecd392812df26c6b0e551daf191cca",
+   "bytes": 1704160
+  },
   "experiments/data/mtg540/corpus-v1/corpus.json": {
    "sha256": "2517d92e05d0eb0be481cbcf0449cff6238e44aa5c0c46f73acd246f6c2a15a5",
    "bytes": 192685986
@@ -49041,6 +49053,62 @@
   "experiments/data/mtg540/results/fdn-tla@40902/training-health.csv": {
    "sha256": "c034325716cff923c330f01685848260f00cbd78c6589f8854a098d35896e305",
    "bytes": 260014
+  },
+  "experiments/data/mtg680/tactics-recalibration/calibration-38basic/report.md": {
+   "sha256": "584b7f8f5ab5b7a59b3b8c6fd0ccaa694583e2db105619b108132ecd61d9fea3",
+   "bytes": 1171
+  },
+  "experiments/data/mtg680/tactics-recalibration/calibration-38basic/results.json": {
+   "sha256": "7f9eb2e5f838e7784b0a84dcbbb7aad61d1efe2b14b0afa8391e7048b500f5f6",
+   "bytes": 4784077
+  },
+  "experiments/data/mtg680/tactics-recalibration/calibration-tla-shell/report.md": {
+   "sha256": "9ab7f15ba9e8bfbd27a896833d0ff3ed1264f10dafab81f95cfc9446a233e3a6",
+   "bytes": 1181
+  },
+  "experiments/data/mtg680/tactics-recalibration/calibration-tla-shell/results.json": {
+   "sha256": "94f8ad0778254a54f12c479113fb70a96236e4e7933ede571ec672de35743883",
+   "bytes": 4774959
+  },
+  "experiments/data/mtg680/tactics-recalibration/matrix-38basic/matrix.html": {
+   "sha256": "d5df96bc44f56a732baad4e41958c7d3e3c896664b1903fd1378fcc8564c1126",
+   "bytes": 563186
+  },
+  "experiments/data/mtg680/tactics-recalibration/matrix-38basic/report.md": {
+   "sha256": "26b41bdff4141c4aa56e5d9e480a0ec3fd69fdda239f139e8c80deb1ea56a25f",
+   "bytes": 3460
+  },
+  "experiments/data/mtg680/tactics-recalibration/matrix-38basic/results.json": {
+   "sha256": "6ad815b5aab6a577ce8a6d46b03381e3fecf4da8c9da3e451d8cb5211081930b",
+   "bytes": 13008521
+  },
+  "experiments/data/mtg680/tactics-recalibration/matrix-tla-shell/matrix.html": {
+   "sha256": "e112378b80d81042df38c7478f1fe568d122c9054e7149d1b4be109e02ff6cfb",
+   "bytes": 501178
+  },
+  "experiments/data/mtg680/tactics-recalibration/matrix-tla-shell/report.md": {
+   "sha256": "769ade01406ea3801be24d1a0d6d9269307e6fc2701b9c3b9925e7f0e811a3c2",
+   "bytes": 3209
+  },
+  "experiments/data/mtg680/tactics-recalibration/matrix-tla-shell/results.json": {
+   "sha256": "902670c8498914e9842311b01b6d5c60aa2577fa96d39d356de725b41ebe727a",
+   "bytes": 4772304
+  },
+  "experiments/data/mtg680/tactics-recalibration/non_land_probe.json": {
+   "sha256": "5346fca911a2300ebbf4a5bb0e234858ae34b66ff2fea941bb91fac4e7144d86",
+   "bytes": 9731
+  },
+  "experiments/data/mtg680/tactics-recalibration/recalibrate_meta.json": {
+   "sha256": "62aab37edade8aa55e6c642dbe39d24b5b633b33eed63d2c7beafe8cc637d803",
+   "bytes": 195
+  },
+  "experiments/data/mtg680/tactics-recalibration/shell_ablation.json": {
+   "sha256": "79f1b09fec9413c084a6f2f50b426ce18b2f90fe5fa549db14bcd25245d0fad4",
+   "bytes": 9671
+  },
+  "experiments/data/mtg680/tactics-recalibration/summary.json": {
+   "sha256": "1b846fdb3ab5f94a9c7683704c532ddacd7f0cc790e6d5b1b7a61d6c5f96357e",
+   "bytes": 11295
   },
   "experiments/data/mtg696/ep1-lr1/00000400-raw.safetensors": {
    "sha256": "6febf8e3f4616fddb71fcbb44db860305b51b87fbae86f3f8f86fbc2335b6fa8",

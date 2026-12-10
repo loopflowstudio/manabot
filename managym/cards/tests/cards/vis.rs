@@ -22,6 +22,33 @@ fn prosperity_has_each_player_draw_x() {
     s.assert_zone_size(1, ZoneType::Hand, hands[1] + 2);
 }
 
+#[test]
+fn prosperity_draws_the_game_when_both_libraries_run_out() {
+    use crate::support::{
+        game::{move_card, move_to_hand},
+        inspect::library,
+        play::cast_card,
+    };
+
+    let mut s = five_color_setup(&["Prosperity"]);
+    let prosperity = move_to_hand(&mut s, "Prosperity");
+    for player in 0..2 {
+        for card in library(&s, player).into_iter().skip(1) {
+            move_card(&mut s, card, ZoneType::Exile);
+        }
+    }
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, prosperity);
+    let hands = [0, 1].map(|player| s.zone_size(player, ZoneType::Hand));
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert!(s.game().is_game_over());
+    assert_eq!(s.game().winner_index(), None);
+    for (player, before) in hands.into_iter().enumerate() {
+        s.assert_zone_size(player, ZoneType::Hand, before + 1);
+    }
+}
+
 /// Emerald Charm untaps a permanent, destroys a non-Aura enchantment (not an
 /// Aura) or removes a creature's flying for the turn.
 #[test]

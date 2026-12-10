@@ -1,5 +1,5 @@
 use managym::{
-    agent::action::ActionType,
+    agent::action::{ActionSpaceKind, ActionType},
     flow::{
         event::{DamageTarget, GameEvent},
         turn::StepKind,
@@ -38,8 +38,8 @@ fn resolve_bolt_with_drivers(
             s.game_mut().state[object]
                 .replacement_effects
                 .push(ReplacementEffect::ModifyDamage {
-                    source: DamageSource::any(Actor::AnyPlayer),
-                    recipient: DamageRecipient::any(Actor::You),
+                    source: DamageSource::any(),
+                    recipient: DamageRecipient::player_or_their_permanents(Actor::You),
                     combat: None,
                     transform: transform.clone(),
                 });
@@ -200,6 +200,7 @@ fn cr_614_1c_enters_tapped_and_with_counters_before_card_moved_commits() {
     s.game_mut().state[object].replacement_effects = vec![
         ReplacementEffect::enters_tapped(),
         ReplacementEffect::EntersWithCounters {
+            tapped_if: None,
             on: EntryScope::This,
             count: 2.into(),
             condition: None,
@@ -253,6 +254,7 @@ fn entry_replacements_do_not_modify_other_objects_or_nonbattlefield_moves() {
     s.game_mut().state[driver].replacement_effects = vec![
         ReplacementEffect::enters_tapped(),
         ReplacementEffect::EntersWithCounters {
+            tapped_if: None,
             on: EntryScope::This,
             count: 2.into(),
             condition: None,
@@ -290,8 +292,8 @@ fn lifelink_spell_uses_its_stack_controller_for_doubling_and_gain() {
             s.game_mut().state[object]
                 .replacement_effects
                 .push(ReplacementEffect::ModifyDamage {
-                    source: DamageSource::any(Actor::AnyPlayer),
-                    recipient: DamageRecipient::any(Actor::You),
+                    source: DamageSource::any(),
+                    recipient: DamageRecipient::player_or_their_permanents(Actor::You),
                     combat: None,
                     transform: DamageTransform::Prevent(1),
                 });
@@ -364,9 +366,29 @@ fn cr_614_5_each_doubler_applies_once_to_two_damage() {
     clear_summoning_sickness(&mut s, ogre);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, ogre);
-    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.advance_until(
+        |s| {
+            assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+            s.current_step() == StepKind::EndOfCombat
+        },
+        "expected combat to finish without a replacement choice".into(),
+    );
     assert_eq!(committed_damage(&s.drain_events(), PlayerId(1)), Some(8));
     s.assert_life(1, 12);
+}
+
+#[test]
+fn cr_615_equal_preventions_apply_without_an_order_choice() {
+    use crate::support::play::{cast, resolve_top};
+
+    let mut s = response_priority_setup(&["Daunting Defender", "Lightning Bolt"]);
+    let target = s.force_permanent_on_battlefield(1, "Daunting Defender");
+    s.force_permanent_on_battlefield(1, "Daunting Defender");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(target)));
+    resolve_top(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(permanent(&s, target).damage, 1);
 }
 
 #[test]
@@ -383,8 +405,8 @@ fn cr_614_shield_counter_still_applies_after_its_permanents_printed_replacement(
     s.game_mut().state[card]
         .replacement_effects
         .push(ReplacementEffect::ModifyDamage {
-            source: DamageSource::any(Actor::AnyPlayer),
-            recipient: DamageRecipient::this(),
+            source: DamageSource::any(),
+            recipient: DamageRecipient::This,
             combat: None,
             transform: DamageTransform::Double,
         });
@@ -491,7 +513,7 @@ fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
             },
         });
     let spell = move_to_hand(&mut s, "Day of Judgment");
-    s.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::Target(
+    s.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::target(
         TargetSpec::creature(),
     ))];
     cast_card(&mut s, spell);
@@ -706,6 +728,29 @@ fn cr_614_16_token_creation_from_a_loyalty_ability_is_doubled() {
 }
 
 #[test]
+fn cr_614_16_duplicate_doublers_double_tokens_and_entry_counters_without_a_choice() {
+    use crate::support::{
+        inspect::counters_of,
+        play::{activate, settle},
+    };
+
+    let mut s = response_priority_setup(&["Doubling Season", "Liliana, Dreadhorde General"]);
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+    }
+    let liliana = enter_battlefield(&mut s, "Liliana, Dreadhorde General");
+    assert_eq!(counters_of(&s, liliana, CounterKind::Loyalty), 24);
+
+    activate(&mut s, liliana, 0);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+    settle(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+
+    assert_eq!(counters_of(&s, liliana, CounterKind::Loyalty), 25);
+    assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 4);
+}
+
+#[test]
 fn cr_614_1a_finality_stops_only_a_graveyard_move_while_the_counter_remains() {
     use crate::support::{
         inspect::counters_of,
@@ -725,7 +770,7 @@ fn cr_614_1a_finality_stops_only_a_graveyard_move_while_the_counter_remains() {
 
     let remove = move_to_hand(&mut s, "Unsummon");
     s.game_mut().state[remove].spell_effects = vec![Effect::remove_counter(
-        ObjectSelector::Target(TargetSpec::creature()),
+        ObjectSelector::target(TargetSpec::creature()),
         CounterKind::Finality,
     )];
     cast_card(&mut s, remove);
@@ -748,7 +793,7 @@ fn resolve_damage_with_death_replacement(s: &mut Scenario) {
         Effect::deal_damage(3, ObjectSelector::each(ObjectClause::creature())),
         Effect::until_end_of_turn(
             ObjectSelector::DamagedThisWay,
-            Modification::ExileIfWouldDie,
+            Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
         ),
     ];
     cast_card(s, spell);

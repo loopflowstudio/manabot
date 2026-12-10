@@ -144,6 +144,15 @@ def rust_binary(name: str) -> RustCheck:
     return RustCheck("managym", ("--test", name), f"binary(={name})")
 
 
+def rules_test(name: str) -> RustCheck:
+    return RustCheck(
+        "managym",
+        ("--test", "rules_tests"),
+        f"test(={name})",
+        {"managym::rules_tests": (name,)},
+    )
+
+
 def engine_tests(filterset: str, *, required_tests: tuple[str, ...] = ()) -> RustCheck:
     return RustCheck(
         "managym-engine",
@@ -282,38 +291,84 @@ BROAD_PYTHON = (
 CONTEXT_DOCS = "tests/infra/test_context_docs.py"
 RULINGS_CENSUS = "tests/infra/test_rulings_census.py"
 EXTERNAL_CENSUS = "tests/infra/test_external_census.py"
-ORACLE_LEDGER = RustCheck(
-    "managym",
-    ("--test", "rules_tests"),
-    "test(=rules::oracle_rulings_ledger::oracle_rulings_ledger_is_valid)",
+JUDGE_QA_CENSUS = "tests/infra/test_judge_qa_census.py"
+ORACLE_LEDGER = rules_test(
+    "rules::oracle_rulings_ledger::oracle_rulings_ledger_is_valid"
+)
+ORACLE_INPUTS = {
+    "managym/tests/fixtures/oracle_rulings",
+    "managym/tests/rules/oracle_rulings_ledger.rs",
+}
+PRINTING_INPUTS = {"managym/cards/src/printings", "managym/cards/src/printings.rs"}
+PRINTING_CHECK = RustCheck(
+    "managym-cards",
+    ("--lib",),
+    "test(printings::tests::printing_records_)",
     {
-        "managym::rules_tests": (
-            "rules::oracle_rulings_ledger::oracle_rulings_ledger_is_valid",
+        "managym-cards": (
+            "printings::tests::printing_records_cover_the_catalog_and_all_shards",
         )
     },
 )
-ORACLE_INPUTS = {
-    "managym/cards/src/oracle_ids.tsv",
-    "managym/tests/fixtures/oracle_rulings.jsonl",
-    "managym/tests/fixtures/oracle_rulings_none.txt",
-    "managym/tests/rules/oracle_rulings_ledger.rs",
+MECHANIC_LEDGER = RustCheck(
+    "managym",
+    ("--test", "rules_tests"),
+    "test(rules::mechanic_rulings_ledger::)",
+    {
+        "managym::rules_tests": (
+            "rules::mechanic_rulings_ledger::mechanic_rulings_ledger_is_valid",
+            "rules::mechanic_rulings_ledger::mechanic_rulings_reject_unknown_fields",
+        )
+    },
+)
+MECHANIC_INPUTS = {
+    "managym/tests/fixtures/mechanic_rulings",
+    "managym/tests/rules/mechanic_rulings_ledger.rs",
 }
+JUDGE_QA_LEDGER = rules_test("rules::judge_qa_ledger::judge_qa_ledger_is_valid")
+CR_CITATIONS = rules_test("rules::cr_citations::cr_citations_are_valid")
+ENGINE_DOC = "docs/engine.md"
+SNIPPET_TEST = "data_format::engine_doc_json_snippets_parse"
+ENGINE_DOC_SNIPPETS = RustCheck(
+    "managym-cards",
+    ("--test", "catalog"),
+    f"test(={SNIPPET_TEST})",
+    {"managym-cards::catalog": (SNIPPET_TEST,)},
+)
 PYTHON_WITHOUT_EXTENSION = {
     CONTEXT_DOCS,
     EXTERNAL_CENSUS,
+    JUDGE_QA_CENSUS,
     RULINGS_CENSUS,
     "tests/infra/test_ci_selection.py",
     "tests/infra/test_release.py",
+    "tests/infra/test_refresh_collation.py",
     "tests/infra/test_verify_plan.py",
 }
 SCRYFALL_CHECK = "tests/infra/test_check_scryfall.py"
+COVERAGE_AUDIT = "tests/infra/test_card_coverage_audit.py"
+COLLATION_REFRESH = "tests/infra/test_refresh_collation.py"
 PYTHON_CHECKS = {
-    "scripts/external_census.py": (EXTERNAL_CENSUS, RULINGS_CENSUS),
+    "scripts/external_census.py": (EXTERNAL_CENSUS, JUDGE_QA_CENSUS, RULINGS_CENSUS),
+    "scripts/judge_qa_census.py": (JUDGE_QA_CENSUS,),
     "scripts/rulings_census.py": (RULINGS_CENSUS,),
+    "scripts/cards/coverage.py": (COVERAGE_AUDIT,),
+    "scripts/cards/printing_records.py": (
+        COVERAGE_AUDIT,
+        COLLATION_REFRESH,
+        RULINGS_CENSUS,
+        SCRYFALL_CHECK,
+    ),
+    "scripts/cards/refresh_printings.py": (COVERAGE_AUDIT,),
+    "scripts/cards/refresh_collation.py": (COLLATION_REFRESH,),
     "managym/cards/tests/cards/check_scryfall.py": (SCRYFALL_CHECK,),
+    "managym/tests/fixtures/judge_qa_index.json": (JUDGE_QA_CENSUS,),
     "managym/tests/fixtures/scryfall_exceptions.json": (SCRYFALL_CHECK,),
     "scripts/refresh_card_fixture.py": (SCRYFALL_CHECK,),
-    "managym/academy/card_faces.py": (SCRYFALL_CHECK, "tests/academy/test_card_faces.py"),
+    "managym/academy/card_faces.py": (
+        SCRYFALL_CHECK,
+        "tests/academy/test_card_faces.py",
+    ),
     "managym/src/python/bindings.rs": (VECTOR_SNAPSHOTS, GAME_SNAPSHOTS),
     "managym/src/python/layout_bindings.rs": OBSERVATION_PYTHON,
     "manabot/env/observation.py": ("tests/env/test_observation.py", NAMED_LAYOUT),
@@ -366,17 +421,24 @@ def card_check(
             whole.update(by_source[root / path])
             continue
         parts = path.relative_to(card_tests.CARD_ROOT).parts
-        if parts == ("Cargo.toml",) or parts[:1] in {("shared",), ("tokens",)}:
-            whole.update(sources)
-        elif parts[:1] == ("sets",) and len(parts) >= 3:
-            whole.add(parts[1] if parts[1] in sources else "catalog")
-        elif path.suffix == ".rs" and parts[:-1] in {("tests", "cards"), ("src",)}:
-            if parts[0] == "src" and path.stem not in ownership.set_owners:
+        if parts[:1] == ("data",) and path.suffix == ".json":
+            modules["catalog"].add("data_format")
+            if path.name in card_tests.SHARED_DATA:
                 whole.update(sources)
             elif owner := ownership.behavior_owners.get(path.stem):
                 modules[owner].add(path.stem)
-            elif parts[:-1] == ("src",):
+            else:
                 whole.add("catalog")
+        elif parts in {("Cargo.toml",), ("build.rs",)} or (
+            parts[:-1] == ("src",) and path.suffix == ".rs"
+        ):
+            whole.update(sources)
+        elif (
+            parts[:-1] == ("tests", "cards")
+            and path.suffix == ".rs"
+            and (owner := ownership.behavior_owners.get(path.stem))
+        ):
+            modules[owner].add(path.stem)
         else:
             whole.add("catalog")
     selections = tuple(
@@ -430,13 +492,37 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     changed_inputs: dict[str, set[str]] = {}
     for path in changed:
         file = Path(path)
+        inputs = {path, *(parent.as_posix() for parent in file.parents)}
         if file.name in {"AGENTS.md", "CLAUDE.md"} or path in {
             "experiments/ledger.tsv",
             "manabot/RESEARCH.md",
         }:
             python.add(CONTEXT_DOCS)
-            continue
-        changed_inputs[path] = {path, *(parent.as_posix() for parent in file.parents)}
+        elif path == ENGINE_DOC:
+            python.add(CONTEXT_DOCS)
+            rust.add(ENGINE_DOC_SNIPPETS)
+            rust.add(CR_CITATIONS)
+        elif (
+            path.startswith("docs/")
+            and path.endswith(".md")
+            and path != "docs/experiment-metrics.md"
+            and not path.startswith("docs/benchmarks/")
+        ) or (path.startswith("managym/") and file.name == "README.md"):
+            rust.add(CR_CITATIONS)
+        elif not ORACLE_INPUTS.isdisjoint(inputs):
+            rust.add(ORACLE_LEDGER)
+        elif not MECHANIC_INPUTS.isdisjoint(inputs):
+            rust.add(MECHANIC_LEDGER)
+        elif path == "managym/tests/fixtures/judge_qa.jsonl":
+            rust.add(JUDGE_QA_LEDGER)
+            python.add(JUDGE_QA_CENSUS)
+        elif path == "managym/tests/fixtures/judge_qa_index.json":
+            rust.add(CR_CITATIONS)
+            python.add(JUDGE_QA_CENSUS)
+        elif path == "managym/tests/rules/judge_qa_ledger.rs":
+            rust.add(JUDGE_QA_LEDGER)
+        else:
+            changed_inputs[path] = inputs
     # Enabling benchmark compiles all of these engine modules together.
     benchmark_paths = {
         path
@@ -455,7 +541,7 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
                 and path not in PYTHON_CHECKS
             )
             for path in changed_inputs
-            if path not in ALLOCATION_TARGET.inputs and path not in ORACLE_INPUTS
+            if path not in ALLOCATION_TARGET.inputs
         )
     ):
         cargo_metadata = Command(CARGO_CWD, card_tests.CARGO_METADATA_ARGS)
@@ -476,13 +562,13 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     active_roots = set(card_sources.values())
     for path in ordinary_paths:
         file = Path(path)
+        if not PRINTING_INPUTS.isdisjoint(changed_inputs[path]):
+            rust.update((PRINTING_CHECK, ORACLE_LEDGER))
         if path in PYTHON_CHECKS:
             python.update(PYTHON_CHECKS[path])
-        elif path == "managym/tests/fixtures/scryfall_cards.json":
+        elif file.parent == Path("managym/tests/fixtures/scryfall_cards"):
             rust.add(rust_binary("conformance_tests"))
             python.add(SCRYFALL_CHECK)
-        elif path in ORACLE_INPUTS:
-            rust.add(ORACLE_LEDGER)
         elif file.is_relative_to(card_tests.CARD_ROOT) or root / file in active_roots:
             cards.append(file)
         elif path in {

@@ -1,0 +1,30 @@
+[
+  {
+    "key": "cmd.scavenging_ooze",
+    "scryfall_id": "371ceb58-f498-4616-a7f0-eb118fe2e4ff",
+    "notes": ["The exiled card the target became (CR 400.7j)."],
+    "name": "Scavenging Ooze",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Ooze"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "mana_cost": "{G}",
+        "effects": [
+          {"effect": "Move", "what": {"select": "Target", "zones": ["Graveyard"]}, "to": "Exile"},
+          {
+            "effect": "If",
+            "condition": {"if": "TargetCardExiled", "card_type": "Creature"},
+            "then": [
+              {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+              {"effect": "GainLife", "amount": 1}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{G}: Exile target card from a graveyard. If it was a creature card, put a +1/+1 counter on this creature and you gain 1 life."
+  }
+]

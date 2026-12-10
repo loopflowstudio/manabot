@@ -16,9 +16,11 @@ import sys
 if __package__:
     from . import coverage_records
     from .limited_sheets import collation_cards
+    from .printing_records import read_printings
 else:
     import coverage_records
     from limited_sheets import collation_cards
+    from printing_records import read_printings
 
 ROOT = Path(__file__).resolve().parents[2]
 RECORDS = ROOT / ".lf/wave/coverage"
@@ -30,7 +32,7 @@ LIMITED_SCOPES = {
 # Sets whose Limited target is closed; collation checks fail on these sets.
 # In-progress sets (e.g. fin, msh) report collation status as informational
 # unless explicitly claimed with --close <set>.
-CLOSED_LIMITED_SETS = frozenset({"fdn", "fra", "hob", "tla", "vow"})
+CLOSED_LIMITED_SETS = frozenset({"fdn", "fra", "hob", "tla", "tmt", "vow"})
 
 
 def first_owners(
@@ -254,13 +256,6 @@ def standard_target_problems(
     return problems
 
 
-def printing_rows(path: Path) -> Iterable[tuple[str, str]]:
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line and not line.startswith("#"):
-            key, value = line.split("\t")
-            yield key, value
-
-
 @dataclass
 class Coverage:
     members: dict[str, dict[str, str]]
@@ -408,11 +403,6 @@ def review_problems(
             and card.get("key", "").partition(".")[0] not in selected
         ):
             continue
-        if card and "cohort" in record:
-            problems.add(
-                f"admitted_review: {card['key']} ({card['registry_name']})"
-                " — planning judgment still present"
-            )
         if not record.get("defects"):
             continue
         name = card.get("registry_name") or next(
@@ -519,12 +509,11 @@ def report(
         if not selected or key in member_keys or key.partition(".")[0] in selected
     }
     boosters = defaultdict(set)
-    for key, codes in printing_rows(cards_dir / "src/boosters.tsv"):
-        for code in codes.split():
+    key_by_oid = {}
+    for key, row in read_printings(cards_dir / "src/printings").items():
+        key_by_oid[row.oracle_id] = key
+        for code in row.boosters:
             boosters[code].add(key)
-    key_by_oid = {
-        oid: key for key, oid in printing_rows(cards_dir / "src/oracle_ids.tsv")
-    }
     oracle_keys = {
         row["key"] for oid, row in admitted.items() if key_by_oid.get(oid) == row["key"]
     }

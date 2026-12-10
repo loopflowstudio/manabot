@@ -536,3 +536,35 @@ def test_search_outputs_open_without_private_runner_metadata(
     public = json.dumps(shown)
     assert "private-search-receipt" not in public
     assert "private-runner-context" not in public
+
+
+def test_journaled_clear_hand_and_move_card_setup_imports_in_academy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(trace, "TRACES_DIR", tmp_path / "traces")
+    deck = {"Mountain": 37, "Gray Ogre": 1, "Hill Giant": 1, "Lightning Bolt": 1}
+    setup = managym.GameSetup(
+        [managym.PlayerConfig("hero", deck), managym.PlayerConfig("villain", deck)]
+    )
+    env = managym.Env(seed=0)
+    obs, _ = env.reset(setup)
+    while obs.turn.turn_number == 0:
+        obs, *_ = env.step(0)
+    edit = managym.GameStateEdit
+    env.edit_game_state([edit.clear_hand(0), edit.clear_hand(1)])
+    env.edit_game_state(
+        [
+            edit.move_card(0, "Lightning Bolt", to="hand", zone="library"),
+            edit.move_card(0, "Gray Ogre", to="graveyard", zone="library"),
+            edit.move_to_battlefield(0, "Mountain", zone="library", ready=True),
+            edit.set_life(1, 3),
+        ]
+    )
+    env.step(0)
+    imported = import_game(json.loads(env.snapshot().to_replay_json()))
+    assert imported["stop"] == "interrupted"
+    shown = choice_at(imported["id"], imported["count"] - 1)
+    obs_view = shown["observation"]
+    assert obs_view["opponent"]["life"] == 3
+    assert [card["name"] for card in obs_view["agent"]["hand"]] == ["Lightning Bolt"]
+    assert [card["name"] for card in obs_view["agent"]["graveyard"]] == ["Gray Ogre"]

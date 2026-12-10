@@ -98,6 +98,7 @@ fn cast<'a>(board: &Board<'a>, mana: &Mana, index: usize, id: i32) -> Option<Pla
         .as_ref()
         .unwrap_or(&card.characteristics.mana_cost);
     let total = i32::from(offer.route_mana_value.unwrap_or(cost.mana_value));
+    let optional_cost = p.printed.optional_cost();
     // Only the total for an alternative cost is projected.
     let mut price = Price {
         cost: (total == i32::from(cost.mana_value)).then_some(cost),
@@ -139,16 +140,19 @@ fn cast<'a>(board: &Board<'a>, mana: &Mana, index: usize, id: i32) -> Option<Pla
             .unwrap_or(0);
         price.total += variable_pips * ctx.x;
     }
-    if let Some(kick) = p
-        .printed
-        .optional_cost()
+    // An optional waterbend is generic mana only, so it adds no colored
+    // requirement for `Price` to carry.
+    let mut kicked = false;
+    if let Some(kick) = optional_cost
+        .as_deref()
         .filter(|kick| mana.fits(price, Price::printed(kick)) && ctx.wants_kicker(kick))
     {
         price.total += i32::from(kick.mana_value);
-        price.kicker = Some(kick);
+        price.kicker = p.printed.kicker_mana();
+        kicked = true;
     }
 
-    let effects = p.spell(price.kicker.is_some());
+    let effects = p.spell(kicked);
     let (impact, wait_until_after_combat) = if let Some(top) = board.raw.stack_objects.first() {
         (ctx.response(effects, top), false)
     } else {
@@ -364,7 +368,7 @@ pub(super) fn pay(board: &Board<'_>) -> Option<usize> {
                 .profile
                 .printed
                 .optional_cost()
-                .is_some_and(|cost| !ctx.wants_kicker(cost))
+                .is_some_and(|cost| !ctx.wants_kicker(&cost))
         {
             return board.first(Action::DeclineChoice);
         }

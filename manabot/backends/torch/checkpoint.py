@@ -66,9 +66,8 @@ from manabot.scene.checkpoint import (
     SceneCheckpoint,
     SceneVocabulary,
     read_scene_checkpoint,
-    rebind_embeddings,
     scene_architecture,
-    scene_family,
+    scene_metadata,
 )
 from manabot.scene.rows import SceneSpace
 import managym
@@ -345,12 +344,7 @@ def save_scene_policy(
 
 def restore_scene_policy(checkpoint: SceneCheckpoint) -> ScenePolicy:
     agent = ScenePolicy(**asdict(checkpoint.model), space=checkpoint.space)
-    saved = checkpoint.vocabulary
-    current = SceneVocabulary.from_vocabulary(agent.vocabulary)
-    parameters = dict(checkpoint.parameters)
-    parameters["words.weight"] = rebind_embeddings(
-        saved.words, current.words, parameters["words.weight"]
-    )
+    parameters = checkpoint.bound_parameters(agent.vocabulary)
     agent.load_state_dict(
         {
             torch_name(name): torch.from_numpy(value.copy())
@@ -397,15 +391,9 @@ def load_policy(
 ) -> tuple[ActorCritic, ObservationSpace] | tuple[ScenePolicy, SceneSpace]:
     if not isinstance(path, PolicyCheckpoint):
         target = Path(path)
-        if not _is_torch_file(target):
-            try:
-                record = read_metadata(target)
-            except NotAContainer:
-                pass
-            else:
-                if scene_family(record):
-                    checkpoint = read_scene_checkpoint(target, record)
-                    return restore_scene_policy(checkpoint), checkpoint.space
+        if not _is_torch_file(target) and (record := scene_metadata(target)) is not None:
+            checkpoint = read_scene_checkpoint(target, record)
+            return restore_scene_policy(checkpoint), checkpoint.space
     checkpoint = path if isinstance(path, PolicyCheckpoint) else read_policy(str(path))
     return restore_policy(checkpoint), checkpoint.space
 

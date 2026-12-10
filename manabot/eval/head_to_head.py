@@ -22,7 +22,6 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 
-from etude.checkpoints import CheckpointRef
 from etude.eval.query import statsdb
 from etude.eval.records import (
     CheckpointPlayer,
@@ -34,13 +33,13 @@ from etude.eval.records import (
 )
 from etude.eval.result import Emit
 from etude.eval.tournament import evaluating
-from etude.records import ArtifactRef
 from pydantic import Field, TypeAdapter
 
+from manabot.eval.agents import local_checkpoint_ref
 from manabot.eval.batch_play import play_deals
 from manabot.eval.pairing import PairingSpec
 from manabot.eval.tla_trophy_deals import scoring_sources
-from manabot.infra.identity import StrictModel, file_sha256
+from manabot.infra.identity import StrictModel
 from manabot.infra.provenance import source_bundle_sha256
 from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
 from manabot.sim.matchup import AuthoredMatchup, DeckMatchup
@@ -102,17 +101,7 @@ def play_batch(matches: Sequence[Match], emit: Emit) -> None:
 
 def local_player(path: Path) -> CheckpointPlayer:
     """Seat a checkpoint file by its bytes."""
-    path = path.resolve()
-    return checkpoint_player(
-        CheckpointRef(
-            address=path.as_uri(),
-            artifact=ArtifactRef(
-                uri=path.as_uri(),
-                sha256=file_sha256(path),
-                size_bytes=path.stat().st_size,
-            ),
-        )
-    )
+    return checkpoint_player(local_checkpoint_ref(path))
 
 
 def environment(precision: EvalPrecision) -> Environment:

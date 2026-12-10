@@ -73,6 +73,10 @@ fn volcanic_torrent_cascades_past_costly_cards_and_counts_spells_cast() {
     let pinned = cascade_over(&mut s, &["Forest", "Volcanic Torrent", "Hill Giant"]);
     assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
     assert_choice_contract(&s);
+    for object in &pinned {
+        assert_eq!(zone_of(&s, *object), Some(ZoneType::Exile));
+        assert!(!s.game().state[*object].is_face_down());
+    }
     let hit = pinned[2];
     choose(
         &mut s,
@@ -262,14 +266,21 @@ fn sakashima_copies_a_legend_you_control_and_both_stay() {
         .characteristics(copy)
         .exempt_sbas
         .contains(managym::state::card::StateBasedAction::LegendRule));
-    assert!(s.game().characteristics(copy).static_abilities.contains(
-        &StaticAbility::StateBasedActionDoesntApply {
-            action: managym::state::card::StateBasedAction::LegendRule,
-            scope: managym::state::card::StaticScope::you_control(
-                managym::state::predicate::CardPredicate::default()
+    assert!(s
+        .game()
+        .characteristics(copy)
+        .static_abilities
+        .contains(&StaticAbility::continuous(
+            managym::state::card::StaticScope::you_control(
+                managym::state::predicate::CardPredicate::default(),
             ),
-        }
-    ));
+            None,
+            vec![
+                managym::state::effect::Modification::StateBasedActionDoesntApply(
+                    managym::state::card::StateBasedAction::LegendRule,
+                )
+            ],
+        )));
 }
 
 #[test]
@@ -331,4 +342,214 @@ fn cascade_uses_last_known_mana_value_when_its_spell_is_countered() {
     );
     settle(&mut s);
     assert!(permanent_of(&s, hit).is_some());
+}
+
+#[test]
+fn sakashima_copies_a_clone_of_a_token_and_passes_on_the_exception() {
+    use crate::support::{
+        game::set_counters,
+        inspect::{card_of, counters_of, tapped},
+        play::{cast_clone_as, resolve_top},
+    };
+    use managym::state::{card::StateBasedAction, permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Sakashima of a Thousand Faces", "Clone"]);
+    let token = s
+        .game_mut()
+        .create_token("token.soldier", PlayerId(0))
+        .unwrap();
+    let clone = cast_clone_as(&mut s, token);
+    let clone = permanent_of(&s, clone).unwrap();
+    set_counters(&mut s, clone, CounterKind::PlusOnePlusOne, 2);
+    s.game_mut().state.permanents[clone]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+
+    let sakashima = move_to_hand(&mut s, "Sakashima of a Thousand Faces");
+    cast_card(&mut s, sakashima);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(clone)));
+    settle(&mut s);
+    let sakashima = permanent_of(&s, sakashima).unwrap();
+    let next = cast_clone_as(&mut s, sakashima);
+    for copy in [sakashima, permanent_of(&s, next).unwrap()] {
+        assert!(s.game().state[card_of(&s, copy)].is_card());
+        let face = s.game().characteristics(copy);
+        assert_eq!(face.name, "Soldier Token");
+        assert_eq!(face.pt(), (2, 2));
+        assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 0);
+        assert!(!tapped(&s, copy));
+        assert!(face.exempt_sbas.contains(StateBasedAction::LegendRule));
+    }
+}
+
+#[test]
+fn sakashima_and_clone_cannot_copy_a_simultaneous_entrant() {
+    use crate::support::{game::plant_in_graveyard, play::resolve_top};
+    let mut s = five_color_setup(&[
+        "Rise of the Dark Realms",
+        "Sakashima of a Thousand Faces",
+        "Clone",
+        "Gray Ogre",
+    ]);
+    let sakashima = plant_in_graveyard(&mut s, 0, "Sakashima of a Thousand Faces");
+    let clone = plant_in_graveyard(&mut s, 0, "Clone");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let rise = move_to_hand(&mut s, "Rise of the Dark Realms");
+    cast_card(&mut s, rise);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(permanent_of(&s, sakashima).is_some());
+    assert!(permanent_of(&s, ogre).is_some());
+    assert_eq!(zone_of(&s, clone), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn sakashima_inherits_entry_triggers_and_replacements() {
+    use crate::support::{inspect::tapped, play::resolve_top};
+    for (name, draws, enters_tapped) in [
+        ("Wall of Omens", true, false),
+        ("Wolf Cove Villager", false, true),
+    ] {
+        let mut s = five_color_setup(&["Sakashima of a Thousand Faces", name]);
+        let target = s.force_permanent_on_battlefield(0, name);
+        let sakashima = move_to_hand(&mut s, "Sakashima of a Thousand Faces");
+        cast_card(&mut s, sakashima);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + usize::from(draws));
+        assert_eq!(
+            tapped(&s, permanent_of(&s, sakashima).unwrap()),
+            enters_tapped
+        );
+    }
+}
+
+#[test]
+fn sakashima_copies_printed_cost_and_types_not_animation_or_the_original_x() {
+    use crate::support::{
+        game::{animate, set_counters},
+        inspect::card_of,
+        play::{choose_mode, resolve_top},
+    };
+    use managym::state::{card::CardType, permanent::CounterKind};
+
+    let mut s = five_color_setup(&[
+        "Sakashima of a Thousand Faces",
+        "Wildwood Scourge",
+        "Sol Ring",
+    ]);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    animate(&mut s, ring);
+    set_counters(&mut s, ring, CounterKind::PlusOnePlusOne, 1);
+
+    let scourge = move_to_hand(&mut s, "Wildwood Scourge");
+    cast_card(&mut s, scourge);
+    choose_mode(&mut s, 2);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let scourge = permanent_of(&s, scourge).unwrap();
+    assert_eq!(s.game().characteristics(scourge).pt(), (2, 2));
+
+    for target in [ring, scourge] {
+        let mut line = s.clone();
+        let copy = move_to_hand(&mut line, "Sakashima of a Thousand Faces");
+        cast_card(&mut line, copy);
+        spend_colorless(&mut line);
+        resolve_top(&mut line);
+        assert!(line.choose_target(Target::Permanent(target)));
+        settle(&mut line);
+        if target == ring {
+            let copy = permanent_of(&line, copy).unwrap();
+            let face = line.game().characteristics(copy);
+            assert!(face.types.types.contains(&CardType::Artifact));
+            assert!(!face.types.is_creature());
+            assert_eq!(face.name, "Sol Ring");
+            assert_eq!(
+                line.game().state[card_of(&line, copy)].mana_value_with_x(0),
+                1
+            );
+        } else {
+            assert_eq!(
+                zone_of(&line, copy),
+                Some(ZoneType::Graveyard),
+                "copied X is zero, not the 2 originally paid"
+            );
+        }
+    }
+}
+
+#[test]
+fn volcanic_torrent_counts_a_cast_prepared_copy_but_not_a_stack_copy() {
+    use crate::support::{
+        inspect::{permanent, top_spell},
+        play::{cast, enter_and_settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&[
+        "Volcanic Torrent",
+        "Hill Giant",
+        "Fork",
+        "Scathing Shadelock",
+        "Pacifism",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let shadelock = enter_and_settle(&mut s, "Scathing Shadelock");
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    settle(&mut s);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let prepared = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))
+        .iter()
+        .copied()
+        .find(|&id| s.game().state[id].name == "Venomous Words")
+        .unwrap();
+    s.set_player_mana_pool(0, "10BBBRRRR");
+    cast_card(&mut s, prepared);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(permanent_of(&s, shadelock).unwrap())));
+    }
+    let stacked = top_spell(&s).object;
+    cast(&mut s, "Fork");
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::StackSpell(stacked)));
+    }
+    settle(&mut s);
+
+    assert_eq!(
+        s.game()
+            .characteristics(permanent_of(&s, shadelock).unwrap())
+            .power,
+        8
+    );
+    cascade_over(&mut s, &["Pacifism"]);
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::Decline { .. })));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    // Add toughness after cascade offers a choice so the marked damage is visible.
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        giant,
+        managym::state::effect::Modification::pump(0, 8),
+    );
+    settle(&mut s);
+    assert_eq!(
+        permanent(&s, giant).damage,
+        3,
+        "inset, Fork, and Torrent only"
+    );
 }

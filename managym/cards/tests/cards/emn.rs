@@ -37,6 +37,82 @@ fn imprisoned_in_the_moon_makes_a_colorless_land_that_taps_for_colorless() {
     );
 }
 
+#[test]
+fn chittering_host_buffs_the_other_creatures_present_when_the_trigger_resolves() {
+    use crate::support::{
+        inspect::{card_of, offered_cards, permanent_of},
+        play::{play_and_settle, resolve_top, select_card},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{card::Keyword, player::ManaPayment},
+    };
+
+    let mut s = five_color_setup(&[
+        "Graf Rats",
+        "Midnight Scavengers",
+        "Gray Ogre",
+        "Spectral Sailor",
+        "Llanowar Elves",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Graf Rats");
+    let scavengers = s.force_permanent_on_battlefield(0, "Midnight Scavengers");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let partner = card_of(&s, scavengers);
+    assert_eq!(offered_cards(&s), [partner]);
+    select_card(&mut s, partner);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Chittering Host").len(),
+        1
+    );
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    s.set_player_mana_pool(0, "U");
+    let sailor = cast(&mut s, "Spectral Sailor");
+    resolve_top(&mut s);
+    let sailor = permanent_of(&s, sailor).unwrap();
+    assert_eq!(s.game().characteristics(sailor).power, 1);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "G");
+    let late = play_and_settle(&mut s, "Llanowar Elves");
+    let late = s.game().state.permanent_of(late).unwrap();
+    for (creature, power, menace) in [(ogre, 3, true), (sailor, 2, true), (late, 1, false)] {
+        let view = s.game().characteristics(creature);
+        assert_eq!(view.power, power);
+        assert_eq!(view.keywords.has(Keyword::Menace), menace);
+    }
+}
+
+#[test]
+fn midnight_scavengers_can_return_an_x_creature_at_its_graveyard_mana_value() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{now, offered_targets, zone_of},
+        play::{enter_until_target, select_card},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Midnight Scavengers", "Magma Pummeler", "Hill Giant"]);
+    let pummeler = plant_in_graveyard(&mut s, 0, "Magma Pummeler");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    enter_until_target(&mut s, "Midnight Scavengers");
+    let pummeler_now = now(&s, pummeler);
+    let target = Target::GraveyardCard(pummeler_now);
+    assert_eq!(offered_targets(&s), [target]);
+    assert!(s.choose_target(target));
+    crate::support::play::resolve_top(&mut s);
+    select_card(&mut s, pummeler_now);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, pummeler), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+}
+
 /// A basic land keeps its land subtype, which still corresponds to its one
 /// card type (CR 205.1a, 205.3d), but loses its intrinsic `{T}: Add {G}`
 /// (CR 305.6) with its other abilities: it taps only for `{C}`.
@@ -158,8 +234,19 @@ fn mirrorwing_dragon_redirects_copies_onto_the_casters_creatures() {
     let dragon = s.force_permanent_on_battlefield(1, "Mirrorwing Dragon");
     let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    cast(&mut s, "Lightning Bolt");
+    let bolt = cast(&mut s, "Lightning Bolt");
     assert!(s.choose_target(Target::Permanent(dragon)));
+    crate::support::play::resolve_top(&mut s);
+    let stack = &s.game().state.stack_objects;
+    assert_eq!(stack.len(), 2);
+    assert_eq!(
+        stack[0].source_object(),
+        Some(crate::support::inspect::now(&s, bolt))
+    );
+    assert_eq!(
+        crate::support::inspect::top_spell(&s).controller,
+        managym::state::game_object::PlayerId(0)
+    );
     settle(&mut s);
     assert!(s.game().state.permanents[mine].is_none());
     assert!(s.game().state.permanents[theirs].is_some());
@@ -210,7 +297,7 @@ fn mirrorwing_dragon_copies_resolve_in_the_casters_chosen_order() {
     let stack = &s.game().state.stack_objects;
     assert!(matches!(
         stack.as_slice(),
-        [StackObject::TriggeredAbility(trigger)] if trigger.departed_spell.is_some()
+        [StackObject::TriggeredAbility(trigger)] if trigger.departed.is_some()
     ));
     assert_eq!(
         s.game().decision_context(PlayerId(0)).unwrap().stage,
@@ -486,6 +573,7 @@ fn cr_713_8_chittering_host_dies_once_and_puts_two_cards_in_graveyard() {
                 whose: Actor::AnyPlayer,
                 predicate: CardPredicate::default(),
                 except_from: None,
+                per: managym_state::ability::Per::Object,
             },
             Effect::return_to_hand(ObjectSelector::Triggering),
         ),
@@ -525,7 +613,7 @@ fn cr_713_8_chittering_host_dies_once_and_puts_two_cards_in_graveyard() {
     for (id, count) in witnesses.into_iter().zip([1, 2]) {
         let card = card_of(&s, id);
         let fired = events.iter().filter(|event| {
-            matches!(event, GameEvent::AbilityTriggered { source_object, .. } if *source_object == card)
+            matches!(event, GameEvent::AbilityTriggered { source_object, .. } if *source_object == Some(card))
         });
         assert_eq!(fired.count(), count);
     }
@@ -569,4 +657,71 @@ fn splendid_reclamation_returns_all_your_lands_tapped() {
         zone_of(&s, theirs),
         Some(managym::state::zone::ZoneType::Graveyard)
     );
+}
+
+#[test]
+fn mirrorwing_dragon_copies_repeated_targets_only_to_creatures_legal_for_every_slot() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{card_of, top_spell, zone_of},
+        play::{cast_card, choose, choose_mode, resolve_top},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::event::GameEvent,
+        state::{game_object::PlayerId, player::ManaPayment, zone::ZoneType},
+    };
+
+    for same_target in [false, true] {
+        let mut s = five_color_setup(&[
+            "Mirrorwing Dragon",
+            "Sublime Epiphany",
+            "Gray Ogre",
+            "Dryad Arbor",
+        ]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let dragon = s.force_permanent_on_battlefield(0, "Mirrorwing Dragon");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let arbor = s.force_permanent_on_battlefield(0, "Dryad Arbor");
+        let spell = force_new_card_in_hand(&mut s, 0, "Sublime Epiphany");
+        cast_card(&mut s, spell);
+        choose_mode(&mut s, 2);
+        choose_mode(&mut s, 3);
+        choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+        assert!(s.choose_target(Target::Permanent(dragon)));
+        assert!(s.choose_target(Target::Permanent(if same_target { dragon } else { arbor })));
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            if same_target { 2 } else { 1 }
+        );
+        if same_target {
+            let casts = s
+                .game()
+                .state
+                .events
+                .iter()
+                .filter(|event| matches!(event, GameEvent::SpellCast { .. }))
+                .count();
+            resolve_top(&mut s);
+            assert_eq!(
+                s.game().state.stack_objects.len(),
+                2,
+                "only the Ogre is legal in both slots"
+            );
+            assert_eq!(top_spell(&s).controller, PlayerId(0));
+            assert_eq!(
+                s.game()
+                    .state
+                    .events
+                    .iter()
+                    .filter(|event| matches!(event, GameEvent::SpellCast { .. }))
+                    .count(),
+                casts
+            );
+            let ogre = card_of(&s, ogre);
+            resolve_top(&mut s);
+            assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+            assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
+        }
+    }
 }

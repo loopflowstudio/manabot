@@ -1,0 +1,29 @@
+{
+  "name": "lesson_before_combat",
+  "category": "sequencing",
+  "note": "Put a Lesson in the graveyard first to make the otherwise undersized flyers lethal.",
+  "decks": {
+    "hero": {"Cat-Owl": 1, "First-Time Flyer": 2, "Iroh's Demonstration": 1, "Mountain": 35, "Treetop Freedom Fighters": 1},
+    "villain": {"Plains": 39, "Serpent of the Pass": 1}
+  },
+  "setup": {
+    "hero": {
+      "hand": ["Iroh's Demonstration", "Treetop Freedom Fighters"],
+      "battlefield": [{"name": "Mountain"}, {"name": "Mountain"}, {"name": "First-Time Flyer"}, {"name": "First-Time Flyer", "counters": {"plus_one_plus_one": 1}}, {"name": "Cat-Owl", "tapped": true}]
+    },
+    "villain": {
+      "battlefield": [{"name": "Serpent of the Pass", "counters": {"plus_one_plus_one": 2}}],
+      "life": 5
+    }
+  },
+  "win": [
+    {"kind": "cast", "card": "Iroh's Demonstration"},
+    {"kind": "mode", "mode": 0},
+    {"kind": "attack", "card": "First-Time Flyer"},
+    {"kind": "attack", "card": "First-Time Flyer"}
+  ],
+  "traps": [
+    [{"kind": "pass"}]
+  ],
+  "win_by": 1
+}

@@ -36,6 +36,95 @@ fn mayhem_keeps_granted_lifelink_after_it_is_sacrificed() {
 }
 
 #[test]
+fn mayhem_devil_triggers_above_a_paid_spell_even_when_it_was_the_sacrifice() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, resolve_top},
+    };
+    use managym::state::{game_object::PlayerId, stack_object::StackObject, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Mayhem Devil", "Altar's Reap"]);
+    let devil = s.force_permanent_on_battlefield(0, "Mayhem Devil");
+    let devil = card_of(&s, devil);
+    s.set_player_mana_pool(0, "1B");
+    let reap = cast(&mut s, "Altar's Reap");
+    select_card(&mut s, devil);
+    assert_eq!(zone_of(&s, devil), Some(ZoneType::Graveyard));
+    target_opponent(&mut s);
+    assert!(matches!(s.game().state.stack_objects.as_slice(),
+        [StackObject::Spell(_), StackObject::TriggeredAbility(trigger)] if trigger.controller == PlayerId(0)));
+    resolve_top(&mut s);
+    s.assert_life(1, 19);
+    assert_eq!(zone_of(&s, reap), Some(ZoneType::Stack));
+    resolve_top(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 2);
+}
+
+#[test]
+fn mayhem_devils_controller_targets_after_the_opponent_sacrifices_during_resolution() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, resolve_top},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Mayhem Devil",
+        "Tribute to Hunger",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    s.force_permanent_on_battlefield(0, "Mayhem Devil");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    let ogre = card_of(&s, ogre);
+    s.set_player_mana_pool(0, "2B");
+    let tribute = cast(&mut s, "Tribute to Hunger");
+    target_opponent(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    select_card(&mut s, ogre);
+    assert_eq!(zone_of(&s, tribute), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    s.assert_life(0, 22);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    target_opponent(&mut s);
+    resolve_top(&mut s);
+    s.assert_life(1, 19);
+}
+
+#[test]
+fn mayhem_devil_does_not_trigger_for_the_legend_rule() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{cast, resolve_top},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_unfunded_setup(&["Mayhem Devil", "Thalia, Guardian of Thraben"]);
+    s.force_permanent_on_battlefield(0, "Mayhem Devil");
+    s.force_permanent_on_battlefield(0, "Thalia, Guardian of Thraben");
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Thalia, Guardian of Thraben");
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
+    s.step_action(0);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Thalia, Guardian of Thraben")
+            .len(),
+        1
+    );
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+#[test]
 fn mayhem_devil_any_target_includes_battles_but_not_ordinary_artifacts() {
     use crate::support::{
         game::set_counters,
@@ -553,4 +642,67 @@ fn bolt_bend_counts_target_slots_and_keeps_a_target_with_no_replacement() {
     assert_eq!(top_spell(&s).targets, [creature_spell]);
     settle(&mut s);
     assert_eq!(zone_of(&s, creature), Some(ZoneType::Graveyard));
+}
+
+/// Dovin's Veto counters a noncreature spell.
+#[test]
+fn dovins_veto_counters_a_noncreature_spell() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast_owned, settle},
+    };
+    use managym::state::{game_object::PlayerId, target::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Dovin's Veto", "Lightning Bolt"]);
+    let bolt = cast_owned(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    cast_owned(&mut s, "Dovin's Veto");
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.assert_life(1, 20);
+}
+
+/// A counterspell may target Dovin's Veto; Veto isn't countered and still
+/// counters its own target.
+#[test]
+fn dovins_veto_survives_a_counterspell_and_still_counters() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast_owned, settle},
+    };
+    use managym::state::{game_object::PlayerId, target::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Dovin's Veto", "Lightning Bolt", "Counterspell"]);
+    let bolt = cast_owned(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let veto = cast_owned(&mut s, "Dovin's Veto");
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    cast_owned(&mut s, "Counterspell");
+    assert!(s.choose_target(Target::StackSpell(veto)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.assert_life(1, 20);
+}
+
+/// Dovin's Veto targets only noncreature spells: with only a creature spell
+/// on the stack it cannot be cast, and with a noncreature spell it can.
+#[test]
+fn dovins_veto_cannot_target_a_creature_spell() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast, castable, spend_colorless},
+    };
+    for (spell, ok) in [("Gray Ogre", false), ("Lightning Bolt", true)] {
+        let mut s = five_color_setup(&["Dovin's Veto", spell]);
+        let veto = force_new_card_in_hand(&mut s, 0, "Dovin's Veto");
+        cast(&mut s, spell);
+        spend_colorless(&mut s);
+        if ok {
+            s.choose_target(managym::state::target::Target::Player(
+                managym::state::game_object::PlayerId(1),
+            ));
+        }
+        assert_eq!(castable(&mut s, veto), ok, "{spell}");
+    }
 }

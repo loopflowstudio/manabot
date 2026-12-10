@@ -23,7 +23,7 @@ from pydantic import (
 import managym
 from managym._managym import _keyword_names
 from managym.decision import Observation
-from managym.experience import ManaProgressView, RetargetSubjectView
+from managym.experience import ManaProgressView, RetargetSubjectView, UInt8
 
 
 class CaptureModel(BaseModel):
@@ -35,6 +35,10 @@ class ManaCost(CaptureModel):
     mana_value: int
     hybrid: list[list[int | str]] = []
     monocolored_hybrid: list[int] = []
+    phyrexian: list[UInt8] = Field(
+        default_factory=lambda: [0] * 5, min_length=5, max_length=5
+    )
+    phyrexian_any: UInt8 = 0
     spend_on_lesson: bool = False
     # Number of {X} symbols, omitted when zero; mana_value counts none of them.
     x: int = 0

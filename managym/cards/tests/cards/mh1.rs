@@ -41,6 +41,8 @@ fn force_of_negation_exiles_a_blue_card_and_the_countered_spell() {
     target_opponent(&mut s);
     s.pass_priority();
     choose(&mut s, casts(force));
+    // The exile alternative is not an optional additional cost.
+    assert!(!crate::support::inspect::top_spell(&s).kicked);
     // Unpayable mana: the alternative is used without asking.
     assert_eq!(offered_targets(&s), vec![Target::StackSpell(now(&s, bolt))]);
     assert!(s.choose_target(Target::StackSpell(now(&s, bolt))));
@@ -254,6 +256,39 @@ fn fists_of_flame_counts_every_card_drawn_this_turn() {
     }
 }
 
+#[test]
+fn fists_of_flame_counts_draws_not_other_moves_and_locks_in_the_bonus() {
+    use crate::support::{
+        game::move_from_library,
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = crate::support::game::five_color_setup(&["Fists of Flame", "Gray Ogre", "Opt"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    move_from_library(&mut s, 0, "Forest", ZoneType::Hand);
+    let fists = cast(&mut s, "Fists of Flame");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+
+    let mut illegal = s.clone();
+    let ogre_card = crate::support::inspect::card_of(&illegal, ogre);
+    crate::support::game::move_card(&mut illegal, ogre_card, ZoneType::Exile);
+    let before = illegal.zone_size(0, ZoneType::Hand);
+    settle(&mut illegal);
+    illegal.assert_zone_size(0, ZoneType::Hand, before);
+    assert_eq!(
+        crate::support::inspect::zone_of(&illegal, fists),
+        Some(ZoneType::Graveyard)
+    );
+
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+    cast(&mut s, "Opt");
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+}
+
 /// Prismatic Vista taps, costs 1 life and is sacrificed to put a basic land
 /// onto the battlefield untapped.
 #[test]
@@ -275,4 +310,271 @@ fn prismatic_vista_fetches_an_untapped_basic_for_a_life() {
     assert_eq!(zone_of(&s, vista_card), Some(ZoneType::Graveyard));
     let land = permanent_of(&s, island).expect("fetched land entered");
     assert!(!tapped(&s, land));
+}
+
+/// Yawgmoth pays life and another creature to shrink a creature and draw, still
+/// draws with no target, never sacrifices itself, and its discard proliferates
+/// only the objects and players chosen (CR 701.34a).
+#[test]
+fn yawgmoth_sacrifices_for_counters_and_proliferates_chosen_objects() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, set_counters},
+        inspect::{counters_of, hand},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_unfunded_setup(&["Yawgmoth, Thran Physician", "Gray Ogre", "Craw Wurm"]);
+    let yawgmoth = s.force_permanent_on_battlefield(0, "Yawgmoth, Thran Physician");
+    clear_summoning_sickness(&mut s, yawgmoth);
+    let fodder = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let fodder_opp = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let (life, cards) = (s.life(0), hand(&s, 0).len());
+
+    activate(&mut s, yawgmoth, 0);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    s.assert_life(0, life - 1);
+    assert_eq!(counters_of(&s, wurm, CounterKind::MinusOneMinusOne), 1);
+    assert_eq!(hand(&s, 0).len(), cards + 1);
+    assert!(s.game().state.permanents[fodder].is_none());
+    assert!(s.game().state.permanents[yawgmoth].is_some());
+
+    // {B}{B}, discard: proliferate. Only the chosen permanent grows, not the
+    // other stunned one.
+    set_counters(&mut s, fodder_opp, CounterKind::Stun, 1);
+    s.set_player_mana_pool(0, "BB");
+    activate(&mut s, yawgmoth, 1);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, wurm, CounterKind::MinusOneMinusOne), 2);
+    assert_eq!(counters_of(&s, fodder_opp, CounterKind::Stun), 1);
+    assert_eq!(hand(&s, 0).len(), cards);
+}
+
+/// Protection from Humans keeps Humans' abilities off Yawgmoth: Bruse Tarl's
+/// entry trigger may target Bruse but not Yawgmoth (CR 702.16b).
+#[test]
+fn yawgmoth_cannot_be_targeted_by_a_human() {
+    use crate::support::play::{pass_until, spend_colorless};
+    let mut s = five_color_setup(&["Yawgmoth, Thran Physician", "Bruse Tarl, Boorish Herder"]);
+    let yawgmoth = s.force_permanent_on_battlefield(0, "Yawgmoth, Thran Physician");
+    cast(&mut s, "Bruse Tarl, Boorish Herder");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let targets = offered_targets(&s);
+    assert!(!targets.contains(&Target::Permanent(yawgmoth)));
+    assert!(!targets.is_empty(), "Bruse can still target itself");
+}
+
+/// When Yawgmoth's only target becomes illegal, the ability does nothing:
+/// no counter, and no card drawn (CR 608.2b); the costs stay paid.
+#[test]
+fn yawgmoth_draws_nothing_when_its_sole_target_becomes_illegal() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, until_end_of_turn},
+        inspect::{counters_of, hand},
+    };
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+        permanent::CounterKind,
+    };
+    let mut s = five_color_unfunded_setup(&["Yawgmoth, Thran Physician", "Gray Ogre", "Craw Wurm"]);
+    let yawgmoth = s.force_permanent_on_battlefield(0, "Yawgmoth, Thran Physician");
+    clear_summoning_sickness(&mut s, yawgmoth);
+    let fodder = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let cards = hand(&s, 0).len();
+    activate(&mut s, yawgmoth, 0);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    until_end_of_turn(
+        &mut s,
+        wurm,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+    );
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[fodder].is_none(),
+        "cost stays paid"
+    );
+    assert_eq!(counters_of(&s, wurm, CounterKind::MinusOneMinusOne), 0);
+    assert_eq!(hand(&s, 0).len(), cards);
+}
+
+/// "Up to one target" may be zero: Yawgmoth's cost is paid, no counter is
+/// placed, and the card is still drawn (CR 601.2c, 115.1d).
+#[test]
+fn yawgmoth_activates_with_zero_targets_and_still_draws() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::{counters_of, hand},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Yawgmoth, Thran Physician", "Gray Ogre", "Craw Wurm"]);
+    let yawgmoth = s.force_permanent_on_battlefield(0, "Yawgmoth, Thran Physician");
+    clear_summoning_sickness(&mut s, yawgmoth);
+    let fodder = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let (life, cards) = (s.life(0), hand(&s, 0).len());
+    activate(&mut s, yawgmoth, 0);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    s.assert_life(0, life - 1);
+    assert!(s.game().state.permanents[fodder].is_none());
+    assert_eq!(counters_of(&s, wurm, CounterKind::MinusOneMinusOne), 0);
+    assert_eq!(hand(&s, 0).len(), cards + 1);
+}
+
+/// Protection from Humans names only the creature type: a spell cast by a
+/// player (not a Human creature) still targets Yawgmoth.
+#[test]
+fn yawgmoth_can_be_targeted_by_a_player_spell() {
+    let mut s = five_color_setup(&["Yawgmoth, Thran Physician", "Lightning Bolt"]);
+    let yawgmoth = s.force_permanent_on_battlefield(0, "Yawgmoth, Thran Physician");
+    crate::support::play::bolt(&mut s, yawgmoth);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::permanent(&s, yawgmoth).damage, 3);
+}
+
+/// Graveshifter returns up to one creature card from the graveyard, or nothing.
+#[test]
+fn graveshifter_returns_a_creature_card_or_nothing() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        play::{enter_and_settle, enter_until_target, resolve_everything},
+    };
+    let mut s = five_color_unfunded_setup(&["Graveshifter", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Graveshifter");
+    assert_eq!(s.battlefield_permanents_named(0, "Graveshifter").len(), 1);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    enter_until_target(&mut s, "Graveshifter");
+    s.step_action(0);
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::select_card(&mut s, ogre);
+    resolve_everything(&mut s);
+    assert!(s.game().state.zones.contains(
+        crate::support::inspect::now(&s, ogre),
+        ZoneType::Hand,
+        PlayerId(0)
+    ));
+}
+
+/// "You may return target creature card": the target is mandatory when one exists, but
+/// the return itself is declined on resolution and the card stays in the graveyard.
+#[test]
+fn graveshifter_may_decline_the_return_it_targeted() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::zone_of,
+        play::{choose, enter_until_target, resolve_everything, resolve_top},
+    };
+    let mut s = five_color_unfunded_setup(&["Graveshifter", "Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    enter_until_target(&mut s, "Graveshifter");
+    s.step_action(0);
+    resolve_top(&mut s);
+    choose(&mut s, |a| {
+        matches!(a, managym::agent::action::Action::Decline { .. })
+    });
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+/// Sword of Sinew and Steel: +2/+2, and a connecting equipped creature may
+/// destroy one planeswalker and one artifact (either controller's).
+#[test]
+fn sword_of_sinew_and_steel_destroys_a_planeswalker_and_an_artifact_on_connect() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, permanent_of},
+        play::{activate, attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[
+        "Sword of Sinew and Steel",
+        "Gray Ogre",
+        "Chandra, Torch of Defiance",
+        "Sol Ring",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let sword = s.force_permanent_on_battlefield(0, "Sword of Sinew and Steel");
+    let walker = s.force_permanent_on_battlefield(1, "Chandra, Torch of Defiance");
+    crate::support::game::set_counters(
+        &mut s,
+        walker,
+        managym::state::permanent::CounterKind::Loyalty,
+        4,
+    );
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let (walker_c, ring_c, sword_c) = (card_of(&s, walker), card_of(&s, ring), card_of(&s, sword));
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    assert!(s.choose_target(Target::Permanent(walker)));
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    assert!(
+        permanent_of(&s, walker_c).is_none(),
+        "planeswalker destroyed"
+    );
+    assert!(permanent_of(&s, ring_c).is_none(), "artifact destroyed");
+    assert!(permanent_of(&s, sword_c).is_some());
+}
+
+/// Protection from black and red stops damage, enchanting/equipping, blocking
+/// and targeting only (CR 702.16b): a nontargeting black spell still shrinks
+/// the equipped creature, while a targeted red spell cannot choose it.
+#[test]
+fn sword_of_sinew_and_steel_protection_only_stops_targeting_by_its_colors() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, move_to_hand},
+        inspect::counters_of,
+        play::{activate, cast, cast_card, choose_mode, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&[
+        "Sword of Sinew and Steel",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Black Sun's Zenith",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let sword = s.force_permanent_on_battlefield(0, "Sword of Sinew and Steel");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+
+    s.set_player_mana_pool(0, "R");
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(
+        !s.choose_target(Target::Permanent(ogre)),
+        "a red spell cannot target the equipped creature"
+    );
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+
+    s.set_player_mana_pool(0, "BB2");
+    cast(&mut s, "Black Sun's Zenith");
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::MinusOneMinusOne), 2);
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
 }

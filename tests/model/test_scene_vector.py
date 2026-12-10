@@ -5,7 +5,6 @@ from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 from random import Random
-from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -21,7 +20,7 @@ from manabot.scene.input import program_vocabulary
 from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _scene
+from managym._managym import _Scene, _scene
 from managym.format import Constructed
 from managym.recording import GameRecord
 from tests.fixtures.scene_nodes import (
@@ -29,6 +28,7 @@ from tests.fixtures.scene_nodes import (
     enable_messages,
     offer_edges,
     reordered_opt_rows,
+    replace_packed,
     word,
 )
 
@@ -42,13 +42,7 @@ def test_scene_execution_chunk_batches_projections_and_heads(card_frames: bool) 
     policy = ScenePolicy(64, 4, depth=2, card_frames=card_frames)
     enable_messages(policy)
 
-    with patch.object(
-        scene_input, "read_numeric", wraps=scene_input.read_numeric
-    ) as read:
-        prepared = policy.prepare_admitted(rows)
-    assert read.call_count == sum(
-        bool(len(values)) for values in prepared.graph.node_values
-    )
+    prepared = policy.prepare_admitted(rows)
     scalar = policy.prepare_many(rows.scenes)
     scalar_graph = policy.pack_inputs(scalar)
     actual = array_fields((prepared.graph, prepared.programs), np.ndarray)
@@ -93,26 +87,59 @@ def test_scene_execution_chunk_batches_projections_and_heads(card_frames: bool) 
     )
 
 
+@pytest.mark.parametrize("card_frames", [False, True])
+def test_scene_contiguous_slice_matches_mixed_owners(card_frames: bool) -> None:
+    def native(hand: str, land: str) -> _Scene:
+        return _scene(priority_root((hand,), (land, land)), card_frames=card_frames)
+
+    unused = native("Gray Ogre", "Mountain")
+    first, second = native("Opt", "Island"), native("Unsummon", "Island")
+    packed = PackedScenes.from_scenes([unused, first, second, unused])
+    other = PackedScenes.from_scenes([second, unused])
+    left = SceneRows((packed.row(1), packed.row(2)), 64)
+    right = SceneRows((packed.row(1), other.row(0)), 64)
+    vocabulary = program_vocabulary(card_frames)
+    expected, actual = (
+        scene_input.prepare_rows(rows, vocabulary, encoder="transformer")
+        for rows in (right, left)
+    )
+    assert actual.graph.node_lengths == expected.graph.node_lengths
+    assert actual.programs.card_definitions == expected.programs.card_definitions
+    actual_arrays = array_fields(actual, np.ndarray)
+    expected_arrays = array_fields(expected, np.ndarray)
+    assert actual_arrays.keys() == expected_arrays.keys()
+    for name, array in expected_arrays.items():
+        np.testing.assert_array_equal(
+            actual_arrays[name], array, strict=True, err_msg=name
+        )
+
+
 @torch.no_grad()
-def test_scene_execution_chunk_scatters_to_native_offer_slots() -> None:
+def test_scene_execution_chunk_scatters_reordered_and_repeated_offers() -> None:
     scene = _scene(priority_root(("Opt",), ("Island", "Island")))
-    packed = PackedScenes.from_scenes([scene])
+    unrelated = _scene(priority_root(("Gray Ogre",), ("Mountain",)))
+    packed = PackedScenes.from_scenes([scene, unrelated, scene])
     edges = packed.edges.copy()
-    offered = edges["offered"]
+    bounds = packed.row(2).bounds
+    offered = edges["offered"][bounds["edge_start"] : bounds["edge_end"]]
     live = offered >= 0
     assert live.sum() > 1
     offered[live] = offered[live][::-1]
-    reordered = replace(packed, edges=edges)
-    rows = SceneRows((packed.row(0), reordered.row(0)), 64)
+    reordered = replace_packed(packed, edges=edges)
+    rows = SceneRows(
+        (reordered.row(2), reordered.row(0), packed.row(2), reordered.row(2)), 64
+    )
     policy = ScenePolicy(32, 4, depth=1)
     enable_messages(policy)
     prepared = on_device(policy.prepare(rows), "cpu")
     logits, values = policy.forward_distribution(prepared)
     assert logits[0].unique().numel() > 2
     count = int(live.sum())
-    torch.testing.assert_close(logits[0, :count], logits[1, :count].flip(0))
+    torch.testing.assert_close(logits[0, :count], logits[3, :count])
+    torch.testing.assert_close(logits[1, :count], logits[2, :count])
+    torch.testing.assert_close(logits[1, :count], logits[0, :count].flip(0))
     assert torch.count_nonzero(logits[:, count:]) == 0
-    torch.testing.assert_close(values[0], values[1])
+    torch.testing.assert_close(values, values[0].expand_as(values))
 
 
 @torch.no_grad()

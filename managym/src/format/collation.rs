@@ -533,7 +533,7 @@ mod tests {
     fn sets_lists_only_sets_that_open() {
         assert_eq!(
             BoosterCollation::sets(),
-            ["fdn", "fra", "hob", "tla", "vow"]
+            ["fdn", "fra", "hob", "tla", "tmt", "vow"]
         );
     }
 

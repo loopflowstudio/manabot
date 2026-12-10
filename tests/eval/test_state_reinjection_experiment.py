@@ -7,9 +7,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from etude.checkpoints import CheckpointRecord
-from etude.controller.declarations import asked, read_experiment, read_training_jobs
 from etude.eval.records import CheckpointPlayer, Code, Tournament
 from etude.jobs import Checkpoints, ExperimentState, OutMember, TrainingRunSummary
+from etude.reconciler.declarations import asked, read_experiment, read_training_jobs
 from etude.records import ArtifactRef
 import pytest
 

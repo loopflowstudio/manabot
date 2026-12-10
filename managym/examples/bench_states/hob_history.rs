@@ -1,7 +1,7 @@
 //! HOB event-history and payment boards.
 use super::{
     actions, before_resolution, combat, first_action, follow, hob, Action, ActionSpaceKind, Env,
-    PlayerId, Recipe, Seat,
+    PlayerId, Recipe, Seat, State,
 };
 use managym::state::{
     effect::{EffectDuration, Modification},
@@ -9,18 +9,32 @@ use managym::state::{
     permanent::{CounterKind, EntryChoice, Parity},
 };
 
-pub(super) const STATES: &[(&str, &str)] = &[
-    ("storied-bifur-dwarves", "Bifur enters alongside Fíli, Thorin, N Iron Hills Blacksmiths and N Equipment"),
-    ("dain-attack-tax", "N Gray Ogres attack storied Dáin with N lands available for the joint tax"),
-    ("bolgs-company-goblin-payment", "Bolg's Company with N Goblins, a Weavemaster, N Elves and Stir Up Trouble"),
-    ("kili-mauler-equip-pricing", "Storied Kíli and Dwarven Mauler alongside N Cutlasses and N other creatures"),
-    ("elrond-mana-triggers-and-bee-wipe", "N Llanowar Elves pay into Black Sun's Zenith beside Elrond, Great Fierce Bee, The Great Goblin and N Goblins"),
-    ("gollum-modes-and-key-legendaries", "Key to the Side-Door with N distinct legends and their namesakes, two N-card graveyards, Master's Councillors and an opposing even Gollum"),
+pub(super) const STATES: &[State] = &[
+    State::new(
+        "storied-bifur-dwarves",
+        "Bifur enters alongside Fíli, Thorin, N Iron Hills Blacksmiths and N Equipment",
+    ),
+    State::new(
+        "dain-attack-tax",
+        "N Gray Ogres attack storied Dáin with N lands available for the joint tax",
+    ),
+    State::new(
+        "bolgs-company-goblin-payment",
+        "Bolg's Company with N Goblins, a Weavemaster, N Elves and Stir Up Trouble",
+    ),
+    State::new(
+        "kili-mauler-equip-pricing",
+        "Storied Kíli and Dwarven Mauler alongside N Cutlasses and N other creatures",
+    ),
+    State::new(
+        "elrond-mana-triggers-and-bee-wipe",
+        "N Llanowar Elves pay into Black Sun's Zenith beside Elrond, Great Fierce Bee, The Great Goblin and N Goblins",
+    ),
+    State::new(
+        "gollum-modes-and-key-legendaries",
+        "Key to the Side-Door with N distinct legends and their namesakes, two N-card graveyards, Master's Councillors and an opposing even Gollum",
+    ),
 ];
-
-pub(super) fn contains(name: &str) -> bool {
-    STATES.iter().any(|&(state, _)| state == name)
-}
 
 pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
     let [seat, opponent] = seats;

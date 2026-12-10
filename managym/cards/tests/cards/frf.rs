@@ -32,6 +32,33 @@ fn humble_defector_draws_two_then_its_target_opponent_gains_control_only_on_your
 }
 
 #[test]
+fn humble_defector_can_respond_and_draws_even_if_removed_before_resolution() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, zone_of},
+        play::{cast, resolve_top, target_opponent},
+    };
+
+    let mut s = five_color_setup(&["Humble Defector", "Lightning Bolt"]);
+    let defector = s.force_permanent_on_battlefield(0, "Humble Defector");
+    let card = card_of(&s, defector);
+    clear_summoning_sickness(&mut s, defector);
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, defector, 0);
+    target_opponent(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, hand + 2);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    s.assert_life(1, 20);
+    settle(&mut s);
+    s.assert_life(1, 17);
+}
+
+#[test]
 fn foundations_5e_valorous_stance() {
     use crate::support::game::{five_color_setup, until_end_of_turn};
     use crate::support::inspect::{card_of, keywords, mode_labels, offered_targets, zone_of};

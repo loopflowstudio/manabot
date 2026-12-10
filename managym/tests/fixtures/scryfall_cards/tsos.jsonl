@@ -1,0 +1,4 @@
+{"id":"57b98846-85e3-47c7-a903-29953d0b0e8a","set":"tsos","layout":"token","name":"Elemental","type_line":"Token Creature — Elemental","mana_cost":"","colors":["R","U"],"power":"3","toughness":"3","oracle_text":"Flying","keywords":["Flying"]}
+{"id":"877f7ddb-ed70-41a0-b845-d9bf8ac65f9b","set":"tsos","layout":"token","name":"Spirit","type_line":"Token Creature — Spirit","mana_cost":"","colors":["R","W"],"power":"2","toughness":"2","oracle_text":"","keywords":[]}
+{"id":"ba854032-6ad2-4654-990a-64006e7f92fd","set":"tsos","layout":"token","name":"Pest","type_line":"Token Creature — Pest","mana_cost":"","colors":["B","G"],"power":"1","toughness":"1","oracle_text":"Whenever this token attacks, you gain 1 life.","keywords":[]}
+{"id":"bab52920-9d67-4cd4-9015-6e645ff9764f","set":"tsos","layout":"token","name":"Inkling","type_line":"Token Creature — Inkling","mana_cost":"","colors":["B","W"],"power":"1","toughness":"1","oracle_text":"Flying","keywords":["Flying"]}

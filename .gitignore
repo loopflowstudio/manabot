@@ -21,6 +21,7 @@ academy/ui/.svelte-kit/
 academy/ui/build/
 academy/ui/.vite/
 .runs/
+/manabot/tactics/admitted.lock
 
 # claude-code session worktrees (local harness artifacts)
 .claude/worktrees/

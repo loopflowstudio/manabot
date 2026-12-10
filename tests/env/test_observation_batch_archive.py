@@ -20,11 +20,15 @@ def batch() -> managym.ObservationBatch:
     for _ in range(33):
         obs = env.step(0)[0]
         memory = env.decision_memory_counts()[env.current_agent_index()]
-        if obs.turn.turn_number > opening.turn.turn_number and all(memory):
+        if (
+            obs.turn.turn_number > opening.turn.turn_number
+            and all(memory)
+            and obs.stack_objects
+        ):
             break
     else:
         pytest.fail(
-            "Expected a later turn with live rows in every decision memory table"
+            "Expected a later turn with a stack entry and live decision memory rows"
         )
     layout = managym.ObservationLayout(
         policy_history=True,
@@ -45,7 +49,10 @@ def test_archive_roundtrip_preserves_live_rows_and_layout(
     batch: managym.ObservationBatch,
 ) -> None:
     fields = batch.layout.csr_fields["player_turn_state"]
-    assert fields[-1][:2] == ("flipped_coin", "uint8")
+    assert [name for name, _, _ in fields[-2:]] == [
+        "flipped_coin",
+        "plays_outside_hand",
+    ]
     dtype = np.dtype([(name, kind) for name, kind, _ in fields])
     values = batch.tables()["player_turn_state"][2]
     rows = np.frombuffer(values, dtype).reshape(-1, 2)
@@ -103,7 +110,12 @@ def test_format_one_archive_without_new_limits() -> None:
 OCCURRENCES = {
     "agent_player": ("additional_end_steps",),
     "opponent_player": ("additional_end_steps",),
-    "player_turn_state": ("combat_phases", "end_steps", "flipped_coin"),
+    "player_turn_state": (
+        "combat_phases",
+        "end_steps",
+        "flipped_coin",
+        "plays_outside_hand",
+    ),
 }
 TURN_BEFORE_EQUIP = ("equip_abilities_activated", "max_attack_batch_power")
 TURN_BEFORE_COMBAT_DAMAGE = ("combat_damage_taken", *TURN_BEFORE_EQUIP)
@@ -141,29 +153,55 @@ FRA_TABLE_SUFFIXES = {
 }
 
 
+def pre_tmt(schema: str, older: dict[str, tuple[str, ...]], *, id: str):
+    suffixes = dict(older)
+    turn = suffixes.get("player_turn_state", ())
+    if "plays_outside_hand" not in turn:
+        suffixes["player_turn_state"] = (*turn, "plays_outside_hand")
+    suffixes["stack"] = (*older.get("stack", ()), "sneak_defender")
+    for key in ("agent_permanents", "opponent_permanents"):
+        suffixes[key] = (*older.get(key, ()), "kicked")
+    return pytest.param(schema, suffixes, id=id)
+
+
 def before_occurrences(schema: str, older: dict[str, tuple[str, ...]], *, id: str):
     suffixes = {"relations": ("mana_remaining",)}
     suffixes.update(
         (key, (*older.get(key, ()), *OCCURRENCES.get(key, ())))
         for key in older.keys() | OCCURRENCES.keys()
     )
-    return pytest.param(schema, suffixes, id=id)
+    return pre_tmt(schema, suffixes, id=id)
 
 
 @pytest.mark.parametrize(
     ("schema", "suffixes"),
     [
         pytest.param(
+            "584a0ab4a79bfa7f9bc63cd35a8d978f3519a6b3f628b0cd6258fa999b579043",
+            {"player_turn_state": ("plays_outside_hand",)},
+            id="pre-plays-outside-hand",
+        ),
+        pre_tmt(
+            "fa101c9beca83b9799d47eccc1e09d280bee851d55d3eb31b1ea95f7a1a5969e",
+            {},
+            id="pre-tmt-1",
+        ),
+        pre_tmt(
+            "7c65ddb043154e3c2dae530cabfb9c6e4cdd1e39578d4df46a6b0ce4fa249cd1",
+            {},
+            id="pre-counter-put-facts",
+        ),
+        pre_tmt(
             "ecdc3b4b37ae8548c587aa52748c6b5e562503e97d8bdc8601fedc3a3348f18b",
             {"player_turn_state": ("flipped_coin",)},
             id="pre-flipped-coin",
         ),
-        pytest.param(
+        pre_tmt(
             "a55ed29157d50f9017821852d3c38d98a84e811af0c24b8090e34ea5e843a61c",
             {"relations": ("mana_remaining",)},
             id="pre-mana-remaining",
         ),
-        pytest.param(
+        pre_tmt(
             "01b52e6527f79fc325177b99bb564aae29d8567d0196fc4625724342c16da5b5",
             {"relations": ("mana_remaining",), "player_turn_state": ("flipped_coin",)},
             id="pre-coin-and-mana-remaining",

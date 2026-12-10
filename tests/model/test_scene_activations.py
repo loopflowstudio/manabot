@@ -366,7 +366,7 @@ def test_discarded_card_stays_linked_to_thrill_of_possibility(
 
 
 @torch.no_grad()
-def test_clue_uses_its_printed_program_and_pays_before_drawing() -> None:
+def test_clue_uses_its_card_rules_program_and_pays_before_drawing() -> None:
     env = priority_root(("Forecasting Fortune Teller",), ("Island",) * 4)
     choose(env, "Forecasting Fortune Teller")
     resolve(env)
@@ -379,8 +379,8 @@ def test_clue_uses_its_printed_program_and_pays_before_drawing() -> None:
     clue = scene.nodes[source].definition
     assert clue is not None and definition_names(env)[clue] == "Clue Token"
     policy = ScenePolicy(32, 4).eval()
-    _, printed = policy.vocabulary.catalog.printed[clue]
-    assert tuple(literal_parts(activate)[0].text) == printed
+    _, rules = policy.vocabulary.catalog.card_rules[clue]
+    assert tuple(literal_parts(activate)[0].text) == rules
     position = policy.prepare(scene)
     assert clue in position.programs.card_definitions
     logits, value = policy(position)
@@ -401,7 +401,7 @@ def test_clue_uses_its_printed_program_and_pays_before_drawing() -> None:
     ability = stacked.nodes[about(stacked)]
     assert ability.kind == word("NodeKind", "Effect") and ability.definition == clue
     (body,) = ability.programs
-    assert any(printed[i : i + len(body)] == tuple(body) for i in range(len(printed)))
+    assert any(rules[i : i + len(body)] == tuple(body) for i in range(len(rules)))
     resolve(env)
     after = env.observation_for_player(seat)
     assert after.agent.zone_counts[managym.ZoneEnum.HAND] == hand + 1
@@ -462,7 +462,7 @@ def test_canyon_crawler_swampcycling_pays_and_offers_its_search() -> None:
     policy = ScenePolicy(32, 4).eval()
     assert (
         tuple(literal_parts(activate)[0].text)
-        in policy.vocabulary.catalog.printed[definition]
+        in policy.vocabulary.catalog.card_rules[definition]
     )
     position = policy.prepare(scene)
     assert definition in position.programs.card_definitions
@@ -576,7 +576,7 @@ def test_kaito_binds_the_optional_target_then_draws_and_discards() -> None:
             assert discard.nodes[edge.source].kind == word("NodeKind", "Effect")
             assert printing(names, discard, edge.source) == kaito
             (effect,) = discard.nodes[edge.source].programs
-            for token in ("Modification::CantBeBlocked", "EffectDuration::EndOfTurn"):
+            for token in ("Restriction::CantBeBlocked", "EffectDuration::EndOfTurn"):
                 assert (
                     TOKEN_KINDS["variant"],
                     managym.catalog_token_value(token),

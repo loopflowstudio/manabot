@@ -44,11 +44,20 @@ impl CastPermissionData {
             play_lands: grant.terms.play_lands,
             pay_life: grant.terms.cost == PlayCost::PayLifeManaValue,
             put_lore_counter_on_source: grant.terms.condition
-                == Some(crate::state::ability::Condition::PutLoreCounterOnSourceThisTurn)
-                && grant
-                    .source
-                    .is_some_and(|source| game.state.turn.put_lore_counter_on(caster, source)),
+                == Some(
+                    crate::state::ability::Condition::PutCounterOnSourceThisTurn {
+                        kind: Some(crate::state::permanent::CounterKind::Lore),
+                    },
+                )
+                && grant.source.is_some_and(|source| {
+                    game.state.turn.put_counter_on(
+                        caster,
+                        source,
+                        Some(crate::state::permanent::CounterKind::Lore),
+                    )
+                }),
             until_your_next_end_step: grant.until == PlayDuration::UntilYourNextEndStep,
+            one_of: grant.group.is_some(),
             condition: grant.terms.condition.as_ref().map(|condition| {
                 crate::agent::ability_description::condition_text("permanent", condition)
             }),
@@ -100,6 +109,8 @@ pub(crate) struct PlayGrantExtension<'a> {
     pub(crate) put_lore_counter_on_source: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) until_your_next_end_step: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) one_of: bool,
 }
 
 impl<'a> PlayGrantTerms<'a> {
@@ -125,6 +136,7 @@ impl<'a> PlayGrantTerms<'a> {
             pay_life,
             put_lore_counter_on_source,
             until_your_next_end_step,
+            one_of,
             condition,
         } = grant;
         let extension = PlayGrantExtension {
@@ -135,6 +147,7 @@ impl<'a> PlayGrantTerms<'a> {
             pay_life: *pay_life,
             put_lore_counter_on_source: *put_lore_counter_on_source,
             until_your_next_end_step: *until_your_next_end_step,
+            one_of: *one_of,
         };
         Self {
             terms: (

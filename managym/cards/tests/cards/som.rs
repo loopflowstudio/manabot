@@ -362,7 +362,7 @@ fn cr_111_12_mimic_vat_needs_an_imprint_to_create_a_token() {
     use crate::support::{
         game::move_card,
         inspect::{card_of, zone_of},
-        play::{activate, resolve_top, spend_colorless},
+        play::{activate, resolve_top, select_card, spend_colorless},
     };
     use managym::state::{card::Keyword, zone::ZoneType};
 
@@ -402,6 +402,8 @@ fn cr_111_12_mimic_vat_needs_an_imprint_to_create_a_token() {
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
     activate(&mut s, vat, 0);
     spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, ogre_card);
     settle(&mut s);
     let copy = s.battlefield_permanents_named(0, "Gray Ogre")[0];
     assert!(s.game().characteristics(copy).keywords.has(Keyword::Haste));
@@ -450,7 +452,7 @@ fn cr_713_8c_mimic_vat_makes_one_choice_for_both_meld_cards() {
         cards::meld_chittering_host,
         game::five_color_setup,
         inspect::zone_of,
-        play::{cast, choose_mode, pass_until, spend_colorless},
+        play::{activate, cast, choose_mode, pass_until, select_card, spend_colorless},
     };
     use managym::{
         agent::action::ActionSpaceKind,
@@ -489,6 +491,269 @@ fn cr_713_8c_mimic_vat_makes_one_choice_for_both_meld_cards() {
         for card in cards {
             assert_eq!(zone_of(&branch, card), Some(zone));
         }
+        if mode == 0 {
+            let vat = branch.battlefield_permanents_named(0, "Mimic Vat")[0];
+            branch.set_player_mana_pool(0, "3");
+            activate(&mut branch, vat, 0);
+            spend_colorless(&mut branch);
+            pass_until(&mut branch, ActionSpaceKind::LookAndSelect);
+            for (card, name, other) in [
+                (cards[0], "Graf Rats", "Midnight Scavengers"),
+                (cards[1], "Midnight Scavengers", "Graf Rats"),
+            ] {
+                let mut line = branch.clone();
+                select_card(&mut line, card);
+                settle(&mut line);
+                assert_eq!(line.battlefield_permanents_named(0, name).len(), 1);
+                assert!(line.battlefield_permanents_named(0, other).is_empty());
+                assert!(cards
+                    .iter()
+                    .all(|&card| zone_of(&line, card) == Some(ZoneType::Exile)));
+            }
+        }
+    }
+}
+
+#[test]
+fn mimic_vat_checks_the_imprint_on_resolution_and_exiles_the_next_end_step() {
+    use crate::support::{
+        game::{move_card, until_end_of_turn},
+        inspect::{card_of, keywords, zone_of},
+        play::{
+            activate, counter_stacked_ability, pass_until, resolve_top, select_card,
+            spend_colorless,
+        },
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            card::{CardType, Keyword},
+            effect::{EffectDuration, Modification},
+            game_object::PlayerId,
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["Mimic Vat", "Gray Ogre", "Prophetic Prism"]);
+    let vat = s.force_permanent_on_battlefield(0, "Mimic Vat");
+    let vat_card = card_of(&s, vat);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre = card_of(&s, ogre);
+    move_card(&mut s, ogre, ZoneType::Graveyard);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    s.advance_to_active_step(0, StepKind::End);
+    s.set_player_mana_pool(0, "3");
+    activate(&mut s, vat, 0);
+    spend_colorless(&mut s);
+
+    let prism = s.force_permanent_on_battlefield(1, "Prophetic Prism");
+    let prism_card = card_of(&s, prism);
+    until_end_of_turn(
+        &mut s,
+        prism,
+        Modification::AddTypes(vec![CardType::Creature]),
+    );
+    until_end_of_turn(&mut s, prism, Modification::pump(2, 2));
+    assert!(s.game().characteristics(prism).types.is_creature());
+    move_card(&mut s, prism_card, ZoneType::Graveyard);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, prism_card), Some(ZoneType::Exile));
+
+    let hand = s.zone_size(0, ZoneType::Hand);
+    resolve_top(&mut s);
+    select_card(&mut s, prism_card);
+    settle(&mut s);
+    let [token] = s.battlefield_permanents_named(0, "Prophetic Prism")[..] else {
+        panic!("expected one Prism token");
+    };
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert!(!s.game().characteristics(token).types.is_creature());
+    assert!(keywords(&s, token).has(Keyword::Haste));
+    move_card(&mut s, vat_card, ZoneType::Graveyard);
+    move_card(&mut s, prism_card, ZoneType::Graveyard);
+    let affected = s.game().affected_permanent(token).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [affected],
+        Modification::Control,
+        EffectDuration::Indefinite,
+    );
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Prophetic Prism"),
+        [token]
+    );
+    s.advance_to_active_step(1, StepKind::End);
+    let mut countered = s.clone();
+    counter_stacked_ability(&mut countered);
+    countered.advance_to_active_step(0, StepKind::End);
+    settle(&mut countered);
+    assert_eq!(
+        countered.battlefield_permanents_named(1, "Prophetic Prism"),
+        [token]
+    );
+    assert!(keywords(&countered, token).has(Keyword::Haste));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Prophetic Prism")
+        .is_empty());
+}
+
+#[test]
+fn mimic_vat_imprints_a_manifested_instant_but_cannot_create_its_token() {
+    use crate::support::{
+        game::{move_card, move_to_hand},
+        inspect::zone_of,
+        play::{activate, pass_until, resolve_top, select_card, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Mimic Vat", "Lightning Bolt"]);
+    let vat = s.force_permanent_on_battlefield(0, "Mimic Vat");
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    let manifest = s.game_mut().manifest(bolt, PlayerId(0));
+    move_card(&mut s, manifest, ZoneType::Graveyard);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    let permanents = s.zone_size(0, ZoneType::Battlefield);
+    activate(&mut s, vat, 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, bolt);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Battlefield), permanents);
+    assert!(s.game().state.delayed_triggers.is_empty());
+}
+
+#[test]
+fn mimic_vat_orders_simultaneous_deaths_and_can_keep_its_imprint() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, zone_of},
+        play::{pass_until, resolve_top, spend_colorless},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Mimic Vat",
+        "Gray Ogre",
+        "Hill Giant",
+        "Bear Cub",
+        "Day of Judgment",
+    ]);
+    s.force_permanent_on_battlefield(0, "Mimic Vat");
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let cub = card_of(&s, cub);
+    move_card(&mut s, cub, ZoneType::Graveyard);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let cards = [card_of(&s, ogre), card_of(&s, giant)];
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.action_space().actions.len(), 2);
+    let mut first_imprinted = Vec::new();
+    for order in [0, 1] {
+        let mut line = s.clone();
+        line.step_action(order);
+        pass_until(&mut line, ActionSpaceKind::Modal);
+        let mut decline = line.clone();
+        choose_mode(&mut decline, 1);
+        assert_eq!(zone_of(&decline, cub), Some(ZoneType::Exile));
+        choose_mode(&mut line, 0);
+        assert_eq!(zone_of(&line, cub), Some(ZoneType::Graveyard));
+        let (first, last) = if zone_of(&line, cards[0]) == Some(ZoneType::Exile) {
+            (cards[0], cards[1])
+        } else {
+            (cards[1], cards[0])
+        };
+        first_imprinted.push(first);
+
+        let mut moved = line.clone();
+        move_card(&mut moved, last, ZoneType::Exile);
+        resolve_top(&mut moved);
+        assert_eq!(moved.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(zone_of(&moved, first), Some(ZoneType::Exile));
+
+        pass_until(&mut line, ActionSpaceKind::Modal);
+        choose_mode(&mut line, 0);
+        assert_eq!(zone_of(&line, first), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&line, last), Some(ZoneType::Exile));
+    }
+    assert_ne!(first_imprinted[0], first_imprinted[1]);
+}
+
+#[test]
+fn mimic_vat_token_reruns_entry_and_does_not_copy_x() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, counters, observed, permanent_of, top_spell},
+        play::{
+            activate, choose_entry_value, pass_until, resolve_top, select_card, spend_colorless,
+        },
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    for (donor, original_counters, token_counters) in [
+        ("Wildwood Scourge", 4, 0),
+        ("Adaptive Automaton", 0, 0),
+        ("Mossborn Hydra", 1, 1),
+        ("Wall of Omens", 0, 0),
+    ] {
+        let mut s = five_color_setup(&["Mimic Vat", "Anthem of Champions", donor]);
+        let vat = s.force_permanent_on_battlefield(0, "Mimic Vat");
+        s.force_permanent_on_battlefield(0, "Anthem of Champions");
+        let donor_card = cast(&mut s, donor);
+        if donor == "Wildwood Scourge" {
+            choose_mode(&mut s, 4);
+            assert_eq!(top_spell(&s).x, 4);
+        }
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        if donor == "Adaptive Automaton" {
+            choose_entry_value(&mut s, "Elf");
+        }
+        settle(&mut s);
+        let original = permanent_of(&s, donor_card).unwrap();
+        assert_eq!(counters(&s, original), original_counters);
+        move_card(&mut s, donor_card, ZoneType::Graveyard);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        activate(&mut s, vat, 0);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        select_card(&mut s, donor_card);
+        if donor == "Adaptive Automaton" {
+            choose_entry_value(&mut s, "Goblin");
+        }
+        settle(&mut s);
+        let [copy] = s.battlefield_permanents_named(0, donor)[..] else {
+            panic!("expected one imprinted token");
+        };
+        assert_ne!(card_of(&s, copy).slot(), donor_card.slot());
+        assert_eq!(counters(&s, copy), token_counters);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand + usize::from(donor == "Wall of Omens")
+        );
+        if donor == "Wildwood Scourge" {
+            assert_eq!(observed(&s, copy).mana_value(), 1);
+        } else if donor == "Adaptive Automaton" {
+            assert!(s.game().characteristics(copy).has_subtype("Goblin"));
+            assert!(!s.game().characteristics(copy).has_subtype("Elf"));
+        }
     }
 }
 
@@ -500,7 +765,7 @@ fn mimic_vat_clone_token_copies_anew_and_a_moved_card_is_not_imprinted() {
     use crate::support::{
         game::move_card,
         inspect::{card_of, permanent_of, zone_of},
-        play::{activate, bolt, cast_clone_as, resolve_top, spend_colorless},
+        play::{activate, bolt, cast_clone_as, resolve_top, select_card, spend_colorless},
     };
     use managym::state::{game_object::Target, zone::ZoneType};
 
@@ -544,6 +809,7 @@ fn mimic_vat_clone_token_copies_anew_and_a_moved_card_is_not_imprinted() {
     activate(&mut s, vat, 0);
     spend_colorless(&mut s);
     resolve_top(&mut s);
+    select_card(&mut s, clone_card);
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     let token = s.battlefield_permanents_named(0, "Gray Ogre");

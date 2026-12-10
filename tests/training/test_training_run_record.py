@@ -13,7 +13,7 @@ from unittest.mock import Mock
 from etude.errors import LauncherError
 from etude.launch.storage.files import select_output
 from etude.out import MEMBERSHIP, OutFiles
-from etude.records import Continuation
+from etude.records import Continuation, RunRecord
 from etude.run import sync
 from etude.spec import Input
 from etude.storage import DirectoryStorage, run_prefix
@@ -61,6 +61,7 @@ from manabot.training.rollout.snapshots import (
     SnapshotConfig,
 )
 from manabot.training.state import policy_sources, run_record, training_setup
+from manabot.training.state.learner_checkpoint import AdmittedLearner
 from manabot.training.state.policy_sources import learner_digest
 from managym import WORLD_SETUP, Deck
 from tests.fixtures.training_records import recording
@@ -420,7 +421,7 @@ def test_child_retains_inherited_save_after_parent_recovery(
     monkeypatch.delenv("ETUDE_OUT", raising=False)
     with open_run(run=parent_address) as run:
         self_play(settings, run, updates=1)
-        parent = run.files.run_file()
+        parent = RunRecord.read(run.files.root)
         assert parent is not None and parent.id == parent_address
         parent_out = run.out
     parent_records = parent_out / parent_path
@@ -782,9 +783,9 @@ def test_retry_uses_the_first_committed_warm_start(
         settings: SelfPlay,
         *,
         seed: int,
-        checkpoint: PolicyCheckpoint | None = None,
+        fork: AdmittedLearner | None = None,
     ) -> tuple[Learner[ActorCritic | ScenePolicy], ActorCritic | ScenePolicy | None]:
-        learner, ema = create(settings, seed=seed, checkpoint=checkpoint)
+        learner, ema = create(settings, seed=seed, fork=fork)
         assert isinstance(learner.agent, ActorCritic)
         torch.testing.assert_close(
             learner.agent.state_dict(), published, rtol=0, atol=0
@@ -856,7 +857,7 @@ def test_continued_child_uses_inputs_bound_to_the_inherited_save(
         seed=SEED,
     ) as run:
         self_play(settings, run, updates=1)
-        parent = run.files.run_file()
+        parent = RunRecord.read(run.files.root)
         assert parent is not None
         parent_out = run.out
 

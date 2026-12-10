@@ -383,10 +383,9 @@ impl Game {
             }
             StackObject::TriggeredAbility(ability) => match ability.acquired {
                 Some(grant) => self.coverage_grant(grant),
-                None if ability.inline.is_none() => Some(printed_trigger_key(
-                    ability.source_definition_id,
-                    ability.ability_index,
-                )),
+                None if ability.inline.is_none() => ability
+                    .source_definition_id
+                    .map(|id| printed_trigger_key(id, ability.ability_index)),
                 None => None,
             },
             StackObject::ActivatedAbility(_) => self.coverage_sink().stacked_key(stack),
@@ -503,11 +502,12 @@ mod tests {
         });
         let id = game.state.id_gen_mut().next_id();
         game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+            follows_departure: false,
             inherited_from: None,
             id,
             controller: player,
-            source_identity: AbilitySource::exact(source),
-            source_definition_id: face,
+            source_identity: Some(AbilitySource::exact(source)),
+            source_definition_id: Some(face),
             source_face: Some(Arc::new(printing)),
             source_lki: None,
             program: true,
@@ -519,7 +519,7 @@ mod tests {
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),
             context: None,
-            departed_spell: None,
+            departed: None,
             player: None,
             kicked: false,
             x: 0,
@@ -563,11 +563,12 @@ mod tests {
             });
             let id = game.state.id_gen_mut().next_id();
             game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+                follows_departure: false,
                 inherited_from: None,
                 id,
                 controller: player,
-                source_identity: AbilitySource::exact(source),
-                source_definition_id: face,
+                source_identity: Some(AbilitySource::exact(source)),
+                source_definition_id: Some(face),
                 source_face: Some(Arc::new(printing)),
                 source_lki: None,
                 program: true,
@@ -579,7 +580,7 @@ mod tests {
                 target_req_indices: Vec::new(),
                 target_divisions: Vec::new(),
                 context: None,
-                departed_spell: None,
+                departed: None,
                 player: None,
                 kicked: false,
                 x: 0,

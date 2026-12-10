@@ -3,9 +3,8 @@
 
 use super::layout_bindings::ObservationLayout;
 use super::observation_batch::ObservationBatch;
-use crate::policy_input::{
-    Admission, FloatSlab, Options, Projection, ProjectionConfig, RecordVocabulary,
-};
+use crate::policy_input::{Admission, Options, Projection, ProjectionConfig, RecordVocabulary};
+use crate::{FloatSlab, Slabs};
 use pyo3::{exceptions::PyValueError, ffi, prelude::*};
 use std::collections::BTreeMap;
 use std::ffi::{c_int, c_void};
@@ -141,7 +140,7 @@ enum Slab {
 }
 
 #[pyclass(name = "_PreparedBuffer", module = "managym._managym")]
-struct PreparedBuffer(Slab);
+pub(super) struct PreparedBuffer(Slab);
 
 #[pymethods]
 impl PreparedBuffer {
@@ -174,9 +173,34 @@ impl PreparedBuffer {
     }
 }
 
+pub(super) type SlabBuffers = [Py<PreparedBuffer>; 3];
+pub(super) type ArrayDescriptions = Vec<(String, usize, usize, Vec<usize>)>;
+
+pub(super) fn slab_buffers(
+    py: Python<'_>,
+    slabs: Slabs,
+) -> PyResult<(SlabBuffers, ArrayDescriptions)> {
+    let Slabs {
+        arrays,
+        floats,
+        indexes,
+        masks,
+    } = slabs;
+    let buffers = [
+        Py::new(py, PreparedBuffer(Slab::AlignedFloats(floats)))?,
+        Py::new(py, PreparedBuffer(Slab::Indexes(indexes)))?,
+        Py::new(py, PreparedBuffer(Slab::Masks(masks)))?,
+    ];
+    let descriptions = arrays
+        .into_iter()
+        .map(|a| (a.name, a.dtype, a.start, a.shape))
+        .collect();
+    Ok((buffers, descriptions))
+}
+
 type PreparedBuffers = (
-    [Py<PreparedBuffer>; 3],
-    Vec<(String, usize, usize, Vec<usize>)>,
+    SlabBuffers,
+    ArrayDescriptions,
     Vec<usize>,
     Vec<usize>,
     Option<Py<PreparedBuffer>>,
@@ -226,16 +250,7 @@ impl PolicyInput {
                 prepared
             })
             .map_err(PyValueError::new_err)?;
-        let slabs = [
-            Py::new(py, PreparedBuffer(Slab::AlignedFloats(out.floats)))?,
-            Py::new(py, PreparedBuffer(Slab::Indexes(out.indexes)))?,
-            Py::new(py, PreparedBuffer(Slab::Masks(out.masks)))?,
-        ];
-        let arrays = out
-            .arrays
-            .into_iter()
-            .map(|a| (a.name, a.dtype, a.start, a.shape))
-            .collect();
+        let (slabs, arrays) = slab_buffers(py, out.slabs)?;
         let definitions = out
             .definitions
             .map(|rows| Py::new(py, PreparedBuffer(Slab::Indexes(rows))))

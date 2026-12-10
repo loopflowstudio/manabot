@@ -39,71 +39,129 @@ def test_cache_only_accepts_the_pinned_snapshot(tmp_path, monkeypatch):
     assert (tmp_path / "fixture" / "TLA.json.gz").read_bytes() == raw
 
 
-def test_rarity_override_uses_printing_rarity_before_merging_oracle_ids(monkeypatch):
-    rarity_weights = {"common": 2, "uncommon": 1, "rare_or_mythic": 6}
-    monkeypatch.setattr(
-        refresh_collation,
-        "OVERRIDES",
-        {("tla", "arena", "wildcard"): {"rarity_weights": rarity_weights}},
+@pytest.mark.parametrize(
+    ("rare_weights", "expected"),
+    [
+        ({"rare_or_mythic": 6}, [[0, 3], [1, 3], [2, 1], [3, 2]]),
+        ({"rare": 8, "mythic": 1}, [[0, 3], [1, 6], [2, 2], [3, 1]]),
+    ],
+)
+def test_rarity_override_uses_printing_rarity_before_merging_oracle_ids(
+    monkeypatch, rare_weights, expected
+):
+    rarity_weights = {"common": 2, "uncommon": 1, **rare_weights}
+    monkeypatch.setitem(
+        refresh_collation.OVERRIDES,
+        ("tla", "arena", "wildcard"),
+        {"rarity_weights": rarity_weights},
     )
     printings = {
         uuid: {"identifiers": {"scryfallOracleId": oid}, "rarity": rarity}
         for uuid, oid, rarity in [
             ("c", "shared", "common"),
             ("u", "shared", "uncommon"),
-            ("r", "rare", "rare"),
+            ("r1", "rare1", "rare"),
+            ("r2", "rare2", "rare"),
             ("m", "mythic", "mythic"),
         ]
     }
     booster = {
-        "sheets": {"wildcard": {"cards": {"c": 13, "u": 7, "r": 10, "m": 5}}},
+        "sheets": {"wildcard": {"cards": {"c": 13, "u": 7, "r1": 6, "r2": 2, "m": 4}}},
         "boosters": [{"contents": {"wildcard": 1}, "weight": 1}],
     }
-    result = refresh_collation.build_booster(
-        "tla", "arena", booster, printings, {"shared": 0, "rare": 1, "mythic": 2}
-    )
+    index = {"shared": 0, "rare1": 1, "rare2": 2, "mythic": 3}
+    result = refresh_collation.build_booster("tla", "arena", booster, printings, index)
     assert result["sheets"]["wildcard"] == {
         "balance_colors": False,
         "fixed": False,
         "allow_duplicates": False,
-        "cards": [[0, 3], [1, 4], [2, 2]],
+        "cards": expected,
     }
 
     printings["u"]["rarity"] = "special"
     with pytest.raises(ValueError, match="unsupported rarity 'special'"):
-        refresh_collation.build_booster(
-            "tla", "arena", booster, printings, {"shared": 0, "rare": 1, "mythic": 2}
-        )
-
-
-def test_overrides_reject_unknown_keys_and_invalid_rarity_weights(monkeypatch):
-    printings = {
-        "c": {"identifiers": {"scryfallOracleId": "common"}, "rarity": "common"},
-        "u": {"identifiers": {"scryfallOracleId": "uncommon"}, "rarity": "uncommon"},
-    }
-    booster = {
-        "sheets": {"wildcard": {"cards": {"c": 1, "u": 1}}},
-        "boosters": [{"contents": {"wildcard": 1}, "weight": 1}],
-    }
-    index = {"common": 0, "uncommon": 1}
-
-    monkeypatch.setattr(
-        refresh_collation,
-        "OVERRIDES",
-        {("tla", "arena", "wildcard"): {"unknown_option": True}},
-    )
-    with pytest.raises(TypeError, match="unknown_option"):
         refresh_collation.build_booster("tla", "arena", booster, printings, index)
 
-    for bad_weights in (
-        {"common": 1},
-        {"common": 1, "uncommon": 1, "rare_or_mythic": 1},
-        {"common": 0, "uncommon": 1},
-    ):
-        monkeypatch.setattr(
-            refresh_collation,
-            "OVERRIDES",
-            {("tla", "arena", "wildcard"): {"rarity_weights": bad_weights}},
+
+def test_booster_rejects_unknown_sheet_option(monkeypatch):
+    monkeypatch.setitem(
+        refresh_collation.OVERRIDES,
+        ("tla", "arena", "wildcard"),
+        {"unknown_option": True},
+    )
+    with pytest.raises(TypeError, match="unknown_option"):
+        refresh_collation.build_booster(
+            "tla", "arena", {"sheets": {"wildcard": {}}}, {}, {}
         )
-        with pytest.raises(ValueError, match="expected positive integer weights"):
-            refresh_collation.build_booster("tla", "arena", booster, printings, index)
+
+
+@pytest.mark.parametrize(
+    "weights",
+    [
+        {"rare": 1},
+        {"rare_or_mythic": 1, "rare": 1},
+        {"rare_or_mythic": 1, "mythic": 1},
+        {"rare_or_mythic": 0},
+        {"rare_or_mythic": True},
+    ],
+)
+def test_rarity_override_requires_positive_integer_weights_for_each_bucket(weights):
+    with pytest.raises(ValueError, match="expected positive integer weights"):
+        refresh_collation.rescale_rarity(
+            {"r": 1, "m": 1},
+            {"r": {"rarity": "rare"}, "m": {"rarity": "mythic"}},
+            weights,
+            ("fin", "arena", "rareMythic"),
+        )
+
+
+def test_card_weights_add_remove_and_collapse_printings_before_rarity_override():
+    printings = {
+        uuid: {
+            "name": name,
+            "identifiers": {"scryfallOracleId": name},
+            "rarity": rarity,
+        }
+        for uuid, name, rarity in [
+            ("ua", "Peer", "uncommon"),
+            ("ub", "Peer", "uncommon"),
+            ("ca", "Collapse", "uncommon"),
+            ("cb", "Collapse", "uncommon"),
+            ("w", "Remove", "common"),
+            ("r", "Rare", "rare"),
+            ("sr", "Add", "rare"),
+            ("su", "Add", "uncommon"),
+        ]
+    }
+    cards = {"ua": 2, "ub": 4, "ca": 5, "cb": 7, "w": 8, "r": 1}
+    result = refresh_collation.build_sheet(
+        {"cards": cards},
+        printings,
+        {"Peer": 0, "Collapse": 1, "Remove": 2, "Rare": 3, "Add": 4},
+        ("fin", "arena", "sheet"),
+        card_weights={"Collapse": "Peer", "Remove": None, "Add": "Peer"},
+        rarity_weights={"uncommon": 3, "rare": 1},
+    )
+    assert result["cards"] == [[0, 1], [1, 1], [3, 1], [4, 1]]
+    assert cards == {"ua": 2, "ub": 4, "ca": 5, "cb": 7, "w": 8, "r": 1}
+
+
+@pytest.mark.parametrize(
+    "card_weights",
+    [{"Unknown": None}, {"Unknown": "Peer"}, {"Peer": "Unknown"}],
+)
+def test_card_weights_reject_unmatched_names(card_weights):
+    with pytest.raises(ValueError, match="card 'Unknown'"):
+        refresh_collation.build_sheet(
+            {"cards": {"u": 1}},
+            {
+                "u": {
+                    "name": "Peer",
+                    "identifiers": {"scryfallOracleId": "peer"},
+                    "rarity": "uncommon",
+                }
+            },
+            {"peer": 0},
+            ("fin", "arena", "sheet"),
+            card_weights=card_weights,
+        )

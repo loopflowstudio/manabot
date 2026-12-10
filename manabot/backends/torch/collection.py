@@ -20,6 +20,7 @@ from manabot.backends.torch.arrays import (
     readback,
     to_numpy,
 )
+from manabot.backends.torch.compile import compilation_allowed
 from manabot.backends.torch.policy import (
     ActorCritic,
     PolicyInference,
@@ -95,7 +96,14 @@ class CollectionSession:
             raise ValueError("collector and inference policy devices differ")
         with ExitStack() as stack:
             if isinstance(policy, ScenePolicy):
-                inference = stack.enter_context(closing(policy.scene_inference()))
+                scene = (
+                    SceneInference(policy, compiled=True)
+                    if device.type == "cuda"
+                    and self.precision == "bf16"
+                    and compilation_allowed()
+                    else policy.scene_inference()
+                )
+                inference = stack.enter_context(closing(scene))
             else:
                 # Cache the catalog in the same precision as collection forwards.
                 with forward_precision(self.precision, self.device):

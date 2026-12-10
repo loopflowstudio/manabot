@@ -781,6 +781,10 @@ class RecordDiverged(Exception):
         self.step = step
 
 
+def _digest_matches(env: managym.Env, retained: str | None) -> bool:
+    return retained is None or env.state_digest() == retained
+
+
 def replay_stored_steps(
     env: managym.Env,
     obs: managym.Observation,
@@ -793,9 +797,9 @@ def replay_stored_steps(
 ) -> managym.Observation:
     """Step `env` (in place) through a played game's stored steps, recording nothing.
 
-    Each step must be the stored one (`step_matches`: the same seat acts and
-    the stored action has its stored description), else RecordDiverged. The
-    opponent is shown every position and, where it keeps memory between
+    Each step must match the recorded acting seat, action description and
+    any retained digest. A mismatch raises RecordDiverged. The opponent
+    is shown every position and, where it keeps memory between
     decisions, asked at each of its own, so it holds the history it had.
     `projectors` consume each step's presentation facts and are left at each
     viewer's next address, with the ancestry a later step's events refer to.
@@ -804,7 +808,9 @@ def replay_stored_steps(
     final_bot_seat = 1 - (human_seat ^ (len(seat_swaps) & 1))
     for index, event in enumerate(events):
         step_human_seat = human_seat ^ (sum(1 for s in seat_swaps if s <= index) & 1)
-        if not step_matches(obs, event, step_human_seat):
+        if not step_matches(obs, event, step_human_seat) or not _digest_matches(
+            env, event.get("digest")
+        ):
             raise RecordDiverged(index)
         try:
             if (
@@ -1188,6 +1194,8 @@ class GameSession:
                 projectors,
                 seat_swaps=seat_swaps,
             )
+            if not _digest_matches(env, source.get("final_digest")):
+                raise RecordDiverged(len(source["events"]))
             if any(
                 bool(event.get("decision")) == bool(event.get("auto"))
                 for event in source["events"]
@@ -1345,6 +1353,7 @@ class GameSession:
                 event is None
                 or event["actor"] != actor
                 or not step_matches(self.obs, event, self.human_seat)
+                or not _digest_matches(self.env, event.get("digest"))
             ):
                 raise ValueError(
                     f"played_from_diverged: Step {index + 1} no longer plays as recorded."
@@ -1388,6 +1397,10 @@ class GameSession:
         self.published_prompt = None
         if len(self.trace.events) != upto or self._publish_current_prompt() is None:
             raise ValueError("played_from_diverged: The decision was not reached.")
+        if not _digest_matches(self.env, events[upto].get("digest")):
+            raise ValueError(
+                f"played_from_diverged: Step {upto + 1} no longer plays as recorded."
+            )
         # A prefix decision was made as its source records it, with the bot's
         # hand in view or not, however this game is set now.
         for mine, theirs in zip(self.trace.events, events):
@@ -1467,6 +1480,7 @@ class GameSession:
                     "auto": event.auto,
                     "action": event.action,
                     "action_description": event.action_description,
+                    "digest": event.digest,
                 }
                 for event in self.trace.events
             ],
@@ -1971,6 +1985,7 @@ class GameSession:
             offer_id=action_index,
         )
         observe_commit = self._observe_step(self.env, context)
+        digest = None if self.watch_mode else self.env.state_digest()
         # Reproduce the recorded draw from the rules RNG before committing.
         if native_random and self.env.random_action_index() != action_index:
             raise ValueError("recorded native random action differs")
@@ -2006,6 +2021,7 @@ class GameSession:
                     and self._live_analysis.shown(len(self.trace.events))
                 ),
                 open_hands=actor == "hero" and not auto and self.open_hands,
+                digest=digest,
             )
         )
         if self._live_analysis is not None:
@@ -2616,6 +2632,7 @@ class GameSession:
             else None,
             winner=self.env.winner_index() if self.obs.game_over else None,
             end_reason=end_reason if finished else self.trace.end_reason,
+            final_digest=None if self.watch_mode else self.env.state_digest(),
         )
         if finished:
             self.trace = retained

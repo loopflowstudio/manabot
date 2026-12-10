@@ -17,12 +17,13 @@ from pathlib import Path
 from types import ModuleType
 
 from etude.checkpoints import CheckpointRecord
-from etude.controller.declarations import asked, read_experiment, read_training_jobs
 from etude.errors import EtudeError
 from etude.eval.records import (
     TOURNAMENT_FILE,
+    Benchmark,
     CheckpointPlayer,
     Code,
+    Environment,
     Match,
     Tournament,
     TournamentRun,
@@ -37,7 +38,7 @@ from etude.jobs import (
     checkpoint_inputs,
     evaluation_group,
 )
-from etude.page import experiment_files
+from etude.reconciler.declarations import asked, read_experiment, read_training_jobs
 from etude.records import ArtifactRef, Continuation, RunRecord, SourceKey
 from etude.report import Curve, Matches, Ranking, Series
 from etude.train.read import RunData
@@ -49,6 +50,7 @@ from experiments import (
     collection_overlap,
     credit_assignment_forks as forks,
     cross_set_deck_belief,
+    curriculum_2x2,
     elemental,
     fdn_vs_fdn_tla,
     four_set_curriculum,
@@ -66,6 +68,8 @@ from experiments import (
     tla_learning_utilization,
     tla_nested_curriculum,
     tla_scene_parity,
+    tla_scene_program_compile,
+    tla_scene_stabilized as stabilized,
     tla_trial_template,
     tla_trophies,
     tla_trophies_colab,
@@ -89,6 +93,7 @@ FRONTIER_JOBS = {"tla-frontier-c5fba4-w64": 1, "tla-frontier-c5fba4-w160l8": 1}
 # Each file, the flags its declaration needs, and its runs per job.
 DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
     (batched_baseline, (), {"batched_baseline": 1}),
+    (curriculum_2x2, (), {arm: 2 for arm in curriculum_2x2.ARMS}),
     (
         cross_set_deck_belief,
         (),
@@ -188,6 +193,11 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
     (tla_frontier, ("--revision", "HEAD"), FRONTIER_JOBS),
     (tla_scene_parity, (), {"scene-smoke": 1, "scene-medium": 2}),
     (
+        tla_scene_program_compile,
+        (),
+        {"program-compile": 2, "program-compile-l40s": 1, "replay-blackwell": 1},
+    ),
+    (
         tla_frontier_snapshots,
         (),
         {"plr-vine-rloo": 2, "warm-h20": 1, "warm-h60": 1, "warm-full": 1},
@@ -274,7 +284,16 @@ def defined_functions(path: Path) -> set[str]:
     }
 
 
-def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
+def experiment_files(directory: Path) -> list[Path]:
+    hooks = {"training_jobs", "eval_jobs", "report"}
+    return [
+        path
+        for path in sorted(directory.glob("*.py"))
+        if not path.name.startswith("_") and defined_functions(path) & hooks
+    ]
+
+
+def test_current_experiment_files_match_inventory() -> None:
     found = {path.stem for path in experiment_files(EXPERIMENTS)}
     assert found - NOT_YET_RUNNABLE == {
         "batched_baseline",
@@ -282,19 +301,27 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "collection_overlap",
         "credit_assignment_forks",
         "cross_set_deck_belief",
+        "curriculum_2x2",
         "elemental",
         "etude_execution",
         "fdn_vs_fdn_tla",
+        "forge_champion_search_eval",
+        "forge_external_eval_pilot",
         "four_set_curriculum",
         "fra_vow_curriculum",
         "gpu_packing_bench",
         "jace_vs_manabot_search",
         "mana_taps",
+        "native_heuristic_v5",
         "opponent_memory",
+        "search_auto_mana",
         "search_beta_and_heuristic",
+        "search_exit",
         "search_filtering",
+        "search_ladder",
         "search_sweep",
         "search_tree_architecture",
+        "search_u1868_meta",
         "search_world_sampling",
         "seat_comparison",
         "state_reinjection",
@@ -309,7 +336,9 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "tla_scene_l4_parity",
         "tla_scene_object_stats",
         "tla_scene_parity",
+        "tla_scene_program_compile",
         "tla_scene_scale",
+        "tla_scene_stabilized",
         "tla_scene_throughput",
         "tla_teacher_actor_rows",
         "tla_trophies",
@@ -320,6 +349,257 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "tla_turn_lambda",
     }
     assert NOT_YET_RUNNABLE <= found
+
+
+def test_search_auto_mana_lowers_paired_waves(monkeypatch: pytest.MonkeyPatch) -> None:
+    from experiments.search_auto_mana import WAVES
+
+    file = EXPERIMENTS / "search_auto_mana.py"
+    declared = read_experiment(file)
+    state = ExperimentState(experiment=file.stem)
+    caps = Decimal("0")
+    monkeypatch.setenv("MANABOT_AUTO_MANA_HORIZON", "full-turn-cycle")
+    for wave, shards, deals in zip(WAVES, (6, 3, 3, 6), (64, 16, 16, 32), strict=True):
+        monkeypatch.setenv("MANABOT_AUTO_MANA_WAVE", wave)
+        jobs = asked(declared.eval, state)
+        assert len(jobs) == shards
+        assert len({job.name for job in jobs}) == shards
+        assert all(job.workers == 1 and job.max_hours is None for job in jobs)
+        assert all(len(job.tournament.seatings) == deals for job in jobs)
+        caps += sum(job.max_usd for job in jobs)
+        head_to_head = []
+        screen_horizons = set()
+        for job in jobs:
+            tournament = job.tournament
+            first, second = tournament.seatings[0].players
+            closed = wave == "live-parity"
+            assert tournament.environment.config["decklists"] == (
+                "closed" if closed else "open"
+            )
+            if not isinstance(second, CheckpointPlayer):
+                assert second.config["version"] == HEURISTIC_VERSION
+                if wave == "confirm" and first.config["algorithm"] == "flat_mirror":
+                    assert first.config["params"]["rollout_mana_payment"] == "auto"
+                continue
+            assert first.checkpoint == second.checkpoint
+            if closed:
+                assert first.config == {"mana_payment": "auto"}
+                assert second.config == {"mana_payment": "manual"}
+                continue
+            if second.config["algorithm"] == "raw":
+                assert wave.startswith("search-")
+                params = first.config["params"]
+                assert params["rollout_mana_payment"] == "auto"
+                assert params["gate"] == "no_mana_payment"
+                assert params["worlds"] == 32
+                assert params["beta"] == 0.05
+                screen_horizons.add((params["depth"], params.get("turns")))
+                continue
+            a, b = dict(first.config["params"]), dict(second.config["params"])
+            assert a.pop("rollout_mana_payment") == "auto"
+            assert b.pop("rollout_mana_payment") == "manual"
+            assert a == b
+            assert a["gate"] == "no_mana_payment"
+            assert a["worlds"] == 32
+            assert a["beta"] == 0.05
+            head_to_head.append(a)
+        if wave.startswith("search-"):
+            assert not head_to_head
+            assert screen_horizons == {(12, None), (48, 1), (64, 2)}
+        elif wave == "confirm":
+            assert len(head_to_head) == 2
+            assert all(
+                params["turns"] == 2 and params["depth"] == 64
+                for params in head_to_head
+            )
+    assert caps == Decimal("9.90")
+
+
+def test_search_auto_mana_readout_pairs_only_complete_shared_deals() -> None:
+    from experiments.search_auto_mana import HeldComparison, LiveWork, summarize
+    from manabot.eval.search_benchmark import DealResult
+
+    trial = HeldComparison(
+        "fdn",
+        "live",
+        "auto-vs-native-v4",
+        "trial/",
+        "test-environment",
+        (DealResult(1, score=1.0), DealResult(2, score=1.0), DealResult(3)),
+        LiveWork({1: 100.0, 2: 10.0}, 8, 2.0),
+    )
+    control = HeldComparison(
+        "fdn",
+        "live",
+        "manual-vs-native-v4",
+        "control/",
+        "test-environment",
+        (DealResult(1, score=0.5), DealResult(2), DealResult(3, score=0.0)),
+        LiveWork({1: 120.0, 3: 90.0}, 8, 4.0),
+    )
+    text = summarize((trial, control))
+    assert "paired auto − manual · +50.0% [+50.0%, +50.0%], 1/3 deals" in text
+    assert "paired decisions/game · -20.0 [-20.0, -20.0]" in text
+    assert "4.00 games/s (8 timed games)" in text
+    with pytest.raises(ValueError, match="paired arms disagree"):
+        summarize((trial, replace(control, environment="other revision")))
+    pooled = summarize((trial, replace(control, population="tla", label=trial.label)))
+    assert "Per-worker pooled · 80.0 " in pooled
+    assert "2.67 games/s (16 timed games)" in pooled
+
+
+def test_search_auto_mana_screen_pairs_held_manual_baseline_by_deal() -> None:
+    from experiments.search_auto_mana import HeldComparison, summarize
+    from manabot.eval.search_benchmark import DealResult
+
+    trial = HeldComparison(
+        "tla",
+        "screen",
+        "depth12-auto-vs-raw",
+        "trial/",
+        "gated-auto",
+        (DealResult(1, score=1.0, pools=(0, 1)),),
+    )
+    baseline = replace(
+        trial,
+        label="depth12-manual-vs-raw",
+        path="baseline/",
+        environment="historical-manual",
+        deals=(DealResult(1, score=0.5, pools=(0, 1)),),
+        historical=True,
+    )
+    text = summarize((trial, baseline))
+    assert "earlier ungated manual revision" in text
+    assert "TLA paired auto − manual · +50.0%" in text
+    with pytest.raises(ValueError, match="paired arms disagree"):
+        summarize((trial, replace(baseline, deals=(DealResult(1, pools=(2, 3)),))))
+
+    confirmation = replace(trial, panel="confirm", label="depth12-auto-vs-native-v4")
+    raw = replace(
+        baseline,
+        panel="confirm",
+        label="depth12-raw-vs-native-v4",
+        environment=confirmation.environment,
+        historical=False,
+    )
+    assert "TLA paired auto − raw · +50.0%" in summarize((confirmation, raw))
+
+
+def test_search_auto_mana_confirmation_pools_decisions_and_root_work() -> None:
+    from experiments.search_auto_mana import HeldComparison, PhaseWork, summarize
+    from manabot.eval.search_benchmark import DealResult
+
+    tla = HeldComparison(
+        "tla",
+        "confirm",
+        "end-of-turn-auto-vs-manual",
+        "tla/",
+        "test-environment",
+        (DealResult(1, score=0.5, times=((0.1,) * 20, (0.2,) * 20)),),
+        phases=(
+            PhaseWork(0, "early", 4, 20, 16, 8.0, 4.0, 4),
+            PhaseWork(1, "early", 9, 80, 64, 27.0, 9.0, 9),
+        ),
+    )
+    fdn = replace(
+        tla,
+        population="fdn",
+        path="fdn/",
+        deals=(DealResult(2, score=1.0, times=((0.5,), (1.0,))),),
+        phases=(
+            PhaseWork(0, "late", 1, 20, 14, 6.0, 1.0, 1),
+            PhaseWork(1, "late", 1, 40, 36, 8.0, 1.0, 1),
+        ),
+    )
+    pooled = summarize((tla, fdn)).split("Pooled · ")[1]
+    assert "75.0%" in pooled
+    assert "auto mean/p95 decision latency 119.0/100.0 ms" in pooled
+    assert "5 searched roots · 8.0 Commands/root · 6.0 forward rows/root" in pooled
+    assert "manual mean/p95 decision latency 238.1/200.0 ms" in pooled
+    assert "10 searched roots · 12.0 Commands/root · 10.0 forward rows/root" in pooled
+
+
+def test_search_auto_mana_retry_fills_only_missing_held_deals() -> None:
+    from experiments.search_auto_mana import (
+        HeldComparison,
+        PhaseWork,
+        horizon_arm,
+        rollout_arm,
+        summarize,
+    )
+    from manabot.eval.search_benchmark import DealResult
+
+    base = horizon_arm("end-of-turn")
+    primary = HeldComparison(
+        "tla",
+        "confirm",
+        "end-of-turn-auto-vs-manual",
+        "first/",
+        "test-environment",
+        (DealResult(1, score=0.5, times=((0.1,) * 4, ())), DealResult(2)),
+        phases=(PhaseWork(0, "early", 4, 16, 14, 12.0, 2.0, 2),),
+        arms=(rollout_arm(base, "auto"), rollout_arm(base, "manual")),
+    )
+    retry = replace(
+        primary,
+        path="retry/",
+        deals=(
+            DealResult(
+                2, score=1.0, times=((0.4,), ()), timing_issue="placement unverified"
+            ),
+        ),
+        phases=(PhaseWork(0, "early", 1, 4, 4, 3.0, 2.0, 1),),
+    )
+    result = summarize((primary, retry))
+    assert "75.0% [50.0%, 100.0%], 2/2 deals" in result
+    assert "early (5 roots) · 3.00 plies · 1.33 turns" in result
+    assert "Timing provenance · placement unverified" in result
+    with pytest.raises(ValueError, match="choose one held copy"):
+        summarize((primary, replace(retry, deals=primary.deals[:1])))
+    with pytest.raises(ValueError, match="choose one held copy"):
+        summarize((primary, replace(retry, environment="other revision")))
+
+
+def test_search_auto_mana_counts_only_search_and_checks_every_root() -> None:
+    from experiments.search_auto_mana import PhaseWork, search_work
+    from experiments.search_ladder import HeldMember
+
+    duckdb = pytest.importorskip("duckdb")
+    environment = Environment(name="test", files="0" * 64)
+    held = TournamentRun(tournament=Benchmark(name="raw", environment=environment))
+    member = HeldMember("raw/", None)
+    with duckdb.connect() as db:
+        db.execute("create table runs (run text, name text, environment text)")
+        db.execute("insert into runs values ('raw', 'raw', ?)", [environment.identity])
+        db.execute(
+            "create table matches as select 'raw' as run, 'a' as match, 'done' as state"
+        )
+        db.execute("""
+            create table search_decisions as select 'raw' as run, 'a' as match,
+                0 as seat, 'early' as turn_phase, 'raw' as reason, 0 as commands,
+                0 as root_branches, 0 as mean_leaf_ply, 1 as turn_number,
+                0 as root_truncated, 0 as truncated_decisions
+            """)
+        assert search_work(db, member, held, ["a"]) == ()
+        db.execute("update search_decisions set reason = 'search'")
+        with pytest.raises(ValueError, match="missing search root evidence"):
+            search_work(db, member, held, ["a"])
+        db.execute("alter table search_decisions add column evidence json")
+        db.execute("""
+            update search_decisions set commands = 5, root_branches = 2, mean_leaf_ply = 3,
+                evidence = '{"terminal_frac": 0.5, "leaf_turns": 2}'
+        """)
+        db.execute(
+            "insert into search_decisions select * replace ('gate-skip' as reason) from search_decisions"
+        )
+        assert search_work(db, member, held, ["a"]) == (
+            PhaseWork(0, "early", 1, 5, 4, 3, 1, 1),
+        )
+        db.execute(
+            "update search_decisions set root_truncated = 1 where reason = 'gate-skip'"
+        )
+        with pytest.raises(ValueError, match="truncated offers"):
+            search_work(db, member, held, ["a"])
 
 
 @pytest.mark.parametrize(
@@ -355,8 +635,26 @@ def test_checkpoint_report_shows_behaviour_next_to_strength(
     }
 
 
+def test_four_set_report_explores_the_native_v4_curves() -> None:
+    report = four_set_curriculum.report()
+
+    assert isinstance(report.lead, Curve)
+    assert report.lead.matches == Matches(tag="tla-native-v4")
+    curves = tuple(panel for panel in report.body if isinstance(panel, Curve))
+    assert tuple(curve.matches for curve in curves) == tuple(
+        Matches(tag=f"{population}-native-v4") for population in ("fdn", "vow", "fra")
+    )
+
+
 def test_self_play_experiments_and_recipes_report_the_combat_probe() -> None:
-    non_self_play = {"cross_set_deck_belief", "search_sweep", "tla_scene_l4_parity"}
+    non_self_play = {
+        "cross_set_deck_belief",
+        "forge_champion_search_eval",
+        "forge_external_eval_pilot",
+        "search_sweep",
+        "tla_scene_l4_parity",
+        "tla_scene_program_compile",
+    }
     files = [
         path
         for path in experiment_files(EXPERIMENTS)
@@ -486,6 +784,211 @@ def _finished_run(
         ),
         seed=seed,
     )
+
+
+def test_scene_stabilized_declares_matched_probe_and_screen() -> None:
+    file = EXPERIMENTS / "tla_scene_stabilized.py"
+    (parity,) = read_training_jobs(file, ("--stage", "parity"))
+    assert parity.job.name == "cuda-collection-parity"
+    assert parity.job.max_attempts == 2
+    assert parity.job.max_usd == Decimal("6.20")
+    probe_jobs = read_training_jobs(file, ("--stage", "probe"))
+    probe = {
+        request.job.name: stabilized.Config.model_validate_json(request.job.config)
+        for request in probe_jobs
+    }
+    assert len(probe) == 4
+    init = probe["probe-no-combat-w256l8-p4-init"]
+    clip = probe["probe-no-combat-w256l8-p4-clip"]
+    swiglu = probe["probe-no-combat-w256l8-p4-swiglu"]
+    wide = probe["probe-no-combat-w384l8-p4-swiglu"]
+    assert init.updates == 200 and init.scene.program_depth == init.scene.mlp_mult == 4
+    assert init.run_settings.combat_probe_every == 0
+    assert clip == init.model_copy(update={"separate_critic_clip": True})
+    assert swiglu == init.model_copy(
+        update={"scene": replace(init.scene, backbone="rmsnorm_swiglu")}
+    )
+    assert wide == swiglu.model_copy(
+        update={"scene": replace(swiglu.scene, width=384, heads=6)}
+    )
+
+    screen = read_training_jobs(
+        file,
+        (
+            "--stage",
+            "screen",
+            "--screen-backbone",
+            "rmsnorm_swiglu",
+            "--separate-critic-clip",
+            "--wide-learning-rate-max",
+            "0.0000667",
+        ),
+    )
+    assert {request.seed for request in screen} == {40903}
+    assert parity.job.max_hours == 2.01
+    assert {request.job.max_hours for request in (*probe_jobs, *screen)} == {None}
+    assert {request.job.max_usd for request in probe_jobs} == {Decimal("1.80")}
+    assert {request.job.max_usd for request in screen} == {Decimal("3.90")}
+    configs = {
+        request.job.name: stabilized.Config.model_validate_json(request.job.config)
+        for request in screen
+    }
+    assert len(configs) == 6
+    assert {config.updates for config in configs.values()} == {500}
+    control = configs.pop(stabilized.CONTROL)
+    assert control.scene is None and not control.separate_critic_clip
+    assert control.learning_rate_max is None
+    assert (
+        control.run_settings.combat_probe_every
+        == stabilized.Config().combat_probe_every
+    )
+    assert all(
+        config.run_settings.combat_probe_every == 0 for config in configs.values()
+    )
+    assert {name: config.scene for name, config in configs.items()} == {
+        "scene-w256l8-p4": swiglu.scene,
+        "scene-w256l8-p2": replace(swiglu.scene, program_depth=2),
+        "scene-w256l8-p6": replace(swiglu.scene, program_depth=6),
+        "scene-w256l12-p4": replace(swiglu.scene, depth=12),
+        "scene-w384l8-p4": wide.scene,
+    }
+    assert all(config.separate_critic_clip for config in configs.values())
+    assert {
+        name: config.learning_rate_max
+        for name, config in configs.items()
+        if config.learning_rate_max is not None
+    } == {"scene-w384l8-p4": 0.0000667}
+
+
+@pytest.mark.parametrize("endpoint", [500, 475])
+def test_scene_stabilized_seats_matched_updates_and_active_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, endpoint: int
+) -> None:
+    finalists = tuple(stabilized.SCREEN_ARMS)[:3]
+    monkeypatch.delenv(stabilized.FINALISTS, raising=False)
+    names = (*stabilized.SCREEN_ARMS, stabilized.CONTROL)
+    runs = []
+    for name in names:
+        stopped_early = endpoint == 475 and name == finalists[0]
+        run = _finished_run(
+            tmp_path,
+            (475,) if stopped_early else (475, 500),
+            name=f"{name}@40903",
+            job=name,
+            seed=40903,
+        )
+        seconds = {475: 95, 500: 100 if name == stabilized.CONTROL else 110}
+        checkpoints = Checkpoints(
+            record.model_copy(
+                update={
+                    "at": record.at
+                    | {"training_seconds": seconds[record.at["updates"]]}
+                }
+            )
+            for record in run.checkpoints
+        )
+        runs.append(
+            replace(
+                run,
+                state="failed" if stopped_early else run.state,
+                checkpoints=checkpoints,
+            )
+        )
+    prior = replace(runs[0], line=f"{finalists[0]}@40902", seed=40902, state="failed")
+    state = ExperimentState(experiment="tla_scene_stabilized", runs=(prior, *runs))
+    screen = asked(stabilized.eval_jobs, state)
+    assert [job.tournament.name for job in screen] == [
+        "scene-stabilized-tla-screen-agents-v1",
+        "scene-stabilized-tla-screen-head-to-head-agents-v1",
+        "scene-stabilized-tla-screen-board-head-to-head-agents-v1",
+    ]
+    assert all(
+        job.tournament.environment == screen[0].tournament.environment for job in screen
+    )
+    monkeypatch.setenv(stabilized.FINALISTS, ",".join(finalists))
+    jobs = asked(stabilized.eval_jobs, state)
+    specs = (
+        ("tla", "native-v4", 6, 1),
+        ("tla", stabilized.CONTROL, 3, 0),
+        ("tla", stabilized.CONTROL, 2, 0),
+        ("tla", "scene-duel", 3, 0),
+        ("fdn", "native-v4", 4, 1),
+        ("fdn", stabilized.CONTROL, 3, 0),
+    )
+    for job, (population, family, pairs_per_panel, shared_pairs) in zip(
+        jobs, specs, strict=True
+    ):
+        assert job.resources.exclusive and job.resources.vcpus == 12
+        seats = job.tournament.seatings
+        if endpoint == 475:
+            shared_pairs = pairs_per_panel
+        assert len(seats) == (2 * pairs_per_panel - shared_pairs) * 64
+        for panel in ("updates", "time"):
+            tagged = [s for s in seats if f"{population}-{panel}-{family}" in s.tags]
+            assert len(tagged) == pairs_per_panel * 64
+            if endpoint == 475:
+                assert {
+                    player.checkpoint.at["updates"]
+                    for seating in tagged
+                    for player in seating.players
+                    if isinstance(player, CheckpointPlayer)
+                } == {475}
+            if family == stabilized.CONTROL:
+                for seating in tagged:
+                    candidate, control = seating.players
+                    assert candidate.checkpoint.at["updates"] == (
+                        endpoint if panel == "updates" else 475
+                    )
+                    assert control.checkpoint.at["updates"] == endpoint
+        assert {seating.config.population for seating in seats} == {population}
+        assert {seating.config.precision for seating in seats} == {"bf16"}
+        assert {seating.config.seed for seating in seats} == {
+            (40900 if population == "tla" else 54000) + i for i in range(64)
+        }
+        assert {seating.games for seating in seats} == {1}
+        matches = [match for seating in seats for match in seating.matches()]
+        assert len({match.key for match in matches}) == len(matches)
+        assert all(
+            isinstance(record, CheckpointRecord)
+            for record in checkpoint_inputs(matches, state).values()
+        )
+    assert all(job.max_hours is None for job in jobs)
+    assert len({job.environment[0].value for job in jobs}) == len(jobs)
+    assert sum(job.max_usd for job in jobs[:3]) == Decimal("2.50")
+    assert sum(job.max_usd for job in jobs[3:]) == Decimal("2.50")
+
+
+def test_scene_stabilized_probe_uses_only_endpoint_on_both_sets(tmp_path: Path) -> None:
+    runs = tuple(
+        _finished_run(
+            tmp_path,
+            (175, 200) if i else (175,),
+            name=f"{arm}@40902",
+            job=arm,
+            seed=40902,
+        )
+        for i, arm in enumerate(stabilized.PROBE_ARMS)
+    )
+    state = ExperimentState(experiment="tla_scene_stabilized", runs=runs)
+    assert asked(stabilized.eval_jobs, replace(state, runs=runs[1:])) == []
+    running = replace(runs[0], state="running")
+    assert asked(stabilized.eval_jobs, replace(state, runs=(running, *runs[1:]))) == []
+    jobs = asked(stabilized.eval_jobs, state)
+    assert len(jobs) == 2
+    assert all(job.max_hours is None for job in jobs)
+    assert sum(job.max_usd for job in jobs) == Decimal("2.50")
+    assert jobs[0].environment != jobs[1].environment
+    for job in jobs:
+        seats = job.tournament.seatings
+        assert len(seats) == 4 * 32
+        for seat in seats:
+            candidate, opponent = seat.players
+            assert candidate.checkpoint.at["updates"] == 175
+            assert opponent.config["version"] == "native-v4"
+    assert {job.tournament.seatings[0].config.population for job in jobs} == {
+        "tla",
+        "fdn",
+    }
 
 
 def test_credit_forks_lower_waves_and_hold_parent_rates() -> None:
@@ -1700,8 +2203,14 @@ def _curriculum_state(
             ("tla",),
             (100, 200, 300, 400, 600),
         ),
+        (
+            "curriculum_2x2",
+            curriculum_2x2.ARMS,
+            ("fdn", "vow", "fra", "tla"),
+            (200, 400, 600),
+        ),
     ],
-    ids=("four-set-u600", "four-set-u400", "tla-u600"),
+    ids=("four-set-u600", "four-set-u400", "tla-u600", "curriculum_2x2"),
 )
 def test_deck_curriculum_resolves_endpoint_deals_and_cross_seed_seats(
     tmp_path: Path,
@@ -1723,6 +2232,22 @@ def test_deck_curriculum_resolves_endpoint_deals_and_cross_seed_seats(
     assert all(len(job.checkpoints) == 1 for job in declared_jobs)
     jobs = {job.name: job for job in declared_jobs}
     assert len(jobs) == len(declared_jobs)
+    if file == "curriculum_2x2":
+        assert len(jobs) == 192
+        assert sum(job.max_usd for job in jobs.values()) == Decimal("14.40")
+        assert all(job.workers == 1 for job in jobs.values())
+        assert all(
+            job.play_batch is deck_schedule_eval.play_batch for job in jobs.values()
+        )
+        assert all(
+            "precision" not in job.tournament.environment.config
+            for job in jobs.values()
+        )
+        assert all(
+            seat.config.precision == "bf16"
+            for job in jobs.values()
+            for seat in job.tournament.seatings
+        )
     assert {name.split("-", 1)[0] for name in jobs} == set(populations)
     lines = state.lines
     for population in populations:
@@ -1755,7 +2280,10 @@ def test_deck_curriculum_resolves_endpoint_deals_and_cross_seed_seats(
                 for seat in ladder.tournament.seatings
                 if isinstance(seat.config, deck_schedule_eval.Deal)
             }
-        assert len([n for n in jobs if n.startswith(f"{population}-h2h-")]) == 9
+        assert (
+            len([n for n in jobs if n.startswith(f"{population}-h2h-")])
+            == len(arms) ** 2
+        )
         for arm in arms:
             name = f"{population}-h2h-{arm}-40901-vs-{arm}-40902-u{updates}"
             job = jobs[name]
@@ -1795,6 +2323,41 @@ def test_deck_curriculum_resolves_endpoint_deals_and_cross_seed_seats(
     )
 
 
+def test_curriculum_2x2_training_and_smoke_use_matched_bounded_configs(
+    tmp_path: Path,
+) -> None:
+    from manabot.recipes import tla_trophy
+    from manabot.training.decks import UniformDecks
+    import managym
+
+    source = UniformDecks(
+        decks=(managym.Deck({"Plains": 40}),), sampling="uniform-independent-v1"
+    )
+    for job in curriculum_2x2.training_jobs():
+        assert job.max_attempts == 6
+        assert job.max_usd == Decimal("2.0")
+        assert job.seeds == (40901, 40902)
+        assert len(job.inputs) == 4
+        assert job.config.workers == job.config.threads == 1
+        assert job.config.updates == 600
+        assert job.config.checkpoint_every == 200
+        assert job.smoke is not None
+        assert job.smoke.workers == job.smoke.threads == 1
+        assert job.smoke.updates == job.smoke.checkpoint_every == 1
+        assert job.smoke.streams == 2
+        assert tla_trophy.settings(job.smoke, deck_source=source).precision == "float32"
+        assert tla_trophy.settings(job.config, deck_source=source).precision == "bf16"
+    run = _finished_run(tmp_path, (0, 1), job="expand-piecewise", seed=40901)
+    jobs = curriculum_2x2.eval_jobs(ExperimentState(experiment="fixture", runs=(run,)))
+    assert len(jobs) == 4
+    for job in jobs:
+        (seat,) = job.tournament.seatings
+        assert seat.games == 1
+        assert seat.config.precision == "float32"
+        assert job.workers == 1
+        assert job.checkpoints[0].at["updates"] == 1
+
+
 def test_declared_eval_callbacks_and_seatings_are_canonical(tmp_path: Path) -> None:
     """EvalJob callbacks come from canonical importable modules and seatings are plain JSON."""
     import json
@@ -1803,6 +2366,7 @@ def test_declared_eval_callbacks_and_seatings_are_canonical(tmp_path: Path) -> N
 
     run = _finished_run(tmp_path, (0, 100, 200), name="train@1", job="train", seed=1)
     curriculum_arms = {
+        "curriculum_2x2": curriculum_2x2.ARMS,
         "four_set_curriculum": four_set_curriculum.ARMS,
         "tla_nested_curriculum": tla_nested_curriculum.ARMS,
     }

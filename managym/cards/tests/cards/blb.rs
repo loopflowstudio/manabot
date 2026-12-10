@@ -5,6 +5,7 @@ use crate::support::{
     inspect::permanent_named,
     play::{cast, settle, spend_colorless},
 };
+use managym::state::card::ReplacementEffect;
 use managym::{agent::action::Action, state::game_object::Target};
 
 #[test]
@@ -45,6 +46,27 @@ fn savor_makes_food_with_a_real_tap_cost_and_cindermaw_prevents_its_life_gain() 
 }
 
 #[test]
+fn savor_makes_no_food_if_its_only_target_leaves_in_response() {
+    use crate::support::{game::force_new_card_in_hand, inspect::zone_of, play::cast_card};
+    use managym::state::{player::ManaPayment, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Savor", "Gray Ogre", "Unsummon"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let bounce = force_new_card_in_hand(&mut s, 1, "Unsummon");
+    let savor = cast(&mut s, "Savor");
+    assert!(s.choose_target(Target::Permanent(victim)));
+    s.pass_priority();
+    s.set_player_mana_pool(1, "U");
+    cast_card(&mut s, bounce);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[victim].is_none());
+    assert_eq!(zone_of(&s, savor), Some(ZoneType::Graveyard));
+    assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
+}
+
+#[test]
 fn diresight_surveils_two_draws_two_and_loses_two_life() {
     use managym::state::zone::ZoneType;
     let mut s = five_color_setup(&["Diresight"]);
@@ -82,8 +104,15 @@ fn feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black() {
     };
     for auto in [false, true] {
         for branch in ["food", "cards", "mana"] {
-            let mut s = five_color_unfunded_setup(&["Feed the Cycle", "Gray Ogre", "Hill Giant"]);
+            let mut s = five_color_unfunded_setup(&[
+                "Feed the Cycle",
+                "Gray Ogre",
+                "Hill Giant",
+                "Unsummon",
+            ]);
             let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let response = force_new_card_in_hand(&mut s, 1, "Unsummon");
+            s.force_permanent_on_battlefield(1, "Island");
             s.force_permanent_on_battlefield(0, "Swamp");
             s.force_permanent_on_battlefield(0, "Mountain");
             if auto {
@@ -95,6 +124,11 @@ fn feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black() {
             assert!(!can_cast(&s, feed));
 
             s.force_permanent_on_battlefield(0, "Swamp");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let mut mana_only = s.clone();
+            cast_card(&mut mana_only, feed);
+            assert_eq!(mana_only.action_space().kind, ActionSpaceKind::ChooseTarget);
+
             let food = s
                 .game_mut()
                 .create_token("token.food", PlayerId(0))
@@ -118,6 +152,12 @@ fn feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black() {
 
             if branch != "mana" {
                 assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+                assert_eq!(s.action_space().player, Some(PlayerId(0)));
+                assert!(!can_cast(&s, response));
+                assert!(!has_action(&s, |a| matches!(
+                    a,
+                    Action::PassPriority { .. }
+                )));
                 assert_eq!(offered_cards(&s).len(), 2);
                 let mut offered = crate::support::inspect::offered_cards_with_aliases(&s);
                 offered.sort();
@@ -194,6 +234,9 @@ fn feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black() {
                 s.battlefield_permanents_named(0, "Food Token").len(),
                 usize::from(branch != "food")
             );
+            let mut respond = s.clone();
+            respond.pass_priority();
+            assert!(can_cast(&respond, response));
             settle(&mut s);
             assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
         }
@@ -289,7 +332,9 @@ fn feed_the_cycle_delves_its_food_only_if_it_reaches_the_payers_graveyard() {
     for modification in [
         None,
         Some(Modification::Control),
-        Some(Modification::ExileIfWouldDie),
+        Some(Modification::replacement(
+            ReplacementEffect::exile_this_instead_of_dying(),
+        )),
     ] {
         let mut s = five_color_unfunded_setup(&[
             "Feed the Cycle",
@@ -412,6 +457,23 @@ fn lunar_convocation_checks_life_history_when_the_end_step_begins() {
 }
 
 #[test]
+fn lunar_convocation_ignores_gain_and_loss_that_first_happen_during_the_end_step() {
+    use crate::support::play::play_and_settle;
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Lunar Convocation", "Cat Collector"]);
+    play_and_settle(&mut s, "Lunar Convocation");
+    s.advance_to_step(StepKind::End);
+    assert!(s.game().state.stack_objects.is_empty());
+    s.set_player_mana_pool(0, "3B");
+    convocation_draw(&mut s);
+    collector_food(&mut s);
+    s.assert_life(0, 21);
+    s.assert_life(1, 20);
+    assert!(s.battlefield_permanents_named(0, "Bat Token").is_empty());
+}
+
+#[test]
 fn lunar_convocation_counts_equal_gain_and_loss_then_resets() {
     use crate::support::play::play_and_settle;
     use managym::flow::turn::StepKind;
@@ -530,6 +592,88 @@ fn bakersbane_duo_triggers_once_per_listener_at_committed_spell_payment() {
         for permanent in s.battlefield_permanents_named(0, "Bakersbane Duo") {
             assert_eq!(s.game().characteristics(permanent).power, 2);
         }
+    }
+}
+
+#[test]
+fn expend_counts_final_payment_instead_of_mana_value() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{now, top_spell},
+        play::{cast_card, choose_mode, play_and_settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    for (spell, paid, mana_value) in [
+        ("Savor", 3, 2),
+        ("Feed the Cycle", 3, 2),
+        ("Think Twice", 3, 2),
+        ("Tolarian Terror", 2, 7),
+    ] {
+        let mut s = five_color_setup(&[
+            "Bakersbane Duo",
+            "Llanowar Elves",
+            "Thalia, Guardian of Thraben",
+            "Gray Ogre",
+            "Savor",
+            "Feed the Cycle",
+            "Think Twice",
+            "Tolarian Terror",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let duo = s.force_permanent_on_battlefield(0, "Bakersbane Duo");
+        let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        play_and_settle(&mut s, "Llanowar Elves");
+        assert_eq!(s.game().state.turn.history[0].mana_spent_casting, 1);
+        let object = match spell {
+            "Think Twice" => {
+                let card = plant_in_graveyard(&mut s, 0, spell);
+                let card = now(&s, card);
+                cast_card(&mut s, card);
+                card
+            }
+            "Feed the Cycle" => {
+                s.game_mut()
+                    .create_token("token.food", managym::state::game_object::PlayerId(0))
+                    .unwrap();
+                let card = cast(&mut s, spell);
+                choose_mode(&mut s, 1); // Pay {B} rather than forage.
+                assert!(s.choose_target(Target::Permanent(victim)));
+                card
+            }
+            "Savor" => {
+                s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+                let card = cast(&mut s, spell);
+                assert!(s.choose_target(Target::Permanent(victim)));
+                card
+            }
+            _ => {
+                for _ in 0..4 {
+                    plant_in_graveyard(&mut s, 0, "Think Twice");
+                }
+                plant_in_graveyard(&mut s, 0, "Savor");
+                cast(&mut s, spell)
+            }
+        };
+        assert_eq!(top_spell(&s).spent.total(), paid, "{spell}");
+        assert_eq!(
+            s.game().state[now(&s, object)]
+                .mana_value_cost()
+                .unwrap()
+                .mana_value,
+            mana_value,
+            "{spell}"
+        );
+        assert_eq!(
+            s.game().state.turn.history[0].mana_spent_casting,
+            1 + u32::from(paid)
+        );
+        settle(&mut s);
+        if paid == 2 {
+            assert_eq!(s.game().characteristics(duo).power, 2, "{spell}");
+            play_and_settle(&mut s, "Llanowar Elves");
+        }
+        assert_eq!(s.game().characteristics(duo).power, 3, "{spell}");
     }
 }
 

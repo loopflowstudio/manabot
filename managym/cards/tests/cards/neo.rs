@@ -182,3 +182,51 @@ fn a_land_with_no_entry_choice_makes_no_spendable_colored_mana() {
         equip: false,
     }));
 }
+
+#[test]
+fn virus_beetle_gives_the_opponent_a_private_mandatory_discard() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{offered_cards, zone_of},
+        play::{cast, fork_selecting, pass_until, pay_rest, settle},
+    };
+    use managym::{
+        agent::{action::ActionSpaceKind, observation::Observation},
+        state::game_object::PlayerId,
+    };
+
+    let mut s = five_color_setup(&["Virus Beetle", "Gray Ogre", "Sol Ring"]);
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let ring = force_new_card_in_hand(&mut s, 1, "Sol Ring");
+    let own_card = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast(&mut s, "Virus Beetle");
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let choices = offered_cards(&s);
+    assert_eq!(choices.len(), 2);
+    assert!(choices.contains(&ogre) && choices.contains(&ring));
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::Decline { .. })));
+    assert!(Observation::for_player(s.game(), PlayerId(0))
+        .action_space
+        .actions
+        .is_empty());
+    assert_eq!(
+        Observation::for_player(s.game(), PlayerId(1))
+            .action_space
+            .actions
+            .len(),
+        2
+    );
+    for (discard, keep) in [(ogre, ring), (ring, ogre)] {
+        let mut branch = fork_selecting(&s, discard);
+        settle(&mut branch);
+        assert_eq!(zone_of(&branch, discard), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&branch, keep), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&branch, own_card), Some(ZoneType::Hand));
+    }
+}

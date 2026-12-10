@@ -149,8 +149,9 @@ def test_hidden_worlds_share_hero_choices_and_tail_cutoffs(
     np.testing.assert_allclose(tree.action_values, np.full_like(prior, 0.75))
 
 
+@pytest.mark.parametrize("action_overflow", ["error", "first-legal"])
 def test_pooled_hero_tolerates_batch_rounding_of_one_input(
-    interactive_player_configs: managym.GameSetup,
+    interactive_player_configs: managym.GameSetup, action_overflow: str
 ) -> None:
     env = managym.Env(seed=5, skip_trivial=True)
     obs, _ = env.reset(interactive_player_configs)
@@ -169,10 +170,16 @@ def test_pooled_hero_tolerates_batch_rounding_of_one_input(
             p /= p.sum()
         return priors, values
 
+    layout = (
+        managym.ObservationLayout(limits=managym.ObservationLimits(actions=2))
+        if action_overflow == "first-legal"
+        else ObservationSpace().layout
+    )
+    count = min(len(obs.action_space.actions), layout.limits.actions)
     tree = mirror_tree(
         worlds,
-        weights(len(obs.action_space.actions)),
-        ObservationSpace().layout,
+        weights(count),
+        layout,
         rounded,
         lambda p: p,
         depth=3,
@@ -182,7 +189,9 @@ def test_pooled_hero_tolerates_batch_rounding_of_one_input(
         skip_trivial=True,
         include_own=False,
         check=lambda: None,
+        action_overflow=action_overflow,
         pool_hero=True,
     )
     assert tree.shared_sets > 0
     assert tree.max_shared_prior_delta > 0
+    assert (tree.truncated_decisions > 0) == (action_overflow == "first-legal")

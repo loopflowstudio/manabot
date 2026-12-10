@@ -174,6 +174,7 @@ fn cr_610_3d_banisher_priests_return_both_cards_together() {
             Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: Some(Condition::at_least(
                     ObjectSelector::each_you_control(CardPredicate::creature()).count(),

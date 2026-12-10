@@ -197,3 +197,46 @@ fn cr_701_23b_splinter_requires_the_public_match() {
         branch.assert_zone_size(1, ZoneType::Exile, 2 + hidden_matches);
     }
 }
+
+#[test]
+fn splinter_exiles_a_temporary_artifact_and_searches_by_name_not_type() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library},
+        inspect::offered_cards,
+        play::{choose_mode, pay_rest, select_card},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Splinter", "Gray Ogre", "Stone by Sunlight"]);
+    let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let untouched = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let graveyard = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Stone by Sunlight");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(target)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(s.game().characteristics(target).types.is_artifact());
+    s.set_player_mana_pool(0, "2GG");
+    cast(&mut s, "Splinter");
+    assert!(s.choose_target(Target::Permanent(target)));
+    pay_rest(&mut s);
+    let card = card_of(&s, target);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert!(offered_cards(&s).contains(&graveyard));
+    assert!(
+        s.action_space()
+            .actions
+            .iter()
+            .all(|action| !matches!(action, managym::agent::action::Action::Decline { .. })),
+        "a nonartifact card with the name is mandatory"
+    );
+    select_card(&mut s, graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, graveyard), Some(ZoneType::Exile));
+    assert_eq!(
+        zone_of(&s, card_of(&s, untouched)),
+        Some(ZoneType::Battlefield)
+    );
+}

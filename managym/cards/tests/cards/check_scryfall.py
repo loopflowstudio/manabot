@@ -38,6 +38,7 @@ BACK_FACE_LAYOUTS = {"transform", "modal_dfc"}
 TWO_FACES = BACK_FACE_LAYOUTS | {"adventure", "prepare", "double_faced_token"}
 UNSUPPORTED_LAYOUTS = {"split", "flip", "aftermath", "reversible_card"}
 PIPS = re.compile(r"\{([^{}]+)\}")
+SNAPSHOT = Path("managym/tests/fixtures/scryfall_cards")
 
 # Shared with the cards crate's unnamed_tokens_are_named_for_their_subtypes.
 NAMED_TOKENS = json.loads(
@@ -73,6 +74,28 @@ def printing_rows(rows: list[managym.PoolDefinition]) -> list[managym.PoolDefini
     ]
 
 
+def load_snapshot(directory: Path) -> dict[str, dict]:
+    cards = {}
+    for path in sorted(directory.glob("*.jsonl")):
+        with path.open(encoding="utf-8") as source:
+            for number, line in enumerate(source, 1):
+                try:
+                    card = json.loads(line)
+                    printing_id = card["id"]
+                    if not isinstance(printing_id, str) or not printing_id:
+                        raise ValueError("expected a printing ID")
+                    if card["set"] != path.stem:
+                        raise ValueError(
+                            f"printing {printing_id} belongs to {card['set']}"
+                        )
+                    if printing_id in cards:
+                        raise ValueError(f"duplicate printing ID {printing_id}")
+                except (KeyError, TypeError, ValueError) as error:
+                    raise ValueError(f"{path}:{number}: {error}") from error
+                cards[printing_id] = card
+    return cards
+
+
 def build_entries(
     rows: list[managym.PoolDefinition], definitions: list[dict]
 ) -> list[CatalogEntry]:
@@ -95,6 +118,8 @@ def printed_pt(printed: int | None, cda: dict | str | None) -> str | None:
     if cda is None:
         return None if printed is None else str(printed)
     match cda:
+        case {"Fixed": value}:
+            return str(value)
         case {"Arithmetic": {"op": "Add", "left": left, "right": right}}:
             offset = sum(
                 term.get("Fixed", 0) for term in (left, right) if isinstance(term, dict)
@@ -107,14 +132,22 @@ def printed_pt(printed: int | None, cda: dict | str | None) -> str | None:
 def engine_face(definition: dict) -> dict:
     pt = {}
     for static in definition.get("statics", ()):
-        match static:
-            case {
-                "Continuous": {"characteristic_defining": True, "modifications": mods}
-            }:
-                for modification in mods:
-                    match modification:
-                        case {"SetBasePt": values}:
-                            pt.update(values)
+        continuous = static.get("Continuous") if isinstance(static, dict) else None
+        if continuous is None:
+            continue
+        mods = continuous["modifications"]
+        # Station's stat box belongs to the striation, not the base face.
+        striation = (
+            continuous.get("scope") == "This"
+            and continuous.get("condition") is not None
+            and "Spacecraft" in definition.get("subtypes", ())
+            and "BecomeCreature" in mods
+        )
+        if continuous["characteristic_defining"] or striation:
+            for modification in mods:
+                match modification:
+                    case {"SetBasePt": values}:
+                        pt.update(values)
     return {
         "name": definition["name"],
         "type_line": type_line(definition),

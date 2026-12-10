@@ -180,3 +180,28 @@ fn corrupt_court_official_makes_the_opponent_discard_a_card_of_their_choice() {
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, plains), Some(ZoneType::Hand));
 }
+
+#[test]
+fn diaochan_is_not_offered_at_the_beginning_of_an_additional_combat() {
+    use crate::support::play::{attack_with, spend_colorless};
+    let mut s = five_color_setup(&["Diaochan, Artful Beauty", "Genji Glove", "Gray Ogre"]);
+    let diaochan = s.force_permanent_on_battlefield(0, "Diaochan, Artful Beauty");
+    let glove = s.force_permanent_on_battlefield(0, "Genji Glove");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for id in [diaochan, ogre] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    activate(&mut s, glove, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(offers_ability(&mut s, diaochan, 0));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert_eq!(s.game().state.turn.history[0].combat_phases, 2);
+    assert!(!offers_ability(&mut s, diaochan, 0));
+}

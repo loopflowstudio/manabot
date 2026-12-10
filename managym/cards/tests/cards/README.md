@@ -1,32 +1,36 @@
 # Card tests
 
 A card's behavior tests live in the file named for its first printing.
-For example, `tests/cards/lea.rs` exercises cards defined in `src/lea.rs`.
+For example, `tests/cards/lea.rs` exercises cards defined in `data/lea.json`.
 Run Cargo from `managym/` so workspace-local Cargo configuration applies.
-Type-check the catalog and run the card's test.
+Validate the catalog JSON, canonicalize formatting if edited by hand, and run
+the card's test.
 
 ```sh
 cargo check -p managym-cards
+MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog
 CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
 ```
 
-After a card edit in a warm target, the check recompiles its set crate
-and the catalog. The directed test also rebuilds the thin `managym` crate
-and the selected test binary. Untouched sets, tokens, engine and test support
-stay fresh locally and can hit a warm shared cache in a new worktree.
+After a card edit in a warm target, `cargo check -p managym-cards` reruns
+`build.rs` (parsing, validating, and compiling `data/*.json` into
+`OUT_DIR/cards.bin`) and rebuilds the thin `managym-cards` crate. The directed
+test also rebuilds the thin `managym` crate and the selected test binary.
+`managym-state`, `managym-engine`, and `managym-test-support` stay fresh
+locally and can hit a warm shared cache in a new worktree.
 [Card rebuild measurements](../../../../docs/benchmarks/card-rebuild.md)
 
 ## Test roots
 
-The test target takes its name from the crate that compiles the set file.
-For example, `sets/h_l/src/lib.rs` mounts `src/lea.rs`, so Cargo's `h_l`
-target mounts `tests/cards/lea.rs` and runs it with `--test h_l`.
+Each set's behavior tests mount in one Cargo integration test target under
+`managym/cards/tests/<root>.rs`. For example, `tests/h_l.rs` mounts
+`tests/cards/lea.rs` and runs it with `--test h_l`.
 
 | `--test` root | Mounts (`managym/cards/tests/cards/`) |
 |---|---|
 | `fdn`, `fin`, `fra`, `hob`, `sos`, `tdm`, `tla`, `tle`, `vow` | That set's test file (`<set>.rs`) |
-| `a_c`, `d_g`, `h_l`, `m`, `n_r`, `s_z` | Tests for the sets compiled by the matching bucket crate |
-| `catalog` | `definitions.rs` and `scryfall.rs` |
+| `a_c`, `d_g`, `h_l`, `m`, `n_r`, `s_z` | Tests for sets in the matching alphabetical bucket |
+| `catalog` | `definitions.rs` (including canonical JSON format check) and `scryfall.rs` |
 | `observability` | `observability.rs` (exhaustive effect witness) |
 
 To run all tests for one set, pass its test root. For a shared root, also
@@ -50,13 +54,14 @@ Run directed filters in `rules_tests`, `conformance_tests` or `scenario_tests`
 only when the edit also touched `managym/state/` or `managym/src/`; leave the
 full debug workspace suite to CI.
 
-Register a new set file as described in the opening comment in
-`managym/cards/src/lib.rs`. When you add `managym/cards/tests/cards/<set>.rs`,
-mount it unconditionally at the top level of Cargo's `<name>` test target
-with `#[path = "cards/<set>.rs"] mod <set>;`, adjusting the path relative
-to the target's source. Keep helpers in the behavior modules or shared test
-support. The usual source is `managym/cards/tests/<name>.rs`. An explicit
-`[[test]]` can move that source while keeping the target name.
+To add a new set, create `managym/cards/data/<set>.json` (discovered
+automatically by `managym/cards/build.rs`, sorted by `key`). When you add
+`managym/cards/tests/cards/<set>.rs`, mount it unconditionally at the top level
+of Cargo's matching `<name>` test target with
+`#[path = "cards/<set>.rs"] mod <set>;`, adjusting the path relative to the
+target's source. Keep helpers in the behavior modules or shared test support.
+The usual source is `managym/cards/tests/<name>.rs`. An explicit `[[test]]` can
+move that source while keeping the target name.
 
 From the repository root, run the catalog guard with
 `uv run --no-project python scripts/card_tests.py`. It checks set
@@ -76,17 +81,17 @@ Local verification and CI require that test to pass in their nextest JUnit repor
   When renaming a `cards::<set>::<test>`, update its references in the
   [CR example](../../../tests/fixtures/cr_examples.jsonl),
   [external scenario](../../../tests/fixtures/external_scenarios.jsonl),
-  [Oracle rulings](../../../tests/fixtures/oracle_rulings.jsonl),
-  [release-note rulings](../../../tests/fixtures/mechanic_rulings.jsonl), and
+  [Oracle rulings](../../../tests/fixtures/oracle_rulings/),
+  [release-note rulings](../../../tests/fixtures/mechanic_rulings/), and
   [judge Q&A](../../../tests/fixtures/judge_qa.jsonl) ledgers. A witness may
   cover multiple cards that share the same Oracle ruling, and both rulings
   ledgers can reference the same witness. An ignored witness needs a bug Task
   in `#[ignore = "<id>: <reason>"]` (legacy `MTG-<n>` or six lowercase hex
   digits). Removing the attribute restores active coverage without a ledger
   edit.
-- A set file is flat and in the card order of its set file's `cards()`. A
-  setup used by one card's tests sits just before them; tests that exercise a
-  mechanic across many cards follow at the end.
+- A set test file is flat and in the card order of `managym/cards/data/<set>.json`
+  (sorted by `key`). A setup used by one card's tests sits just before them;
+  tests that exercise a mechanic across many cards follow at the end.
 - Scenario helpers shared with the rules tests live in the
   `managym-test-support` crate (`managym/tests/support/`): `game.rs` builds a
   game, `play.rs` drives it, `inspect.rs` reads it and `cards.rs` holds shared
@@ -164,8 +169,8 @@ None
 - **Indexed** counts admitted cards found in the relevant index. Paper and
   Standard rows use `managym.set_cards([code])`. A `Limited (collation)` row
   joins the non-basic cards in `<set>-boosters.tsv` to definition keys through
-  `oracle_ids.tsv`. Uncollated main boosters and bonus sheets use
-  `boosters.tsv`. An uncollated host without a main-booster list shows
+  the printing records. Uncollated main boosters and bonus sheets use the
+  booster memberships in those records. An uncollated host without a main-booster list shows
   `booster_flags_unpopulated`.
 - **Collation gates (`CLOSED_LIMITED_SETS` and `--close <set>`):**
   `missing_collation`, `collation_missing_cards`, and
@@ -234,10 +239,11 @@ tests.
   `MTG-<n>`). A blank cohort in `--missing` means the identity has no recorded
   cohort. Read its Oracle text and review the affected rules before assigning
   it to a batch. Use the reported Oracle ID to record the cohort and the
-  behavior the tests must exercise. Remove the row in the PR that admits the
-  card and tests its obligation, or keep only `oracle_id` and `defects` while
-  a known bug Task stays open. Planning rows for admitted cards appear under
-  `Problems`.
+  behavior the tests must exercise. Card PRs leave `review.jsonl` untouched when
+  admitting cards: planning fields on an already-admitted card are inert
+  (`report` skips them without flagging a problem) and are pruned later by the
+  coverage Wave. Record or keep `defects` only when an admitted card has an open
+  bug Task.
 
 For a new release, add its row to `targets.tsv` in delivery order. Until the
 set has a checked-in collation, add any Special Guests or bonus sheets to
@@ -259,10 +265,16 @@ uv run python scripts/cards/coverage.py refresh \
 
 ## Scryfall printing check
 
-`managym/tests/fixtures/scryfall_cards.json` stores each non-fixture card,
-meld result, and printed token under its Scryfall printing ID. Each printing
-keeps its own faces, including transform and modal backs, Adventure, Omen,
-and Prepare insets, and double-faced tokens.
+`managym/tests/fixtures/scryfall_cards/<set>.jsonl` stores one printing JSON object
+per line (identified by its Scryfall printing `id`) for each non-fixture card,
+meld result, and printed token. Each printing keeps its own faces, including
+transform and modal backs, Adventure, Omen, and Prepare insets, and double-faced
+tokens.
+
+The snapshot is split by printing set. Git applies `merge=union` to set
+files during local `lf sync`. GitHub can require that sync for concurrent
+additions to the same set file. Offline readers accept any line order and
+name duplicate printing IDs. Refresh writes each set in printing ID order.
 
 After changing the catalog, rebuild the native extension and refresh the
 snapshot. The default fetches printings from Scryfall in batches. Pass
@@ -296,6 +308,8 @@ and fix the definition first; add an exception only when Scryfall is
 demonstrably wrong, citing that evidence in `reason`. Each entry pins both
 values, and the checker fails if either changes, they agree, `reason` is
 blank, or the printing leaves the catalog.
+The snapshot refresh updates rows in place and appends new printings to
+`scryfall_cards/<set>.jsonl`, keeping existing row order for local union merges.
 
 To check printing structure and fields against live or bulk data without
 refreshing the snapshot, run the drift check. Repeated `--key` and `--set`
@@ -320,11 +334,13 @@ Checked-in per-set Play and Draft Booster tables live under
 Each file stores booster-scoped card metadata (`oracle_id`, booster-printing
 rarity, colors, `is_basic`, `is_land`) and exactly two booster definitions,
 `paper` and `arena` (`arena: "paper"` when the two collapse identically). Card
-admission joins `oracle_id -> key` through `managym/cards/src/oracle_ids.tsv`,
-so incremental card-batch PRs never churn `<set>.json` when newly authored cards
-are admitted via `refresh_printings.py`. Collated set codes are omitted from
-`managym/cards/src/boosters.tsv`; the engine reads their booster membership
-directly from `<set>.json`.
+admission joins `oracle_id -> key` through `managym/cards/src/printings/<set>.tsv`.
+Each row stores the definition key, Oracle ID, reprint sets and uncollated
+booster sets. Set lists use spaces, and `-` marks an empty list.
+`refresh_printings.py` also generates the compile-time shard list in
+`printings/sources.rs`. The refresh appends new cards and leaves unchanged
+files alone.
+For collated sets, the engine reads booster membership from the collation JSON.
 
 Rebuild a collation from the pinned MTGJSON v5 snapshot:
 
@@ -339,34 +355,44 @@ supply the pinned files or bump the pin before regenerating.
 
 When Arena observations or publisher evidence disagree with MTGJSON, cite the
 evidence beside the `(set, "paper" | "arena", sheet)` entry in `OVERRIDES`.
-The generator rejects unknown set codes, unknown options, and unmatched sheets.
+The generator rejects unknown set codes, unknown options, unmatched sheets, and
+unmatched card names.
 
 - `balance_colors` enables or disables color balancing in the native sampler.
-- `rarity_weights` sets the relative totals for `common`, `uncommon`, and
-  `rare_or_mythic` before printings merge by Oracle ID. Printings within each
-  bucket retain their relative weights.
+- `card_weights` adjusts individual card membership and weights on a sheet
+  before `rarity_weights` rescales it. Map a card name to `None` to remove it
+  from the sheet, or to another card name on the sheet to match that reference
+  card's total sheet weight. This collapses multiple printings of the same
+  card. To add a card already indexed by another booster sheet, the generator
+  uses a printing that matches the reference card's rarity.
+- `rarity_weights` sets positive integer relative totals by rarity before
+  printings merge by Oracle ID: `common`, `uncommon`, and either combined
+  `rare_or_mythic` or separate `rare` and `mythic` (never both), matching the
+  buckets present on the sheet. Printings within each bucket retain their
+  relative weights.
 
 Compare 100,000 opened Arena packs per set (adjust with `--packs`) against
 the frozen 10,000-pack 17Lands sample (`validate_collation.py` discovers sets
 from `managym/cards/src/collation/*.json`):
 
 ```sh
-uv run python scripts/cards/validate_collation.py --table --set tla --set fra
+uv run python -m scripts.cards.validate_collation --table --set tla --set fra
 ```
 
 The table reports rarity mix, mythic rate, basics, lands, bonus cards, and
-five-color common coverage. Offline tests also compare common card rates by
-color count. A column can reach `|z|` between 2 and 3 through sampling variance.
-Check a larger 17Lands sample before adjusting a weight. Use `--refresh` to
-cache the source under `.cache/17lands/` and rebuild the histograms and per-card
-counts in `tests/fixtures/collation/17lands_p1p1_sample.json`.
+five-color common coverage. Offline tests also compare each card's copies per
+pack and the rates of commons grouped by color count. A column can reach `|z|`
+between 2 and 3 through sampling variance. Check a larger 17Lands sample
+before adjusting a weight. Use `--refresh` to cache the source under
+`.cache/17lands/` and rebuild the histograms and per-card counts in
+`tests/fixtures/collation/17lands_p1p1_sample.json`.
 
 Run the offline collation guards (no network required) from the repository root
 after rebuilding the native extension:
 
 ```sh
 (cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 -p managym-cards --test catalog scryfall:: -p managym-engine --lib format::collation)
-uv run --extra dev pytest tests/training/test_pack_collation.py -q
+uv run --extra dev python -m pytest tests/infra/test_refresh_collation.py tests/training/test_pack_collation.py -q
 ```
 
 ## Effect vocabulary checks

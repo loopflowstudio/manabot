@@ -48,6 +48,12 @@ def test_configured_search_executes_learn_without_moving_source(reverse):
 def test_same_tape_parity_and_tampered_persisted_command():
     receipt = attempt(0, True)
     assert receipt["status"] == "passed", receipt.get("error")
+    wrong_checkpoint = deepcopy(receipt)
+    wrong_checkpoint["checkpoints"][0]["semantic_event_cursor"] += 1
+    with pytest.raises(
+        RuntimeError, match="surface=headless from_revision=0 field=checkpoint"
+    ):
+        verify_attempt(wrong_checkpoint)
     wrong_seed = deepcopy(receipt)
     wrong_seed["seed"] = 17
     with pytest.raises(RuntimeError, match="seed"):

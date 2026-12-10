@@ -172,23 +172,60 @@ fn cr_613_5_honor_of_the_pure_reads_the_layer_five_color() {
 #[test]
 fn cr_613_6_act_of_treason_changes_control_and_grants_haste() {
     use crate::support::{
-        game::five_color_setup,
-        inspect::{keywords, permanent, tapped},
-        play::{attack_with, cast, settle, spend_colorless},
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, keywords, permanent, permanent_of, tapped},
+        play::{attack_with, cast, cast_card, settle, spend_colorless},
     };
     use managym::{
         flow::turn::StepKind,
         state::{card::Keyword, game_object::PlayerId},
     };
 
-    let mut s = five_color_setup(&["Act of Treason", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "Act of Treason",
+        "Gray Ogre",
+        "Bear Cub",
+        "Blanchwood Armor",
+        "Basilisk Collar",
+    ]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let sword = s.force_permanent_on_battlefield(1, "Basilisk Collar");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "4G");
+    let aura = force_new_card_in_hand(&mut s, 1, "Blanchwood Armor");
+    cast_card(&mut s, aura);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let aura = permanent_of(&s, aura).unwrap();
+    crate::support::play::activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::Main);
+    // A legal target need not be tapped or controlled by an opponent.
+    s.set_player_mana_pool(0, "2R");
+    let mut own = s.clone();
+    cast(&mut own, "Act of Treason");
+    assert!(own.choose_target(Target::Permanent(cub)));
+    spend_colorless(&mut own);
+    settle(&mut own);
+    assert!(keywords(&own, cub).has(Keyword::Haste));
+
     s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
     cast(&mut s, "Act of Treason");
     assert!(s.choose_target(Target::Permanent(ogre)));
     spend_colorless(&mut s);
     settle(&mut s);
     assert_eq!(permanent(&s, ogre).controller, PlayerId(0));
+    for attachment in [aura, sword] {
+        assert_eq!(permanent(&s, attachment).controller, PlayerId(1));
+        assert_eq!(
+            permanent(&s, attachment).attached_object(),
+            Some(card_of(&s, ogre))
+        );
+    }
     assert!(!tapped(&s, ogre));
     assert!(keywords(&s, ogre).has(Keyword::Haste));
     s.advance_to_active_step(0, StepKind::DeclareAttackers);

@@ -9,6 +9,27 @@ use std::{
 use serde::Deserialize;
 use syn::{Attribute, Expr, Item, Lit, Meta};
 
+pub(super) fn read_shards(
+    directory: &str,
+    suffix: &'static str,
+) -> impl Iterator<Item = (String, PathBuf, String)> {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(directory);
+    let mut paths: Vec<_> = fs::read_dir(&directory)
+        .unwrap_or_else(|error| panic!("{}: {error}", directory.display()))
+        .map(|entry| entry.expect("rulings directory entry").path())
+        .collect();
+    paths.sort();
+    paths.into_iter().filter_map(move |path| {
+        let name = path.file_name()?.to_str()?;
+        let set = name.strip_suffix(suffix)?.to_owned();
+        let text =
+            fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        Some((set, path, text))
+    })
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "status", rename_all = "kebab-case", deny_unknown_fields)]
 pub(super) enum Status {

@@ -14,30 +14,41 @@ select_path() {
         select_jobs python_unit ;;
       .github/ci/*|.github/workflows/ci.yml|pyproject.toml|uv.lock|managym/Cargo.toml|managym/Cargo.lock|managym/*/Cargo.toml|managym/pyproject.toml)
         all ;;
-      .github/workflows/manabot-integration.yml) select_jobs integration ;;
-      .github/workflows/academy-integration.yml) select_jobs academy_integration ;;
+      .github/workflows/manabot-integration.yml) select_jobs python_unit integration ;;
+      .github/workflows/academy-integration.yml) select_jobs python_unit academy_integration ;;
       .github/workflows/engine-budget.yml) select_jobs python_unit engine_budget ;;
-      managym/examples/bench_footprint.rs) select_jobs rust ;;
+      .github/workflows/stress-states-nightly.yml|.github/workflows/ability-coverage-nightly.yml|.github/workflows/macos-nightly.yml|.github/workflows/baseline.yml)
+        select_jobs python_unit ;;
+      managym/examples/bench_footprint.rs|managym/examples/bench_states.rs|managym/examples/bench_states/*)
+        select_jobs rust ;;
       managym/examples/bench_*.rs|managym/examples/curated/*) select_jobs rust engine_budget ;;
+      managym/perf/stress_states.json|scripts/nightly_report.py|scripts/stress_states.py)
+        select_jobs python_unit ;;
       managym/perf/*) select_jobs engine_budget ;;
       scripts/engine_budget.py) select_jobs python_unit engine_budget ;;
       scripts/build_managym_extension.py|scripts/card_tests.py|scripts/verify_plan.py) select_jobs rust python_unit ;;
       .github/workflows/*) ;; # Separate workflows own their own triggers.
-      scripts/audit_rules.py|scripts/bench_card_rebuild.py|scripts/external_census.py|scripts/rulings_census.py|scripts/cards/*) select_jobs python_unit ;;
+      scripts/audit_rules.py|scripts/bench_card_rebuild.py|scripts/external_census.py|scripts/judge_qa_census.py|scripts/rulings_census.py|scripts/cards/*)
+        select_jobs python_unit ;;
       .lf/wave/coverage/targets.tsv|.lf/wave/coverage/targets/*.tsv|.lf/wave/coverage/review.jsonl)
         select_jobs python_unit ;;
       managym/cards/tests/cards/check_scryfall.py|managym/tests/fixtures/scryfall_exceptions.json|scripts/refresh_card_fixture.py)
         select_jobs python_unit ;;
-      managym/tests/fixtures/scryfall_cards.json) select_jobs rust python_unit semantic_conformance ;;
+      managym/tests/fixtures/scryfall_cards/*.jsonl) select_jobs rust python_unit semantic_conformance ;;
+      managym/tests/fixtures/judge_qa.jsonl) select_jobs rust python_unit ;;
+      managym/tests/fixtures/judge_qa_index.json) select_jobs rust python_unit ;;
       manabot/README.md) select_jobs integration ;;
+      # The CR citation guard reads engine docs as well as engine code.
+      managym/*README.md) select_jobs rust ;;
       content/DECKS.md|README.md|WORLDS.md|*/README.md|academy/ui/DESIGN.md) ;;
       managym/academy/packs/*) select_jobs rust integration academy_integration protocol_v1 frontend semantic_conformance clean_machine_play ;;
       managym/academy/fixtures/*|managym/academy/server.py|managym/academy/presentation.py|managym/academy/play_demo.py|managym/academy/curated_pack.py|managym/academy/villain.py|managym/academy/presets.py)
         select_jobs academy_integration protocol_v1 frontend ;;
       managym/academy/card_faces.py) select_jobs python_unit academy_integration protocol_v1 ;;
       managym/academy/*) select_jobs academy_integration protocol_v1 ;;
-      managym/cards/src/oracle_ids.tsv|managym/tests/fixtures/oracle_rulings.jsonl|managym/tests/fixtures/oracle_rulings_none.txt) select_jobs rust ;;
-      content/*|conformance/*|manabot/managym/*|managym/src/*|managym/state/src/*|managym/cards/src/*|managym/cards/sets/*|managym/cards/shared/*|managym/cards/tokens/*|managym/*.py|managym/*.pyi)
+      managym/cards/src/printings/*) select_jobs rust integration ;;
+      managym/tests/fixtures/oracle_rulings/*|managym/tests/fixtures/mechanic_rulings/*) select_jobs rust ;;
+      content/*|conformance/*|manabot/managym/*|managym/src/*|managym/state/src/*|managym/cards/src/*|managym/cards/data/*|managym/cards/build.rs|managym/*.py|managym/*.pyi)
         all ;;
       tests/semantic/fixtures/elemental/*) select_jobs academy_integration ;;
       protocol/*) select_jobs rust protocol_v1 frontend semantic_conformance ;;
@@ -69,6 +80,9 @@ select_path() {
       manabot/*|tests/semantic/*|tests/llm/*|tests/agent/*|tests/model/*|tests/env/*|tests/eval/*|tests/sim/*|tests/training/*|tests/bench/*|tests/belief/*|tests/verify/*|tests/config/*|tests/test_package_boundaries.py|tests/test_public_api_contract.py|tests/public_api.json|scripts/*|experiments/*|ops/*|docs/experiment-metrics.md|docs/benchmarks/*)
         select_jobs integration ;;
       website/*) select_jobs python_unit ;;
+      # Its authoring snippets and tag tables are checked against the engine.
+      docs/engine.md) select_jobs rust python_unit ;;
+      docs/*.md) select_jobs rust ;;
       paper/*|scratch/*|.lf/*|docs/*|*.md|LICENSE|.gitignore|.dockerignore) ;;
       *) all ;;
     esac

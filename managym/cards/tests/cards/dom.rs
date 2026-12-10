@@ -274,7 +274,7 @@ fn muldrotha_allows_an_alternative_cost_and_can_be_sacrificed_to_the_spell() {
         inspect::{card_of, top_spell},
         play::select_card,
     };
-    use managym::state::{ability::Condition, card::AdditionalCost, mana::ManaCost};
+    use managym::state::{ability::Condition, card::AlternativeCost, mana::ManaCost};
 
     let mut s = muldrotha_setup(&["Arbiter of Woe", "Gray Ogre"]);
     let muldrotha = s.battlefield_permanents_named(0, MULDROTHA)[0];
@@ -286,11 +286,11 @@ fn muldrotha_allows_an_alternative_cost_and_can_be_sacrificed_to_the_spell() {
     assert!(!can_cast(&s, arbiter));
     // Fixture alternative cost on a catalog creature with a printed sacrifice.
     s.game_mut().state[arbiter]
-        .additional_costs
-        .push(AdditionalCost::AlternativeMana {
-            cost: ManaCost::parse("{B}"),
-            condition: Condition::YourTurn,
-        });
+        .alternative_costs
+        .push(AlternativeCost::pay_mana(
+            ManaCost::parse("{B}"),
+            Condition::YourTurn,
+        ));
     cast_card(&mut s, arbiter);
     select_card(&mut s, source);
     assert_eq!(zone_of(&s, source), Some(ZoneType::Graveyard));
@@ -762,4 +762,155 @@ fn lyra_dawnbringer_does_not_duplicate_lifelink() {
         Modification::AddKeywords(Keywords::of(&[Keyword::Lifelink])),
     );
     crate::support::cards::assert_one_lifelink_gain(&mut s, attacker, 5);
+}
+
+/// Danitha Capashen reduces Aura and Equipment spells by {1} generic and
+/// nothing else.
+#[test]
+fn danitha_capashen_discounts_only_aura_and_equipment_spells() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::can_cast,
+    };
+    for (spell, pool, cheaper) in [
+        ("Pacifism", "W", true),
+        ("Swiftfoot Boots", "1", true),
+        ("Gray Ogre", "1R", false),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Danitha Capashen, Paragon", spell]);
+        s.force_permanent_on_battlefield(0, "Danitha Capashen, Paragon");
+        let card = move_to_hand(&mut s, spell);
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_cast(&s, card), cheaper, "{spell}");
+    }
+}
+
+/// Danitha discounts only its controller's spells: an opponent's Danitha
+/// leaves Pacifism at {1}{W}, and equip activation is never a spell.
+#[test]
+fn danitha_capashen_ignores_opponent_discount_and_equip_activation() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{can_activate, can_cast},
+    };
+    let mut s = five_color_unfunded_setup(&["Danitha Capashen, Paragon", "Pacifism"]);
+    s.force_permanent_on_battlefield(1, "Danitha Capashen, Paragon");
+    let card = move_to_hand(&mut s, "Pacifism");
+    s.set_player_mana_pool(0, "W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !can_cast(&s, card),
+        "an opponent's Danitha gives no discount"
+    );
+
+    let mut s = five_color_unfunded_setup(&["Danitha Capashen, Paragon", "Swiftfoot Boots"]);
+    s.force_permanent_on_battlefield(0, "Danitha Capashen, Paragon");
+    let boots = s.force_permanent_on_battlefield(0, "Swiftfoot Boots");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, boots), "equip {{1}} is not discounted");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        can_activate(&s, boots),
+        "equip is payable at its printed cost"
+    );
+}
+
+/// Traxos enters tapped, ignores its controller's untap step, and untaps on
+/// each historic spell (artifact, legendary or Saga) its controller casts.
+#[test]
+fn traxos_scourge_of_kroog_untaps_only_for_historic_spells() {
+    use crate::support::{
+        inspect::tapped,
+        play::{cast, settle},
+    };
+    let mut s = five_color_setup(&["Traxos, Scourge of Kroog", "Gray Ogre", "Swiftfoot Boots"]);
+    cast(&mut s, "Traxos, Scourge of Kroog");
+    settle(&mut s);
+    let traxos = s.battlefield_permanents_named(0, "Traxos, Scourge of Kroog")[0];
+    assert!(tapped(&s, traxos), "enters tapped");
+    cast(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert!(tapped(&s, traxos), "a nonhistoric spell leaves it tapped");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(tapped(&s, traxos), "it skips its controller's untap step");
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    cast(&mut s, "Swiftfoot Boots");
+    settle(&mut s);
+    assert!(!tapped(&s, traxos), "a historic spell untaps it");
+}
+
+/// Traxos's untap resolves while the historic spell is still on the stack,
+/// and a spell that is legendary and an artifact untaps it once.
+#[test]
+fn traxos_untap_resolves_before_a_legendary_artifact_spell() {
+    use crate::support::{
+        inspect::{tapped, zone_of},
+        play::{cast, resolve_top, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Traxos, Scourge of Kroog"]);
+    cast(&mut s, "Traxos, Scourge of Kroog");
+    settle(&mut s);
+    let traxos = s.battlefield_permanents_named(0, "Traxos, Scourge of Kroog")[0];
+    assert!(tapped(&s, traxos));
+    let spell = cast(&mut s, "Traxos, Scourge of Kroog");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(!tapped(&s, traxos), "the trigger resolved");
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
+}
+
+/// A Saga spell is historic (CR 700.6) even though it is neither an artifact
+/// nor legendary, so casting one untaps Traxos.
+#[test]
+fn traxos_untaps_when_a_saga_is_cast() {
+    use crate::support::{
+        inspect::tapped,
+        play::{cast, settle},
+    };
+    let mut s = five_color_setup(&["Traxos, Scourge of Kroog", "Leaves from the Vine"]);
+    cast(&mut s, "Traxos, Scourge of Kroog");
+    settle(&mut s);
+    let traxos = s.battlefield_permanents_named(0, "Traxos, Scourge of Kroog")[0];
+    assert!(tapped(&s, traxos));
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    cast(&mut s, "Leaves from the Vine");
+    settle(&mut s);
+    assert!(!tapped(&s, traxos), "a Saga spell untaps Traxos");
+}
+
+/// A historic permanent that enters without being cast does not untap Traxos.
+#[test]
+fn traxos_ignores_a_historic_permanent_that_was_not_cast() {
+    use crate::support::{
+        inspect::tapped,
+        play::{cast, settle},
+    };
+    let mut s = five_color_setup(&["Traxos, Scourge of Kroog", "Swiftfoot Boots"]);
+    cast(&mut s, "Traxos, Scourge of Kroog");
+    settle(&mut s);
+    let traxos = s.battlefield_permanents_named(0, "Traxos, Scourge of Kroog")[0];
+    s.force_permanent_on_battlefield(0, "Swiftfoot Boots");
+    settle(&mut s);
+    assert!(tapped(&s, traxos));
+}
+
+/// Playing a legendary land is not casting a historic spell (CR 305.1), so it
+/// does not untap Traxos.
+#[test]
+fn traxos_ignores_a_legendary_land_that_was_played() {
+    use crate::support::{
+        inspect::tapped,
+        play::{cast, play_and_settle, settle},
+    };
+    let mut s = five_color_setup(&["Traxos, Scourge of Kroog", "Eye of Ugin"]);
+    cast(&mut s, "Traxos, Scourge of Kroog");
+    settle(&mut s);
+    let traxos = s.battlefield_permanents_named(0, "Traxos, Scourge of Kroog")[0];
+    assert!(tapped(&s, traxos));
+    play_and_settle(&mut s, "Eye of Ugin");
+    assert_eq!(s.battlefield_permanents_named(0, "Eye of Ugin").len(), 1);
+    assert!(tapped(&s, traxos), "a played legendary land is not a spell");
 }

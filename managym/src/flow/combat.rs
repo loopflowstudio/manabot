@@ -31,12 +31,7 @@ impl ActionSpace {
     }
 }
 
-/// CR 508.1b. A permanent defender is bound to its battlefield appearance.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, serde::Serialize)]
-pub enum AttackTarget {
-    Player(PlayerId),
-    Permanent(#[serde(serialize_with = "crate::state::game_object::exact")] ObjectId),
-}
+pub use crate::state::game_object::AttackTarget;
 
 /// Player attacks and declines retain their historical action bytes.
 pub(crate) fn serialize_attack<S: serde::Serializer>(
@@ -62,6 +57,13 @@ pub struct CombatState {
     /// Attacking creatures and their current defender (`None` once a
     /// non-player defender has left combat, CR 506.4c).
     pub attack_targets: Vec<(PermanentId, Option<AttackTarget>)>,
+    /// Every object declared as an attacker in this combat, kept after it
+    /// leaves combat (CR 508.4 intervening-if "attacked this combat").
+    #[serde(
+        skip_serializing_if = "Vec::is_empty",
+        serialize_with = "crate::state::game_object::exact"
+    )]
+    pub attacked: Vec<ObjectId>,
     /// CR 508.8 still counts an attacker whose row was removed from combat.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub attacker_removed: bool,
