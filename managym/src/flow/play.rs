@@ -60,6 +60,10 @@ use crate::{
     },
 };
 
+/// The largest N a catalog "spend this mana only to cast spells with mana
+/// value N or greater" names.
+const RESTRICTED_SPEND_MANA_VALUE: u8 = 4;
+
 fn single_mode_pending(rule: &Modes, chosen: &[usize]) -> bool {
     chosen.is_empty() && rule.up_to.is_none() && rule.when_kicked.is_none()
 }
@@ -1066,8 +1070,16 @@ impl Game {
         let card_ref = cast.spell(&self.state[object]);
         let mut cost = self.casting_mana_cost(object, cast)?;
         cost.announce_x(cast.x);
+        // CR 202.3e: on the stack the chosen X counts toward mana value, which
+        // "spend only on spells with mana value N or greater" reads.
+        let mut spell = Arc::clone(card_ref);
+        if cast.x > 0 {
+            if let Some(printed) = &mut Arc::make_mut(&mut spell).mana_cost {
+                printed.mana_value = printed.mana_value_at(cast.x);
+            }
+        }
         cost.purpose = SpendingContext::Cast {
-            spell: SpellSnapshot(Arc::clone(card_ref)),
+            spell: SpellSnapshot(spell),
             from: self.casting_zone(object),
         };
         if cast.flash_surcharge {
@@ -1796,8 +1808,9 @@ impl Game {
         Ok(())
     }
 
-    /// Legal announcements within the requested range. Payability is monotone
-    /// in X, but cast prohibitions can leave gaps among the payable values.
+    /// Legal announcements within the requested range. Cast prohibitions can
+    /// leave gaps among the payable values, and so can mana restricted to
+    /// large mana values.
     pub(super) fn legal_x_values(
         &self,
         player: PlayerId,
@@ -1835,9 +1848,19 @@ impl Game {
             XAnnouncements::Menu => (0..=limit, false),
             XAnnouncements::Scan(range) => (*range.start()..=limit.min(*range.end()), false),
         };
+        // Payability is monotone in X only once the mana value reaches the
+        // restriction (CR 106.6): below it, probe every announcement.
+        let reach = spell.mana_cost.as_ref().map_or(0, |cost| {
+            if cost.x == 0 {
+                0
+            } else {
+                RESTRICTED_SPEND_MANA_VALUE.saturating_sub(cost.mana_value)
+            }
+        });
         let board = self.layer_board();
         candidates
-            .take_while(move |&x| checked || x == 0 || payable(x))
+            .take_while(move |&x| checked || x == 0 || x < reach || payable(x))
+            .filter(move |&x| checked || x == 0 || x >= reach || payable(x))
             .filter(move |&x| {
                 let prohibitions = &board.play_rules[player.0].cast_prohibitions;
                 prohibitions.is_empty()

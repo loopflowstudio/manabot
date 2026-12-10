@@ -95,6 +95,90 @@
     "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nOne or two target creatures each get +2/+1 until end of turn."
   },
   {
+    "key": "ecl.ashling_rekindled",
+    "scryfall_id": "7d7faefe-9c0d-45b6-8ea4-5fa666762a2c",
+    "name": "Ashling, Rekindled",
+    "mana_cost": "{1}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Sorcerer"],
+    "power": 1,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Transforms",
+            "subject": "This",
+            "into": {"named": "Ashling, Rekindled"},
+            "or_enters": true
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": "Discard",
+              "if_paid": [{"effect": "DrawCards", "count": 1}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{U}"},
+              "if_paid": [{"effect": "Transform", "what": "This"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature enters or transforms into Ashling, Rekindled, you may discard a card. If you do, draw a card.\nAt the beginning of your first main phase, you may pay {U}. If you do, transform Ashling.",
+    "back_face": {
+      "name": "Ashling, Rimebound",
+      "color_override": ["Blue"],
+      "supertypes": ["Legendary"],
+      "types": ["Creature"],
+      "subtypes": ["Elemental", "Wizard"],
+      "power": 1,
+      "toughness": 3,
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {
+              "AnyOf": [
+                {"when": "Transforms", "subject": "This", "into": {"named": "Ashling, Rimebound"}},
+                {"when": "BeginningOf", "step": "FirstMain", "whose": "You"}
+              ]
+            },
+            "program": [
+              {
+                "effect": "AddOneColorManaValue",
+                "amount": 2,
+                "restriction": {"Only": [{"Spell": {"min_mana_value": 4}}]}
+              }
+            ]
+          }
+        },
+        {
+          "Triggered": {
+            "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+            "program": [
+              {
+                "effect": "OptionalPayment",
+                "cost": {"Mana": "{R}"},
+                "if_paid": [{"effect": "Transform", "what": "This"}]
+              }
+            ]
+          }
+        }
+      ],
+      "text_box": "Whenever this creature transforms into Ashling, Rimebound and at the beginning of your first main phase, add two mana of any one color. Spend this mana only to cast spells with mana value 4 or greater.\nAt the beginning of your first main phase, you may pay {R}. If you do, transform Ashling."
+    }
+  },
+  {
     "key": "ecl.barbed_bloodletter",
     "scryfall_id": "8ff1a13c-e338-42e9-8eb3-b303fabd67de",
     "name": "Barbed Bloodletter",
@@ -470,6 +554,116 @@
       {"replace": "EntersWithCounters", "on": "This", "kind": "minus_one_minus_one", "count": 2}
     ],
     "text_box": "This creature enters with two -1/-1 counters on it.\n{1}{R}, Remove a counter from this creature: Target creature can't block this turn. Activate only as a sorcery."
+  },
+  {
+    "key": "ecl.brigid_clachans_heart",
+    "scryfall_id": "cb7d5bbb-4f68-4e38-8bb0-a95af21b24c8",
+    "name": "Brigid, Clachan's Heart",
+    "mana_cost": "{2}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Kithkin", "Warrior"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Transforms",
+            "subject": "This",
+            "into": {"named": "Brigid, Clachan's Heart"},
+            "or_enters": true
+          },
+          "program": [{"effect": "CreateToken", "token": "token.kithkin_1_1_gw", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{G}"},
+              "if_paid": [{"effect": "Transform", "what": "This"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature enters or transforms into Brigid, Clachan's Heart, create a 1/1 green and white Kithkin creature token.\nAt the beginning of your first main phase, you may pay {G}. If you do, transform Brigid.",
+    "back_face": {
+      "name": "Brigid, Doun's Mind",
+      "color_override": ["Green"],
+      "supertypes": ["Legendary"],
+      "types": ["Creature"],
+      "subtypes": ["Kithkin", "Soldier"],
+      "power": 3,
+      "toughness": 2,
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+            "program": [
+              {
+                "effect": "OptionalPayment",
+                "cost": {"Mana": "{W}"},
+                "if_paid": [{"effect": "Transform", "what": "This"}]
+              }
+            ]
+          }
+        }
+      ],
+      "activated_abilities": [
+        {
+          "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "Modal",
+              "modes": [
+                [
+                  {
+                    "effect": "AddMana",
+                    "mana": "{G}",
+                    "amount": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "card_type": "Creature"
+                        },
+                        "except": "This"
+                      }
+                    }
+                  }
+                ],
+                [
+                  {
+                    "effect": "AddMana",
+                    "mana": "{W}",
+                    "amount": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "card_type": "Creature"
+                        },
+                        "except": "This"
+                      }
+                    }
+                  }
+                ]
+              ]
+            }
+          ]
+        }
+      ],
+      "text_box": "{T}: Add X {G} or X {W}, where X is the number of other creatures you control.\nAt the beginning of your first main phase, you may pay {W}. If you do, transform Brigid."
+    }
   },
   {
     "key": "ecl.bristlebane_battler",
@@ -1457,6 +1651,97 @@
     "text_box": "Flying\nWhen this creature enters, you may blight 1. If you do, each opponent discards a card. (To blight 1, put a -1/-1 counter on a creature you control.)"
   },
   {
+    "key": "ecl.eirdu_carrier_of_dawn",
+    "scryfall_id": "b2d9d5ca-7e15-437a-bdfc-5972b42148fe",
+    "name": "Eirdu, Carrier of Dawn",
+    "mana_cost": "{3}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "God"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["flying", "lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{B}"},
+              "if_paid": [{"effect": "Transform", "what": "This"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {"static": "SpellsHaveAssist", "predicate": {"card_type": "Creature"}, "assist": "Convoke"}
+    ],
+    "text_box": "Flying, lifelink\nCreature spells you cast have convoke. (Your creatures can help cast those spells. Each creature you tap while casting a creature spell pays for {1} or one mana of that creature's color.)\nAt the beginning of your first main phase, you may pay {B}. If you do, transform Eirdu.",
+    "back_face": {
+      "name": "Isilu, Carrier of Twilight",
+      "color_override": ["Black"],
+      "supertypes": ["Legendary"],
+      "types": ["Creature"],
+      "subtypes": ["Elemental", "God"],
+      "power": 5,
+      "toughness": 5,
+      "keywords": ["flying", "lifelink"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+            "program": [
+              {
+                "effect": "OptionalPayment",
+                "cost": {"Mana": "{W}"},
+                "if_paid": [{"effect": "Transform", "what": "This"}]
+              }
+            ]
+          }
+        }
+      ],
+      "statics": [
+        {
+          "static": "TriggeredGrant",
+          "scope": {
+            "Matching": {
+              "whose": {"controlled_by": "You"},
+              "predicate": {"none_of": [{"token": true}], "card_type": "Creature"},
+              "another": true
+            }
+          },
+          "ability": {
+            "Triggered": {
+              "condition": {"when": "Dies", "subject": "This"},
+              "intervening_if": {
+                "if": "Compare",
+                "left": {
+                  "value": "Property",
+                  "of": "This",
+                  "property": {"Counters": "minus_one_minus_one"}
+                },
+                "op": "Eq",
+                "right": 0
+              },
+              "program": [
+                {
+                  "effect": "Move",
+                  "what": "This",
+                  "to": "Battlefield",
+                  "under": "Owner",
+                  "with_counter": {"kind": "minus_one_minus_one"}
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "text_box": "Flying, lifelink\nEach other nontoken creature you control has persist. (When it dies, if it had no -1/-1 counters on it, return it to the battlefield under its owner's control with a -1/-1 counter on it.)\nAt the beginning of your first main phase, you may pay {W}. If you do, transform Isilu."
+    }
+  },
+  {
     "key": "ecl.emptiness",
     "scryfall_id": "c6409eca-bef6-4f3a-8bbb-d69ec5dbfc13",
     "name": "Emptiness",
@@ -2441,6 +2726,111 @@
       }
     ],
     "text_box": "{T}, Blight 1: Discard a card. If you do, draw a card. (To blight 1, put a -1/-1 counter on a creature you control.)"
+  },
+  {
+    "key": "ecl.grub_storied_matriarch",
+    "scryfall_id": "1f51adf8-8234-4dae-aedf-7633310d5111",
+    "name": "Grub, Storied Matriarch",
+    "mana_cost": "{2}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Warlock"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Transforms",
+            "subject": "This",
+            "into": {"named": "Grub, Storied Matriarch"},
+            "or_enters": true
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "subtype": "Goblin"},
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{R}"},
+              "if_paid": [{"effect": "Transform", "what": "This"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace\nWhenever this creature enters or transforms into Grub, Storied Matriarch, return up to one target Goblin card from your graveyard to your hand.\nAt the beginning of your first main phase, you may pay {R}. If you do, transform Grub.",
+    "back_face": {
+      "name": "Grub, Notorious Auntie",
+      "color_override": ["Red"],
+      "supertypes": ["Legendary"],
+      "types": ["Creature"],
+      "subtypes": ["Goblin", "Warrior"],
+      "power": 2,
+      "toughness": 1,
+      "keywords": ["menace"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {
+              "when": "Attacks",
+              "subject": "This",
+              "per": "Object",
+              "attackers": "Any"
+            },
+            "program": [
+              {
+                "effect": "OptionalPayment",
+                "cost": {"Blight": 1},
+                "if_paid": [
+                  {
+                    "effect": "CreateTokenCopy",
+                    "of": {"Paid": "Blighted"},
+                    "exceptions": [
+                      {
+                        "GrantTriggered": {
+                          "Triggered": {
+                            "condition": {"when": "BeginningOf", "step": "End"},
+                            "program": [{"effect": "Sacrifice", "what": "This"}]
+                          }
+                        }
+                      }
+                    ],
+                    "tapped_and_attacking": true
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "Triggered": {
+            "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+            "program": [
+              {
+                "effect": "OptionalPayment",
+                "cost": {"Mana": "{B}"},
+                "if_paid": [{"effect": "Transform", "what": "This"}]
+              }
+            ]
+          }
+        }
+      ],
+      "text_box": "Menace\nWhenever Grub attacks, you may blight 1. If you do, create a tapped and attacking token that's a copy of the blighted creature, except it has \"At the beginning of the end step, sacrifice this token.\"\nAt the beginning of your first main phase, you may pay {B}. If you do, transform Grub."
+    }
   },
   {
     "key": "ecl.gutsplitter_gang",
@@ -4725,6 +5115,167 @@
     "text_box": "This spell costs {2} less to cast if a creature is attacking you.\nThe owner of target spell or creature puts it on their choice of the top or bottom of their library."
   },
   {
+    "key": "ecl.sygg_wanderwine_wisdom",
+    "scryfall_id": "70adc870-f0db-4d4b-863b-673c2c258751",
+    "name": "Sygg, Wanderwine Wisdom",
+    "mana_cost": "{1}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Transforms",
+            "subject": "This",
+            "into": {"named": "Sygg, Wanderwine Wisdom"},
+            "or_enters": true
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {
+                    "GrantTriggered": {
+                      "Triggered": {
+                        "condition": {
+                          "AnyOf": [
+                            {
+                              "when": "DealsDamage",
+                              "kind": "Combat",
+                              "source": "This",
+                              "to": {"Player": "AnyPlayer"}
+                            },
+                            {
+                              "when": "DealsDamage",
+                              "kind": "Combat",
+                              "source": "This",
+                              "to": {
+                                "Permanent": {
+                                  "Matching": {"predicate": {"card_type": "Planeswalker"}}
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        "program": [{"effect": "DrawCards", "count": 1}]
+                      }
+                    }
+                  },
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{W}"},
+              "if_paid": [{"effect": "Transform", "what": "This"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBeBlocked"}],
+    "text_box": "Sygg can't be blocked.\nWhenever this creature enters or transforms into Sygg, Wanderwine Wisdom, target creature gains \"Whenever this creature deals combat damage to a player or planeswalker, draw a card\" until end of turn.\nAt the beginning of your first main phase, you may pay {W}. If you do, transform Sygg.",
+    "back_face": {
+      "name": "Sygg, Wanderbrine Shield",
+      "color_override": ["White"],
+      "supertypes": ["Legendary"],
+      "types": ["Creature"],
+      "subtypes": ["Merfolk", "Rogue"],
+      "power": 2,
+      "toughness": 2,
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {
+              "when": "Transforms",
+              "subject": "This",
+              "into": {"named": "Sygg, Wanderbrine Shield"}
+            },
+            "program": [
+              {
+                "effect": "TargetClause",
+                "requirement": {
+                  "spec": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  },
+                  "min": 1,
+                  "max": 1
+                },
+                "effects": [
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": "Target",
+                    "modification": {"GrantStatic": {"Protection": {"Color": "White"}}},
+                    "duration": "UntilYourNextTurn"
+                  },
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": "Target",
+                    "modification": {"GrantStatic": {"Protection": {"Color": "Blue"}}},
+                    "duration": "UntilYourNextTurn"
+                  },
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": "Target",
+                    "modification": {"GrantStatic": {"Protection": {"Color": "Black"}}},
+                    "duration": "UntilYourNextTurn"
+                  },
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": "Target",
+                    "modification": {"GrantStatic": {"Protection": {"Color": "Red"}}},
+                    "duration": "UntilYourNextTurn"
+                  },
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": "Target",
+                    "modification": {"GrantStatic": {"Protection": {"Color": "Green"}}},
+                    "duration": "UntilYourNextTurn"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "Triggered": {
+            "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+            "program": [
+              {
+                "effect": "OptionalPayment",
+                "cost": {"Mana": "{U}"},
+                "if_paid": [{"effect": "Transform", "what": "This"}]
+              }
+            ]
+          }
+        }
+      ],
+      "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBeBlocked"}],
+      "text_box": "Sygg can't be blocked.\nWhenever this creature transforms into Sygg, Wanderbrine Shield, target creature you control gains protection from each color until your next turn.\nAt the beginning of your first main phase, you may pay {U}. If you do, transform Sygg."
+    }
+  },
+  {
     "key": "ecl.thoughtweft_charge",
     "scryfall_id": "19cfc015-b6d5-4918-99a7-990209e77441",
     "name": "Thoughtweft Charge",
@@ -4866,6 +5417,117 @@
       }
     ],
     "text_box": "Whenever this creature or another Kithkin you control enters, target creature you control gets +1/+1 and gains trample until end of turn."
+  },
+  {
+    "key": "ecl.trystan_callous_cultivator",
+    "scryfall_id": "2094f9b6-ce84-47d9-8819-81db14ba483f",
+    "name": "Trystan, Callous Cultivator",
+    "mana_cost": "{2}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Transforms",
+            "subject": "This",
+            "into": {"named": "Trystan, Callous Cultivator"},
+            "or_enters": true
+          },
+          "program": [
+            {"effect": "MillCards", "count": 3},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Graveyard"],
+                      "whose": {"owned_by": "You"},
+                      "subtype": "Elf"
+                    }
+                  }
+                },
+                "op": "Ge",
+                "right": 1
+              },
+              "then": [{"effect": "GainLife", "amount": 2}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{B}"},
+              "if_paid": [{"effect": "Transform", "what": "This"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nWhenever this creature enters or transforms into Trystan, Callous Cultivator, mill three cards. Then if there is an Elf card in your graveyard, you gain 2 life.\nAt the beginning of your first main phase, you may pay {B}. If you do, transform Trystan.",
+    "back_face": {
+      "name": "Trystan, Penitent Culler",
+      "color_override": ["Black"],
+      "supertypes": ["Legendary"],
+      "types": ["Creature"],
+      "subtypes": ["Elf", "Warlock"],
+      "power": 3,
+      "toughness": 4,
+      "keywords": ["deathtouch"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {
+              "when": "Transforms",
+              "subject": "This",
+              "into": {"named": "Trystan, Penitent Culler"}
+            },
+            "program": [
+              {"effect": "MillCards", "count": 3},
+              {
+                "effect": "SelectCards",
+                "from": {"Zone": "Graveyard"},
+                "predicate": {"subtype": "Elf"},
+                "max": 1,
+                "effects": [
+                  {"effect": "Move", "what": "Selected", "to": "Exile"},
+                  {
+                    "effect": "If",
+                    "condition": "Moved",
+                    "then": [{"effect": "LoseLife", "player": "EachOpponent", "amount": 2}]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "Triggered": {
+            "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+            "program": [
+              {
+                "effect": "OptionalPayment",
+                "cost": {"Mana": "{G}"},
+                "if_paid": [{"effect": "Transform", "what": "This"}]
+              }
+            ]
+          }
+        }
+      ],
+      "text_box": "Deathtouch\nWhenever this creature transforms into Trystan, Penitent Culler, mill three cards, then you may exile an Elf card from your graveyard. If you do, each opponent loses 2 life.\nAt the beginning of your first main phase, you may pay {G}. If you do, transform Trystan."
+    }
   },
   {
     "key": "ecl.twinflame_travelers",

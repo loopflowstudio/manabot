@@ -1374,6 +1374,11 @@ pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Opt
                     reads.selector(source);
                 }
             }
+            Effect::Modal(rule) => {
+                for effect in rule.modes.iter().flatten() {
+                    effect_reads(reads, effect);
+                }
+            }
             Effect::AddManaPerColor { predicate } => {
                 reads.fields |= COLORS;
                 reads.predicate(predicate);

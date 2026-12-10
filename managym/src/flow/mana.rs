@@ -3894,6 +3894,19 @@ impl Game {
                         .unwrap_or_else(|| branch[0].clone()),
                 )
             }
+            // "Add X {G} or X {W}": each side reads the board on its own.
+            Effect::Modal(rule) => {
+                let mut rule = rule.clone();
+                for mode in &mut rule.modes {
+                    let [effect] = mode.as_mut_slice() else {
+                        return None;
+                    };
+                    if let Some(output) = self.current_mana_output(effect, frame, chosen) {
+                        *effect = output;
+                    }
+                }
+                Some(Effect::Modal(rule))
+            }
             Effect::AddMana {
                 mana,
                 amount,

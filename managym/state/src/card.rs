@@ -1864,7 +1864,9 @@ fn is_mana_output(effect: &Effect) -> bool {
         } => [then, otherwise]
             .iter()
             .all(|branch| matches!(branch.as_slice(), [effect @ Effect::AddMana { .. }] if is_mana_output(effect))),
-        Effect::Modal(_) => is_static_mana_output(effect),
+        Effect::Modal(Modes { modes, .. }) => modes.iter().all(|mode| {
+            matches!(mode.as_slice(), [effect @ Effect::AddMana { .. }] if is_mana_output(effect))
+        }),
         _ => false,
     }
 }
