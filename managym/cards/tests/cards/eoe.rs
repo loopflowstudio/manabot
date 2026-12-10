@@ -5031,6 +5031,7 @@ fn cost_mmmenon_mana_is_for_spells_outside_the_hand() {
         "Sol Ring",
         "Hullcarver",
         "Secluded Starforge",
+        "My Precious",
     ]);
     on_board(&mut s, "Mm'menon, the Right Hand");
     let carver = on_board(&mut s, "Hullcarver");
@@ -5046,10 +5047,11 @@ fn cost_mmmenon_mana_is_for_spells_outside_the_hand() {
 
     // Four granted {U} and one Island cannot pay an ability's {5}.
     let forge = on_board(&mut s, "Secluded Starforge");
-    for _ in 0..4 {
+    for _ in 0..3 {
         let carver = on_board(&mut s, "Hullcarver");
         clear_summoning_sickness(&mut s, carver);
     }
+    on_board(&mut s, "My Precious");
     s.force_permanent_on_battlefield(0, "Island");
     assert!(!offers_ability(&mut s, forge, 2));
 }
@@ -6160,4 +6162,404 @@ fn rulings_xu_ifit_return_does_not_enter_tapped() {
     settle(&mut s);
     let ghoul = s.battlefield_permanents_named(0, "Diregraf Ghoul")[0];
     assert!(!tapped(&s, ghoul));
+}
+
+/// CR 603.2d: Brave Brawler entering with Metallic Mimic's counter causes
+/// Invisible Woman's counter trigger by the counter, not by entering, so
+/// Vocalist does not repeat it.
+#[test]
+fn warp_starfield_vocalist_ignores_a_counter_trigger_during_an_entry() {
+    for vocalist in [false, true] {
+        let mut s = cohort(&[
+            "Starfield Vocalist",
+            "Invisible Woman, Sue Storm",
+            "Metallic Mimic",
+            "Brave Brawler",
+        ]);
+        s.set_player_mana_pool(0, "WW");
+        let mimic = force_new_card_in_hand(&mut s, 0, "Metallic Mimic");
+        cast_card(&mut s, mimic);
+        s.pass_priority();
+        s.pass_priority();
+        crate::support::play::choose_entry_value(&mut s, "Hero");
+        settle(&mut s);
+        on_board(&mut s, "Invisible Woman, Sue Storm");
+        if vocalist {
+            on_board(&mut s, "Starfield Vocalist");
+        }
+        enter_and_settle(&mut s, "Brave Brawler");
+        for _ in 0..4 {
+            settle(&mut s);
+        }
+        assert_eq!(named(&s, 0, "Wall Token"), 1, "vocalist={vocalist}");
+    }
+}
+
+/// Chocobo repeats only what a land or Bird entering caused: a Forest
+/// entering in the same batch as a token does not repeat "one or more tokens
+/// enter". No catalog effect puts both in at once, so the two real entries are
+/// recorded with no watcher out and then committed together.
+#[test]
+fn warp_traveling_chocobo_ignores_a_land_beside_the_token() {
+    use managym::flow::event::GameEvent;
+    let mut s = cohort(&[
+        "Traveling Chocobo",
+        "Mister Fantastic, Reed Richards",
+        "Dragon Fodder",
+        "Forest",
+    ]);
+    s.game_mut().drain_events();
+    s.game_mut()
+        .create_token("token.goblin_1_1_r", PlayerId(0))
+        .unwrap();
+    let forest = crate::support::inspect::library_card(&s, 0, "Forest");
+    move_card(&mut s, forest, ZoneType::Battlefield);
+    let entries: Vec<_> = s
+        .game_mut()
+        .drain_events()
+        .into_iter()
+        .filter(|event| {
+            matches!(
+                event,
+                GameEvent::CardMoved {
+                    to: ZoneType::Battlefield,
+                    ..
+                }
+            )
+        })
+        .collect();
+    assert_eq!(entries.len(), 2);
+
+    on_board(&mut s, "Traveling Chocobo");
+    on_board(&mut s, "Mister Fantastic, Reed Richards");
+    let before = hand(&s, 0).len();
+    s.game_mut().state.pending_events.extend(entries);
+    // Any zone change commits what is pending.
+    let fodder = crate::support::inspect::library_card(&s, 0, "Dragon Fodder");
+    move_card(&mut s, fodder, ZoneType::Exile);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    for _ in 0..4 {
+        settle(&mut s);
+    }
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+/// Quantum Riddler on the battlefield under player 0, whose hand is then the
+/// named cards.
+fn riddler_with_hand(deck: &[&str], held: &[&str]) -> Scenario {
+    let mut s = cohort(deck);
+    on_board(&mut s, "Quantum Riddler");
+    s.game_mut().scenario_clear_hand(PlayerId(0));
+    for name in held {
+        force_new_card_in_hand(&mut s, 0, name);
+    }
+    s
+}
+
+fn held(s: &Scenario, name: &str) -> managym::state::game_object::ObjectId {
+    hand(s, 0)
+        .into_iter()
+        .find(|&card| crate::support::inspect::current_object(s, card).name == name)
+        .unwrap_or_else(|| panic!("{name} is not in hand"))
+}
+
+/// "Each player draws": only Riddler's controller draws extra, and their hand
+/// is read as the draw happens, after the spell has left it.
+#[test]
+fn draw_instruction_riddler_reads_the_hand_as_an_each_player_draw_happens() {
+    let mut s = riddler_with_hand(
+        &["Quantum Riddler", "Prosperity", "Gray Ogre"],
+        &["Prosperity", "Gray Ogre"],
+    );
+    let theirs = hand(&s, 1).len();
+    let prosperity = held(&s, "Prosperity");
+    cast_card(&mut s, prosperity);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose_mode(&mut s, 1);
+    }
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 3, "the Ogre and two drawn");
+    assert_eq!(hand(&s, 1).len(), theirs + 1);
+}
+
+/// "Cards drawn this way" counts the card Riddler adds.
+#[test]
+fn draw_instruction_riddler_extra_card_was_drawn_this_way() {
+    let mut s = riddler_with_hand(
+        &["Quantum Riddler", "Rise of the Deathbringer"],
+        &["Rise of the Deathbringer"],
+    );
+    let rise = held(&s, "Rise of the Deathbringer");
+    cast_card(&mut s, rise);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    // Riddler's 4 power draws four, plus one.
+    assert_eq!(hand(&s, 0).len(), 5);
+    s.assert_life(0, 15);
+}
+
+/// CR 121.4, 704.5b: the added card is a real draw from an empty library.
+#[test]
+fn draw_instruction_riddler_extra_draw_can_empty_the_library() {
+    let mut s = riddler_with_hand(&["Quantum Riddler", "Gray Ogre"], &[]);
+    let top = pin_top(&mut s, &["Gray Ogre"])[0];
+    for card in crate::support::inspect::library(&s, 0) {
+        if card != top {
+            move_card(&mut s, card, ZoneType::Exile);
+        }
+    }
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    assert_eq!(hand(&s, 0).len(), 1);
+    assert!(s.game().state.players[0].drew_when_empty);
+}
+
+/// A fork taken between the instruction's two draws finishes the same way,
+/// and neither side applies Riddler a second time.
+#[test]
+fn draw_instruction_riddler_survives_a_fork_between_its_draws() {
+    use managym::search_state::witness;
+    let mut s = riddler_with_hand(
+        &[
+            "Quantum Riddler",
+            "Bard, King of Dale",
+            "Eruth, Tormented Prophet",
+            "Prosperity",
+        ],
+        &["Prosperity"],
+    );
+    on_board(&mut s, "Bard, King of Dale");
+    on_board(&mut s, "Eruth, Tormented Prophet");
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    let prosperity = held(&s, "Prosperity");
+    cast_card(&mut s, prosperity);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose_mode(&mut s, 1);
+    }
+    // Each of the two draws asks whether Bard or Eruth applies first.
+    let bard = |s: &Scenario| {
+        let frame = s.game().semantic_decision_frame().unwrap();
+        frame
+            .offers
+            .iter()
+            .position(|offer| offer.label.contains("Bard"))
+    };
+    for _ in 0..8 {
+        if bard(&s).is_some() {
+            break;
+        }
+        s.pass_priority();
+    }
+    let exiled = |s: &Scenario| s.game().state.zones.size(ZoneType::Exile, PlayerId(0));
+    let before = exiled(&s);
+    let first = bard(&s).expect("the first draw asks for an order");
+    s.step_action(first);
+    let second = bard(&s).expect("the second draw asks too");
+    assert!(exiled(&s) > before, "the first draw is already done");
+    let mut fork = s.clone();
+    {
+        use managym::agent::{
+            observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
+        };
+        // The pending order choice projects for the policy encoder.
+        let observation = Observation::for_player(s.game(), PlayerId(0));
+        InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
+    }
+    assert_eq!(witness(fork.game()), witness(s.game()));
+    s.step_action(second);
+    fork.step_action(second);
+    assert_eq!(witness(fork.game()), witness(s.game()));
+    // Two draws, each doubled by Bard, each of those exiling two to Eruth.
+    assert_eq!(exiled(&s) - before, 8);
+    assert!(hand(&s, 0).is_empty());
+}
+
+/// Exile a warped creature at the end step and return to its owner's next
+/// main phase.
+fn warp_then_wait(s: &mut Scenario, name: &str) -> managym::state::game_object::ObjectId {
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    let card = force_new_card_in_hand(s, 0, name);
+    cast_printed_warp(s, card);
+    let entered = resolve_cast(s, card);
+    s.advance_to_step(StepKind::End);
+    settle(s);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    let exiled = s.game().state.zones.successor(entered).unwrap();
+    assert_eq!(zone_of(s, exiled), Some(ZoneType::Exile));
+    exiled
+}
+
+fn full_bore(s: &mut Scenario, creature: PermanentId) {
+    s.set_player_mana_pool(0, "R");
+    let bore = force_new_card_in_hand(s, 0, "Full Bore");
+    cast_card(s, bore);
+    assert!(s.choose_target(Target::Permanent(creature)));
+    settle(s);
+}
+
+/// CR 400.7d: the recast from exile was not a warp cast, and a countered warp
+/// spell's card carries nothing to a later arrival.
+#[test]
+fn keyword_full_bore_forgets_an_earlier_warp() {
+    let mut s = cohort(&["Full Bore", "Weftstalker Ardent"]);
+    let exiled = warp_then_wait(&mut s, "Weftstalker Ardent");
+    s.set_player_mana_pool(0, "20RRRR");
+    cast_card(&mut s, exiled);
+    let entered = resolve_cast(&mut s, exiled);
+    let creature = s.game().state.permanent_of(entered).unwrap();
+    full_bore(&mut s, creature);
+    assert_eq!(s.game().characteristics(creature).power, 5);
+    assert!(!keywords(&s, creature).has(Keyword::Trample));
+    assert!(!keywords(&s, creature).has(Keyword::Haste));
+
+    let mut s = cohort(&["Full Bore", "Weftstalker Ardent", "Unravel"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Weftstalker Ardent");
+    cast_printed_warp(&mut s, card);
+    let spell = top_spell(&s).object;
+    s.pass_priority();
+    let unravel = force_new_card_in_hand(&mut s, 1, "Unravel");
+    cast_card(&mut s, unravel);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    settle(&mut s);
+    let card = s.game().state.zones.successor(spell).unwrap();
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    let returned = move_card(&mut s, card, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    let creature = s.game().state.permanent_of(returned).unwrap();
+    full_bore(&mut s, creature);
+    assert!(!keywords(&s, creature).has(Keyword::Trample));
+}
+
+/// Mm'menon and `count` Hullcarvers (a deck holds four), ready to tap.
+fn mmmenon_helpers(s: &mut Scenario, count: usize) -> Vec<PermanentId> {
+    assert!(count <= 4);
+    on_board(s, "Mm'menon, the Right Hand");
+    (0..count)
+        .map(|_| {
+            let carver = on_board(s, "Hullcarver");
+            clear_summoning_sickness(s, carver);
+            carver
+        })
+        .collect()
+}
+
+#[test]
+fn cost_mmmenon_mana_pays_for_a_warp_card_recast_from_exile() {
+    let mut s = cohort(&[
+        "Mm'menon, the Right Hand",
+        "Mechanozoa",
+        "Hullcarver",
+        "My Precious",
+    ]);
+    let exiled = warp_then_wait(&mut s, "Mechanozoa");
+    s.set_player_mana_pool(0, "");
+    let mut helpers = mmmenon_helpers(&mut s, 4);
+    assert!(!castable(&mut s, exiled), "four of six");
+    for _ in 0..2 {
+        helpers.push(on_board(&mut s, "My Precious"));
+    }
+    assert!(castable(&mut s, exiled));
+    cast_card(&mut s, exiled);
+    assert_eq!(top_spell(&s).spent.total(), 6);
+    assert!(helpers.iter().all(|&carver| tapped(&s, carver)));
+}
+
+/// A resolving "unless its controller pays" is not casting a spell.
+#[test]
+fn cost_mmmenon_mana_cannot_pay_a_resolving_cost() {
+    for islands in [0, 2] {
+        let mut s = cost_board(&[
+            "Mm'menon, the Right Hand",
+            "Hullcarver",
+            "Spell Pierce",
+            "Think Twice",
+            "Island",
+        ]);
+        let helpers = mmmenon_helpers(&mut s, 2);
+        for _ in 0..islands {
+            s.force_permanent_on_battlefield(0, "Island");
+        }
+        s.set_player_mana_pool(0, "UU");
+        let think = force_new_card_in_hand(&mut s, 0, "Think Twice");
+        cast_card(&mut s, think);
+        let spell = top_spell(&s).object;
+        s.pass_priority();
+        s.set_player_mana_pool(1, "U");
+        let pierce = force_new_card_in_hand(&mut s, 1, "Spell Pierce");
+        cast_card(&mut s, pierce);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        let choices = s.action_space().actions.len();
+        assert_eq!(choices, 1 + usize::from(islands > 0), "islands={islands}");
+        assert!(helpers.iter().all(|&carver| !tapped(&s, carver)));
+    }
+}
+
+/// Mana already floating keeps its restriction after Mm'menon leaves.
+#[test]
+fn cost_mmmenon_floating_mana_stays_restricted_after_mmmenon_leaves() {
+    let mut s = cost_board(&[
+        "Mm'menon, the Right Hand",
+        "Hullcarver",
+        "Think Twice",
+        "Sol Ring",
+    ]);
+    s.allow_priority_floats();
+    let helpers = mmmenon_helpers(&mut s, 3);
+    for &carver in &helpers {
+        activate(&mut s, carver, 0);
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            choose_mode(&mut s, 0);
+        }
+    }
+    let mmmenon = crate::support::inspect::permanent_named(&s, "Mm'menon, the Right Hand");
+    let card = crate::support::inspect::card_of(&s, mmmenon);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    let in_hand = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    assert!(!castable(&mut s, in_hand));
+    let think = force_new_card_in_hand(&mut s, 0, "Think Twice");
+    let think = move_card(&mut s, think, ZoneType::Graveyard);
+    assert!(castable(&mut s, think), "flashback is not from hand");
+}
+
+/// Sol Ring under Mm'menon taps for {C}{C} or {U}, never both.
+#[test]
+fn cost_mmmenon_sol_ring_yields_one_output_per_tap() {
+    for (name, expected) in [("Metallic Mimic", true), ("Murmuring Volume", false)] {
+        let mut s = cost_board(&["Mm'menon, the Right Hand", "Sol Ring", name]);
+        mmmenon_helpers(&mut s, 0);
+        on_board(&mut s, "Sol Ring");
+        let top = pin_top(&mut s, &[name])[0];
+        assert_eq!(castable(&mut s, top), expected, "{name}");
+    }
+}
+
+/// Evendo's threshold ability funds an automatic payment: the Forest pays its
+/// {G} and three creatures make three.
+#[test]
+fn station_evendo_funds_an_automatic_payment() {
+    let mut s = cost_board(&[
+        "Evendo, Waking Haven",
+        "Forest",
+        "Gray Ogre",
+        "Murmuring Volume",
+        "Hedron Archive",
+    ]);
+    let evendo = charged(&mut s, "Evendo, Waking Haven", 12);
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    for _ in 0..3 {
+        on_board(&mut s, "Gray Ogre");
+    }
+    let four = force_new_card_in_hand(&mut s, 0, "Hedron Archive");
+    assert!(!castable(&mut s, four));
+    let three = force_new_card_in_hand(&mut s, 0, "Murmuring Volume");
+    assert!(castable(&mut s, three));
+    cast_card(&mut s, three);
+    settle(&mut s);
+    assert!(tapped(&s, forest) && tapped(&s, evendo));
+    assert_eq!(named(&s, 0, "Murmuring Volume"), 1);
 }
