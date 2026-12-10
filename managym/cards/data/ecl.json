@@ -6450,10 +6450,14 @@
     ],
     "replacement_effects": [
       {
-        "replace": "ReplaceTokenCreation",
-        "copy_attached": true,
-        "optional": true,
-        "first_each_turn": true
+        "replace": "ActiveIf",
+        "active_if": {
+          "if": "Compare",
+          "left": {"value": "TurnHistory", "who": "You", "count": "TokensCreated"},
+          "op": "Eq",
+          "right": 0
+        },
+        "effect": {"replace": "ReplaceTokenCreation", "with": "CopyOfAttached", "optional": true}
       }
     ],
     "text_box": "As long as this Equipment is attached to a creature, the first time you would create one or more tokens each turn, you may instead create that many tokens that are copies of equipped creature.\nEquip {2}"

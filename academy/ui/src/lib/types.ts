@@ -76,6 +76,12 @@ export interface CastPermission {
   one_of?: boolean;
   /** What must hold to use it, such as "you control a Wizard". */
   condition?: string;
+  /** Added to the cost of a spell cast with it; `cost` does not include it. */
+  cost_increase?: string;
+  /** A land played with it enters tapped. */
+  lands_enter_tapped?: boolean;
+  /** Its card was exiled by warp. */
+  warped?: boolean;
 }
 
 /** Mana spendable only on the named spell or ability-source subtypes. */
@@ -273,10 +279,10 @@ export interface PlayerTurnHistory {
   surveilled?: boolean;
   proliferated?: boolean;
   flipped_coin?: boolean;
-  created_tokens?: boolean;
   plays_outside_hand?: number;
   cards_left_graveyard?: number;
   cards_put_into_exile?: number;
+  tokens_created?: number;
   plus_one_counters_put_on_creatures?: number;
   counters_put_on_creatures?: number;
   searched_library?: boolean;

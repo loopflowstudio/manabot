@@ -18,6 +18,9 @@
   Submit each pick with `submit_response`, weight against passing, seat about
   six new cards a deck and play hundreds of games: for ECL's 72, 24 games were
   clean and 800 found four failures.
+  For a renderer change, also render each capture with
+  `git show <base>:manabot/semantic/text_observation.py` loaded as a module:
+  the base must fail where fixed and match byte for byte elsewhere.
 - Check Python bindings quickly without linking: `cargo check --manifest-path managym/Cargo.toml -p managym --features python`.
 - Rebuild the release Python extension from `managym/` and install the matching `.so` atomically (`mv`) to avoid macOS codesign `SIGKILL`:
   ```sh

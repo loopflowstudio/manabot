@@ -30,7 +30,8 @@ use crate::{
     state::subtype::{canonical_subtype, creature_type_names},
     state::{
         ability::{
-            Effect, EffectValue, ObjectProperty, ObjectSelector, PaymentCost, PropertyValue,
+            Effect, EffectValue, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost,
+            PropertyValue,
         },
         card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
         game_object::{ObjectId, PermanentId, PlayerId, Target, Timestamp},
@@ -134,6 +135,8 @@ pub enum CostComponent {
     Tap(TapCost, Toward),
     /// "Discard a card".
     Discard,
+    /// "Discard a card at random" (CR 701.9b), paid while resolving.
+    DiscardAtRandom,
     AnyOf(Vec<Vec<CostComponent>>),
     Exile {
         what: ObjectSelector,
@@ -157,6 +160,8 @@ pub enum CostComponent {
     },
     /// Blight N (CR 701.68a): choose a creature to take `-1/-1` counters.
     Blight(u16),
+    /// Choose an object `PaymentCost::Choose` names.
+    Choose(Box<ObjectClause>),
     Reveal(Box<CardPredicate>),
     /// "Discard a [predicate] card" as an announced activation cost.
     DiscardMatching(Box<CardPredicate>),
@@ -261,8 +266,10 @@ impl CostComponent {
             }
             Self::BeholdChosenType { count, .. } => format!("Behold {count} of a chosen type"),
             Self::Blight(count) => format!("Blight {count}"),
+            Self::Choose(clause) => crate::agent::ability_description::choose_description(clause),
             Self::Reveal(_) => "Reveal a card".into(),
             Self::Discard | Self::DiscardMatching(_) => "Discard a card".into(),
+            Self::DiscardAtRandom => "Discard a card at random".into(),
             Self::Life(life) => format!("Pay {life} life"),
             Self::GetCounters(kind, count) => {
                 format!("Get {count} {} counters", counter_description(*kind))
@@ -384,6 +391,7 @@ impl CostComponent {
             PaymentCost::LifeValue(_) => Vec::new(),
             PaymentCost::GetCounters { kind, count } => vec![Self::GetCounters(*kind, *count)],
             PaymentCost::Discard => vec![Self::Discard],
+            PaymentCost::DiscardAtRandom => vec![Self::DiscardAtRandom],
             PaymentCost::DiscardMatching(predicate) => {
                 vec![Self::DiscardMatching(predicate.clone())]
             }
@@ -457,6 +465,7 @@ impl CostComponent {
                 scope: None,
             }],
             PaymentCost::Blight(count) => vec![Self::Blight(*count)],
+            PaymentCost::Choose(clause) => vec![Self::Choose(clause.clone())],
             PaymentCost::Life(life) => vec![Self::Life(*life)],
             PaymentCost::Tap(cost, toward) => vec![Self::Tap(cost.clone(), *toward)],
             PaymentCost::TapPower { power, toward } if *power > 0 => vec![Self::TapPower {
@@ -1416,6 +1425,9 @@ impl Game {
                 })
                 .collect(),
             CostComponent::Blight(_) => self.blight_candidates(player).collect(),
+            CostComponent::Choose(clause) => {
+                self.select(&ObjectSelector::each((**clause).clone()), frame)
+            }
             CostComponent::Discard => self.discard_candidates(player, source).collect(),
             CostComponent::DiscardMatching(predicate) | CostComponent::Reveal(predicate) => self
                 .discard_candidates(player, source)
@@ -1634,6 +1646,10 @@ impl Game {
                 }
                 true
             }
+            CostComponent::Choose(_) => {
+                receipt.contribute(object, How::Chosen, Toward::Printed);
+                true
+            }
             _ => unreachable!("not an object payment"),
         }
     }
@@ -1681,6 +1697,9 @@ impl Game {
                 .behold_types(player, source, predicate, *count, receipt)
                 .is_empty(),
             CostComponent::Blight(_) => self.blight_candidates(player).next().is_some(),
+            CostComponent::Choose(_) => !self
+                .cost_objects(player, source, frame, component, receipt)
+                .is_empty(),
             CostComponent::AddCounters(..) => source
                 .and_then(|object| self.state.permanent_of(object))
                 .is_none_or(|id| self.can_have_counters_put_on(id)),
@@ -1725,6 +1744,9 @@ impl Game {
                     .map(|object| self.graveyard_symbols(object, *color))
                     .sum();
                 available + u32::from(*symbols) >= u32::from(*min_symbols)
+            }
+            CostComponent::DiscardAtRandom => {
+                self.discard_candidates(player, None).next().is_some()
             }
             CostComponent::Discard
             | CostComponent::DiscardMatching(_)
@@ -2845,6 +2867,7 @@ impl Game {
             | CostComponent::Exile { .. }
             | CostComponent::Behold { .. }
             | CostComponent::Blight(_)
+            | CostComponent::Choose(_)
             | CostComponent::Reveal(_)) => {
                 let payable = match &component {
                     CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
@@ -3012,6 +3035,7 @@ impl Game {
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
             | CostComponent::GetCounters(..)
+            | CostComponent::DiscardAtRandom
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::ExileGrantor(_)
@@ -3452,7 +3476,9 @@ impl Game {
                                     ZoneType::Exile,
                                     Default::default(),
                                 ),
-                                How::Beheld | How::Blighted => unreachable!("not a source cost"),
+                                How::Beheld | How::Blighted | How::Chosen => {
+                                    unreachable!("not a source cost")
+                                }
                                 How::Returned => self.zone_move_proposal(
                                     source_object,
                                     ZoneType::Hand,

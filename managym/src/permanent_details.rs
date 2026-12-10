@@ -35,6 +35,7 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
         PaymentCost::Reveal(_) => "Reveal a card".into(),
         PaymentCost::ExileFromHand(_) => "Exile a card from your hand".into(),
         PaymentCost::Discard | PaymentCost::DiscardMatching(_) => "Discard a card".into(),
+        PaymentCost::DiscardAtRandom => "Discard a card at random".into(),
         PaymentCost::Waterbend { .. } => {
             format!("Waterbend {}", cost.waterbend_symbols().unwrap_or_default())
         }
@@ -81,6 +82,9 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
         PaymentCost::Blight(count) => format!("Blight {count}"),
         PaymentCost::BlightX { .. } => "Blight X".into(),
         PaymentCost::BeholdChosenType { count, .. } => format!("Behold {count} of a chosen type"),
+        PaymentCost::Choose(clause) => {
+            crate::agent::ability_description::choose_description(clause)
+        }
         PaymentCost::TapX(cost) => format!(
             "Tap X {}untapped {}",
             if cost.another { "other " } else { "" },
@@ -139,6 +143,7 @@ fn keyword_label(ability: &Ability) -> Option<String> {
             x: None,
             cost,
             exile_if: None,
+            if_paid: _,
         }] if matches!(
             condition,
             TriggerCondition::BecomesTargeted {

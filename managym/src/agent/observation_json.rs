@@ -320,6 +320,9 @@ impl Serialize for CastPermissionJson<'_> {
         if let Some(cost) = &value.cost {
             map.serialize_entry("cost", &ManaCostJson(cost))?;
         }
+        if let Some(cost) = &value.cost_increase {
+            map.serialize_entry("cost_increase", &ManaCostJson(cost))?;
+        }
         if value.face_down {
             map.serialize_entry("face_down", &true)?;
         }
@@ -331,6 +334,9 @@ impl Serialize for CastPermissionJson<'_> {
         }
         if value.follows_source_controller {
             map.serialize_entry("follows_source_controller", &true)?;
+        }
+        if value.lands_enter_tapped {
+            map.serialize_entry("lands_enter_tapped", &true)?;
         }
         if value.on_adventure {
             map.serialize_entry("on_adventure", &true)?;
@@ -371,6 +377,9 @@ impl Serialize for CastPermissionJson<'_> {
         }
         if value.waterbend {
             map.serialize_entry("waterbend", &true)?;
+        }
+        if value.warped {
+            map.serialize_entry("warped", &true)?;
         }
         map.end()
     }

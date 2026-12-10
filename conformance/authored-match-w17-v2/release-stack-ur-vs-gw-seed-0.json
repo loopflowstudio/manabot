@@ -12477,7 +12477,7 @@
         "actor": 0,
         "command_id": "authored-authority.hero.34",
         "resulting_revision": 60,
-        "resulting_state_digest": "3b5a1c0282ddae450a043f7de947363d205f1020256a813aa371a010963dd3c2"
+        "resulting_state_digest": "b0770b96549f10cb8563a8e43aa32bfa8c15c9d691a3a708e464721c079a551b"
       },
       "encountered_definitions": [
         "lea.island",
@@ -12974,7 +12974,7 @@
       ],
       "source": "client",
       "state": {
-        "after": "3b5a1c0282ddae450a043f7de947363d205f1020256a813aa371a010963dd3c2",
+        "after": "b0770b96549f10cb8563a8e43aa32bfa8c15c9d691a3a708e464721c079a551b",
         "before": "498def0fa27b3994bd19f1a25261dd59f8b8f7433127a3dc5c98279203b678e1"
       },
       "to_revision": 60
@@ -12994,7 +12994,7 @@
         "actor": 0,
         "command_id": "authored-authority.hero.35",
         "resulting_revision": 61,
-        "resulting_state_digest": "b40791179af01ce931cfedf3155586548e143f4bfff038ef0caf8acfc71f3467"
+        "resulting_state_digest": "d0230570f2fc83efca000120b83d2f0dafcd6c5304026ee23e103a6496066f8a"
       },
       "encountered_definitions": [],
       "encountered_programs": [],
@@ -13073,8 +13073,8 @@
       "semantic_events": [],
       "source": "client",
       "state": {
-        "after": "b40791179af01ce931cfedf3155586548e143f4bfff038ef0caf8acfc71f3467",
-        "before": "3b5a1c0282ddae450a043f7de947363d205f1020256a813aa371a010963dd3c2"
+        "after": "d0230570f2fc83efca000120b83d2f0dafcd6c5304026ee23e103a6496066f8a",
+        "before": "b0770b96549f10cb8563a8e43aa32bfa8c15c9d691a3a708e464721c079a551b"
       },
       "to_revision": 61
     },
@@ -13093,7 +13093,7 @@
         "actor": 0,
         "command_id": "authored-authority.hero.36",
         "resulting_revision": 62,
-        "resulting_state_digest": "c2e4e53b664a3e8586baf96fe562224295a450adbb5fbb5bd349e382d091312e"
+        "resulting_state_digest": "351736023d47b3aec81c82f47bc533138a5be3c5c6fc60744f726da32dcdf53a"
       },
       "encountered_definitions": [],
       "encountered_programs": [],
@@ -13233,8 +13233,8 @@
       ],
       "source": "client",
       "state": {
-        "after": "c2e4e53b664a3e8586baf96fe562224295a450adbb5fbb5bd349e382d091312e",
-        "before": "b40791179af01ce931cfedf3155586548e143f4bfff038ef0caf8acfc71f3467"
+        "after": "351736023d47b3aec81c82f47bc533138a5be3c5c6fc60744f726da32dcdf53a",
+        "before": "d0230570f2fc83efca000120b83d2f0dafcd6c5304026ee23e103a6496066f8a"
       },
       "to_revision": 62
     },
@@ -13253,7 +13253,7 @@
         "actor": 1,
         "command_id": "authority.policy.authored-authority-match.26",
         "resulting_revision": 63,
-        "resulting_state_digest": "e904b74943f523bed47b670061f5907ded380d982ccc75b13afdbb3b80a33de7"
+        "resulting_state_digest": "49751cf84df2372d2e73ec6b394accba3d3256d6e4bad5d7f100676c4be70065"
       },
       "encountered_definitions": [
         "tla.water_tribe_rallier"
@@ -13316,8 +13316,8 @@
       "semantic_events": [],
       "source": "policy",
       "state": {
-        "after": "e904b74943f523bed47b670061f5907ded380d982ccc75b13afdbb3b80a33de7",
-        "before": "c2e4e53b664a3e8586baf96fe562224295a450adbb5fbb5bd349e382d091312e"
+        "after": "49751cf84df2372d2e73ec6b394accba3d3256d6e4bad5d7f100676c4be70065",
+        "before": "351736023d47b3aec81c82f47bc533138a5be3c5c6fc60744f726da32dcdf53a"
       },
       "to_revision": 63
     },
@@ -13336,7 +13336,7 @@
         "actor": 1,
         "command_id": "authority.policy.authored-authority-match.27",
         "resulting_revision": 64,
-        "resulting_state_digest": "8d6780c410cd91e8587976ba7d42ec97c11592daef117c10b407c1e5c57e6d9b"
+        "resulting_state_digest": "7c73f2ce2e153ad2fdba4aced7d3442e125693a5547ab07aa5ed0c4956610ca3"
       },
       "encountered_definitions": [
         "lea.forest",
@@ -13481,8 +13481,8 @@
       "semantic_events": [],
       "source": "policy",
       "state": {
-        "after": "8d6780c410cd91e8587976ba7d42ec97c11592daef117c10b407c1e5c57e6d9b",
-        "before": "e904b74943f523bed47b670061f5907ded380d982ccc75b13afdbb3b80a33de7"
+        "after": "7c73f2ce2e153ad2fdba4aced7d3442e125693a5547ab07aa5ed0c4956610ca3",
+        "before": "49751cf84df2372d2e73ec6b394accba3d3256d6e4bad5d7f100676c4be70065"
       },
       "to_revision": 64
     },
@@ -13501,7 +13501,7 @@
         "actor": 0,
         "command_id": "authored-authority.hero.37",
         "resulting_revision": 65,
-        "resulting_state_digest": "a906692e3c660c8683a02ceab5b8664bd54dc39608184f5d09a47e4db488dddc"
+        "resulting_state_digest": "c0deff104d90ed42958f159f531cf70bed4b2434024d041925599a2335e602cc"
       },
       "encountered_definitions": [
         "tla.water_tribe_rallier",
@@ -13566,8 +13566,8 @@
       "semantic_events": [],
       "source": "client",
       "state": {
-        "after": "a906692e3c660c8683a02ceab5b8664bd54dc39608184f5d09a47e4db488dddc",
-        "before": "8d6780c410cd91e8587976ba7d42ec97c11592daef117c10b407c1e5c57e6d9b"
+        "after": "c0deff104d90ed42958f159f531cf70bed4b2434024d041925599a2335e602cc",
+        "before": "7c73f2ce2e153ad2fdba4aced7d3442e125693a5547ab07aa5ed0c4956610ca3"
       },
       "to_revision": 65
     },
@@ -13586,7 +13586,7 @@
         "actor": 0,
         "command_id": "authored-authority.hero.38",
         "resulting_revision": 66,
-        "resulting_state_digest": "70b619f2dfa89bf31710c442ad01fd386a1d2ad7477c1e8c4495d6754ccee831"
+        "resulting_state_digest": "a8b37e9720f1e65c889edb724c1aa28d611a12df17ba74dbd6158ec0fce5e40d"
       },
       "encountered_definitions": [
         "lea.island",
@@ -14037,8 +14037,8 @@
       ],
       "source": "client",
       "state": {
-        "after": "70b619f2dfa89bf31710c442ad01fd386a1d2ad7477c1e8c4495d6754ccee831",
-        "before": "a906692e3c660c8683a02ceab5b8664bd54dc39608184f5d09a47e4db488dddc"
+        "after": "a8b37e9720f1e65c889edb724c1aa28d611a12df17ba74dbd6158ec0fce5e40d",
+        "before": "c0deff104d90ed42958f159f531cf70bed4b2434024d041925599a2335e602cc"
       },
       "to_revision": 66
     },
@@ -14057,7 +14057,7 @@
         "actor": 1,
         "command_id": "authority.policy.authored-authority-match.28",
         "resulting_revision": 67,
-        "resulting_state_digest": "b7d9e9e1cda475d6261a694773e7421495925002ae4e90c5700cb68389a32c62"
+        "resulting_state_digest": "96eb0bfb46fc9a6b5137272bf9221f817a4e2dbc8cdd9e78bd66d98b7749409c"
       },
       "encountered_definitions": [
         "tla.kyoshi_warriors",
@@ -14279,8 +14279,8 @@
       ],
       "source": "policy",
       "state": {
-        "after": "b7d9e9e1cda475d6261a694773e7421495925002ae4e90c5700cb68389a32c62",
-        "before": "70b619f2dfa89bf31710c442ad01fd386a1d2ad7477c1e8c4495d6754ccee831"
+        "after": "96eb0bfb46fc9a6b5137272bf9221f817a4e2dbc8cdd9e78bd66d98b7749409c",
+        "before": "a8b37e9720f1e65c889edb724c1aa28d611a12df17ba74dbd6158ec0fce5e40d"
       },
       "to_revision": 67
     },
@@ -14299,7 +14299,7 @@
         "actor": 1,
         "command_id": "authority.policy.authored-authority-match.29",
         "resulting_revision": 68,
-        "resulting_state_digest": "3e06ea05bb2e967d3234f6af000d97cb48f48154551a550a51a5608942ef92e0"
+        "resulting_state_digest": "af80100fec54b52e453b1885ca9660f0d3a091634ded1fab45c28bdcd2b7934a"
       },
       "encountered_definitions": [],
       "encountered_programs": [],
@@ -14378,8 +14378,8 @@
       "semantic_events": [],
       "source": "policy",
       "state": {
-        "after": "3e06ea05bb2e967d3234f6af000d97cb48f48154551a550a51a5608942ef92e0",
-        "before": "b7d9e9e1cda475d6261a694773e7421495925002ae4e90c5700cb68389a32c62"
+        "after": "af80100fec54b52e453b1885ca9660f0d3a091634ded1fab45c28bdcd2b7934a",
+        "before": "96eb0bfb46fc9a6b5137272bf9221f817a4e2dbc8cdd9e78bd66d98b7749409c"
       },
       "to_revision": 68
     },
@@ -14398,7 +14398,7 @@
         "actor": 1,
         "command_id": "authority.policy.authored-authority-match.30",
         "resulting_revision": 69,
-        "resulting_state_digest": "9c7c11bdd13d0f22f4360c2c368bd7c11ae0d891dd406ac96e3a7cb4dbc11c11"
+        "resulting_state_digest": "39eac8ac611e016fee43cbef4e28f0223e36dabf5cfe758fe06d34aa43fc7318"
       },
       "encountered_definitions": [
         "tla.water_tribe_rallier"
@@ -14455,8 +14455,8 @@
       "semantic_events": [],
       "source": "policy",
       "state": {
-        "after": "9c7c11bdd13d0f22f4360c2c368bd7c11ae0d891dd406ac96e3a7cb4dbc11c11",
-        "before": "3e06ea05bb2e967d3234f6af000d97cb48f48154551a550a51a5608942ef92e0"
+        "after": "39eac8ac611e016fee43cbef4e28f0223e36dabf5cfe758fe06d34aa43fc7318",
+        "before": "af80100fec54b52e453b1885ca9660f0d3a091634ded1fab45c28bdcd2b7934a"
       },
       "to_revision": 69
     },
@@ -14475,7 +14475,7 @@
         "actor": 1,
         "command_id": "authority.policy.authored-authority-match.31",
         "resulting_revision": 70,
-        "resulting_state_digest": "a33089da4572e2f008d43053d8228f7cf451b661cb985c7530e2a09ca356cc67"
+        "resulting_state_digest": "a230ead6d5c7d3b407afcbc599e86877a98e89e7004bc79f5d703a8b55317c7b"
       },
       "encountered_definitions": [
         "tla.compassionate_healer"
@@ -14538,8 +14538,8 @@
       "semantic_events": [],
       "source": "policy",
       "state": {
-        "after": "a33089da4572e2f008d43053d8228f7cf451b661cb985c7530e2a09ca356cc67",
-        "before": "9c7c11bdd13d0f22f4360c2c368bd7c11ae0d891dd406ac96e3a7cb4dbc11c11"
+        "after": "a230ead6d5c7d3b407afcbc599e86877a98e89e7004bc79f5d703a8b55317c7b",
+        "before": "39eac8ac611e016fee43cbef4e28f0223e36dabf5cfe758fe06d34aa43fc7318"
       },
       "to_revision": 70
     },
@@ -14558,7 +14558,7 @@
         "actor": 1,
         "command_id": "authority.policy.authored-authority-match.32",
         "resulting_revision": 71,
-        "resulting_state_digest": "64ba8d892bc112d7729b92908db006c60931c2432fa3220ea71eeb25b5c99736"
+        "resulting_state_digest": "aae968f9839f8a369a5b730b360f21959fc936a30d6fb738b0692354b51ee867"
       },
       "encountered_definitions": [
         "tla.badgermole_cub",
@@ -14963,8 +14963,8 @@
       ],
       "source": "policy",
       "state": {
-        "after": "64ba8d892bc112d7729b92908db006c60931c2432fa3220ea71eeb25b5c99736",
-        "before": "a33089da4572e2f008d43053d8228f7cf451b661cb985c7530e2a09ca356cc67"
+        "after": "aae968f9839f8a369a5b730b360f21959fc936a30d6fb738b0692354b51ee867",
+        "before": "a230ead6d5c7d3b407afcbc599e86877a98e89e7004bc79f5d703a8b55317c7b"
       },
       "to_revision": 71
     },
@@ -14983,7 +14983,7 @@
         "actor": 1,
         "command_id": "authority.policy.authored-authority-match.33",
         "resulting_revision": 72,
-        "resulting_state_digest": "5722486c9e25a1a96d96d6db6baaa00c91c377aea93938b06903026d7a5d9fb8"
+        "resulting_state_digest": "3f134c6d673cb9e477e991ed7d1cec872719be23903c24bbad986328a67b8ea7"
       },
       "encountered_definitions": [
         "lea.plains",
@@ -15093,8 +15093,8 @@
       "semantic_events": [],
       "source": "policy",
       "state": {
-        "after": "5722486c9e25a1a96d96d6db6baaa00c91c377aea93938b06903026d7a5d9fb8",
-        "before": "64ba8d892bc112d7729b92908db006c60931c2432fa3220ea71eeb25b5c99736"
+        "after": "3f134c6d673cb9e477e991ed7d1cec872719be23903c24bbad986328a67b8ea7",
+        "before": "aae968f9839f8a369a5b730b360f21959fc936a30d6fb738b0692354b51ee867"
       },
       "to_revision": 72
     },
@@ -15113,7 +15113,7 @@
         "actor": 0,
         "command_id": "authored-authority.hero.39",
         "resulting_revision": 73,
-        "resulting_state_digest": "b075124ea4d7827f88270d230f99bfb2a8d92af575bbf85891b67a8c5f83f960"
+        "resulting_state_digest": "ab106c482a242658255f7c86e9bd427d667f63e82dbfc8f015a7622d6d254ffb"
       },
       "encountered_definitions": [
         "tla.compassionate_healer",
@@ -15188,8 +15188,8 @@
       "semantic_events": [],
       "source": "client",
       "state": {
-        "after": "b075124ea4d7827f88270d230f99bfb2a8d92af575bbf85891b67a8c5f83f960",
-        "before": "5722486c9e25a1a96d96d6db6baaa00c91c377aea93938b06903026d7a5d9fb8"
+        "after": "ab106c482a242658255f7c86e9bd427d667f63e82dbfc8f015a7622d6d254ffb",
+        "before": "3f134c6d673cb9e477e991ed7d1cec872719be23903c24bbad986328a67b8ea7"
       },
       "to_revision": 73
     },
@@ -15208,7 +15208,7 @@
         "actor": 0,
         "command_id": "authored-authority.hero.40",
         "resulting_revision": 74,
-        "resulting_state_digest": "3b673f60aa4df38b54b2ec8ddd3b637e272d0feb53879ac69461767dcec96619"
+        "resulting_state_digest": "facc3ca0a0b7bf2c47614fd52033450dd5f337665ef7d257ee025a8d332bb350"
       },
       "encountered_definitions": [
         "tla.compassionate_healer",
@@ -15428,8 +15428,8 @@
       ],
       "source": "client",
       "state": {
-        "after": "3b673f60aa4df38b54b2ec8ddd3b637e272d0feb53879ac69461767dcec96619",
-        "before": "b075124ea4d7827f88270d230f99bfb2a8d92af575bbf85891b67a8c5f83f960"
+        "after": "facc3ca0a0b7bf2c47614fd52033450dd5f337665ef7d257ee025a8d332bb350",
+        "before": "ab106c482a242658255f7c86e9bd427d667f63e82dbfc8f015a7622d6d254ffb"
       },
       "to_revision": 74
     },
@@ -15448,7 +15448,7 @@
         "actor": 1,
         "command_id": "authority.policy.authored-authority-match.34",
         "resulting_revision": 75,
-        "resulting_state_digest": "06afa62c490b81c20775c536bfcbb6ea067af297ce3aef658f4ab430cc1456df"
+        "resulting_state_digest": "3157f49db6d9eaa76b76d24f51a886f2edd79bad4382547c337d2ae75317c0be"
       },
       "encountered_definitions": [
         "stx.divide_by_zero",
@@ -16049,8 +16049,8 @@
       ],
       "source": "policy",
       "state": {
-        "after": "06afa62c490b81c20775c536bfcbb6ea067af297ce3aef658f4ab430cc1456df",
-        "before": "3b673f60aa4df38b54b2ec8ddd3b637e272d0feb53879ac69461767dcec96619"
+        "after": "3157f49db6d9eaa76b76d24f51a886f2edd79bad4382547c337d2ae75317c0be",
+        "before": "facc3ca0a0b7bf2c47614fd52033450dd5f337665ef7d257ee025a8d332bb350"
       },
       "to_revision": 75
     },
@@ -16288,7 +16288,7 @@
       "source": "policy",
       "state": {
         "after": "c309513276881746653055b2ba34172cbdc51bbb5ac3cf8554b400622f01113b",
-        "before": "06afa62c490b81c20775c536bfcbb6ea067af297ce3aef658f4ab430cc1456df"
+        "before": "3157f49db6d9eaa76b76d24f51a886f2edd79bad4382547c337d2ae75317c0be"
       },
       "to_revision": 76
     },
@@ -33057,7 +33057,7 @@
         "actor": 1,
         "command_id": "authority.policy.authored-authority-match.73",
         "resulting_revision": 150,
-        "resulting_state_digest": "3c5c7d7b275784d824e72b4dbb50167b2d90714a8cdf9bd6a1cdec14f4939e45"
+        "resulting_state_digest": "a6ed048f9cdbfbb631de637f565e7dac775918ad0c662889b149bc3c70ca1061"
       },
       "encountered_definitions": [
         "tla.earth_kings_lieutenant",
@@ -33490,7 +33490,7 @@
       ],
       "source": "policy",
       "state": {
-        "after": "3c5c7d7b275784d824e72b4dbb50167b2d90714a8cdf9bd6a1cdec14f4939e45",
+        "after": "a6ed048f9cdbfbb631de637f565e7dac775918ad0c662889b149bc3c70ca1061",
         "before": "022dcabdb94f95ff842b2d1c21b0d269b2b1efc96f87868cfbf25de96f8e944f"
       },
       "to_revision": 150
@@ -33510,7 +33510,7 @@
         "actor": 1,
         "command_id": "authority.policy.authored-authority-match.74",
         "resulting_revision": 151,
-        "resulting_state_digest": "fbd011aff5d8285a6da02d4fc68863d6de012e9ec4f357b0af997b4fabcbdb8e"
+        "resulting_state_digest": "3f3c703d1fcb3b38419274249ee63d7bcba2da0023a820be832d3bf84f0c2e73"
       },
       "encountered_definitions": [
         "tla.compassionate_healer",
@@ -33677,8 +33677,8 @@
       ],
       "source": "policy",
       "state": {
-        "after": "fbd011aff5d8285a6da02d4fc68863d6de012e9ec4f357b0af997b4fabcbdb8e",
-        "before": "3c5c7d7b275784d824e72b4dbb50167b2d90714a8cdf9bd6a1cdec14f4939e45"
+        "after": "3f3c703d1fcb3b38419274249ee63d7bcba2da0023a820be832d3bf84f0c2e73",
+        "before": "a6ed048f9cdbfbb631de637f565e7dac775918ad0c662889b149bc3c70ca1061"
       },
       "to_revision": 151
     },
@@ -33697,7 +33697,7 @@
         "actor": 1,
         "command_id": "authority.policy.authored-authority-match.75",
         "resulting_revision": 152,
-        "resulting_state_digest": "01140f12cf99708111f41c54c7743b365197d03834d23d18a15517dbf2163bcd"
+        "resulting_state_digest": "15e53316a94f68b029d9cc7812abc6cdbba34a55bcf829b8b84d983245e7d427"
       },
       "encountered_definitions": [
         "tla.earth_kings_lieutenant",
@@ -34871,8 +34871,8 @@
       ],
       "source": "policy",
       "state": {
-        "after": "01140f12cf99708111f41c54c7743b365197d03834d23d18a15517dbf2163bcd",
-        "before": "fbd011aff5d8285a6da02d4fc68863d6de012e9ec4f357b0af997b4fabcbdb8e"
+        "after": "15e53316a94f68b029d9cc7812abc6cdbba34a55bcf829b8b84d983245e7d427",
+        "before": "3f3c703d1fcb3b38419274249ee63d7bcba2da0023a820be832d3bf84f0c2e73"
       },
       "to_revision": 152
     },
@@ -34891,7 +34891,7 @@
         "actor": 1,
         "command_id": "authority.policy.authored-authority-match.76",
         "resulting_revision": 153,
-        "resulting_state_digest": "daec5657855d6c864d1a01e55e320b0dd21fcb0a2148cf7e12c27ba7497d26fa"
+        "resulting_state_digest": "bcb97ac4ec78985d64fed3891d4b9117357753ae923e4757693daba4f0f7ba09"
       },
       "encountered_definitions": [
         "tla.earth_kings_lieutenant"
@@ -34955,8 +34955,8 @@
       "semantic_events": [],
       "source": "policy",
       "state": {
-        "after": "daec5657855d6c864d1a01e55e320b0dd21fcb0a2148cf7e12c27ba7497d26fa",
-        "before": "01140f12cf99708111f41c54c7743b365197d03834d23d18a15517dbf2163bcd"
+        "after": "bcb97ac4ec78985d64fed3891d4b9117357753ae923e4757693daba4f0f7ba09",
+        "before": "15e53316a94f68b029d9cc7812abc6cdbba34a55bcf829b8b84d983245e7d427"
       },
       "to_revision": 153
     },
@@ -34975,7 +34975,7 @@
         "actor": 1,
         "command_id": "authority.policy.authored-authority-match.77",
         "resulting_revision": 154,
-        "resulting_state_digest": "57c2a997563d0c9cc42c5f00dd96e280c5cf38a912aee47c6bd449f3015b2423"
+        "resulting_state_digest": "05c41e3abc55a28c1aedafd4733d949df29fb3731c765089847dbb3ea5953f93"
       },
       "encountered_definitions": [
         "tla.earth_kings_lieutenant",
@@ -35177,8 +35177,8 @@
       ],
       "source": "policy",
       "state": {
-        "after": "57c2a997563d0c9cc42c5f00dd96e280c5cf38a912aee47c6bd449f3015b2423",
-        "before": "daec5657855d6c864d1a01e55e320b0dd21fcb0a2148cf7e12c27ba7497d26fa"
+        "after": "05c41e3abc55a28c1aedafd4733d949df29fb3731c765089847dbb3ea5953f93",
+        "before": "bcb97ac4ec78985d64fed3891d4b9117357753ae923e4757693daba4f0f7ba09"
       },
       "to_revision": 154
     },
@@ -35197,7 +35197,7 @@
         "actor": 0,
         "command_id": "authored-authority.hero.77",
         "resulting_revision": 155,
-        "resulting_state_digest": "c90595cf55f3b0668847e4b6846ff324ac34acba6cb69c8c85ecf86d689aa8ba"
+        "resulting_state_digest": "47c0ba7c36a9b29e39f131301e04b1c4afcfb773137efc3e590365fd904ab0d1"
       },
       "encountered_definitions": [
         "tla.earth_kings_lieutenant",
@@ -35272,8 +35272,8 @@
       "semantic_events": [],
       "source": "client",
       "state": {
-        "after": "c90595cf55f3b0668847e4b6846ff324ac34acba6cb69c8c85ecf86d689aa8ba",
-        "before": "57c2a997563d0c9cc42c5f00dd96e280c5cf38a912aee47c6bd449f3015b2423"
+        "after": "47c0ba7c36a9b29e39f131301e04b1c4afcfb773137efc3e590365fd904ab0d1",
+        "before": "05c41e3abc55a28c1aedafd4733d949df29fb3731c765089847dbb3ea5953f93"
       },
       "to_revision": 155
     },
@@ -35292,7 +35292,7 @@
         "actor": 0,
         "command_id": "authored-authority.hero.78",
         "resulting_revision": 156,
-        "resulting_state_digest": "3f6948b847a036f6d7bd121f23f82419b72556fd56195353860c41fe3f2ec1c7"
+        "resulting_state_digest": "f604c027bd117a163edcaef29a4243969279baedfe011f215d664eb4234563c6"
       },
       "encountered_definitions": [
         "tla.dragonfly_swarm",
@@ -35512,8 +35512,8 @@
       ],
       "source": "client",
       "state": {
-        "after": "3f6948b847a036f6d7bd121f23f82419b72556fd56195353860c41fe3f2ec1c7",
-        "before": "c90595cf55f3b0668847e4b6846ff324ac34acba6cb69c8c85ecf86d689aa8ba"
+        "after": "f604c027bd117a163edcaef29a4243969279baedfe011f215d664eb4234563c6",
+        "before": "47c0ba7c36a9b29e39f131301e04b1c4afcfb773137efc3e590365fd904ab0d1"
       },
       "to_revision": 156
     },
@@ -35532,7 +35532,7 @@
         "actor": 1,
         "command_id": "authority.policy.authored-authority-match.78",
         "resulting_revision": 157,
-        "resulting_state_digest": "75a182b4ac836cf5eefe8e08544d0fb0c5ba03f0e2e1dffa5506b3a51864a98c"
+        "resulting_state_digest": "1e08740cadcdae379405d658543b74a27f5dec2def1d511d1366488b8f67b026"
       },
       "encountered_definitions": [
         "stx.divide_by_zero",
@@ -36587,8 +36587,8 @@
       ],
       "source": "policy",
       "state": {
-        "after": "75a182b4ac836cf5eefe8e08544d0fb0c5ba03f0e2e1dffa5506b3a51864a98c",
-        "before": "3f6948b847a036f6d7bd121f23f82419b72556fd56195353860c41fe3f2ec1c7"
+        "after": "1e08740cadcdae379405d658543b74a27f5dec2def1d511d1366488b8f67b026",
+        "before": "f604c027bd117a163edcaef29a4243969279baedfe011f215d664eb4234563c6"
       },
       "to_revision": 157
     },
@@ -36607,7 +36607,7 @@
         "actor": 0,
         "command_id": "authored-authority.hero.79",
         "resulting_revision": 158,
-        "resulting_state_digest": "f63bbec11b4a84f8edd140c1996cb3c77738755a0a6d95c723510752d7c0361a"
+        "resulting_state_digest": "b3199ab95e3e50b4124ddc4e091ec3f643d555e9f8691d6e99192f8711510b6e"
       },
       "encountered_definitions": [
         "tla.firebending_lesson"
@@ -36688,8 +36688,8 @@
       ],
       "source": "client",
       "state": {
-        "after": "f63bbec11b4a84f8edd140c1996cb3c77738755a0a6d95c723510752d7c0361a",
-        "before": "75a182b4ac836cf5eefe8e08544d0fb0c5ba03f0e2e1dffa5506b3a51864a98c"
+        "after": "b3199ab95e3e50b4124ddc4e091ec3f643d555e9f8691d6e99192f8711510b6e",
+        "before": "1e08740cadcdae379405d658543b74a27f5dec2def1d511d1366488b8f67b026"
       },
       "to_revision": 158
     },
@@ -36708,7 +36708,7 @@
         "actor": 0,
         "command_id": "authored-authority.hero.80",
         "resulting_revision": 159,
-        "resulting_state_digest": "4468ccc1d3e5b39f8ec87aa064e3d7e1d543ae0d5437ce5e6445ce5eed5d4aca"
+        "resulting_state_digest": "da782e97dc8f63623adbd13c10341bd3f840c59f2ce0ea9e09a8230b75564fb7"
       },
       "encountered_definitions": [
         "tla.firebending_lesson",
@@ -37317,8 +37317,8 @@
       ],
       "source": "client",
       "state": {
-        "after": "4468ccc1d3e5b39f8ec87aa064e3d7e1d543ae0d5437ce5e6445ce5eed5d4aca",
-        "before": "f63bbec11b4a84f8edd140c1996cb3c77738755a0a6d95c723510752d7c0361a"
+        "after": "da782e97dc8f63623adbd13c10341bd3f840c59f2ce0ea9e09a8230b75564fb7",
+        "before": "b3199ab95e3e50b4124ddc4e091ec3f643d555e9f8691d6e99192f8711510b6e"
       },
       "to_revision": 159
     },
@@ -37337,7 +37337,7 @@
         "actor": 0,
         "command_id": "authored-authority.hero.81",
         "resulting_revision": 160,
-        "resulting_state_digest": "13b6d91d1ecb6efce44f4db0683bea39ded3669de4cf0e71fcfeaa44580db7eb"
+        "resulting_state_digest": "869cde279f080f2299b3577a618309a8594055f3a74b3dc2124d2557b165ca04"
       },
       "encountered_definitions": [],
       "encountered_programs": [],
@@ -37416,8 +37416,8 @@
       "semantic_events": [],
       "source": "client",
       "state": {
-        "after": "13b6d91d1ecb6efce44f4db0683bea39ded3669de4cf0e71fcfeaa44580db7eb",
-        "before": "4468ccc1d3e5b39f8ec87aa064e3d7e1d543ae0d5437ce5e6445ce5eed5d4aca"
+        "after": "869cde279f080f2299b3577a618309a8594055f3a74b3dc2124d2557b165ca04",
+        "before": "da782e97dc8f63623adbd13c10341bd3f840c59f2ce0ea9e09a8230b75564fb7"
       },
       "to_revision": 160
     },
@@ -37436,7 +37436,7 @@
         "actor": 0,
         "command_id": "authored-authority.hero.82",
         "resulting_revision": 161,
-        "resulting_state_digest": "3919125aaa542a07b875f8a4e56e97aa5d6c6d43ca111c018e958a5a8a652f01"
+        "resulting_state_digest": "8ddee4f3940a17b057a7a636aa86537e73be6623536754d58bcb2e78c43819e6"
       },
       "encountered_definitions": [],
       "encountered_programs": [],
@@ -37515,8 +37515,8 @@
       "semantic_events": [],
       "source": "client",
       "state": {
-        "after": "3919125aaa542a07b875f8a4e56e97aa5d6c6d43ca111c018e958a5a8a652f01",
-        "before": "13b6d91d1ecb6efce44f4db0683bea39ded3669de4cf0e71fcfeaa44580db7eb"
+        "after": "8ddee4f3940a17b057a7a636aa86537e73be6623536754d58bcb2e78c43819e6",
+        "before": "869cde279f080f2299b3577a618309a8594055f3a74b3dc2124d2557b165ca04"
       },
       "to_revision": 161
     },
@@ -37535,7 +37535,7 @@
         "actor": 0,
         "command_id": "authored-authority.hero.83",
         "resulting_revision": 162,
-        "resulting_state_digest": "fa9a8da68fef9649f4e977e586521011135f4671adf55d5bafaaa3846ae56a91"
+        "resulting_state_digest": "673410f6967cf76322a12059e24d2155d57112f858aa7209fa42fc136e526c7e"
       },
       "encountered_definitions": [
         "tla.firebending_lesson"
@@ -37616,8 +37616,8 @@
       ],
       "source": "client",
       "state": {
-        "after": "fa9a8da68fef9649f4e977e586521011135f4671adf55d5bafaaa3846ae56a91",
-        "before": "3919125aaa542a07b875f8a4e56e97aa5d6c6d43ca111c018e958a5a8a652f01"
+        "after": "673410f6967cf76322a12059e24d2155d57112f858aa7209fa42fc136e526c7e",
+        "before": "8ddee4f3940a17b057a7a636aa86537e73be6623536754d58bcb2e78c43819e6"
       },
       "to_revision": 162
     },
@@ -37636,7 +37636,7 @@
         "actor": 0,
         "command_id": "authored-authority.hero.84",
         "resulting_revision": 163,
-        "resulting_state_digest": "04c2b1db9afbf56d7a2867ead1eff596ed9020f8784959f4e5be6725dd91dd2a"
+        "resulting_state_digest": "adbf57f31a64b8073246eeb39599edeff2920f45f448acc8fa2c9a8f4dfe13a9"
       },
       "encountered_definitions": [
         "tla.firebending_lesson"
@@ -37693,8 +37693,8 @@
       "semantic_events": [],
       "source": "client",
       "state": {
-        "after": "04c2b1db9afbf56d7a2867ead1eff596ed9020f8784959f4e5be6725dd91dd2a",
-        "before": "fa9a8da68fef9649f4e977e586521011135f4671adf55d5bafaaa3846ae56a91"
+        "after": "adbf57f31a64b8073246eeb39599edeff2920f45f448acc8fa2c9a8f4dfe13a9",
+        "before": "673410f6967cf76322a12059e24d2155d57112f858aa7209fa42fc136e526c7e"
       },
       "to_revision": 163
     },
@@ -37713,7 +37713,7 @@
         "actor": 0,
         "command_id": "authored-authority.hero.85",
         "resulting_revision": 164,
-        "resulting_state_digest": "bd7d6c11303ce6eb4abbdb064147266089f5ac195473ee00507669a746623f8f"
+        "resulting_state_digest": "48a2977a1e9413feb104704693bf3df6cccd4af8368be43574bdeb4e71321fbd"
       },
       "encountered_definitions": [
         "tla.firebending_lesson",
@@ -37771,8 +37771,8 @@
       "semantic_events": [],
       "source": "client",
       "state": {
-        "after": "bd7d6c11303ce6eb4abbdb064147266089f5ac195473ee00507669a746623f8f",
-        "before": "04c2b1db9afbf56d7a2867ead1eff596ed9020f8784959f4e5be6725dd91dd2a"
+        "after": "48a2977a1e9413feb104704693bf3df6cccd4af8368be43574bdeb4e71321fbd",
+        "before": "adbf57f31a64b8073246eeb39599edeff2920f45f448acc8fa2c9a8f4dfe13a9"
       },
       "to_revision": 164
     },
@@ -37791,7 +37791,7 @@
         "actor": 0,
         "command_id": "authored-authority.hero.86",
         "resulting_revision": 165,
-        "resulting_state_digest": "4b39935cf7da9ab4a393f340244302de326ebf0cb4b98b183e13fc57f2bd13fa"
+        "resulting_state_digest": "ee2493d2f4f4b694bbd6d79c7610089de0c17b9340e4d2b9dd86b43c16eccedb"
       },
       "encountered_definitions": [
         "lea.island",
@@ -38034,8 +38034,8 @@
       ],
       "source": "client",
       "state": {
-        "after": "4b39935cf7da9ab4a393f340244302de326ebf0cb4b98b183e13fc57f2bd13fa",
-        "before": "bd7d6c11303ce6eb4abbdb064147266089f5ac195473ee00507669a746623f8f"
+        "after": "ee2493d2f4f4b694bbd6d79c7610089de0c17b9340e4d2b9dd86b43c16eccedb",
+        "before": "48a2977a1e9413feb104704693bf3df6cccd4af8368be43574bdeb4e71321fbd"
       },
       "to_revision": 165
     },
@@ -38054,7 +38054,7 @@
         "actor": 0,
         "command_id": "authored-authority.hero.87",
         "resulting_revision": 166,
-        "resulting_state_digest": "85958fa154b1530b9f7eb90da71f5139d040a3f99197d324e966ff1802338013"
+        "resulting_state_digest": "66622c2d60b0034cda3af16c1a83cb7f4ca5608babf295eea0a38354edd875b8"
       },
       "encountered_definitions": [
         "lea.island",
@@ -38513,8 +38513,8 @@
       ],
       "source": "client",
       "state": {
-        "after": "85958fa154b1530b9f7eb90da71f5139d040a3f99197d324e966ff1802338013",
-        "before": "4b39935cf7da9ab4a393f340244302de326ebf0cb4b98b183e13fc57f2bd13fa"
+        "after": "66622c2d60b0034cda3af16c1a83cb7f4ca5608babf295eea0a38354edd875b8",
+        "before": "ee2493d2f4f4b694bbd6d79c7610089de0c17b9340e4d2b9dd86b43c16eccedb"
       },
       "to_revision": 166
     },
@@ -38533,7 +38533,7 @@
         "actor": 0,
         "command_id": "authored-authority.hero.88",
         "resulting_revision": 167,
-        "resulting_state_digest": "2ebc4a018016f4390134eb31d52a3e6dc5b1482e1add8a16a4844337afc3ad46"
+        "resulting_state_digest": "8cb11bd302eaedf227bf8cbf78dd42593f46bad1e1d3bccb2e27a6571a91e7c7"
       },
       "encountered_definitions": [
         "tla.firebending_lesson",
@@ -38841,8 +38841,8 @@
       ],
       "source": "client",
       "state": {
-        "after": "2ebc4a018016f4390134eb31d52a3e6dc5b1482e1add8a16a4844337afc3ad46",
-        "before": "85958fa154b1530b9f7eb90da71f5139d040a3f99197d324e966ff1802338013"
+        "after": "8cb11bd302eaedf227bf8cbf78dd42593f46bad1e1d3bccb2e27a6571a91e7c7",
+        "before": "66622c2d60b0034cda3af16c1a83cb7f4ca5608babf295eea0a38354edd875b8"
       },
       "to_revision": 167
     },
@@ -39159,7 +39159,7 @@
       "source": "client",
       "state": {
         "after": "d4e4b3c24ee6085bb067604c402105298993c9fb08b1c02bf878d7f97c0ac82e",
-        "before": "2ebc4a018016f4390134eb31d52a3e6dc5b1482e1add8a16a4844337afc3ad46"
+        "before": "8cb11bd302eaedf227bf8cbf78dd42593f46bad1e1d3bccb2e27a6571a91e7c7"
       },
       "to_revision": 168
     },

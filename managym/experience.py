@@ -396,6 +396,11 @@ class LegacyCastPermissionView(ProtocolModel):
     )
     one_of: bool = Field(default=False, exclude_if=lambda value: not value)
     condition: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    cost_increase: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    lands_enter_tapped: bool = Field(default=False, exclude_if=lambda value: not value)
+    warped: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 class LegacyRestrictedManaView(ProtocolModel):
@@ -438,10 +443,10 @@ class PlayerTurnHistoryView(ProtocolModel):
     scried: bool = Field(default=False, exclude_if=lambda value: not value)
     surveilled: bool = Field(default=False, exclude_if=lambda value: not value)
     flipped_coin: bool = Field(default=False, exclude_if=lambda value: not value)
-    created_tokens: bool = Field(default=False, exclude_if=lambda value: not value)
     plays_outside_hand: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     cards_left_graveyard: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     cards_put_into_exile: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    tokens_created: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     proliferated: bool = Field(default=False, exclude_if=lambda value: not value)
     counters_put_on_creatures: UInt32 = Field(
         default=0, exclude_if=lambda value: not value

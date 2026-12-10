@@ -433,6 +433,14 @@ impl Game {
             );
         }
 
+        // A play permission's own surcharge is an increase (CR 601.2f).
+        if let Some(extra) = self
+            .cast_play_permission(object, cast)
+            .and_then(|permission| permission.terms().cost_increase.clone())
+        {
+            cost = cost.plus(&extra);
+        }
+
         for modifier in untargeted() {
             cost = reduce_spell_cost(cost, modifier, || 1, bound);
         }

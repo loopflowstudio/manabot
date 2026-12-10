@@ -66,7 +66,7 @@ player_history_facts! {
     PlaysOutsideHand,
     CardsLeftGraveyard,
     CardsPutIntoExile,
-    CreatedTokens,
+    TokensCreated,
 }
 
 impl PlayerHistoryFact {
@@ -117,6 +117,7 @@ impl PlayerHistoryFact {
             TurnCount::PlaysOutsideHand => Self::PlaysOutsideHand,
             TurnCount::CardsLeftGraveyard => Self::CardsLeftGraveyard,
             TurnCount::CardsPutIntoExile => Self::CardsPutIntoExile,
+            TurnCount::TokensCreated => Self::TokensCreated,
             TurnCount::DamageTaken => {
                 return Self::CombatDamageTaken
                     .bit(turn)
@@ -508,7 +509,6 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
                 }
             }
             "entered_this_turn" if set => HistoryReads::ENTRY,
-            "first_each_turn" if set => PlayerHistoryFact::CreatedTokens.bit(HistoryTurn::ThisTurn),
             "from_battlefield_this_turn" | "put_into_graveyard_this_turn" if set => {
                 HistoryReads::GRAVEYARD_ARRIVAL
             }

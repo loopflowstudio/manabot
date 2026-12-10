@@ -317,6 +317,18 @@ pub struct CastPermissionData {
     /// What must hold for the player to use it ("you control a Wizard").
     #[serde(default)]
     pub condition: Option<String>,
+    /// Added to the cost of a spell cast with it; `cost` does not include it.
+    #[serde(
+        default,
+        deserialize_with = "super::observation_json::optional_mana_cost"
+    )]
+    pub cost_increase: Option<ManaCost>,
+    /// A land played with it enters tapped.
+    #[serde(default)]
+    pub lands_enter_tapped: bool,
+    /// Its card was exiled by warp (CR 702.185b).
+    #[serde(default)]
+    pub warped: bool,
 }
 
 #[derive(Default, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -989,7 +1001,7 @@ impl ContinuousEffectData {
             | Modification::ProtectionFromOpponents
             | Modification::Control
             | Modification::HasAbilitiesOfSource
-            | Modification::DamageCantBePrevented
+            | Modification::DamageCantBePrevented(_)
             | Modification::NothingCanBeCountered
             | Modification::EachCreatureAttacksAndAvoidsController => {}
         }

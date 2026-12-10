@@ -246,6 +246,7 @@ fn audit_proposal(
             &mut batch.events[0],
             &batch.binding,
             None,
+            &[],
             |pending, raw| {
                 rounds += 1;
                 checked.candidates += raw.len();
@@ -934,10 +935,8 @@ mod tests {
         game.state[object].replacement_effects.extend([
             ReplacementEffect::ReplaceTokenCreation {
                 predicate: CardPredicate::default(),
-                token: "token.goblin_1_1_r".into(),
-                copy_attached: false,
+                with: crate::state::card::TokenReplacement::Token("token.goblin_1_1_r".into()),
                 optional: false,
-                first_each_turn: false,
             },
             modify_counters(),
         ]);

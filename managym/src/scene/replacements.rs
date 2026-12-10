@@ -635,8 +635,9 @@ impl Projection<'_> {
         self.offers(actions, |view, action| {
             let mode = match action {
                 Action::ChooseMode { mode, .. } => mode,
-                // CR 616.1: the optional replacements may all be declined.
-                Action::Decline { .. } => return Ok((vec![TextTerm::Decline.word()], None)),
+                Action::Decline { .. } => {
+                    return Ok((literal(Some(TextTerm::Decline.word()), Vec::new()), None))
+                }
                 _ => return Err(unsupported(action)),
             };
             let candidate = candidates.get(*mode).ok_or_else(|| unsupported(action))?;

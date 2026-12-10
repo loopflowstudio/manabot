@@ -733,3 +733,31 @@ fn temple_garden_pays_life_or_enters_tapped() {
 fn temple_garden_put_onto_the_battlefield_tapped_stays_tapped() {
     crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Temple Garden");
 }
+
+#[test]
+fn sacred_foundry_pays_life_or_enters_tapped() {
+    crate::support::play::shockland_pays_life_or_enters_tapped(
+        "Sacred Foundry",
+        ["Mountain", "Plains"],
+        "RW",
+    );
+}
+
+#[test]
+fn sacred_foundry_put_onto_the_battlefield_tapped_stays_tapped() {
+    crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Sacred Foundry");
+}
+
+#[test]
+fn watery_grave_pays_life_or_enters_tapped() {
+    crate::support::play::shockland_pays_life_or_enters_tapped(
+        "Watery Grave",
+        ["Island", "Swamp"],
+        "UB",
+    );
+}
+
+#[test]
+fn watery_grave_put_onto_the_battlefield_tapped_stays_tapped() {
+    crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Watery Grave");
+}

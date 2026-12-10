@@ -8873,7 +8873,7 @@ fn mirrormind_crown_and_doubling_season_apply_in_either_order() {
         let labels = mode_labels(&s);
         let copy = labels
             .iter()
-            .position(|label| label.contains("equipped creature"))
+            .position(|label| label.contains("copies of"))
             .unwrap();
         apply_replacement(&mut s, if crown_first { copy } else { 1 - copy });
         if !crown_first {
@@ -10782,7 +10782,7 @@ fn raiding_schemes_multicolor_copy_is_not_created() {
     assert!(tapped(&s, red) && tapped(&s, green));
     resolve_everything_keeping_targets(&mut s);
     assert_eq!(battlefield_count(&s, 0, "Raiding Schemes"), 3);
-    assert!(!s.game().state.turn.history[0].created_tokens);
+    assert_eq!(s.game().state.turn.history[0].tokens_created, 0);
 }
 
 #[test]

@@ -76,6 +76,8 @@ def _serialize_cast_permission(permission: managym.CastPermission) -> dict[str, 
     terms: dict[str, Any] = {"player_id": int(permission.player_id)}
     if permission.cost is not None:
         terms["cost"] = _mana_symbols(permission.cost)
+    if permission.cost_increase is not None:
+        terms["cost_increase"] = _mana_symbols(permission.cost_increase)
     for key in (
         "this_turn",
         "through_next_turn",
@@ -94,6 +96,8 @@ def _serialize_cast_permission(permission: managym.CastPermission) -> dict[str, 
         "put_lore_counter_on_source",
         "until_your_next_end_step",
         "one_of",
+        "lands_enter_tapped",
+        "warped",
     ):
         if getattr(permission, key):
             terms[key] = True
@@ -298,10 +302,10 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "surveilled": history.surveilled,
         "proliferated": history.proliferated,
         "flipped_coin": history.flipped_coin,
-        "created_tokens": history.created_tokens,
         "plays_outside_hand": history.plays_outside_hand,
         "cards_left_graveyard": history.cards_left_graveyard,
         "cards_put_into_exile": history.cards_put_into_exile,
+        "tokens_created": history.tokens_created,
         "plus_one_counters_put_on_creatures": history.plus_one_counters_put_on_creatures,
         "counters_put_on_creatures": history.counters_put_on_creatures,
         "searched_library": history.searched_library,

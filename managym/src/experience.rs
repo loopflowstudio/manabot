@@ -401,6 +401,15 @@ pub struct LegacyCastPermissionView {
     /// What must hold for the player to use it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub condition: Option<String>,
+    /// Mana symbols added to the cost of a spell cast with it; `cost` excludes them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_increase: Option<String>,
+    /// A land played with it enters tapped.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lands_enter_tapped: bool,
+    /// Its card was exiled by warp.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub warped: bool,
 }
 
 /// Mana spendable only on spells with one of `spells`' subtypes or abilities

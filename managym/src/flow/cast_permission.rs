@@ -437,6 +437,12 @@ impl Game {
             .any(|grant| grant.is_keyword(PlayKeyword::Foretold))
     }
 
+    /// Whether `object` is a warped card in exile (CR 702.185b).
+    pub(crate) fn is_warped(&self, object: ObjectId) -> bool {
+        self.state.zones.zone_of(object) == Some(ZoneType::Exile)
+            && self.grants_naming(object).any(|grant| grant.terms.warped)
+    }
+
     fn face_down_record(&self, object: ObjectId) -> Option<&FaceDownExile> {
         if self.state.zones.zone_of(object) != Some(ZoneType::Exile) {
             return None;

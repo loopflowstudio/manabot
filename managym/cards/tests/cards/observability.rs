@@ -44,7 +44,7 @@ use managym::{
         action::{Action, ActionSpaceKind},
         continuation::{
             delayed_event_code, ClauseTarget, ContinuationFrame, ManaOutput, VisibleReference,
-            RELATION_DIM,
+            MAX_DELAYED_EVENT_CODE, RELATION_DIM,
         },
         observation::{
             ActionOption, ActionSpaceData, CardData, CardTypeData, CastPermissionData,
@@ -449,7 +449,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
             true,
             Modification::replacement(ReplacementEffect::MultiplyTokens { multiplier: 2 }),
         ),
-        (true, Modification::DamageCantBePrevented),
+        (true, Modification::DamageCantBePrevented(DamageKind::Any)),
         (true, Modification::NothingCanBeCountered),
         (true, Modification::EachCreatureAttacksAndAvoidsController),
         permanent(Modification::replacement(
@@ -567,6 +567,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::Matching {
             of: Box::new(ObjectSelector::CardsThisWay),
             predicate: CardPredicate::creature(),
+            in_zone: None,
         },
         ObjectSelector::Zone(ZoneType::Hand),
         ObjectSelector::OutsideGame,
@@ -588,6 +589,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
             except: None,
             max_mana_value: Some(Box::new(EffectValue::X)),
             exact_mana_value: None,
+            max_toughness: None,
         },
         ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::creature()),
     ]
@@ -720,7 +722,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         plays_outside_hand: _,
         cards_left_graveyard: _,
         cards_put_into_exile: _,
-        created_tokens: _,
+        tokens_created: _,
         plus_one_counters_put_on_creatures: _,
         counters_put_on_creatures: _,
         searched_library: _,
@@ -766,7 +768,10 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ("history.plays_outside_hand", Seen::Via("player turn state")),
         ("history.cards_left_graveyard", Seen::Via("PlayerData.turn_history")),
         ("history.cards_put_into_exile", Seen::Via("PlayerData.turn_history")),
-        ("history.created_tokens", Seen::Via("the Scene turn-history fact")),
+        (
+            "history.tokens_created",
+            Seen::Via("Scene turn facts and the optional replacement offer that reads it"),
+        ),
         ("casts.previous.casts", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.unidentified", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.active_player", Seen::Via("TurnData.last_turn_player_id")),
@@ -970,6 +975,7 @@ effect_variants! {
     Sacrifice,
     DrainLife,
     ExchangeLifeTotals,
+    SetLifeTotal,
     RevealTopCrossLoseLife,
     MillCards,
     MillUntil,
@@ -1190,6 +1196,10 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::ExchangeLifeTotals {
             with: PlayerSelector::EachOpponent,
         },
+        Effect::SetLifeTotal {
+            who: PlayerSelector::You,
+            amount: value(),
+        },
         Effect::RevealTopCrossLoseLife {
             players: PlayerSelector::EachPlayer,
         },
@@ -1322,7 +1332,8 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::target(TargetSpec::spell()),
             x: None,
             cost: PaymentCost::Mana(ManaCost::parse("{2}")),
-            exile_if: Some(CardPredicate::default()),
+            exile_if: Some(Box::new(CardPredicate::default())),
+            if_paid: draw(),
         },
         Effect::Earthbend {
             count: EffectValue::Fixed(1),
@@ -1342,6 +1353,7 @@ fn effect_witnesses() -> Vec<Effect> {
                 except: Some(Except::Target),
                 max_mana_value: None,
                 exact_mana_value: None,
+                max_toughness: None,
             },
         },
         Effect::GrantPlay {
@@ -2601,6 +2613,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
             assist: ManaPaymentAssist::Delve,
         },
         StaticAbility::SpellsHaveAlternative {
+            who: Actor::You,
             predicate: CardPredicate::default(),
             cost: Box::new(AlternativeCost::WebSlinging(ManaCost::parse("{W}"))),
         },
@@ -3285,6 +3298,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
             except: Some(except),
             max_mana_value: None,
             exact_mana_value: None,
+            max_toughness: None,
         });
         assert!(
             tokens.contains(&(TokenKind::Variant, name_value(name))),
@@ -4389,7 +4403,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         plays_outside_hand => [column(PlayerTurnState, turn_state::PLAYS_OUTSIDE_HAND)],
         cards_left_graveyard => [Encoded::Excluded("v11 policy inputs are frozen")],
         cards_put_into_exile => [Encoded::Excluded("v11 policy inputs are frozen")],
-        created_tokens => [Excluded("v11 columns are frozen; the Scene turn-history fact carries it")],
+        tokens_created => [Encoded::Excluded("a fixed column would widen the frozen player turn state; the Scene turn fact carries it, and the offer to replace shows the window is open")],
         plus_one_counters_put_on_creatures => [column(PlayerTurnState, turn_state::PLUS_ONE_COUNTERS_PUT_ON_CREATURES)],
         counters_put_on_creatures => [Excluded("v11 columns are frozen; the Scene turn-history fact carries it")],
         searched_library => [column(PlayerTurnState, turn_state::SEARCHED_LIBRARY)],
@@ -4476,6 +4490,9 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         condition => [FactOccurrence(FactKind::EffectProgram)],
         foretold => [column(Card, card::PERMISSION_FORETOLD)],
         through_next_turn => [column(Card, card::PERMISSION_THROUGH_NEXT_TURN)],
+        cost_increase => [FactOccurrence(FactKind::EffectProgram)],
+        lands_enter_tapped => [FactOccurrence(FactKind::EffectProgram)],
+        warped => [FactOccurrence(FactKind::EffectProgram)],
     }));
     fields.extend(encoding!(PooledManaClassData {
         combat => [FactOccurrence(FactKind::EffectProgram)],
@@ -5830,10 +5847,14 @@ fn every_delayed_trigger_event_has_its_own_relation_code() {
                 attacked_kind: managym::state::ability::AttackedKind::Player,
                 nth: None,
             })),
+            DelayedTriggerEvent::OnTurn {
+                turn: 1,
+                condition: Box::new(TriggerCondition::beginning_of(TurnStep::End, Actor::You)),
+            },
         ];
     // Frozen v11 relation codes, in the order the events are listed.
     let codes: Vec<u8> = events.iter().map(delayed_event_code).collect();
-    assert_eq!(codes, [1, 2, 3, 4, 7, 5, 6, 9, 8]);
+    assert_eq!(codes, [1, 2, 3, 4, 7, 5, 6, 9, 8, MAX_DELAYED_EVENT_CODE]);
 }
 
 /// Fatal Fissure's waiting trigger is a public relation row for both

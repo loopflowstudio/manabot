@@ -1317,6 +1317,13 @@
             "null"
           ]
         },
+        "cost_increase": {
+          "description": "Mana symbols added to the cost of a spell cast with it; `cost` excludes them.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "face_down": {
           "description": "Face down in exile without Foretell.",
           "type": "boolean"
@@ -1331,6 +1338,10 @@
           "type": "boolean"
         },
         "foretold": {
+          "type": "boolean"
+        },
+        "lands_enter_tapped": {
+          "description": "A land played with it enters tapped.",
           "type": "boolean"
         },
         "on_adventure": {
@@ -1381,6 +1392,10 @@
         },
         "until_your_next_end_step": {
           "description": "Ends as the permitted player's next end step begins.",
+          "type": "boolean"
+        },
+        "warped": {
+          "description": "Its card was exiled by warp.",
           "type": "boolean"
         },
         "waterbend": {
@@ -2522,10 +2537,6 @@
           "format": "uint32",
           "minimum": 0
         },
-        "created_tokens": {
-          "description": "This player has created one or more tokens this turn (CR 111.1).",
-          "type": "boolean"
-        },
         "creatures_died": {
           "type": "integer",
           "format": "uint32",
@@ -2641,6 +2652,12 @@
         },
         "surveilled": {
           "type": "boolean"
+        },
+        "tokens_created": {
+          "description": "Tokens created under this player's control (CR 111.2).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
         },
         "warped_this_turn": {
           "type": "boolean"

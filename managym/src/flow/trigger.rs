@@ -191,6 +191,12 @@ pub enum DelayedTriggerEvent {
     },
     /// Any ordinary [`TriggerCondition`], matched by the shared trigger matcher.
     Whenever(Box<crate::state::ability::TriggerCondition>),
+    /// [`Self::Whenever`], heard only during the controller's `turn`th own
+    /// turn, as [`crate::flow::turn::TurnState::own_turn_round`] counts it.
+    OnTurn {
+        turn: u32,
+        condition: Box<crate::state::ability::TriggerCondition>,
+    },
 }
 
 /// A card exiled with an exact `source` object (CR 607.2a). "Until [source]
@@ -307,7 +313,7 @@ impl DelayedTrigger {
     pub fn is_mana_trigger(&self) -> Option<(Actor, &CardPredicate)> {
         match &self.event {
             DelayedTriggerEvent::Whenever(condition) => condition.mana_tap(),
-            DelayedTriggerEvent::Leaves { .. } => None,
+            DelayedTriggerEvent::Leaves { .. } | DelayedTriggerEvent::OnTurn { .. } => None,
         }
     }
 }

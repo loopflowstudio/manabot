@@ -1186,6 +1186,7 @@ impl Game {
                 matches!(
                     &t.event,
                     DelayedTriggerEvent::Whenever(condition)
+                    | DelayedTriggerEvent::OnTurn { condition, .. }
                         if condition_event_kinds(condition).contains(EventKind::Simultaneous)
                 )
             });
@@ -2564,8 +2565,16 @@ impl Game {
         for (index, trigger) in self.state.delayed_triggers.iter().enumerate() {
             let before = fired.len();
             match (&trigger.event, event) {
-                (DelayedTriggerEvent::Whenever(condition), _)
-                    if trigger.is_mana_trigger().is_none() =>
+                (
+                    DelayedTriggerEvent::Whenever(condition)
+                    | DelayedTriggerEvent::OnTurn { condition, .. },
+                    _,
+                ) if trigger.is_mana_trigger().is_none()
+                    && !matches!(
+                        trigger.event,
+                        DelayedTriggerEvent::OnTurn { turn, .. }
+                            if turn != self.state.turn.own_turn_round(trigger.controller.0)
+                    ) =>
                 {
                     let source_object = trigger.source_object();
                     let Some((leaf, _once, entry_filter)) = self.match_trigger_wrappers(

@@ -3008,6 +3008,7 @@ fn scene_prices_each_web_slinging_answer() {
             let source = game.permanent_object(ogre).unwrap();
             game.state[source].statics = ["{G}{W}{U}", "{W}"]
                 .map(|price| StaticAbility::SpellsHaveAlternative {
+                    who: crate::state::ability::Actor::You,
                     predicate: CardPredicate::default(),
                     cost: Box::new(AlternativeCost::WebSlinging(ManaCost::parse(price))),
                 })
@@ -3292,6 +3293,32 @@ fn scene_folds_graveyard_history_when_the_roster_cannot_read_it() {
                 );
             }
         }
+    }
+}
+
+/// CR 702.82a: devour is a choice made as the creature enters.
+#[test]
+fn scene_admits_a_devour_choice() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Famished Worldsire", "Forest"]);
+    game.scenario_force_battlefield(player, "Forest", true)
+        .unwrap();
+    hand_card(&mut game, player, "Famished Worldsire");
+    *game.state.mana_pool_mut(player) = Mana::parse("GGGGGGGG").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    for _ in 0..4 {
+        if game.state.suspended_decision.is_some() {
+            break;
+        }
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    assert_eq!(
+        game.decision_context(player).unwrap().stage,
+        "as_enters_sacrifice"
+    );
+    for card_frames in [false, true] {
+        admitted_scene(&game, card_frames);
     }
 }
 
@@ -4023,46 +4050,70 @@ fn scene_projects_the_source_less_speed_trigger_stack_node() {
     assert_eq!(fork.state.players[active.0].speed, 2);
 }
 
+/// CR 614.1a: an optional token replacement is one offer to take and one to
+/// decline, with or without a doubler competing (CR 616.1).
 #[test]
-fn scene_offers_declining_a_token_replacement() {
-    for extra in [None, Some("Doubling Season")] {
-        let mut names = vec!["Mirrormind Crown", "Hill Giant", "Dragon Fodder"];
-        names.extend(extra);
-        let mut game = priority_fixture(&names);
-        let [crown, giant] = ["Mirrormind Crown", "Hill Giant"].map(|name| {
-            game.scenario_force_battlefield(PlayerId(0), name, true)
-                .unwrap()
-        });
-        if let Some(name) = extra {
-            game.scenario_force_battlefield(PlayerId(0), name, true)
+fn scene_offers_declining_an_optional_token_replacement() {
+    for doubler in [false, true] {
+        let mut game = priority_fixture(&[
+            "Moonlit Meditation",
+            "Hill Giant",
+            "Dragon Fodder",
+            "Doubling Season",
+        ]);
+        let host = game
+            .scenario_force_battlefield(PlayerId(0), "Hill Giant", true)
+            .unwrap();
+        let aura = game
+            .scenario_force_battlefield(PlayerId(0), "Moonlit Meditation", true)
+            .unwrap();
+        game.state.permanents[aura].as_mut().unwrap().attached_to =
+            Some(crate::state::game_object::AttachmentTarget::Permanent(
+                game.state.permanents[host].as_ref().unwrap().object,
+            ));
+        if doubler {
+            game.scenario_force_battlefield(PlayerId(0), "Doubling Season", true)
                 .unwrap();
         }
-        game.state.permanents[crown].as_mut().unwrap().attached_to =
-            Some(crate::state::game_object::AttachmentTarget::Permanent(
-                game.state.permanents[giant].as_ref().unwrap().object,
-            ));
         let fodder = hand_card(&mut game, PlayerId(0), "Dragon Fodder");
-        game.state.players[0]
-            .mana_pool
-            .add(&Mana::parse("1R"), None);
-        game.scenario_refresh_priority().unwrap();
-        step_offer(
-            &mut game,
-            |a| matches!(a, Action::CastSpell { object, .. } if *object == fodder),
-        );
-        while !game.action_space().is_some_and(|space| {
-            space
-                .actions
-                .iter()
-                .any(|a| matches!(a, Action::Decline { .. }))
-        }) {
-            game.step(0).unwrap();
-        }
+        game.announce_spell_on_stack(PlayerId(0), fodder, Default::default())
+            .unwrap();
+        game.resolve_top_of_stack();
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
         let scene = project(&game).unwrap().admit().unwrap();
-        let declines = offers(&scene)
-            .filter(|offer| offer.literal.contains(&TextTerm::Decline.word()))
-            .count();
-        assert_eq!(declines, 1);
-        assert_eq!(offers(&scene).count(), 2 + usize::from(extra.is_some()));
+        let actions = &game.action_space().unwrap().actions;
+        assert_eq!(offers(&scene).count(), if doubler { 3 } else { 2 });
+        let declined = offers(&scene)
+            .filter(|edge| matches!(actions[edge.offered.unwrap()], Action::Decline { .. }))
+            .map(|edge| edge.literal.clone())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            declined,
+            [literal(Some(TextTerm::Decline.word()), Vec::new())]
+        );
+
+        for accept in [false, true] {
+            let mut game = game.clone();
+            step_offer(&mut game, |action| match action {
+                Action::ChooseMode { mode: 0, .. } => accept,
+                Action::Decline { .. } => !accept,
+                _ => false,
+            });
+            let creatures = |name: &str| {
+                game.state
+                    .permanents
+                    .iter()
+                    .flatten()
+                    .filter(|permanent| game.state[permanent.object].name == name)
+                    .count()
+            };
+            let doubled = if doubler { 2 } else { 1 };
+            if accept {
+                assert_eq!(creatures("Hill Giant"), 1 + 2 * doubled);
+            } else {
+                assert_eq!(creatures("Goblin Token"), 2 * doubled);
+            }
+        }
     }
 }

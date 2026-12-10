@@ -478,6 +478,7 @@ impl Game {
                         Some(self.behold_label(*object_id, *exile))
                     }
                     CostComponent::Blight(_) => Some(format!("Blight {name}")),
+                    CostComponent::Choose(_) => Some(format!("Choose {name}")),
                     CostComponent::AnyOf(_) | CostComponent::BeholdChosenType { .. } => None,
                     CostComponent::TapPower {
                         toward: Toward::Saddle,
@@ -534,6 +535,7 @@ impl Game {
                     | CostComponent::RemoveSourceCounters(..)
                     | CostComponent::AddCounters(..)
                     | CostComponent::GetCounters(..)
+                    | CostComponent::DiscardAtRandom
                     | CostComponent::Loyalty(_)
                     | CostComponent::Source(_)
                     | CostComponent::ExileGrantor(_)
@@ -564,6 +566,7 @@ impl Game {
                             Some(self.behold_label(*object_id, *exile))
                         }
                         Some(CostComponent::Blight(_)) => Some(format!("Blight {name}")),
+                        Some(CostComponent::Choose(_)) => Some(format!("Choose {name}")),
                         _ => None,
                     }
                 } else if let Some(suspended) = &self.state.suspended_decision {
@@ -657,10 +660,22 @@ impl Game {
             Action::Decline { .. } => match &self.state.suspended_decision.as_ref()?.decision {
                 Decision::SearchNamed { .. } => Some("Stop searching and shuffle".into()),
                 Decision::Surveil { .. } => Some("Keep on top".into()),
-                Decision::OrderReplacement { .. } => {
-                    Some("Decline the optional replacement".into())
-                }
                 Decision::Proliferate { .. } => Some("Finish proliferating".into()),
+                Decision::OrderReplacement { .. } => Some("Don't replace".into()),
+                // Ending an entry's selection keeps what was picked.
+                Decision::SelectObjects {
+                    origin: crate::flow::decision::SelectionOrigin::AsEnters(how),
+                    selected,
+                    ..
+                } => Some(
+                    match (how, selected.is_empty()) {
+                        (crate::state::payment::How::Sacrificed, true) => "Sacrifice nothing",
+                        (crate::state::payment::How::Sacrificed, false) => "Finish sacrificing",
+                        (_, true) => "Exile nothing",
+                        (_, false) => "Finish exiling cards",
+                    }
+                    .into(),
+                ),
                 _ => None,
             },
             _ => None,
@@ -1707,6 +1722,7 @@ impl Game {
             }
             | CostComponent::Behold { .. }
             | CostComponent::Blight(_)
+            | CostComponent::Choose(_)
             | CostComponent::Reveal(_)) => (
                 ActionSpaceKind::LookAndSelect,
                 select(self.announced_cost_objects(player, payment, component)),
@@ -1816,6 +1832,7 @@ impl Game {
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
             | CostComponent::GetCounters(..)
+            | CostComponent::DiscardAtRandom
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::ExileGrantor(_)

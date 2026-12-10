@@ -1184,10 +1184,10 @@ class PlayerTurnHistory:
     surveilled: bool
     proliferated: bool
     flipped_coin: bool
-    created_tokens: bool
     plays_outside_hand: int
     cards_left_graveyard: int
     cards_put_into_exile: int
+    tokens_created: int
     plus_one_counters_put_on_creatures: int
     counters_put_on_creatures: int
     searched_library: bool
@@ -1244,6 +1244,12 @@ class CastPermission:
     # Playing a card through this grant ends the rest of its group.
     one_of: bool
     condition: Optional[str]
+    # Added to the cost of a spell cast with it; `cost` does not include it.
+    cost_increase: Optional[ManaCost]
+    # A land played with it enters tapped.
+    lands_enter_tapped: bool
+    # Its card was exiled by warp.
+    warped: bool
 
 class ObservationCharacteristics:
     """Viewer-safe characteristics. P/T and keywords are effective on the battlefield.
