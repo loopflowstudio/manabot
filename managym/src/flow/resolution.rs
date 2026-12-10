@@ -5449,6 +5449,25 @@ impl Game {
                 source: self.linked_ability_source(frame)?,
                 owner: *owner,
             },
+            CastFrom::ExiledWithCounter { counter, owner } => OfferedCards::Objects(
+                [PlayerId(0), PlayerId(1)]
+                    .into_iter()
+                    .filter(|&seat| owner.includes(player, seat))
+                    .flat_map(|seat| {
+                        self.state
+                            .zones
+                            .zone_objects(ZoneType::Exile, seat)
+                            .iter()
+                            .copied()
+                    })
+                    .filter(|object| {
+                        self.state
+                            .object_counters
+                            .get(object)
+                            .is_some_and(|counters| counters.get(*counter) > 0)
+                    })
+                    .collect(),
+            ),
             CastFrom::LibraryTop => {
                 let object = *self
                     .state

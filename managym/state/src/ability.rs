@@ -4083,6 +4083,11 @@ pub enum CastFrom {
     ExiledWithSource {
         owner: Actor,
     },
+    /// Exiled cards `owner` owns that have a `counter` counter (CR 122.1).
+    ExiledWithCounter {
+        counter: CounterKind,
+        owner: Actor,
+    },
     /// The top card of your library, which you look at; it stays if not cast.
     LibraryTop,
     /// The top `count` cards of your library, which you look at; each not
@@ -6234,6 +6239,7 @@ impl CastWindow {
             CastFrom::Objects(what) | CastFrom::CopiesOf(what) => what.reads(read),
             CastFrom::Hand
             | CastFrom::Graveyard
+            | CastFrom::ExiledWithCounter { .. }
             | CastFrom::LibraryTop
             | CastFrom::EachLibraryTop
             | CastFrom::UntilNonland => false,
@@ -7395,9 +7401,10 @@ impl Effect {
                     | CastFrom::UntilNonland
                     | CastFrom::Cascade => true,
                     CastFrom::Objects(what) | CastFrom::CopiesOf(what) => in_library(what),
-                    CastFrom::Hand | CastFrom::Graveyard | CastFrom::ExiledWithSource { .. } => {
-                        false
-                    }
+                    CastFrom::Hand
+                    | CastFrom::Graveyard
+                    | CastFrom::ExiledWithCounter { .. }
+                    | CastFrom::ExiledWithSource { .. } => false,
                 },
                 selected_in_library,
             ),

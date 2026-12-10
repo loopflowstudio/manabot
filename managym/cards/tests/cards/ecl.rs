@@ -9616,3 +9616,71 @@ fn celestial_reunion_unpaid_puts_the_creature_into_hand() {
     settle(&mut s);
     assert_eq!(zone_of(&s, found), Some(ZoneType::Hand));
 }
+
+/// A resolved instant cast from hand is exiled with a dream counter, and
+/// Goliath Daydreamer's attack casts it for free; that cast is not from hand,
+/// so it goes to the graveyard.
+#[test]
+fn goliath_daydreamer_exiles_a_resolved_spell_and_recasts_it() {
+    let mut s = five_color_setup(&["Goliath Daydreamer", "Lightning Bolt"]);
+    let giant = s.force_permanent_on_battlefield(0, "Goliath Daydreamer");
+    clear_summoning_sickness(&mut s, giant);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.game().state.players[1].life, 17);
+    let exile = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))
+        .to_vec();
+    let [exiled] = exile[..] else {
+        panic!("expected the Bolt in exile, got {exile:?}");
+    };
+    assert_eq!(
+        s.game().state.object_counters[&exiled].get(CounterKind::Dream),
+        1
+    );
+
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, giant);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    target_opponent(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.game().state.players[1].life, 14);
+    let graveyard = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PlayerId(0))
+        .to_vec();
+    assert_eq!(graveyard.len(), 1, "cast from exile, not from hand");
+}
+
+/// A countered spell gets no dream counter.
+#[test]
+fn goliath_daydreamer_leaves_a_countered_spell_in_the_graveyard() {
+    let mut s = five_color_setup(&["Goliath Daydreamer", "Lightning Bolt", "Counterspell"]);
+    s.force_permanent_on_battlefield(0, "Goliath Daydreamer");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    let bolt_spell = top_spell(&s).object;
+    let counter = force_new_card_in_hand(&mut s, 0, "Counterspell");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, counter);
+    assert!(
+        s.choose_target(Target::StackSpell(bolt_spell)),
+        "{:?}",
+        offered_targets(&s)
+    );
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+}

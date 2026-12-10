@@ -815,6 +815,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         GraveyardInstead { what: GraveyardMover::This, to: ReplacementZone::Exile },
         ExileInstead,
+        ExileOnResolve { counter: CounterKind::Dream },
         DiscardedInstead { by: Actor::You, to: ZoneType::Exile },
         EntersPrepared,
         DrawInstead { who: Actor::You, except_first_in_draw_step: true, effects: vec![] },

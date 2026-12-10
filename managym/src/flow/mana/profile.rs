@@ -346,7 +346,9 @@ impl BoardArithmeticProfile {
                 self.reads.merge(reads.state);
                 self.add_replacement(effect);
             }
-            ReplacementEffect::ExileInstead => self.counter_or_zone_replacements = true,
+            ReplacementEffect::ExileInstead | ReplacementEffect::ExileOnResolve { .. } => {
+                self.counter_or_zone_replacements = true;
+            }
             ReplacementEffect::Skip { .. } => self.skip_replacements = true,
             ReplacementEffect::ModifyDamage {
                 source,

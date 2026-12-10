@@ -1685,6 +1685,7 @@ impl<'a> ReferenceCensus<'a> {
             discard,
             cast_from: _,
             resolving_adventure: _,
+            resolved_spell: _,
             adventure_player: _,
             profile: _,
             prepared: _,

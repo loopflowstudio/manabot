@@ -1383,6 +1383,12 @@ pub enum ReplacementEffect {
     /// "If it would [leave], exile it instead": replaces a departure from the
     /// stack or the battlefield to any other zone (CR 702.84a, 122.1h).
     ExileInstead,
+    /// "Exile that card with a [counter] on it instead of putting it into
+    /// your graveyard as it resolves" (CR 608.2n, 614.1a): only the resolved
+    /// spell's own move, never a counter or a fizzle.
+    ExileOnResolve {
+        counter: CounterKind,
+    },
     DiscardedInstead {
         by: super::ability::Actor,
         to: ZoneType,

@@ -4861,6 +4861,49 @@
     "text_box": "{W}, Exile this card from your graveyard: Create a 1/1 green and white Kithkin creature token. Activate only as a sorcery."
   },
   {
+    "key": "ecl.goliath_daydreamer",
+    "scryfall_id": "88e8cd13-2a29-4df6-937c-1bed68fbeafa",
+    "name": "Goliath Daydreamer",
+    "mana_cost": "{2}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Giant", "Wizard"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+            "cast_from": "Hand"
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Triggering",
+              "modification": {"Replacement": {"replace": "ExileOnResolve", "counter": "dream"}},
+              "duration": "Indefinite"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "MayCast",
+              "from": {"ExiledWithCounter": {"counter": "dream", "owner": "You"}},
+              "free": true
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast an instant or sorcery spell from your hand, exile that card with a dream counter on it instead of putting it into your graveyard as it resolves.\nWhenever this creature attacks, you may cast a spell from among cards you own in exile with dream counters on them without paying its mana cost."
+  },
+  {
     "key": "ecl.gravelgill_scoundrel",
     "scryfall_id": "320bc30c-7a8a-411a-9f36-9c69126e131b",
     "name": "Gravelgill Scoundrel",

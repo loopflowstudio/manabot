@@ -3166,6 +3166,14 @@ fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> Stri
                 whose_description(Whose::owned_by(*owner), true)
             ),
         ),
+        CastFrom::ExiledWithCounter { counter, owner } => (
+            String::new(),
+            format!(
+                "a {spell} from among cards{} in exile with {} counters",
+                whose_description(Whose::owned_by(*owner), true),
+                counter.name()
+            ),
+        ),
         CastFrom::LibraryTop => ("Look at the top card of your library. ".into(), "it".into()),
         CastFrom::LookLibraryTop(count) => (
             format!("Look at the top {} cards of your library. ", value_description(triggering.targeting_only(), count)),
@@ -4289,6 +4297,11 @@ fn continuous_replacement_description(
         ),
         ReplacementEffect::Riot { .. } => format!(
             "{subject} enters with your choice of a +1/+1 counter or haste"
+        ),
+        ReplacementEffect::ExileOnResolve { counter } => format!(
+            "As {} resolves, exile it with a {} counter on it instead of putting it into its owner's graveyard",
+            subject.to_lowercase(),
+            counter.name()
         ),
         ReplacementEffect::ExileInstead => format!(
             "If {} would leave the battlefield{until}, exile it instead",

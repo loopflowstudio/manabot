@@ -2556,6 +2556,7 @@ impl Game {
                                         ZoneType::Graveyard
                                     },
                                     crate::flow::proposed_event::ZoneEntry {
+                                        resolved_spell: true,
                                         resolving_adventure: (profile == SpellProfile::Adventure)
                                             .then_some(frame.controller),
                                         ..Default::default()

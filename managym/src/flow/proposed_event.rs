@@ -83,6 +83,10 @@ pub(crate) struct ZoneEntry {
     /// replacement transfers the right to cast to the exile successor.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resolving_adventure: Option<PlayerId>,
+    /// The graveyard move that finishes a resolving instant or sorcery
+    /// (CR 608.2n).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub resolved_spell: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub adventure_player: Option<PlayerId>,
     #[serde(
@@ -365,6 +369,7 @@ impl ZoneEntry {
             },
             ZoneType::Graveyard => Self {
                 resolving_adventure: self.resolving_adventure,
+                resolved_spell: self.resolved_spell,
                 ..Default::default()
             },
             ZoneType::Exile => Self {
@@ -918,6 +923,9 @@ impl ReplacementCandidate {
             CandidateEffect::AdventureExile => return "Exile on Adventure".into(),
         };
         match effect {
+            ReplacementEffect::ExileOnResolve { counter } => {
+                format!("Exile with a {} counter", counter.name())
+            }
             ReplacementEffect::ExileInstead
             | ReplacementEffect::GraveyardInstead {
                 to: ReplacementZone::Exile,
@@ -3721,6 +3729,23 @@ impl Game {
                     exile.clone(),
                 ));
             }
+            if graveyard && entry.resolved_spell {
+                out.extend(self.state.effects.on(object).filter_map(|record| {
+                    match &record.modification {
+                        Modification::Replacement(effect)
+                            if matches!(**effect, ReplacementEffect::ExileOnResolve { .. }) =>
+                        {
+                            Some(ReplacementCandidate::effect_replacement(
+                                object,
+                                record,
+                                record.controller,
+                                (**effect).clone(),
+                            ))
+                        }
+                        _ => None,
+                    }
+                }));
+            }
         }
         if let Some(id) = self.state.permanent_of(object) {
             if graveyard
@@ -4635,6 +4660,9 @@ impl Game {
                 if let ProposedEvent::ZoneMove { to, entry, .. } = &mut pending.event {
                     *to = ZoneType::Exile;
                     entry.adventure_player = entry.resolving_adventure.take();
+                    // An exiled card takes no graveyard terms; a leftover
+                    // one would make the proposal read as stale.
+                    entry.resolved_spell = false;
                 }
                 return;
             }
@@ -4670,6 +4698,14 @@ impl Game {
                     }
                 };
                 *entry = entry.for_zone(*to);
+            }
+            (
+                ProposedEvent::ZoneMove { to, entry, .. },
+                ReplacementEffect::ExileOnResolve { counter },
+            ) => {
+                *to = ZoneType::Exile;
+                *entry = entry.for_zone(*to);
+                entry.counters.change(*counter, 1);
             }
             (ProposedEvent::ZoneMove { to, entry, .. }, ReplacementEffect::ExileInstead) => {
                 *to = ZoneType::Exile;

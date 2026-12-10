@@ -289,6 +289,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         | ReplacementEffect::Skip { .. }
         | ReplacementEffect::ModifyDamage { .. }
         | ReplacementEffect::ExileInstead
+        | ReplacementEffect::ExileOnResolve { .. }
         | ReplacementEffect::UnspentManaBecomesRed
         | ReplacementEffect::MultiplyTappedMana { .. }
         | ReplacementEffect::AsTransforms(_)
