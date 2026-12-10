@@ -87,17 +87,22 @@ class SceneSpace:
         self, env: "RecordedVectorEnv", slots: np.ndarray
     ) -> tuple["SceneRows", dict[int, SceneReadFailure]]:
         """Return readable decisions in request order and failures by native slot."""
-        active = np.zeros(len(env.games), dtype=bool)
-        active[slots] = True
-        mask = active.tolist()
-
+        mask = np.isin(np.arange(len(env.games)), slots).tolist()
         with env.guard_decision_rows(slots, mask):
-            packed, errors = env.native._scene_rows(
-                mask,
-                self.settings.max_actions,
-                self.settings.action_overflow,
-                self.card_frames,
-            )
+            return self.read_native(env.native, len(env.games), slots)
+
+    def read_native(
+        self, vector: "managym.VectorEnv", num_envs: int, slots: np.ndarray
+    ) -> tuple["SceneRows", dict[int, SceneReadFailure]]:
+        """`read_vector` for an unrecorded vector of `num_envs` slots."""
+        active = np.zeros(num_envs, dtype=bool)
+        active[slots] = True
+        packed, errors = vector._scene_rows(
+            active.tolist(),
+            self.settings.max_actions,
+            self.settings.action_overflow,
+            self.card_frames,
+        )
         failures = {
             slot: SceneReadFailure(site, message) for slot, site, message in errors
         }

@@ -108,6 +108,11 @@ from manabot.training.learning import (
     Precision,
     ema_decay,
 )
+from manabot.training.progress_probe import (
+    baseline_update,
+    probe_stage,
+    run_progress_probe,
+)
 from manabot.training.rollout.collection import (
     Collector,
     CollectorSnapshot,
@@ -181,6 +186,8 @@ from manabot.training.state.training_setup import (
     setup_payload,
 )
 from manabot.training.update_metrics import (
+    PROGRESS_PROBE_TABLE,
+    MetricRow,
     complete_game_rates,
     metric_row,
     phase_seconds,
@@ -950,6 +957,85 @@ def publish(
 
 
 # ---------------------------------------------------------------------------
+# Observe-only progress probe
+
+
+def save_probe_baseline(
+    settings: SelfPlay,
+    run: RunLocation,
+    learner: Learner[ActorCritic | ScenePolicy],
+    ema: ActorCritic | ScenePolicy | None,
+    counts: Counts,
+) -> Path:
+    """Write the weights the probe scores as an unregistered policy milestone."""
+    weights = "ema" if settings.checkpoint_weights == "ema" and ema else "raw"
+    model = ema if weights == "ema" else learner.agent
+    assert model is not None
+    path = run.out / policy_path(counts.updates, weights)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return write_policy(model, settings, counts, path, weights, seed=run.seed)
+
+
+def probe_progress(
+    settings: SelfPlay,
+    run: RunLocation,
+    learner: Learner[ActorCritic | ScenePolicy],
+    ema: ActorCritic | ScenePolicy | None,
+    counts: Counts,
+) -> tuple[MetricRow, list[dict[str, str | int | float]]]:
+    """Play the current weights against the stage's first and the native heuristic.
+
+    Returns the update row's scalars and the probe table's rows. Training's
+    generators, weights and `training_seconds` are left as they were.
+    """
+    started = perf_counter()
+    weights = "ema" if settings.checkpoint_weights == "ema" and ema else "raw"
+    candidate = ema if weights == "ema" else learner.agent
+    assert candidate is not None
+    stage, start = probe_stage(settings.deck_schedule, counts.updates)
+    found = baseline_update(run.out, weights, start, counts.updates)
+    if found is None:
+        # Enabled mid-stage: this probe's weights become the stage baseline.
+        save_probe_baseline(settings, run, learner, ema, counts)
+        found = counts.updates
+    with runtime.preserve_rng(settings.device):
+        baseline, _ = load_policy(run.out / policy_path(found, weights))
+        table = run_progress_probe(
+            candidate,
+            baseline.to(settings.device).eval(),
+            CollectionSession(
+                device=settings.device,
+                seed=run.seed,
+                precision=settings.precision,
+                layout=collection_layout(settings),
+            ),
+            schedule=settings.deck_schedule,
+            source=settings.deck_source,
+            match=settings.match,
+            update=counts.updates,
+            deals=settings.run_settings.progress_probe_deals,
+            slots=settings.streams,
+            workers=settings.workers,
+            execution_rows=settings.collection_rows,
+        )
+    del baseline
+    runtime.synchronize(settings.device)
+    # Keep the probe out of the next update's peak.
+    runtime.reset_peak_memory(settings.device)
+    position = {"stage": stage, "stage_start_update": found + 1}
+    row: MetricRow = {f"progress_probe/{key}": value for key, value in position.items()}
+    for cell in table:
+        prefix = f"progress_probe/{cell['cohort']}/{cell['opponent']}"
+        row |= {
+            f"{prefix}/{key}": value
+            for key, value in cell.items()
+            if key not in ("cohort", "opponent")
+        }
+    row["time/progress_probe"] = perf_counter() - started
+    return row, [cell | position for cell in table]
+
+
+# ---------------------------------------------------------------------------
 # One update
 
 
@@ -994,7 +1080,9 @@ def learn(
             targets=targets,
         )
     if ema is not None and metrics.get("skipped") != "zero sample weight":
-        update_ema(ema, learner.agent, ema_decay(settings.learning, counts.ema_updates()))
+        update_ema(
+            ema, learner.agent, ema_decay(settings.learning, counts.ema_updates())
+        )
     return metrics
 
 
@@ -1788,7 +1876,15 @@ def run_training(
                 if max_training_seconds is not None or search_exit is not None
                 else {}
             )
+            probe_every = settings.run_settings.progress_probe_every
             for update in run.steps("updates", to=updates, **save_options):
+                if (
+                    probe_every
+                    and settings.deck_schedule is not None
+                    and probe_stage(settings.deck_schedule, update)[1] == update
+                ):
+                    # The stage's baseline is the weights it starts from.
+                    save_probe_baseline(settings, run, learner, ema, counts)
                 search_update = search_exit is not None and (
                     (update - 1) % (1 + search_exit.hybrid_rl_steps) == 0
                 )
@@ -1839,8 +1935,18 @@ def run_training(
                     row["run/kind"] = kind
                 if recipe is not None:
                     row["run/recipe"] = recipe
+                probe_table: list[dict[str, str | int | float]] = []
+                if probe_every and not search_update and update % probe_every == 0:
+                    assert collector is not None
+                    with collector.operation("progress_probe"):
+                        scalars, probe_table = probe_progress(
+                            settings, run, learner, ema, counts
+                        )
+                    row |= scalars
                 row["coordinates/wall_seconds"] = 3600 * run.at(RUNNING_HOURS)
                 run.log(row, **clocks(counts))
+                if probe_table:
+                    run.log_table(PROGRESS_PROBE_TABLE, probe_table, **clocks(counts))
                 if collector is not None and not search_update:
                     log_corpus_outcomes(run, collector, **clocks(counts))
                 if (schedule := settings.deck_schedule) is not None:

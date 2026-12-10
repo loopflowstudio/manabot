@@ -6,6 +6,7 @@ groups in a run's deck source, in roster order.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from math import isfinite
 from typing import Annotated
 
@@ -64,6 +65,36 @@ def _stage_at(schedule: DeckSchedule, update: int) -> tuple[int, int]:
 def active_stage(schedule: DeckSchedule, update: int) -> int:
     """Zero-based stage index at the given one-based update."""
     return _stage_at(schedule, update)[0]
+
+
+@dataclass(frozen=True)
+class StageCohorts:
+    """Groups an update's stage inherited (`old`) and introduced (`new`)."""
+
+    stage: int
+    stage_start_update: int
+    old_groups: tuple[int, ...]
+    new_groups: tuple[int, ...]
+
+
+def stage_cohorts(schedule: DeckSchedule, update: int) -> StageCohorts:
+    """Partition the groups at the one-based update by when a stage first used them.
+
+    A replaced group stays `old`, so retention of it remains measurable.
+    """
+    stage = active_stage(schedule, update)
+    earlier = schedule.stages[:stage]
+    seen = {g for past in earlier for g, w in enumerate(past.weights) if w > 0}
+    return StageCohorts(
+        stage=stage,
+        stage_start_update=1 + sum(past.updates or 0 for past in earlier),
+        old_groups=tuple(sorted(seen)),
+        new_groups=tuple(
+            g
+            for g, w in enumerate(schedule.stages[stage].weights)
+            if w > 0 and g not in seen
+        ),
+    )
 
 
 def _normalized(weights: tuple[float, ...]) -> tuple[float, ...]:
