@@ -5,8 +5,9 @@ use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::{
     ability::{
         effect_target_requirements, Ability, Actor, Aggregate, CastWindow, Condition, Effect,
-        EffectValue, EntryCounters, Modes, ObjectClause, ObjectProperty, ObjectSelector, Program,
-        TargetRelation, TargetRequirement, TriggerCondition, TurnStep, ValueNeeds,
+        EffectValue, EntersUnder, EntryCounters, Modes, ObjectClause, ObjectProperty,
+        ObjectSelector, PlayerSelector, Program, TargetRelation, TargetRequirement,
+        TriggerCondition, TurnStep, ValueNeeds,
     },
     card::{
         ActivatedAbilityDefinition, CardType, DamageTransform, EntryCopyScope,
@@ -2297,6 +2298,13 @@ impl Visitor for SilentFields {
             }
         } else if let Some(rule) = node.downcast_ref::<Modes>() {
             self.modes(rule);
+        } else if let Some(Effect::Move {
+            under: Some(EntersUnder::Player(PlayerSelector::You)),
+            ..
+        }) = node.downcast_ref::<Effect>()
+        {
+            // A second spelling of an absent `under`.
+            self.findings.push("Move.under names the default".into());
         } else if let Some(printed) = node.downcast_ref::<StaticContinuous>() {
             for modification in &printed.modifications {
                 if !modification_has_layer(modification) {
@@ -2329,6 +2337,15 @@ fn authored_programs_set_only_fields_the_engine_reads() {
         })
         .collect();
     assert!(findings.is_empty(), "{}", findings.join("\n"));
+}
+
+#[test]
+fn rejects_a_move_under_the_default_controller() {
+    let mut definition = PrintedCharacteristics::default();
+    definition.spell_effects =
+        Effect::exile_and_return_transformed(Some(EntersUnder::Player(PlayerSelector::You)), None)
+            .into();
+    assert_eq!(silent_fields(&definition), ["Move.under names the default"]);
 }
 
 #[test]
