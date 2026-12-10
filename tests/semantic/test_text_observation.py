@@ -5161,4 +5161,6 @@ def test_teferis_protection_reaches_text_as_the_casters_protection() -> None:
         submit_response(env, priority, priority.actions[0].reference)
     text = capture_text_decision(env).text
     [effect] = [line for line in text.splitlines() if "You: protection" in line]
-    assert "until its controller's next turn: You: protection from everything (" in effect
+    assert (
+        "until its controller's next turn: You: protection from everything (" in effect
+    )
