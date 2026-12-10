@@ -685,6 +685,25 @@
     "text_box": "Flash\nFlying, trample\nIncrement (Whenever you cast a spell, if the amount of mana you spent is greater than this creature's power or toughness, put a +1/+1 counter on this creature.)"
   },
   {
+    "key": "sos.decorum_dissertation",
+    "scryfall_id": "6040e27f-ed10-410c-8ae5-cfcba35c0d4c",
+    "name": "Decorum Dissertation",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Sorcery"],
+    "subtypes": ["Lesson"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1}
+      },
+      {"effect": "DrawCards", "who": {"TargetClause": 0}, "count": 2},
+      {"effect": "LoseLife", "player": {"TargetClause": 0}, "amount": 2},
+      "Paradigm",
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "text_box": "Target player draws two cards and loses 2 life.\nParadigm (Then exile this spell. After you first resolve a spell with this name, you may cast a copy of it from exile without paying its mana cost at the beginning of each of your first main phases.)"
+  },
+  {
     "key": "sos.deluge_virtuoso",
     "scryfall_id": "2e3b16ed-8727-48fd-8b1f-c0cbd329385e",
     "name": "Deluge Virtuoso",
@@ -837,6 +856,40 @@
       {"effect": "Move", "what": "This", "to": "Exile"}
     ],
     "text_box": "Return up to X target instant and/or sorcery cards from your graveyard to your hand.\nExile Divergent Equation."
+  },
+  {
+    "key": "sos.echocasting_symposium",
+    "scryfall_id": "5d7086a7-dc42-468a-a2cf-a6f89030f947",
+    "name": "Echocasting Symposium",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Sorcery"],
+    "subtypes": ["Lesson"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1}
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "ForPlayer",
+        "player": {"TargetClause": 0},
+        "effects": [{"effect": "CreateTokenCopy", "of": {"ClauseTarget": 1}}]
+      },
+      "Paradigm",
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "text_box": "Target player creates a token that's a copy of target creature you control.\nParadigm (Then exile this spell. After you first resolve a spell with this name, you may cast a copy of it from exile without paying its mana cost at the beginning of each of your first main phases.)"
   },
   {
     "key": "sos.efflorescence",
@@ -1786,6 +1839,32 @@
     "text_box": "Whenever you cast a spell with {X} in its mana cost, look at the top X cards of your library. Put one of them into your hand and the rest on the bottom of your library in a random order."
   },
   {
+    "key": "sos.germination_practicum",
+    "scryfall_id": "abe8332f-c76e-44e2-9427-d1228453abec",
+    "name": "Germination Practicum",
+    "mana_cost": "{3}{G}{G}",
+    "types": ["Sorcery"],
+    "subtypes": ["Lesson"],
+    "spell_effects": [
+      {
+        "effect": "PutCounters",
+        "on": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "kind": "plus_one_plus_one",
+        "amount": 2
+      },
+      "Paradigm",
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "text_box": "Put two +1/+1 counters on each creature you control.\nParadigm (Then exile this spell. After you first resolve a spell with this name, you may cast a copy of it from exile without paying its mana cost at the beginning of each of your first main phases.)"
+  },
+  {
     "key": "sos.glorious_decay",
     "scryfall_id": "a335f396-1004-4fee-842a-a35ff6ba17f2",
     "name": "Glorious Decay",
@@ -2165,6 +2244,27 @@
       }
     ],
     "text_box": "Vigilance\nWhen this creature enters, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
+  },
+  {
+    "key": "sos.improvisation_capstone",
+    "scryfall_id": "36985a8e-dcc0-4349-93d7-071370a75615",
+    "name": "Improvisation Capstone",
+    "mana_cost": "{5}{R}{R}",
+    "types": ["Sorcery"],
+    "subtypes": ["Lesson"],
+    "spell_effects": [
+      {
+        "effect": "ExileUntil",
+        "player": "You",
+        "until": {"TotalManaValue": 4},
+        "effects": [
+          {"effect": "MayCast", "from": {"Objects": "Selected"}, "any_number": true, "free": true}
+        ]
+      },
+      "Paradigm",
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "text_box": "Exile cards from the top of your library until you exile cards with total mana value 4 or greater. You may cast any number of spells from among them without paying their mana costs.\nParadigm (Then exile this spell. After you first resolve a spell with this name, you may cast a copy of it from exile without paying its mana cost at the beginning of each of your first main phases.)"
   },
   {
     "key": "sos.infirmary_healer",
@@ -3855,6 +3955,29 @@
       }
     ],
     "text_box": "Target opponent reveals their hand. You choose a nonland card from it. That player discards that card.\nPut two +1/+1 counters on up to one target creature."
+  },
+  {
+    "key": "sos.restoration_seminar",
+    "scryfall_id": "83a32ec6-8322-4e4d-a4ff-5470adb05fda",
+    "name": "Restoration Seminar",
+    "mana_cost": "{5}{W}{W}",
+    "types": ["Sorcery"],
+    "subtypes": ["Lesson"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "none_of": [{"card_type": "Land"}, {"card_type": "Instant"}, {"card_type": "Sorcery"}]
+        },
+        "to": "Battlefield"
+      },
+      "Paradigm",
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "text_box": "Return target nonland permanent card from your graveyard to the battlefield.\nParadigm (Then exile this spell. After you first resolve a spell with this name, you may cast a copy of it from exile without paying its mana cost at the beginning of each of your first main phases.)"
   },
   {
     "key": "sos.run_behind",

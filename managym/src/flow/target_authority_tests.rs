@@ -1959,6 +1959,7 @@ fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
     let (mut game, bolt, _, _, _) = fixture();
     let source = AbilitySource::new(bolt, Some(bolt));
     let delayed = DelayedTrigger {
+        departed: None,
         remembered: vec![],
         event: DelayedTriggerEvent::Upkeep,
         controller: PlayerId(1),

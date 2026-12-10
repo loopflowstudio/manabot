@@ -1,5 +1,7 @@
 use super::history_reads::PlayerHistoryFact;
-use crate::state::ability::{InlineTrigger, ObjectClause, TriggerEvent, TriggerProgram};
+use crate::state::ability::{
+    Actor, InlineTrigger, ObjectClause, TriggerCondition, TriggerEvent, TriggerProgram, TurnStep,
+};
 use crate::state::permission::PlayDuration;
 // resolution.rs
 // Resolving stack objects. Effects execute through an EffectFrame so a
@@ -31,9 +33,10 @@ use crate::{
         ability::{
             effect_target_requirements, Ability, Aggregate, AttachHost, BoundController, CastFrom,
             CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, DelayedEvent,
-            DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, ExileViewer, LibraryEnd,
-            LinkedChooser, LinkedExile, Modes, ObjectProperty, ObjectSelector, PlayerSelector,
-            PropertyValue, TargetRequirement, TargetSpec, TargetsTogether, TriggerRule, ValueNeeds,
+            DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, ExileStop, ExileViewer,
+            LibraryEnd, LinkedChooser, LinkedExile, Modes, ObjectProperty, ObjectSelector,
+            PlayerSelector, PropertyValue, TargetRequirement, TargetSpec, TargetsTogether,
+            TriggerRule, ValueNeeds,
         },
         binding::ZoneSelection,
         card::{
@@ -50,7 +53,8 @@ use crate::{
         permanent::{CounterKind, Counters},
         predicate::{CardPredicate, SourceRelation},
         stack_object::{
-            ActivatedAbilityOnStack, SpellOnStack, StackObject, TriggeredAbilityOnStack,
+            ActivatedAbilityOnStack, CopiableSpell, Departed, SpellOnStack, StackObject,
+            TriggeredAbilityOnStack,
         },
         subtype::{subtype_corresponds_to, CreatureTypes, SubtypeSet},
         zone::ZoneType,
@@ -1302,6 +1306,7 @@ impl Game {
     pub(super) fn schedule_warp_exile(&mut self, entered: ObjectId, controller: PlayerId) {
         use crate::state::ability::{DelayedExpiry, DelayedFrequency};
         self.add_delayed_trigger(DelayedTrigger {
+            departed: None,
             remembered: Vec::new(),
             event: DelayedTriggerEvent::EndStep { your_turn: false },
             controller,
@@ -3810,15 +3815,22 @@ impl Game {
             }
             Effect::ExileUntil {
                 player,
-                predicate,
+                until,
                 effects,
                 linked,
             } => {
                 let players: Vec<_> = self.selected_players(player, frame).collect();
                 let (mut found, mut exiled) = (None, Vec::new());
                 for player in players {
-                    let (cards, hit) = self.exile_until(player, |game, top| {
-                        game.object_matches_predicate(top, predicate, Asker::Frame(frame))
+                    let mut total = 0;
+                    let (cards, hit) = self.exile_until(player, |game, top| match until {
+                        ExileStop::Card(predicate) => {
+                            game.object_matches_predicate(top, predicate, Asker::Frame(frame))
+                        }
+                        ExileStop::TotalManaValue(at_least) => {
+                            total += u32::from(game.object_mana_value(top));
+                            total >= *at_least
+                        }
                     });
                     exiled.extend(cards);
                     found = hit;
@@ -3836,10 +3848,20 @@ impl Game {
                             });
                     }
                 }
-                if found.is_some() {
-                    exiled.pop();
-                }
-                frame.select_scope(found.into_iter().collect(), exiled, None, effects.clone());
+                let (selected, rest) = match until {
+                    ExileStop::Card(_) => {
+                        if found.is_some() {
+                            exiled.pop();
+                        }
+                        (found.into_iter().collect(), exiled)
+                    }
+                    ExileStop::TotalManaValue(_) => (exiled, Vec::new()),
+                };
+                frame.select_scope(selected, rest, None, effects.clone());
+                None
+            }
+            Effect::Paradigm => {
+                self.start_paradigm(frame);
                 None
             }
             Effect::RevealHandDiscardChosen {
@@ -4851,6 +4873,7 @@ impl Game {
                 );
                 for event in events {
                     self.add_delayed_trigger(DelayedTrigger {
+                        departed: None,
                         remembered: remembered.clone(),
                         event,
                         controller: frame.controller,
@@ -5119,6 +5142,7 @@ impl Game {
                     // Delayed trigger: when it dies or is exiled, return it to
                     // the battlefield tapped (CR 603.7 one-shot).
                     self.add_delayed_trigger(DelayedTrigger {
+                        departed: None,
                         remembered: Vec::new(),
                         event: DelayedTriggerEvent::Leaves {
                             watched,
@@ -5233,6 +5257,23 @@ impl Game {
             CastFrom::Hand => OfferedCards::Zone(ZoneType::Hand),
             CastFrom::Graveyard => OfferedCards::Zone(ZoneType::Graveyard),
             CastFrom::Objects(what) => OfferedCards::Objects(self.select(what, frame)),
+            // A paradigm trigger's spell has left the stack: copy it as it
+            // last existed there (CR 707.12), wherever its card is now.
+            CastFrom::CopiesOf(ObjectSelector::Triggering)
+                if self
+                    .frame_departed(frame)
+                    .is_some_and(|departed| departed.spell().is_some()) =>
+            {
+                let values = self.frame_departed(frame)?.spell()?.values.clone();
+                let id = self.state.id_gen_mut().next_id();
+                let source = Object::from_copiable_values(id, player, &values);
+                OfferedCards::Objects(vec![self.create_spell_copy(
+                    source,
+                    id,
+                    player,
+                    ZoneType::Exile,
+                )])
+            }
             CastFrom::CopiesOf(what) => {
                 let mut copies = Vec::new();
                 for object in self.select(what, frame) {
@@ -5356,12 +5397,63 @@ impl Game {
         None
     }
 
+    /// Paradigm (CR 702.192a): unless a spell with this name already gave
+    /// you the trigger, wait for each of your first main phases with the
+    /// resolving spell as it is on the stack. Your own paradigm triggers are
+    /// the record of which names you have resolved.
+    fn start_paradigm(&mut self, frame: &EffectFrame) {
+        let FrameCompletion::Spell { object, .. } = frame.completion else {
+            return;
+        };
+        let (Some(spell), Some(source_identity)) =
+            (self.spell_on_stack(object).cloned(), frame.source_identity)
+        else {
+            return;
+        };
+        let values = self.copiable_values(object);
+        let resolved = self.state.delayed_triggers.iter().any(|trigger| {
+            trigger.controller == frame.controller
+                && trigger
+                    .departed
+                    .as_deref()
+                    .and_then(Departed::spell)
+                    .is_some_and(|copy| copy.values.definition.name == values.definition.name)
+        });
+        if resolved {
+            return;
+        }
+        let departed = Departed::Spell(CopiableSpell {
+            values,
+            spell: SpellOnStack {
+                spent: spell.spent.without_mana(),
+                extra_entry_counters: None,
+                ..spell
+            },
+        });
+        self.add_delayed_trigger(DelayedTrigger {
+            remembered: Vec::new(),
+            departed: Some(Arc::new(departed)),
+            event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::FirstMain,
+                Actor::You,
+            ))),
+            controller: frame.controller,
+            source_identity,
+            effects: DelayedEffects::new(vec![Effect::MayCast(
+                CastWindow::new(CastFrom::CopiesOf(ObjectSelector::Triggering)).free(),
+            )]),
+            frequency: DelayedFrequency::EachMatch,
+            expiry: DelayedExpiry::Never,
+            x: 0,
+        });
+    }
+
     /// Exile cards from the top of `player`'s library until one satisfies
     /// `hit`. The returned list includes the matching card as its last entry.
     fn exile_until(
         &mut self,
         player: PlayerId,
-        hit: impl Fn(&Self, ObjectId) -> bool,
+        mut hit: impl FnMut(&Self, ObjectId) -> bool,
     ) -> (Vec<ObjectId>, Option<ObjectId>) {
         let mut exiled = Vec::new();
         while let Some(&top) = self

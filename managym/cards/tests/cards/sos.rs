@@ -8,7 +8,7 @@ use crate::support::{
     inspect::{card_of, permanent, zone_of},
     play::{cast_card, castable, settle},
 };
-use managym::state::permanent::Designation;
+use managym::state::permanent::{CounterKind, Designation};
 use managym::{
     agent::action::Action,
     flow::turn::StepKind,
@@ -8297,4 +8297,266 @@ fn heated_argument_damages_controller_not_owner_after_exile() {
     assert_eq!(zone_of(&s, target_card), Some(ZoneType::Battlefield));
     assert_eq!(permanent(&s, target).damage, 6);
     assert_eq!((s.life(0), s.life(1)), (ours - 2, theirs));
+}
+
+/// Pass through the opponent's turn to player 0's next first main phase, with
+/// the beginning-of-phase triggers resolved up to their first decision.
+fn next_first_main(s: &mut Scenario) {
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+}
+
+fn assert_paradigm_observed(s: &Scenario, name: &str) {
+    use managym::agent::{
+        observation::Observation, observation_encoder::ObservationEncoderConfig,
+        observation_rows::InputRows, record_vocabulary::missing_program_tokens,
+    };
+
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let observation = Observation::for_player(s.game(), viewer);
+        InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
+        let frame = (observation.continuation.iter())
+            .find(|frame| {
+                (frame.program_description.as_deref())
+                    .is_some_and(|text| text.contains("without paying its mana cost"))
+            })
+            .unwrap_or_else(|| panic!("no waiting paradigm: {:?}", observation.continuation));
+        assert!(missing_program_tokens(&frame.program).is_empty());
+        let printed = (s.game().state.latest_objects())
+            .find(|(_, object)| object.name == name)
+            .map(|(_, object)| object.definition_id.0);
+        assert_eq!(frame.source.definition, printed);
+    }
+}
+
+fn exiled_named(s: &Scenario, name: &str) -> Vec<ObjectId> {
+    (s.game().state.latest_objects())
+        .filter(|(id, object)| {
+            object.name == name && s.game().state.zones.zone_of(*id) == Some(ZoneType::Exile)
+        })
+        .map(|(id, _)| id)
+        .collect()
+}
+
+fn offers_a_cast(s: &Scenario) -> bool {
+    !crate::support::inspect::offered_cards(s).is_empty()
+}
+
+/// Resolve the paradigm trigger on top of the stack and cast the offered copy.
+fn cast_paradigm_copy(s: &mut Scenario) {
+    use crate::support::play::{resolve_top, select_card};
+    resolve_top(s);
+    let copy = crate::support::inspect::offered_cards(s)[0];
+    select_card(s, copy);
+}
+
+#[test]
+fn paradigm_offers_a_free_copy_at_each_of_your_first_main_phases() {
+    use crate::support::play::{cast_owned, resolve_top, settle};
+    let mut s = five_color_setup(&["Decorum Dissertation"]);
+    cast_owned(&mut s, "Decorum Dissertation");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), 18);
+    assert_eq!(exiled_named(&s, "Decorum Dissertation").len(), 1);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(
+        s.game().state.stack_objects.is_empty(),
+        "not the opponent's"
+    );
+
+    // The waiting trigger is public: it names its spell and what it does.
+    assert_paradigm_observed(&s, "Decorum Dissertation");
+
+    // Declining leaves the card, ends the copy and keeps the trigger.
+    s.advance_to_active_step(0, StepKind::Main);
+    resolve_top(&mut s);
+    assert!(offers_a_cast(&s));
+    s.assert_exact_restore(|s| settle(s));
+    assert_eq!(s.life(1), 18);
+    assert_eq!(exiled_named(&s, "Decorum Dissertation").len(), 1);
+
+    s.advance_to_step(StepKind::PostcombatMain);
+    assert!(s.game().state.stack_objects.is_empty(), "first main only");
+
+    next_first_main(&mut s);
+    cast_paradigm_copy(&mut s);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), 16);
+    assert_eq!(exiled_named(&s, "Decorum Dissertation").len(), 1);
+    assert_eq!(
+        s.game().state.delayed_triggers.len(),
+        1,
+        "the copy adds none"
+    );
+}
+
+#[test]
+fn paradigm_still_makes_its_copy_after_the_exiled_card_leaves() {
+    use crate::support::{
+        game::move_card,
+        inspect::counters,
+        play::{cast_owned, settle},
+    };
+    let mut s = five_color_setup(&["Germination Practicum", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast_owned(&mut s, "Germination Practicum");
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 2);
+    let card = exiled_named(&s, "Germination Practicum")[0];
+    move_card(&mut s, card, ZoneType::Graveyard);
+
+    next_first_main(&mut s);
+    cast_paradigm_copy(&mut s);
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 4);
+}
+
+#[test]
+fn paradigm_is_primed_once_per_name_by_the_first_spell_that_resolves() {
+    use crate::support::play::{cast_card, cast_owned, resolve_top, settle, spend_colorless};
+    let mut s = five_color_setup(&[
+        "Decorum Dissertation",
+        "Germination Practicum",
+        "Counterspell",
+    ]);
+    let countered = cast_owned(&mut s, "Decorum Dissertation");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    let counter = crate::support::game::force_new_card_in_hand(&mut s, 0, "Counterspell");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(countered)));
+    settle(&mut s);
+    assert!(s.game().state.delayed_triggers.is_empty());
+
+    for (name, expected) in [
+        ("Decorum Dissertation", 1),
+        ("Decorum Dissertation", 1),
+        ("Germination Practicum", 2),
+    ] {
+        let card = crate::support::game::force_new_card_in_hand(&mut s, 0, name);
+        s.set_player_mana_pool(0, "BBGGG");
+        cast_card(&mut s, card);
+        if name == "Decorum Dissertation" {
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+        }
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.game().state.delayed_triggers.len(), expected, "{name}");
+    }
+}
+
+#[test]
+fn echocasting_symposium_copies_only_copiable_values_for_the_target_player() {
+    use crate::support::{
+        inspect::{counters_of, hand},
+        play::{cast_clone_as, cast_owned, resolve_everything, settle},
+    };
+    let mut s = five_color_setup(&["Echocasting Symposium", "Wall of Omens", "Clone"]);
+    let wall = s.force_permanent_on_battlefield(0, "Wall of Omens");
+    crate::support::game::set_counters(&mut s, wall, CounterKind::PlusOnePlusOne, 3);
+
+    let cards = hand(&s, 1).len();
+    cast_owned(&mut s, "Echocasting Symposium");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(wall)));
+    resolve_everything(&mut s);
+    let token = tokens_named(&s, "Wall of Omens")[0];
+    assert_eq!(
+        s.game().state.permanents[token]
+            .as_ref()
+            .unwrap()
+            .controller,
+        PlayerId(1)
+    );
+    assert_eq!(counters_of(&s, token, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(hand(&s, 1).len(), cards + 1, "its enters ability triggers");
+
+    // A copy of a copy enters as what the original copies.
+    let clone = cast_clone_as(&mut s, wall);
+    settle(&mut s);
+    let clone = crate::support::inspect::permanent_of(&s, clone).expect("clone");
+    next_first_main(&mut s);
+    cast_paradigm_copy(&mut s);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    assert!(s.choose_target(Target::Permanent(clone)));
+    resolve_everything(&mut s);
+    assert_eq!(tokens_named(&s, "Wall of Omens").len(), 2);
+
+    // Copying a token copies what the effect that made it stated.
+    let own = *tokens_named(&s, "Wall of Omens")
+        .iter()
+        .find(|id| s.game().state.permanents[**id].as_ref().unwrap().controller == PlayerId(0))
+        .expect("player 0's token");
+    next_first_main(&mut s);
+    cast_paradigm_copy(&mut s);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    assert!(s.choose_target(Target::Permanent(own)));
+    resolve_everything(&mut s);
+    assert_eq!(tokens_named(&s, "Wall of Omens").len(), 3);
+}
+
+fn tokens_named(s: &Scenario, name: &str) -> Vec<PermanentId> {
+    (s.game().state.permanents.iter().flatten())
+        .filter(|permanent| {
+            let object = &s.game().state[permanent.object];
+            object.kind() == ObjectKind::Token && object.name == name
+        })
+        .filter_map(|permanent| crate::support::inspect::permanent_of(s, permanent.object))
+        .collect()
+}
+
+#[test]
+fn restoration_seminar_returns_a_nonland_permanent_card_now_and_again() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::zone_of,
+        play::{cast_owned, settle},
+    };
+    let mut s = five_color_setup(&["Restoration Seminar", "Gray Ogre", "Counterspell"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let second = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let instant = plant_in_graveyard(&mut s, 0, "Counterspell");
+    cast_owned(&mut s, "Restoration Seminar");
+    assert!(!s.choose_target(Target::GraveyardCard(instant)));
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+
+    next_first_main(&mut s);
+    cast_paradigm_copy(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn improvisation_capstone_exiles_until_total_mana_value_four_and_casts_them_now() {
+    use crate::support::{
+        game::pin_library_top,
+        play::{cast_owned, resolve_top, select_card, settle},
+    };
+    let mut s = five_color_setup(&["Improvisation Capstone", "Gray Ogre", "Mind Twist"]);
+    // {X}{G} counts 1 in exile, then Gray Ogre's 3 reaches the total of four.
+    pin_library_top(&mut s, 0, &["Mind Twist", "Gray Ogre", "Gray Ogre"]);
+    cast_owned(&mut s, "Improvisation Capstone");
+    crate::support::play::spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(exiled_named(&s, "Mind Twist").len(), 1);
+    assert_eq!(exiled_named(&s, "Gray Ogre").len(), 1, "stops at four");
+
+    // A creature spell is cast while the sorcery is still resolving.
+    let ogre = exiled_named(&s, "Gray Ogre")[0];
+    select_card(&mut s, ogre);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    let twist = exiled_named(&s, "Mind Twist")[0];
+    select_card(&mut s, twist);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    let before = crate::support::inspect::hand(&s, 0).len();
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), before, "X is 0");
+    assert_eq!(tokens_named(&s, "Gray Ogre").len(), 0);
+    assert_eq!(exiled_named(&s, "Improvisation Capstone").len(), 1);
+    assert_eq!(s.game().state.delayed_triggers.len(), 1);
 }

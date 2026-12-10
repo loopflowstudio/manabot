@@ -5,7 +5,7 @@ use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::{
     ability::{
         effect_target_requirements, Ability, Actor, Aggregate, CastWindow, Condition, Effect,
-        EffectValue, EntryCounters, Modes, ObjectClause, ObjectProperty, ObjectSelector,
+        EffectValue, EntryCounters, ExileStop, Modes, ObjectClause, ObjectProperty, ObjectSelector,
         TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerProgram, TurnStep,
         ValueNeeds,
     },
@@ -1089,6 +1089,7 @@ impl TargetAudit {
                 | Effect::RevealLibraryTop
                 | Effect::PutTopCardsInHand { .. }
                 | Effect::CopyTriggeringObject
+                | Effect::Paradigm
                 | Effect::ChangeTarget { .. }
                 | Effect::Learn
                 | Effect::CounterUnlessPays { .. }
@@ -1253,7 +1254,7 @@ fn exile_until_and_extra_turn_programs_get_the_effect_audit() {
     let clause = TargetRequirement::one(managym::state::ability::TargetSpec::creature());
     let exile_until = |effects| Effect::ExileUntil {
         player: PlayerSelector::You,
-        predicate: CardPredicate::default(),
+        until: ExileStop::Card(CardPredicate::default()),
         effects,
         linked: false,
     };

@@ -12,11 +12,11 @@ use crate::state::{
         Ability, Actor, Aggregate, ArithmeticOp, AttachHost, AttackSize, BoundController, CastFrom,
         CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, DamageKind,
         DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-        EffectValue, EntryCounters, Except, ExileViewer, HistoryTurn, KeywordAction, LibraryEnd,
-        LinkedChooser, LinkedExile, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per,
-        PlayerQuantity, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier, StackAbilityKind,
-        TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerRule,
-        TriggerSubject, TurnCount, TurnOccurrence, TurnStep, Whose,
+        EffectValue, EntryCounters, Except, ExileStop, ExileViewer, HistoryTurn, KeywordAction,
+        LibraryEnd, LinkedChooser, LinkedExile, ObjectClause, ObjectProperty, ObjectSelector,
+        PaymentCost, Per, PlayerQuantity, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier,
+        StackAbilityKind, TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition,
+        TriggerRule, TriggerSubject, TurnCount, TurnOccurrence, TurnStep, Whose,
     },
     card::{
         CardType, DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords, Redirect,
@@ -3059,6 +3059,10 @@ fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> Stri
         CastFrom::Objects(what) => {
             (String::new(), selector_description(triggering, what))
         }
+        // A triggering spell may be long gone; paradigm copies it anyway.
+        CastFrom::CopiesOf(ObjectSelector::Triggering) => {
+            ("Copy that spell. ".into(), "the copy".into())
+        }
         CastFrom::CopiesOf(what) => (
             format!("Copy {} in exile. ", selector_description(triggering, what)),
             "a copy".into(),
@@ -3492,12 +3496,16 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             predicate_description(predicate, "card"),
             effects_description_in(triggering, effects)
         ),
-        ExileUntil { player, predicate, effects, .. } => format!(
-            "{} exiles cards from the top of their library until they exile a {} card: {}",
+        ExileUntil { player, until, effects, .. } => format!(
+            "{} exiles cards from the top of their library until they exile {}: {}",
             player_description(triggering, player),
-            predicate_description(predicate, "card"),
+            match until {
+                ExileStop::Card(predicate) => format!("a {} card", predicate_description(predicate, "card")),
+                ExileStop::TotalManaValue(total) => format!("cards with total mana value {total} or greater"),
+            },
             effects_description_in(triggering, effects)
         ),
+        Paradigm => "Paradigm (if this is the first spell with this name you resolved, you may cast a copy of it at the beginning of each of your first main phases)".into(),
         RevealHandDiscardChosen { player, predicate, optional } => format!("{} reveals their hand. You {} a {} from it; that player discards it", player_description(triggering, player), if *optional { "may choose" } else { "choose" }, predicate_description(predicate, "card")),
         OwnerPutsIntoLibrary { target, top: true, .. } => format!("The owner of {} puts it on their choice of the top or bottom of their library", triggering.chosen(target).unwrap_or_else(|| "that target".into())),
         OwnerPutsIntoLibrary { target, top: false, .. } => format!("The owner of {} puts it into their library second from the top or on the bottom", triggering.chosen(target).unwrap_or_else(|| "that target".into())),

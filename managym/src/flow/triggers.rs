@@ -35,7 +35,7 @@ use crate::{
             AbilitySource, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId, Target,
         },
         permanent::CounterKind,
-        stack_object::{StackObject, TriggeredAbilityOnStack},
+        stack_object::{Departed, StackObject, TriggeredAbilityOnStack},
         zone::ZoneType,
     },
 };
@@ -2616,6 +2616,11 @@ impl Game {
         context: Option<Target>,
         player: Option<PlayerId>,
     ) -> &mut PendingTrigger {
+        let spell = trigger
+            .departed
+            .as_deref()
+            .and_then(Departed::spell)
+            .map(|copy| Target::StackSpell(copy.spell.object));
         let pending = self.enqueue_inline_trigger(
             trigger.source_identity,
             trigger.controller,
@@ -2623,8 +2628,9 @@ impl Game {
                 event: TriggerEvent::Delayed,
                 body: trigger.effects.body().clone(),
             },
-            context,
+            spell.or(context),
         );
+        pending.departed = trigger.departed.clone();
         pending.player = player;
         pending.remembered = trigger.remembered.clone();
         pending.x = trigger.x;

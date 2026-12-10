@@ -23,8 +23,9 @@ use crate::{
     state::{
         ability::{
             AbilityKey, Aggregate, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-            EffectValue, InlineTrigger, LibraryEnd, ObjectClause, ObjectProperty, ObjectSelector,
-            TargetRequirement, TargetSpec, TriggerEvent, TriggerProgram, ValueNeeds,
+            EffectValue, ExileStop, InlineTrigger, LibraryEnd, ObjectClause, ObjectProperty,
+            ObjectSelector, TargetRequirement, TargetSpec, TriggerEvent, TriggerProgram,
+            ValueNeeds,
         },
         card::{ActivatedAbilityDefinition, CardType, EntryScope, Keyword, Keywords},
         effect::{CopyException, EffectDuration, Modification},
@@ -182,6 +183,7 @@ fn delayed_whenever_can_follow_departure_but_end_step_cannot() {
         let (mut game, source, _) = fixture(player);
         let source = game.permanent_object(source).unwrap();
         game.add_delayed_trigger(DelayedTrigger {
+            departed: None,
             source_identity: AbilitySource::exact(source),
             controller: player,
             event: if follows_departure {
@@ -4715,7 +4717,7 @@ fn top_exiles_shift_known_library_below_the_exiled_prefix() {
         you,
         vec![Effect::ExileUntil {
             player: PlayerSelector::You,
-            predicate: CardPredicate::creature(),
+            until: ExileStop::Card(CardPredicate::creature()),
             effects: vec![],
             linked: false,
         }],

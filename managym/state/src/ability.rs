@@ -4556,15 +4556,16 @@ pub enum Effect {
         effects: Vec<Effect>,
     },
     /// "[Player] exiles cards from the top of their library until they
-    /// exile a [predicate] card": each player `player` names exiles in turn,
-    /// then `effects` run with the matching card bound as `Selected` and the
-    /// cards exiled before it as `Unselected`. The cards are in exile; with
-    /// no match, the whole library is exiled and `Selected` is empty.
+    /// exile [`until`]": each player `player` names exiles in turn, then
+    /// `effects` run. Under [`ExileStop::Card`] the matching card is bound as
+    /// `Selected` and the cards exiled before it as `Unselected` (with no
+    /// match the whole library is exiled and `Selected` is empty). Under
+    /// [`ExileStop::TotalManaValue`] every card exiled this way is `Selected`.
     /// With `linked`, every card exiled stays "exiled with" the source
     /// (CR 607.2a), found later by `CastFrom::ExiledWithSource`.
     ExileUntil {
         player: PlayerSelector,
-        predicate: CardPredicate,
+        until: ExileStop,
         effects: Vec<Effect>,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         linked: bool,
@@ -4747,6 +4748,11 @@ pub enum Effect {
         #[serde(rename = "effects")]
         program: TriggerProgram,
     },
+    /// Paradigm (CR 702.192a): if this is the first spell with its name you
+    /// have resolved this game, at the beginning of each of your first main
+    /// phases you may cast a copy of it from exile without paying its mana
+    /// cost. The spell's program exiles it in the next instruction.
+    Paradigm,
     /// Resolving player gains `amount` life, read as the instruction
     /// resolves.
     GainLife {
@@ -4975,6 +4981,24 @@ pub enum Effect {
         kind: CounterKind,
         count: EffectValue,
     },
+}
+
+/// When "exile cards from the top of your library until ..." stops (CR 701.13a).
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum ExileStop {
+    /// "Until you exile a [predicate] card."
+    Card(CardPredicate),
+    /// "Until you exile cards with total mana value N or greater" (CR 202.3).
+    TotalManaValue(u32),
 }
 
 /// The event a delayed triggered ability created by
@@ -6345,6 +6369,7 @@ impl Effect {
             | Self::Airbend { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalEndStep
+            | Self::Paradigm
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
             | Self::ChooseValue { .. }
@@ -6499,6 +6524,7 @@ impl Effect {
             | Self::Airbend { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalEndStep
+            | Self::Paradigm
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
             | Self::ChooseValue { .. }
@@ -6675,6 +6701,7 @@ impl Effect {
             | Self::Airbend { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalEndStep
+            | Self::Paradigm
             | Self::PayLifeBid { .. }
             | Self::NameAndExileFromTargetPlayer { .. }
             | Self::ExileNamed { .. }
@@ -6835,6 +6862,7 @@ impl Effect {
             | Self::DiscardHand { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalEndStep
+            | Self::Paradigm
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
             | Self::ChooseValue { .. }
@@ -6961,6 +6989,7 @@ impl Effect {
             | Self::Airbend { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalEndStep
+            | Self::Paradigm
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
             | Self::ChooseValue { .. }
@@ -7252,6 +7281,7 @@ impl Effect {
             | Self::Airbend { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalEndStep
+            | Self::Paradigm
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
             | Self::ChooseValue { .. }
@@ -8569,7 +8599,7 @@ mod tests {
             },
             Effect::ExileUntil {
                 player: PlayerSelector::TriggeringPlayer,
-                predicate: Default::default(),
+                until: super::ExileStop::Card(Default::default()),
                 effects: vec![],
                 linked: false,
             },

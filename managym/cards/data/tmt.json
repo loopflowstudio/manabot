@@ -2769,7 +2769,7 @@
             {
               "effect": "ExileUntil",
               "player": "EachOpponent",
-              "predicate": {"none_of": [{"card_type": "Land"}]},
+              "until": {"Card": {"none_of": [{"card_type": "Land"}]}},
               "linked": true
             }
           ]

@@ -37,7 +37,7 @@ use managym::agent::observation_layout::{
     action, card, fact, permanent, player, relation, stack, turn_state,
 };
 use managym::flow::zones::TransformCause;
-use managym::state::ability::Modes;
+use managym::state::ability::{ExileStop, Modes};
 use managym::state::game_object::ObjectKind;
 use managym::{
     agent::{
@@ -923,6 +923,7 @@ effect_variants! {
     EndTheTurn,
     AdditionalCombatPhase,
     AdditionalEndStep,
+    Paradigm,
     PayLifeBid,
     EachPlayerChooses,
     NameAndExileFromTargetPlayer,
@@ -1177,7 +1178,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::reveal_until_to(CardPredicate::creature(), ZoneType::Hand),
         Effect::ExileUntil {
             player: PlayerSelector::You,
-            predicate: CardPredicate::creature(),
+            until: ExileStop::Card(CardPredicate::creature()),
             linked: false,
             effects: vec![],
         },
@@ -1458,6 +1459,7 @@ fn effect_witnesses() -> Vec<Effect> {
             followed_by_main: false,
         },
         Effect::AdditionalEndStep,
+        Effect::Paradigm,
         Effect::PayLifeBid {
             token: "token.black_rat".to_string(),
         },

@@ -1009,6 +1009,7 @@ fn mana_triggers_keep_battlefield_order_and_read_delayed_bonuses_at_production()
     let board = game.layer_board();
     let land_object = game.permanent_object(land).unwrap();
     game.add_delayed_trigger(DelayedTrigger {
+        departed: None,
         source_identity: AbilitySource::exact(land_object),
         controller: player,
         event: DelayedTriggerEvent::TappedForMana(Box::new(CardPredicate::card_type(
