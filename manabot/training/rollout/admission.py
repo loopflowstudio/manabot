@@ -132,8 +132,17 @@ class AdmittedRows:
         count = len(self.batch.next_done)
         for start in range(0, count, size):
             indexes = slice(start, start + size)
-            yield self.agent.prepare(
-                self.batch.next_obs.select(indexes),
-                inference=True,
-                layout=self.batch.layout,
-            )
+            chunk = self.batch.next_obs.select(indexes)
+            if isinstance(chunk, SceneRows):
+                yield self.agent.prepare(
+                    chunk,
+                    inference=True,
+                    layout=self.batch.layout,
+                    allow_empty_actions=True,
+                )
+            else:
+                yield self.agent.prepare(
+                    chunk,
+                    inference=True,
+                    layout=self.batch.layout,
+                )

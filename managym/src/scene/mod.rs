@@ -1240,7 +1240,42 @@ pub(crate) fn project_with_offer_limit(
     let viewer = space
         .player
         .ok_or_else(|| SceneReadError::projection("Scene requires a chooser"))?;
-    let actions = &space.actions[..space.actions.len().min(limit)];
+    project_view(game, viewer, Some((space, limit)), card_frames)
+}
+
+/// Project the current state for one fixed viewer without following the acting
+/// seat. When the viewer is the current chooser, the projection matches
+/// `project_with_offer_limit`; otherwise it projects only the viewer-safe board
+/// with zero offered actions (for critic bootstrapping at a rollout cut).
+pub(crate) fn project_for_player(
+    game: &Game,
+    viewer: PlayerId,
+    limit: usize,
+    card_frames: bool,
+) -> Result<Scene, SceneReadError> {
+    if viewer.0 >= game.state.players.len() {
+        return Err(SceneReadError::projection(format!(
+            "player index {} is out of bounds",
+            viewer.0
+        )));
+    }
+    let decision = game
+        .action_space()
+        .filter(|space| space.player == Some(viewer))
+        .map(|space| (space, limit));
+    project_view(game, viewer, decision, card_frames)
+}
+
+fn project_view(
+    game: &Game,
+    viewer: PlayerId,
+    decision: Option<(&crate::agent::action::ActionSpace, usize)>,
+    card_frames: bool,
+) -> Result<Scene, SceneReadError> {
+    let full_actions = decision.map_or(&[][..], |(space, _)| space.actions.as_slice());
+    let actions = decision.map_or(&[][..], |(space, limit)| {
+        &space.actions[..space.actions.len().min(limit)]
+    });
     let mut view = Projection {
         game,
         reads: game.history_reads(),
@@ -1262,11 +1297,15 @@ pub(crate) fn project_with_offer_limit(
         ask_slot: 0,
         context: Vec::new(),
     };
-    view.board(&space.actions)?;
+    view.board(full_actions)?;
     view.play_permissions()?;
     view.delayed_triggers()?;
     let clock = &game.state.turn;
     let playing = game.state.opening().is_none();
+    let priority_empty_stack = game
+        .action_space()
+        .is_some_and(|space| space.kind == crate::agent::action::ActionSpaceKind::Priority)
+        && game.state.stack_objects.is_empty();
     let turn = Turn {
         turn: clock.turn_number as i32,
         phase: if playing {
@@ -1279,9 +1318,7 @@ pub(crate) fn project_with_offer_limit(
         } else {
             0
         },
-        step_after_passes: if space.kind == crate::agent::action::ActionSpaceKind::Priority
-            && game.state.stack_objects.is_empty()
-        {
+        step_after_passes: if priority_empty_stack {
             game.step_after_passes() as i32 + 1
         } else {
             0
@@ -1295,7 +1332,9 @@ pub(crate) fn project_with_offer_limit(
         .transpose()?
         .unwrap_or_default();
     view.turn = view.node(NodeData::Turn(turn), None, day_night);
-    view.decision(space.kind, actions)?;
+    if let Some((space, _)) = decision {
+        view.decision(space.kind, actions)?;
+    }
     let holder = view.holder.unwrap_or(view.turn);
     view.link_resolving_ability(holder);
     let span = if let Some(span) = view.ask_span.take() {
