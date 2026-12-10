@@ -1,9 +1,10 @@
-//! SOS 1 stress boards: Opus copy doubling, deep graveyard exile, high-X
-//! reflexive MoveCounters, Simultaneous batch tokens, twobrid Converge
-//! payment, and Infusion life-gain history invalidations.
+//! Secrets of Strixhaven stress boards.
 use super::{
-    actions, advance_to, before_resolution, combat, first_action, follow, hob::distinct_cards,
-    settle, until, Action, ActionSpaceKind, Env, PlayerId, Recipe, Seat, State,
+    actions, advance_to, before_resolution, combat, first_action, follow,
+    hob::{distinct_cards, vanilla_creatures},
+    msh::choose,
+    msh_connive::cast,
+    settle, until, Action, ActionSpaceKind, Env, PlayerId, Recipe, Seat, State, Target,
 };
 use managym::state::{mana::Mana, permanent::CounterKind};
 
@@ -32,6 +33,12 @@ pub(super) const STATES: &[State] = &[
         "infusion-life-history",
         "N Infusion statics (Tenured Concocter, Thornfist Striker, Ulna Alley Shopkeep) beside N attacking SOS Pest tokens; repeated life-gain history invalidations",
     ),
+    State::new("moment-of-reckoning-targets", "Repeated modes across N battlefield and graveyard targets"),
+    State::new("pox-plague-wide-board", "Both seats discard and sacrifice half of N cards and permanents"),
+    State::sized("mathemagics-high-x", "X=20 against a 60-card library", &[20]),
+    State::new("mathemagics-draw-triggers", "X=6 with N draw triggers on a 64-card library"),
+    State::new("witherbloom-affinity-board", "Witherbloom and Orysa priced over N creatures and N spells in hand"),
+    State::sized("pay-x-life-announcement", "Vicious Rivalry announcing X across N life and N permanents", &[40, 64, 100]),
 ];
 
 pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
@@ -92,6 +99,46 @@ pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
             );
             seat.cycle(&["token.black_green_pest_attack"], size);
         }
+        "moment-of-reckoning-targets" => {
+            seat.battlefield =
+                distinct_cards(size, |c| c.types.is_creature() && !c.types.is_land());
+            seat.graveyard = seat.battlefield.clone();
+            seat.hand.push("Moment of Reckoning".into());
+        }
+        "pox-plague-wide-board" => {
+            seat.battlefield = vanilla_creatures(size);
+            opponent.battlefield = vanilla_creatures(size - 1);
+            seat.hand = vanilla_creatures(size - 1);
+            opponent.hand = vanilla_creatures(size - 1);
+            seat.hand.insert(0, "Pox Plague".into());
+        }
+        "mathemagics-high-x" | "mathemagics-draw-triggers" => {
+            seat.hand.push("Mathemagics".into());
+            if name == "mathemagics-high-x" {
+                opponent.library_top = vec!["Island".into(); 36];
+            } else {
+                opponent.add("Clinquant Skymage", size);
+                opponent.library_top = vec!["Island".into(); 40];
+            }
+        }
+        "witherbloom-affinity-board" => {
+            seat.battlefield = vanilla_creatures(size);
+            seat.hand = vec!["Traumatic Critique".into(); size];
+            seat.add("Island", 1);
+            seat.add("Mountain", 1);
+            seat.hand.splice(
+                0..0,
+                [
+                    "Witherbloom, the Balancer".into(),
+                    "Orysa, Tide Choreographer".into(),
+                ],
+            );
+        }
+        "pay-x-life-announcement" => {
+            seat.cycle(&["Gray Ogre", "Runeclaw Bear", "Hill Giant"], size);
+            seat.add("Starting Town", 1);
+            seat.hand.push("Vicious Rivalry".into());
+        }
         _ => unreachable!(),
     }
     // Keep priority visible for main-phase, resolution, and stack checkpoints.
@@ -127,6 +174,27 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
             game.state.players[0]
                 .mana_pool
                 .add(&Mana::parse("1W"), None);
+        }
+        "moment-of-reckoning-targets" => game.state.players[0]
+            .mana_pool
+            .add(&Mana::parse("3WWBB"), None),
+        "pox-plague-wide-board" => game.state.players[0]
+            .mana_pool
+            .add(&Mana::parse("BBBBB"), None),
+        "mathemagics-high-x" => game.state.players[0]
+            .mana_pool
+            .add(&Mana::parse("40UU"), None),
+        "mathemagics-draw-triggers" => game.state.players[0]
+            .mana_pool
+            .add(&Mana::parse("12UU"), None),
+        "witherbloom-affinity-board" => game.state.players[0]
+            .mana_pool
+            .add(&Mana::parse("7UBRG"), None),
+        "pay-x-life-announcement" => {
+            game.state.players[0].life = recipe.size as i32;
+            game.state.players[0]
+                .mana_pool
+                .add(&Mana::parse("2G"), None);
         }
         _ => {}
     }
@@ -308,7 +376,100 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             );
             points.push(("later-gain".into(), env));
         }
+        "moment-of-reckoning-targets" => {
+            let mut env = follow(root, &[("cast", 0)]);
+            points.push(("announce-modes".into(), env.fork().unwrap()));
+            for mode in [0, 0, 1, 1] {
+                choose(
+                    &mut env,
+                    |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode),
+                );
+            }
+            for clause in 0..4 {
+                assert_eq!(
+                    count(&mut env, |a| matches!(a, Action::ChooseTarget { .. })),
+                    size
+                );
+                points.push((format!("target-{clause}"), env.fork().unwrap()));
+                choose(&mut env, |a| matches!(a, Action::ChooseTarget { .. }));
+            }
+        }
+        "pox-plague-wide-board" => {
+            let mut env = root.fork().unwrap();
+            cast(&mut env, "Pox Plague");
+            let spell = before_resolution(env, false);
+            let mut env = follow(&spell, &[("resolve", 0)]);
+            for stage in ["discard", "sacrifice"] {
+                for seat in 0..2 {
+                    assert_eq!(
+                        count(&mut env, |a| matches!(a, Action::SelectCard { .. })),
+                        size
+                    );
+                    points.push((format!("{stage}-{seat}"), env.fork().unwrap()));
+                    for _ in 0..size / 2 {
+                        choose(&mut env, |a| matches!(a, Action::SelectCard { .. }));
+                    }
+                }
+            }
+        }
+        "mathemagics-high-x" | "mathemagics-draw-triggers" => {
+            let high = recipe.state == "mathemagics-high-x";
+            let x = if high { 20 } else { 6 };
+            let mut env = follow(root, &[("cast", 0)]);
+            points.push(("announce-x".into(), env.fork().unwrap()));
+            choose(
+                &mut env,
+                |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == x),
+            );
+            points.push(("target-player".into(), env.fork().unwrap()));
+            choose(&mut env, |a| {
+                matches!(
+                    a,
+                    Action::ChooseTarget {
+                        target: Target::Player(PlayerId(1)),
+                        ..
+                    }
+                )
+            });
+            let spell = before_resolution(env, false);
+            let after = follow(&spell, &[("resolve", 0)]);
+            if high {
+                assert!(after.is_game_over());
+            } else {
+                assert_eq!(
+                    after.action_space_kind(),
+                    Some(ActionSpaceKind::OrderTriggers)
+                );
+                assert_eq!(after.fork().unwrap().action_count().unwrap(), 64 * size);
+                points.push(("order-draw-triggers".into(), after));
+            }
+            points.push(("resolution".into(), spell));
+        }
+        "witherbloom-affinity-board" => {
+            let mut env = root.fork().unwrap();
+            let mut orysa = root.fork().unwrap();
+            cast(&mut orysa, "Orysa, Tide Choreographer");
+            cast(&mut env, "Witherbloom, the Balancer");
+            let affinity = settle(env);
+            let mut after = affinity.fork().unwrap();
+            cast(&mut after, "Traumatic Critique");
+            points.push(("with-affinity".into(), affinity));
+        }
+        "pay-x-life-announcement" => {
+            let mut env = root.fork().unwrap();
+            cast(&mut env, "Vicious Rivalry");
+            let offered = actions(&mut env);
+            assert_eq!(offered.len(), size, "{offered:?}");
+            assert!(offered.iter().enumerate().all(
+                |(x, action)| matches!(action, Action::ChooseMode { mode, .. } if *mode == x)
+            ));
+            points.push(("announce-x".into(), env));
+        }
         _ => unreachable!(),
     }
     points
+}
+
+fn count(env: &mut Env, matches: impl Fn(&Action) -> bool) -> usize {
+    actions(env).iter().filter(|action| matches(action)).count()
 }

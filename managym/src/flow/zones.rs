@@ -526,7 +526,7 @@ impl Game {
     pub(super) fn run_draws(&mut self, player: PlayerId, amount: usize, draw_step: bool) {
         let mut frame = EffectFrame::new(player, Vec::new());
         let start = self.cards_drawn_by_seat();
-        frame.batch = Some(self.draw_batch(&frame, vec![player; amount].into(), start, draw_step));
+        frame.batch = Some(self.draw_batch(&frame, [(player, amount)].into(), start, draw_step));
         frame.completion = FrameCompletion::Continue;
         self.run_frame(frame);
     }
@@ -539,13 +539,22 @@ impl Game {
     pub(crate) fn draw_batch(
         &self,
         frame: &EffectFrame,
-        mut owed: VecDeque<PlayerId>,
+        mut owed: VecDeque<(PlayerId, usize)>,
         start: [u32; 2],
         draw_step: bool,
     ) -> EventBatch {
-        let next = owed
-            .pop_front()
-            .map(|player| ProposedEvent::Draw { player, draw_step });
+        let next = loop {
+            let Some((player, count)) = owed.pop_front() else {
+                break None;
+            };
+            if count == 0 {
+                continue;
+            }
+            if count > 1 {
+                owed.push_front((player, count - 1));
+            }
+            break Some(ProposedEvent::Draw { player, draw_step });
+        };
         self.event_with_inherited_replacements(frame, EventBinding::Draw { owed, start }, next)
     }
 
@@ -2184,6 +2193,7 @@ impl Game {
             controller: spell.controller,
             profile: spell.profile,
             mana_value: object.mana_value_with_x(spell.x),
+            x: spell.x,
             cast_from: spell.cast_from,
             spent: spell.spent.clone(),
             colors: object.colors(),

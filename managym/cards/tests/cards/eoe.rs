@@ -2946,6 +2946,7 @@ fn composition_honor_illegal_target_stops_draw() {
     let object = card_of(&prevented, ogre);
     prevented.game_mut().state[object].replacement_effects =
         vec![managym::state::card::ReplacementEffect::ModifyCounters {
+            controlled_by: managym::state::ability::Actor::You,
             effects_only: false,
             kind: Some(CounterKind::PlusOnePlusOne),
             predicate: managym::state::predicate::CardPredicate::creature(),

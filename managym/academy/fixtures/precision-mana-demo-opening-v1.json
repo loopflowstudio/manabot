@@ -17,230 +17,230 @@
     {
       "offer_id": 0,
       "label": "Keep hand",
-      "before_digest": "95b822868cba45153d9780c9dacd754438ca0b260ce00660b286c3a1e7d35ed2"
+      "before_digest": "2bdf41efabdbd80942b321eac06e2c03bd1ac21b12650a844e37749e72b221a9"
     },
     {
       "offer_id": 0,
       "label": "Play Swamp",
-      "before_digest": "952ffaeb769080f8552050d2b2b204c462bd191734502ab683139f983019e8b9"
-    },
-    {
-      "offer_id": 0,
-      "label": "Cast Callous Inspector",
-      "before_digest": "8236ee7e29d4fd069a2a67c57b1ef943e349cc0af9d6446926b1a3910d155dd2"
-    },
-    {
-      "offer_id": 0,
-      "label": "Play Swamp",
-      "before_digest": "bc2dec0020752b8a91f7745f4d6fccb05a87c1b688421976b6ad1c7194b7af6f"
+      "before_digest": "ed0b018ebc9bcef28c2b6b8391c3ae0ecb544de888aeb1cf21d9c8bf3f5e15da"
     },
     {
       "offer_id": 0,
       "label": "Cast Callous Inspector",
-      "before_digest": "bedfee7bc78c089c5bcfe4e9700842f6a89ee4c7f72d09d9a1e608f0ee74f6fe"
-    },
-    {
-      "offer_id": 1,
-      "label": "Do not attack with Callous Inspector",
-      "before_digest": "f0c804fbc6640ec4f64906d4d88aaa4d609d5060514ddf66e2445bb4a7362be9"
-    },
-    {
-      "offer_id": 1,
-      "label": "Pass priority",
-      "before_digest": "3df5fc18291768f982f53281f308ccaa62717701fc9cba69abdd692dc7e57bec"
-    },
-    {
-      "offer_id": 1,
-      "label": "Pass priority",
-      "before_digest": "b94cc121c68b6b2ce4eb84f3baea2b49d9d391e184a425f079431792c3a962da"
+      "before_digest": "07025f779b524dcb4c4575d0414b8f90d8cf75f97dc31d9fc303ef49d7cb5ae7"
     },
     {
       "offer_id": 0,
       "label": "Play Swamp",
-      "before_digest": "41c7971f7a650dd073e6058d3600bd7eb0ac7f212792d13783bc85f0f1d32944"
+      "before_digest": "14ef7f1347c2125109e04a43c44e3bd024a36119dbbed2ccb4719a84c04a6c9f"
     },
     {
-      "offer_id": 1,
-      "label": "Pass priority",
-      "before_digest": "f067a0194850dd1424e358a9b62cd7e6f5c469266877ebd80049b04d539b8436"
-    },
-    {
-      "offer_id": 1,
-      "label": "Pass priority",
-      "before_digest": "d21bea4182dac08ba9d2a228d07c4198c4bc353a57c68951b7b33b90ef62edf1"
+      "offer_id": 0,
+      "label": "Cast Callous Inspector",
+      "before_digest": "a067d540bbaf87658e491f2e6a51fe8a2526d0e0557a1df420d05886332e1e27"
     },
     {
       "offer_id": 1,
       "label": "Do not attack with Callous Inspector",
-      "before_digest": "baf40727f601091f8a8546b76df49178d8e2f0845dbcb1df5421dc7dcb9fdcf2"
+      "before_digest": "ccee81d839b40ced2f259c52f71ac8c3f4cf81ae82a280db83b7ff85f3ba5d37"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "354a67b38369538efc19147d76185e1080175f90eb527b4bfb34c72a890cdb1b"
+      "before_digest": "c1b6e6d5a4f3369bdcb340e24d8041360dccfb9c3de29a74e20f4195a924f2db"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "856a355caa8a64f0c18c286299ae2c3d3eea422aefa0fd3303fb6df732b78276"
+      "before_digest": "3846467c8e1fcc7300b6a51c858181e4062e4f6759e30f1e61e39a814194274a"
     },
     {
-      "offer_id": 1,
-      "label": "Pass priority",
-      "before_digest": "2d01a208a9c1a0f72c6ee62ade6300b0d7c4fb6edee075cfcb8352dc06f15493"
-    },
-    {
-      "offer_id": 1,
-      "label": "Pass priority",
-      "before_digest": "eca61040a9bab2a350433e31fe82e9d454845854825deb49cc867b35124a4e45"
-    },
-    {
-      "offer_id": 1,
-      "label": "Pass priority",
-      "before_digest": "47b132464e6ffb9325cf3c5a6955b321170ea39faa0d0c92fb2c20aa8b45d723"
-    },
-    {
-      "offer_id": 1,
-      "label": "Pass priority",
-      "before_digest": "4b3c24bb19de569e4e2e6f1c140f86898c0b9b89df116dec7958db8b9c132680"
-    },
-    {
-      "offer_id": 1,
-      "label": "Pass priority",
-      "before_digest": "380e50a74b0bb191ab1fd29bde03a9740476c1cac5d8b9af655b3bad69331dfc"
-    },
-    {
-      "offer_id": 1,
-      "label": "Pass priority",
-      "before_digest": "61489d4ad72ef11edecb7b32d80658c455b055577b6dfc6646d009e8a5aed762"
-    },
-    {
-      "offer_id": 1,
-      "label": "Pass priority",
-      "before_digest": "f91cc274346e663ecd11839be5ad020c680992496996bd171c9375e5be4ca6bf"
-    },
-    {
-      "offer_id": 1,
-      "label": "Pass priority",
-      "before_digest": "14d8c289c75eb6ec0e0f7b3d7328f7bca6b467f8dbe3f9c6fbd4c37b18a5d014"
-    },
-    {
-      "offer_id": 1,
-      "label": "Pass priority",
-      "before_digest": "a9988c1402419a638b36262af0262c64871c2b84a0d763c7d6cce7b991a5d3a2"
-    },
-    {
-      "offer_id": 1,
-      "label": "Pass priority",
-      "before_digest": "405eab503c4d95759b95b5e75865795447a92c5b5154ac3f35bd86674089638c"
-    },
-    {
-      "offer_id": 1,
-      "label": "Pass priority",
-      "before_digest": "26f67ce92667308edec428e86ff89e3f6b91a6b84f6a0eecb2d276cd411903fe"
-    },
-    {
-      "offer_id": 1,
-      "label": "Pass priority",
-      "before_digest": "e91275a1bdb41d780467f25c44f2058feeb8cd769523639ec542ffed3bca321a"
-    },
-    {
-      "offer_id": 1,
+      "offer_id": 0,
       "label": "Play Swamp",
-      "before_digest": "d53a8c3611e8ea34e2da9ae0828bd7b2c8a91df6ff883be91899a9fed82cc5b6"
-    },
-    {
-      "offer_id": 2,
-      "label": "Pass priority",
-      "before_digest": "f72c9ad45db7221832a18cb29d51e9c2a8364b718408b3d53257b51adfb0ffb5"
+      "before_digest": "339fbe677446800fb8736432cf0e191f1674df45979a3aa55300d567329b39ae"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "413512bd11b0fcd648193fb11c498ecdface292406beecea56813092e4f05020"
+      "before_digest": "cd50715c9871fe608e2ea94b78233c9bbe25307b55a68aa5d254621ca4e54e3b"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "4c6074eff11267677dfc4496b0a2277ccc3ef44332bef352e4fc0768f2e90337"
     },
     {
       "offer_id": 1,
       "label": "Do not attack with Callous Inspector",
-      "before_digest": "612d0bb53f208e14d02f9e12ceb46679dd0664de51575a8455825016164b807b"
+      "before_digest": "c49fc8f72391fc1a60ed7485dce7b926861f7e07af08b7d9434f8fbeb06c29da"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "3c0cb1064b32a3fc41d7acad903d0a3cec5c83fc9fc87f78a678d3051092953f"
+      "before_digest": "5e5bfc5404c4a116e52b669903ec378a41bc1fe0f226886ae38765d0d6ee0589"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "a3ce9b282b1f6b74094f63570a59a6f123477894082f859f17c64f7ec002aa31"
-    },
-    {
-      "offer_id": 2,
-      "label": "Pass priority",
-      "before_digest": "4887ddf8c391ac44017eadf5993b67561752fc222df5b54674bb3f5cf4b32057"
+      "before_digest": "5bf04ccef7adf03bcd4326d2dd310f327e626733b7e2d3f993c2a6bf9766d0e0"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "e589c45a8680e9054783eabadf8339a10670b8c54c3393f417cb7e44d0b22b16"
+      "before_digest": "bb0343d0d524a4f6ab8ec945e61a6b017f7f4ba2f8973dc3c2017a7f0489a32d"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "4858cd7c3271a62b7d6cff19a84865dd881dceb0f8288dbe29a075b98dda2b21"
+      "before_digest": "5d4f84cbd4aefce3e2e0fcd8287aaef0b5078632f2e202b1170778ad187eeb7f"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "c71ea0c993fabc555618bdb906985bcfbe4103c8eedacff9de5a537ff1ebdd5a"
+      "before_digest": "28e2accbcb7c3f21589e49c4a384bf91f3ce58c74551ebeffe2e1b502c2f5fc0"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "26357ee4d5b22d5fb43eedf0057ec105a9fcfc30c5d5bcb540cd9b9a01968f69"
+      "before_digest": "2c9e7b2c430f7fedcdd19691aff960fdc00cbea9b839591f278f5988b2ee6a19"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "1e2212d3b01d1cbb269f73f970107d0fca4398b07fcb6d38c0a2f49781a8d5d1"
+      "before_digest": "11daca20682a5b4e554f076745f7cc6c8f7fd65a229cbd56aef278cb65fe7534"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "cc20c318e82c317c4ebb523772efe4c31c9cd260c6b9060b1f17564b6191a1e6"
+      "before_digest": "91ac96281b2bf2b37691b3cbd33323d4e0b6d4bafc9958a09fbd051a936f8ff7"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "36bc22a6eac2e9e39da483e80b38256d1c6b797de85edb10b356d65014226388"
+      "before_digest": "e5fda065089959532137a340fea6d6e688a419deae71256c0dae1ee049afc6d5"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "0847bfc496ba356f2cdb0d55de685958910ec769acfac1125f59eb0920fc14d3"
+      "before_digest": "48ac39b8ba11e0913ac042c0a48c579a4ad8995e728482f36b8ce247ee9bb925"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "ab7b92c430dd09620f68e95b0e4d592e6a05abb99006a480513463e1ccd6028e"
+      "before_digest": "829ebebe58e805e02dc27790a63c8a194a8f0e424f4a262d89c37634c6f8ac14"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "6a59e957aa03640c70f3b530af26be1e6d0a38fbc611b7aef48df89dce5134cf"
+      "before_digest": "71895ae6b803a2f3f867725e505b9135136df17443e868f050f9274e691e23e4"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "d96869e35671aa5b46e448308cf201f8ac88950b135adc97c327498bbd041630"
+      "before_digest": "2f0f2a39de691974c2a75c5491aaa393a72de4e9d27c83f87de5087f732caaf7"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "595e320c18c90d8bb187b57ed0c35909a405ecbf82e698f04d27625da2ccb3a4"
     },
     {
       "offer_id": 1,
       "label": "Play Swamp",
-      "before_digest": "8711a6c7959be1da229b042a68c412d8170a98a185f90e78623b14b5369e5f3c"
+      "before_digest": "b0bfeea0e01b06ee14da3f889a5b54714d05e91580891e51838f7403bde2b060"
+    },
+    {
+      "offer_id": 2,
+      "label": "Pass priority",
+      "before_digest": "d8548c39b0fda77d295092d881dde5f25ed9fa0477cd86dfa19819c7cc5dd733"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "4ebfcfea64eb54ded26a4c1a2ee757a1c9b2808d0eced061887f23a94f154277"
+    },
+    {
+      "offer_id": 1,
+      "label": "Do not attack with Callous Inspector",
+      "before_digest": "8b593f20e8043b9c13b944ebf744beea87f96e8fac6e7e494d154a9ea94fa37e"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "7392ea71b959cee78b80bb91424f792f31686341036594d1df8ce5f0b5a9b721"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "9429012a49a1e5b77c590e06ca40613cea0b3c6b1f3338f07b0c8a395ad67221"
+    },
+    {
+      "offer_id": 2,
+      "label": "Pass priority",
+      "before_digest": "4cdb33b1c1cb833cebbf59da28f6188abc71504b47f339b6fed4d8f9670346f2"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "158ba51c03102213a6ef3d816058e00760263e4f507f5040bcce50a8a614d226"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "a512213db78cb63003f8398636a5e9d9db3c7c089b09d31c2803363a1963f5a9"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "5c7f363ed0d17e45e17b8654e5ff939b60639125cc744681e2630f7f7f8b13da"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "8d9acc97e7e5ce703097dfaa97abaead9ad46c73a169eb9680ef7c54d9fda1c6"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "fb7c91b9cc44f2aa65e47e773c11f171af0b361df8bf6efe94100ca533a2e507"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "cd6c01f7c8dfb618f9b033603b8445f03179dd1878b9e11e546d1c814dd680d8"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "c8c144b94d40fa1ba17f5d279e6c2eaf33ece235072a8bb6c642def9f86e306e"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "6fc34f773929e6f60ea814eca77a0c65fd1f4c73d48a1107aee891fad7e00b0b"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "b65eeacd2d4048e7b8894ed8a1b6d27ebead538b6647238bb9957316eae0515f"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "1a057a2b80f056dc5b096e21e85ef97c87220b95d6185f0868701cae15a9aca9"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "fa394e67ebbb2f186b5e00e5290e90bafc998ef8312a4c735292a7804f857232"
+    },
+    {
+      "offer_id": 1,
+      "label": "Play Swamp",
+      "before_digest": "3b9dbd6efc15dd4ebe74d104daf97f2eebc38a63608bbb752728c2a64745f8f7"
     }
   ],
-  "decision_digest": "5a1ca0ca1798b9b027043f0a049cebe568370c71e3277fb986cc91a394a217cf",
+  "decision_digest": "91c83cc51ea40a75cd1e4572791cd9620b05a6c1f672dd7dd8866e128187b57b",
   "decision_revision": 54,
   "decision_kind": "PRIORITY"
 }
