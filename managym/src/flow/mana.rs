@@ -5153,7 +5153,14 @@ impl Game {
         }
         // Mana alone cannot pay: which creature or artifact to tap, or card
         // to exile, is the player's pick.
-        if helped {
+        // A committed resolution cost may still owe objects, such as the
+        // second creature of "tap three": that pick is the player's too.
+        let owes_objects = matches!(
+            self.state.suspended_decision.as_ref().map(|s| &s.decision),
+            Some(Decision::Payment(progress))
+                if !matches!(progress.owed.first(), Some(CostComponent::Mana { .. }))
+        );
+        if helped || owes_objects {
             return Ok(None);
         }
         // Every offered waterbend tap preserves a witness for the full remainder.

@@ -505,45 +505,53 @@
         "modes": [
           [
             {
-              "effect": "CopySpell",
-              "what": {
-                "select": "Target",
-                "zones": ["Stack"],
-                "whose": {"controlled_by": "You"},
-                "card_types_any": ["Instant", "Sorcery"]
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Stack"],
+                  "whose": {"controlled_by": "You"},
+                  "card_types_any": ["Instant", "Sorcery"]
+                },
+                "min": 1,
+                "max": 1
               },
-              "targets": "MayChooseNew"
+              "effects": [{"effect": "CopySpell", "what": "Target", "targets": "MayChooseNew"}]
             }
           ],
           [
             {
-              "effect": "CopySpell",
-              "what": {
-                "select": "Target",
-                "zones": ["Stack"],
-                "whose": {"controlled_by": "You"},
-                "card_type": "Creature"
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Stack"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
               },
-              "targets": "Keep"
-            },
-            {
-              "effect": "ApplyContinuous",
-              "affected": "CreatedThisWay",
-              "modification": {"AddKeywords": ["haste"]},
-              "duration": "Indefinite"
-            },
-            {
-              "effect": "ApplyContinuous",
-              "affected": "CreatedThisWay",
-              "modification": {
-                "GrantTriggered": {
-                  "Triggered": {
-                    "condition": {"when": "BeginningOf", "step": "End"},
-                    "program": [{"effect": "Sacrifice", "what": "This"}]
-                  }
+              "effects": [
+                {"effect": "CopySpell", "what": "Target", "targets": "Keep"},
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "CreatedThisWay",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "CreatedThisWay",
+                  "modification": {
+                    "GrantTriggered": {
+                      "Triggered": {
+                        "condition": {"when": "BeginningOf", "step": "End"},
+                        "program": [{"effect": "Sacrifice", "what": "This"}]
+                      }
+                    }
+                  },
+                  "duration": "Indefinite"
                 }
-              },
-              "duration": "Indefinite"
+              ]
             }
           ]
         ],

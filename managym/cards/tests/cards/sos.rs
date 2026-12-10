@@ -5,7 +5,7 @@ use crate::support::{
         enter_battlefield, five_color_setup, inject_ability, move_from_library,
         response_priority_setup, Scenario,
     },
-    inspect::{card_of, permanent, zone_of},
+    inspect::{card_of, permanent, permanent_of, zone_of},
     play::{cast_card, castable, settle},
 };
 use managym::state::permanent::{CounterKind, Designation};
@@ -9075,6 +9075,13 @@ fn finish_modes(s: &mut Scenario) {
     }
 }
 
+/// Answer the pending target choice with `spell`.
+fn aim(s: &mut Scenario, spell: ObjectId) {
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::StackSpell(spell)));
+    }
+}
+
 /// Cast `name` from player 0's hand and return its spell as it stands.
 fn cast_spell_now(s: &mut Scenario, name: &str) -> ObjectId {
     use crate::support::{inspect::now, play::cast_owned};
@@ -9099,9 +9106,7 @@ fn spell_copy_sparks_copies_an_instant_with_a_new_target() {
     cast_spell_now(&mut s, SPARKS);
     choose_mode(&mut s, 0);
     finish_modes(&mut s);
-    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
-        assert!(s.choose_target(Target::StackSpell(bolt)));
-    }
+    aim(&mut s, bolt);
     resolve_top(&mut s);
     assert!(s.choose_target(Target::Player(PlayerId(0))));
     settle(&mut s);
@@ -9112,19 +9117,15 @@ fn spell_copy_sparks_copies_an_instant_with_a_new_target() {
 fn spell_copy_sparks_cannot_be_copied() {
     use crate::support::play::{choose_mode, resolve_top};
     let mut s = granted_spell_setup(&[SPARKS, "Lightning Bolt"]);
-    cast_bolt(&mut s, 0);
+    let bolt = cast_bolt(&mut s, 0);
     let mut sparks = Vec::new();
     for target in 0..2 {
         s.set_player_mana_pool(0, "RR");
         let spell = cast_spell_now(&mut s, SPARKS);
         choose_mode(&mut s, 0);
         finish_modes(&mut s);
-        if target == 1 {
-            assert!(
-                s.choose_target(Target::StackSpell(sparks[0])),
-                "it stays a legal target"
-            );
-        }
+        // The first Sparks aims at the Bolt, the second at the first.
+        aim(&mut s, if target == 0 { bolt } else { sparks[0] });
         sparks.push(spell);
     }
     let before = spells_on_stack(&s);
@@ -9141,6 +9142,7 @@ fn spell_copy_sparks_creature_token_has_haste_and_is_sacrificed_at_the_end_step(
     cast_spell_now(&mut s, SPARKS);
     choose_mode(&mut s, 1);
     finish_modes(&mut s);
+    aim(&mut s, ogre);
     resolve_top(&mut s);
     assert_eq!(spells_on_stack(&s), 2, "the Ogre and its copy");
     settle(&mut s);
@@ -9154,15 +9156,68 @@ fn spell_copy_sparks_creature_token_has_haste_and_is_sacrificed_at_the_end_step(
     assert!(!hasty(&s, original));
 
     // The gained abilities are not copiable values (CR 707.2).
-    let token_card = card_of(&s, token);
     let mut copied = s.clone();
-    copy_permanent(&mut copied, [token_card]);
+    let others = [permanent_of(&copied, ogre).unwrap()];
+    copy_permanent(&mut copied, token, others, EffectDuration::Indefinite);
     for id in copied.battlefield_permanents_named(0, "Gray Ogre") {
         assert_eq!(hasty(&copied, id), id == token);
     }
 
     s.advance_to_step(StepKind::End);
     settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), [original]);
+}
+
+#[test]
+fn spell_copy_sparks_copy_of_a_legend_is_subject_to_the_legend_rule() {
+    use crate::support::play::{choose_mode, resolve_top, settle};
+    let page = "Page, Loose Leaf";
+    let mut s = granted_spell_setup(&[SPARKS, page]);
+    s.set_player_mana_pool(0, "RRRRR");
+    let legend = cast_spell_now(&mut s, page);
+    cast_spell_now(&mut s, SPARKS);
+    choose_mode(&mut s, 1);
+    finish_modes(&mut s);
+    aim(&mut s, legend);
+    resolve_top(&mut s);
+    // The copy resolves first, then the original joins it (CR 704.5j).
+    resolve_top(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, page).len(), 1);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, page).len(), 1);
+}
+
+#[test]
+fn spell_copy_sparks_token_is_sacrificed_by_whoever_controls_it() {
+    use crate::support::play::{choose_mode, resolve_top, settle};
+    let mut s = granted_spell_setup(&[SPARKS, "Gray Ogre"]);
+    s.set_player_mana_pool(0, "RRRRR");
+    let ogre = cast_spell_now(&mut s, "Gray Ogre");
+    cast_spell_now(&mut s, SPARKS);
+    choose_mode(&mut s, 1);
+    finish_modes(&mut s);
+    aim(&mut s, ogre);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let original = permanent_of(&s, ogre).unwrap();
+    let token = (s.battlefield_permanents_named(0, "Gray Ogre").into_iter())
+        .find(|&id| id != original)
+        .unwrap();
+    let affected = s.game().affected_permanent(token).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [affected],
+        Modification::Control,
+        EffectDuration::Indefinite,
+    );
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre"), [token]);
+
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), [original]);
 }
 
@@ -9178,9 +9233,7 @@ fn spell_copy_sparks_does_both_modes() {
     choose_mode(&mut s, 0);
     choose_mode(&mut s, 1);
     for target in [bolt, ogre] {
-        if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
-            assert!(s.choose_target(Target::StackSpell(target)));
-        }
+        aim(&mut s, target);
     }
     crate::support::play::resolve_top(&mut s);
     settle_new_targets(&mut s);
@@ -9193,7 +9246,7 @@ fn spell_copy_sparks_does_both_modes() {
 fn spell_copy_aziza_and_mica_copy_resolves_even_if_the_spell_is_countered() {
     use crate::support::{
         game::force_new_card_in_hand,
-        inspect::card_of,
+        inspect::{card_of, offered_cards},
         play::{cast_card, resolve_top, select_card, settle},
     };
     for copier in ["Aziza, Mage Tower Captain", "Mica, Reader of Ruins"] {
@@ -9203,12 +9256,13 @@ fn spell_copy_aziza_and_mica_copy_resolves_even_if_the_spell_is_countered() {
                 "Lightning Bolt",
                 "Counterspell",
                 "Gray Ogre",
-                "Ornithopter",
+                "Page, Loose Leaf",
             ]);
-            let source = s.force_permanent_on_battlefield(0, copier);
-            let helpers =
-                [0, 1].map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"));
-            let artifact = s.force_permanent_on_battlefield(0, "Ornithopter");
+            s.force_permanent_on_battlefield(0, copier);
+            for _ in 0..2 {
+                s.force_permanent_on_battlefield(0, "Gray Ogre");
+            }
+            let artifact = s.force_permanent_on_battlefield(0, "Page, Loose Leaf");
             let bolt = cast_bolt(&mut s, 0);
             assert_eq!(triggers_on_stack(&s), 1);
             let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
@@ -9218,24 +9272,22 @@ fn spell_copy_aziza_and_mica_copy_resolves_even_if_the_spell_is_countered() {
             assert!(s.choose_target(Target::StackSpell(bolt)));
             resolve_top(&mut s);
             resolve_top(&mut s);
-            pay_cost(&mut s, pay);
-            if pay {
-                let aziza = copier.starts_with("Aziza");
+            // The selection is the payment question; Decline refuses it.
+            if !pay {
+                crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            } else {
+                // Aziza taps three creatures; Mica sacrifices the artifact.
                 while s.action_space().kind
                     != managym::agent::action::ActionSpaceKind::ChooseTarget
                 {
-                    let chosen = if aziza {
-                        [source, helpers[0], helpers[1], artifact]
-                            .into_iter()
-                            .find(|&id| !s.game().state.permanents[id].as_ref().unwrap().tapped)
-                            .unwrap()
+                    let object = if copier.starts_with("Aziza") {
+                        offered_cards(&s)[0]
                     } else {
-                        artifact
+                        card_of(&s, artifact)
                     };
-                    let object = card_of(&s, chosen);
                     select_card(&mut s, object);
                 }
-                assert!(s.choose_target(Target::Player(PlayerId(1))));
+                settle_new_targets(&mut s);
             }
             settle(&mut s);
             assert_eq!(s.life(1), if pay { 97 } else { 100 }, "{copier}");
