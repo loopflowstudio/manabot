@@ -989,6 +989,8 @@ pub enum Condition {
     DuringCombat,
     /// "During your main phase" pairs this with `YourTurn` (CR 505.1).
     DuringMainPhase,
+    /// "During [an] end step" (CR 513.1); pair with `YourTurn` for "your".
+    DuringEndStep,
     /// "If it's the first combat phase / end step of the turn": the
     /// occurrence is under way and none like it began earlier this turn.
     /// Skipped phases and steps never began (CR 500.11).
@@ -1645,6 +1647,7 @@ impl Condition {
             | Self::YourTurn
             | Self::DuringCombat
             | Self::DuringMainPhase
+            | Self::DuringEndStep
             | Self::FirstOfTurn(_)
             | Self::Always
             | Self::AnyGraveyardAtLeast { .. }
@@ -1748,6 +1751,7 @@ impl Condition {
             | Self::DayNight(_)
             | Self::DuringCombat
             | Self::DuringMainPhase
+            | Self::DuringEndStep
             | Self::FirstOfTurn(_)
             | Self::AnyGraveyardAtLeast { .. }
             | Self::UnspentManaAtLeast { .. }

@@ -250,6 +250,14 @@ pub enum CostComponent {
 }
 
 impl CostComponent {
+    /// How an object this component takes is paid: sacrificed or returned.
+    fn object_cost_how(&self) -> How {
+        match self {
+            Self::ReturnToHand(..) => How::Returned,
+            _ => How::Sacrificed,
+        }
+    }
+
     pub(crate) fn label(&self) -> String {
         use crate::agent::ability_description::{
             cost_description, counter_description, predicate_description,
@@ -1386,7 +1394,8 @@ impl Game {
         match component {
             CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
                 let sneak = self.is_sneak_return(component, source);
-                self.sacrifice_candidates(player, &cost.predicate, Asker::Frame(frame))
+                let how = component.object_cost_how();
+                self.cost_candidates(player, how, &cost.predicate, Asker::Frame(frame))
                     .filter(|&id| !sneak || self.is_unblocked_attacker(id))
                     .filter_map(|id| self.permanent_object(id))
                     .filter(|&object| {
@@ -1518,8 +1527,9 @@ impl Game {
             CostComponent::ExileFromGraveyard { .. } => true,
             part => {
                 if let CostComponent::Sacrifice(cost, _) = part {
+                    let how = How::Sacrificed;
                     let candidates: Vec<_> = self
-                        .sacrifice_candidates(player, &cost.predicate, Asker::Frame(&frame))
+                        .cost_candidates(player, how, &cost.predicate, Asker::Frame(&frame))
                         .collect();
                     sacrifices.extend(std::iter::repeat_n(candidates, cost.count));
                 }
@@ -1944,6 +1954,7 @@ impl Game {
         &'a self,
         player: PlayerId,
         payment: &'a Payment<A>,
+        how: How,
         cost: &'a SacrificeCost,
         selected: Option<PermanentId>,
     ) -> impl Iterator<Item = PermanentId> + 'a {
@@ -1965,7 +1976,7 @@ impl Game {
             } if cost.another => Some(id),
             _ => None,
         };
-        self.sacrifice_candidates(player, &cost.predicate, Asker::if_present(source))
+        self.cost_candidates(player, how, &cost.predicate, Asker::if_present(source))
             .filter(move |&id| selected.is_none_or(|selected| id == selected))
             .filter(move |id| Some(*id) != excluded && !chosen.contains(id))
             .filter(move |&id| !sneak || self.is_unblocked_attacker(id))
@@ -2032,8 +2043,14 @@ impl Game {
         let mut objects = Vec::new();
         if exiled == 0 {
             objects.extend(
-                self.sacrifice_payment_choices(player, payment, &forage_food_cost(), None)
-                    .filter_map(|id| self.permanent_object(id)),
+                self.sacrifice_payment_choices(
+                    player,
+                    payment,
+                    How::Sacrificed,
+                    &forage_food_cost(),
+                    None,
+                )
+                .filter_map(|id| self.permanent_object(id)),
             );
         }
         let Operation::Spell { object: spell, .. } = payment.operation else {
@@ -2880,7 +2897,8 @@ impl Game {
                 let payable = match &component {
                     CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
                         permanent.is_some_and(|id| {
-                            self.sacrifice_payment_choices(player, &payment, cost, Some(id))
+                            let how = component.object_cost_how();
+                            self.sacrifice_payment_choices(player, &payment, how, cost, Some(id))
                                 .next()
                                 .is_some()
                         })
@@ -3674,7 +3692,7 @@ impl Game {
         if let CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) = component
         {
             return self
-                .sacrifice_payment_choices(player, payment, cost, None)
+                .sacrifice_payment_choices(player, payment, component.object_cost_how(), cost, None)
                 .filter_map(|permanent| self.permanent_object(permanent))
                 .collect();
         }

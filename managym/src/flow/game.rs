@@ -918,6 +918,7 @@ pub(crate) struct Revisions {
     pub life: u32,
     pub speed: u32,
     pub counters: u32,
+    pub step: u32,
     pub history: u32,
     pub graveyard_and_exile: u32,
 }
@@ -1444,6 +1445,7 @@ impl TrackedState {
     /// resets the turn histories conditions read.
     pub(super) fn advance_step_from(&mut self, step: usize, skips: [bool; 2]) {
         self.note_turn_or_stack_write();
+        self.revisions.step += 1;
         let turn_number = self.state.turn.turn_number;
         self.state.turn.current_step = step;
         self.state
@@ -2142,6 +2144,7 @@ impl TrackedState {
         self.revisions.life += 1;
         self.revisions.speed += 1;
         self.revisions.counters += 1;
+        self.revisions.step += 1;
         self.log_history(HistoryWrite::ALL);
         self.revisions.hand += 1;
         self.revisions.graveyard_and_exile += 1;

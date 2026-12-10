@@ -4570,6 +4570,7 @@ impl Game {
             .matching_permanents(self, player, &cost.predicate, asker)
             .map(|(candidate, _)| candidate)
             .filter(move |&candidate| !(cost.another && candidate == source))
+            .filter(|&candidate| self.can_be_sacrificed(candidate))
     }
 
     /// Withhold the source's own costs and the chosen permanents from
@@ -5297,7 +5298,10 @@ impl Game {
     pub(super) fn awaiting_return_needs_tap(&self, player: PlayerId, payment: &Payment) -> bool {
         payment.owed.iter().any(|component| {
             matches!(component, CostComponent::ReturnToHand(cost, _) if cost.predicate.tapped
-                && self.sacrifice_payment_candidates(player, payment, cost, None).next().is_none())
+                && self
+                    .sacrifice_payment_candidates(player, payment, How::Returned, cost, None)
+                    .next()
+                    .is_none())
         })
     }
 
@@ -6059,9 +6063,11 @@ impl Game {
         else {
             return false;
         };
-        let Some(cost) = payment.owed.iter().find_map(|component| match component {
-            CostComponent::Sacrifice(cost, _) => Some(cost),
-            CostComponent::ReturnToHand(cost, _) if !cost.predicate.tapped => Some(cost),
+        let Some((how, cost)) = payment.owed.iter().find_map(|component| match component {
+            CostComponent::Sacrifice(cost, _) => Some((How::Sacrificed, cost)),
+            CostComponent::ReturnToHand(cost, _) if !cost.predicate.tapped => {
+                Some((How::Returned, cost))
+            }
             _ => None,
         }) else {
             return self.announced_cost_payable(
@@ -6077,7 +6083,7 @@ impl Game {
             model.reserve(reservation);
         }
         let candidates: Vec<_> = self
-            .sacrifice_payment_candidates(player, payment, cost, None)
+            .sacrifice_payment_candidates(player, payment, how, cost, None)
             .collect();
         Self::sacrifices_payable(
             &model,
@@ -6229,6 +6235,7 @@ impl Game {
         &'a self,
         player: PlayerId,
         payment: &'a Payment,
+        how: How,
         cost: &'a SacrificeCost,
         selected: Option<PermanentId>,
     ) -> impl Iterator<Item = PermanentId> + 'a {
@@ -6247,6 +6254,7 @@ impl Game {
             .sacrifice_payment_candidates(
                 player,
                 payment,
+                how,
                 cost,
                 selected.filter(|_| cost.count == 1),
             )

@@ -235,14 +235,18 @@ impl Game {
             .filter(move |object| *object != source && self.state[*object].owner == player)
     }
 
-    pub(crate) fn sacrifice_candidates<'a>(
+    /// Permanents `player` controls that a cost taking them `how` (sacrificed,
+    /// returned or tapped) may pick.
+    pub(crate) fn cost_candidates<'a>(
         &'a self,
         player: PlayerId,
+        how: How,
         predicate: &'a CardPredicate,
         asker: Asker<'a>,
     ) -> impl Iterator<Item = PermanentId> + 'a {
         self.iter_battlefield_permanents(player)
             .filter(move |&id| self.permanent_matches_predicate(id, predicate, asker))
+            .filter(move |&id| how != How::Sacrificed || self.can_be_sacrificed(id))
     }
 
     /// Zone inspection never reveals a library's order. All consumers use

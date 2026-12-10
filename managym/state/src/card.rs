@@ -779,6 +779,9 @@ pub enum Restriction {
     /// "Can't have counters put on it" (CR 101.2, 122.6): placing, moving and
     /// paying with counters all fail; counters already there stay.
     CantHaveCountersPutOnIt,
+    /// "Can't be sacrificed" (CR 101.2, 701.21a): no cost can sacrifice it,
+    /// and an instruction to sacrifice it does nothing.
+    CantBeSacrificed,
 }
 
 impl Restriction {
@@ -803,6 +806,7 @@ impl Restriction {
         Self::MustBeBlockedByAllAble,
         Self::CantBeAttacked,
         Self::CantHaveCountersPutOnIt,
+        Self::CantBeSacrificed,
     ];
 
     pub const fn name(self) -> &'static str {

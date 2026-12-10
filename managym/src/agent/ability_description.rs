@@ -1190,6 +1190,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             with_indefinite_article(&predicate_description(predicate, "creature"))
         ),
         Condition::DuringMainPhase => "during a main phase".into(),
+        Condition::DuringEndStep => "during an end step".into(),
         Condition::FirstOfTurn(TurnOccurrence::CombatPhase) => {
             "it's the first combat phase of the turn".into()
         }
@@ -4228,6 +4229,7 @@ fn continuous_description_in(
             Restriction::CantHaveCountersPutOnIt => {
                 format!("{subject} can't have counters put on it{until}")
             }
+            Restriction::CantBeSacrificed => format!("{subject} can't be sacrificed{until}"),
             Restriction::AttacksEachCombat => {
                 format!("{subject} attacks each combat if able{until}")
             }

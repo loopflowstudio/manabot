@@ -136,7 +136,8 @@ export type PermanentRestriction =
   | 'cant_attack'
   | 'cant_become_untapped'
   | 'min_blockers'
-  | 'cant_have_counters_put_on_it';
+  | 'cant_have_counters_put_on_it'
+  | 'cant_be_sacrificed';
 
 export interface RestrictionView {
   kind: PermanentRestriction;

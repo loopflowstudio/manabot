@@ -2043,11 +2043,14 @@ impl Game {
             _ => None,
         };
         let mut candidates = self.clause_permanents(clause, *player, asker);
-        candidates.retain(|host| {
-            !excluded.contains(host)
+        // CR 101.2: nobody can choose to sacrifice what can't be sacrificed.
+        let sacrificing = matches!(effect.as_ref(), Effect::Sacrifice { .. });
+        candidates.retain(|&host| {
+            !excluded.contains(&host)
+                && (!sacrificing || self.can_be_sacrificed(host))
                 && attachments.as_ref().is_none_or(|ids| {
                     ids.iter()
-                        .any(|&attachment| self.can_attach_to(attachment, *host))
+                        .any(|&attachment| self.can_attach_to(attachment, host))
                 })
         });
         candidates

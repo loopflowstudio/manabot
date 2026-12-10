@@ -29,6 +29,7 @@ const restrictions: Record<Exclude<PermanentRestriction, 'min_blockers'>, string
   cant_attack: "Can't attack",
   cant_become_untapped: "Can't become untapped",
   cant_have_counters_put_on_it: "Can't have counters put on it",
+  cant_be_sacrificed: "Can't be sacrificed",
 };
 
 const shortStatuses: Record<string, string> = {
@@ -37,6 +38,7 @@ const shortStatuses: Record<string, string> = {
   [restrictions.doesnt_untap]: 'No untap',
   [restrictions.cant_become_untapped]: 'No untap',
   [restrictions.cant_have_counters_put_on_it]: 'No counters',
+  [restrictions.cant_be_sacrificed]: 'No sacrifice',
 };
 
 const recordStatuses: Record<string, string> = {
@@ -45,6 +47,7 @@ const recordStatuses: Record<string, string> = {
   DoesntUntap: restrictions.doesnt_untap,
   CantBecomeUntapped: restrictions.cant_become_untapped,
   CantHaveCountersPutOnIt: restrictions.cant_have_counters_put_on_it,
+  CantBeSacrificed: restrictions.cant_be_sacrificed,
   Saddled: 'Saddled',
   Harnessed: 'Harnessed',
   Suspected: 'Suspected',

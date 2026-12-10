@@ -1829,7 +1829,7 @@ impl Game {
         // A creature tapped to conspire can't also tap for the mana.
         let taps = extra.iter().find_map(|component| match component {
             CostComponent::Tap(cost, Toward::Conspire) => Some((
-                self.sacrifice_candidates(player, &cost.predicate, Asker::Source(object))
+                self.cost_candidates(player, How::Tapped, &cost.predicate, Asker::Source(object))
                     .filter(|&id| !self.live_permanent(id).tapped && Some(id) != harmonizer)
                     .collect::<Vec<_>>(),
                 cost.count,
@@ -1880,13 +1880,15 @@ impl Game {
             0
         };
         let sacrifice = extra.iter().find_map(|part| match part {
-            CostComponent::Sacrifice(cost, _) => Some(cost),
-            CostComponent::ReturnToHand(cost, _) if !cost.predicate.tapped => Some(cost),
+            CostComponent::Sacrifice(cost, _) => Some((How::Sacrificed, cost)),
+            CostComponent::ReturnToHand(cost, _) if !cost.predicate.tapped => {
+                Some((How::Returned, cost))
+            }
             _ => None,
         });
         let food;
-        let (sacrifice, asker) = if let Some(cost) = sacrifice {
-            (cost, Asker::Source(object))
+        let (how, sacrifice, asker) = if let Some((how, cost)) = sacrifice {
+            (how, cost, Asker::Source(object))
         } else if extra
             .iter()
             .any(|part| matches!(part, CostComponent::Forage { .. }))
@@ -1902,12 +1904,12 @@ impl Game {
                 return true;
             }
             food = forage_food_cost();
-            (&food, Asker::Rules)
+            (How::Sacrificed, &food, Asker::Rules)
         } else {
             return payable(self, discarded, None);
         };
         let candidates: Vec<_> = self
-            .sacrifice_candidates(player, &sacrifice.predicate, asker)
+            .cost_candidates(player, how, &sacrifice.predicate, asker)
             .collect();
         payable(self, discarded, Some((&candidates, sacrifice.count)))
     }
@@ -3989,6 +3991,15 @@ impl Game {
             if !self.check_source_condition(condition, player, source) {
                 return Err(AgentError("activation condition does not hold".into()));
             }
+        }
+        // CR 118.3: "sacrifice this" can't be paid by what can't be sacrificed.
+        if ability.sacrifices_source()
+            && self
+                .state
+                .permanent_of(source)
+                .is_some_and(|id| !self.can_be_sacrificed(id))
+        {
+            return Err(AgentError("source can't be sacrificed".into()));
         }
         Ok(())
     }

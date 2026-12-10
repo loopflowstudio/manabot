@@ -2147,7 +2147,10 @@ fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
     let mut fork = game.clone();
     fork.state.advance_step_from(0, [false; 2]);
     assert!(!blue(&fork));
-    assert_eq!(game.state.revisions(), fork.state.revisions());
+    // Only the step moved: the layer board's other inputs didn't.
+    let mut stepped = game.state.revisions();
+    stepped.step += 1;
+    assert_eq!(stepped, fork.state.revisions());
 
     game.scenario_clear_hand(player);
     game.scenario_force_card_in_hand(player, "Gray Ogre")

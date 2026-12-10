@@ -20,6 +20,7 @@ use crate::support::{
     },
 };
 use managym::agent::action::{Action, ActionSpaceKind};
+use managym::flow::combat::AttackTarget;
 use managym::flow::turn::StepKind;
 use managym::flow::{cast_permission::PlayRoute, game::PendingChoice};
 use managym::state::card::Keyword;
@@ -2009,4 +2010,263 @@ fn endure_is_chosen_by_the_enduring_creature_s_controller() {
         assert_eq!(spirits(&s, 1).len(), mode);
         assert!(spirits(&s, 0).is_empty());
     }
+}
+
+fn warriors(s: &Scenario, player: usize) -> Vec<PermanentId> {
+    s.battlefield_permanents_named(player, "Warrior Token")
+}
+
+/// Declare `permanent` as the only attacker, stopping with its trigger stacked.
+fn declare(s: &mut Scenario, permanent: PermanentId) {
+    clear_summoning_sickness(s, permanent);
+    pass_until(s, ActionSpaceKind::DeclareAttacker);
+    attack_with(s, permanent);
+}
+
+fn to_end_step_sacrifice(s: &mut Scenario) {
+    s.advance_to_step(StepKind::End);
+    resolve_top(s);
+}
+
+/// Mobilize N (CR 702.181a): N tapped and attacking 1/1 red Warriors, sacrificed
+/// at the beginning of the next end step.
+#[test]
+fn mobilize_creates_attacking_warriors_and_sacrifices_them_at_the_end_step() {
+    for (name, count) in [
+        ("Dragonback Lancer", 1),
+        ("Dalkovan Packbeasts", 3),
+        ("Nightblade Brigade", 1),
+        ("Shock Brigade", 1),
+        ("Stadium Headliner", 1),
+        ("Voice of Victory", 2),
+        ("Bone-Cairn Butcher", 2),
+        ("Zurgo's Vanguard", 1),
+        ("Venerated Stormsinger", 1),
+        ("Reigning Victor", 1),
+    ] {
+        let mut s = five_color_unfunded_setup(&[name]);
+        let attacker = s.force_permanent_on_battlefield(0, name);
+        declare(&mut s, attacker);
+        resolve_top(&mut s);
+        let tokens = warriors(&s, 0);
+        assert_eq!(tokens.len(), count, "{name}");
+        for &token in &tokens {
+            assert!(tapped(&s, token), "{name}");
+            let combat = s.game().state.combat.as_ref().unwrap();
+            assert!(combat.defender(token).is_some(), "{name}");
+        }
+        to_end_step_sacrifice(&mut s);
+        assert!(warriors(&s, 0).is_empty(), "{name}");
+    }
+}
+
+/// Wizards ruling: X is counted once, as the Mobilize ability resolves.
+#[test]
+fn avenger_of_the_fallen_counts_creature_cards_as_mobilize_resolves() {
+    let mut s = five_color_unfunded_setup(&["Avenger of the Fallen", "Gray Ogre", "Hill Giant"]);
+    let avenger = s.force_permanent_on_battlefield(0, "Avenger of the Fallen");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    declare(&mut s, avenger);
+    plant_in_graveyard(&mut s, 0, "Hill Giant");
+    resolve_top(&mut s);
+    assert_eq!(warriors(&s, 0).len(), 2);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    assert_eq!(warriors(&s, 0).len(), 2);
+}
+
+#[test]
+fn bone_cairn_butcher_gives_only_attacking_tokens_deathtouch() {
+    let mut s = five_color_unfunded_setup(&["Bone-Cairn Butcher"]);
+    let butcher = s.force_permanent_on_battlefield(0, "Bone-Cairn Butcher");
+    declare(&mut s, butcher);
+    resolve_top(&mut s);
+    let token = warriors(&s, 0)[0];
+    assert!(keywords(&s, token).has(Keyword::Deathtouch));
+    assert!(!keywords(&s, butcher).has(Keyword::Deathtouch));
+    s.advance_to_step(StepKind::PostcombatMain);
+    assert!(!keywords(&s, token).has(Keyword::Deathtouch));
+}
+
+#[test]
+fn voice_of_victory_stops_opposing_spells_only_during_your_turn() {
+    let mut s = five_color_unfunded_setup(&["Voice of Victory", "Lightning Strike"]);
+    s.force_permanent_on_battlefield(0, "Voice of Victory");
+    let strike = force_new_card_in_hand(&mut s, 1, "Lightning Strike");
+    s.set_player_mana_pool(1, "RC");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert!(!can_cast(&s, strike));
+}
+
+#[test]
+fn zurgos_vanguard_power_counts_creatures_you_control() {
+    let mut s = five_color_unfunded_setup(&["Zurgo's Vanguard", "Gray Ogre"]);
+    let vanguard = s.force_permanent_on_battlefield(0, "Zurgo's Vanguard");
+    assert_eq!(observed(&s, vanguard).power, 1);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(observed(&s, vanguard).power, 2);
+    declare(&mut s, vanguard);
+    resolve_top(&mut s);
+    assert_eq!(observed(&s, vanguard).power, 3);
+}
+
+#[test]
+fn venerated_stormsinger_drains_for_itself_and_each_other_creature() {
+    let mut s =
+        five_color_unfunded_setup(&["Venerated Stormsinger", "Gray Ogre", "Day of Judgment"]);
+    for name in ["Venerated Stormsinger", "Gray Ogre"] {
+        s.force_permanent_on_battlefield(0, name);
+    }
+    let wrath = force_new_card_in_hand(&mut s, 0, "Day of Judgment");
+    s.set_player_mana_pool(0, "WWCC");
+    cast_card(&mut s, wrath);
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (22, 18));
+}
+
+#[test]
+fn nightblade_brigade_surveils_as_it_enters() {
+    let mut s = five_color_unfunded_setup(&["Nightblade Brigade"]);
+    enter_with_triggers_stacked(&mut s, "Nightblade Brigade");
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+}
+
+/// Mana value 6, paid here with one mana of each color (CR 107.4e).
+#[test]
+fn reigning_victor_pumps_a_creature_and_makes_it_indestructible() {
+    let mut s = five_color_unfunded_setup(&["Reigning Victor", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let victor = force_new_card_in_hand(&mut s, 0, "Reigning Victor");
+    s.set_player_mana_pool(0, "WBR");
+    cast_card(&mut s, victor);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    assert_eq!(observed(&s, ogre).power, 3);
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+}
+
+/// Wizards ruling: the creature count is read as the ability resolves.
+#[test]
+fn stadium_headliner_counts_creatures_as_its_sacrifice_ability_resolves() {
+    let mut s = five_color_unfunded_setup(&["Stadium Headliner", "Gray Ogre", "Hill Giant"]);
+    let headliner = s.force_permanent_on_battlefield(0, "Stadium Headliner");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "RC");
+    activate(&mut s, headliner, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    pay_rest(&mut s);
+    assert!(warriors(&s, 0).is_empty());
+    let ogre = card_of(&s, ogre);
+    move_card(&mut s, ogre, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 0);
+}
+
+/// Wizards ruling: each Warrior picks its own player or planeswalker, and
+/// entering attacking isn't attacking (CR 508.4), so it triggers nothing.
+#[test]
+fn mobilized_warriors_choose_defenders_separately() {
+    let mut s = five_color_unfunded_setup(&["Voice of Victory", "Chandra, Torch of Defiance"]);
+    let voice = s.force_permanent_on_battlefield(0, "Voice of Victory");
+    let chandra = s.force_permanent_on_battlefield(1, "Chandra, Torch of Defiance");
+    s.game_mut().state.permanents[chandra]
+        .as_mut()
+        .unwrap()
+        .counters
+        .change(CounterKind::Loyalty, 4);
+    declare_at_player(&mut s, voice);
+    resolve_top(&mut s);
+    for first in [true, false] {
+        let offers = &s.action_space().actions;
+        assert_eq!(offers.len(), 2, "{offers:?}");
+        s.step_action(usize::from(first));
+    }
+    let combat = s.game().state.combat.as_ref().unwrap();
+    let tokens = warriors(&s, 0);
+    assert_ne!(combat.defender(tokens[0]), combat.defender(tokens[1]));
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+fn declare_at_player(s: &mut Scenario, permanent: PermanentId) {
+    clear_summoning_sickness(s, permanent);
+    pass_until(s, ActionSpaceKind::DeclareAttacker);
+    choose(
+        s,
+        |a| matches!(a, Action::DeclareAttacker { permanent: p, attack: Some(AttackTarget::Player(_)), .. } if *p == permanent),
+    );
+}
+
+/// Zurgo with two mobilized Warriors, their attack over.
+fn zurgo_mobilized(extra: &[&str]) -> (Scenario, PermanentId) {
+    let mut names = vec!["Zurgo, Thunder's Decree"];
+    names.extend(extra);
+    let mut s = five_color_unfunded_setup(&names);
+    let zurgo = s.force_permanent_on_battlefield(0, "Zurgo, Thunder's Decree");
+    declare(&mut s, zurgo);
+    resolve_top(&mut s);
+    (s, zurgo)
+}
+
+/// During your end step Warrior tokens can't be sacrificed (CR 101.2), so the
+/// Mobilize trigger does nothing; the next turn they can be.
+#[test]
+fn zurgo_keeps_mobilized_warriors_through_the_end_step() {
+    let (mut s, _) = zurgo_mobilized(&["Tribute to Hunger"]);
+    to_end_step_sacrifice(&mut s);
+    assert_eq!(warriors(&s, 0).len(), 2);
+    s.advance_to_active_step(1, StepKind::Main);
+    let edict = force_new_card_in_hand(&mut s, 1, "Tribute to Hunger");
+    s.set_player_mana_pool(1, "BCC");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, edict);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    resolve_top(&mut s);
+    // Beside Zurgo, the identical Warriors are offered as one choice again.
+    assert_eq!(s.action_space().actions.len(), 2);
+}
+
+#[test]
+fn zurgo_warriors_are_not_a_payable_sacrifice() {
+    let (mut s, zurgo) = zurgo_mobilized(&["Altar's Reap"]);
+    to_end_step_sacrifice(&mut s);
+    let reap = force_new_card_in_hand(&mut s, 0, "Altar's Reap");
+    s.set_player_mana_pool(0, "BC");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, reap);
+    // Zurgo was the only payable creature: the Warriors aren't offered.
+    assert_eq!(s.action_space().actions.len(), 1);
+    s.step_action(0);
+    let zurgo_object = s.game().state.permanents[zurgo].as_ref();
+    assert!(zurgo_object.is_none());
+    assert_eq!(warriors(&s, 0).len(), 2);
+}
+
+#[test]
+fn zurgo_leaving_before_the_trigger_resolves_loses_the_warriors() {
+    let (mut s, zurgo) = zurgo_mobilized(&[]);
+    s.advance_to_step(StepKind::End);
+    let zurgo = card_of(&s, zurgo);
+    move_card(&mut s, zurgo, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    assert!(warriors(&s, 0).is_empty());
+}
+
+/// A later layer-6 "loses all abilities" removes the Warrior's granted one.
+#[test]
+fn a_warrior_that_loses_all_abilities_after_zurgo_is_sacrificed() {
+    let (mut s, _) = zurgo_mobilized(&["Retro-Mutation"]);
+    s.advance_to_step(StepKind::End);
+    let token = warriors(&s, 0)[0];
+    let aura = force_new_card_in_hand(&mut s, 0, "Retro-Mutation");
+    s.set_player_mana_pool(0, "UCC");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, aura);
+    assert!(s.choose_target(Target::Permanent(token)));
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(warriors(&s, 0).len(), 1);
 }
