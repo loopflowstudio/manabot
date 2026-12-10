@@ -366,12 +366,14 @@ across suspended decisions (CR 608.2b). All target selectors (`Target`,
 `Targets`, `ClauseTarget`, `AllTargets`) read those retained legal slots without
 falling back to the source, triggering context, or another clause; live
 presence checks separately prevent following departed objects (CR 400.7).
-A trigger's controller chooses modes from its `TriggerProgram` before
-choosing targets during placement (CR 700.2b). The stack shows the chosen
-modes. An intervening "if" must hold when the ability fires and again when
-it starts resolving (CR 603.4). Observations project the condition and
-program together as a `TriggerRuleBody`. A suspended resolution shows its
-selected effects, and the trigger stays on the stack until it finishes.
+Spells and triggered abilities both hold a `Program` (`Program::Effects` or
+`Program::Modes`), so a spell or trigger's controller chooses CR 700.2 modes
+from `Program::Modes` before choosing targets during casting or placement
+(CR 601.2b, 700.2b). The stack shows the chosen modes. An intervening "if"
+must hold when the ability fires and again when it starts resolving (CR 603.4).
+Observations project the condition and program together as a `TriggerRuleBody`.
+A suspended resolution shows its selected effects, and the trigger stays on the
+stack until it finishes.
 
 An inherited trigger keeps its source, donor definition and ability slot
 through placement, copying and resolution. Per-turn counts use the source
@@ -436,7 +438,7 @@ viewers can see whether a creature died this turn, including a token or a
 land copying a creature. Exile does not count. The fact resets each turn.
 
 Delayed abilities compose event matching, frequency, expiry, captured subjects
-and a `TriggerProgram`. `CreateDelayedTrigger.event` only matches the event;
+and a `Program`. `CreateDelayedTrigger.event` only matches the event;
 `DelayedFrequency::Once` consumes its watcher on the first match, even if the
 occurrence is countered or later does nothing. `EachMatch` keeps waiting until
 `DelayedExpiry::ThisTurn` removes the watcher at cleanup, or `Never` supplies no
@@ -2544,6 +2546,12 @@ Supported `Decision` kinds and grouped activation thresholds:
 
 ### Resolution choices
 
+Resolution-time pick-one choices (CR 608.2d, such as choosing a zone to search
+or optional "you may" branches) and choice-of-output mana abilities (CR 605.3b)
+use `Effect::ChooseOne` and suspend on `Decision::ChooseOption` (distinct from
+announced CR 700.2 modes on `Program::Modes`, while keeping the wire action
+`Action::ChooseMode` / `ActionSpaceKind::Modal`).
+
 Proliferate offers each permanent and player with counters and a finish action.
 Finishing puts one counter of each existing kind on every chosen recipient as
 one batch. Repeated proliferations open separate choices. When an Aura would
@@ -2710,7 +2718,10 @@ player's entire discard. Titanbones, Towering Heart can trigger when exile
 replaces its discard destination. Jiang Yanggu counts every committed
 discard by its controller that turn, including payments and replaced moves.
 
-`Effect::Discard` prompts a single player with cards in hand directly.
+`Effect::Discard` selects its discarding player(s) with `who: PlayerSelector`
+(defaulting to `You`) and prompts a single player with cards in hand directly;
+discarding already-selected cards uses `Effect::DiscardCards { what }`, keeping
+only objects currently in a hand (CR 701.9a).
 When both players discard, as in Chapter II of The Death of Gwen Stacy,
 they choose privately in active-player order. A player with at most the
 requested count chooses their entire hand automatically. The cards move

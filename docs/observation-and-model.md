@@ -773,7 +773,7 @@ slots on that permanent's face, while
 `AbilityKey` (printed face or acquired grant plus slot) and `0` for delayed or
 reflexive triggers. When waiting, placing, stacked, delayed or Scene trigger
 nodes emit an explicit program, they project `TriggerRuleBody`
-(`intervening_if` alongside `TriggerProgram`; condition-free non-modal bodies
+(`intervening_if` alongside `Program`; condition-free non-modal bodies
 serialize as a bare effect sequence), while resolving `RESOLUTION` frames emit
 flat effect lists because modes and intervening "if" have settled.
 
