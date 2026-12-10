@@ -453,6 +453,7 @@ fn pending_turn_and_combat_schedules_are_part_of_match_identity() {
         .push(managym::flow::turn::AdditionalCombat {
             attackers: None,
             followed_by_main: false,
+            after_main: false,
         });
     assert_ne!(combat.state.deterministic_hash(), hash);
     combat.state.turn.additional_combats.make_mut()[0].attackers =
@@ -536,6 +537,7 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
         target_divisions: Vec::new(),
         attached: None,
         x: 0,
+        linked_set: None,
         loyalty_change: None,
         acquired: None,
         paid: Default::default(),

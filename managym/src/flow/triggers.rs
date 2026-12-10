@@ -351,6 +351,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         }
         TriggerCondition::PutIntoGraveyard { .. } => EventKinds::of(EventKind::CardMoved),
         TriggerCondition::LeavesGraveyard { .. } => EventKinds::of(EventKind::CardsLeftGraveyard),
+        TriggerCondition::PutIntoExile { .. } => EventKinds::of(EventKind::CardsExiled),
         TriggerCondition::SourceDealsDamage | TriggerCondition::SourceDealsCombatDamage => {
             EventKinds::of(EventKind::SourceDealtDamage)
         }
@@ -528,10 +529,6 @@ pub(crate) struct TriggerIndex {
 }
 
 impl TriggerIndex {
-    fn watches(&self, kind: EventKind) -> bool {
-        self.kinds.intersects(EventKinds::of(kind))
-    }
-
     pub(super) fn objects_for(&self, kind: EventKind) -> impl Iterator<Item = ObjectId> + '_ {
         self.sources(EventKinds::of(kind)).map(|entry| entry.object)
     }
@@ -1010,7 +1007,7 @@ impl Game {
         stack_ability: Option<crate::state::game_object::PublicId>,
         exhaust: impl FnOnce(&Self) -> bool,
     ) {
-        if self.trigger_index().watches(EventKind::AbilityActivated) {
+        if self.watches(EventKinds::of(EventKind::AbilityActivated)) {
             let exhaust = exhaust(self);
             self.emit_trigger_event(GameEvent::AbilityActivated {
                 player,
@@ -1025,7 +1022,7 @@ impl Game {
     /// 603.2c). Nothing is recorded unless a "one or more" trigger is watching.
     pub(crate) fn break_simultaneous_batch(&mut self) {
         if !self.state.pending_events.is_empty()
-            && self.trigger_index().watches(EventKind::Simultaneous)
+            && self.watches(EventKinds::of(EventKind::Simultaneous))
         {
             self.emit_trigger_event(GameEvent::BatchBreak);
         }
@@ -1036,8 +1033,53 @@ impl Game {
         self.drain_pending_events(None, &[]);
     }
 
-    pub(super) fn graveyard_departure_sources(&self) -> Vec<TriggerSourceSnapshot> {
-        self.snapshot_lookback_sources(EventKinds::of(EventKind::CardsLeftGraveyard))
+    /// Pre-batch watchers for cards leaving a graveyard or entering exile.
+    pub(super) fn departure_sources(&self) -> Vec<TriggerSourceSnapshot> {
+        self.snapshot_lookback_sources(
+            EventKinds::of(EventKind::CardsLeftGraveyard) | EventKinds::of(EventKind::CardsExiled),
+        )
+    }
+
+    /// One "put into exile" occurrence for every card this batch exiled.
+    fn check_exile_batch_triggers(
+        &mut self,
+        events: &[GameEvent],
+        departure_sources: &[TriggerSourceSnapshot],
+    ) {
+        let mut cards = events.iter().filter_map(|event| match event {
+            GameEvent::CardMoved {
+                object_id,
+                departed,
+                from: Some(from),
+                to: ZoneType::Exile,
+                ..
+            } if *from != ZoneType::Exile
+                && matches!(
+                    self.state.objects.provenance(*object_id),
+                    Some((_, _, ObjectKind::Card))
+                ) =>
+            {
+                Some((departed.unwrap_or(*object_id), *from))
+            }
+            _ => None,
+        });
+        let kind = EventKinds::of(EventKind::CardsExiled);
+        let Some(first) = cards.next() else { return };
+        if departure_sources.is_empty()
+            && self.state.delayed_triggers.is_empty()
+            && !self.watches(kind)
+        {
+            return;
+        }
+        let cards = std::iter::once(first).chain(cards).collect();
+        let event = GameEvent::CardsExiled { cards };
+        // Moves outside a snapshotted batch have no watcher to look back to.
+        if departure_sources.is_empty() {
+            let sources = self.indexed_sources(kind);
+            self.check_triggers_for_event(&event, &sources, None);
+        } else {
+            self.check_triggers_for_event(&event, departure_sources, None);
+        }
     }
 
     /// Leaves-the-battlefield triggers look back to the whole pre-batch
@@ -1045,15 +1087,15 @@ impl Game {
     pub(crate) fn process_event_batch(
         &mut self,
         before: &[TriggerSourceSnapshot],
-        graveyard_sources: &[TriggerSourceSnapshot],
+        departure_sources: &[TriggerSourceSnapshot],
     ) {
-        self.drain_pending_events(Some(before), graveyard_sources);
+        self.drain_pending_events(Some(before), departure_sources);
     }
 
     fn drain_pending_events(
         &mut self,
         before: Option<&[TriggerSourceSnapshot]>,
-        graveyard_sources: &[TriggerSourceSnapshot],
+        departure_sources: &[TriggerSourceSnapshot],
     ) {
         while !self.state.pending_events.is_empty() {
             // Triggered abilities see the designation a storied permanent
@@ -1062,7 +1104,7 @@ impl Game {
             let events = std::mem::take(self.state.pending_events_mut());
             self.check_source_damage_triggers(&events);
             self.check_recipient_damage_triggers(&events);
-            if !graveyard_sources.is_empty() {
+            if !departure_sources.is_empty() {
                 // Each owner's cards that left their graveyard in this batch,
                 // as they were there (CR 603.10a).
                 let mut departed: [Vec<ObjectId>; 2] = Default::default();
@@ -1088,12 +1130,13 @@ impl Game {
                                 owner: PlayerId(seat),
                                 cards,
                             },
-                            graveyard_sources,
+                            departure_sources,
                             None,
                         );
                     }
                 }
             }
+            self.check_exile_batch_triggers(&events, departure_sources);
             let mut prior_controllers: Vec<(ObjectId, PlayerId)> = Vec::new();
             for event in &events {
                 if let GameEvent::ControlChanged { object, from, .. } = event {
@@ -1916,6 +1959,16 @@ impl Game {
                             emit(condition, TriggerMember::Cards(matching));
                         }
                     }
+                }
+            }
+            (TriggerCondition::PutIntoExile { from }, GameEvent::CardsExiled { cards }) => {
+                let matching: Vec<_> = cards
+                    .iter()
+                    .filter(|(_, zone)| from.contains(*zone))
+                    .map(|&(card, _)| card)
+                    .collect();
+                if !matching.is_empty() {
+                    emit(condition, TriggerMember::Cards(matching));
                 }
             }
             (
@@ -3164,10 +3217,29 @@ impl Game {
     /// Current snapshots of the indexed objects with an ability of any of
     /// `kinds`, in object order.
     fn indexed_sources(&self, kinds: EventKinds) -> Vec<TriggerSourceSnapshot> {
+        if !self.watches(kinds) {
+            return Vec::new();
+        }
         self.trigger_index()
             .sources(kinds)
             .map(|entry| entry.snapshot(self))
             .collect()
+    }
+
+    /// Whether any trigger watches any of `kinds`, without sharing the index.
+    fn watches(&self, kinds: EventKinds) -> bool {
+        #[cfg(debug_assertions)]
+        self.validate_derived();
+        let cached = self
+            .derived
+            .borrow_mut()
+            .at(&self.state)
+            .trigger_index
+            .as_ref()
+            .map(|index| index.kinds);
+        cached
+            .unwrap_or_else(|| self.trigger_index().kinds)
+            .intersects(kinds)
     }
 
     /// Trigger candidates at the current source and characteristic revisions.
@@ -3961,6 +4033,7 @@ impl Game {
                     owner,
                     cast_from,
                     cast_outside_hand,
+                    not_owned_by_caster,
                 },
                 GameEvent::SpellCast {
                     object_id: object,
@@ -3976,6 +4049,7 @@ impl Game {
                 });
                 who.includes(source_controller, caster)
                     && owner.includes(source_controller, self.state[*object].owner)
+                    && (!not_owned_by_caster || self.state[*object].owner != caster)
                     && cast_from.is_none_or(|zone| {
                         self.spell_on_stack(*object)
                             .is_some_and(|spell| spell.cast_from == zone)

@@ -8,6 +8,7 @@ use super::ledger_guard::{
 
 // Deduplicated WotC ruling counts from the scoped live census, including reprints.
 const CLOSED_SETS: &[(&str, &str, usize)] = &[
+    ("dft", "Aetherdrift", 474),
     ("fdn", "Foundations", 822),
     ("fin", "Final Fantasy", 1058),
     ("fra", "Reality Fracture", 703),

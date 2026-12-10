@@ -2340,6 +2340,7 @@ fn graveyard_target_power_uses_departed_and_pending_sources() {
         &requirement,
         &targeting,
         source,
+        None,
         0,
         crate::state::payment::PaymentReceipt::none(),
         false,
@@ -2354,6 +2355,7 @@ fn graveyard_target_power_uses_departed_and_pending_sources() {
         &requirement,
         &targeting,
         source,
+        None,
         0,
         crate::state::payment::PaymentReceipt::none(),
         false,
@@ -3515,6 +3517,7 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
         targets: SpellTargetFilter::Any,
         cast_from: None,
         cast_outside_hand: false,
+        not_owned_by_caster: false,
     };
     let event = GameEvent::SpellCast {
         object_id: second,

@@ -886,6 +886,7 @@ impl Game {
                     requirement,
                     &targeting,
                     identity,
+                    None,
                     x,
                     &frame.spent,
                     false,
@@ -1332,6 +1333,7 @@ impl Game {
                         target_divisions: Vec::new(),
                         attached: None,
                         x: i32::from(x),
+                        linked_set: None,
                         loyalty_change: ability
                             .and_then(|ability| ability.loyalty_cost())
                             .map(|cost| cost.counter_change(i32::from(x))),

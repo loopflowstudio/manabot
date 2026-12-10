@@ -132,6 +132,7 @@ _STAGES = frozenset(
         "discard",
         "select_milled",
         "select_cards",
+        "as_enters_exile",
         "entry_choice",
         "order_entry_choices",
         "order_replacement",
@@ -564,6 +565,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "MinBlockers": f"can't be blocked except by {effect.amount} or more creatures",
         "CantBeAttackedByMoreThanOne": "can't be attacked by more than one creature",
         "CantAttackOrBlock": "can't attack or block",
+        "CantBeAttacked": "can't be attacked",
         "CantAttack": "can't attack",
         "CantAttackAlone": "can't attack alone",
         "AttacksEachCombat": "attacks each combat if able",
@@ -590,6 +592,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "ExileIfWouldLeave": "exiled instead if it would leave the battlefield",
         "KeepUnspentMana": f"keeps unspent {(effect.color or '').lower()} mana",
         "NoMaximumHandSize": "no maximum hand size",
+        "NoManaCost": "has no mana cost",
         "NextCreatureCastFlash": (
             "the next creature card played can be played as though it had flash"
         ),
@@ -1016,8 +1019,12 @@ class _Renderer:
             details.append(f"E{slot}: {self.fact_reference(reference)}")
         if relation.attackers is not None:
             details.append(f"only {relation.attackers} may attack")
-        if relation.kind == 12 and relation.decision:
-            details.append("followed by an additional main phase")
+        if relation.kind == 12:
+            # `continuation.rs` packs the two schedule facts into bits.
+            if relation.decision & 1:
+                details.append("followed by an additional main phase")
+            if relation.decision & 2:
+                details.append("after this main phase (no intervening main phase)")
         if relation.trigger_damage:
             details.append(f"triggering event dealt {relation.trigger_damage} damage")
         if relation.source_transforms:
@@ -1337,9 +1344,7 @@ class _Renderer:
             if permanent.class_level:
                 optional += f"; class level {permanent.class_level}"
             if permanent.chosen_modes:
-                optional += (
-                    f"; modes already chosen {sorted(permanent.chosen_modes)}"
-                )
+                optional += f"; modes already chosen {sorted(permanent.chosen_modes)}"
             if permanent.counters_put_this_turn:
                 kinds = ", ".join(
                     kind.replace("_", " ") for kind in permanent.counters_put_this_turn

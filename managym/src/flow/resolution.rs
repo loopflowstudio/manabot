@@ -1,6 +1,7 @@
 use super::history_reads::PlayerHistoryFact;
 use crate::state::ability::{
-    Actor, InlineTrigger, ObjectClause, TriggerCondition, TriggerEvent, TriggerProgram, TurnStep,
+    AbilitySet, Actor, InlineTrigger, ObjectClause, TriggerCondition, TriggerEvent, TriggerProgram,
+    TurnStep,
 };
 use crate::state::permission::PlayDuration;
 // resolution.rs
@@ -1501,6 +1502,22 @@ impl Game {
         }
     }
 
+    /// What the ability on `object` that brought `linked_set` with it names as
+    /// exiled; without one, the set of the object's printed abilities.
+    pub(crate) fn linked_with(
+        &self,
+        object: ObjectId,
+        linked_set: Option<AbilitySet>,
+    ) -> crate::state::ability::LinkedAbilitySource {
+        linked_set.map_or_else(
+            || self.linked_to_printed(object),
+            |set| crate::state::ability::LinkedAbilitySource {
+                creator: object,
+                set,
+            },
+        )
+    }
+
     /// The printed ability set of `object`'s face now (or as it last
     /// existed), else its base card (CR 607.1a).
     pub(crate) fn printed_ability_set(
@@ -1592,6 +1609,12 @@ impl Game {
         // CR 113.7a: an activated ability exists independently of its source.
         // Source-relative effects still require the original battlefield object;
         // independent effects (such as drawing) resolve after that object leaves.
+        // CR 607.5: a retained ability reads the set it brought with it.
+        let (linked_face, linked_grant) = match ability.linked_set {
+            Some(AbilitySet::Printed(face)) => (face, None),
+            Some(AbilitySet::Acquired(key)) => (ability.source_definition_id, Some(key)),
+            Some(AbilitySet::Activated(_)) | None => (ability.source_definition_id, None),
+        };
         let frame = EffectFrame {
             program,
             copiable_ability: ability.copiable_ability,
@@ -1605,10 +1628,10 @@ impl Game {
                 .acquired
                 .and_then(|grant| grant.attachment)
                 .map(|attachment| attachment.grantor),
-            acquired: ability.acquired.map(|grant| grant.key),
+            acquired: linked_grant.or(ability.acquired.map(|grant| grant.key)),
             // The face it was activated from: a linked exile pairs with that
             // face's abilities even if the source turns over first (CR 607.2a).
-            ability_face: Some(ability.source_definition_id),
+            ability_face: Some(linked_face),
             completion: FrameCompletion::Ability(ability.id),
             resolutions_this_turn,
             ..EffectFrame::for_stack(ability.controller, effects, targets)
@@ -1736,6 +1759,7 @@ impl Game {
                             req,
                             &targeting,
                             source,
+                            stacked.linked_set(),
                             stacked.x(),
                             stacked.spent(),
                             stacked.follows_departure(),
@@ -2309,7 +2333,42 @@ impl Game {
             (ObjectSelector::Union(members), _) => {
                 select_union(members, |member| self.continuous_affected(member, frame))
             }
-            _ => self.resolve_affected(what, frame),
+            _ => match frame.slots(what) {
+                // A continuous effect may name a graveyard card (embalm).
+                Some(slots) => slots
+                    .filter_map(|slot| match slot.target {
+                        Target::GraveyardCard(object) => self
+                            .target_is_present(slot.target)
+                            .then_some(Affected::Object(object)),
+                        target => self.affected_target(target),
+                    })
+                    .collect(),
+                None => self.resolve_affected(what, frame),
+            },
+        }
+    }
+
+    /// Each card's embalm cost is its own mana cost; a card without one has
+    /// an unpayable cost (CR 118.6) and gets nothing to activate.
+    fn grant_embalm(
+        &mut self,
+        frame: &EffectFrame,
+        affected: Vec<Affected>,
+        duration: EffectDuration,
+    ) {
+        for card in affected {
+            let Affected::Object(object) = card else {
+                continue;
+            };
+            if let Some(cost) = self.state[object].mana_cost.clone() {
+                let embalm = crate::state::card::ActivatedAbilityDefinition::embalm(cost);
+                self.apply_continuous_in_frame(
+                    frame,
+                    vec![card],
+                    Modification::GrantActivated(Box::new(embalm)),
+                    duration,
+                );
+            }
         }
     }
 
@@ -2374,6 +2433,15 @@ impl Game {
                         Some(crate::state::permanent::EntryChoice::Color(color)),
                     ) => Modification::SetColors([*color].into_iter().collect()),
                     (Modification::SetChosenColor, _) => return None,
+                    (
+                        Modification::AddChosenCreatureType,
+                        Some(crate::state::permanent::EntryChoice::CreatureType(name)),
+                    ) => Modification::AddSubtypes(vec![name.clone()]),
+                    (Modification::AddChosenCreatureType, _) => return None,
+                    (Modification::GrantEmbalm, _) => {
+                        self.grant_embalm(frame, affected, *duration);
+                        return None;
+                    }
                     (modification, _) => {
                         modification.resolve(|value| self.effect_value(value, frame))
                     }
@@ -3104,6 +3172,13 @@ impl Game {
                 } else {
                     self.select(from, frame)
                 };
+                // Choosing from another player's hand is looking at it; a
+                // random pick looks at nothing.
+                if let Some((owner, ZoneType::Hand)) = self.selection_zone(from, frame) {
+                    if !*random && owner != frame.controller {
+                        self.remember_hand(owner);
+                    }
+                }
                 let library_top = from.is_library_top();
                 // Whose library the chooser looks into; only a player's own
                 // look is that player's memory of it.
@@ -3369,15 +3444,17 @@ impl Game {
             Effect::AdditionalCombatPhase {
                 attackers,
                 followed_by_main,
+                after_main,
             } => {
                 // CR 500.8: "after this main phase" adds nothing outside a main phase.
-                if *followed_by_main && !self.state.turn.can_cast_sorceries() {
+                if (*followed_by_main || *after_main) && !self.state.turn.can_cast_sorceries() {
                     return None;
                 }
                 self.state
                     .push_additional_combat(crate::flow::turn::AdditionalCombat {
                         attackers: attackers.clone(),
                         followed_by_main: *followed_by_main,
+                        after_main: *after_main,
                     });
                 None
             }
@@ -3820,10 +3897,14 @@ impl Game {
                 frame.this_way = objects;
                 None
             }
-            Effect::RevealUntil { predicate, effects } => {
+            Effect::RevealUntil {
+                predicate,
+                count,
+                effects,
+            } => {
                 let (found, passed) =
-                    self.reveal_until(frame.controller, predicate, Asker::Frame(frame));
-                frame.select_scope(found.into_iter().collect(), passed, None, effects.clone());
+                    self.reveal_until(frame.controller, predicate, *count, Asker::Frame(frame));
+                frame.select_scope(found, passed, None, effects.clone());
                 None
             }
             Effect::ExileUntil {
@@ -5543,12 +5624,19 @@ impl Game {
             targets @ (ObjectSelector::Target(_)
             | ObjectSelector::Targets
             | ObjectSelector::ClauseTarget(_)
-            | ObjectSelector::AllTargets) => frame
-                .slots(targets)
-                .into_iter()
-                .flatten()
-                .filter_map(|slot| self.present_target_object(slot.target))
-                .collect(),
+            | ObjectSelector::AllTargets) => {
+                let mut objects: Vec<ObjectId> = Vec::new();
+                for slot in frame.slots(targets).into_iter().flatten() {
+                    if let Some(object) = self.present_target_object(slot.target) {
+                        // One object can be the target of several clauses
+                        // (CR 115.3); it is still one object.
+                        if !objects.contains(&object) {
+                            objects.push(object);
+                        }
+                    }
+                }
+                objects
+            }
             ObjectSelector::TargetAndSameName(_) => {
                 let target = match self.present_primary_target(frame) {
                     Some(Target::Permanent(target)) => target,
@@ -6188,17 +6276,18 @@ impl Game {
         &'a self,
         requirement: &'a TargetRequirement,
         source: AbilitySource,
+        linked_set: Option<AbilitySet>,
         targeting: TargetingSource,
         x: i32,
         spent: &'a PaymentReceipt,
         follows_departure: bool,
     ) -> impl Iterator<Item = Target> + 'a {
-        let linked = self.linked_to_printed(source.object());
+        let linked = self.linked_with(source.object(), linked_set);
         self.target_candidates(&requirement.spec, targeting.controller, Some(linked))
             .filter(self.target_clause_filter(
                 requirement,
                 targeting,
-                Asker::Source(source.object()),
+                Asker::Linked(linked),
                 Some(source),
                 x,
                 spent,
@@ -6213,6 +6302,7 @@ impl Game {
         requirement: &TargetRequirement,
         targeting: &TargetingSource,
         source: AbilitySource,
+        linked_set: Option<AbilitySet>,
         x: i32,
         spent: &PaymentReceipt,
         follows_departure: bool,
@@ -6220,7 +6310,7 @@ impl Game {
         self.target_clause_filter(
             requirement,
             *targeting,
-            Asker::Source(source.object()),
+            Asker::Linked(self.linked_with(source.object(), linked_set)),
             Some(source),
             x,
             spent,

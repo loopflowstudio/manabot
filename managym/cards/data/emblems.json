@@ -125,5 +125,37 @@
       }
     ],
     "text_box": "Creatures you control get +2/+2 and have vigilance, trample, and indestructible."
+  },
+  {
+    "key": "emblem.chandra_spark_hunter",
+    "label": "Emblem — Chandra, Spark Hunter",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Artifact"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 3,
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever an artifact you control enters, this emblem deals 3 damage to any target."
   }
 ]

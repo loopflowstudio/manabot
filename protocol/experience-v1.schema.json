@@ -550,6 +550,10 @@
     "CombatView": {
       "type": "object",
       "properties": {
+        "after_main": {
+          "description": "Pending: it begins when the current main phase ends, with no main\nphase between it and the next combat.",
+          "type": "boolean"
+        },
         "attackers": {
           "description": "Rules-derived predicate description. Absent means no extra restriction;\nordinary native attack legality still applies.",
           "type": [

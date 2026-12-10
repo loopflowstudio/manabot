@@ -583,6 +583,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             targets,
             cast_from,
             cast_outside_hand,
+            not_owned_by_caster,
         } => {
             let spell = describe_play_origin(
                 predicate_description(predicate, "spell"),
@@ -594,6 +595,11 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 Actor::AnyPlayer => spell,
                 Actor::You => format!("{spell} you own"),
                 Actor::Opponent => format!("{spell} you don't own"),
+            };
+            let spell = if *not_owned_by_caster {
+                format!("{spell} that player doesn't own")
+            } else {
+                spell
             };
             let spell = match targets {
                 SpellTargetFilter::Any => spell,
@@ -738,6 +744,17 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                     predicate_description(predicate, "cards")
                 ),
             }
+        }
+        TriggerCondition::PutIntoExile { from } => {
+            let zones: Vec<_> = from.iter().map(|zone| match zone {
+                ZoneType::Graveyard => "graveyards".to_string(),
+                ZoneType::Battlefield => "the battlefield".to_string(),
+                zone => zone_phrase(zone).to_string(),
+            }).collect();
+            format!(
+                "Whenever one or more cards are put into exile from {}",
+                zones.join(" and/or ")
+            )
         }
         TriggerCondition::SourceDealsDamage => "this source deals damage".into(),
         TriggerCondition::SourceDealsCombatDamage => {
@@ -1366,6 +1383,19 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::TriggeringHadCounters => "it had counters on it".into(),
         Condition::TriggeringMatches(predicate) => {
             format!("it was {}", predicate_description(predicate, "permanent"))
+        }
+        Condition::MovedMatching { whose, predicate } => {
+            let whose = if whose.is_any() {
+                ""
+            } else if *whose == Whose::controlled_by(Actor::You) {
+                " you controlled"
+            } else {
+                " of that player"
+            };
+            format!(
+                "{}{whose} was moved this way",
+                with_indefinite_article(&predicate_description(predicate, "permanent"))
+            )
         }
         Condition::CardsThisWayMatch(predicate) => format!(
             "the cards found this way include a {}",
@@ -2377,6 +2407,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             let r = operand(right);
             match op {
                 ArithmeticOp::Add => format!("{l} plus {r}"),
+                ArithmeticOp::Rem => format!("the remainder of {l} divided by {r}"),
                 ArithmeticOp::Sub if **left == EffectValue::Fixed(0) => format!("minus {r}"),
                 ArithmeticOp::Sub => format!("{l} minus {r}"),
                 ArithmeticOp::Mul => format!("{l} times {r}"),
@@ -3399,6 +3430,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         AdditionalCombatPhase { followed_by_main: true, .. } => {
             "After this main phase, there is an additional combat phase followed by an additional main phase".into()
         }
+        AdditionalCombatPhase { after_main: true, .. } => {
+            "After this main phase, there is an additional combat phase".into()
+        }
         AdditionalCombatPhase { attackers, .. } => match attackers {
             None => "After this phase, there is an additional combat phase".into(),
             Some(predicate) => format!(
@@ -3511,9 +3545,16 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         RestoreController(_) => return None,
         ShuffleGraveyardIntoLibrary => "Shuffle your graveyard into your library".to_string(),
         Reveal { what } => format!("Reveal {}", selector_description(triggering, what)),
-        RevealUntil { predicate, effects } => format!(
-            "Reveal cards from the top of your library until you reveal a {} card: {}",
-            predicate_description(predicate, "card"),
+        RevealUntil {
+            predicate,
+            count,
+            effects,
+        } => format!(
+            "Reveal cards from the top of your library until you reveal {}: {}",
+            match count {
+                1 => with_indefinite_article(&predicate_description(predicate, "card")),
+                count => format!("{count} {}s", predicate_description(predicate, "card")),
+            },
             effects_description_in(triggering, effects)
         ),
         ExileUntil { player, until, effects, .. } => format!(
@@ -3873,6 +3914,11 @@ fn continuous_description_in(
                 .join(" and ")
         ),
         Modification::SetChosenColor => format!("{subject} becomes the chosen color{until}"),
+        Modification::GrantEmbalm => format!("{subject} gains embalm{until}"),
+        Modification::AddChosenCreatureType => {
+            format!("{subject} becomes the chosen creature type{until}")
+        }
+        Modification::NoManaCost => format!("{subject} has no mana cost{until}"),
         Modification::AddColors(colors) => format!(
             "{subject} is also {}{until}",
             colors
@@ -3976,6 +4022,7 @@ fn continuous_description_in(
             Restriction::CantBeAttackedByMoreThanOne => {
                 format!("{subject} can't be attacked by more than one creature each combat{until}")
             }
+            Restriction::CantBeAttacked => format!("{subject} can't be attacked{until}"),
             Restriction::AttacksEachCombat => {
                 format!("{subject} attacks each combat if able{until}")
             }
@@ -4682,6 +4729,7 @@ mod tests {
                     nth: Some(2),
                     cast_from: None,
                     cast_outside_hand: false,
+                    not_owned_by_caster: false,
                 },
                 "Whenever an opponent casts their second creature spell each turn",
             ),
@@ -5012,6 +5060,7 @@ mod tests {
                     targets: SpellTargetFilter::Any,
                     cast_from: None,
                     cast_outside_hand: false,
+                    not_owned_by_caster: false,
                 },
                 intervening_if: None,
                 program: vec![

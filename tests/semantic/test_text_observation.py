@@ -2780,6 +2780,72 @@ def test_waves_of_aggression_extra_combat_states_its_followup_main_phase() -> No
     )
 
 
+def _play_until(env: managym.Env, picks: tuple[str, ...], marker: str) -> TextDecision:
+    """Take each named offer when it appears, otherwise do the quiet thing,
+    until the decision text states `marker`."""
+    waiting = list(picks)
+    for _ in range(60):
+        decision = capture_text_decision(env)
+        if marker in decision.text:
+            return decision
+        offers = [action.description for action in decision.actions]
+        chosen = next(
+            (i for i, text in enumerate(offers) if waiting and waiting[0] in text),
+            None,
+        )
+        if chosen is None:
+            chosen = next(
+                (
+                    i
+                    for i, text in enumerate(offers)
+                    if text.startswith(("Pass", "Do not"))
+                ),
+                0,
+            )
+        else:
+            waiting.pop(0)
+        submit_response(env, decision, decision.actions[chosen].reference)
+    raise AssertionError(f"never reached {marker!r}")
+
+
+def test_full_throttle_queued_combats_state_no_intervening_main_phase() -> None:
+    env = priority_root(("Full Throttle",), ("Mountain",) * 6)
+    decision = _play_until(env, ("(Full Throttle)",), "no intervening main phase")
+    assert "followed by an additional main phase" not in decision.text
+
+
+def test_an_embalmed_token_states_that_it_has_no_mana_cost() -> None:
+    env = priority_root(
+        ("Lightning Bolt",),
+        ("Cursecloth Wrappings", "Gray Ogre") + ("Mountain",) * 6,
+    )
+    picks = (
+        "(Lightning Bolt)",
+        "(Gray Ogre)",
+        "(Cursecloth Wrappings)",
+        "(Gray Ogre)",
+        "(Gray Ogre); ability",
+    )
+    _play_until(env, picks, "is also Zombie and has no mana cost")
+
+
+def test_mimeoplasm_entry_exile_choice_reaches_text() -> None:
+    env = priority_root(
+        ("Lightning Bolt", "Mimeoplasm, Revered One"),
+        ("Gray Ogre", "Mountain", "Forest", "Swamp", "Island", "Swamp", "Island"),
+    )
+    picks = ("(Lightning Bolt)", "(Gray Ogre)", "(Mimeoplasm", "X = 1")
+    decision = _play_until(env, picks, "Choose cards to exile as this enters")
+    assert any("Gray Ogre" in action.description for action in decision.actions)
+
+    # The retained `{2}` stays readable on the stack and on the copy.
+    activation = "(Mimeoplasm, Revered One); ability"
+    picks = ("Gray Ogre", activation, "(Gray Ogre)")
+    stacked = _play_until(env, picks, "copy of D")
+    _assert_policy_input_holds_the_decision(env, stacked)
+    decision_surface_view(env, env.current_agent_index())
+
+
 def test_sozin_search_plays_through_text_policy_and_academy_projection() -> None:
     env = priority_root(("The Rise of Sozin",), ("Swamp",) * 6, opponent=("Gray Ogre",))
     raw = env.scenario_refresh()

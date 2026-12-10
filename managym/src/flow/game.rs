@@ -696,7 +696,8 @@ impl DivisionParent {
     }
 }
 
-/// A live announcement keeps the grant provenance that catalog definitions omit.
+/// A live announcement keeps the grant provenance and linked set that catalog
+/// definitions omit.
 pub(super) fn serialize_announced_ability<S: serde::Serializer>(
     ability: &impl Borrow<ActivatedAbilityDefinition>,
     serializer: S,
@@ -706,12 +707,15 @@ pub(super) fn serialize_announced_ability<S: serde::Serializer>(
         definition: &'a ActivatedAbilityDefinition,
         #[serde(skip_serializing_if = "Option::is_none")]
         acquired: Option<AbilityGrant>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        linked_set: Option<crate::state::ability::AbilitySet>,
     }
     let definition = ability.borrow();
     serde::Serialize::serialize(
         &AnnouncedAbility {
             definition,
             acquired: definition.acquired,
+            linked_set: definition.linked_set,
         },
         serializer,
     )

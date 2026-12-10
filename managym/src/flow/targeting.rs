@@ -291,10 +291,15 @@ impl Game {
             }
             None => self.targeting_source(player, identity.object()),
         };
+        let linked_set = match context.producer {
+            TargetProducer::Activation { ability, .. } => ability.linked_set,
+            _ => None,
+        };
         let raw = |requirement| {
             self.targets_for_characteristics(
                 requirement,
                 identity,
+                linked_set,
                 targeting,
                 context.x,
                 context.spent,
