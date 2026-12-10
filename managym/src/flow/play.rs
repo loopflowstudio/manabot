@@ -1850,7 +1850,8 @@ impl Game {
             XAnnouncements::Scan(range) => (*range.start()..=limit.min(*range.end()), false),
         };
         // Payability is monotone in X only once the mana value reaches the
-        // restriction (CR 106.6): below it, probe every announcement.
+        // restriction (CR 106.6): below `reach`, an unpayable X is a gap
+        // rather than the end.
         let reach = spell.mana_cost.as_ref().map_or(0, |cost| {
             if cost.x == 0 {
                 0
@@ -1860,9 +1861,9 @@ impl Game {
         });
         let board = self.layer_board();
         candidates
-            .take_while(move |&x| checked || x < reach.max(1) || payable(x))
+            .take_while(move |&x| checked || x == 0 || x < reach || payable(x))
             // `take_while` already probed everything from `reach` up.
-            .filter(move |&x| checked || x >= reach.max(1) || (x == 0 && reach == 0) || payable(x))
+            .filter(move |&x| checked || x >= reach || payable(x))
             .filter(move |&x| {
                 let prohibitions = &board.play_rules[player.0].cast_prohibitions;
                 prohibitions.is_empty()
