@@ -8,14 +8,14 @@ use crate::support::{
     },
     inspect::{
         assert_choice_contract, can_activate, can_cast, card_of, counters_of, has_action, library,
-        library_card, library_top, mode_labels, now, object_public_id, offer_labels, offered_cards, zone_of,
-        offered_targets, tap_pays_choice, tapped, top_spell,
+        library_card, library_top, mode_labels, now, object_public_id, offer_labels, offered_cards,
+        offered_targets, tap_pays_choice, tapped, top_spell, zone_of,
     },
     play::{
-        activate, activate_card, attack_with, attack_with_group, bolt, cast_card, cast_owned, castable, choose,
-        choose_entry_value, choose_mode, enter_and_settle, enter_until_target, fork_choosing, move_and_settle,
-        pass_until, pay_rest, resolve_everything, resolve_top, select_card, settle,
-        spend_colorless, tap_for_mana, target_opponent,
+        activate, activate_card, attack_with, attack_with_group, bolt, cast_card, cast_owned,
+        castable, choose, choose_entry_value, choose_mode, enter_and_settle, enter_until_target,
+        fork_choosing, move_and_settle, pass_until, pay_rest, resolve_everything, resolve_top,
+        select_card, settle, spend_colorless, tap_for_mana, target_opponent,
     },
 };
 use managym::{
@@ -8190,13 +8190,17 @@ fn keep_out_damages_a_tapped_creature_or_destroys_an_enchantment() {
         let mut s = five_color_setup(&["Keep Out", "Hill Giant", "Raiding Schemes"]);
         let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
         let untapped = s.force_permanent_on_battlefield(1, "Hill Giant");
-        s.game_mut().state.permanents[giant].as_mut().unwrap().tapped = true;
+        s.game_mut().state.permanents[giant]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
         let schemes = s.force_permanent_on_battlefield(1, "Raiding Schemes");
         let spell = force_new_card_in_hand(&mut s, 0, "Keep Out");
         cast_card(&mut s, spell);
-        choose(&mut s, |a| {
-            matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode)
-        });
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode),
+        );
         let victim = if mode == 0 { giant } else { schemes };
         assert!(!s.choose_target(Target::Permanent(untapped)));
         assert!(s.choose_target(Target::Permanent(victim)));
@@ -8284,7 +8288,12 @@ fn pestered_wellguard_makes_a_faerie_when_it_becomes_tapped() {
 /// counters to copy the next instant or sorcery.
 #[test]
 fn rimefire_torque_charges_on_the_chosen_type_and_copies_the_next_spell() {
-    let mut s = five_color_setup(&["Rimefire Torque", "Raging Goblin", "Gray Ogre", "Divination"]);
+    let mut s = five_color_setup(&[
+        "Rimefire Torque",
+        "Raging Goblin",
+        "Gray Ogre",
+        "Divination",
+    ]);
     cast_owned(&mut s, "Rimefire Torque");
     spend_colorless(&mut s);
     resolve_top(&mut s);
@@ -8433,4 +8442,315 @@ fn tributary_vaulter_pumps_another_merfolk_when_tapped() {
     assert!(s.choose_target(Target::Permanent(merfolk)));
     resolve_everything(&mut s);
     assert_eq!(pt_of(&s, merfolk), (4, 3));
+}
+
+/// Cast player 0's `name` from hand at `target` and resolve everything.
+fn cast_at_and_resolve(s: &mut Scenario, name: &str, target: Target) {
+    let card = force_new_card_in_hand(s, 0, name);
+    cast_card(s, card);
+    assert!(s.choose_target(target));
+    spend_colorless(s);
+    resolve_everything(s);
+}
+
+#[test]
+fn crossroads_watcher_and_virulent_emissary_see_another_creature_enter() {
+    let mut s = five_color_setup(&["Crossroads Watcher", "Virulent Emissary", "Gray Ogre"]);
+    let watcher = s.force_permanent_on_battlefield(0, "Crossroads Watcher");
+    enter_and_settle(&mut s, "Virulent Emissary");
+    assert_eq!(
+        pt_of(&s, watcher),
+        (4, 3),
+        "the Emissary is another creature"
+    );
+    s.assert_life(0, 20);
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(pt_of(&s, watcher), (5, 3));
+    s.assert_life(0, 21);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(pt_of(&s, watcher), (3, 3));
+}
+
+#[test]
+fn elder_auntie_and_flamekin_gildweaver_make_their_tokens() {
+    let mut s = five_color_setup(&["Elder Auntie", "Flamekin Gildweaver"]);
+    enter_and_settle(&mut s, "Elder Auntie");
+    enter_and_settle(&mut s, "Flamekin Gildweaver");
+    assert_eq!(battlefield_count(&s, 0, "Goblin Token"), 1);
+    assert_eq!(battlefield_count(&s, 0, "Treasure Token"), 1);
+}
+
+/// Enraged Flamecaster and Kulrath Mystic care only about mana value 4 or
+/// greater.
+#[test]
+fn big_spells_trigger_flamecaster_and_mystic() {
+    for (spell, big) in [("Gray Ogre", false), ("Hill Giant", true)] {
+        let mut s = five_color_setup(&[
+            "Enraged Flamecaster",
+            "Kulrath Mystic",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
+        s.force_permanent_on_battlefield(0, "Enraged Flamecaster");
+        let mystic = s.force_permanent_on_battlefield(0, "Kulrath Mystic");
+        cast_owned(&mut s, spell);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        s.assert_life(1, if big { 18 } else { 20 });
+        assert_eq!(pt_of(&s, mystic), if big { (4, 4) } else { (2, 4) });
+        assert_eq!(has_keyword(&s, mystic, Keyword::Vigilance), big);
+    }
+}
+
+#[test]
+fn flame_chain_mauler_pump_and_menace_end_at_cleanup() {
+    let mut s = five_color_setup(&["Flame-Chain Mauler"]);
+    let mauler = s.force_permanent_on_battlefield(0, "Flame-Chain Mauler");
+    activate(&mut s, mauler, 0);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(pt_of(&s, mauler), (3, 2));
+    assert!(has_keyword(&s, mauler, Keyword::Menace));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(pt_of(&s, mauler), (2, 2));
+    assert!(!has_keyword(&s, mauler, Keyword::Menace));
+}
+
+#[test]
+fn flaring_cinder_may_discard_to_draw() {
+    for discard in [false, true] {
+        let mut s = five_color_setup(&["Flaring Cinder", "Gray Ogre"]);
+        clear_hand(&mut s, 0);
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let size = library(&s, 0).len();
+        let id = library_card(&s, 0, "Flaring Cinder");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        if discard {
+            select_card(&mut s, ogre);
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        resolve_everything(&mut s);
+        // The Cinder came out of the library either way.
+        assert_eq!(library(&s, 0).len(), size - 1 - usize::from(discard));
+    }
+}
+
+#[test]
+fn gilt_leafs_embrace_grants_indestructible_only_this_turn() {
+    let mut s = five_color_setup(&["Gilt-Leaf's Embrace", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast_at_and_resolve(&mut s, "Gilt-Leaf's Embrace", Target::Permanent(ogre));
+    assert_eq!(pt_of(&s, ogre), (4, 2));
+    assert!(has_keyword(&s, ogre, Keyword::Indestructible));
+    assert!(has_keyword(&s, ogre, Keyword::Trample));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!has_keyword(&s, ogre, Keyword::Indestructible));
+    assert_eq!(pt_of(&s, ogre), (4, 2));
+}
+
+#[test]
+fn great_forest_druid_adds_one_mana_of_any_color() {
+    let mut s = five_color_unfunded_setup(&["Great Forest Druid"]);
+    s.allow_priority_floats();
+    let druid = s.force_permanent_on_battlefield(0, "Great Forest Druid");
+    clear_summoning_sickness(&mut s, druid);
+    activate(&mut s, druid, 0);
+    choose_mode(&mut s, 2);
+    assert!(tapped(&s, druid));
+    let pool = &s.game().state.players[0].mana_pool;
+    assert_eq!(pool.total(), 1);
+}
+
+/// Impolite Entrance, Reckless Ransacking and Tweeze: an illegal target
+/// fizzles the whole spell, so nothing else happens either.
+#[test]
+fn spells_with_one_illegal_target_do_nothing() {
+    for name in ["Impolite Entrance", "Reckless Ransacking", "Tweeze"] {
+        let mut s = five_color_setup(&[name, "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, name);
+        let size = library(&s, 0).len();
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        let card = card_of(&s, ogre);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        assert_eq!(library(&s, 0).len(), size, "{name}");
+        assert_eq!(battlefield_count(&s, 0, "Treasure Token"), 0, "{name}");
+    }
+}
+
+#[test]
+fn impolite_entrance_and_reckless_ransacking_resolve() {
+    let mut s = five_color_setup(&["Impolite Entrance", "Reckless Ransacking", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let size = library(&s, 0).len();
+    cast_at_and_resolve(&mut s, "Impolite Entrance", Target::Permanent(ogre));
+    assert!(has_keyword(&s, ogre, Keyword::Haste));
+    assert!(has_keyword(&s, ogre, Keyword::Trample));
+    // One card left the library to be cast and one was drawn.
+    assert_eq!(library(&s, 0).len(), size - 2);
+    cast_at_and_resolve(&mut s, "Reckless Ransacking", Target::Permanent(ogre));
+    assert_eq!(pt_of(&s, ogre), (5, 4));
+    assert_eq!(battlefield_count(&s, 0, "Treasure Token"), 1);
+}
+
+/// Lys Alana Informant surveils and Noggle Robber makes a Treasure both when
+/// they enter and when they die.
+#[test]
+fn informant_and_robber_trigger_on_entry_and_death() {
+    let mut s = five_color_setup(&["Lys Alana Informant", "Noggle Robber", "Gray Ogre"]);
+    let robber = enter_and_settle(&mut s, "Noggle Robber");
+    move_and_settle(&mut s, robber, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Treasure Token"), 2);
+
+    let top = pin_top(&mut s, &["Gray Ogre"])[0];
+    let id = library_card(&s, 0, "Lys Alana Informant");
+    let informant = move_card(&mut s, id, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top)), Some(ZoneType::Graveyard));
+    let top = pin_top(&mut s, &["Gray Ogre"])[0];
+    move_card(&mut s, informant, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top)), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn pitiless_fists_pumps_then_fights() {
+    let mut s = five_color_setup(&["Pitiless Fists", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let aura = force_new_card_in_hand(&mut s, 0, "Pitiless Fists");
+    cast_card(&mut s, aura);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    resolve_everything(&mut s);
+    // 4/4 after the Aura: the Giant dies, the Ogre survives 3 damage.
+    assert!(s.game().state.permanents[giant].is_none());
+    assert_eq!(pt_of(&s, ogre), (4, 4));
+}
+
+#[test]
+fn sear_deals_four_damage() {
+    let mut s = five_color_setup(&["Sear", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast_at_and_resolve(&mut s, "Sear", Target::Permanent(giant));
+    assert!(s.game().state.permanents[giant].is_none());
+}
+
+#[test]
+fn stoic_grove_guide_exiles_itself_for_an_elf() {
+    let mut s = five_color_setup(&["Stoic Grove-Guide"]);
+    let card = move_from_library(&mut s, 0, "Stoic Grove-Guide", ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "1B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, card, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(battlefield_count(&s, 0, "Elf Token"), 1);
+}
+
+#[test]
+fn surly_farrier_pumps_only_at_sorcery_speed() {
+    let mut s = five_color_setup(&["Surly Farrier", "Gray Ogre"]);
+    let farrier = s.force_permanent_on_battlefield(0, "Surly Farrier");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, farrier);
+    activate(&mut s, farrier, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert_eq!(pt_of(&s, ogre), (3, 3));
+    assert!(has_keyword(&s, ogre, Keyword::Vigilance));
+    s.advance_to_active_step(0, StepKind::End);
+    s.game_mut().state.permanents[farrier]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, farrier));
+}
+
+#[test]
+fn tweeze_hits_a_player_and_may_loot() {
+    let mut s = five_color_setup(&["Tweeze", "Gray Ogre"]);
+    clear_hand(&mut s, 0);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let tweeze = force_new_card_in_hand(&mut s, 0, "Tweeze");
+    let size = library(&s, 0).len();
+    cast_card(&mut s, tweeze);
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, ogre);
+    resolve_everything(&mut s);
+    s.assert_life(1, 17);
+    assert_eq!(library(&s, 0).len(), size - 1);
+}
+
+#[test]
+fn unforgiving_aim_has_three_modes() {
+    for mode in [0, 1, 2] {
+        let mut s = five_color_setup(&["Unforgiving Aim", "Wind Drake", "Raiding Schemes"]);
+        let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+        let schemes = s.force_permanent_on_battlefield(1, "Raiding Schemes");
+        let spell = force_new_card_in_hand(&mut s, 0, "Unforgiving Aim");
+        cast_card(&mut s, spell);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode),
+        );
+        if mode < 2 {
+            assert!(s.choose_target(Target::Permanent([drake, schemes][mode])));
+        }
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(s.game().state.permanents[drake].is_none(), mode == 0);
+        assert_eq!(s.game().state.permanents[schemes].is_none(), mode == 1);
+        assert_eq!(
+            battlefield_count(&s, 0, "Elf Token"),
+            usize::from(mode == 2)
+        );
+    }
+}
+
+#[test]
+fn wanderbrine_preacher_gains_two_and_distracter_shrinks_when_tapped() {
+    let mut s = five_color_setup(&[
+        "Wanderbrine Preacher",
+        "Wanderwine Distracter",
+        "Hill Giant",
+    ]);
+    let preacher = s.force_permanent_on_battlefield(0, "Wanderbrine Preacher");
+    let distracter = s.force_permanent_on_battlefield(0, "Wanderwine Distracter");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    clear_summoning_sickness(&mut s, preacher);
+    clear_summoning_sickness(&mut s, distracter);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[preacher, distracter]);
+    for _ in 0..4 {
+        match s.action_space().kind {
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            ActionSpaceKind::ChooseTarget => {
+                assert!(s.choose_target(Target::Permanent(giant)))
+            }
+            _ => break,
+        }
+    }
+    resolve_everything(&mut s);
+    s.assert_life(0, 22);
+    assert_eq!(pt_of(&s, giant), (0, 3));
 }
