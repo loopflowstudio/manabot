@@ -10,6 +10,7 @@ use super::ledger_guard::{
 const CLOSED_SETS: &[(&str, &str, usize)] = &[
     ("dft", "Aetherdrift", 474),
     ("ecl", "Lorwyn Eclipsed", 798),
+    ("eoe", "Edge of Eternities", 301),
     ("fdn", "Foundations", 822),
     ("fin", "Final Fantasy", 1058),
     ("fra", "Reality Fracture", 703),

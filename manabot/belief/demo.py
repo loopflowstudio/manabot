@@ -78,10 +78,6 @@ def _schema_and_agent(
     )
     card_vocab_size = 1 + max(row.card_def_id for row in schema.rows)
     backend.seed(19)
-    # With 2*|catalog| belief rows and PPO's 0.01 policy-head gain, a 1-layer
-    # 8-dim untrained policy can quantize a single-card belief intervention
-    # below float32 softmax precision. Two 16-dim layers keep the policy delta
-    # cleanly resolved across seeds as the card catalog grows.
     policy_value = backend.runtime.create_policy(
         ObservationSpace(),
         ModelConfig(
@@ -217,6 +213,10 @@ def run_demo(*, backend: BeliefDemoBackend) -> dict[str, Any]:
             for zone, index in bolt_rows.items()
         },
         "policy_delta_has_minus_lacks": delta,
+        # The untrained actor's 0.01 head gain, diluted over a belief row per
+        # catalog card, can round to zero in float32 softmax. The critic's
+        # unit-gain head is where an intervention stays visible.
+        "value_delta_has_minus_lacks": float(has_result.value - lacks_result.value),
         "viewer_hidden_swap_identical": (
             has_observation == lacks_observation
             and swap_a.belief_update.belief.digest == swap_b.belief_update.belief.digest

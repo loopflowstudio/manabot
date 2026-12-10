@@ -209,3 +209,20 @@ def test_missing_arena_booster_names_the_fallback(monkeypatch):
         SystemExit, match=r'(?s)no play-arena booster.*\("play", "play"\)'
     ):
         refresh_collation.build_set("new")
+
+
+def test_source_scale_moves_only_that_set_and_rarity():
+    printings = {
+        "a": {"setCode": "EOE", "rarity": "rare"},
+        "b": {"setCode": "EOS", "rarity": "rare"},
+        "c": {"setCode": "EOS", "rarity": "mythic"},
+    }
+    cards = {"a": 8, "b": 8, "c": 4}
+    scales = {("EOS", "rare"): (9, 8)}
+    assert refresh_collation.scale_source(cards, printings, scales, "sheet") == {
+        "a": 64,
+        "b": 72,
+        "c": 32,
+    }
+    with pytest.raises(ValueError, match="match no printing"):
+        refresh_collation.scale_source({"a": 8}, printings, scales, "sheet")
