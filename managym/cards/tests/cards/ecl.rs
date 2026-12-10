@@ -11052,7 +11052,9 @@ fn equipment_names_no_host_while_the_host_is_a_paid_cost() {
     s.game_mut().state.permanents[dagger]
         .as_mut()
         .unwrap()
-        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(host));
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
+        host,
+    ));
     let champion = force_new_card_in_hand(&mut s, 0, "Champions of the Perfect");
     // Distinct lands keep the mana payment a choice, so it stays pending.
     for land in ["Forest", "Forest", "Island", "Mountain", "Swamp", "Plains"] {
@@ -11066,5 +11068,8 @@ fn equipment_names_no_host_while_the_host_is_a_paid_cost() {
     assert!(s.game().state.permanents[elf].is_none());
 
     let view = Observation::for_player(s.game(), PlayerId(0));
-    assert!(view.agent_permanents.iter().all(|p| p.attached_to.is_none()));
+    assert!(view
+        .agent_permanents
+        .iter()
+        .all(|p| p.attached_to.is_none()));
 }

@@ -1879,9 +1879,7 @@ impl<'game> Projection<'game> {
                         CastCostPrompt::Alternative(_) => AskTerm::AlternativeCosts,
                         CastCostPrompt::Additional(_)
                         | CastCostPrompt::Casualty(_)
-                        | CastCostPrompt::Conspire => {
-                            AskTerm::AdditionalCosts
-                        }
+                        | CastCostPrompt::Conspire => AskTerm::AdditionalCosts,
                     });
                     self.ask_text = match prompt {
                         CastCostPrompt::Alternative(cost) => program(&[cost])?,

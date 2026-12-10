@@ -382,6 +382,11 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
             transform: DamageTransform::PreventAll,
         })),
         permanent(Modification::replacement(ReplacementEffect::ExileInstead)),
+        permanent(Modification::replacement(
+            ReplacementEffect::ExileOnResolve {
+                counter: CounterKind::Dream,
+            },
+        )),
         (true, Modification::KeepUnspentMana(Color::Red)),
         (true, Modification::MaxHandSize(MaxHandSize::Unlimited)),
         (true, Modification::AdditionalLandPlay),
