@@ -436,6 +436,9 @@ impl Game {
                         ) => Some(format!(
                             "Teamwork {power}: tap creatures with total power {power} or more"
                         )),
+                        AdditionalCost::Optional(
+                            crate::state::ability::PaymentCost::BeholdChosenType { count, .. },
+                        ) => Some(format!("Behold {count} creatures of a type you choose")),
                         AdditionalCost::Kicker(_)
                         | AdditionalCost::Optional(_)
                         | AdditionalCost::Pay(_)

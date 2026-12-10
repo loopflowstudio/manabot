@@ -9902,6 +9902,10 @@ fn celestial_reunion_beholds_from_hand_and_battlefield() {
         }
         cast_new(&mut s, 0, "Celestial Reunion");
         choose_mode(&mut s, 0);
+        assert_eq!(
+            offer_labels(&s)[0],
+            "Behold 2 creatures of a type you choose"
+        );
         choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
         let elf = offer_labels(&s)
             .iter()
@@ -10594,6 +10598,23 @@ fn twilight_diviner_copies_printed_values_only() {
     for copy in giants.into_iter().filter(|&id| id != original) {
         assert_eq!(pt_of(&s, copy), (3, 3));
     }
+}
+
+/// The entrant left before the trigger resolved: it is still the one copied,
+/// from last known information (CR 608.2h).
+#[test]
+#[ignore = "2c4d12: a departed entrant is not offered to copy"]
+fn twilight_diviner_copies_a_creature_that_left_before_resolution() {
+    let mut s = five_color_setup(&["Twilight Diviner", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Twilight Diviner");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let giant = move_card(&mut s, giant, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!s.game().state.stack_objects.is_empty());
+    move_card(&mut s, giant, ZoneType::Exile);
+    s.pass_priority();
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Hill Giant"), 1);
 }
 
 /// The token's own enters ability triggers.
