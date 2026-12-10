@@ -607,7 +607,7 @@ impl<'a> Projection<'a> {
     /// A departed spell as it last existed on the stack (CR 608.2h): what a
     /// trigger reading "that spell" will see after it is countered.
     fn spell_lki(&mut self, spell: &SpellLki) {
-        let definition = VisibleReference::definition(Some(spell.definition_id.0));
+        let definition = VisibleReference::definition(Some(spell.definition_id));
         self.reference("pre-event object", definition);
         self.field("last known definition", &spell.definition_id);
         self.field(
@@ -1200,7 +1200,7 @@ impl<'a> Projection<'a> {
             .or(values.definition_id)
             .filter(|id| Some(*id) != shown_referenced)
         {
-            self.reference("copy definition", VisibleReference::definition(Some(id.0)));
+            self.reference("copy definition", VisibleReference::definition(Some(id)));
         }
         if catalog_row.is_none() {
             self.tokens
@@ -1211,7 +1211,7 @@ impl<'a> Projection<'a> {
             let (front, _) = &faces.front;
             self.reference(
                 "copy front face",
-                VisibleReference::definition(Some(front.0)),
+                VisibleReference::definition(Some(*front)),
             );
         }
         if values.copy_overrides_faces {
@@ -2223,7 +2223,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 let definition = game.state.cards[*card].definition;
                 out.reference(
                     "meld component",
-                    VisibleReference::definition(Some(definition.0)),
+                    VisibleReference::definition(Some(definition)),
                 );
                 out.note(|| {
                     format!(

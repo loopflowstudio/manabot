@@ -125,7 +125,7 @@ pub struct PlayerData {
     /// The initial main deck.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub main_counts: Option<BTreeMap<u32, u32>>,
-    /// Owned cards whose location the viewer does not know: the library less
+    /// Owned catalog cards whose location the viewer does not know: the library less
     /// exact known positions, plus an opponent's hand less `known_hand` and
     /// face-down foretold exile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1248,9 +1248,9 @@ pub(super) fn visit_decklist(
         }
     }
     count_definitions(
-        unseen.iter().map(|object| {
+        unseen.iter().filter_map(|object| {
             let (printing, _) = game.state[*object].retained_base();
-            printing.0
+            printing.catalog_id().map(|definition| definition.0)
         }),
         |id, n| {
             let in_hand = if player == visible.viewer {
@@ -1691,12 +1691,14 @@ impl Observation {
             known_library: viewer
                 .into_iter()
                 .flat_map(|viewer| game.library_facts(player, viewer))
-                .map(|(position, definition)| (position as u32, definition.0))
+                .filter_map(|(position, definition)| {
+                    Some((position as u32, definition.catalog_id()?.0))
+                })
                 .collect(),
             known_hand: viewer
                 .into_iter()
                 .flat_map(|_| p.known_hand.iter())
-                .map(|(definition, count)| (definition.0, *count))
+                .filter_map(|(definition, count)| Some((definition.catalog_id()?.0, *count)))
                 .collect(),
             keeps_red_mana: game.keeps_unspent_mana(player, crate::state::mana::Color::Red),
             turn_history: game.state.turn.history[player.0],
