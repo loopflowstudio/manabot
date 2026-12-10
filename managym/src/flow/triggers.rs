@@ -1184,6 +1184,7 @@ impl Game {
                 matches!(
                     &t.event,
                     DelayedTriggerEvent::Whenever(condition)
+                    | DelayedTriggerEvent::OnTurn { condition, .. }
                         if condition_event_kinds(condition).contains(EventKind::Simultaneous)
                 )
             });
