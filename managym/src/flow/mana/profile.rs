@@ -182,6 +182,7 @@ impl BoardArithmeticProfile {
             | CastSpellsAsThoughFlash { .. }
             | BlockRestriction(_)
             | CantBeCountered
+            | CantBeCopied
             | FlashIf(_)
             | CastOnlyIf(_)
             | Foretell(_)
@@ -198,6 +199,7 @@ impl BoardArithmeticProfile {
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
             | SpellsHaveAssist { .. }
+            | SpellsHaveCasualty { .. }
             | SpellsHaveAlternative { .. } => return None,
         }
         profile.reads_keywords |= reads.reads_keywords();

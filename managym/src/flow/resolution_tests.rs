@@ -28,8 +28,8 @@ use crate::{
     state::{
         ability::{
             AbilityKey, Aggregate, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-            EffectValue, InlineTrigger, LibraryEnd, ObjectClause, ObjectProperty, ObjectSelector,
-            Program, TargetRequirement, TargetSpec, TriggerCarrier, ValueNeeds,
+            EffectValue, ExileStop, InlineTrigger, LibraryEnd, ObjectClause, ObjectProperty,
+            ObjectSelector, Program, TargetRequirement, TargetSpec, TriggerCarrier, ValueNeeds,
         },
         card::{ActivatedAbilityDefinition, CardType, EntryScope, Keyword, Keywords},
         effect::{CopyException, EffectDuration, Modification},
@@ -187,6 +187,7 @@ fn delayed_whenever_can_follow_departure_but_end_step_cannot() {
         let (mut game, source, _) = fixture(player);
         let source = game.permanent_object(source).unwrap();
         game.add_delayed_trigger(DelayedTrigger {
+            departed: None,
             source_identity: AbilitySource::exact(source),
             controller: player,
             event: if follows_departure {
@@ -443,7 +444,7 @@ fn departed_spell_is_shared_through_placement_copy_and_reflexive_resolution() {
     assert_eq!(copy.strong_count(), 2, "placement moves the snapshot");
 
     let Target::StackAbility(duplicate) = game
-        .copy_stack_object(Target::StackAbility(parent_id), player)
+        .copy_stack_object(Target::StackAbility(parent_id), player, &[], None)
         .unwrap()
     else {
         unreachable!();
@@ -4781,7 +4782,7 @@ fn top_exiles_shift_known_library_below_the_exiled_prefix() {
         you,
         vec![Effect::ExileUntil {
             player: PlayerSelector::You,
-            predicate: CardPredicate::creature(),
+            until: ExileStop::Card(CardPredicate::creature()),
             effects: vec![],
             linked: false,
         }],
@@ -7688,7 +7689,8 @@ fn end_turn_resumes_its_state_based_check_before_cleanup() {
             .0
     };
     let bolt = spell(&mut game, "Lightning Bolt");
-    let Some(Target::StackSpell(copy)) = game.copy_stack_object(Target::StackSpell(bolt), player)
+    let Some(Target::StackSpell(copy)) =
+        game.copy_stack_object(Target::StackSpell(bolt), player, &[], None)
     else {
         panic!("expected a spell copy");
     };

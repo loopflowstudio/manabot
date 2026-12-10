@@ -12,7 +12,7 @@ use crate::{
     flow::{
         combat::AttackTarget,
         event::{BlockerStatus, CombatPlayerHit, DamageTarget, EventKind, GameEvent},
-        functioning_abilities::trigger_functions_in_hand,
+        functioning_abilities::{trigger_functions_in_hand, StaticSource},
         game::{Game, GameState},
         statics::Asker,
         targeting::TargetStep,
@@ -25,17 +25,18 @@ use crate::{
         ability::{
             effect_target_requirements, Ability, AbilityKey, AbilitySet, AbilitySlot, Actor,
             AttackSize, AttackedKind, ContextRead, DamageRecipientFilter, DelayedFrequency, Effect,
-            EffectiveTrigger, GrantKey, InlineTrigger, KeywordAction, LinkedAbilitySource, Per,
-            Program, SpellTargetFilter, SpellTargetQuantifier, TargetSpec, TriggerCarrier,
-            TriggerCondition, TriggerRule, TriggerSubject, TurnStep,
+            EffectiveTrigger, GrantKey, HistoryTurn, InlineTrigger, KeywordAction,
+            LinkedAbilitySource, Per, Program, SpellTargetFilter, SpellTargetQuantifier,
+            TargetSpec, TriggerCarrier, TriggerCondition, TriggerRule, TriggerSubject, TurnStep,
         },
         binding::ObjectBinding,
-        card::{CardDefId, CardType, PrintedCharacteristics},
+        card::{CardDefId, CardType, PrintedCharacteristics, StaticAbility, StaticScope},
         game_object::{
-            AbilitySource, ObjectId, ObjectKind, PermanentId, PermanentLki, PlayerId, Target,
+            AbilitySource, ObjectId, ObjectKind, PermanentId, PermanentLki, PlayerId, PublicId,
+            Target, Timestamp,
         },
         permanent::CounterKind,
-        stack_object::{StackObject, TriggeredAbilityOnStack},
+        stack_object::{Departed, StackObject, TriggeredAbilityOnStack},
         zone::ZoneType,
     },
 };
@@ -397,7 +398,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
 
 /// The amount a fired trigger binds from its event (`EffectValue::TriggeringAmount`):
 /// the damage of its own combat hit, combat total, or damage event, the life
-/// a player actually lost, or the number of matching cards in a batch.
+/// a player actually gained or lost, or the number of matching cards in a batch.
 fn event_amount(event: &GameEvent, member: &TriggerMember) -> i32 {
     match (event, member) {
         (_, TriggerMember::CombatHit(hit)) => hit.amount,
@@ -2641,6 +2642,11 @@ impl Game {
         context: Option<Target>,
         player: Option<PlayerId>,
     ) -> &mut PendingTrigger {
+        let spell = trigger
+            .departed
+            .as_deref()
+            .and_then(Departed::spell)
+            .map(|copy| Target::StackSpell(copy.spell.object));
         let pending = self.enqueue_inline_trigger(
             trigger.source_identity,
             trigger.controller,
@@ -2648,8 +2654,9 @@ impl Game {
                 event: TriggerCarrier::Delayed,
                 body: trigger.effects.body().clone(),
             },
-            context,
+            spell.or(context),
         );
+        pending.departed = trigger.departed.clone();
         pending.player = player;
         pending.remembered = trigger.remembered.clone();
         pending.x = trigger.x;
@@ -2885,6 +2892,7 @@ impl Game {
             })
             .collect();
         let source = AbilitySource::new(object, self.state.live(object));
+        let granted = self.granted_cast_triggers(event, object, caster);
         for (index, key, context) in fired {
             if let Some(key) = key {
                 self.spend_once_each_turn(key);
@@ -2896,6 +2904,25 @@ impl Game {
             // "When you cast this spell, copy it X times": X is the spell's.
             trigger.x = i32::from(cast_x);
             self.state.pending_triggers_mut().push(trigger);
+        }
+        // CR 702.153a: a paid casualty copies the spell while the static that
+        // gave it casualty still functions.
+        for grant in self.paid_casualty_grants(object, caster) {
+            let copy = InlineTrigger::new(
+                TriggerCarrier::Condition(TriggerCondition::YouCastThis),
+                vec![Effect::CopyTriggeringObject],
+            );
+            let context = Some(Target::StackSpell(object));
+            self.enqueue_inline_trigger(source, caster, copy, context)
+                .acquired = Some(grant);
+        }
+        for (grant, inline) in granted {
+            let context = inline
+                .rule()
+                .reads(ContextRead::TriggeringObject)
+                .then_some(Target::StackSpell(object));
+            let trigger = self.enqueue_inline_trigger(source, caster, inline, context);
+            trigger.acquired = Some(grant);
         }
         // "When that mana is spent to cast [a spell], copy that spell": one
         // trigger of the object that made each such unit.
@@ -2924,6 +2951,77 @@ impl Game {
                 Some(Target::StackSpell(object)),
             );
         }
+    }
+
+    /// The grants of casualty `spell` was cast having paid and still has.
+    fn paid_casualty_grants(&self, spell: ObjectId, caster: PlayerId) -> Vec<GrantKey> {
+        let Some(paid) = self
+            .spell_on_stack(spell)
+            .map(|spell| &spell.casualty)
+            .filter(|paid| !paid.is_empty())
+        else {
+            return Vec::new();
+        };
+        let mut grants = Vec::new();
+        self.for_each_functioning_static(Some(caster), |source, ability| {
+            if matches!(ability, StaticAbility::SpellsHaveCasualty { .. })
+                && paid.contains(&source.object)
+            {
+                grants.push(self.static_grant_key(source));
+            }
+        });
+        grants
+    }
+
+    fn static_grant_key(&self, source: StaticSource) -> GrantKey {
+        let timestamp = source
+            .permanent
+            .and_then(|id| self.state.permanents[id].as_ref())
+            .map_or(Timestamp(0), |permanent| permanent.timestamp);
+        GrantKey::new(source.permanent, timestamp, Some(source.index))
+    }
+
+    /// "When you cast this spell" abilities that statics give the spell on
+    /// the stack (CR 604.1, 113.6): one per granting instance, so two
+    /// grants of cascade each trigger (CR 702.85c).
+    fn granted_cast_triggers(
+        &self,
+        event: &GameEvent,
+        object: ObjectId,
+        caster: PlayerId,
+    ) -> Vec<(GrantKey, InlineTrigger)> {
+        let mut granted = Vec::new();
+        if !self.layer_board().static_kinds.spell_trigger_grant {
+            return granted;
+        }
+        self.for_each_functioning_static(Some(caster), |source, ability| {
+            let StaticAbility::TriggeredGrant(grant) = ability else {
+                return;
+            };
+            let StaticScope::SpellsYouControl(spells) = &grant.scope else {
+                return;
+            };
+            let Ability::Triggered {
+                condition,
+                intervening_if,
+                program,
+            } = grant.ability.as_ref();
+            if *condition.leaf() != TriggerCondition::YouCastThis
+                || !self.object_matches_predicate(object, spells, Asker::Source(source.object))
+                || self
+                    .match_trigger_wrappers(condition, event, object, caster)
+                    .is_none()
+            {
+                return;
+            }
+            let mut inline = InlineTrigger::new(
+                TriggerCarrier::Condition(condition.clone()),
+                program.clone(),
+            );
+            inline.body.intervening_if = intervening_if.clone();
+            granted.push((self.static_grant_key(source), inline));
+        });
+        granted
     }
 
     /// Abilities that function from their owner's graveyard (CR 113.6k):
@@ -3948,11 +4046,14 @@ impl Game {
                         }
                     }
                     && nth.is_none_or(|n| {
-                        self.state.turn.casts_before(caster, *object).map(|before| {
-                            before
+                        self.state.turn.cast_of(*object).map(|this| {
+                            self.state
+                                .turn
+                                .casts_for(caster, HistoryTurn::ThisTurn)
                                 .iter()
                                 .filter(|&&cast| {
-                                    (!cast_outside_hand || cast.outside_hand)
+                                    cast.ordinal < this.ordinal
+                                        && (!cast_outside_hand || cast.outside_hand)
                                         && self.recorded_cast_matches_predicate(
                                             cast,
                                             predicate,

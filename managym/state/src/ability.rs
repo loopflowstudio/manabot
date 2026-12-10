@@ -1043,6 +1043,10 @@ pub enum Condition {
     /// "if you've cast a [predicate] spell this turn", read from the
     /// turn's recorded casts as each spell was cast.
     CastThisTurn(CardPredicate),
+    /// "if you've cast another [predicate] spell this turn": a recorded cast
+    /// other than the resolving spell. A copy of a spell was never cast (CR
+    /// 707.10), so for a copy the original counts.
+    CastAnotherThisTurn(CardPredicate),
     /// "if you've done all four this turn": waterbent, earthbent, firebent
     /// and airbent.
     BentAllFourThisTurn,
@@ -1645,6 +1649,7 @@ impl Condition {
             | Self::PermanentLeftThisTurn { .. }
             | Self::WarpedThisTurn { .. }
             | Self::CastThisTurn(_)
+            | Self::CastAnotherThisTurn(_)
             | Self::BentAllFourThisTurn
             | Self::PerformedThisTurn { .. }
             | Self::DealtCombatDamageBy { .. }
@@ -1687,6 +1692,9 @@ impl Condition {
             | Self::SourceDealtCombatDamage
             | Self::PutCounterOnSourceThisTurn { .. }
             | Self::SourceMatches(_) => Needs::SOURCE,
+            Self::CastAnotherThisTurn(predicate) => {
+                Needs::SOURCE.union(Needs::predicate(predicate))
+            }
             Self::CastFrom { .. } => Needs::SOURCE,
             Self::TriggeringHadCounters => Needs::TRIGGERING,
             Self::TriggeringMatches(predicate) => {
@@ -2008,6 +2016,12 @@ pub enum TurnCount {
     /// Lands played and spells cast from anywhere other than the player's
     /// hand (CR 305.1, 601.2a).
     PlaysOutsideHand,
+    /// Cards that left the player's graveyard. Tokens and copies are not cards
+    /// (CR 108.2b).
+    CardsLeftGraveyard,
+    /// Cards the player owns that were put into exile, from any zone
+    /// (CR 406.1).
+    CardsPutIntoExile,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).
@@ -2801,7 +2815,10 @@ pub enum EffectValue {
     /// instructions (Garnet: "for each lore counter removed this way").
     CountersRemovedThisWay,
     /// Matching casts by the controller strictly before the triggering spell.
-    SpellsCastBeforeTriggering(Box<CardPredicate>),
+    SpellsCastBeforeTriggering {
+        who: Actor,
+        spells: Box<CardPredicate>,
+    },
     /// The amount the tapped creature contributes to station, with applicable statics.
     StationAmount,
     /// Number of objects named by a resolution result or selector.
@@ -4105,6 +4122,10 @@ pub enum CopyTargets {
     Each(ObjectSelector),
     /// One copy targeting one legal permanent named, chosen by its controller.
     Set(ObjectSelector),
+    /// One copy with the original's targets (CR 707.10). It is made as the
+    /// instruction resolves, so a following instruction names it with
+    /// `CreatedThisWay` ("the copy gains haste").
+    Keep,
 }
 
 #[derive(
@@ -4603,6 +4624,11 @@ pub enum Effect {
         what: ObjectSelector,
         until: PlayDuration,
         terms: Box<PlayTerms>,
+        /// "Its owner may play it": each card's owner is permitted instead
+        /// of the resolving player (CR 108.3), and "your next turn" is
+        /// that owner's.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        to_owner: bool,
     },
     /// Let the designated player look at each face-down exiled card `what`
     /// names (CR 406.3), until it leaves exile, while `condition` holds.
@@ -4680,15 +4706,16 @@ pub enum Effect {
         effects: Vec<Effect>,
     },
     /// "[Player] exiles cards from the top of their library until they
-    /// exile a [predicate] card": each player `player` names exiles in turn,
-    /// then `effects` run with the matching card bound as `Selected` and the
-    /// cards exiled before it as `Unselected`. The cards are in exile; with
-    /// no match, the whole library is exiled and `Selected` is empty.
+    /// exile [`until`]": each player `player` names exiles in turn, then
+    /// `effects` run. Under [`ExileStop::Card`] the matching card is bound as
+    /// `Selected` and the cards exiled before it as `Unselected` (with no
+    /// match the whole library is exiled and `Selected` is empty). Under
+    /// [`ExileStop::TotalManaValue`] every card exiled this way is `Selected`.
     /// With `linked`, every card exiled stays "exiled with" the source
     /// (CR 607.2a), found later by `CastFrom::ExiledWithSource`.
     ExileUntil {
         player: PlayerSelector,
-        predicate: CardPredicate,
+        until: ExileStop,
         effects: Vec<Effect>,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         linked: bool,
@@ -4871,6 +4898,11 @@ pub enum Effect {
         #[serde(rename = "effects")]
         program: Program,
     },
+    /// Paradigm (CR 702.192a): if this is the first spell with its name you
+    /// have resolved this game, at the beginning of each of your first main
+    /// phases you may cast a copy of it from exile without paying its mana
+    /// cost. The spell's program exiles it in the next instruction.
+    Paradigm,
     /// Resolving player gains `amount` life, read as the instruction
     /// resolves.
     GainLife {
@@ -5103,6 +5135,24 @@ pub enum Effect {
         kind: CounterKind,
         count: EffectValue,
     },
+}
+
+/// When "exile cards from the top of your library until ..." stops (CR 701.13a).
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum ExileStop {
+    /// "Until you exile a [predicate] card."
+    Card(CardPredicate),
+    /// "Until you exile cards with total mana value N or greater" (CR 202.3).
+    TotalManaValue(u32),
 }
 
 /// The event a delayed triggered ability created by
@@ -6469,6 +6519,7 @@ impl Effect {
             | Self::Airbend { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalEndStep
+            | Self::Paradigm
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
             | Self::ChooseValue { .. }
@@ -6623,6 +6674,7 @@ impl Effect {
             | Self::Airbend { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalEndStep
+            | Self::Paradigm
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
             | Self::ChooseValue { .. }
@@ -6802,6 +6854,7 @@ impl Effect {
             | Self::Airbend { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalEndStep
+            | Self::Paradigm
             | Self::PayLifeBid { .. }
             | Self::NameAndExileFromTargetPlayer { .. }
             | Self::ExileNamed { .. }
@@ -6892,7 +6945,7 @@ impl Effect {
             Effect::DealDamage { what, by, .. } => f(what).or_else(|| by.as_ref().and_then(f)),
             Effect::CopySpell { what, targets, .. } => f(what).or_else(|| match targets {
                 CopyTargets::Each(selector) | CopyTargets::Set(selector) => f(selector),
-                CopyTargets::MayChooseNew => None,
+                CopyTargets::MayChooseNew | CopyTargets::Keep => None,
             }),
             Effect::SelectObjects { from: selector, .. }
             | Effect::PutCounters { on: selector, .. }
@@ -6962,6 +7015,7 @@ impl Effect {
             | Self::DiscardHand { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalEndStep
+            | Self::Paradigm
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
             | Self::ChooseValue { .. }
@@ -7093,6 +7147,7 @@ impl Effect {
             | Self::Airbend { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalEndStep
+            | Self::Paradigm
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
             | Self::ChooseValue { .. }
@@ -7378,6 +7433,7 @@ impl Effect {
             | Self::Airbend { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalEndStep
+            | Self::Paradigm
             | Self::EachPlayerMay { .. }
             | Self::PayLifeBid { .. }
             | Self::ChooseValue { .. }
@@ -7636,6 +7692,7 @@ impl Effect {
                     play_lands: true,
                     ..PlayTerms::default()
                 }),
+                to_owner: false,
             },
         ]
     }
@@ -8279,7 +8336,7 @@ impl EffectValue {
             Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => {
                 read == ContextRead::SourceCastPayment
             }
-            Self::SpellsCastBeforeTriggering(_) => read == ContextRead::TriggeringObject,
+            Self::SpellsCastBeforeTriggering { .. } => read == ContextRead::TriggeringObject,
             Self::TriggeringAmount => read == ContextRead::TriggeringEventValue,
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }
@@ -8320,9 +8377,9 @@ impl EffectValue {
             | Self::TurnHistory { who, .. }
             | Self::Devotion { who, .. } => who.needs(),
             Self::Property { of, .. } | Self::Objects { of, .. } => of.needs(),
-            Self::SpellsCastBeforeTriggering(predicate) => Needs::FRAME
+            Self::SpellsCastBeforeTriggering { spells, .. } => Needs::FRAME
                 .union(Needs::TRIGGERING)
-                .union(Needs::predicate(predicate)),
+                .union(Needs::predicate(spells)),
             Self::TriggeringAmount => Needs::FRAME.union(Needs::TRIGGERING),
             Self::SharedCardTypesWithExiledWithSource => Needs::SOURCE.union(Needs::CAST_SPELL),
             Self::X
@@ -8742,7 +8799,7 @@ mod tests {
             },
             Effect::ExileUntil {
                 player: PlayerSelector::TriggeringPlayer,
-                predicate: Default::default(),
+                until: super::ExileStop::Card(Default::default()),
                 effects: vec![],
                 linked: false,
             },
@@ -9218,6 +9275,7 @@ mod tests {
             what: ObjectSelector::Triggering,
             until,
             terms: Box::new(PlayTerms::default()),
+            to_owner: false,
         };
         assert!(grant(PlayDuration::WhileSourceFunctions).reads(R::SourceObject));
         assert!(!grant(PlayDuration::ThisTurn).reads(R::SourceObject));

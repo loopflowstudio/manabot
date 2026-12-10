@@ -3456,7 +3456,8 @@ mod characteristics_tests {
             .announce_spell_on_stack(PlayerId(0), source, Default::default())
             .unwrap();
         let target = Target::StackSpell(spell);
-        game.copy_stack_object(target, PlayerId(0)).unwrap();
+        game.copy_stack_object(target, PlayerId(0), &[], None)
+            .unwrap();
         for (index, object) in game.state.stack_objects.iter_mut().enumerate() {
             if let StackObject::Spell(spell) = object {
                 spell.x = (index + 1) as u8;

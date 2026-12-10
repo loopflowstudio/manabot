@@ -888,7 +888,7 @@ mod tests {
                                 ..
                             },
                             None | Some(PlayKeyword::Warp),
-                            PlayLimit::Unlimited,
+                            PlayLimit::Unlimited | PlayLimit::OnceEachTurn,
                         ) => 2,
                         (PlayScope::LibraryTop { .. }, None, PlayLimit::Unlimited) => 3,
                         (

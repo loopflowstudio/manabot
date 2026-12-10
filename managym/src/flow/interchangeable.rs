@@ -528,6 +528,7 @@ impl<'a> ReferenceCensus<'a> {
                 object,
                 profile: _,
                 outside_hand: _,
+                ordinal: _,
             } in seat_casts
             {
                 self.mark_object(*object);
@@ -674,6 +675,7 @@ impl<'a> ReferenceCensus<'a> {
             alternative: _,
             x: _,
             replicate: _,
+            casualty: _,
             additional_cost: _,
             tiered_mode: _,
             hybrid: _,
@@ -754,6 +756,7 @@ impl<'a> ReferenceCensus<'a> {
             kicked: _,
             x: _,
             replicate: _,
+            casualty,
             chosen_modes: _,
             spent,
             extra_entry_counters: _,
@@ -767,6 +770,9 @@ impl<'a> ReferenceCensus<'a> {
             self.mark_target(target);
         }
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
+        for &grantor in casualty {
+            self.mark_object(grantor);
+        }
     }
 
     fn walk_stack_object(&mut self, stack_object: &StackObject) {
@@ -847,11 +853,7 @@ impl<'a> ReferenceCensus<'a> {
             )
         });
         self.mark_opt_target(*context);
-        match departed.as_deref() {
-            Some(Departed::Spell(copy)) => self.walk_spell_on_stack(&copy.spell),
-            Some(Departed::Ability(ability)) => self.walk_stack_object(ability),
-            None => {}
-        }
+        self.walk_departed(departed.as_deref());
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
         self.mark_opt_grant_key(*acquired);
     }
@@ -949,9 +951,18 @@ impl<'a> ReferenceCensus<'a> {
         self.mark_opt_grant_key(*acquired);
     }
 
+    fn walk_departed(&mut self, departed: Option<&Departed>) {
+        match departed {
+            Some(Departed::Spell(copy)) => self.walk_spell_on_stack(&copy.spell),
+            Some(Departed::Ability(ability)) => self.walk_stack_object(ability),
+            None => {}
+        }
+    }
+
     fn walk_delayed_trigger(&mut self, delayed: &DelayedTrigger) {
         let DelayedTrigger {
             remembered,
+            departed,
             event,
             controller: _,
             source_identity,
@@ -963,6 +974,7 @@ impl<'a> ReferenceCensus<'a> {
         for binding in remembered {
             self.walk_object_binding(binding);
         }
+        self.walk_departed(departed.as_deref());
         match event {
             DelayedTriggerEvent::Leaves {
                 watched,

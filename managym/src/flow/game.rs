@@ -495,6 +495,10 @@ pub struct CastChoices {
     /// the same boundary as X.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub replicate: u8,
+    /// Which casualty instances are paid (CR 702.153a), one bit each in the
+    /// order `Game::casualty_instances` lists them.
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub casualty: u8,
     /// The selected additional-cost branch, if the spell offered a choice.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub additional_cost: Option<usize>,
@@ -546,6 +550,9 @@ pub enum CastChoiceStep {
     Alternative(usize),
     /// The spell's optional additional cost, once alternatives are settled.
     Additional,
+    /// The casualty instance at this index of `Game::casualty_instances`,
+    /// once the printed costs are settled (CR 702.153a).
+    Casualty(usize),
 }
 
 impl CastChoiceStep {
@@ -1806,7 +1813,8 @@ impl TrackedState {
     }
 
     /// `player` cast a spell this turn.
-    pub(crate) fn record_cast(&mut self, player: PlayerId, cast: super::turn::RecordedCast) {
+    pub(crate) fn record_cast(&mut self, player: PlayerId, mut cast: super::turn::RecordedCast) {
+        cast.ordinal = self.state.turn.spells_cast_so_far();
         self.note_turn_or_stack_write();
         self.log_history(HistoryWrite::player(
             PlayerHistoryFact::SpellsCast,

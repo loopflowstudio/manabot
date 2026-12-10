@@ -1964,6 +1964,7 @@ fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
     let (mut game, bolt, _, _, _) = fixture();
     let source = AbilitySource::new(bolt, Some(bolt));
     let delayed = DelayedTrigger {
+        departed: None,
         remembered: vec![],
         event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
             TurnStep::Upkeep,
@@ -3509,12 +3510,15 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
         .announce_spell_on_stack(caster, second, Default::default())
         .unwrap();
     game.state.turn.casts_mut().this_turn[caster.0] = [first, bolt, second]
-        .map(|object| RecordedCast {
+        .into_iter()
+        .zip(0..)
+        .map(|(object, ordinal)| RecordedCast {
             object,
             profile: SpellProfile::Front,
             outside_hand: false,
+            ordinal,
         })
-        .into();
+        .collect();
     let condition = TriggerCondition::Casts {
         owner: Default::default(),
         who: Actor::AnyPlayer,

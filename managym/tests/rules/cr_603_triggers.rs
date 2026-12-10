@@ -638,6 +638,7 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
     let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let object = card_of(&s, source);
     s.game_mut().state.delayed_triggers.push(DelayedTrigger {
+        departed: None,
         event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
             TurnStep::End,
             Actor::You,
@@ -830,6 +831,7 @@ fn batch_attack_trigger_binds_remembered_and_delayed_whenever_uses_shared_matche
     }];
     // Delayed Whenever trigger matching an opponent's planeswalker attack via TriggerCondition.
     s.game_mut().state.delayed_triggers.push(DelayedTrigger {
+        departed: None,
         event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::Attacks {
             subject: TriggerSubject::any(CardPredicate::creature()),
             per: Per::Object,

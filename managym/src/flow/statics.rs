@@ -569,8 +569,11 @@ pub(super) struct StaticKinds {
     pub(super) entry_trigger_suppression: bool,
     /// Grants keywords to its controller's spells.
     pub(super) spell_keyword_grant: bool,
+    /// Grants triggered abilities to its controller's spells.
+    pub(super) spell_trigger_grant: bool,
     pub(super) spells_have_assist: bool,
     pub(super) spells_have_alternative: bool,
+    pub(super) spells_have_casualty: bool,
     /// Makes triggered abilities trigger an additional time (CR 603.2d).
     pub(super) trigger_doubler: bool,
 }
@@ -586,12 +589,18 @@ impl StaticKinds {
             StaticAbility::AttackTax { .. } => self.attack_tax = true,
             StaticAbility::SuppressEntersTriggers(_) => self.entry_trigger_suppression = true,
             StaticAbility::SpellsHaveAssist { .. } => self.spells_have_assist = true,
+            StaticAbility::SpellsHaveCasualty { .. } => self.spells_have_casualty = true,
             StaticAbility::SpellsHaveAlternative { .. } => self.spells_have_alternative = true,
             StaticAbility::TriggersAdditionalTime(_) => self.trigger_doubler = true,
             StaticAbility::KeywordGrant(grant)
                 if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
             {
                 self.spell_keyword_grant = true
+            }
+            StaticAbility::TriggeredGrant(grant)
+                if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
+            {
+                self.spell_trigger_grant = true
             }
             _ => {}
         }
@@ -2793,6 +2802,11 @@ impl Game {
             Condition::CastThisTurn(predicate) => self.state.turn.casts.this_turn[controller.0]
                 .iter()
                 .any(|&cast| self.recorded_cast_matches_predicate(cast, predicate, asker)),
+            Condition::CastAnotherThisTurn(predicate) => self.state.turn.casts.this_turn
+                [controller.0]
+                .iter()
+                .filter(|cast| Some(cast.object) != source)
+                .any(|&cast| self.recorded_cast_matches_predicate(cast, predicate, asker)),
             Condition::PermanentEnteredThisTurn(predicate)
                 if *predicate == CardPredicate::land() =>
             {
@@ -3395,6 +3409,7 @@ mod cache_tests {
                         object,
                         profile: crate::state::card::SpellProfile::Front,
                         outside_hand: false,
+                        ordinal: 0,
                     },
                 );
             };
