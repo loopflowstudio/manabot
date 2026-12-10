@@ -217,9 +217,9 @@ eligible world definition. An invalid name raises `ValueError` identifying
 the card. Pass card names in a sequence, even for a single card.
 
 Pass the host set code to `Limited.of_boosters` to include its indexed bonus
-sheets. For collated sets (`fdn`, `fin`, `fra`, `hob`, `msh`, `spm`, `tla`,
-`tmt`, `vow`), `Limited.of_boosters` reads booster membership from the set's
-checked-in collation and returns the admitted cards in it. For example, `["fra"]`
+sheets. For sets with a checked-in
+[collation](../managym/cards/src/collation/), `Limited.of_boosters` reads
+booster membership from it and returns the admitted cards. For example, `["fra"]`
 includes all 285 Reality Fracture cards and 10 Special Guests (295 total),
 `["fdn"]` includes 276 Foundations Play Booster cards and 10 Special Guests
 (286 total), `["tla"]` includes the 61 TLE Source Material cards (347 total),

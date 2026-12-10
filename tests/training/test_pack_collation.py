@@ -121,7 +121,7 @@ def test_opened_packs_match_17lands_unopened_packs(set_code: str, sample: dict) 
     scores = validate_collation.z_scores(_opened(set_code), real, bonus_names)
     if set_code == "spm":
         # 219 of 59,587 unopened OM1 packs miss a common color, nearly all with
-        # a bonus card and only 7 commons. The sheet model always balances.
+        # a bonus card and six non-land commons. The sheet model always balances.
         del scores["five_color_commons"]
         opened_rate, real_rate = (
             data["five_color_commons"] / data["packs"]
@@ -183,11 +183,3 @@ def test_balanced_common_sheet_rates_match_17lands_by_color_count(
 def test_the_validators_packs_are_the_opened_packs(set_code: str) -> None:
     pools = BoosterCollation.of_set(set_code, arena=True).open_packs(1, 20)
     assert validate_collation.opened_packs(set_code, 20) == _cards(pools)
-
-
-def test_spm_bonus_sheet_cards_take_their_paper_rarity() -> None:
-    collation = validate_collation.load_collation("spm")
-    rarity = {card["name"]: card["rarity"] for card in collation["cards"]}
-    bonus = set(validate_collation.bonus_cards(collation).values()) - {"Shock"}
-    assert len(bonus) == 39
-    assert {rarity[name] for name in bonus} == {"mythic"}

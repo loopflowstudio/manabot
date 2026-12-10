@@ -231,7 +231,7 @@ def test_arena_printings_of_one_card_must_share_a_name():
 
 
 def test_validator_reads_arena_sets_under_their_own_event_and_names():
-    assert validate_collation.source_key("spm") == ("OM1", "PickTwoDraft")
-    assert validate_collation.source_key("msh") == ("MSH", "PremierDraft")
+    assert validate_collation.source_url("spm").endswith(".OM1.PickTwoDraft.csv.gz")
+    assert validate_collation.source_url("msh").endswith(".MSH.PremierDraft.csv.gz")
     collation = {"cards": [{"name": "Hero", "arena_name": "Omen"}]}
     assert validate_collation.canonical_names(collation)["Omen"] == "Hero"

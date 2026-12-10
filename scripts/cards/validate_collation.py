@@ -60,10 +60,9 @@ def pack_filter(code: str) -> dict:
     return FILTERS.get(code, DEFAULT_FILTER)
 
 
-def source_key(code: str) -> tuple[str, str]:
-    """17Lands set code and event for a collation."""
+def source_url(code: str) -> str:
     arena_set = load_collation(code).get("arena_set", code)
-    return arena_set.upper(), EVENTS.get(code, "PremierDraft")
+    return URL.format(arena_set.upper(), EVENTS.get(code, "PremierDraft"))
 
 
 def canonical_names(collation: dict) -> dict[str, str]:
@@ -146,7 +145,7 @@ def histogram_mean_var(histogram: dict[str, int]) -> tuple[float, float]:
 
 
 def fetch(code: str) -> Path:
-    url = URL.format(*source_key(code))
+    url = source_url(code)
     path = CACHE / url.rsplit("/", 1)[1]
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -156,7 +155,7 @@ def fetch(code: str) -> Path:
 
 
 def source_headers(code: str) -> dict:
-    url = URL.format(*source_key(code))
+    url = source_url(code)
     out = subprocess.run(
         ["curl", "-sfI", url],
         check=True,

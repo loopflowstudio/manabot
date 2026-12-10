@@ -243,7 +243,7 @@ def arena_names(booster: dict, printings: dict) -> dict[str, str]:
 
 def build_set(code: str) -> dict:
     labels = ("paper", "arena")
-    codes = (code, ARENA_SET.get(code, code))
+    arena_set = ARENA_SET.get(code, code)
     payloads: dict[str, dict] = {}
     files: dict[str, str] = {}
     printings: dict[str, dict] = {}
@@ -258,7 +258,7 @@ def build_set(code: str) -> dict:
         return payloads[key]
 
     boosters_in = {}
-    for label, set_code, name in zip(labels, codes, BOOSTERS[code]):
+    for label, set_code, name in zip(labels, (code, arena_set), BOOSTERS[code]):
         booster = load(set_code)["data"]["booster"][name]
         for aux in booster["sourceSetCodes"]:
             load(aux)
@@ -275,16 +275,13 @@ def build_set(code: str) -> dict:
     # Booster-scoped rarity: a showcase printing outside the booster can
     # carry another rarity, so weigh only printings a sheet draws.
     rarity_weight: dict[str, Counter] = defaultdict(Counter)
-    paper_rarities: dict[str, set] = defaultdict(set)
     oracle: dict[str, dict] = {}
-    for label, booster in boosters_in.items():
+    for booster in boosters_in.values():
         for sheet in booster["sheets"].values():
             for uuid, weight in sheet["cards"].items():
                 card = printings[uuid]
                 oid = card["identifiers"]["scryfallOracleId"]
                 rarity_weight[oid][card["rarity"]] += weight
-                if label == "paper":
-                    paper_rarities[oid].add(card["rarity"])
                 oracle.setdefault(oid, card)
     order = sorted(oracle)
     index = {oid: i for i, oid in enumerate(order)}
@@ -292,22 +289,20 @@ def build_set(code: str) -> dict:
         {
             "oracle_id": oid,
             "name": oracle[oid]["name"].split(" // ")[0],
-            # The paper printing wins a tie.
-            "rarity": max(
-                rarity_weight[oid],
-                key=lambda r: (rarity_weight[oid][r], r in paper_rarities[oid]),
-            ),
+            # A tie goes to the rarity counted first: the paper printing's.
+            "rarity": rarity_weight[oid].most_common(1)[0][0],
             "colors": "".join(sorted(oracle[oid].get("colors", []))),
             "is_basic": "Basic" in oracle[oid].get("supertypes", []),
             "is_land": "Land" in oracle[oid]["types"],
         }
         for oid in order
     ]
-    if code in ARENA_SET:
+    if arena_set != code:
         names = arena_names(boosters_in["arena"], printings)
         for card in cards:
-            if names.get(card["oracle_id"], card["name"]) != card["name"]:
-                card["arena_name"] = names[card["oracle_id"]]
+            name = names.get(card["oracle_id"], card["name"])
+            if name != card["name"]:
+                card["arena_name"] = name
 
     boosters = {}
     for label, name in zip(labels, BOOSTERS[code]):
@@ -322,7 +317,7 @@ def build_set(code: str) -> dict:
     return {
         "schema_version": 1,
         "set": code,
-        **({"arena_set": ARENA_SET[code]} if code in ARENA_SET else {}),
+        **({"arena_set": arena_set} if arena_set != code else {}),
         "source": {
             "mtgjson_version": meta["version"],
             "mtgjson_date": meta["date"],
