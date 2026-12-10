@@ -144,6 +144,41 @@
     "text_box": "When this creature enters, exile up to one target non-Assassin creature until this creature leaves the battlefield.\nWarp {1}{W} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
   },
   {
+    "key": "eoe.alpharael_stonechosen",
+    "scryfall_id": "33063d26-37f7-4e35-8da2-5770dfabdc41",
+    "name": "Alpharael, Stonechosen",
+    "mana_cost": "{3}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "intervening_if": {
+            "AnyOf": [{"if": "PermanentLeftThisTurn", "nonland": true}, {"if": "WarpedThisTurn"}]
+          },
+          "program": [
+            {
+              "effect": "LoseLife",
+              "player": "EachOpponent",
+              "amount": {
+                "value": "Arithmetic",
+                "op": "DivUp",
+                "left": {"value": "Player", "who": "EachOpponent", "quantity": "LifeTotal"},
+                "right": 2
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": "DiscardAtRandom"}],
+    "text_box": "Ward—Discard a card at random.\nVoid — Whenever Alpharael attacks, if a nonland permanent left the battlefield this turn or a spell was warped this turn, defending player loses half their life, rounded up."
+  },
+  {
     "key": "eoe.anticausal_vestige",
     "scryfall_id": "35372b69-6086-44e0-9f7c-681e362e5142",
     "name": "Anticausal Vestige",
@@ -536,6 +571,39 @@
     "text_box": "Warp {3} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
   },
   {
+    "key": "eoe.close_encounter",
+    "scryfall_id": "a8a77351-9115-470f-8141-222c1916b337",
+    "name": "Close Encounter",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "additional_costs": [
+      {
+        "Pay": {
+          "cost": "Choose",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Creature",
+          "any_clause_of": [
+            {
+              "zones": ["Exile"],
+              "whose": {"owned_by": "You"},
+              "warped": true,
+              "card_type": "Creature"
+            }
+          ]
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": {"value": "Property", "of": {"Paid": "Chosen"}, "property": "Power"},
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, choose a creature you control or a warped creature card you own in exile.\nClose Encounter deals damage equal to the power of the chosen creature or card to target creature."
+  },
+  {
     "key": "eoe.cloudsculpt_technician",
     "scryfall_id": "51077a54-15cf-4088-8e84-088d72e8e861",
     "name": "Cloudsculpt Technician",
@@ -689,6 +757,54 @@
       }
     ],
     "text_box": "Whenever you cast your second spell each turn, choose one —\n• Create two 1/1 white Human Soldier creature tokens.\n• Put a +1/+1 counter on each creature you control."
+  },
+  {
+    "key": "eoe.dark_endurance",
+    "scryfall_id": "fac87b49-a0cd-42d5-b30a-efc6d5526fc3",
+    "name": "Dark Endurance",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["indestructible"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "target": {
+          "Matching": {
+            "predicate": {
+              "in_combat": true,
+              "none_of": [{"attacking": true}],
+              "card_type": "Creature"
+            }
+          }
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "This spell costs {1} less to cast if it targets a blocking creature.\nTarget creature gets +2/+0 and gains indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)"
   },
   {
     "key": "eoe.dawnsire_sunstar_dreadnought",
@@ -1183,6 +1299,27 @@
       }
     ],
     "text_box": "Reach\nWhen this creature dies, each player creates a Lander token. (It's an artifact with \"{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\")"
+  },
+  {
+    "key": "eoe.embrace_oblivion",
+    "scryfall_id": "3754fc20-7aaa-437d-97df-d6cf1c29586c",
+    "name": "Embrace Oblivion",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "additional_costs": [
+      {"Pay": {"cost": "Sacrifice", "predicate": {"card_types_any": ["Artifact", "Creature"]}}}
+    ],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "any_of": [{"card_type": "Creature"}, {"subtype": "Spacecraft"}]
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice an artifact or creature.\nDestroy target creature or Spacecraft."
   },
   {
     "key": "eoe.entropic_battlecruiser",
@@ -1806,6 +1943,30 @@
     "text_box": "When this creature enters, you gain 2 life.\nWarp {1}{G} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
   },
   {
+    "key": "eoe.gigastorm_titan",
+    "scryfall_id": "abc83e0a-0ae5-4087-a751-058a1ba6a920",
+    "name": "Gigastorm Titan",
+    "mana_cost": "{4}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 4,
+    "toughness": 4,
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "TurnHistory", "who": "You", "count": "SpellsCast"},
+          "op": "Ge",
+          "right": 1
+        },
+        "change": {"Reduce": {"amount": {"Generic": 3}}}
+      }
+    ],
+    "text_box": "This spell costs {3} less to cast if you've cast another spell this turn."
+  },
+  {
     "key": "eoe.gravblade_heavy",
     "scryfall_id": "b3872341-d711-407b-85e4-46ccb99988e1",
     "name": "Gravblade Heavy",
@@ -1968,6 +2129,39 @@
     "toughness": 1,
     "keywords": ["deathtouch"],
     "text_box": "Deathtouch"
+  },
+  {
+    "key": "eoe.icetill_explorer",
+    "scryfall_id": "895e5e9b-84dd-4741-8a2c-442165ea9b15",
+    "name": "Icetill Explorer",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Insect", "Scout"],
+    "power": 2,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [{"effect": "MillCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {"static": "PlayerHas", "modification": "AdditionalLandPlay"},
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+        "who": "You",
+        "terms": {"predicate": {"card_type": "Land"}, "play_lands": true}
+      }
+    ],
+    "text_box": "You may play an additional land on each of your turns.\nYou may play lands from your graveyard.\nLandfall — Whenever a land you control enters, mill a card."
   },
   {
     "key": "eoe.illvoi_galeblade",
@@ -2342,6 +2536,87 @@
     "text_box": "When this Spacecraft enters, you may sacrifice a land or Lander. If you do, search your library for up to two basic land cards, put them onto the battlefield tapped, then shuffle.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 7+.)\n7+ | Flying"
   },
   {
+    "key": "eoe.lashwhip_predator",
+    "scryfall_id": "24553e98-29a9-47e3-91c7-9add708d9ad1",
+    "name": "Lashwhip Predator",
+    "mana_cost": "{4}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Plant", "Beast"],
+    "power": 5,
+    "toughness": 7,
+    "keywords": ["reach"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 3
+        },
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      }
+    ],
+    "text_box": "This spell costs {2} less to cast if your opponents control three or more creatures.\nReach"
+  },
+  {
+    "key": "eoe.lightstall_inquisitor",
+    "scryfall_id": "635245e9-c27f-4a51-a6f1-bae62e696542",
+    "name": "Lightstall Inquisitor",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Angel", "Wizard"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Hand"},
+                  "min": 1,
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Exile"},
+                    {
+                      "effect": "GrantPlay",
+                      "what": "Moved",
+                      "until": "WhileInZone",
+                      "terms": {
+                        "play_lands": true,
+                        "cost_increase": "{1}",
+                        "lands_enter_tapped": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Vigilance\nWhen this creature enters, each opponent exiles a card from their hand and may play that card for as long as it remains exiled. Each spell cast this way costs {1} more to cast. Each land played this way enters tapped."
+  },
+  {
     "key": "eoe.loading_zone",
     "scryfall_id": "0d2c95bd-79af-4a23-b265-62cc0b164e3e",
     "name": "Loading Zone",
@@ -2547,6 +2822,33 @@
       }
     ],
     "text_box": "During your turn, other creatures you control get +1/+0.\nWarp {1}{R} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
+  },
+  {
+    "key": "eoe.mental_modulation",
+    "scryfall_id": "0f2d12fc-38a0-42e6-9caa-7c18bfcf0011",
+    "name": "Mental Modulation",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Tap",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Artifact", "Creature"]
+        }
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": "YourTurn",
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "This spell costs {1} less to cast during your turn.\nTap target artifact or creature.\nDraw a card."
   },
   {
     "key": "eoe.mightform_harmonizer",
@@ -3300,6 +3602,115 @@
     "text_box": "When this Spacecraft enters, return target creature or enchantment card from your graveyard to the battlefield.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 10+.)\n10+ | Flying"
   },
   {
+    "key": "eoe.roving_actuator",
+    "scryfall_id": "1111173b-ea49-4de4-b5b0-07d768c626b9",
+    "name": "Roving Actuator",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Robot"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {
+            "AnyOf": [{"if": "PermanentLeftThisTurn", "nonland": true}, {"if": "WarpedThisTurn"}]
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": ["Instant", "Sorcery"],
+                  "max_mana_value": 2
+                },
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile"},
+                {"effect": "MayCast", "from": {"CopiesOf": "Moved"}, "free": true}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Void — When this creature enters, if a nonland permanent left the battlefield this turn or a spell was warped this turn, exile up to one target instant or sorcery card with mana value 2 or less from your graveyard. Copy it. You may cast the copy without paying its mana cost."
+  },
+  {
+    "key": "eoe.rust_harvester",
+    "scryfall_id": "7aca78c5-3ee4-49b8-a2bd-99f5ace9d9f7",
+    "name": "Rust Harvester",
+    "mana_cost": "{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Robot"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["menace"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "ExileFromGraveyard", "predicate": {"card_type": "Artifact"}, "count": 1}
+        ],
+        "mana_cost": "{2}",
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+          {
+            "effect": "DealDamage",
+            "amount": {"value": "Property", "of": "This", "property": "Power"},
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Menace\n{2}, {T}, Exile an artifact card from your graveyard: Put a +1/+1 counter on this creature, then it deals damage equal to its power to any target."
+  },
+  {
+    "key": "eoe.sami_wildcat_captain",
+    "scryfall_id": "968fb6d4-f4b9-4c8d-b296-fea002a8c003",
+    "name": "Sami, Wildcat Captain",
+    "mana_cost": "{4}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer", "Rogue"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["vigilance", "double_strike"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {"subject": "Spells", "origin": "Any"},
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Artifact"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Double strike, vigilance\nSpells you cast have affinity for artifacts. (They cost {1} less to cast for each artifact you control.)"
+  },
+  {
     "key": "eoe.scrounge_for_eternity",
     "scryfall_id": "baeff907-017e-4dee-aae1-19dfaab309de",
     "name": "Scrounge for Eternity",
@@ -3708,6 +4119,58 @@
     "text_box": "Whenever this creature becomes tapped, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
+    "key": "eoe.starport_security",
+    "scryfall_id": "238cb1db-6c41-4fe1-bc34-340048dfde18",
+    "name": "Starport Security",
+    "mana_cost": "{W}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Robot", "Soldier"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "cost_modifications": [
+          {
+            "subject": "This",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "with_counter": "plus_one_plus_one",
+                    "card_type": "Creature"
+                  }
+                }
+              },
+              "op": "Ge",
+              "right": 1
+            },
+            "change": {"Reduce": {"amount": {"Generic": 2}}}
+          }
+        ],
+        "mana_cost": "{3}{W}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [{"effect": "Tap", "what": "Target"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "{3}{W}, {T}: Tap another target creature. This ability costs {2} less to activate if you control a creature with a +1/+1 counter on it."
+  },
+  {
     "key": "eoe.starwinder",
     "scryfall_id": "27d1a010-5790-4b35-9fdc-0e366eed021d",
     "name": "Starwinder",
@@ -3822,6 +4285,84 @@
       }
     ],
     "text_box": "Flying\n{T}: Add {U}. Spend this mana only to cast an artifact spell.\n{T}: Add {U}{U}. Spend this mana only to activate abilities of artifact sources."
+  },
+  {
+    "key": "eoe.sunstar_chaplain",
+    "scryfall_id": "83719626-3ff8-4566-9911-88212e753c69",
+    "name": "Sunstar Chaplain",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "tapped": true,
+                  "card_type": "Creature"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 2
+          },
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "cost": "RemoveCounters",
+            "from": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "kind": "plus_one_plus_one",
+            "count": 1
+          }
+        ],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "Tap",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Artifact", "Creature"]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "At the beginning of your end step, if you control two or more tapped creatures, put a +1/+1 counter on target creature you control.\n{2}, Remove a +1/+1 counter from a creature you control: Tap target artifact or creature."
   },
   {
     "key": "eoe.sunstar_lightsmith",
@@ -4494,6 +5035,40 @@
     "text_box": "Whenever you put one or more +1/+1 counters on a creature you control, you may draw that many cards. Do this only once each turn."
   },
   {
+    "key": "eoe.thaumaton_torpedo",
+    "scryfall_id": "1817f1b5-960a-435c-bdec-8cc8cbcb3358",
+    "name": "Thaumaton Torpedo",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "cost_modifications": [
+          {
+            "subject": "This",
+            "condition": {"if": "AttackedThisTurn", "subtype": "Spacecraft"},
+            "change": {"Reduce": {"amount": {"Generic": 3}}}
+          }
+        ],
+        "mana_cost": "{6}",
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "none_of": [{"card_type": "Land"}]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{6}, {T}, Sacrifice this artifact: Destroy target nonland permanent. This ability costs {3} less to activate if you attacked with a Spacecraft this turn."
+  },
+  {
     "key": "eoe.the_dominion_bracelet",
     "scryfall_id": "f5360880-2849-45d6-b1aa-08c7e01083af",
     "name": "The Dominion Bracelet",
@@ -4835,6 +5410,30 @@
       }
     ],
     "text_box": "Counter target spell. If the amount of mana spent to cast that spell was less than its mana value, you draw a card."
+  },
+  {
+    "key": "eoe.uthros_psionicist",
+    "scryfall_id": "e23cc5fd-afe4-480c-8858-ed80a082584e",
+    "name": "Uthros Psionicist",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Jellyfish", "Scientist"],
+    "power": 2,
+    "toughness": 4,
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {"subject": "Spells", "origin": "Any"},
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "TurnHistory", "who": "You", "count": "SpellsCast"},
+          "op": "Eq",
+          "right": 1
+        },
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      }
+    ],
+    "text_box": "The second spell you cast each turn costs {2} less to cast."
   },
   {
     "key": "eoe.uthros_scanship",
@@ -5242,6 +5841,62 @@
       }
     ],
     "text_box": "Whenever another creature or artifact you control enters, this creature deals 1 damage to each opponent.\nWarp {R} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
+  },
+  {
+    "key": "eoe.weftwalking",
+    "scryfall_id": "39d48ddd-4529-4284-9da3-5272ad362b9b",
+    "name": "Weftwalking",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "WasCast",
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"}
+          },
+          "program": [
+            {
+              "effect": "ShuffleIntoLibrary",
+              "player": "You",
+              "what": {
+                "Union": [
+                  {"Zone": "Hand"},
+                  {
+                    "select": "Each",
+                    "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+                  }
+                ]
+              }
+            },
+            {"effect": "DrawCards", "count": 7}
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "SpellsHaveAlternative",
+        "who": "AnyPlayer",
+        "cost": {
+          "Pay": {
+            "cost": {"Mana": "{0}"},
+            "condition": {
+              "AllOf": [
+                "YourTurn",
+                {
+                  "if": "Compare",
+                  "left": {"value": "TurnHistory", "who": "You", "count": "SpellsCast"},
+                  "op": "Eq",
+                  "right": 0
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, if you cast it, shuffle your hand and graveyard into your library, then draw seven cards.\nThe first spell each player casts during each of their turns may be cast without paying its mana cost."
   },
   {
     "key": "eoe.wurmwall_sweeper",

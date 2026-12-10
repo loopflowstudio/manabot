@@ -6877,3 +6877,488 @@ fn tokens_moonlit_offer_survives_a_fork() {
     assert_eq!(named(&s, 0, "Hill Giant"), 3);
     assert_eq!(named(&declined, 0, "Goblin Token"), 2);
 }
+
+use crate::support::{
+    game::{clear_hand, plant_in_graveyard},
+    play::fork_choosing,
+};
+use managym::state::game_object::ObjectId;
+
+/// A funded pool of exactly `mana` for `player`, then whether `card` is
+/// castable.
+fn affordable(s: &mut Scenario, player: usize, card: ObjectId, mana: &str) -> bool {
+    s.set_player_mana_pool(player, mana);
+    castable(s, card)
+}
+
+fn cost_target(s: &mut Scenario, id: PermanentId) {
+    assert!(s.choose_target(Target::Permanent(id)), "legal target");
+}
+
+/// CR 601.2h, 702.185b: the chosen object stays where it is, and with neither
+/// a creature nor a warped card the spell cannot be cast.
+#[test]
+fn cost_close_encounter_needs_a_creature_or_a_warped_card() {
+    let mut s = cohort(&["Close Encounter", "Hill Giant", "Gray Ogre"]);
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Close Encounter");
+    assert!(!affordable(&mut s, 0, spell, "GG"));
+
+    // A card another effect exiled was never warped.
+    let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    move_card(&mut s, giant, ZoneType::Exile);
+    assert!(!affordable(&mut s, 0, spell, "GG"));
+
+    let mine = on_board(&mut s, "Hill Giant");
+    s.set_player_mana_pool(0, "GG");
+    cast_card(&mut s, spell);
+    cost_target(&mut s, victim);
+    settle(&mut s);
+    assert_eq!(named(&s, 1, "Gray Ogre"), 0);
+    assert!(s.game().state.permanent_of(card_of(&s, mine)).is_some());
+}
+
+/// A warped creature card in exile supplies its printed power.
+#[test]
+fn cost_close_encounter_reads_a_warped_card() {
+    for leaves in [false, true] {
+        let mut s = cohort(&["Close Encounter", "Starbreach Whale", "Hill Giant"]);
+        let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let whale = force_new_card_in_hand(&mut s, 0, "Starbreach Whale");
+        cast_printed_warp(&mut s, whale);
+        let entered = resolve_cast(&mut s);
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        let exiled = s.game().state.zones.successor(entered).unwrap();
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+
+        // Once with the card still there, once after it has left exile.
+        let spell = force_new_card_in_hand(&mut s, 0, "Close Encounter");
+        s.set_player_mana_pool(0, "GG");
+        cast_card(&mut s, spell);
+        cost_target(&mut s, victim);
+        while s.action_space().kind != ActionSpaceKind::Priority {
+            s.step_action(0);
+        }
+        if leaves {
+            move_card(&mut s, exiled, ZoneType::Hand);
+        }
+        settle(&mut s);
+        assert_eq!(named(&s, 1, "Hill Giant"), 0, "leaves={leaves}");
+    }
+}
+
+/// CR 608.2h: the chosen creature's power is read as the spell resolves, from
+/// last known information once it has left.
+#[test]
+fn cost_close_encounter_reads_current_then_last_known_power() {
+    for leaves in [false, true] {
+        let mut s = cohort(&["Close Encounter", "Gray Ogre", "Craw Wurm"]);
+        let victim = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let mine = on_board(&mut s, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Close Encounter");
+        s.set_player_mana_pool(0, "GG");
+        cast_card(&mut s, spell);
+        cost_target(&mut s, victim);
+        // Finish announcing the cost before the creature changes.
+        while s.action_space().kind != ActionSpaceKind::Priority {
+            s.step_action(0);
+        }
+        until_end_of_turn(&mut s, mine, Modification::pump(2, 2));
+        if leaves {
+            let card = card_of(&s, mine);
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        assert_eq!(named(&s, 1, "Craw Wurm"), 0, "leaves={leaves}");
+    }
+}
+
+/// CR 601.2f, 614.1c: the exiled card costs {1} more and a land played this
+/// way enters tapped.
+#[test]
+fn cast_lightstall_inquisitor_taxes_and_taps_what_it_exiles() {
+    for (name, is_land) in [("Gray Ogre", false), ("Forest", true)] {
+        let mut s = cohort(&["Lightstall Inquisitor", "Gray Ogre", "Forest"]);
+        clear_hand(&mut s, 1);
+        let held = force_new_card_in_hand(&mut s, 1, name);
+        tokens_cast(&mut s, "Lightstall Inquisitor");
+        settle(&mut s);
+        let exiled = s.game().state.zones.successor(held).unwrap();
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile), "{name}");
+        // The card stays playable after the Inquisitor leaves.
+        let angel = s.battlefield_permanents_named(0, "Lightstall Inquisitor")[0];
+        let angel = card_of(&s, angel);
+        move_card(&mut s, angel, ZoneType::Graveyard);
+        s.advance_to_active_step(1, StepKind::Main);
+        if is_land {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::PlayLand { object, .. } if *object == exiled),
+            );
+            settle(&mut s);
+            let land = s.battlefield_permanents_named(1, "Forest")[0];
+            assert!(tapped(&s, land));
+        } else {
+            assert!(
+                !affordable(&mut s, 1, exiled, "RRR"),
+                "{{2}}{{R}} plus {{1}}"
+            );
+            assert!(affordable(&mut s, 1, exiled, "RRRR"));
+        }
+    }
+}
+
+/// CR 118.9: each player's first spell of their own turn may be free.
+#[test]
+fn cast_weftwalking_frees_each_players_first_spell_on_their_turn() {
+    let mut s = cohort(&["Weftwalking", "Gray Ogre", "Lightning Bolt"]);
+    on_board(&mut s, "Weftwalking");
+    clear_hand(&mut s, 0);
+    clear_hand(&mut s, 1);
+    let theirs = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    let first = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let second = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "");
+    assert!(castable(&mut s, first));
+    cast_card(&mut s, first);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Gray Ogre"), 1);
+    assert!(!affordable(&mut s, 0, second, ""));
+    // Not free on someone else's turn.
+    s.pass_priority();
+    assert!(!affordable(&mut s, 1, theirs, ""));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(affordable(&mut s, 1, theirs, ""));
+}
+
+/// The entry trigger needs a cast, and draws seven after shuffling both zones.
+#[test]
+fn cast_weftwalking_refills_only_when_cast() {
+    let mut s = cohort(&["Weftwalking", "Gray Ogre"]);
+    clear_hand(&mut s, 0);
+    let buried = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    tokens_cast(&mut s, "Weftwalking");
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 7);
+    assert_ne!(zone_of(&s, buried), Some(ZoneType::Graveyard));
+
+    let mut s = cohort(&["Weftwalking"]);
+    clear_hand(&mut s, 0);
+    enter_and_settle(&mut s, "Weftwalking");
+    assert_eq!(hand(&s, 0).len(), 0);
+}
+
+/// CR 702.21a, 701.9b: the opponent pays by discarding a card nobody chooses,
+/// or the spell is countered.
+#[test]
+fn cost_alpharael_ward_discards_at_random() {
+    for cards in [0, 2] {
+        let mut s = cohort(&["Alpharael, Stonechosen", "Lightning Bolt", "Gray Ogre"]);
+        let ward = on_board(&mut s, "Alpharael, Stonechosen");
+        s.pass_priority();
+        clear_hand(&mut s, 1);
+        let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        for _ in 0..cards {
+            force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        }
+        s.set_player_mana_pool(1, "R");
+        cast_card(&mut s, bolt);
+        cost_target(&mut s, ward);
+        for _ in 0..10 {
+            if s.game().state.suspended_decision.is_some() {
+                break;
+            }
+            s.pass_priority();
+        }
+        if cards > 0 {
+            let mut fork = fork_choosing(&s, |a| matches!(a, Action::PayCost { .. }));
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            // A fork discards the same card.
+            assert_eq!(hand(&fork, 1), hand(&s, 1));
+            settle(&mut fork);
+        }
+        settle(&mut s);
+        assert_eq!(hand(&s, 1).len(), usize::from(cards > 0));
+        // The Bolt resolves only when ward was paid.
+        assert_eq!(
+            named(&s, 0, "Alpharael, Stonechosen"),
+            usize::from(cards == 0),
+            "cards={cards}"
+        );
+    }
+}
+
+/// Void: the defending player loses half their life, rounded up.
+#[test]
+fn cost_alpharael_halves_life_after_void() {
+    // Eleven of 21 are lost to the trigger before 3 combat damage.
+    for (void, start, end) in [(false, 20, 17), (true, 21, 7)] {
+        let mut s = cohort(&["Alpharael, Stonechosen", "Sol Ring"]);
+        let attacker = on_board(&mut s, "Alpharael, Stonechosen");
+        clear_summoning_sickness(&mut s, attacker);
+        s.game_mut().state.players[1].life = start;
+        if void {
+            let ring = on_board(&mut s, "Sol Ring");
+            let ring = card_of(&s, ring);
+            move_card(&mut s, ring, ZoneType::Graveyard);
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.advance_to_step(StepKind::DeclareAttackers);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, attacker);
+        s.advance_to_step(StepKind::EndOfCombat);
+        assert_eq!(s.game().state.players[1].life, end, "void={void}");
+    }
+}
+
+/// The second spell of the turn costs {2} less; the third pays full.
+#[test]
+fn cost_uthros_psionicist_discounts_only_the_second_spell() {
+    let mut s = cohort(&["Uthros Psionicist", "Gray Ogre"]);
+    on_board(&mut s, "Uthros Psionicist");
+    let cards: Vec<_> = (0..3)
+        .map(|_| force_new_card_in_hand(&mut s, 0, "Gray Ogre"))
+        .collect();
+    assert!(!affordable(&mut s, 0, cards[0], "R"));
+    for (index, mana) in ["RRR", "R", "RRR"].into_iter().enumerate() {
+        if index == 2 {
+            assert!(!affordable(&mut s, 0, cards[2], "RR"));
+        }
+        assert!(affordable(&mut s, 0, cards[index], mana), "{index}");
+        cast_card(&mut s, cards[index]);
+        settle(&mut s);
+    }
+}
+
+#[test]
+fn cost_gigastorm_titan_and_mental_modulation_read_the_turn() {
+    let mut s = cohort(&["Gigastorm Titan", "Mental Modulation", "Gray Ogre"]);
+    let titan = force_new_card_in_hand(&mut s, 0, "Gigastorm Titan");
+    assert!(!affordable(&mut s, 0, titan, "UU"));
+    let ogre = on_board(&mut s, "Gray Ogre");
+    let tap = force_new_card_in_hand(&mut s, 0, "Mental Modulation");
+    assert!(affordable(&mut s, 0, tap, "U"), "your turn");
+    cast_card(&mut s, tap);
+    cost_target(&mut s, ogre);
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    assert!(affordable(&mut s, 0, titan, "UU"));
+}
+
+#[test]
+fn cost_lashwhip_predator_counts_three_opposing_creatures() {
+    let mut s = cohort(&["Lashwhip Predator", "Gray Ogre"]);
+    let predator = force_new_card_in_hand(&mut s, 0, "Lashwhip Predator");
+    for count in 1..=3 {
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        assert_eq!(
+            affordable(&mut s, 0, predator, "GGGG"),
+            count == 3,
+            "{count}"
+        );
+    }
+}
+
+/// The price follows the target: only a blocking creature earns the {1}.
+#[test]
+fn cost_dark_endurance_is_cheaper_on_a_blocker() {
+    let mut s = cohort(&["Dark Endurance", "Gray Ogre", "Hill Giant"]);
+    let attacker = on_board(&mut s, "Hill Giant");
+    let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, attacker);
+    let spell = force_new_card_in_hand(&mut s, 0, "Dark Endurance");
+    assert!(!affordable(&mut s, 0, spell, "B"));
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, attacker);
+    for _ in 0..10 {
+        if s.action_space().kind == ActionSpaceKind::Priority
+            && s.game().state.turn.current_step_kind() == StepKind::DeclareBlockers
+        {
+            break;
+        }
+        if s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+            s.declare_block();
+        } else {
+            s.pass_priority();
+        }
+    }
+    assert!(affordable(&mut s, 0, spell, "B"));
+    cast_card(&mut s, spell);
+    cost_target(&mut s, blocker);
+    settle(&mut s);
+    assert!(keywords(&s, blocker).has(Keyword::Indestructible));
+}
+
+/// Each Sami grants affinity for artifacts, which reduces generic mana only.
+#[test]
+fn cost_sami_gives_spells_affinity_for_artifacts() {
+    let mut s = cohort(&["Sami, Wildcat Captain", "Sol Ring", "Gray Ogre"]);
+    on_board(&mut s, "Sami, Wildcat Captain");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    assert!(!affordable(&mut s, 0, ogre, "RR"));
+    on_board(&mut s, "Sol Ring");
+    assert!(affordable(&mut s, 0, ogre, "RR"));
+    on_board(&mut s, "Sol Ring");
+    on_board(&mut s, "Sol Ring");
+    assert!(affordable(&mut s, 0, ogre, "R"));
+    assert!(
+        !affordable(&mut s, 0, ogre, ""),
+        "colored mana is still owed"
+    );
+}
+
+#[test]
+fn cost_thaumaton_torpedo_is_cheaper_after_a_spacecraft_attack() {
+    let mut s = cohort(&["Thaumaton Torpedo", "Gray Ogre"]);
+    on_board(&mut s, "Thaumaton Torpedo");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "CCCCC");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!has_action(&s, |a| matches!(
+        a,
+        Action::ActivateAbility { .. }
+    )));
+    s.set_player_mana_pool(0, "CCCCCC");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(has_action(&s, |a| matches!(
+        a,
+        Action::ActivateAbility { .. }
+    )));
+}
+
+#[test]
+fn cost_starport_security_is_cheaper_beside_a_countered_creature() {
+    let mut s = cohort(&["Starport Security", "Gray Ogre"]);
+    let guard = on_board(&mut s, "Starport Security");
+    clear_summoning_sickness(&mut s, guard);
+    let ogre = on_board(&mut s, "Gray Ogre");
+    s.set_player_mana_pool(0, "WW");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!has_action(&s, |a| matches!(
+        a,
+        Action::ActivateAbility { .. }
+    )));
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(&mut s, |a| matches!(a, Action::ActivateAbility { .. }));
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        cost_target(&mut s, ogre);
+    }
+    settle(&mut s);
+    assert!(tapped(&s, ogre) && tapped(&s, guard));
+}
+
+#[test]
+fn cost_embrace_oblivion_sacrifices_before_destroying() {
+    let mut s = cohort(&["Embrace Oblivion", "Sol Ring", "Gray Ogre"]);
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Embrace Oblivion");
+    assert!(!affordable(&mut s, 0, spell, "B"), "nothing to sacrifice");
+    on_board(&mut s, "Sol Ring");
+    s.set_player_mana_pool(0, "B");
+    cast_card(&mut s, spell);
+    cost_target(&mut s, victim);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Sol Ring"), 0);
+    assert_eq!(named(&s, 1, "Gray Ogre"), 0);
+}
+
+/// The counter may come from any creature you control.
+#[test]
+fn cost_sunstar_chaplain_spends_a_counter_to_tap() {
+    let mut s = cohort(&["Sunstar Chaplain", "Gray Ogre"]);
+    on_board(&mut s, "Sunstar Chaplain");
+    let ogre = on_board(&mut s, "Gray Ogre");
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    s.set_player_mana_pool(0, "WW");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(&mut s, |a| matches!(a, Action::ActivateAbility { .. }));
+    cost_target(&mut s, victim);
+    settle(&mut s);
+    assert!(tapped(&s, victim));
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 0);
+}
+
+#[test]
+fn cost_rust_harvester_grows_then_deals_its_power() {
+    let mut s = cohort(&["Rust Harvester", "Sol Ring"]);
+    let robot = on_board(&mut s, "Rust Harvester");
+    clear_summoning_sickness(&mut s, robot);
+    s.set_player_mana_pool(0, "RR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!has_action(&s, |a| matches!(
+        a,
+        Action::ActivateAbility { .. }
+    )));
+    plant_in_graveyard(&mut s, 0, "Sol Ring");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let life = s.game().state.players[1].life;
+    choose(&mut s, |a| matches!(a, Action::ActivateAbility { .. }));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, robot, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(s.game().state.players[1].life, life - 2);
+}
+
+/// Void: the copy is cast without paying, and the card stays in exile.
+#[test]
+fn cast_roving_actuator_casts_a_copy_after_void() {
+    let mut s = cohort(&["Roving Actuator", "Lightning Bolt", "Sol Ring"]);
+    let ring = on_board(&mut s, "Sol Ring");
+    let ring = card_of(&s, ring);
+    move_card(&mut s, ring, ZoneType::Graveyard);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let life = s.game().state.players[1].life;
+    enter_until_target(&mut s, "Roving Actuator");
+    assert!(s.choose_target(Target::GraveyardCard(bolt)));
+    for _ in 0..40 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => {
+                assert!(s.choose_target(Target::Player(PlayerId(1))));
+                break;
+            }
+            _ if has_action(&s, |a| matches!(a, Action::CastSpell { .. })) => {
+                choose(&mut s, |a| matches!(a, Action::CastSpell { .. }));
+            }
+            _ => s.step_action(0),
+        }
+    }
+    settle(&mut s);
+    assert_eq!(s.game().state.players[1].life, life - 3);
+    let exiled = s.game().state.zones.successor(bolt).unwrap();
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+}
+
+#[test]
+fn cast_icetill_explorer_replays_lands_and_mills() {
+    let mut s = cohort(&["Icetill Explorer", "Forest"]);
+    on_board(&mut s, "Icetill Explorer");
+    clear_hand(&mut s, 0);
+    let buried = plant_in_graveyard(&mut s, 0, "Forest");
+    let held = force_new_card_in_hand(&mut s, 0, "Forest");
+    let library = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, PlayerId(0))
+        .len();
+    for object in [held, buried] {
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object: land, .. } if *land == object),
+        );
+        settle(&mut s);
+    }
+    assert_eq!(named(&s, 0, "Forest"), 2);
+    assert_eq!(
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0))
+            .len(),
+        library - 2
+    );
+}
