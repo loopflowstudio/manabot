@@ -1604,7 +1604,6 @@ impl<'a> Projection<'a> {
             EventBinding::Exploit { exploiter } => {
                 self.object("exploiter", *exploiter);
             }
-            // These variants contain only rules values and player identities.
             EventBinding::Draw {
                 owed,
                 start,
@@ -1633,6 +1632,7 @@ impl<'a> Projection<'a> {
                     self.field("applied replacements", &applied);
                 }
             }
+            // These variants contain only rules values and player identities.
             binding => self.field("bind result", binding),
         }
         self.field("end batch", &true);

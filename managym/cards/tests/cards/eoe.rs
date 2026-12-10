@@ -3516,9 +3516,7 @@ fn riddler_position(riddlers: usize, held: usize) -> crate::support::game::Scena
     for _ in 0..riddlers {
         s.force_permanent_on_battlefield(0, "Quantum Riddler");
     }
-    while let Some(card) = crate::support::inspect::hand(&s, 0).first().copied() {
-        move_card(&mut s, card, ZoneType::Exile);
-    }
+    s.game_mut().scenario_clear_hand(PlayerId(0));
     for _ in 0..held {
         force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     }
@@ -3552,9 +3550,7 @@ fn draw_instruction_riddler_adds_one_card_to_the_whole_draw() {
 fn draw_instruction_riddler_ignores_the_opponents_draws() {
     use crate::support::inspect::hand;
     let mut s = riddler_position(1, 0);
-    while let Some(card) = hand(&s, 1).first().copied() {
-        move_card(&mut s, card, ZoneType::Exile);
-    }
+    s.game_mut().scenario_clear_hand(PlayerId(1));
     s.game_mut().draw_cards(PlayerId(1), 2);
     assert_eq!(hand(&s, 1).len(), 2);
 }
@@ -3566,17 +3562,14 @@ fn draw_instruction_riddler_ignores_the_opponents_draws() {
 #[test]
 fn draw_instruction_riddler_applies_once_under_a_per_card_doubler() {
     use crate::support::inspect::hand;
-    let mut s = riddler_position(1, 0);
-    s.force_permanent_on_battlefield(0, "Bard, King of Dale");
-    // One card becomes two by Riddler, each of which becomes two by Bard.
-    s.game_mut().draw_cards(PlayerId(0), 1);
-    assert_eq!(hand(&s, 0).len(), 4);
-
-    // The ruling's numbers: two becomes three, and each of those two.
-    let mut s = riddler_position(1, 0);
-    s.force_permanent_on_battlefield(0, "Bard, King of Dale");
-    s.game_mut().draw_cards(PlayerId(0), 2);
-    assert_eq!(hand(&s, 0).len(), 6);
+    // Riddler adds one card, then Bard doubles each. Two drawn is the
+    // ruling's own case.
+    for (drawn, expected) in [(1, 4), (2, 6)] {
+        let mut s = riddler_position(1, 0);
+        s.force_permanent_on_battlefield(0, "Bard, King of Dale");
+        s.game_mut().draw_cards(PlayerId(0), drawn);
+        assert_eq!(hand(&s, 0).len(), expected, "drawn={drawn}");
+    }
 }
 
 /// The ruling-level interaction with warp: cast for {1}{U} from a hand holding
@@ -3624,12 +3617,8 @@ fn on_board(s: &mut Scenario, name: &str) -> managym::state::game_object::Perman
 }
 
 /// Resolve a spell cast from hand and return the card as it now is.
-fn resolve_cast(
-    s: &mut Scenario,
-    card: managym::state::game_object::ObjectId,
-) -> managym::state::game_object::ObjectId {
+fn resolve_cast(s: &mut Scenario) -> managym::state::game_object::ObjectId {
     let spell = top_spell(s).object;
-    let _ = card;
     settle(s);
     s.game().state.zones.successor(spell).unwrap()
 }
@@ -3641,7 +3630,6 @@ fn warp_each_second_cohort_card_pays_its_cost_and_returns_from_exile() {
     for (name, cost) in [
         ("All-Fates Stalker", 2),
         ("Anticausal Vestige", 4),
-        ("Blade of the Swarm", 0),
         ("Codecracker Hound", 3),
         ("Drix Fatemaker", 2),
         ("Exalted Sunborn", 2),
@@ -3661,10 +3649,6 @@ fn warp_each_second_cohort_card_pays_its_cost_and_returns_from_exile() {
         ("Susurian Voidborn", 1),
         ("Weftstalker Ardent", 1),
     ] {
-        // Blade of the Swarm has no warp: it only reads other cards'.
-        if cost == 0 {
-            continue;
-        }
         let mut s = cohort(&[name]);
         let card = force_new_card_in_hand(&mut s, 0, name);
         cast_printed_warp(&mut s, card);
@@ -3673,7 +3657,7 @@ fn warp_each_second_cohort_card_pays_its_cost_and_returns_from_exile() {
             top_spell(&s).spent.was_cast_with(PlayKeyword::Warp),
             "{name}"
         );
-        let entered = resolve_cast(&mut s, card);
+        let entered = resolve_cast(&mut s);
         s.advance_to_step(StepKind::End);
         settle(&mut s);
         let exiled = s.game().state.zones.successor(entered).unwrap();
@@ -3962,7 +3946,7 @@ fn warp_broodguard_elite_passes_its_counters_on() {
     });
     choose_mode(&mut s, 3);
     crate::support::play::pay_rest(&mut s);
-    let entered = resolve_cast(&mut s, card);
+    let entered = resolve_cast(&mut s);
     let elite = s.game().state.permanent_of(entered).unwrap();
     assert_eq!(counters_of(&s, elite, CounterKind::PlusOnePlusOne), 3);
     set_counters(&mut s, elite, CounterKind::Stun, 1);
@@ -4060,7 +4044,7 @@ fn keyword_full_bore_rewards_only_a_warped_creature() {
         } else {
             cast_card(&mut s, card);
         }
-        let entered = resolve_cast(&mut s, card);
+        let entered = resolve_cast(&mut s);
         let creature = s.game().state.permanent_of(entered).unwrap();
         s.set_player_mana_pool(0, "R");
         let bore = force_new_card_in_hand(&mut s, 0, "Full Bore");
@@ -4123,7 +4107,7 @@ fn keyword_full_bore_ignores_a_copy_of_a_warped_creature() {
     let mut s = cohort(&["Full Bore", "Weftstalker Ardent", "Clone"]);
     let card = force_new_card_in_hand(&mut s, 0, "Weftstalker Ardent");
     cast_printed_warp(&mut s, card);
-    let entered = resolve_cast(&mut s, card);
+    let entered = resolve_cast(&mut s);
     let warped = s.game().state.permanent_of(entered).unwrap();
     s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
     let clone = force_new_card_in_hand(&mut s, 0, "Clone");
@@ -5057,10 +5041,6 @@ fn cost_mmmenon_mana_is_for_spells_outside_the_hand() {
     assert!(!offers_ability(&mut s, forge, 2));
 }
 
-fn exact_power(s: &Scenario, id: PermanentId) -> i32 {
-    s.game().characteristics(id).power
-}
-
 /// Cast a fresh card from hand and stop at its first target choice or settle.
 fn exact_cast(s: &mut Scenario, name: &str, targets: &[PermanentId]) {
     let card = force_new_card_in_hand(s, 0, name);
@@ -5091,7 +5071,7 @@ fn exact_xu_ifit_returns_a_bare_skeleton() {
         let returned = s.battlefield_permanents_named(0, name)[0];
         // No entry counters and no entry trigger: the abilities never existed.
         assert_eq!(counters_of(&s, returned, CounterKind::PlusOnePlusOne), 0);
-        assert_eq!(exact_power(&s, ogre), 2);
+        assert_eq!(s.game().characteristics(ogre).power, 2);
         let types = s.game().characteristics(returned);
         assert!(
             types.subtypes.iter().any(|t| t.as_str() == "Skeleton"),
@@ -5124,7 +5104,7 @@ fn exact_syr_vondam_reads_its_departing_power() {
         set_counters(&mut s, syr, CounterKind::PlusOnePlusOne, counters);
         let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
         let victim_card = card_of(&s, victim);
-        let syr_card = exact_object(&s, syr);
+        let syr_card = card_of(&s, syr);
         move_card(&mut s, syr_card, zone);
         s.game_mut().scenario_refresh_priority().unwrap();
         if !s.game().state.pending_triggers.is_empty() {
@@ -5163,7 +5143,7 @@ fn exact_syr_vondam_counts_each_other_creature_you_lose() {
 
     // Exile from the battlefield counts; exile from a graveyard does not.
     let giant = on_board(&mut s, "Hill Giant");
-    let card = exact_object(&s, giant);
+    let card = card_of(&s, giant);
     move_and_settle(&mut s, card, ZoneType::Exile);
     assert_eq!(counters_of(&s, syr, CounterKind::PlusOnePlusOne), 5);
     let dead = crate::support::inspect::library_card(&s, 0, "Hill Giant");
@@ -5216,7 +5196,7 @@ fn exact_tractor_beam_holds_until_the_aura_leaves() {
         s.advance_to_active_step(0, StepKind::Main);
         assert!(tapped(&s, host), "no untap in its controller's untap step");
         let aura = s.battlefield_permanents_named(0, "Tractor Beam")[0];
-        let aura = exact_object(&s, aura);
+        let aura = card_of(&s, aura);
         move_and_settle(&mut s, aura, ZoneType::Graveyard);
         assert_eq!(s.battlefield_permanents_named(1, name), [host]);
     }
@@ -5233,13 +5213,13 @@ fn exact_mouth_of_the_storm_shrinks_a_locked_set() {
     settle(&mut s);
     let later = s.force_permanent_on_battlefield(1, "Gray Ogre");
     assert_eq!(
-        [mine, theirs, later].map(|id| exact_power(&s, id)),
+        [mine, theirs, later].map(|id| s.game().characteristics(id).power),
         [2, -1, 2]
     );
     s.advance_to_active_step(1, StepKind::Main);
-    assert_eq!(exact_power(&s, theirs), -1);
+    assert_eq!(s.game().characteristics(theirs).power, -1);
     s.advance_to_active_step(0, StepKind::Upkeep);
-    assert_eq!(exact_power(&s, theirs), 2);
+    assert_eq!(s.game().characteristics(theirs).power, 2);
 }
 
 /// The departing permanent deals its mana value; an artifact counts too, and
@@ -5288,7 +5268,7 @@ fn exact_dockworker_drone_passes_on_every_counter() {
     let drone = s.battlefield_permanents_named(0, "Dockworker Drone")[0];
     assert_eq!(counters_of(&s, drone, CounterKind::PlusOnePlusOne), 1);
     set_counters(&mut s, drone, CounterKind::Charge, 2);
-    let card = exact_object(&s, drone);
+    let card = card_of(&s, drone);
     move_card(&mut s, card, ZoneType::Graveyard);
     s.game_mut().scenario_refresh_priority().unwrap();
     if !s.game().state.pending_triggers.is_empty() {
@@ -5318,18 +5298,14 @@ fn exact_seam_rip_exiles_only_while_it_stays() {
             move_card(&mut s, rip, ZoneType::Graveyard);
         }
         settle(&mut s);
-        assert_eq!(named_by(&s, 1, "Gray Ogre"), 1);
-        assert_eq!(named_by(&s, 1, "Sol Ring"), usize::from(gone_early));
+        assert_eq!(named(&s, 1, "Gray Ogre"), 1);
+        assert_eq!(named(&s, 1, "Sol Ring"), usize::from(gone_early));
         if !gone_early {
             let rip = crate::support::inspect::now(&s, rip);
             move_and_settle(&mut s, rip, ZoneType::Graveyard);
-            assert_eq!(named_by(&s, 1, "Sol Ring"), 1);
+            assert_eq!(named(&s, 1, "Sol Ring"), 1);
         }
     }
-}
-
-fn named_by(s: &Scenario, player: usize, name: &str) -> usize {
-    s.battlefield_permanents_named(player, name).len()
 }
 
 /// The sweep takes every cheap artifact and creature; the activation buries
@@ -5349,8 +5325,8 @@ fn exact_pinnacle_starcage_turns_the_exiled_into_robots() {
         exact_cast(&mut s, "Pinnacle Starcage", &[]);
         settle(&mut s);
         assert_eq!(named(&s, 0, "Sol Ring"), 0);
-        assert_eq!(named_by(&s, 1, "Dockworker Drone"), 0);
-        assert_eq!(named_by(&s, 1, "Hill Giant"), 1);
+        assert_eq!(named(&s, 1, "Dockworker Drone"), 0);
+        assert_eq!(named(&s, 1, "Hill Giant"), 1);
         let cage = s.battlefield_permanents_named(0, "Pinnacle Starcage")[0];
         if bury {
             s.set_player_mana_pool(0, "WWWWWWWW");
@@ -5360,16 +5336,12 @@ fn exact_pinnacle_starcage_turns_the_exiled_into_robots() {
             assert_eq!(named(&s, 0, "Robot Token"), 2);
             assert_eq!(named(&s, 0, "Sol Ring"), 0);
         } else {
-            let object = exact_object(&s, cage);
+            let object = card_of(&s, cage);
             move_and_settle(&mut s, object, ZoneType::Graveyard);
             assert_eq!(named(&s, 0, "Sol Ring"), 1);
-            assert_eq!(named_by(&s, 1, "Dockworker Drone"), 1);
+            assert_eq!(named(&s, 1, "Dockworker Drone"), 1);
         }
     }
-}
-
-fn exact_object(s: &Scenario, id: PermanentId) -> managym::state::game_object::ObjectId {
-    s.game().state.permanents[id].as_ref().unwrap().object
 }
 
 // Directed witnesses for the second cohort's Oracle rulings.
@@ -5517,7 +5489,7 @@ fn rulings_warp_exiled_another_way_is_not_castable() {
     s.pass_priority();
     settle(&mut s);
     let stalker = s.battlefield_permanents_named(0, "All-Fates Stalker")[0];
-    let object = exact_object(&s, stalker);
+    let object = card_of(&s, stalker);
     let exiled = move_card(&mut s, object, ZoneType::Exile);
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Main);
@@ -5557,7 +5529,7 @@ fn rulings_x_is_zero_in_mana_value() {
         s.game_mut().scenario_refresh_priority().unwrap();
         s.pass_priority();
         settle(&mut s);
-        assert_eq!(named_by(&s, 1, "Broodguard Elite"), 0, "{name}");
+        assert_eq!(named(&s, 1, "Broodguard Elite"), 0, "{name}");
     }
 
     let mut s = cohort(&["Terminal Velocity", "Broodguard Elite", "Craw Wurm"]);
@@ -5834,7 +5806,7 @@ fn rulings_starcage_sheds_attachments_counters_and_tokens() {
     let aura = crate::support::inspect::now(&s, aura);
     assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
     let cage = s.battlefield_permanents_named(0, "Pinnacle Starcage")[0];
-    let cage = exact_object(&s, cage);
+    let cage = card_of(&s, cage);
     move_and_settle(&mut s, cage, ZoneType::Graveyard);
     let elves = s.battlefield_permanents_named(0, "Llanowar Elves")[0];
     assert_eq!(counters_of(&s, elves, CounterKind::PlusOnePlusOne), 0);
@@ -5894,7 +5866,7 @@ fn rulings_returned_auras_choose_a_host_or_stay() {
         assert!(s.choose_target(Target::Permanent(ogre)));
         settle(&mut s);
         let aura = s.battlefield_permanents_named(0, "Pacifism")[0];
-        let aura = exact_object(&s, aura);
+        let aura = card_of(&s, aura);
         let rip = crate::support::inspect::library_card(&s, 1, "Seam Rip");
         move_card(&mut s, rip, ZoneType::Battlefield);
         s.game_mut().scenario_refresh_priority().unwrap();
@@ -6037,7 +6009,7 @@ fn rulings_voidborn_sees_artifacts_dying_with_it() {
 fn rulings_voidborn_illegal_opponent_gains_nothing() {
     let mut s = cohort(&["Susurian Voidborn", "Crystal Barricade"]);
     let voidborn = on_board(&mut s, "Susurian Voidborn");
-    let object = exact_object(&s, voidborn);
+    let object = card_of(&s, voidborn);
     move_card(&mut s, object, ZoneType::Graveyard);
     s.game_mut().scenario_refresh_priority().unwrap();
     if !s.game().state.pending_triggers.is_empty() {
@@ -6381,7 +6353,7 @@ fn warp_then_wait(s: &mut Scenario, name: &str) -> managym::state::game_object::
     s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
     let card = force_new_card_in_hand(s, 0, name);
     cast_printed_warp(s, card);
-    let entered = resolve_cast(s, card);
+    let entered = resolve_cast(s);
     s.advance_to_step(StepKind::End);
     settle(s);
     s.advance_to_active_step(1, StepKind::Main);
@@ -6407,7 +6379,7 @@ fn keyword_full_bore_forgets_an_earlier_warp() {
     let exiled = warp_then_wait(&mut s, "Weftstalker Ardent");
     s.set_player_mana_pool(0, "20RRRR");
     cast_card(&mut s, exiled);
-    let entered = resolve_cast(&mut s, exiled);
+    let entered = resolve_cast(&mut s);
     let creature = s.game().state.permanent_of(entered).unwrap();
     full_bore(&mut s, creature);
     assert_eq!(s.game().characteristics(creature).power, 5);

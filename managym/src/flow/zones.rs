@@ -532,7 +532,7 @@ impl Game {
 
     /// An instruction for each player to draw some number of cards, replaced
     /// as a whole before its first draw is proposed (CR 121.2a).
-    pub(crate) fn draw_instruction(
+    pub(super) fn draw_instruction(
         &self,
         frame: &EffectFrame,
         instruction: impl IntoIterator<Item = (PlayerId, usize)>,
