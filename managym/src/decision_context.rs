@@ -1113,6 +1113,13 @@ impl Game {
                 Decision::NameCard { scope, .. } if scope.nonland_only() => {
                     ("name_card", "Choose a nonland card name.")
                 }
+                Decision::NameCard { scope, .. } if scope.land_only() && !scope.is_leaf() => (
+                    "name_card",
+                    "Choose the group containing the land card name you want. Choosing a group only narrows the prompt.",
+                ),
+                Decision::NameCard { scope, .. } if scope.land_only() => {
+                    ("name_card", "Choose a land card name.")
+                }
                 Decision::NameCard { scope, .. } if !scope.is_leaf() => (
                     "name_card",
                     "Choose the group of names containing the card name you want. Choosing a group names nothing and commits nothing; the next choice offers the group's names or smaller groups.",

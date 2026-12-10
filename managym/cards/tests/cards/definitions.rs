@@ -1135,6 +1135,7 @@ impl TargetAudit {
                 | Effect::Surveil { .. }
                 | Effect::Proliferate
                 | Effect::AddCounterOfEachKind { .. }
+                | Effect::RememberChoice { .. }
                 | Effect::FlipCoins { .. }
                 | Effect::RevealLibraryTop
                 | Effect::PutTopCardsInHand { .. }

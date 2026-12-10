@@ -5199,6 +5199,19 @@ impl Game {
                 ));
                 None
             }
+            Effect::RememberChoice { on } => {
+                if let Some(value) = frame.chosen_value.as_deref() {
+                    let value = Arc::new(value.clone());
+                    for object in self.select(on, frame) {
+                        if let Ok(permanent) = self.lookup_current_permanent(object) {
+                            self.state.edit_permanent(permanent, |permanent| {
+                                permanent.chosen = Some(value.clone());
+                            });
+                        }
+                    }
+                }
+                None
+            }
             Effect::Surveil { count } => {
                 frame.this_way.clear();
                 let count = self.effect_value(count, frame).max(0) as usize;

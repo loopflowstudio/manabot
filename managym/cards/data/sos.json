@@ -4762,6 +4762,50 @@
     "text_box": "Increment (Whenever you cast a spell, if the amount of mana you spent is greater than this creature's power or toughness, put a +1/+1 counter on this creature.)\nWhenever one or more +1/+1 counters are put on this creature, draw a card."
   },
   {
+    "key": "sos.petrified_hamlet",
+    "scryfall_id": "355dd460-b0e9-41f2-a058-b7f7e39ac387",
+    "name": "Petrified Hamlet",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ChooseValue",
+              "kind": "LandCardName",
+              "effects": [{"effect": "RememberChoice", "on": "This"}]
+            }
+          ]
+        }
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": {"Matching": {"predicate": {"source_relation": "ChosenName"}}},
+        "kind": "CantActivateNonmanaAbilities"
+      },
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"predicate": {"source_relation": "ChosenName", "card_type": "Land"}}
+        },
+        "modifications": [
+          {
+            "GrantActivated": {
+              "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+              "mana_cost": "{0}",
+              "effects": [{"effect": "AddMana", "mana": "{C}"}]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "When this land enters, choose a land card name.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities.\nLands with the chosen name have \"{T}: Add {C}.\"\n{T}: Add {C}."
+  },
+  {
     "key": "sos.pigment_wrangler",
     "scryfall_id": "c2faf4cf-c4b6-4721-ac06-0e045dd9704a",
     "name": "Pigment Wrangler",

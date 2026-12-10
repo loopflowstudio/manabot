@@ -3743,6 +3743,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         SeparatePiles { look, public: true } => format!("Reveal the top {look} cards of your library. An opponent separates them into two piles. Put one pile into your hand and the other into your graveyard."),
         SeparatePiles { look, public: false } => format!("Separate the top {look} cards into face-up and face-down piles. An opponent chooses one for your hand. Put the other in your graveyard."),
         Proliferate => "Proliferate".into(),
+        RememberChoice { on } => format!(
+            "{} remembers the choice",
+            selector_description(triggering, on)
+        ),
         AddCounterOfEachKind { what } => format!("For each kind of counter on {}, give it another counter of that kind", selector_description(triggering, what)),
         FlipCoins { count: 1 } => "Flip a coin".into(),
         FlipCoins { count } => format!("Flip {count} coins"),

@@ -3964,7 +3964,9 @@ impl Game {
                                 ValueChoice::Parity(crate::state::permanent::Parity::ALL[row])
                             }
                             ValueChoiceKind::Riot => unreachable!("riot answers apply directly"),
-                            ValueChoiceKind::CardName | ValueChoiceKind::NonlandCardName => {
+                            ValueChoiceKind::CardName
+                            | ValueChoiceKind::NonlandCardName
+                            | ValueChoiceKind::LandCardName => {
                                 unreachable!("card naming has its own vocabulary")
                             }
                         };

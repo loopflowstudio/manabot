@@ -4480,6 +4480,12 @@ pub enum Effect {
         kind: crate::card::ValueChoiceKind,
         effects: Vec<Effect>,
     },
+    /// The permanents `on` names remember the value the enclosing
+    /// `ChooseValue` chose, as the chosen value their own abilities refer to
+    /// (CR 607.2d).
+    RememberChoice {
+        on: ObjectSelector,
+    },
     /// Reveal the `from` cards; an opponent chooses `count` of them (all of
     /// them when fewer). `effects` run in a child scope where `Selected`
     /// names the opponent's choice and `Unselected` the rest (Extrapolate the
@@ -6571,6 +6577,7 @@ impl Effect {
             | Self::Surveil { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
+            | Self::RememberChoice { .. }
             | Self::FlipCoins { .. }
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
@@ -6735,6 +6742,7 @@ impl Effect {
             | Self::SeparatePiles { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
+            | Self::RememberChoice { .. }
             | Self::FlipCoins { .. }
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
@@ -6911,6 +6919,7 @@ impl Effect {
             | Self::Surveil { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
+            | Self::RememberChoice { .. }
             | Self::FlipCoins { .. }
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
@@ -6959,6 +6968,7 @@ impl Effect {
             Effect::SelectObjects { from: selector, .. }
             | Effect::PutCounters { on: selector, .. }
             | Effect::AddCounterOfEachKind { what: selector }
+            | Effect::RememberChoice { on: selector }
             | Effect::AddSpellEntryCounters {
                 spell: selector, ..
             }
@@ -7206,6 +7216,7 @@ impl Effect {
             | Self::Surveil { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
+            | Self::RememberChoice { .. }
             | Self::FlipCoins { .. }
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
@@ -7491,6 +7502,7 @@ impl Effect {
             | Self::Scry { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
+            | Self::RememberChoice { .. }
             | Self::FlipCoins { .. }
             | Self::RevealLibraryTop
             | Self::CopyTriggeringObject

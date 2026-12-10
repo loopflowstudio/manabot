@@ -11551,3 +11551,78 @@ fn ral_zarek_discard_may_target_no_one_and_reanimation_reads_x_as_zero() {
     permanent_named(&s, "Slumbering Trudge");
     assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
 }
+
+/// Whether `object` is offered an activation from its current zone.
+fn offers_card_ability(s: &mut Scenario, object: ObjectId) -> bool {
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::inspect::has_action(
+        s,
+        |action| matches!(action, Action::ActivateCardAbility { object: source, .. } if *source == object),
+    )
+}
+
+#[test]
+fn petrified_hamlet_names_a_land_which_taps_for_colorless_and_loses_other_abilities() {
+    use crate::support::{
+        inspect::hand,
+        play::{castable, choose_entry_value, offers_ability, play_land, resolve_top},
+    };
+    use managym::flow::decision::Decision;
+    for named in ["Evolving Wilds", "Night Market"] {
+        let mut s = five_color_setup(&[
+            "Petrified Hamlet",
+            "Evolving Wilds",
+            "Night Market",
+            "Sorcerous Spyglass",
+        ]);
+        let wilds = s.force_permanent_on_battlefield(0, "Evolving Wilds");
+        s.force_card_in_hand(0, "Night Market");
+        s.force_card_in_hand(0, "Sorcerous Spyglass");
+        let in_hand = |s: &Scenario, name: &str| {
+            hand(s, 0)
+                .into_iter()
+                .find(|&card| s.game().state[card].name == name)
+                .unwrap()
+        };
+        let (market, spyglass) = (
+            in_hand(&s, "Night Market"),
+            in_hand(&s, "Sorcerous Spyglass"),
+        );
+        let hamlet = play_land(&mut s, "Petrified Hamlet");
+        // Nothing is locked while the naming trigger is on the stack.
+        assert!(offers_ability(&mut s, wilds, 0));
+        resolve_top(&mut s);
+        let Decision::NameCard { scope, .. } =
+            &s.game().state.suspended_decision.as_ref().unwrap().decision
+        else {
+            panic!("Hamlet asks for a name");
+        };
+        assert!(scope.land_only());
+        choose_entry_value(&mut s, named);
+        let wilds_named = named == "Evolving Wilds";
+        // Cycling is an ability of the named card in its hand too.
+        s.set_player_mana_pool(0, "3");
+        assert_eq!(offers_card_ability(&mut s, market), wilds_named);
+        s.set_player_mana_pool(0, "");
+        // Hamlet's {C} and the named Wilds' granted {C} pay {2}.
+        assert_eq!(castable(&mut s, spyglass), wilds_named);
+        assert!(!s.game().state.permanents[hamlet].as_ref().unwrap().tapped);
+        assert_eq!(offers_ability(&mut s, wilds, 0), !wilds_named);
+    }
+}
+
+#[test]
+fn petrified_hamlet_that_left_first_remembers_nothing() {
+    use crate::support::{
+        game::move_card,
+        play::{choose_entry_value, offers_ability, play_land, resolve_top},
+    };
+    let mut s = five_color_setup(&["Petrified Hamlet", "Evolving Wilds"]);
+    let wilds = s.force_permanent_on_battlefield(0, "Evolving Wilds");
+    let hamlet = play_land(&mut s, "Petrified Hamlet");
+    let card = card_of(&s, hamlet);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Evolving Wilds");
+    assert!(offers_ability(&mut s, wilds, 0));
+}

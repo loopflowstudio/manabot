@@ -1269,6 +1269,8 @@ pub enum ValueChoiceKind {
     CardName,
     /// "Choose a nonland card name" (CR 201.4).
     NonlandCardName,
+    /// "Choose a land card name" (CR 201.4).
+    LandCardName,
     /// "Choose a card type other than creature" (CR 205.2a).
     NoncreatureCardType,
     /// "Choose a basic land type" (CR 305.6).

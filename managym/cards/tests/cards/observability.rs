@@ -1006,6 +1006,7 @@ effect_variants! {
     SeparatePiles,
     Proliferate,
     AddCounterOfEachKind,
+    RememberChoice,
     FlipCoins,
     Surveil,
     RevealLibraryTop,
@@ -1297,6 +1298,9 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Proliferate,
         Effect::AddCounterOfEachKind {
             what: ObjectSelector::This,
+        },
+        Effect::RememberChoice {
+            on: ObjectSelector::This,
         },
         Effect::FlipCoins { count: 1 },
         Effect::RevealLibraryTop,

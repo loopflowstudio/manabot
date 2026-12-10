@@ -1201,6 +1201,15 @@ impl EntryQuestion {
                     after: super::decision::AfterNaming::Entry { question: self },
                 };
             }
+            ValueChoiceKind::LandCardName => {
+                let names = default_content_pack().name_candidates();
+                return Decision::NameCard {
+                    player,
+                    scope: names.land_scope(),
+                    names,
+                    after: super::decision::AfterNaming::Entry { question: self },
+                };
+            }
             ValueChoiceKind::Color => crate::state::mana::Color::COLORS.len(),
             ValueChoiceKind::Opponent => 1,
             ValueChoiceKind::NoncreatureCardType => CardType::NONCREATURE.len(),

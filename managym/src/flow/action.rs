@@ -922,6 +922,8 @@ impl Game {
                         "Artifact names"
                     } else if group.nonland_only() {
                         "Nonland names"
+                    } else if group.land_only() {
+                        "Land names"
                     } else {
                         "Names"
                     };

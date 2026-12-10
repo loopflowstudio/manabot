@@ -50,19 +50,23 @@ pub struct NameVocabulary {
     artifacts: Vec<usize>,
     #[serde(skip)]
     nonlands: Vec<usize>,
+    #[serde(skip)]
+    lands: Vec<usize>,
 }
 
 impl NameVocabulary {
     /// Bind an already validated source. This enforces representation invariants,
     /// not Oracle legality; provenance and the accepted universe belong to callers.
     pub fn new(entries: Vec<NameCandidate>) -> Arc<Self> {
-        Self::with_subsets(entries, &BTreeSet::new(), &BTreeSet::new())
+        let none = BTreeSet::new();
+        Self::with_subsets(entries, &none, &none, &none)
     }
 
     pub(super) fn with_subsets(
         mut entries: Vec<NameCandidate>,
         artifact_names: &BTreeSet<&str>,
         nonland_names: &BTreeSet<&str>,
+        land_names: &BTreeSet<&str>,
     ) -> Arc<Self> {
         entries.sort_by(|a, b| a.name.cmp(&b.name));
         assert!(!entries.is_empty(), "empty naming vocabulary");
@@ -87,11 +91,17 @@ impl NameVocabulary {
             .enumerate()
             .filter_map(|(row, entry)| nonland_names.contains(entry.name.as_str()).then_some(row))
             .collect();
+        let lands = entries
+            .iter()
+            .enumerate()
+            .filter_map(|(row, entry)| land_names.contains(entry.name.as_str()).then_some(row))
+            .collect();
         Arc::new(Self {
             digest,
             entries,
             artifacts,
             nonlands,
+            lands,
         })
     }
 
@@ -132,6 +142,8 @@ pub enum NameFilter {
     ArtifactOnly,
     /// Names of cards that are not lands (CR 201.4).
     Nonland,
+    /// Land card names (CR 201.4).
+    Land,
 }
 
 impl NameFilter {
@@ -164,6 +176,10 @@ impl NameScope {
 
     pub fn nonland_only(&self) -> bool {
         self.filter == NameFilter::Nonland
+    }
+
+    pub fn land_only(&self) -> bool {
+        self.filter == NameFilter::Land
     }
 
     pub fn len(&self) -> usize {
@@ -252,6 +268,14 @@ impl NameVocabulary {
         }
     }
 
+    pub(crate) fn land_scope(&self) -> NameScope {
+        NameScope {
+            start: 0,
+            end: self.lands.len(),
+            filter: NameFilter::Land,
+        }
+    }
+
     /// Global name rows eligible for artifact-only naming, in catalog order.
     #[cfg(feature = "python")]
     pub fn artifact_rows(&self) -> &[usize] {
@@ -263,6 +287,7 @@ impl NameVocabulary {
             NameFilter::Any => row,
             NameFilter::ArtifactOnly => self.artifacts[row],
             NameFilter::Nonland => self.nonlands[row],
+            NameFilter::Land => self.lands[row],
         }
     }
 

@@ -428,6 +428,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CreatureType,
         CardName,
         NonlandCardName,
+        LandCardName,
         NoncreatureCardType,
         BasicLandType,
         Opponent,

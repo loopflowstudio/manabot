@@ -220,6 +220,7 @@ impl ContentPack {
             let mut names = BTreeMap::new();
             let mut artifacts = BTreeSet::new();
             let mut nonlands = BTreeSet::new();
+            let mut lands = BTreeSet::new();
             for (id, row) in self.rows() {
                 let nameable = match row.kind {
                     // Retain fixture back faces to preserve recorded name-choice indices.
@@ -235,8 +236,12 @@ impl ContentPack {
                 if !row.fixture && card.types.is_artifact() {
                     artifacts.insert(card.name.as_str());
                 }
-                if !row.fixture && !card.types.is_land() {
-                    nonlands.insert(card.name.as_str());
+                if !row.fixture {
+                    if card.types.is_land() {
+                        lands.insert(card.name.as_str());
+                    } else {
+                        nonlands.insert(card.name.as_str());
+                    }
                 }
                 if let Some(inset) = &card.inset {
                     let face = inset.characteristics();
@@ -244,8 +249,12 @@ impl ContentPack {
                     if !row.fixture && face.types.is_artifact() {
                         artifacts.insert(face.name.as_str());
                     }
-                    if !row.fixture && !face.types.is_land() {
-                        nonlands.insert(face.name.as_str());
+                    if !row.fixture {
+                        if face.types.is_land() {
+                            lands.insert(face.name.as_str());
+                        } else {
+                            nonlands.insert(face.name.as_str());
+                        }
                     }
                 }
             }
@@ -256,6 +265,7 @@ impl ContentPack {
                     .collect(),
                 &artifacts,
                 &nonlands,
+                &lands,
             )
         }))
     }
