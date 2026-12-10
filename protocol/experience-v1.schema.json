@@ -2619,6 +2619,12 @@
         "surveilled": {
           "type": "boolean"
         },
+        "tokens_created": {
+          "description": "Tokens created under this player's control (CR 111.2).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "warped_this_turn": {
           "type": "boolean"
         }

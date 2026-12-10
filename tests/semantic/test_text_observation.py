@@ -2728,8 +2728,8 @@ def test_joo_dee_surveil_and_copy_play_through_the_text_decision() -> None:
     assert "; copy of D" in text
     assert (
         "This turn: sacrificed 1 permanent; had 1 creature they controlled die; "
-        "had 1 permanent they controlled leave the battlefield (1 nonland); surveilled."
-        in text
+        "had 1 permanent they controlled leave the battlefield (1 nonland); surveilled; "
+        "created 1 token." in text
     )
 
 

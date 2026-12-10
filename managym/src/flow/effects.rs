@@ -19,6 +19,7 @@ use crate::{
     experience::PresentationRule,
     flow::game::Game,
     state::{
+        ability::DamageKind,
         card::{
             BlockRestriction, CardDefId, GraveyardMover, Keyword, Keywords, ReplacementEffect,
             ReplacementZone, Restriction, Skipped, StaticAbility,
@@ -421,10 +422,15 @@ impl Game {
 
     /// Whether damage can be prevented: no effect says it can't (CR 615.12).
     pub(crate) fn damage_can_be_prevented(&self, combat: bool) -> bool {
+        let narrow = if combat {
+            DamageKind::Combat
+        } else {
+            DamageKind::Noncombat
+        };
+        // `player_has` reads printed statics as well as resolved effects.
         !(0..2).any(|seat| {
-            self.player_effects(PlayerId(seat)).any(|effect| {
-                matches!(&effect.modification,
-                    Modification::DamageCantBePrevented(kind) if kind.includes(combat))
+            [DamageKind::Any, narrow].into_iter().any(|kind| {
+                self.player_has(PlayerId(seat), &Modification::DamageCantBePrevented(kind))
             })
         })
     }

@@ -3572,9 +3572,6 @@
           "cards_drawn": {
             "kind": "attribute"
           },
-          "counters_put_on_creatures": {
-            "kind": "attribute"
-          },
           "cards_from_library_to_graveyard": {
             "kind": "attribute"
           },
@@ -3582,6 +3579,9 @@
             "kind": "attribute"
           },
           "combat_phases": {
+            "kind": "attribute"
+          },
+          "counters_put_on_creatures": {
             "kind": "attribute"
           },
           "creatures_died": {
@@ -3651,6 +3651,9 @@
             "kind": "attribute"
           },
           "surveilled": {
+            "kind": "attribute"
+          },
+          "tokens_created": {
             "kind": "attribute"
           },
           "warped_this_turn": {

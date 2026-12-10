@@ -4021,7 +4021,10 @@ fn scene_offers_declining_an_optional_token_replacement() {
         let aura = game
             .scenario_force_battlefield(PlayerId(0), "Moonlit Meditation", true)
             .unwrap();
-        game.state.permanents[aura].as_mut().unwrap().attached_to = Some(host.into());
+        game.state.permanents[aura].as_mut().unwrap().attached_to =
+            Some(crate::state::game_object::AttachmentTarget::Permanent(
+                game.state.permanents[host].as_ref().unwrap().object,
+            ));
         if doubler {
             game.scenario_force_battlefield(PlayerId(0), "Doubling Season", true)
                 .unwrap();
@@ -4056,7 +4059,7 @@ fn scene_offers_declining_an_optional_token_replacement() {
                     .permanents
                     .iter()
                     .flatten()
-                    .filter(|permanent| game.state[permanent.card].name == name)
+                    .filter(|permanent| game.state[permanent.object].name == name)
                     .count()
             };
             let doubled = if doubler { 2 } else { 1 };
