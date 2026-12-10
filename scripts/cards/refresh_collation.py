@@ -76,6 +76,11 @@ OVERRIDES: dict[tuple[str, str, str], dict] = {
         ("hob", "arena"),
     ]
 } | {
+    # Stellar Sights share the wildcard and foil sheets with EOE. In 10,000
+    # EOE Arena packs the 30 rare ones were 0.122 per pack against MTGJSON's
+    # 0.110; its mythic ones matched (0.028). 9:8 on their weight closes it.
+    ("eoe", "arena", "wildcard"): {"source_scales": {("EOS", "rare"): (9, 8)}},
+    ("eoe", "arena", "foilReplacement"): {"source_scales": {("EOS", "rare"): (9, 8)}},
     ("tmt", "arena", "commonNoLegend"): {
         "balance_colors": True,
         # In 10,000 TMT unopened packs Escape Tunnel appeared 964 times, at the
@@ -163,12 +168,6 @@ OVERRIDES: dict[tuple[str, str, str], dict] = {
     ("tla", "arena", "foilReplacement"): {
         "rarity_weights": {"common": 580, "uncommon": 280, "rare_or_mythic": 140},
     },
-} | {
-    # Stellar Sights share the wildcard and foil sheets with EOE. In 10,000
-    # EOE Arena packs the 30 rare ones were 0.122 per pack against MTGJSON's
-    # 0.110; its mythic ones matched (0.028). 9:8 on their weight closes it.
-    ("eoe", "arena", sheet): {"source_scales": {("EOS", "rare"): (9, 8)}}
-    for sheet in ("wildcard", "foilReplacement")
 }
 
 # (set, "paper"|"arena") -> {sheet: (weight of variants drawing it, weight of
