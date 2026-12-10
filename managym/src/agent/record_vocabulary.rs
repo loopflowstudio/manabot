@@ -529,7 +529,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, StackAbilityKind; Activated, Triggered);
     register_rules(
         out,
-        &ObjectSelector::Target(TargetSpec {
+        &ObjectSelector::target(TargetSpec {
             objects: ObjectClause::any_of(vec![ObjectClause {
                 not_cast_from_owners_hand: true,
                 ..ObjectClause::spell_matching(creature())

@@ -199,12 +199,23 @@ impl Effects {
 
     fn compile(effects: &'static [Effect], kicked: bool) -> Self {
         let mut result = Self::default();
+        // Clauses that act on nothing only declare targets, so the whole
+        // program is read together against all of them.
+        let flat = !effects.iter().any(
+            |effect| matches!(effect, Effect::TargetClause { effects, .. } if !effects.is_empty()),
+        );
+        if flat {
+            result.targeting = effect_target_requirements(effects).into_owned();
+        }
         for effect in effects {
             if let Effect::TargetClause {
                 requirement,
                 effects,
             } = effect
             {
+                if flat {
+                    continue;
+                }
                 let mut clause = Self {
                     targeting: vec![requirement.clone()],
                     ..Self::default()
@@ -215,16 +226,18 @@ impl Effects {
                 result.visit(std::slice::from_ref(effect), kicked, 1.0, 1);
             }
         }
-        if result.clauses.is_empty() {
-            result.targeting = effect_target_requirements(effects).into_owned();
-        }
         result
     }
 
     fn add_modes(&mut self, rule: &'static Modes, kicked: bool) {
         let Modes { modes, .. } = rule;
         for mode in modes {
-            let mode = Self::compile(mode, kicked);
+            let mut mode = Self::compile(mode, kicked);
+            // A bullet that declares no target reads the enclosing clause's.
+            if mode.targeting.is_empty() && modes[self.modes.len()].iter().any(Effect::reads_target)
+            {
+                mode.targeting = self.targeting.clone();
+            }
             for part in mode.parts() {
                 self.mana |= part.mana;
             }
@@ -242,18 +255,20 @@ impl Effects {
             .any(|effects| effects.polarity == Polarity::Harmful)
     }
 
-    fn set_targeting(&mut self, requirements: &[TargetRequirement]) {
-        if self.clauses.is_empty() {
-            self.targeting = requirements.to_vec();
-        } else {
-            for (clause, requirement) in self.clauses.iter_mut().zip(requirements) {
-                clause.targeting[0] = requirement.clone();
-            }
-        }
-    }
-
     pub(super) fn target(&self, clause: usize) -> Option<&TargetSpec> {
         self.targeting.get(clause).map(|target| &target.spec)
+    }
+
+    /// The spec a back-reference ("it") reads: the active clause's.
+    fn referenced_target(&self, what: &ObjectSelector) -> Option<&TargetSpec> {
+        matches!(
+            what,
+            ObjectSelector::Target(None)
+                | ObjectSelector::Targets
+                | ObjectSelector::TargetAndSameName(None)
+        )
+        .then(|| self.target(0))
+        .flatten()
     }
 
     fn mark(&mut self, target: &'static ObjectSelector, polarity: Polarity) {
@@ -263,7 +278,7 @@ impl Effects {
     }
 
     fn mark_recipient(&mut self, target: &'static ObjectSelector, polarity: Polarity) {
-        if target.target_spec().is_some() || matches!(target, ObjectSelector::ClauseTarget(_)) {
+        if names_chosen_target(target) {
             self.polarity.include(polarity);
         }
         if let ObjectSelector::Each {
@@ -455,7 +470,8 @@ impl Effects {
                 Effect::Move { what, to, .. }
                     if matches!(to, ZoneType::Hand | ZoneType::Battlefield)
                         && what
-                            .target_spec()
+                            .declared_target()
+                            .or_else(|| self.referenced_target(what))
                             .is_some_and(|spec| spec.accepts_zone(ZoneType::Graveyard)) =>
                 {
                     self.mark(what, Polarity::Beneficial);
@@ -465,9 +481,7 @@ impl Effects {
                     what,
                     to: ZoneType::Hand,
                     ..
-                } if what.target_spec().is_some()
-                    || matches!(what, ObjectSelector::ClauseTarget(_)) =>
-                {
+                } if names_chosen_target(what) => {
                     self.remove(what, Removal::Bounce);
                 }
                 Effect::GainControl { what, duration, .. } => {
@@ -809,15 +823,19 @@ impl Profile {
                 };
             }
         }
+        // A bite declared ahead of the whole program may take several biters.
+        let declares = p
+            .spell_effects
+            .iter()
+            .any(|e| matches!(e, Effect::TargetClause { effects, .. } if effects.is_empty()));
+        let declared = if declares {
+            p.target_requirements()
+        } else {
+            Default::default()
+        };
         for spell in std::iter::once(&mut profile.spell).chain(profile.kicked.iter_mut()) {
-            if !p.targeting.is_empty() {
-                spell.set_targeting(&p.targeting);
-                for mode in &mut spell.modes {
-                    mode.set_targeting(&p.targeting);
-                }
-            }
             if spell.bite_sources > 0 {
-                spell.bite_sources = p.targeting.first().map_or(1, |req| req.max);
+                spell.bite_sources = declared.first().map_or(1, |req| req.max);
             }
             if aura
                 && (profile.attachment.power < 0
@@ -894,6 +912,17 @@ pub(super) fn profile(key: i32, spell_profile: u8) -> Option<&'static Profile> {
             .filter(|(id, _)| code == *id)
             .map(|(_, p)| p),
     }
+}
+
+/// Whether a recipient is one chosen target the heuristic can mark. A sweep
+/// over `AllTargets`, or the players of another clause, says nothing about the
+/// side of any single slot.
+fn names_chosen_target(selector: &ObjectSelector) -> bool {
+    selector.reads_target()
+        && !matches!(
+            selector,
+            ObjectSelector::AllTargets | ObjectSelector::Players(PlayerSelector::TargetClause(_))
+        )
 }
 
 fn visit_recipients<'a>(selector: &'a ObjectSelector, visit: &mut impl FnMut(&'a ObjectSelector)) {

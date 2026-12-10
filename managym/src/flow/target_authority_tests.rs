@@ -453,7 +453,7 @@ fn restricted_trigger_rejects_low_value_spell_and_counters_legal_spell() {
     game.state.pending_triggers.push(trigger(
         bolt,
         vec![Effect::Counter {
-            what: ObjectSelector::Target(TargetSpec::spell_or_permanent(CardPredicate {
+            what: ObjectSelector::target(TargetSpec::spell_or_permanent(CardPredicate {
                 min_mana_value: Some(2),
                 ..Default::default()
             })),
@@ -486,7 +486,7 @@ fn departed_only_target_prevents_even_untargeted_gain_life() {
         bolt,
         vec![
             Effect::Counter {
-                what: ObjectSelector::Target(TargetSpec::spell_or_permanent(CardPredicate {
+                what: ObjectSelector::target(TargetSpec::spell_or_permanent(CardPredicate {
                     min_mana_value: Some(2),
                     ..Default::default()
                 })),
@@ -519,7 +519,7 @@ fn recast_spell_resolves_before_the_old_targeted_ability() {
         source,
         vec![
             Effect::Counter {
-                what: ObjectSelector::Target(TargetSpec::spell_or_permanent(CardPredicate {
+                what: ObjectSelector::target(TargetSpec::spell_or_permanent(CardPredicate {
                     min_mana_value: Some(2),
                     ..Default::default()
                 })),
@@ -686,10 +686,10 @@ fn modal_trigger_excludes_impossible_mode_and_drops_impossible_announcement_in_a
         source,
         TriggerProgram::Modes(Modes {
             modes: vec![
-                vec![Effect::destroy(ObjectSelector::Target(
+                vec![Effect::destroy(ObjectSelector::target(
                     TargetSpec::permanent(CardPredicate::subtype("Dragon")),
                 ))],
-                vec![Effect::destroy(ObjectSelector::Target(
+                vec![Effect::destroy(ObjectSelector::target(
                     TargetSpec::creature(),
                 ))],
             ],
@@ -707,7 +707,7 @@ fn modal_trigger_excludes_impossible_mode_and_drops_impossible_announcement_in_a
         source,
         vec![Effect::deal_damage(
             1,
-            ObjectSelector::Target(TargetSpec::player()),
+            ObjectSelector::target(TargetSpec::player()),
         )],
         1,
     );
@@ -963,11 +963,11 @@ fn response_hexproof_rechecks_selected_targets_and_all_invalid_stops_ability() {
                 vec![
                     Effect::TargetClause {
                         requirement: TargetRequirement::one(spec.clone()),
-                        effects: vec![Effect::return_to_hand(ObjectSelector::Target(spec.clone()))],
+                        effects: vec![Effect::return_to_hand(ObjectSelector::target(spec.clone()))],
                     },
                     Effect::TargetClause {
                         requirement: TargetRequirement::one(spec.clone()),
-                        effects: vec![Effect::return_to_hand(ObjectSelector::Target(spec))],
+                        effects: vec![Effect::return_to_hand(ObjectSelector::target(spec))],
                     },
                     Effect::gain_life(7),
                 ],
@@ -1052,7 +1052,7 @@ fn shroud_gained_after_announcement_stops_resolution_even_for_the_controller() {
     game.state.pending_triggers.push(trigger(
         source,
         vec![
-            Effect::tap(ObjectSelector::Target(TargetSpec::creature())),
+            Effect::tap(ObjectSelector::target(TargetSpec::creature())),
             Effect::gain_life(7),
         ],
         0,
@@ -1228,7 +1228,7 @@ fn ward_triggers_on_announcement_and_retarget_only() {
         let mut branch = game.clone();
         branch.state.pending_triggers.push(trigger(
             source,
-            vec![Effect::tap(ObjectSelector::Target(TargetSpec::creature()))],
+            vec![Effect::tap(ObjectSelector::target(TargetSpec::creature()))],
             0,
         ));
         assert!(branch.flush_triggers().is_some());
@@ -1282,7 +1282,7 @@ fn target_player_binding_intersects_the_batch_clause() {
         max_mana_value: None,
         exact_mana_value: None,
     };
-    assert_eq!(selector.target_spec(), Some(&TargetSpec::player()));
+    assert_eq!(selector.declared_target(), Some(&TargetSpec::player()));
     let mut frame = EffectFrame::new(you, vec![]);
     frame.targets.push(ResolutionTarget {
         target: Target::Player(you),
@@ -1355,7 +1355,7 @@ fn spell_or_permanent_target_does_not_follow_a_reentered_card() {
         let mut pending = trigger(
             source,
             vec![
-                Effect::return_to_hand(ObjectSelector::Target(spec.clone())),
+                Effect::return_to_hand(ObjectSelector::target(spec.clone())),
                 Effect::gain_life(7),
             ],
             0,
@@ -1855,7 +1855,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
     let program = TriggerProgram::Modes(Modes {
         modes: vec![vec![Effect::deal_damage(
             2,
-            ObjectSelector::Target(TargetSpec::spell_or_permanent(CardPredicate {
+            ObjectSelector::target(TargetSpec::spell_or_permanent(CardPredicate {
                 min_mana_value: Some(0),
                 ..Default::default()
             })),
@@ -2235,7 +2235,7 @@ fn graveyard_target_rechecks_live_source_power_for_retarget_and_resolution() {
                 ..TargetRequirement::one(spec.clone())
             },
             effects: vec![Effect::put_onto_battlefield(
-                ObjectSelector::Target(spec),
+                ObjectSelector::target(spec),
                 false,
             )],
         }],
@@ -2288,7 +2288,7 @@ fn another_graveyard_target_excludes_the_arrival_only_when_the_trigger_follows_d
             intervening_if: None,
             program: vec![Effect::TargetClause {
                 requirement: TargetRequirement::another(spec.clone()),
-                effects: vec![Effect::exile(ObjectSelector::Target(spec))],
+                effects: vec![Effect::exile(ObjectSelector::target(spec))],
             }]
             .into(),
         }];
@@ -2388,7 +2388,7 @@ fn announced_x_bounds_target_offers_copies_retargeting_and_resolution() {
                 max_mana_value: Some(Box::new(EffectValue::X)),
                 ..TargetRequirement::one(spec.clone())
             },
-            effects: vec![Effect::return_to_hand(ObjectSelector::Target(spec))],
+            effects: vec![Effect::return_to_hand(ObjectSelector::target(spec))],
         }],
         0,
     );
@@ -2592,8 +2592,11 @@ fn divided_spell_finishes_shares_then_skips_an_empty_optional_clause() {
         .find(|&object| game.state[object].name == name)
         .unwrap();
     // Retain the printed Equipment clause and give the creature clause a division budget.
-    game.state[spell].targeting[0].max = 3;
-    game.state[spell].targeting[0].division = Some(EffectValue::Fixed(3));
+    let Effect::TargetClause { requirement, .. } = &mut game.state[spell].spell_effects[0] else {
+        panic!("the printed program opens with its target clauses");
+    };
+    requirement.max = 3;
+    requirement.division = Some(EffectValue::Fixed(3));
     game.mana_payment = [ManaPayment::Auto; 2];
     game.scenario_refresh_priority().unwrap();
     step_action(
@@ -3187,7 +3190,7 @@ fn activation_requires_two_creatures_and_offers_every_legal_first_target() {
                 max: 2,
                 ..TargetRequirement::one(TargetSpec::creature())
             },
-            effects: vec![Effect::tap(ObjectSelector::Targets(TargetSpec::creature()))],
+            effects: vec![Effect::tap(ObjectSelector::Targets)],
         }],
         ..Default::default()
     };
@@ -3248,7 +3251,7 @@ fn minus_x_divided_ability_filters_uncompletable_x_and_separates_division_from_x
             },
             effects: vec![Effect::deal_damage(
                 EffectValue::TargetDivision,
-                ObjectSelector::Targets(TargetSpec::creature()),
+                ObjectSelector::Targets,
             )],
         }],
         ..Default::default()
@@ -3401,11 +3404,8 @@ fn fixed_deal_damage_in_divided_clause_does_not_redeal_divided_shares() {
                 ..TargetRequirement::up_to(2, TargetSpec::creature())
             },
             effects: vec![
-                Effect::deal_damage(
-                    EffectValue::TargetDivision,
-                    ObjectSelector::Targets(TargetSpec::creature()),
-                ),
-                Effect::deal_damage(1, ObjectSelector::Targets(TargetSpec::creature())),
+                Effect::deal_damage(EffectValue::TargetDivision, ObjectSelector::Targets),
+                Effect::deal_damage(1, ObjectSelector::Targets),
             ],
         }],
         ..Default::default()
@@ -3552,7 +3552,7 @@ fn tap_target_creature(another: bool) -> crate::state::card::ActivatedAbilityDef
                 another,
                 ..TargetRequirement::one(TargetSpec::creature())
             },
-            effects: vec![Effect::tap(ObjectSelector::Targets(TargetSpec::creature()))],
+            effects: vec![Effect::tap(ObjectSelector::Targets)],
         }],
         ..Default::default()
     }
@@ -3665,7 +3665,7 @@ fn activated_ability_source_targeting_honors_another_flag_in_graveyard() {
                 ..TargetRequirement::one(spec.clone())
             },
             effects: vec![Effect::put_onto_battlefield(
-                ObjectSelector::Target(spec.clone()),
+                ObjectSelector::target(spec.clone()),
                 false,
             )],
         }],

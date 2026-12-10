@@ -79,7 +79,7 @@
       },
       {
         "effect": "ApplyContinuous",
-        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "affected": "Target",
         "modification": {"AddKeywords": ["first_strike"]},
         "duration": "EndOfTurn"
       }

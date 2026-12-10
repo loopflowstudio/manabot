@@ -20,7 +20,7 @@
       },
       {
         "effect": "ApplyContinuous",
-        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "affected": "Target",
         "modification": {"AddKeywords": ["trample"]},
         "duration": "EndOfTurn"
       }
@@ -129,12 +129,7 @@
               "effects": [
                 {
                   "effect": "SelectCards",
-                  "from": {
-                    "select": "Target",
-                    "zones": ["Graveyard"],
-                    "whose": {"owned_by": "You"},
-                    "card_type": "Creature"
-                  },
+                  "from": "Target",
                   "max": 1,
                   "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
                 }
@@ -297,16 +292,7 @@
                 "spec": {"zones": ["Battlefield"], "card_type": "Planeswalker"},
                 "max": 1
               },
-              "effects": [
-                {
-                  "effect": "Destroy",
-                  "what": {
-                    "select": "Target",
-                    "zones": ["Battlefield"],
-                    "card_type": "Planeswalker"
-                  }
-                }
-              ]
+              "effects": [{"effect": "Destroy", "what": "Target"}]
             },
             {
               "effect": "TargetClause",
@@ -314,12 +300,7 @@
                 "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
                 "max": 1
               },
-              "effects": [
-                {
-                  "effect": "Destroy",
-                  "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"}
-                }
-              ]
+              "effects": [{"effect": "Destroy", "what": "Target"}]
             }
           ]
         }
@@ -379,12 +360,7 @@
             "effect": "TargetClause",
             "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 1},
             "effects": [
-              {
-                "effect": "PutCounters",
-                "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
-                "kind": "minus_one_minus_one",
-                "amount": 1
-              }
+              {"effect": "PutCounters", "on": "Target", "kind": "minus_one_minus_one", "amount": 1}
             ]
           },
           {"effect": "DrawCards", "count": 1}

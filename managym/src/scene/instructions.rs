@@ -84,6 +84,8 @@ impl<'a> Instructions<'a> {
                 Effect::Modal(rule) => {
                     spans.extend(chosen.iter().map(|&mode| rule.modes[mode].as_slice()));
                 }
+                // A bare declaration consumes nothing; its readers do.
+                Effect::TargetClause { effects, .. } if effects.is_empty() => {}
                 _ => spans.push(std::slice::from_ref(effect)),
             }
         }
@@ -115,7 +117,7 @@ impl<'a> Instructions<'a> {
             if let Some(index) = self
                 .spans
                 .iter()
-                .position(|s| s.iter().any(|e| e.target_spec().is_some()))
+                .position(|s| s.iter().any(Effect::reads_target))
             {
                 return Ok((index, 0));
             }

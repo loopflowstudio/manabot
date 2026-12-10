@@ -948,14 +948,13 @@ fn counter_ability(
 ) {
     use crate::support::{game::force_new_card_in_hand, play::cast_card};
     use managym::state::{
-        ability::{Effect, ObjectSelector, TargetRequirement, TargetSpec},
+        ability::{Effect, ObjectSelector, TargetSpec},
         game_object::Target,
     };
 
     let instant = force_new_card_in_hand(s, 0, "Lightning Bolt");
-    s.game_mut().state[instant].targeting = vec![TargetRequirement::one(TargetSpec::ability())];
     s.game_mut().state[instant].spell_effects = vec![Effect::Counter {
-        what: ObjectSelector::Target(TargetSpec::ability()),
+        what: ObjectSelector::target(TargetSpec::ability()),
         exile_if: None,
     }];
     s.set_player_mana_pool(0, "R");
@@ -2024,7 +2023,7 @@ fn attack_batch_spell_payment_comparison_survives_countering() {
             plant_in_graveyard(&mut s, 0, "Consider");
         }
         let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
-        let target = || ObjectSelector::Target(TargetSpec::spell());
+        let target = || ObjectSelector::target(TargetSpec::spell());
         s.game_mut().state[counter].spell_effects.push(Effect::If {
             condition: Condition::compare(
                 target().property(ObjectProperty::ManaSpent, Aggregate::Sum),
@@ -8469,7 +8468,7 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
                 ..TargetRequirement::one(spec.clone())
             },
             effects: vec![Effect::put_onto_battlefield(
-                ObjectSelector::Target(spec),
+                ObjectSelector::target(spec),
                 false,
             )],
         }

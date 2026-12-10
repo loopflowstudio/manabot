@@ -8,6 +8,9 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    // `Targets` is a unit variant and spells declare targets in their effects.
+    (Structure, "/ObjectSelector::Targets", None),
+    (Field, "targeting", None),
     (Variant, "Toward::WebSlinging", Some("Toward::Alternative")),
     (
         Structure,

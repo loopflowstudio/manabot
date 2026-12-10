@@ -86,7 +86,7 @@ fn cr_118_12_standstill_does_not_draw_after_exile() {
     let artifact = s.force_permanent_on_battlefield(0, "Forest");
     let source = card_of(&s, artifact);
     s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
-        effects: vec![Effect::exile(ObjectSelector::Target(
+        effects: vec![Effect::exile(ObjectSelector::target(
             managym::state::ability::TargetSpec::permanent(
                 managym::state::predicate::CardPredicate {
                     card_type: Some(managym::state::card::CardType::Enchantment),

@@ -511,7 +511,7 @@ fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
             },
         });
     let spell = move_to_hand(&mut s, "Day of Judgment");
-    s.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::Target(
+    s.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::target(
         TargetSpec::creature(),
     ))];
     cast_card(&mut s, spell);
@@ -768,7 +768,7 @@ fn cr_614_1a_finality_stops_only_a_graveyard_move_while_the_counter_remains() {
 
     let remove = move_to_hand(&mut s, "Unsummon");
     s.game_mut().state[remove].spell_effects = vec![Effect::remove_counter(
-        ObjectSelector::Target(TargetSpec::creature()),
+        ObjectSelector::target(TargetSpec::creature()),
         CounterKind::Finality,
     )];
     cast_card(&mut s, remove);

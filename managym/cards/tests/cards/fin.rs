@@ -242,9 +242,8 @@ fn esper_origins_reveals_a_sorcery_and_only_returns_from_exile_transformed() {
             unreachable!("a zone move")
         };
         *back_face_up = transformed;
-        branch.game_mut().state[instant].targeting = vec![TargetRequirement::one(spec.clone())];
         branch.game_mut().state[instant].spell_effects =
-            vec![Effect::exile(ObjectSelector::Target(spec)), return_card];
+            vec![Effect::exile(ObjectSelector::target(spec)), return_card];
         branch.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut branch, instant);
         assert!(branch.choose_target(Target::Permanent(permanent_id)));
@@ -5825,7 +5824,7 @@ fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
             .map(|name| s.force_permanent_on_battlefield(1, name));
         let [first, second, third] = creatures.map(Target::Permanent);
         let targets = TargetSpec::creature_opponent_controls();
-        let recipients = ObjectSelector::Targets(targets.clone());
+        let recipients = ObjectSelector::Targets;
         let plus_one = CounterKind::PlusOnePlusOne;
         let divided = if counters {
             Effect::put_counters(recipients, plus_one, EffectValue::TargetDivision)
@@ -5996,7 +5995,7 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
                                 effects: vec![Effect::OptionalPayment {
                                     cost: PaymentCost::Mana(ManaCost::parse("{1}")),
                                     if_paid: vec![Effect::put_counters(
-                                        ObjectSelector::Target(TargetSpec::creature()),
+                                        ObjectSelector::target(TargetSpec::creature()),
                                         plus_one,
                                         count,
                                     )],
@@ -6175,9 +6174,8 @@ fn gogos_ability_cannot_be_copied() {
 
     let spec = TargetSpec::ability();
     let instant = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
-    s.game_mut().state[instant].targeting = vec![TargetRequirement::one(spec.clone())];
     s.game_mut().state[instant].spell_effects = vec![Effect::CopySpell {
-        what: ObjectSelector::Target(spec),
+        what: ObjectSelector::target(spec),
         exceptions: Vec::new(),
         targets: CopyTargets::MayChooseNew,
     }];
@@ -6306,8 +6304,10 @@ fn cast_test_instant(
 ) {
     let instant = force_new_card_in_hand(s, player, "Lightning Bolt");
     let card = &mut s.game_mut().state[instant];
-    card.targeting = vec![TargetRequirement::one(spec.clone())];
-    card.spell_effects = vec![effect(ObjectSelector::Target(spec))];
+    card.spell_effects = vec![
+        Effect::declare_target(TargetRequirement::one(spec)),
+        effect(ObjectSelector::Target(None)),
+    ];
     pass_to_player(s, player);
     s.set_player_mana_pool(player, "R");
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -6453,7 +6453,6 @@ fn an_ordinary_play_grant_does_not_ask_for_a_lore_counter() {
     set_counters(&mut s, saga_permanent, CounterKind::Lore, 1);
     let instant = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
     let top = pin_top(&mut s, &["Lightning Bolt"])[0];
-    s.game_mut().state[instant].targeting = Vec::new();
     s.game_mut().state[instant].spell_effects = vec![
         Effect::exile(ObjectSelector::LibraryTop(Box::new(1.into()))),
         Effect::GrantPlay {
@@ -12612,7 +12611,7 @@ fn the_darkness_crystal_blinked_unlinks_exiled_creatures() {
     // The Crystal is a noncreature artifact: blink it with a permanent-targeting Unsummon.
     let spell = crate::support::game::move_to_hand(&mut s, "Unsummon");
     s.game_mut().state[spell].spell_effects = vec![
-        Effect::exile(ObjectSelector::Target(TargetSpec::permanent(
+        Effect::exile(ObjectSelector::target(TargetSpec::permanent(
             CardPredicate::default(),
         ))),
         Effect::return_to_owner(ObjectSelector::Moved, false, None),
@@ -14205,7 +14204,7 @@ fn cloud_midgar_mercenary_doubled_targeted_trigger_chooses_targets_independently
             intervening_if: None,
             program: vec![Effect::deal_damage(
                 5,
-                ObjectSelector::Target(TargetSpec::creature()),
+                ObjectSelector::target(TargetSpec::creature()),
             )]
             .into(),
         });

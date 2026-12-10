@@ -598,7 +598,7 @@ fn cr_509_effect_block_trigger_resolves_on_counterpart_and_chosen_target() {
             effects: vec![
                 Effect::exile(ObjectSelector::Triggering),
                 Effect::deal_damage(3, ObjectSelector::Players(PlayerSelector::TriggeringPlayer)),
-                Effect::put_counters(ObjectSelector::Target(spec), CounterKind::PlusOnePlusOne, 1),
+                Effect::put_counters(ObjectSelector::target(spec), CounterKind::PlusOnePlusOne, 1),
             ],
         }]
         .into(),

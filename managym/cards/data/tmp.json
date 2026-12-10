@@ -42,30 +42,14 @@
       },
       {
         "effect": "SelectCards",
-        "from": {
-          "select": "ZoneOf",
-          "player": {"Target": {"players": "AnyPlayer"}},
-          "zone": "Hand"
-        },
+        "from": {"select": "ZoneOf", "player": "Target", "zone": "Hand"},
         "predicate": {
           "any_of": [{"none_of": [{"card_type": "Land"}]}, {"none_of": [{"supertype": "basic"}]}]
         },
         "min": 1,
         "max": 1,
-        "effects": [
-          {
-            "effect": "SearchAndExileNamed",
-            "player": {"Target": {"players": "AnyPlayer"}},
-            "named": "Selected"
-          }
-        ],
-        "if_declined": [
-          {
-            "effect": "SearchAndExileNamed",
-            "player": {"Target": {"players": "AnyPlayer"}},
-            "named": "Selected"
-          }
-        ]
+        "effects": [{"effect": "SearchAndExileNamed", "player": "Target", "named": "Selected"}],
+        "if_declined": [{"effect": "SearchAndExileNamed", "player": "Target", "named": "Selected"}]
       }
     ],
     "text_box": "Target player reveals their hand, then you choose a card other than a basic land card from it. Search that player's graveyard, hand, and library for all cards with the same name as the chosen card and exile them. Then that player shuffles."
@@ -124,18 +108,7 @@
           "max": 2147483647,
           "division": "X"
         },
-        "effects": [
-          {
-            "effect": "DealDamage",
-            "amount": "TargetDivision",
-            "what": {
-              "select": "Targets",
-              "players": "AnyPlayer",
-              "zones": ["Battlefield"],
-              "card_types_any": ["Creature", "Planeswalker", "Battle"]
-            }
-          }
-        ]
+        "effects": [{"effect": "DealDamage", "amount": "TargetDivision", "what": "Targets"}]
       }
     ],
     "text_box": "Rolling Thunder deals X damage divided as you choose among any number of targets."

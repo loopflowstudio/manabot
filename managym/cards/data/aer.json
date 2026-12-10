@@ -17,21 +17,22 @@
     "name": "Fatal Push",
     "mana_cost": "{B}",
     "types": ["Instant"],
-    "targeting": [
-      {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "min": 1, "max": 1}
-    ],
     "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        }
+      },
       {
         "effect": "If",
         "condition": {
           "AnyOf": [
             {
               "if": "Compare",
-              "left": {
-                "value": "Property",
-                "of": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
-                "property": "ManaValue"
-              },
+              "left": {"value": "Property", "of": "Target", "property": "ManaValue"},
               "op": "Le",
               "right": 2
             },
@@ -40,11 +41,7 @@
                 {"if": "PermanentLeftThisTurn", "who": "You"},
                 {
                   "if": "Compare",
-                  "left": {
-                    "value": "Property",
-                    "of": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
-                    "property": "ManaValue"
-                  },
+                  "left": {"value": "Property", "of": "Target", "property": "ManaValue"},
                   "op": "Le",
                   "right": 4
                 }
@@ -52,12 +49,7 @@
             }
           ]
         },
-        "then": [
-          {
-            "effect": "Destroy",
-            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
-          }
-        ]
+        "then": [{"effect": "Destroy", "what": "Target"}]
       }
     ],
     "text_box": "Destroy target creature if it has mana value 2 or less.\nRevolt — Destroy that creature if it has mana value 4 or less instead if a permanent left the battlefield under your control this turn."

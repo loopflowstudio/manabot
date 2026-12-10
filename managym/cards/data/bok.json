@@ -54,7 +54,7 @@
             "effects": [
               {
                 "effect": "ApplyContinuous",
-                "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+                "affected": "Target",
                 "modification": {"ModifyPt": {"power": -1, "toughness": -1}},
                 "duration": "EndOfTurn"
               }

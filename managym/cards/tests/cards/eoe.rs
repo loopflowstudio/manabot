@@ -1204,7 +1204,7 @@ fn astelli_reclaimer_copy_spent_zero() {
     let original = top_spell(&s).object;
     let copy = force_new_card_in_hand(&mut s, 0, "Unsummon");
     s.game_mut().state[copy].spell_effects = vec![Effect::CopySpell {
-        what: ObjectSelector::Target(TargetSpec::spell()),
+        what: ObjectSelector::target(TargetSpec::spell()),
         exceptions: Vec::new(),
         targets: CopyTargets::MayChooseNew,
     }];

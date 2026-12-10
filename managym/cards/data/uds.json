@@ -48,11 +48,7 @@
         "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"},
         "to": "Exile"
       },
-      {
-        "effect": "SearchAndExileNamed",
-        "player": "TargetController",
-        "named": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"}
-      }
+      {"effect": "SearchAndExileNamed", "player": "TargetController", "named": "Target"}
     ],
     "text_box": "Exile target artifact. Search its controller's graveyard, hand, and library for all cards with the same name as that artifact and exile them. Then that player shuffles."
   }

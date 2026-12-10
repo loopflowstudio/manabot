@@ -490,7 +490,7 @@ fn gnarlid_colony_copies_its_kicker_on_the_stack_but_not_on_the_battlefield() {
     let colony = move_to_hand(&mut s, "Gnarlid Colony");
     let copy = move_to_hand(&mut s, "Counterspell");
     s.game_mut().state[copy].spell_effects = vec![Effect::CopySpell {
-        what: ObjectSelector::Target(TargetSpec::spell()),
+        what: ObjectSelector::target(TargetSpec::spell()),
         exceptions: vec![],
         targets: CopyTargets::MayChooseNew,
     }];

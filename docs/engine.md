@@ -2089,6 +2089,11 @@ write spec-less back-references (`"Target"`, `"Targets"`, `"TargetAndSameName"`,
 `{"ClauseTarget": i}`, `"AllTargets"`, or `OwnerPutsIntoLibrary` without
 `"target"`).
 
+A `TargetClause` with no `effects` only declares its target. It leaves the
+active clause alone, so a program written after its declarations reads the
+first clause with bare `"Target"` and the others with `ClauseTarget(i)`
+([`fdn.felling_blow`](../managym/cards/data/fdn.json)).
+
 ```jsonc
 // Sure Strike (implicit single target): the first selector declares the
 // TargetSpec, and the second writes bare "Target". `target_requirements()`

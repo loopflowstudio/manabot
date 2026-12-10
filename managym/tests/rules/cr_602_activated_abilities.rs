@@ -556,7 +556,7 @@ fn cr_115_1a_a_cycling_trigger_targets_independently_of_its_sorcery() {
         condition: TriggerCondition::YouCycleThis,
         intervening_if: None,
         program: vec![Effect::until_end_of_turn(
-            ObjectSelector::Target(TargetSpec::creature()),
+            ObjectSelector::target(TargetSpec::creature()),
             Modification::pump(-1, -1),
         )]
         .into(),

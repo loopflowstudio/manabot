@@ -479,7 +479,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::ClauseTarget(_) => "ObjectSelector::ClauseTarget",
         ObjectSelector::AllTargets => "ObjectSelector::AllTargets",
         ObjectSelector::Target(_) => "ObjectSelector::Target",
-        ObjectSelector::Targets(_) => "ObjectSelector::Targets",
+        ObjectSelector::Targets => "ObjectSelector::Targets",
         ObjectSelector::TargetAndSameName(_) => "ObjectSelector::TargetAndSameName",
         ObjectSelector::Triggering => "ObjectSelector::Triggering",
         ObjectSelector::TriggeringSpellTargets => "ObjectSelector::TriggeringSpellTargets",
@@ -516,15 +516,15 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
     vec![
         ObjectSelector::Affected,
         ObjectSelector::This,
-        ObjectSelector::Target(TargetSpec::creature()),
-        ObjectSelector::Targets(TargetSpec::creature()),
+        ObjectSelector::target(TargetSpec::creature()),
+        ObjectSelector::Targets,
         ObjectSelector::ClauseTarget(0),
         ObjectSelector::AllTargets,
-        ObjectSelector::TargetAndSameName(TargetSpec::creature()),
+        ObjectSelector::TargetAndSameName(Some(Box::new(TargetSpec::creature()))),
         ObjectSelector::Triggering,
         ObjectSelector::TriggeringSpellTargets,
         ObjectSelector::Attached,
-        ObjectSelector::AttachedTo(Box::new(ObjectSelector::Target(TargetSpec::creature()))),
+        ObjectSelector::AttachedTo(Box::new(ObjectSelector::target(TargetSpec::creature()))),
         ObjectSelector::CanEquip {
             equipment: Box::new(ObjectSelector::Remembered),
             hosts: Box::new(ObjectSelector::each_you_control(CardPredicate::subtype(
@@ -551,7 +551,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::Zone(ZoneType::Hand),
         ObjectSelector::OutsideGame,
         ObjectSelector::ZoneOf {
-            player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
+            player: PlayerSelector::target(TargetSpec::opponent()),
             zone: ZoneType::Library,
         },
         ObjectSelector::ZoneOf {
@@ -615,7 +615,7 @@ fn player_selector_witnesses() -> Vec<PlayerSelector> {
         PlayerSelector::TriggeringPlayer,
         PlayerSelector::TriggeringPlayersOpponents,
         PlayerSelector::TriggeringController,
-        PlayerSelector::Target(Box::new(TargetSpec::player())),
+        PlayerSelector::target(TargetSpec::player()),
         PlayerSelector::TargetClause(0),
         PlayerSelector::TargetController,
         PlayerSelector::TargetOwner,
@@ -1050,7 +1050,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::CreateTokenCopy {
             count: 1.into(),
-            of: ObjectSelector::Target(TargetSpec::creature()),
+            of: ObjectSelector::target(TargetSpec::creature()),
             exceptions: vec![CopyException::Nonlegendary],
             tapped: false,
             tapped_and_attacking: false,
@@ -1070,7 +1070,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::MoveCounters {
             from: ObjectSelector::This,
-            to: ObjectSelector::Target(target()),
+            to: ObjectSelector::target(target()),
             kind: CounterKind::PlusOnePlusOne,
             count: EffectValue::X,
         },
@@ -1083,7 +1083,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Train,
         Effect::may_sacrifice(CardPredicate::creature(), true),
         Effect::exile_linked(
-            ObjectSelector::Target(target()),
+            ObjectSelector::target(target()),
             LinkedExile::UntilSourceLeaves,
         ),
         Effect::tap(ObjectSelector::Attached),
@@ -1112,7 +1112,7 @@ fn effect_witnesses() -> Vec<Effect> {
             kind: Some(CounterKind::Bloodline),
         },
         Effect::RemoveCounters {
-            from: ObjectSelector::Target(target()),
+            from: ObjectSelector::target(target()),
             count: EffectValue::X,
             optional: true,
             chosen: None,
@@ -1162,12 +1162,12 @@ fn effect_witnesses() -> Vec<Effect> {
             effects: draw(),
         },
         Effect::SelectTargetRequirement { index: 0 },
-        Effect::destroy(ObjectSelector::Target(target())),
+        Effect::destroy(ObjectSelector::target(target())),
         Effect::DiscardHand {
             who: PlayerSelector::EachOpponent,
         },
         Effect::Discard {
-            what: ObjectSelector::Target(TargetSpec::opponent()),
+            what: ObjectSelector::target(TargetSpec::opponent()),
             count: 2.into(),
         },
         Effect::Reveal {
@@ -1185,9 +1185,9 @@ fn effect_witnesses() -> Vec<Effect> {
             then: draw(),
             otherwise: vec![],
         },
-        Effect::deal_damage(value(), ObjectSelector::Target(target())),
+        Effect::deal_damage(value(), ObjectSelector::target(target())),
         Effect::Counter {
-            what: ObjectSelector::Target(TargetSpec::spell()),
+            what: ObjectSelector::target(TargetSpec::spell()),
             exile_if: Some(CardPredicate::default()),
         },
         Effect::DrawCards {
@@ -1278,14 +1278,14 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Learn,
         Effect::choose_one(vec![draw(), vec![Effect::discard()]]),
         Effect::CounterUnlessPays {
-            what: ObjectSelector::Target(TargetSpec::spell()),
+            what: ObjectSelector::target(TargetSpec::spell()),
             x: None,
             cost: PaymentCost::Mana(ManaCost::parse("{2}")),
             exile_if: Some(CardPredicate::default()),
         },
         Effect::Earthbend {
             count: EffectValue::Fixed(1),
-            what: ObjectSelector::Target(TargetSpec::land_you_control()),
+            what: ObjectSelector::target(TargetSpec::land_you_control()),
         },
         Effect::AddMana {
             mana: Mana::parse("R"),
@@ -1338,7 +1338,7 @@ fn effect_witnesses() -> Vec<Effect> {
                 spending: Some(managym::state::mana::ManaSpending::AnyType),
                 ..PlayTerms::default()
             }),
-            player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
+            player: PlayerSelector::target(TargetSpec::opponent()),
         },
         Effect::CumulativeUpkeep {
             each: ManaCost::parse("{1}"),
@@ -1356,13 +1356,13 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::OwnerPutsIntoLibrary {
             if_top: Vec::new(),
             top: false,
-            target: TargetSpec::permanent(CardPredicate {
+            target: Some(Box::new(TargetSpec::permanent(CardPredicate {
                 card_types_any: vec![CardType::Creature, CardType::Enchantment],
                 ..Default::default()
-            }),
+            }))),
         },
         Effect::RevealHandDiscardChosen {
-            player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
+            player: PlayerSelector::target(TargetSpec::opponent()),
             predicate: CardPredicate {
                 none_of: vec![
                     CardPredicate::card_type(CardType::Land),
@@ -1380,15 +1380,15 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Fight {
             first: ObjectSelector::This,
-            second: ObjectSelector::Target(target()),
+            second: ObjectSelector::target(target()),
         },
         Effect::Attach {
             attachment: ObjectSelector::Remembered,
-            what: ObjectSelector::Target(TargetSpec::creature_you_control()),
+            what: ObjectSelector::target(TargetSpec::creature_you_control()),
             optional: false,
         },
         Effect::ExchangeControl {
-            what: ObjectSelector::Targets(target()),
+            what: ObjectSelector::Targets,
         },
         Effect::DistributeCountersToTappedOpponentCreatures {
             kind: CounterKind::Stun,
@@ -1437,7 +1437,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::transform_this(),
         Effect::SetDayNight(DayNight::Night),
         Effect::ControlPlayer {
-            player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
+            player: PlayerSelector::target(TargetSpec::opponent()),
             duration: managym::state::ability::PlayerControlDuration::NextCombat,
         },
         Effect::take_extra_turn(),
@@ -1461,19 +1461,19 @@ fn effect_witnesses() -> Vec<Effect> {
             token: "token.black_rat".to_string(),
         },
         Effect::NameAndExileFromTargetPlayer {
-            player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
+            player: PlayerSelector::target(TargetSpec::opponent()),
             count: Some(4),
             artifact_only: false,
         },
         Effect::SearchAndExileNamed {
             player: PlayerSelector::TargetController,
-            named: ObjectSelector::Target(TargetSpec::permanent(CardPredicate::card_type(
+            named: ObjectSelector::target(TargetSpec::permanent(CardPredicate::card_type(
                 CardType::Artifact,
             ))),
         },
         Effect::ExileNamed {
             name: "Gray Ogre".into(),
-            player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
+            player: PlayerSelector::target(TargetSpec::opponent()),
             count: Some(4),
         },
         Effect::OptionalManaPaymentX {
@@ -1490,7 +1490,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::GainControl {
             player: PlayerSelector::You,
-            what: ObjectSelector::Target(TargetSpec::creature()),
+            what: ObjectSelector::target(TargetSpec::creature()),
             duration: EffectDuration::EndOfTurn,
         },
         Effect::CopyTriggeringObject,
@@ -1503,7 +1503,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::ChangeTarget {
             may_keep: false,
-            what: ObjectSelector::Target(TargetSpec::spell_or_ability_with_single_target()),
+            what: ObjectSelector::target(TargetSpec::spell_or_ability_with_single_target()),
         },
         Effect::AddOneColorManaValue {
             chosen_color: false,
@@ -3603,7 +3603,7 @@ fn adventure_learning_tokens_encode_damage_without_printed_identity() {
         panic!("Smaug has an Adventure")
     };
     let spell = std::sync::Arc::make_mut(spell);
-    spell.spell_effects[0] = Effect::deal_damage(4, ObjectSelector::Target(TargetSpec::creature()));
+    spell.spell_effects[0] = Effect::deal_damage(4, ObjectSelector::target(TargetSpec::creature()));
     assert_ne!(original, definition_tokens(&card, pack).unwrap());
 }
 
@@ -7220,7 +7220,7 @@ fn object_clause_tokens_match_across_targets_choices_batches_and_copies() {
         Some(&(TokenKind::Structure as u16, name_value("ObjectClause")))
     );
     let selectors = [
-        ObjectSelector::Target(clause.clone().into()),
+        ObjectSelector::target(clause.clone().into()),
         ObjectSelector::chosen_matching(clause.clone()),
         ObjectSelector::each(clause.clone()),
     ];

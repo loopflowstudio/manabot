@@ -144,11 +144,7 @@
                   "effect": "OptionalPayment",
                   "cost": {"Mana": "{B}"},
                   "if_paid": [
-                    {
-                      "effect": "LoseLife",
-                      "player": {"Target": {"players": "AnyPlayer"}},
-                      "amount": 2
-                    },
+                    {"effect": "LoseLife", "player": "Target", "amount": 2},
                     {"effect": "GainLife", "amount": 2}
                   ]
                 }
@@ -166,13 +162,6 @@
     "name": "Nature's Claim",
     "mana_cost": "{G}",
     "types": ["Instant"],
-    "targeting": [
-      {
-        "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Enchantment"]},
-        "min": 1,
-        "max": 1
-      }
-    ],
     "spell_effects": [
       {
         "effect": "Destroy",

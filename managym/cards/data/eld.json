@@ -46,16 +46,7 @@
                       "another": true
                     },
                     "effects": [
-                      {
-                        "effect": "Move",
-                        "what": {
-                          "select": "Target",
-                          "zones": ["Battlefield"],
-                          "whose": {"owned_by": "You"},
-                          "card_type": "Creature"
-                        },
-                        "to": "Exile"
-                      },
+                      {"effect": "Move", "what": "Target", "to": "Exile"},
                       {
                         "effect": "CreateDelayedTrigger",
                         "event": {"EndStep": {}},
@@ -332,12 +323,7 @@
               "max": 1
             },
             "effects": [
-              {
-                "effect": "PutCounters",
-                "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
-                "kind": "plus_one_plus_one",
-                "amount": 1
-              }
+              {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
             ]
           }
         ]
@@ -351,7 +337,7 @@
             "effects": [
               {
                 "effect": "ForPlayer",
-                "player": {"Target": {"players": "AnyPlayer"}},
+                "player": "Target",
                 "effects": [{"effect": "GainLife", "amount": 5}]
               }
             ]
@@ -364,9 +350,7 @@
           {
             "effect": "TargetClause",
             "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
-            "effects": [
-              {"effect": "DrawCards", "who": {"Target": {"players": "AnyPlayer"}}, "count": 1}
-            ]
+            "effects": [{"effect": "DrawCards", "who": "Target", "count": 1}]
           }
         ]
       },
@@ -381,12 +365,7 @@
               "max": 1
             },
             "effects": [
-              {
-                "effect": "Move",
-                "what": {"select": "Target", "zones": ["Graveyard"], "card_type": "Creature"},
-                "to": "Battlefield",
-                "under": "Owner"
-              }
+              {"effect": "Move", "what": "Target", "to": "Battlefield", "under": "Owner"}
             ]
           }
         ]
@@ -467,16 +446,24 @@
     "name": "Run Away Together",
     "mana_cost": "{1}{U}",
     "types": ["Instant"],
-    "targeting": [
-      {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "min": 1, "max": 1},
-      {
-        "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
-        "min": 1,
-        "max": 1,
-        "relation": {"DifferentControllerFrom": 0}
-      }
-    ],
     "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1,
+          "relation": {"DifferentControllerFrom": 0}
+        }
+      },
       {
         "effect": "Simultaneously",
         "effects": [
@@ -505,11 +492,7 @@
       },
       {
         "effect": "ApplyContinuous",
-        "affected": {
-          "select": "Target",
-          "zones": ["Battlefield"],
-          "card_types_any": ["Creature", "Planeswalker"]
-        },
+        "affected": "Target",
         "modification": {
           "Replacement": {"replace": "GraveyardInstead", "what": "ThisPermanent", "to": "Exile"}
         },

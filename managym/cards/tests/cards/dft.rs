@@ -779,7 +779,7 @@ mod exhaust {
             play::cast_card,
         };
         use managym::state::{
-            ability::{Effect, ObjectSelector, TargetRequirement, TargetSpec},
+            ability::{Effect, ObjectSelector, TargetSpec},
             game_object::Target,
         };
         let mut s =
@@ -811,9 +811,8 @@ mod exhaust {
             .map(|o| o.id())
             .expect("the exhaust ability is on the stack");
         let instant = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
-        s.game_mut().state[instant].targeting = vec![TargetRequirement::one(TargetSpec::ability())];
         s.game_mut().state[instant].spell_effects = vec![Effect::Counter {
-            what: ObjectSelector::Target(TargetSpec::ability()),
+            what: ObjectSelector::target(TargetSpec::ability()),
             exile_if: None,
         }];
         s.set_player_mana_pool(0, "R");

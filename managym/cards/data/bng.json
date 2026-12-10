@@ -54,9 +54,6 @@
     "name": "Searing Blood",
     "mana_cost": "{R}{R}",
     "types": ["Instant"],
-    "targeting": [
-      {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "min": 1, "max": 1}
-    ],
     "spell_effects": [
       {
         "effect": "CreateDelayedTrigger",
@@ -66,11 +63,7 @@
         "remember": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
         "program": [{"effect": "DealDamage", "amount": 3, "what": {"Players": "TriggeringPlayer"}}]
       },
-      {
-        "effect": "DealDamage",
-        "amount": 2,
-        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
-      }
+      {"effect": "DealDamage", "amount": 2, "what": "Target"}
     ],
     "text_box": "Searing Blood deals 2 damage to target creature. When that creature dies this turn, Searing Blood deals 3 damage to the creature's controller."
   },

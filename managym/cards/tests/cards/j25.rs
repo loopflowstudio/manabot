@@ -113,7 +113,6 @@ fn frontline_heroism_retargets_every_occurrence_of_the_same_target() {
         let other = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let spell = move_to_hand(&mut s, "Moment of Triumph");
         // Separate instances of "target" can name the same object (CR 115.3).
-        s.game_mut().state[spell].targeting.clear();
         s.game_mut().state[spell].spell_effects = (0..2)
             .map(|index| Effect::TargetClause {
                 requirement: TargetRequirement::one(TargetSpec::creature()),

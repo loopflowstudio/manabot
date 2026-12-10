@@ -20,7 +20,7 @@ fn cr_707_2_clone_does_not_copy_a_resolved_power_modifier() {
     let source = s.force_permanent_on_battlefield(1, "Hill Giant");
     let spell = move_to_hand(&mut s, "Fumigate");
     s.game_mut().state[spell].spell_effects = vec![
-        Effect::destroy(ObjectSelector::Target(TargetSpec::creature())),
+        Effect::destroy(ObjectSelector::target(TargetSpec::creature())),
         Effect::ApplyContinuous {
             affected: ObjectSelector::each(ObjectClause::creature_opponent_controls()),
             modification: Modification::pump(-2, 0),

@@ -234,9 +234,6 @@
     "name": "Explosive Shot",
     "mana_cost": "{1}{R}",
     "types": ["Sorcery"],
-    "targeting": [
-      {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "min": 1, "max": 1}
-    ],
     "spell_effects": [
       {
         "effect": "DealDamage",
@@ -487,9 +484,6 @@
     "mana_cost": "{1}{W}",
     "types": ["Instant"],
     "subtypes": ["Lesson"],
-    "targeting": [
-      {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "min": 1, "max": 1}
-    ],
     "spell_effects": [
       {
         "effect": "ApplyContinuous",
@@ -760,17 +754,6 @@
     "name": "Zuko's Offense",
     "mana_cost": "{R}",
     "types": ["Sorcery"],
-    "targeting": [
-      {
-        "spec": {
-          "players": "AnyPlayer",
-          "zones": ["Battlefield"],
-          "card_types_any": ["Creature", "Planeswalker", "Battle"]
-        },
-        "min": 1,
-        "max": 1
-      }
-    ],
     "spell_effects": [
       {
         "effect": "DealDamage",

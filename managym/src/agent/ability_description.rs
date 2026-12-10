@@ -33,23 +33,34 @@ use crate::state::{
 
 /// Bindings available when describing a particular occurrence of a trigger.
 #[derive(Clone, Copy)]
-struct TriggerText {
+struct TriggerText<'a> {
     noun: &'static str,
     amount: i32,
     x: Option<(&'static str, i32)>,
     /// Bit `n` set: target clause `n` may choose more than one player, so
     /// `PlayerSelector::TargetClause(n)` reads "each target player".
     multi_player_clauses: u64,
+    /// The spec a back-reference such as `ObjectSelector::Target(None)` reads.
+    active_target: Option<&'a TargetSpec>,
 }
 
-impl TriggerText {
+impl TriggerText<'_> {
     fn symbolic(noun: &'static str) -> Self {
         Self {
             noun,
             amount: 0,
             x: None,
             multi_player_clauses: 0,
+            active_target: None,
         }
+    }
+
+    /// "target creature", whether this use declares it or refers back to it.
+    fn chosen(self, declared: &Option<Box<TargetSpec>>) -> Option<String> {
+        declared
+            .as_deref()
+            .or(self.active_target)
+            .map(target_description)
     }
 }
 
@@ -117,6 +128,7 @@ fn trigger_description(
                     amount: triggering_amount,
                     x: bound_x(condition).map(|label| (label, x)),
                     multi_player_clauses: 0,
+                    active_target: None,
                 },
             )
         }
@@ -127,6 +139,7 @@ fn trigger_description(
                 amount: triggering_amount,
                 x: Some(("that many", x)),
                 multi_player_clauses: 0,
+                active_target: None,
             },
         ),
     };
@@ -1798,7 +1811,9 @@ fn bounded_return_description(
     if !entry_modifications.is_empty() {
         return None;
     }
-    if moved != spec || !spec.accepts_zone(ZoneType::Graveyard) {
+    if moved.as_deref().is_some_and(|moved| moved != spec)
+        || !spec.accepts_zone(ZoneType::Graveyard)
+    {
         return None;
     }
     let another = if *another { "another " } else { "" };
@@ -1972,7 +1987,9 @@ fn player_description(triggering: TriggerText, player: &PlayerSelector) -> Strin
             "each target player".into()
         }
         PlayerSelector::TargetClause(_) => "target player".into(),
-        PlayerSelector::Target(target) => target_description(target),
+        PlayerSelector::Target(target) => triggering
+            .chosen(target)
+            .unwrap_or_else(|| "target player".into()),
         PlayerSelector::Owner => "its owner".into(),
         PlayerSelector::EnchantedPlayer => "enchanted player".into(),
         PlayerSelector::SourceOwner => "this object's owner".into(),
@@ -2011,17 +2028,28 @@ fn describe_selector(
         ObjectSelector::ClauseTarget(index) => format!("the targets of clause {}", index + 1),
         ObjectSelector::This => "this".into(),
         ObjectSelector::Affected => "the affected object".into(),
-        ObjectSelector::Target(target) => target_description(target),
-        ObjectSelector::Targets(target) => format!("each chosen {}", target_description(target)),
-        ObjectSelector::TargetAndSameName(target) => {
-            let (noun, that) = if target.permanent_clause().is_some() {
+        ObjectSelector::Target(target) => triggering
+            .chosen(target)
+            .unwrap_or_else(|| "that target".into()),
+        ObjectSelector::Targets => format!(
+            "each chosen {}",
+            triggering
+                .active_target
+                .map_or_else(|| "target".into(), target_description)
+        ),
+        ObjectSelector::TargetAndSameName(declared) => {
+            let target = declared.as_deref().or(triggering.active_target);
+            let permanent = target.is_some_and(|spec| spec.permanent_clause().is_some());
+            let (noun, that) = if permanent {
                 ("permanents", "permanent")
             } else {
                 ("cards", "card")
             };
             format!(
                 "{} and all other {noun} with the same name as that {that}",
-                target_description(target)
+                triggering
+                    .chosen(declared)
+                    .unwrap_or_else(|| "that target".into())
             )
         }
         ObjectSelector::Triggering => format!("that {}", triggering.noun),
@@ -2896,6 +2924,16 @@ pub(crate) fn effects_description(effects: &[Effect]) -> String {
     effects_description_in(TriggerText::symbolic("permanent"), effects)
 }
 
+/// [`effects_description`] for instructions cut out of a program whose
+/// targeting clause, declared outside them, chose `target`.
+pub(crate) fn effects_description_for(target: Option<&TargetSpec>, effects: &[Effect]) -> String {
+    let triggering = TriggerText {
+        active_target: target,
+        ..TriggerText::symbolic("permanent")
+    };
+    effects_description_in(triggering, effects)
+}
+
 /// Effect text whose `ObjectSelector::Triggering` reads "that [triggering]"
 /// (see [`triggering_noun`]).
 fn effects_description_in(triggering: TriggerText, effects: &[Effect]) -> String {
@@ -2932,15 +2970,23 @@ fn effects_description_in(triggering: TriggerText, effects: &[Effect]) -> String
 }
 
 /// A list that declares target clauses numbers them in order; nested lists
-/// keep the enclosing numbering.
-fn with_target_clauses(triggering: TriggerText, effects: &[Effect]) -> TriggerText {
+/// keep the enclosing numbering. A list that declares no target of its own
+/// reads the enclosing one.
+fn with_target_clauses<'a>(triggering: TriggerText<'a>, effects: &'a [Effect]) -> TriggerText<'a> {
     let mut clauses = effects.iter().filter_map(|effect| match effect {
         Effect::TargetClause { requirement, .. } => Some(requirement),
         _ => None,
     });
     let Some(first) = clauses.next() else {
-        return triggering;
+        return TriggerText {
+            active_target: effects
+                .iter()
+                .find_map(Effect::declared_target)
+                .or(triggering.active_target),
+            ..triggering
+        };
     };
+    let active_target = Some(&first.spec);
     let multi_player_clauses = std::iter::once(first)
         .chain(clauses)
         .take(64)
@@ -2951,6 +2997,7 @@ fn with_target_clauses(triggering: TriggerText, effects: &[Effect]) -> TriggerTe
         .fold(0, |mask, (index, _)| mask | 1 << index);
     TriggerText {
         multi_player_clauses,
+        active_target,
         ..triggering
     }
 }
@@ -3182,7 +3229,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 format!("{}–{}", requirement.min, requirement.max)
             };
             format!(
-                "Choose {count} {}{}{}{}{} for this clause: {}",
+                "Choose {count} {}{}{}{}{}{}",
                 target_description(&requirement.spec),
                 requirement.together.map_or("", together_description),
                 relation_description(requirement.relation),
@@ -3196,7 +3243,18 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                     .as_ref()
                     .map(|total| format!(" dividing {}", value_description(triggering, total)))
                     .unwrap_or_default(),
-                effects_description_in(triggering, effects)
+                if effects.is_empty() {
+                    String::new()
+                } else {
+                    let triggering = TriggerText {
+                        active_target: Some(&requirement.spec),
+                        ..triggering
+                    };
+                    format!(
+                        " for this clause: {}",
+                        effects_description_in(triggering, effects)
+                    )
+                }
             )
         }),
         ChooseValue { kind: crate::state::card::EntryChoiceKind::Number { min, max }, effects } => format!("Choose a number from {min} to {max}. {}", effects_description_in(triggering, effects)),
@@ -3419,8 +3477,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             effects_description_in(triggering, effects)
         ),
         RevealHandDiscardChosen { player, predicate, optional } => format!("{} reveals their hand. You {} a {} from it; that player discards it", player_description(triggering, player), if *optional { "may choose" } else { "choose" }, predicate_description(predicate, "card")),
-        OwnerPutsIntoLibrary { target, top: true, .. } => format!("The owner of {} puts it on their choice of the top or bottom of their library", target_description(target)),
-        OwnerPutsIntoLibrary { target, top: false, .. } => format!("The owner of {} puts it into their library second from the top or on the bottom", target_description(target)),
+        OwnerPutsIntoLibrary { target, top: true, .. } => format!("The owner of {} puts it on their choice of the top or bottom of their library", triggering.chosen(target).unwrap_or_else(|| "that target".into())),
+        OwnerPutsIntoLibrary { target, top: false, .. } => format!("The owner of {} puts it into their library second from the top or on the bottom", triggering.chosen(target).unwrap_or_else(|| "that target".into())),
         MayOnceEachTurn { effects } => format!(
             "You may: {}. Do this only once each turn",
             effects_description_in(triggering, effects)
@@ -4124,7 +4182,7 @@ mod tests {
                 exile_if: None,
             }])
         };
-        let targeted = counter(ObjectSelector::Target(TargetSpec::spell()));
+        let targeted = counter(ObjectSelector::target(TargetSpec::spell()));
         assert!(
             targeted.starts_with("Counter target spell unless its controller pays"),
             "{targeted}"
@@ -4260,7 +4318,7 @@ mod tests {
     #[test]
     fn stack_kind_targets_and_random_discard_read_as_printed() {
         let consign = Effect::Counter {
-            what: ObjectSelector::Target(TargetSpec {
+            what: ObjectSelector::target(TargetSpec {
                 objects: crate::state::ability::ObjectClause::spell_matching(
                     CardPredicate::colorless(),
                 ),
@@ -4270,7 +4328,7 @@ mod tests {
         };
         let mind_twist = Effect::discard_at_random(
             ObjectSelector::ZoneOf {
-                player: PlayerSelector::Target(Box::new(TargetSpec::player())),
+                player: PlayerSelector::target(TargetSpec::player()),
                 zone: ZoneType::Hand,
             },
             EffectValue::X,
@@ -4745,7 +4803,7 @@ mod tests {
             Effect::TargetClause {
                 requirement: TargetRequirement::up_to(2, TargetSpec::creature_you_control()),
                 effects: vec![Effect::ForEachTarget {
-                    effects: vec![Effect::untap(ObjectSelector::Target(
+                    effects: vec![Effect::untap(ObjectSelector::target(
                         TargetSpec::creature_you_control(),
                     ))],
                 }],
@@ -4839,7 +4897,7 @@ mod tests {
     fn flicker_descriptions_keep_the_moved_object_pronoun() {
         assert_eq!(
             effects_description(&[
-                Effect::exile(ObjectSelector::Target(TargetSpec::creature_you_control())),
+                Effect::exile(ObjectSelector::target(TargetSpec::creature_you_control())),
                 Effect::Move {
                     unrevealed: false,
                     face_down: false,
@@ -4886,7 +4944,7 @@ mod tests {
                 program: vec![
                     Effect::exile(ObjectSelector::Triggering),
                     Effect::ApplyContinuous {
-                        affected: ObjectSelector::Target(TargetSpec::creature_you_control()),
+                        affected: ObjectSelector::target(TargetSpec::creature_you_control()),
                         modification: Modification::GrantTriggered(Box::new(grant)),
                         duration: EffectDuration::EndOfTurn,
                     },
@@ -4920,9 +4978,7 @@ mod tests {
                 max_value: Some(Box::new(EffectValue::Fixed(2))),
                 ..TargetRequirement::one(TargetSpec::creature())
             },
-            effects: vec![Effect::untap(ObjectSelector::Targets(
-                TargetSpec::creature(),
-            ))],
+            effects: vec![Effect::untap(ObjectSelector::Targets)],
         }]);
         assert!(
             text.starts_with("Choose 0–2 target creature for this clause:"),
@@ -4952,9 +5008,7 @@ mod tests {
                 max: TargetRequirement::ANY_NUMBER,
                 ..TargetRequirement::one(TargetSpec::creature())
             },
-            effects: vec![Effect::untap(ObjectSelector::Targets(
-                TargetSpec::creature(),
-            ))],
+            effects: vec![Effect::untap(ObjectSelector::Targets)],
         }]);
         assert!(
             at_least_one.starts_with("Choose at least 1 target creature for this clause:"),
