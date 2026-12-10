@@ -232,22 +232,22 @@ impl EntryModifications {
 pub(crate) enum EntryFace {
     #[default]
     Front,
-    /// A transforming double-faced card enters transformed (CR 712.14).
+    /// A transforming double-faced card enters transformed (CR 712.11a).
     Transformed,
     /// A modal double-faced card played or cast as its back face enters
-    /// with that face up (CR 712.11). It never transforms.
+    /// with that face up (CR 712.9, 712.10). It never transforms.
     ModalBack,
     /// Manifested: a face-down nameless 2/2 creature (CR 701.40a, 708.2).
     Manifested,
     /// This card and `partner` enter melded as the `result` card
-    /// (CR 701.42a, 712.4c).
+    /// (CR 701.42a, 713.6).
     Melded { partner: CardId, result: CardDefId },
 }
 
 impl EntryFace {
     /// The face a permanent spell or land shows when it resolves or is played
     /// as `profile`. A back face is a modal card's back face, or the
-    /// transformed face of a card cast with disturb (CR 702.146b, 712.14).
+    /// transformed face of a card cast with disturb (CR 702.146b, 712.10).
     pub(crate) fn played_as(
         profile: SpellProfile,
         card: &crate::state::game_object::Object,
@@ -742,7 +742,7 @@ pub(crate) struct ReplacementId {
 pub(crate) enum CandidateEffect {
     /// A replacement declared in rules data (printed, granted or a stack-departure term).
     Declared(ReplacementEffect),
-    /// CR 715.3d: the resolving Adventure is exiled and its controller may cast the permanent.
+    /// CR 716.3d: the resolving Adventure is exiled and its controller may cast the permanent.
     AdventureExile,
 }
 
@@ -821,7 +821,7 @@ impl ReplacementCandidate {
         }
     }
 
-    /// CR 715.3d: exile the resolving Adventure, ordered with the other rule replacements.
+    /// CR 716.3d: exile the resolving Adventure, ordered with the other rule replacements.
     fn adventure_exile(source: ObjectId, text: &[ReplacementEffect]) -> Self {
         Self::declared(source, text.len(), CandidateEffect::AdventureExile, false)
     }
@@ -3366,7 +3366,7 @@ impl Game {
             && (self.layer_board().removes_abilities || !face.statics.is_empty())
             && entering
                 .replacement_view()
-                .is_some_and(|(_, view)| view.abilities_lost)
+                .is_some_and(|(_, view)| view.printed_replacements(face).is_empty())
         {
             return &[];
         }

@@ -218,7 +218,7 @@ fn scarlet_spider_counts_x_as_zero_and_normal_cast_adds_none() {
     assert_eq!(counters_after(true), 0, "no web-slinging, no counters");
 }
 
-/// Amazing Spider-Man (CR 702.188b) gives each colored legendary spell
+/// Amazing Spider-Man (CR 702.188a) gives each colored legendary spell
 /// web-slinging {G}{W}{U}; transforming back removes the grant.
 #[test]
 fn amazing_spider_man_grants_web_slinging_to_colored_legendary_spells() {

@@ -6007,7 +6007,7 @@ fn lagorin_counters_itself_when_it_attacks_saddled() {
 }
 
 mod basri {
-    //! Exert (CR 701.39) lasts through the exerter's next untap step, however many times it was paid.
+    //! Exert (CR 701.43) lasts through the exerter's next untap step, however many times it was paid.
     use crate::support::{
         game::{clear_summoning_sickness, five_color_unfunded_setup},
         inspect::permanent,

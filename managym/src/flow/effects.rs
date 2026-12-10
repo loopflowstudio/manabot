@@ -192,9 +192,9 @@ impl Game {
         }));
     }
 
-    /// CR 701.39a: the exerted permanent won't untap during `player`'s next
+    /// CR 701.43a: the exerted permanent won't untap during `player`'s next
     /// untap step. Each exert is its own record; all end at that step
-    /// (CR 701.39b).
+    /// (CR 701.43b).
     pub(super) fn exert_permanent(&mut self, object: ObjectId, player: PlayerId) {
         let timestamp = self.state.id_gen_mut().next_id();
         let source = self.observed_source_definition(object);

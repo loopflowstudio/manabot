@@ -2068,7 +2068,7 @@ fn hulk(s: &mut crate::support::game::Scenario) -> managym::state::game_object::
 }
 
 /// A modal double-faced card transforms through its own ability because the
-/// other face is a permanent (CR 712.11a).
+/// other face is a permanent (CR 712.7, 701.27e).
 #[test]
 fn bruce_banner_transforms_into_the_incredible_hulk() {
     use crate::support::{game::clear_summoning_sickness, play::activate};
@@ -11338,7 +11338,7 @@ fn taskmaster_copies_a_graveyard_creature_card_with_replaced_types() {
 }
 
 /// A double-faced creature card in a graveyard has only its front face's
-/// characteristics, so Taskmaster copies Bruce Banner's 1/1 (CR 712.8a).
+/// characteristics, so Taskmaster copies Bruce Banner's 1/1 (CR 712.6a).
 #[test]
 fn taskmaster_copies_the_front_face_of_a_graveyard_double_faced_card() {
     let mut s = five_color_setup(&["Taskmaster, Mercenary Mimic", "Bruce Banner"]);

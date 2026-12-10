@@ -183,7 +183,7 @@ pub enum GameEvent {
         attacker: Option<PermanentId>,
     },
     /// A player activated a loyalty ability (CR 606) once its costs were
-    /// paid (CR 602.2i): its exact source and the loyalty counters that
+    /// paid (CR 602.2b, 601.2i): its exact source and the loyalty counters that
     /// payment removed (none for a [+N] or [0] cost).
     LoyaltyAbilityActivated {
         player: PlayerId,
@@ -192,7 +192,7 @@ pub enum GameEvent {
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         counters_removed: u32,
     },
-    /// A player activated an ability (CR 602.2i), a mana ability included
+    /// A player activated an ability (CR 602.2b, 601.2i), a mana ability included
     /// (CR 605.3b), of `source_object` as it was at activation.
     /// Trigger-only (`Game::emit_trigger_event`), and emitted only while an
     /// ability watches activations.
@@ -309,7 +309,7 @@ pub enum GameEvent {
         permanent: PermanentId,
         kind: CounterKind,
     },
-    /// A Class became `level` (CR 716.2c).
+    /// A Class became `level` (CR 717.2a).
     ClassLevelGained {
         permanent: PermanentId,
         level: u8,

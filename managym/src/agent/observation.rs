@@ -2772,7 +2772,7 @@ impl Observation {
                     .characteristics(*permanent)
                     .activated_abilities
                     .get(*ability_index)
-                    .is_some_and(|ability| ability.is_mana_ability()),
+                    .is_some_and(|ability| ability.pays_inline()),
                 _ => false,
             },
             announces_x: mode_index.is_some() && game.announces_x(),

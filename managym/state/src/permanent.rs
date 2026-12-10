@@ -40,7 +40,7 @@ pub enum CounterKind {
     Loyalty,
     /// Removed by damage to a battle (CR 120.3h).
     Defense,
-    /// CR 714.2: a Saga's chapter abilities trigger as these are put on it.
+    /// CR 715.2: a Saga's chapter abilities trigger as these are put on it.
     Lore,
     Trample,
     /// CR 122.1a: -1/-1 to power and toughness (layer 7c); annihilates with
@@ -642,7 +642,7 @@ pub struct Permanent {
     pub phased_out: bool,
     #[serde(flatten)]
     pub designations: PermanentDesignations,
-    /// Class level (CR 716.2a); `0` is the initial level 1.
+    /// Class level (CR 717.2d); `0` is the initial level 1.
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub class_level: u8,
     /// Mode indices chosen by "choose one that hasn't been chosen" triggers

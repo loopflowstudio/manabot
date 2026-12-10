@@ -23,13 +23,13 @@ use crate::{
     },
     state::{
         ability::{
-            AbilityOrigin, Actor, Condition, Effect, EffectiveTrigger, HistoryTurn,
-            LinkedAbilitySource, ObjectSelector, PaymentCost, ValueNeeds, Whose,
+            Ability, AbilityOrigin, Actor, Condition, Effect, EffectiveTrigger, HistoryTurn,
+            LinkedAbilitySource, ObjectSelector, PaymentCost, TargetSpec, ValueNeeds, Whose,
         },
         card::{
             ActivatedAbilityDefinition, CardTypes, CombatRule, Keyword, Keywords,
-            PrintedCharacteristics, Restriction, SpellProfile, StaticAbility, StaticRestriction,
-            StaticScope,
+            PrintedCharacteristics, ReplacementEffect, Restriction, SpellProfile, StaticAbility,
+            StaticRestriction, StaticScope,
         },
         cost_modification::{CostChange, CostSubject},
         effect::Modification,
@@ -250,13 +250,36 @@ impl Characteristics {
         keywords
     }
 
+    /// The printed triggered abilities it still has: none once it has lost
+    /// all abilities.
+    pub(super) fn printed_triggers<'a>(&self, face: &'a PrintedCharacteristics) -> &'a [Ability] {
+        if self.abilities_lost {
+            &[]
+        } else {
+            &face.abilities
+        }
+    }
+
+    /// The printed replacement effects it still has.
+    pub(super) fn printed_replacements<'a>(
+        &self,
+        face: &'a PrintedCharacteristics,
+    ) -> &'a [ReplacementEffect] {
+        if self.abilities_lost {
+            &[]
+        } else {
+            &face.replacement_effects
+        }
+    }
+
+    /// The enchant ability it still has (CR 702.5a).
+    pub(super) fn enchant<'a>(&self, face: &'a PrintedCharacteristics) -> Option<&'a TargetSpec> {
+        face.enchant().filter(|_| !self.abilities_lost)
+    }
+
     /// Layer 6 appends grants after the surviving printed abilities.
     pub(super) fn granted_triggers(&self, face: &PrintedCharacteristics) -> &[EffectiveTrigger] {
-        let printed = if self.abilities_lost {
-            0
-        } else {
-            face.abilities.len()
-        };
+        let printed = self.printed_triggers(face).len();
         self.triggered_abilities.get(printed..).unwrap_or_default()
     }
 
@@ -289,7 +312,7 @@ impl Characteristics {
             keywords,
             keyword_grants: _,
             firebending,
-            abilities_lost,
+            abilities_lost: _,
             exempt_sbas: _,
             power: _,
             toughness: _,
@@ -313,7 +336,7 @@ impl Characteristics {
         *keywords != Keywords::default()
             || !triggered_abilities.is_empty()
             || statics_present.unwrap_or(!static_abilities.is_empty())
-            || (!abilities_lost && !printing.replacement_effects.is_empty())
+            || !self.printed_replacements(printing).is_empty()
             || !mana_abilities.is_empty()
             || !triggered_mana_abilities.is_empty()
             || !activated_abilities.is_empty()
@@ -1391,6 +1414,12 @@ impl Game {
                 self.commit_control_change(id, controller, returned, rule);
             }
         }
+    }
+
+    /// Whether a duration "for as long as this source has its ability" still
+    /// holds: it is neither phased out nor stripped of abilities.
+    pub(super) fn source_keeps_abilities(&self, id: PermanentId) -> bool {
+        !self.is_phased_out(id) && !self.layer_view(id).abilities_lost
     }
 
     pub(super) fn layer_view(&self, id: PermanentId) -> Arc<Characteristics> {

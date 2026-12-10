@@ -1249,8 +1249,8 @@ impl Game {
             for (ability_index, ability) in view.activated_abilities.iter().enumerate() {
                 let source = ActivationSource::Permanent(permanent_id);
                 if ability.zone != ActivationZone::Battlefield
-                    || (!ability.is_mana_ability()
-                        && (locked || self.nonmana_source_prohibited(permanent.object)))
+                    || ((locked || self.nonmana_source_prohibited(permanent.object))
+                        && !ability.is_mana_ability())
                 {
                     continue;
                 }
@@ -1343,8 +1343,8 @@ impl Game {
         let source = ActivationSource::Card(card);
         for (ability_index, ability) in self.card_abilities(object).enumerate() {
             if ability.zone.zone() == zone
-                && (ability.is_mana_ability()
-                    || !(locked || self.nonmana_source_prohibited(object)))
+                && (!(locked || self.nonmana_source_prohibited(object))
+                    || ability.is_mana_ability())
                 && self.check_activation_terms(player, object, ability).is_ok()
                 && self.activation_costs_payable(player, object, ability)
                 && if ability.announces_x() {

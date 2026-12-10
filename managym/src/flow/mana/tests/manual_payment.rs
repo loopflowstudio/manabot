@@ -1478,7 +1478,8 @@ fn repeatable_mana_suffix_uses_the_stack() {
         ],
         ..Default::default()
     }];
-    assert!(!game.characteristics(permanent).activated_abilities[0].is_mana_ability());
+    assert!(!game.characteristics(permanent).activated_abilities[0].pays_inline());
+    assert!(game.characteristics(permanent).activated_abilities[0].is_mana_ability());
     assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("U"), None));
     game.tick().unwrap();
 
@@ -1534,15 +1535,16 @@ fn counter_cost_cannot_be_replenished_by_another_counter_only_mana_ability() {
             effects: green(),
             ..Default::default()
         };
-        assert!(!ability.is_mana_ability());
+        assert!(!ability.pays_inline());
         assert!(ability.mana_choices().is_none());
+        assert!(ability.is_mana_ability());
     }
     let ability = ActivatedAbilityDefinition {
         costs: vec![remove(plus)],
         effects: green(),
         ..Default::default()
     };
-    assert!(ability.is_mana_ability());
+    assert!(ability.pays_inline());
 }
 
 fn counter_replacement_mana_setup(output: Effect) -> (Env, PermanentId) {
