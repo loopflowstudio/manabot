@@ -19,6 +19,10 @@ pub(in crate::flow) struct BoardArithmeticProfile {
     damage_replacements: bool,
     life_replacements: bool,
     counter_or_zone_replacements: bool,
+    /// A functioning printed skip replacement may exist (CR 614.10). Not a
+    /// payment fact: this walk already sees every printed replacement, so step
+    /// transitions need no battlefield scan of their own.
+    pub(in crate::flow) skip_replacements: bool,
     /// A payment rule (mana ability, triggered mana, replacement or static)
     /// inspects keywords or abilities.
     reads_keywords: bool,
@@ -332,6 +336,7 @@ impl BoardArithmeticProfile {
     pub(in crate::flow) fn add_replacement(&mut self, replacement: &ReplacementEffect) {
         match replacement {
             ReplacementEffect::ExileInstead => self.counter_or_zone_replacements = true,
+            ReplacementEffect::Skip { .. } => self.skip_replacements = true,
             ReplacementEffect::ModifyDamage {
                 source,
                 recipient,
@@ -403,6 +408,7 @@ impl BoardArithmeticProfile {
         self.damage_replacements |= other.damage_replacements;
         self.life_replacements |= other.life_replacements;
         self.counter_or_zone_replacements |= other.counter_or_zone_replacements;
+        self.skip_replacements |= other.skip_replacements;
         self.reads_keywords |= other.reads_keywords;
         self.reads.merge(other.reads);
         self.keyword_reads.merge(other.keyword_reads);

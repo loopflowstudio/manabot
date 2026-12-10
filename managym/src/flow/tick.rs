@@ -15,6 +15,7 @@ use crate::{
         turn::{PhaseKind, StepKind, TurnState, PHASE_STEPS},
     },
     state::{
+        ability::TurnStep,
         card::Skipped,
         game_object::{PermanentId, PlayerId},
         permanent::CounterKind,
@@ -319,26 +320,25 @@ impl Game {
     /// Skipping the combat phase passes over all of its steps (CR 500.11).
     fn skipped_step(&self, (phase, step): (usize, usize)) -> Option<usize> {
         let active = self.active_player();
-        match PHASE_STEPS[phase][step] {
-            StepKind::BeginningOfCombat if self.skips(active, Skipped::CombatPhases) => {
-                Some(PHASE_STEPS[phase].len() - 1)
-            }
-            StepKind::DeclareBlockers | StepKind::CombatDamage
-                if self
-                    .state
-                    .combat
-                    .as_ref()
-                    .is_none_or(|c| !c.had_attackers()) =>
-            {
-                Some(step)
-            }
-            kind if super::triggers::turn_step(kind)
-                .is_some_and(|kind| self.skips(active, Skipped::Step(kind))) =>
-            {
-                Some(step)
-            }
-            _ => None,
+        let kind = PHASE_STEPS[phase][step];
+        if matches!(kind, StepKind::DeclareBlockers | StepKind::CombatDamage)
+            && self
+                .state
+                .combat
+                .as_ref()
+                .is_none_or(|c| !c.had_attackers())
+        {
+            return Some(step);
         }
+        let turn_step = super::triggers::turn_step(kind)?;
+        // CR 103.8a skips a draw step with no skip effect anywhere.
+        if turn_step != TurnStep::Draw && !self.has_skip_effects() {
+            return None;
+        }
+        if turn_step == TurnStep::Combat && self.skips(active, Skipped::CombatPhases) {
+            return Some(PHASE_STEPS[phase].len() - 1);
+        }
+        self.skips(active, Skipped::Step(turn_step)).then_some(step)
     }
 
     /// Give the active player priority with no passes yet in the round, as
