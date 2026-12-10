@@ -331,7 +331,8 @@ export interface PlayerState {
   is_active: boolean;
   is_agent: boolean;
   life: number;
-  zone_counts: Record<string, number>;
+  /** Arena recordings omit zone counts that the log leaves unobserved. */
+  zone_counts: Partial<Record<string, number>>;
   library_count: number;
   hand_hidden_count?: number;
   /** Unspent red mana stays until end of turn. */
