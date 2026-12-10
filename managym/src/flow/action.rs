@@ -463,6 +463,7 @@ impl Game {
                         Some(self.behold_label(*object_id, *exile))
                     }
                     CostComponent::Blight(_) => Some(format!("Blight {name}")),
+                    CostComponent::Choose(_) => Some(format!("Choose {name}")),
                     CostComponent::AnyOf(_) => None,
                     CostComponent::TapPower {
                         toward: Toward::Saddle,
@@ -516,6 +517,7 @@ impl Game {
                     | CostComponent::RemoveSourceCounters(..)
                     | CostComponent::AddCounters(..)
                     | CostComponent::GetCounters(..)
+                    | CostComponent::DiscardAtRandom
                     | CostComponent::Loyalty(_)
                     | CostComponent::Source(_)
                     | CostComponent::ExileGrantor(_)
@@ -546,6 +548,7 @@ impl Game {
                             Some(self.behold_label(*object_id, *exile))
                         }
                         Some(CostComponent::Blight(_)) => Some(format!("Blight {name}")),
+                        Some(CostComponent::Choose(_)) => Some(format!("Choose {name}")),
                         _ => None,
                     }
                 } else if let Some(suspended) = &self.state.suspended_decision {
@@ -1672,6 +1675,7 @@ impl Game {
             }
             | CostComponent::Behold { .. }
             | CostComponent::Blight(_)
+            | CostComponent::Choose(_)
             | CostComponent::Reveal(_)) => (
                 ActionSpaceKind::LookAndSelect,
                 select(self.announced_cost_objects(player, payment, component)),
@@ -1774,6 +1778,7 @@ impl Game {
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
             | CostComponent::GetCounters(..)
+            | CostComponent::DiscardAtRandom
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::ExileGrantor(_)

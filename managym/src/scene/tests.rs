@@ -3005,6 +3005,7 @@ fn scene_prices_each_web_slinging_answer() {
             let source = game.permanent_object(ogre).unwrap();
             game.state[source].statics = ["{G}{W}{U}", "{W}"]
                 .map(|price| StaticAbility::SpellsHaveAlternative {
+                    who: crate::state::ability::Actor::You,
                     predicate: CardPredicate::default(),
                     cost: Box::new(AlternativeCost::WebSlinging(ManaCost::parse(price))),
                 })

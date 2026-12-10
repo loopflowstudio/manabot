@@ -2888,6 +2888,13 @@ pub enum PaymentCost {
     },
     /// Blight N (CR 701.68a): put N -1/-1 counters on a creature you control.
     Blight(u16),
+    /// "Choose [object]" as a cost (CR 601.2b, h): nothing happens to it.
+    /// The resolving effect reads it as `Paid(How::Chosen)`, from last known
+    /// information if it has left (CR 608.2h).
+    Choose(Box<ObjectClause>),
+    /// "Discard a card at random" (CR 701.9b): the payer only decides
+    /// whether to pay. Only a resolving payment (ward) owes it.
+    DiscardAtRandom,
     /// Pay with one named object rather than a choice (CR 602.2b, 118.3):
     /// tap ({T}, CR 107.5), sacrifice, exile, return to hand or discard the
     /// source (`This`), or exile or tap the permanent that granted the
@@ -2962,6 +2969,8 @@ impl PaymentCost {
             | Self::ExileFromGraveyardX { .. }
             | Self::Behold { .. }
             | Self::Blight(_)
+            | Self::Choose(_)
+            | Self::DiscardAtRandom
             | Self::Tap(..)
             | Self::TapPower { .. }
             | Self::AddCounters { .. }
@@ -3166,6 +3175,8 @@ impl PaymentCost {
             | Self::Exile { .. }
             | Self::Behold { .. }
             | Self::Blight(_)
+            | Self::Choose(_)
+            | Self::DiscardAtRandom
             | Self::Object { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }
@@ -6027,6 +6038,7 @@ impl PaymentCost {
             Self::RemoveCounters { from: what, .. }
             | Self::Exile { what }
             | Self::Object { what, .. } => what.reads(read),
+            Self::Choose(clause) => ObjectSelector::each((**clause).clone()).reads(read),
             Self::Sacrifice(cost) | Self::SacrificeX(cost) | Self::ReturnToHand(cost) => {
                 (cost.another || cost.attached_to_source) && read == ContextRead::SourceObject
             }
@@ -6043,6 +6055,7 @@ impl PaymentCost {
             | Self::Life(_)
             | Self::GetCounters { .. }
             | Self::Discard
+            | Self::DiscardAtRandom
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
             | Self::ExileFromHand(_)
@@ -6079,6 +6092,8 @@ impl PaymentCost {
             | Self::ExileFromGraveyardX { .. }
             | Self::Behold { .. }
             | Self::Blight(_)
+            | Self::Choose(_)
+            | Self::DiscardAtRandom
             | Self::Object { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }

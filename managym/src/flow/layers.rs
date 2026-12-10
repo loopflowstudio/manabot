@@ -5161,6 +5161,7 @@ impl CharacteristicView<'_> {
             !p.from_battlefield_this_turn
                 && !p.put_into_graveyard_this_turn
                 && !p.discarded_this_turn
+                && !p.warped
                 && p.accepts_name(self.name)
                 && p.keyword.is_none_or(|k| self.keywords.has(k))
                 && p.play_keyword.is_none()

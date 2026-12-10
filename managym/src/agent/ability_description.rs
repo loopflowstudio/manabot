@@ -1492,6 +1492,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         from_battlefield_this_turn,
         put_into_graveyard_this_turn,
         discarded_this_turn,
+        warped,
         subtypes_any,
         colors_any,
         min_colors,
@@ -1726,6 +1727,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *discarded_this_turn {
         terms.push("discarded this turn".into());
+    }
+    if *warped {
+        terms.insert(0, "warped".into());
     }
     if *attacking {
         terms.insert(0, "attacking".into());
@@ -2837,6 +2841,7 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
         ),
         // Read after "pays" and "You may pay": the amount only.
         PaymentCost::Discard => "a discarded card".into(),
+        PaymentCost::DiscardAtRandom => "a card discarded at random".into(),
         PaymentCost::Reveal(predicate) => {
             format!("Reveal {}", predicate_description(predicate, "card"))
         }
@@ -2890,6 +2895,7 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             exile,
         } => behold_description(predicate, *count, *exile).to_lowercase(),
         PaymentCost::Blight(count) => format!("blight {count}"),
+        PaymentCost::Choose(clause) => choose_description(clause).to_lowercase(),
         PaymentCost::TapX(cost) => format!(
             "X {}tapped {}",
             if cost.another { "other " } else { "" },
@@ -2911,6 +2917,38 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
     }
 }
 
+/// "Choose a creature you control or a warped creature card you own in exile".
+pub(crate) fn choose_description(clause: &ObjectClause) -> String {
+    let choices = clause
+        .branches()
+        .flat_map(|branch| {
+            ObjectClause::BATCH_ZONES
+                .into_iter()
+                .filter(|&zone| branch.branch_admits_zone(zone))
+                .map(move |zone| {
+                    if zone == ZoneType::Battlefield {
+                        let noun = predicate_description(&branch.predicate, "permanent");
+                        return format!(
+                            "{}{}",
+                            with_indefinite_article(&noun),
+                            whose_description(branch.whose, false)
+                        );
+                    }
+                    let noun = predicate_description(&branch.predicate, "card");
+                    let owner = if branch.whose.owned_by == Actor::You {
+                        " you own"
+                    } else {
+                        ""
+                    };
+                    let zone = format!("{zone:?}").to_lowercase();
+                    format!("{}{owner} in {zone}", with_indefinite_article(&noun))
+                })
+        })
+        .collect::<Vec<_>>()
+        .join(" or ");
+    format!("Choose {choices}")
+}
+
 /// The imperative for paying with a named object ("Sacrifice this").
 pub(crate) fn paid_object_verb(how: How) -> &'static str {
     match how {
@@ -2920,6 +2958,7 @@ pub(crate) fn paid_object_verb(how: How) -> &'static str {
         How::Discarded => "Discard",
         How::Returned => "Return to hand",
         How::Beheld => "Behold",
+        How::Chosen => "Choose",
         How::Blighted => "Blight",
         How::Exerted => "Exert",
     }

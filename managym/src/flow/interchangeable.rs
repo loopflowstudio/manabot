@@ -1324,11 +1324,13 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
             | CostComponent::GetCounters(..)
+            | CostComponent::DiscardAtRandom
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::Exile { .. }
             | CostComponent::Behold { .. }
-            | CostComponent::Blight(_) => {}
+            | CostComponent::Blight(_)
+            | CostComponent::Choose(_) => {}
             CostComponent::AnyOf(choices) => {
                 for component in choices.iter().flatten() {
                     self.walk_cost_component(component);

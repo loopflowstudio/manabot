@@ -3169,8 +3169,13 @@ pub enum StaticAbility {
         assist: ManaPaymentAssist,
     },
     /// "[Predicate] spells you cast have web-slinging {cost}": the spell may
-    /// be cast for `cost` as though it printed it.
+    /// be cast for `cost` as though it printed it. `who` casts them relative
+    /// to this source's controller ("each player casts"); the cost's own
+    /// "you" is the caster. It grants no zone (CR 118.9).
     SpellsHaveAlternative {
+        #[author(default = Actor::You)]
+        #[serde(skip_serializing_if = "Actor::is_you")]
+        who: Actor,
         predicate: crate::predicate::CardPredicate,
         cost: Box<AlternativeCost>,
     },

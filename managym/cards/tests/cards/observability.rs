@@ -2550,6 +2550,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
             assist: ManaPaymentAssist::Delve,
         },
         StaticAbility::SpellsHaveAlternative {
+            who: Actor::You,
             predicate: CardPredicate::default(),
             cost: Box::new(AlternativeCost::WebSlinging(ManaCost::parse("{W}"))),
         },

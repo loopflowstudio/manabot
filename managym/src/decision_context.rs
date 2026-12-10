@@ -752,6 +752,14 @@ impl Game {
                     "additional_cost",
                     "Choose a permanent you control or an eligible card in your hand to exile as a cost.",
                 ),
+                CostComponent::DiscardAtRandom => (
+                    "additional_cost",
+                    "Pay to discard a card chosen at random.",
+                ),
+                CostComponent::Choose(_) => (
+                    "additional_cost",
+                    "Choose an object this cost names. Nothing happens to it.",
+                ),
                 CostComponent::Blight(count) => (
                     "additional_cost",
                     if *count == 1 {

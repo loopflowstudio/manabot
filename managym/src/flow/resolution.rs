@@ -1,7 +1,7 @@
 use super::history_reads::PlayerHistoryFact;
 use crate::state::ability::AbilitySet;
 use crate::state::ability::{InlineTrigger, ObjectClause, TriggerEvent, TriggerProgram};
-use crate::state::permission::PlayDuration;
+use crate::state::permission::{PlayDuration, PlayTerms};
 // resolution.rs
 // Resolving stack objects. Effects execute through an EffectFrame so a
 // resolution can suspend on a mid-resolution decision (see decision.rs).
@@ -336,6 +336,7 @@ impl<'a> GameValueEnv<'a> {
                 mana_value,
                 printing.power.unwrap_or(0),
                 None,
+                false,
                 None,
             )
         })
@@ -685,8 +686,14 @@ impl ValueEnv for GameValueEnv<'_> {
                     self.frame?
                         .spent
                         .paid_as(*how)
-                        .filter_map(|object| game.paid_appearance(object, *how))
-                        .filter_map(|object| live_or_lki(object).or_else(|| property_of(object))),
+                        // A card with no appearance left is still read as it
+                        // was where it paid (CR 608.2h).
+                        .map(|object| game.paid_appearance(object, *how).unwrap_or(object))
+                        .filter_map(|object| {
+                            live_or_lki(object)
+                                .or_else(|| property_of(object))
+                                .or_else(|| game.departed_card_property(object, property))
+                        }),
                 ),
             ),
             // A remembered permanent that has left is read as it last
@@ -1073,6 +1080,27 @@ impl Game {
         }
     }
 
+    /// A card read as printed once the appearance named is gone, as a card
+    /// that left exile had no other values there.
+    fn departed_card_property(
+        &self,
+        object: ObjectId,
+        property: ObjectProperty,
+    ) -> Option<PropertyValue> {
+        let (_, printing) = self.state.objects.retained_base(object)?;
+        Some(Self::printing_property(
+            printing,
+            property,
+            || {
+                printing
+                    .mana_cost
+                    .as_ref()
+                    .map_or(0, |cost| cost.mana_value)
+            },
+            || (printing.power.unwrap_or(0), printing.toughness.unwrap_or(0)),
+        ))
+    }
+
     pub(super) fn card_property(
         &self,
         object: ObjectId,
@@ -1314,7 +1342,10 @@ impl Game {
                     effects: vec![Effect::GrantPlay {
                         what: ObjectSelector::Moved,
                         until: PlayDuration::WhileInExileAfterThisTurn,
-                        terms: Box::default(),
+                        terms: Box::new(PlayTerms {
+                            warped: true,
+                            ..PlayTerms::default()
+                        }),
                     }],
                 },
             ]),

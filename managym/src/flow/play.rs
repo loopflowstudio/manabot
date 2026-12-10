@@ -108,6 +108,7 @@ pub(crate) struct CastPrice {
     pub leave_stack: LeaveStack,
     pub enters_with: Option<CounterKind>,
     pub warped: bool,
+    pub cost_increase: Option<ManaCost>,
 }
 
 /// Equal prefixes price alike even when different pip choices produced them.
@@ -297,6 +298,7 @@ impl CastChoices {
                         mana_value,
                         face.power.unwrap_or(0),
                         None,
+                        false,
                         source.as_ref(),
                     )
                 },
@@ -427,6 +429,7 @@ impl Game {
             leave_stack: cast.leave_stack,
             enters_with: permission.and_then(|p| p.terms().enters_with),
             warped: cast.alternative == Some(CastAlternative::Warp),
+            cost_increase: permission.and_then(|p| p.terms().cost_increase.clone()),
         }
     }
 
@@ -1135,12 +1138,15 @@ impl Game {
             return Err(AgentError("cannot play land now".to_string()));
         }
 
+        let tapped = self
+            .cast_play_permission(object, cast)
+            .is_some_and(|permission| permission.terms().lands_enter_tapped);
         self.announce(Announcement::Land, |game| {
             game.spend_play_route(player, object, cast);
             if let Some(sink) = game.presentation.as_deref_mut() {
                 sink.land_play = Some(object);
             }
-            game.commit_land_play(player, object, profile);
+            game.commit_land_play(player, object, profile, tapped);
             Ok(())
         })
     }
@@ -1152,6 +1158,7 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         profile: SpellProfile,
+        tapped: bool,
     ) {
         let controller = (self.state[object].owner != player).then_some(player);
         let from = self.state.zones.zone_of(object).unwrap_or(ZoneType::Hand);
@@ -1185,6 +1192,7 @@ impl Game {
                 ZoneType::Battlefield,
                 ZoneEntry {
                     controller,
+                    tapped,
                     face: EntryFace::played_as(profile, &self.state[object]),
                     library_departure: LibraryDeparture::top_if(self.is_library_top(object)),
                     ..Default::default()
@@ -2307,17 +2315,26 @@ impl Game {
             .iter()
             .for_each(&mut visit);
         if self.with_layer_board(|board| board.static_kinds.spells_have_alternative) {
-            self.for_each_functioning_static(
-                Some(self.caster_of(object, cast)),
-                |source, ability| {
-                    if let StaticAbility::SpellsHaveAlternative { predicate, cost } = ability {
-                        if cast.matches_spell(self, object, predicate, Asker::Source(source.object))
-                        {
-                            visit(cost);
-                        }
+            let caster = self.caster_of(object, cast);
+            self.for_each_functioning_static(None, |source, ability| {
+                if let StaticAbility::SpellsHaveAlternative {
+                    who,
+                    predicate,
+                    cost,
+                } = ability
+                {
+                    let applies = match who {
+                        crate::state::ability::Actor::You => source.controller == caster,
+                        crate::state::ability::Actor::Opponent => source.controller != caster,
+                        crate::state::ability::Actor::AnyPlayer => true,
+                    };
+                    if applies
+                        && cast.matches_spell(self, object, predicate, Asker::Source(source.object))
+                    {
+                        visit(cost);
                     }
-                },
-            );
+                }
+            });
         }
         costs
     }

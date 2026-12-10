@@ -3051,7 +3051,8 @@ impl Game {
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }
                         | CostComponent::Behold { .. }
-                        | CostComponent::Blight(_),
+                        | CostComponent::Blight(_)
+                        | CostComponent::Choose(_),
                     ) => Some((
                         ActionSpaceKind::LookAndSelect,
                         payment.entry.map(entry_focus).unwrap_or_else(source_focus),
@@ -3099,6 +3100,16 @@ impl Game {
                         tail_payable && self.can_pay_life(player, *life)
                     }
                     Some(CostComponent::GetCounters(..)) => tail_payable,
+                    Some(component @ CostComponent::DiscardAtRandom) => {
+                        tail_payable
+                            && self.can_pay_component(
+                                player,
+                                None,
+                                &suspended.frame,
+                                component,
+                                &payment.receipt,
+                            )
+                    }
                     Some(CostComponent::Source(How::Tapped)) => {
                         tail_payable
                             && self
@@ -4087,6 +4098,7 @@ impl Game {
                         | CostComponent::RemoveCounters { .. }
                         | CostComponent::Behold { .. }
                         | CostComponent::Blight(_)
+                        | CostComponent::Choose(_)
                 )
             ) =>
             {
@@ -4213,6 +4225,15 @@ impl Game {
                         };
                         self.advance_resolution_payment(payment, suspended.frame);
                         return Ok(());
+                    }
+                    Some(CostComponent::DiscardAtRandom) => {
+                        let player = payment.player;
+                        let hand: Vec<_> = self.discard_candidates(player, None).collect();
+                        let Some(&object) = hand.choose(self.state.rng_mut()) else {
+                            *self.state.suspended_decision_mut() = Some(suspended);
+                            return Err(AgentError("no card to discard".into()));
+                        };
+                        return self.pay_resolution_discard(player, object, Box::new(suspended));
                     }
                     Some(&CostComponent::GetCounters(kind, count)) => {
                         let player = payment.player;
@@ -4775,7 +4796,7 @@ impl Game {
                 }
                 offer.record_play(*object_id);
                 *self.state.cast_caller_mut() = Some(Box::new(suspended));
-                self.commit_land_play(player, *object_id, *profile);
+                self.commit_land_play(player, *object_id, *profile, false);
                 Ok(())
             }
             (Decision::CastDuringResolution { .. }, Action::Decline { .. }) => {

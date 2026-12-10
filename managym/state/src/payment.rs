@@ -64,6 +64,8 @@ pub enum How {
     Blighted,
     /// A permanent exerted to pay an ability cost (CR 701.43a).
     Exerted,
+    /// An object a cost only has its payer choose.
+    Chosen,
 }
 
 /// The part of the cost an object paid.

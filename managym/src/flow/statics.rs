@@ -1941,6 +1941,7 @@ impl Game {
         let reads_mana_value = predicate.reads_mana_value();
         let reads_power = predicate.reads_power();
         let reads_arrival = predicate.reads_graveyard_arrival();
+        let reads_warped = predicate.reads_warped();
         move |id| {
             let object = &self.state[id];
             predicate.matches_printing_with_source(
@@ -1953,6 +1954,7 @@ impl Game {
                 },
                 if reads_power { power(id) } else { 0 },
                 self.graveyard_arrival(id, reads_arrival),
+                reads_warped && self.is_warped(id),
                 source.as_ref(),
             )
         }
@@ -2097,6 +2099,7 @@ impl Game {
                     .map_or(0, |cost| cost.mana_value),
                 power,
                 None,
+                false,
                 source.as_ref(),
             )
         })

@@ -1171,7 +1171,7 @@ impl Game {
                             frame.mode = Some(usize::from(*remaining));
                         }
                     }
-                    CostComponent::Blight(_) => {}
+                    CostComponent::Blight(_) | CostComponent::Choose(_) => {}
                     // A cost of several taps shows how many are still owed.
                     CostComponent::Tap(cost, _)
                         if cost.count
