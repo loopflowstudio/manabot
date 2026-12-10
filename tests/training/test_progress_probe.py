@@ -74,7 +74,12 @@ def self_play_settings(architecture: str, **run_settings: int) -> SelfPlay:
         "run_settings": RunSettings(combat_probe_every=0, **run_settings),
     }
     if architecture == "scene":
-        values |= {"scene": SceneConfig(16, 2, depth=1), "model": None}
+        # Scene collection takes whole games only.
+        values |= {
+            "scene": SceneConfig(16, 2, depth=1),
+            "model": None,
+            "batch_closure": "complete-games",
+        }
     else:
         values["model"] = base.model.model_copy(update={"world": WORLD_SETUP})
     return SelfPlay.model_validate(values)
@@ -185,7 +190,11 @@ def test_a_policy_splits_its_own_deals_at_any_slot_count(
         mirrored = play(forward, 12)
         assert mirrored == play(forward, 5)
         result = deal_statistics(mirrored)
-        assert (result["win_rate"], result["se"], result["invalid_games"]) == (0.5, 0, 0)
+        assert (result["win_rate"], result["se"], result["invalid_games"]) == (
+            0.5,
+            0,
+            0,
+        )
         heuristic = play(None, 5)
         assert heuristic == play(None, 1)
         assert None not in heuristic
@@ -218,9 +227,12 @@ def test_probing_a_run_leaves_its_training_unchanged(
 
     recorded = read(probed / "track", "test", "portable")
     assert list(recorded.points("progress_probe/stage", "updates").y) == [0, 0, 1, 1]
-    assert list(
-        recorded.points("progress_probe/stage_start_update", "updates").y
-    ) == [1, 1, 3, 3]
+    assert list(recorded.points("progress_probe/stage_start_update", "updates").y) == [
+        1,
+        1,
+        3,
+        3,
+    ]
     # The first probed update compares the weights after it with the initial ones.
     for cohort, probes in (("new", 4), ("old", 2)):
         for opponent in ("stage_start", "native_v4"):
