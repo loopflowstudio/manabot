@@ -266,7 +266,13 @@ def test_a_new_database_has_no_identity_feedback_or_session_tables(tmp_path):
             for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
         }
         columns = {row[1] for row in db.execute("PRAGMA table_info(attempts)")}
-    assert tables == {"attempts", "attempt_players", "analyses", "analysed_decisions"}
+    assert tables == {
+        "attempts",
+        "attempt_players",
+        "analyses",
+        "analysed_decisions",
+        "imported_card_faces",
+    }
     assert not {"participant_id", "visibility"} & columns
 
 

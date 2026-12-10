@@ -1032,7 +1032,9 @@ is Alpha's, which Arena never had.
 
 The log is a lossy, one-seat projection. Against the record it does not hold:
 
-- the seed and setups, so it cannot be re-executed or opened in Academy;
+- the seed and setups, so it cannot be re-executed in the engine (Academy can
+  still open the log read-only without choices, Study or policy panels; see
+  [Watching Arena logs in Academy](arena-export.md#watching-arena-logs-in-academy));
 - annotations: probabilities, values, update numbers and `extra`;
 - the other seat's hand, library order and anything else the viewer could not
   see (export the other seat separately with `viewer=1`);
