@@ -77,32 +77,32 @@ impl EffectFrame {
         effects: Vec<Effect>,
         targets: Vec<ResolutionTarget>,
     ) -> Self {
-        if !effects
+        // Clause-free programs run as passed, without a second vector.
+        let program = if effects
             .iter()
             .any(|effect| matches!(effect, Effect::TargetClause { .. }))
         {
-            return Self {
-                targets,
-                ..Self::new(controller, effects)
-            };
-        }
-        let mut bound = Vec::new();
-        let mut index = 0;
-        for effect in effects {
-            match effect {
-                Effect::TargetClause { effects, .. } => {
-                    if !effects.is_empty() {
-                        bound.push(Effect::SelectTargetRequirement { index });
+            let mut bound = Vec::new();
+            let mut index = 0;
+            for effect in effects {
+                match effect {
+                    Effect::TargetClause { effects, .. } => {
+                        if !effects.is_empty() {
+                            bound.push(Effect::SelectTargetRequirement { index });
+                        }
+                        index += 1;
+                        bound.extend(effects);
                     }
-                    index += 1;
-                    bound.extend(effects);
+                    effect => bound.push(effect),
                 }
-                effect => bound.push(effect),
             }
-        }
+            bound
+        } else {
+            effects
+        };
         Self {
             targets,
-            ..Self::new(controller, bound)
+            ..Self::new(controller, program)
         }
     }
 }
