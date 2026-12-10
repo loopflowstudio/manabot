@@ -2549,3 +2549,11 @@ def test_build_managym_extension_falls_back_to_uv_extra_play(
     )
     assert linux_cmd[0] == "/venv/bin/maturin"
     assert "--compatibility" in linux_cmd
+
+
+def test_engine_doc_selects_its_snippet_and_table_guards() -> None:
+    plan = verify_plan.build_plan(ROOT, ("docs/engine.md",))
+
+    assert plan.rust == (verify_plan.ENGINE_DOC_SNIPPETS,)
+    assert plan.python == (verify_plan.CONTEXT_DOCS,)
+    assert plan.extension_command() is None

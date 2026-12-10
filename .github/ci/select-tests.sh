@@ -78,6 +78,8 @@ select_path() {
       manabot/*|tests/semantic/*|tests/llm/*|tests/agent/*|tests/model/*|tests/env/*|tests/eval/*|tests/sim/*|tests/training/*|tests/bench/*|tests/belief/*|tests/verify/*|tests/config/*|tests/test_package_boundaries.py|tests/test_public_api_contract.py|tests/public_api.json|scripts/*|experiments/*|ops/*|docs/experiment-metrics.md|docs/benchmarks/*)
         select_jobs integration ;;
       website/*) select_jobs python_unit ;;
+      # Its authoring snippets and tag tables are checked against the engine.
+      docs/engine.md) select_jobs rust python_unit ;;
       paper/*|scratch/*|.lf/*|docs/*|*.md|LICENSE|.gitignore|.dockerignore) ;;
       *) all ;;
     esac
