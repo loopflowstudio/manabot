@@ -8,7 +8,7 @@ use crate::support::{
     game::{
         clear_summoning_sickness, enter_battlefield, five_color_unfunded_setup,
         force_new_card_in_hand, move_card, move_to_hand, plant_in_graveyard,
-        response_priority_setup, Scenario,
+        response_priority_setup, set_counters, Scenario,
     },
     inspect::{
         can_cast, card_of, counters_of, hand, keywords, library_card, now, observed, offer_labels,
@@ -2472,4 +2472,265 @@ fn sarkhan_beholds_for_treasure_and_becomes_a_dragon() {
     s.advance_to_active_step(1, StepKind::Main);
     assert!(!keywords(&s, sarkhan).has(Keyword::Flying));
     assert_eq!(counters_of(&s, sarkhan, CounterKind::PlusOnePlusOne), 1);
+}
+
+// Renew, and decayed (CR 702.147).
+
+/// Player 0's main phase with `renewed` in the graveyard and mana for it.
+fn renew_setup(renewed: &str, extra: &[&str], mana: &str) -> (Scenario, ObjectId) {
+    let mut names = vec![renewed];
+    names.extend(extra);
+    let mut s = five_color_unfunded_setup(&names);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.advance_to_active_step(0, StepKind::Main);
+    let card = plant_in_graveyard(&mut s, 0, renewed);
+    s.set_player_mana_pool(0, mana);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    (s, card)
+}
+
+fn renew(s: &mut Scenario, card: ObjectId) {
+    choose(
+        s,
+        |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card),
+    );
+}
+
+#[test]
+fn renew_puts_each_cards_counters_on_the_target() {
+    use CounterKind::{Deathtouch, Flying, Lifelink, PlusOnePlusOne, Reach, Trample};
+    let cards: [(&str, &str, &[(CounterKind, i32)]); 6] = [
+        ("Adorned Crocodile", "B", &[(PlusOnePlusOne, 1)]),
+        ("Agent of Kotis", "UUUU", &[(PlusOnePlusOne, 2)]),
+        ("Alchemist's Assistant", "BB", &[(Lifelink, 1)]),
+        (
+            "Champion of Dusan",
+            "GG",
+            &[(PlusOnePlusOne, 1), (Trample, 1)],
+        ),
+        (
+            "Qarsi Revenant",
+            "BBB",
+            &[(Flying, 1), (Deathtouch, 1), (Lifelink, 1)],
+        ),
+        ("Sagu Pummeler", "GGGGG", &[(PlusOnePlusOne, 2), (Reach, 1)]),
+    ];
+    for (name, mana, expected) in cards {
+        let (mut s, card) = renew_setup(name, &["Hill Giant"], mana);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        renew(&mut s, card);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(giant)));
+        }
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile), "{name}: a cost");
+        resolve_top(&mut s);
+        for &(kind, count) in expected {
+            assert_eq!(counters_of(&s, giant, kind), count, "{name} {kind:?}");
+        }
+    }
+}
+
+#[test]
+fn renew_is_sorcery_speed_and_crocodile_leaves_a_zombie_druid() {
+    let mut s = five_color_unfunded_setup(&["Adorned Crocodile"]);
+    let crocodile = s.force_permanent_on_battlefield(0, "Adorned Crocodile");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    let card = card_of(&s, crocodile);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    stack_triggers(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Zombie Druid Token")
+            .len(),
+        1
+    );
+    s.set_player_mana_pool(0, "B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::ActivateCardAbility { .. })));
+}
+
+#[test]
+fn constrictor_sage_stuns_on_entry_and_on_renew() {
+    let (mut s, card) = renew_setup("Constrictor Sage", &["Hill Giant"], "UUU");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    renew(&mut s, card);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(giant)));
+    }
+    resolve_top(&mut s);
+    assert!(tapped(&s, giant));
+    assert_eq!(counters_of(&s, giant, CounterKind::Stun), 1);
+}
+
+#[test]
+fn rot_curse_rakshasa_attacks_once_and_cannot_block() {
+    let mut s = five_color_unfunded_setup(&["Rot-Curse Rakshasa", "Hill Giant"]);
+    let rakshasa = s.force_permanent_on_battlefield(0, "Rot-Curse Rakshasa");
+    declare(&mut s, rakshasa);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    assert!(s.game().state.permanents[rakshasa].is_some());
+    s.advance_to_step(StepKind::EndOfCombat);
+    resolve_top(&mut s);
+    assert!(s.game().state.permanents[rakshasa].is_none());
+
+    // On the other side of the table it is never offered as a blocker.
+    let mut s = five_color_unfunded_setup(&["Rot-Curse Rakshasa", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Rot-Curse Rakshasa");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    declare(&mut s, giant);
+    s.advance_to_step(StepKind::CombatDamage);
+    assert_eq!(s.life(1), 17);
+}
+
+/// "Each of X target creatures"; the counter grants decayed (CR 122.1b).
+#[test]
+fn rot_curse_rakshasa_renews_decayed_counters_onto_x_creatures() {
+    for x in [0, 2] {
+        let (mut s, card) = renew_setup(
+            "Rot-Curse Rakshasa",
+            &["Hill Giant", "Savannah Lions"],
+            "BBBB",
+        );
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        renew(&mut s, card);
+        choose_mode(&mut s, x);
+        if x > 0 {
+            assert!(s.choose_target(Target::Permanent(giant)));
+            if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+                assert!(s.choose_target(Target::Permanent(lions)));
+            }
+        }
+        resolve_top(&mut s);
+        for creature in [giant, lions] {
+            assert_eq!(
+                counters_of(&s, creature, CounterKind::Decayed),
+                i32::from(x > 0)
+            );
+            assert_eq!(keywords(&s, creature).has(Keyword::Decayed), x > 0);
+        }
+    }
+}
+
+#[test]
+fn kheru_goldkeeper_pays_for_cards_leaving_on_your_turn() {
+    let (mut s, card) = renew_setup("Agent of Kotis", &["Kheru Goldkeeper"], "UUUU");
+    let kheru = s.force_permanent_on_battlefield(0, "Kheru Goldkeeper");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    renew(&mut s, card);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(kheru)));
+    }
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+#[test]
+fn sage_of_the_fang_adds_a_counter_then_doubles() {
+    let (mut s, card) = renew_setup("Sage of the Fang", &["Hill Giant"], "GGGG");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 2);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    renew(&mut s, card);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(giant)));
+    }
+    resolve_top(&mut s);
+    assert_eq!(plus_one(&s, giant), 6);
+}
+
+/// CR 701.17b: the mill can't be chosen with fewer cards than lands. Renew
+/// then counts the milled lands.
+#[test]
+fn lasyd_prowler_mills_by_lands_and_renews_by_lands_in_graveyard() {
+    for library in [1, 5] {
+        let mut s = five_color_unfunded_setup(&["Lasyd Prowler"]);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.force_permanent_on_battlefield(0, "Forest");
+        s.force_permanent_on_battlefield(0, "Forest");
+        enter_with_triggers_stacked(&mut s, "Lasyd Prowler");
+        while s.zone_size(0, ZoneType::Library) > library {
+            let top = *s
+                .game()
+                .state
+                .zones
+                .zone_objects(ZoneType::Library, PlayerId(0))
+                .last()
+                .unwrap();
+            move_card(&mut s, top, ZoneType::Exile);
+        }
+        resolve_top(&mut s);
+        if library == 1 {
+            assert_eq!(s.zone_size(0, ZoneType::Library), 1);
+            assert!(s.game().state.suspended_decision.is_none());
+            continue;
+        }
+        choose_mode(&mut s, 0);
+        assert_eq!(s.zone_size(0, ZoneType::Library), 3);
+    }
+
+    let (mut s, card) = renew_setup("Lasyd Prowler", &["Hill Giant"], "GG");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    plant_in_graveyard(&mut s, 0, "Forest");
+    plant_in_graveyard(&mut s, 0, "Island");
+    plant_in_graveyard(&mut s, 0, "Swamp");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    renew(&mut s, card);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(giant)));
+    }
+    resolve_top(&mut s);
+    assert_eq!(plus_one(&s, giant), 3);
+}
+
+/// An entry copy runs the copied card's enters abilities (CR 707.5); Renew's
+/// mass copy only changes what is already there.
+#[test]
+fn naga_fleshcrafter_copies_on_entry_and_renews_copies_until_end_of_turn() {
+    // Declined, it enters as a 0/0 and dies; accepted, it is the Hill Giant.
+    for copy in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Naga Fleshcrafter", "Hill Giant"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.advance_to_active_step(0, StepKind::Main);
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        let naga = force_new_card_in_hand(&mut s, 0, "Naga Fleshcrafter");
+        s.set_player_mana_pool(0, "UUUU");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, naga);
+        resolve_top(&mut s);
+        let giant = s.battlefield_permanents_named(0, "Hill Giant")[0];
+        if copy {
+            assert!(s.choose_target(Target::Permanent(giant)));
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Hill Giant").len(),
+            1 + usize::from(copy)
+        );
+    }
+
+    let (mut s, card) = renew_setup(
+        "Naga Fleshcrafter",
+        &["Hill Giant", "Savannah Lions"],
+        "UUU",
+    );
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    renew(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    resolve_top(&mut s);
+    let power = |s: &Scenario, id| s.game().characteristics(id).power;
+    assert_eq!(plus_one(&s, giant), 1);
+    assert_eq!(power(&s, lions), 3, "a Hill Giant without its counter");
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(power(&s, lions), 2);
 }

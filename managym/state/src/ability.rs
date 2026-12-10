@@ -254,6 +254,34 @@ impl Ability {
         }
     }
 
+    /// Decayed's triggered ability (CR 702.147a): "When this creature
+    /// attacks, sacrifice it at end of combat."
+    pub fn decayed() -> Self {
+        Self::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+            program: vec![Effect::CreateDelayedTrigger {
+                intervening_if: None,
+                event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                    TurnStep::EndOfCombat,
+                    Actor::AnyPlayer,
+                ))),
+                frequency: DelayedFrequency::Once,
+                expiry: DelayedExpiry::Never,
+                remember: Some(ObjectSelector::This),
+                x: None,
+                program: vec![Effect::Sacrifice {
+                    who: PlayerSelector::You,
+                    what: ObjectSelector::Remembered,
+                    optional: false,
+                    exploit: false,
+                }]
+                .into(),
+            }]
+            .into(),
+        }
+    }
+
     pub fn trigger_rule(&self) -> TriggerRule<'_> {
         let Self::Triggered {
             program,

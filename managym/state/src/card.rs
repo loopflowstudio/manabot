@@ -344,6 +344,9 @@ macro_rules! for_each_keyword {
             /// CR 702.80a — Damage this deals to a creature is dealt as
             /// `-1/-1` counters instead of being marked.
             Wither => wither,
+            /// CR 702.147a — Can't block, and when it attacks it is
+            /// sacrificed at end of combat.
+            Decayed => decayed,
         }
     };
 }

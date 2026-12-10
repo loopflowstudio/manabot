@@ -1,5 +1,95 @@
 [
   {
+    "key": "tdm.adorned_crocodile",
+    "scryfall_id": "bb13a34b-6ac8-47cb-9e91-47106a585fc1",
+    "name": "Adorned Crocodile",
+    "mana_cost": "{4}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Crocodile"],
+    "power": 5,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.zombie_druid_2_2_b", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "kind": "plus_one_plus_one",
+            "amount": 1
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature dies, create a 2/2 black Zombie Druid creature token.\nRenew — {B}, Exile this card from your graveyard: Put a +1/+1 counter on target creature. Activate only as a sorcery."
+  },
+  {
+    "key": "tdm.agent_of_kotis",
+    "scryfall_id": "812d0462-0158-467f-951d-a7a121188a10",
+    "name": "Agent of Kotis",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 2,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{3}{U}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "kind": "plus_one_plus_one",
+            "amount": 2
+          }
+        ]
+      }
+    ],
+    "text_box": "Renew — {3}{U}, Exile this card from your graveyard: Put two +1/+1 counters on target creature. Activate only as a sorcery."
+  },
+  {
+    "key": "tdm.alchemists_assistant",
+    "scryfall_id": "4d305609-64f8-4f3f-bf67-cd5257f0d01e",
+    "name": "Alchemist's Assistant",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Monkey"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["lifelink"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{1}{B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "kind": "lifelink",
+            "amount": 1
+          }
+        ]
+      }
+    ],
+    "text_box": "Lifelink\nRenew — {1}{B}, Exile this card from your graveyard: Put a lifelink counter on target creature. Activate only as a sorcery."
+  },
+  {
     "key": "tdm.anafenza_unyielding_lineage",
     "scryfall_id": "29957f49-9a6b-42f6-b2fb-b48f653ab725",
     "name": "Anafenza, Unyielding Lineage",
@@ -206,6 +296,35 @@
     "text_box": "As an additional cost to cast this spell, behold a Dragon or pay {1}. (To behold a Dragon, choose a Dragon you control or reveal a Dragon card from your hand.)\nTarget creature gets -3/-3 until end of turn."
   },
   {
+    "key": "tdm.champion_of_dusan",
+    "scryfall_id": "c51dcdab-38ee-4804-8859-09adc353c182",
+    "name": "Champion of Dusan",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior"],
+    "power": 4,
+    "toughness": 2,
+    "keywords": ["trample"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{1}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "kind": "plus_one_plus_one",
+            "amount": 1
+          },
+          {"effect": "PutCounters", "on": "Target", "kind": "trample", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "Trample\nRenew — {1}{G}, Exile this card from your graveyard: Put a +1/+1 counter and a trample counter on target creature. Activate only as a sorcery."
+  },
+  {
     "key": "tdm.channeled_dragonfire",
     "scryfall_id": "24204881-690c-4043-8771-20cb93385072",
     "name": "Channeled Dragonfire",
@@ -233,6 +352,56 @@
       }
     ],
     "text_box": "Channeled Dragonfire deals 2 damage to any target.\nHarmonize {5}{R}{R} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
+  },
+  {
+    "key": "tdm.constrictor_sage",
+    "scryfall_id": "b2f160d7-c832-4b83-8f2e-aaeb190add3f",
+    "name": "Constrictor Sage",
+    "mana_cost": "{4}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Snake", "Wizard"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Tap",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              }
+            },
+            {"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{2}{U}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Tap",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "Opponent"},
+              "card_type": "Creature"
+            }
+          },
+          {"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, tap target creature an opponent controls and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nRenew — {2}{U}, Exile this card from your graveyard: Tap target creature an opponent controls and put a stun counter on it. Activate only as a sorcery."
   },
   {
     "key": "tdm.dalkovan_packbeasts",
@@ -598,6 +767,47 @@
     "text_box": "Whenever this creature enters or attacks, it endures 2. (Put two +1/+1 counters on it or create a 2/2 white Spirit creature token.)"
   },
   {
+    "key": "tdm.kheru_goldkeeper",
+    "scryfall_id": "8d11183a-57f5-4ddb-8a6e-15fff704b114",
+    "name": "Kheru Goldkeeper",
+    "mana_cost": "{1}{U}{B}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": "YourTurn",
+            "condition": {"when": "LeavesGraveyard", "whose": "You", "per": "Batch"}
+          },
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{2}{U}{B}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "kind": "plus_one_plus_one",
+            "amount": 2
+          },
+          {"effect": "PutCounters", "on": "Target", "kind": "flying", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "Flying\nWhenever one or more cards leave your graveyard during your turn, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nRenew — {2}{B}{G}{U}, Exile this card from your graveyard: Put two +1/+1 counters and a flying counter on target creature. Activate only as a sorcery."
+  },
+  {
     "key": "tdm.kin_tree_nurturer",
     "scryfall_id": "2177ef64-28bf-4acf-b1f1-c1408f03c411",
     "name": "Kin-Tree Nurturer",
@@ -639,6 +849,95 @@
       }
     ],
     "text_box": "{X}{B}, {T}, Pay X life: This creature endures X. Activate only as a sorcery. (Put X +1/+1 counters on it or create an X/X white Spirit creature token.)"
+  },
+  {
+    "key": "tdm.lasyd_prowler",
+    "scryfall_id": "2683ba05-13aa-44ca-8465-d9fa19ae610d",
+    "name": "Lasyd Prowler",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Snake", "Ranger"],
+    "power": 5,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
+                "op": "Ge",
+                "right": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Land"
+                    }
+                  }
+                }
+              },
+              "then": [
+                {
+                  "effect": "ChooseOne",
+                  "options": [
+                    [
+                      {
+                        "effect": "MillCards",
+                        "count": {
+                          "value": "Objects",
+                          "of": {
+                            "select": "Each",
+                            "clause": {
+                              "zones": ["Battlefield"],
+                              "whose": {"controlled_by": "You"},
+                              "card_type": "Land"
+                            }
+                          }
+                        }
+                      }
+                    ],
+                    []
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{1}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "kind": "plus_one_plus_one",
+            "amount": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, you may mill cards equal to the number of lands you control.\nRenew — {1}{G}, Exile this card from your graveyard: Put X +1/+1 counters on target creature, where X is the number of land cards in your graveyard. Activate only as a sorcery."
   },
   {
     "key": "tdm.mammoth_bellow",
@@ -719,6 +1018,59 @@
       }
     ],
     "text_box": "You may cast this spell as though it had flash if you behold a Dragon as an additional cost to cast it. (To behold a Dragon, choose a Dragon you control or reveal a Dragon card from your hand.)\nMolten Exhale deals 4 damage to target creature or planeswalker."
+  },
+  {
+    "key": "tdm.naga_fleshcrafter",
+    "scryfall_id": "5df17423-9fdd-4432-8660-1d267c685595",
+    "name": "Naga Fleshcrafter",
+    "mana_cost": "{3}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Snake", "Shapeshifter"],
+    "power": 0,
+    "toughness": 0,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{2}{U}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "none_of": [{"supertype": "legendary"}],
+              "card_type": "Creature"
+            },
+            "kind": "plus_one_plus_one",
+            "amount": 1
+          },
+          {
+            "effect": "BecomeCopy",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "except": "Target"
+            },
+            "of": "Target",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {"This": {"zones": ["Battlefield"], "card_type": "Creature"}}
+      }
+    ],
+    "text_box": "You may have this creature enter as a copy of any creature on the battlefield.\nRenew — {2}{U}, Exile this card from your graveyard: Put a +1/+1 counter on target nonlegendary creature you control. Each other creature you control becomes a copy of that creature until end of turn. Activate only as a sorcery."
   },
   {
     "key": "tdm.natures_rhythm",
@@ -917,6 +1269,36 @@
     "text_box": "Flying\nWard—Pay 2 life.\nWhen this creature enters, remove all counters from up to one target creature."
   },
   {
+    "key": "tdm.qarsi_revenant",
+    "scryfall_id": "03f54ff0-e10a-4f22-ada8-43b61d46ee75",
+    "name": "Qarsi Revenant",
+    "mana_cost": "{1}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying", "deathtouch", "lifelink"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{2}{B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "kind": "flying",
+            "amount": 1
+          },
+          {"effect": "PutCounters", "on": "Target", "kind": "deathtouch", "amount": 1},
+          {"effect": "PutCounters", "on": "Target", "kind": "lifelink", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "Flying, deathtouch, lifelink\nRenew — {2}{B}, Exile this card from your graveyard: Put a flying counter, a deathtouch counter, and a lifelink counter on target creature. Activate only as a sorcery."
+  },
+  {
     "key": "tdm.reigning_victor",
     "scryfall_id": "a394112a-032b-4047-887a-6522cf7b83d5",
     "name": "Reigning Victor",
@@ -1062,6 +1444,41 @@
     "text_box": "Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\nHarmonize {4}{G} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
   },
   {
+    "key": "tdm.rot_curse_rakshasa",
+    "scryfall_id": "31276460-fa9d-47da-85c5-c4baa8074d0d",
+    "name": "Rot-Curse Rakshasa",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Demon"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["trample", "decayed"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{X}{B}{B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1,
+              "max_x": true
+            }
+          },
+          {
+            "effect": "ForEachTarget",
+            "effects": [{"effect": "PutCounters", "on": "Target", "kind": "decayed", "amount": 1}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Trample\nDecayed (This creature can't block. When it attacks, sacrifice it at end of combat.)\nRenew — {X}{B}{B}, Exile this card from your graveyard: Put a decayed counter on each of X target creatures. Activate only as a sorcery."
+  },
+  {
     "key": "tdm.runescale_stormbrood",
     "scryfall_id": "317744d1-ed78-4b53-a4d8-8c7ecfd9c4ae",
     "name": "Runescale Stormbrood",
@@ -1108,6 +1525,87 @@
       }
     },
     "text_box": "Flying\nWhenever you cast a noncreature spell or a Dragon spell, this creature gets +2/+0 until end of turn."
+  },
+  {
+    "key": "tdm.sage_of_the_fang",
+    "scryfall_id": "1ebf4a9d-d90c-4017-9f00-fca89899f301",
+    "name": "Sage of the Fang",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Druid"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{3}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "kind": "plus_one_plus_one",
+            "amount": 1
+          },
+          {
+            "effect": "PutCounters",
+            "on": "Target",
+            "kind": "plus_one_plus_one",
+            "amount": {
+              "value": "Property",
+              "of": "Target",
+              "property": {"Counters": "plus_one_plus_one"}
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, put a +1/+1 counter on target creature.\nRenew — {3}{G}, Exile this card from your graveyard: Put a +1/+1 counter on target creature, then double the number of +1/+1 counters on that creature. Activate only as a sorcery."
+  },
+  {
+    "key": "tdm.sagu_pummeler",
+    "scryfall_id": "def9cb5b-4062-481e-b682-3a30443c2e56",
+    "name": "Sagu Pummeler",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["reach"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{4}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "kind": "plus_one_plus_one",
+            "amount": 2
+          },
+          {"effect": "PutCounters", "on": "Target", "kind": "reach", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "Reach\nRenew — {4}{G}, Exile this card from your graveyard: Put two +1/+1 counters and a reach counter on target creature. Activate only as a sorcery."
   },
   {
     "key": "tdm.sagu_wildling",

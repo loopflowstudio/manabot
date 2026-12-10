@@ -1178,6 +1178,7 @@ impl Game {
                     }
                 }
                 self.speed_triggers(event);
+                self.decayed_triggers(event);
                 self.presentation_triggers(event, waiting);
             }
             // CR 603.2c: "one or more" triggers see each commit at once.
@@ -2875,6 +2876,37 @@ impl Game {
             crate::state::ability::Condition::HasMaxSpeed,
         ));
         self.enqueue_inline_trigger(None, active, speed_trigger, None);
+    }
+
+    /// CR 702.147a: each declared attacker with decayed triggers. A creature
+    /// put onto the battlefield attacking was never declared (CR 508.4).
+    fn decayed_triggers(&mut self, event: &GameEvent) {
+        let GameEvent::AttackersDeclared {
+            player, attackers, ..
+        } = event
+        else {
+            return;
+        };
+        for &attacker in attackers {
+            if !self
+                .characteristics(attacker)
+                .keywords
+                .has(crate::state::card::Keyword::Decayed)
+            {
+                continue;
+            }
+            let Some(object) = self.permanent_object(attacker) else {
+                continue;
+            };
+            let Ability::Triggered {
+                condition, program, ..
+            } = Ability::decayed();
+            let trigger = InlineTrigger::new(
+                TriggerCarrier::Condition(condition),
+                program.selected(&[]).into_owned(),
+            );
+            self.enqueue_inline_trigger(AbilitySource::exact(object), *player, trigger, None);
+        }
     }
 
     /// "When you cast this spell" abilities of the spell just cast; the spell

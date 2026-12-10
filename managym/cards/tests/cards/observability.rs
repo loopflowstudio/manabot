@@ -137,7 +137,7 @@ enum Seen {
 }
 
 /// Evergreen keywords have fixed columns. Changeling, split second,
-/// daybound, nightbound, storied and shroud use keyword facts.
+/// daybound, nightbound, storied, shroud and decayed use keyword facts.
 fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
     Some(match keyword {
         Keyword::Changeling
@@ -147,6 +147,7 @@ fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
         | Keyword::Storied
         | Keyword::StartYourEngines
         | Keyword::Wither
+        | Keyword::Decayed
         | Keyword::Shroud => return None,
         Keyword::Flying => (card::FLYING, permanent::FLYING),
         Keyword::Reach => (card::REACH, permanent::REACH),
