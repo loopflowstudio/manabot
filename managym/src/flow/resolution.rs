@@ -2276,7 +2276,42 @@ impl Game {
             (ObjectSelector::Union(members), _) => {
                 select_union(members, |member| self.continuous_affected(member, frame))
             }
-            _ => self.resolve_affected(what, frame),
+            _ => match frame.slots(what) {
+                // A continuous effect may name a graveyard card (embalm).
+                Some(slots) => slots
+                    .filter_map(|slot| match slot.target {
+                        Target::GraveyardCard(object) => self
+                            .target_is_present(slot.target)
+                            .then_some(Affected::Object(object)),
+                        target => self.affected_target(target),
+                    })
+                    .collect(),
+                None => self.resolve_affected(what, frame),
+            },
+        }
+    }
+
+    /// Each card's embalm cost is its own mana cost; a card without one has
+    /// an unpayable cost (CR 118.6) and gets nothing to activate.
+    fn grant_embalm(
+        &mut self,
+        frame: &EffectFrame,
+        affected: Vec<Affected>,
+        duration: EffectDuration,
+    ) {
+        for card in affected {
+            let Affected::Object(object) = card else {
+                continue;
+            };
+            if let Some(cost) = self.state[object].mana_cost.clone() {
+                let embalm = crate::state::card::ActivatedAbilityDefinition::embalm(cost);
+                self.apply_continuous_in_frame(
+                    frame,
+                    vec![card],
+                    Modification::GrantActivated(Box::new(embalm)),
+                    duration,
+                );
+            }
         }
     }
 
@@ -2341,6 +2376,10 @@ impl Game {
                         Some(crate::state::permanent::EntryChoice::Color(color)),
                     ) => Modification::SetColors([*color].into_iter().collect()),
                     (Modification::SetChosenColor, _) => return None,
+                    (Modification::GrantEmbalm, _) => {
+                        self.grant_embalm(frame, affected, *duration);
+                        return None;
+                    }
                     (modification, _) => {
                         modification.resolve(|value| self.effect_value(value, frame))
                     }

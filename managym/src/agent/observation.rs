@@ -704,7 +704,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 82] = [
+pub const MODIFICATION_NAMES: [&str; 84] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -718,6 +718,8 @@ pub const MODIFICATION_NAMES: [&str; 82] = [
     "AddSubtypes",
     "BecomeCreature",
     "Nonlegendary",
+    "NoManaCost",
+    "GrantEmbalm",
     "AddKeywords",
     "LoseAllAbilities",
     "Firebending",
@@ -879,6 +881,7 @@ impl ContinuousEffectData {
             | Modification::SetColors(_)
             | Modification::AddColors(_)
             | Modification::SetChosenColor
+            | Modification::GrantEmbalm
             | Modification::GrantActivated(_)
             | Modification::GrantTriggered(_)
             | Modification::GrantStatic(_) => {
@@ -948,6 +951,7 @@ impl ContinuousEffectData {
             | Modification::BecomeCreature
             | Modification::AllCreatureTypes
             | Modification::Nonlegendary
+            | Modification::NoManaCost
             | Modification::Legendary
             | Modification::LoseAllAbilities
             | Modification::Saddled

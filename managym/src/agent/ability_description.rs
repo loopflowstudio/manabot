@@ -3833,6 +3833,8 @@ fn continuous_description_in(
                 .join(" and ")
         ),
         Modification::SetChosenColor => format!("{subject} becomes the chosen color{until}"),
+        Modification::GrantEmbalm => format!("{subject} gains embalm{until}"),
+        Modification::NoManaCost => format!("{subject} has no mana cost{until}"),
         Modification::AddColors(colors) => format!(
             "{subject} is also {}{until}",
             colors

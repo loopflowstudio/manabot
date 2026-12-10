@@ -281,6 +281,8 @@ impl BoardArithmeticProfile {
             | SetColors(_)
             | AddColors(_)
             | SetChosenColor
+            | GrantEmbalm
+            | NoManaCost
             | GrantActivated(_)
             | GrantStatic(_)
             | AddSubtypes(_)

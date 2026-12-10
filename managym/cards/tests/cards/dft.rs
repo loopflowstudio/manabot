@@ -6582,3 +6582,139 @@ fn dynamite_diver_keeps_its_own_power_while_it_saddles_and_crews() {
         "saddling does not pump the Diver"
     );
 }
+
+mod cursecloth_wrappings {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard, put_onto_battlefield, Scenario},
+        inspect::{current_object, has_action, permanent_named, zone_of},
+        play::{activate, activate_card, cast_clone_as, pay_rest, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            game_object::{ObjectId, Target},
+            mana::Color,
+            zone::ZoneType,
+        },
+    };
+
+    /// Tap the Wrappings to give the graveyard `name` embalm.
+    fn grant(s: &mut Scenario, name: &str) -> ObjectId {
+        put_onto_battlefield(s, 0, "Cursecloth Wrappings");
+        let card = plant_in_graveyard(s, 0, name);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!offers_activation(s, card), "no embalm before the grant");
+        let wrappings = permanent_named(s, "Cursecloth Wrappings");
+        activate(s, wrappings, 0);
+        s.choose_target(Target::GraveyardCard(card));
+        settle(s);
+        card
+    }
+
+    fn offers_activation(s: &Scenario, card: ObjectId) -> bool {
+        has_action(
+            s,
+            |action| matches!(action, Action::ActivateCardAbility { object, .. } if *object == card),
+        )
+    }
+
+    #[test]
+    fn embalm_exiles_as_a_cost_and_copies_with_no_mana_cost() {
+        let mut s = five_color_setup(&["Cursecloth Wrappings", "Gray Ogre"]);
+        let card = grant(&mut s, "Gray Ogre");
+        activate_card(&mut s, card, 0);
+        pay_rest(&mut s);
+        // Ruling: the card is exiled before anyone could respond.
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        settle(&mut s);
+
+        let token = permanent_named(&s, "Gray Ogre");
+        let object = s.game().state.permanents[token].as_ref().unwrap().object;
+        let object = &s.game().state[object];
+        assert!(object.mana_cost.is_none());
+        let view = s.game().characteristics(token);
+        assert_eq!(view.colors.iter().collect::<Vec<_>>(), [&Color::White]);
+        assert!(view.subtypes.iter().any(|subtype| subtype == "Zombie"));
+        assert!(view.subtypes.iter().any(|subtype| subtype == "Ogre"));
+        // The Wrappings' own anthem reaches the new Zombie.
+        assert_eq!((view.power, view.toughness), (3, 3));
+    }
+
+    #[test]
+    fn embalmed_token_has_the_cards_enters_ability() {
+        let mut s = five_color_setup(&["Cursecloth Wrappings", "Wall of Omens"]);
+        let card = grant(&mut s, "Wall of Omens");
+        let hand = s
+            .game()
+            .state
+            .zones
+            .size(ZoneType::Hand, s.game().active_player());
+        activate_card(&mut s, card, 0);
+        settle(&mut s);
+        let player = s.game().active_player();
+        assert_eq!(s.game().state.zones.size(ZoneType::Hand, player), hand + 1);
+    }
+
+    #[test]
+    fn granted_embalm_ends_with_the_turn() {
+        let mut s = five_color_setup(&["Cursecloth Wrappings", "Gray Ogre"]);
+        let card = grant(&mut s, "Gray Ogre");
+        assert!(offers_activation(&s, card));
+        let turn = s.game().state.turn.turn_number;
+        while s.game().state.turn.turn_number == turn {
+            s.pass_priority();
+        }
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        assert!(s.game().state.effects.on(card).next().is_none());
+    }
+
+    /// Both viewers see the grant on the graveyard card itself.
+    #[test]
+    fn the_grant_is_observed_on_the_graveyard_card() {
+        let mut s = five_color_setup(&["Cursecloth Wrappings", "Gray Ogre"]);
+        let card = grant(&mut s, "Gray Ogre");
+        let id = s.game().state[card].id.0 as i32;
+        let shared = managym::agent::shared_effects::project(s.game());
+        assert!(shared.iter().any(|data| {
+            data.effect.modification == "GrantActivated"
+                && data.members.iter().any(|m| m.target.object_id == Some(id))
+        }));
+    }
+
+    /// The token's missing mana cost and white color are copiable values.
+    #[test]
+    fn a_clone_of_the_embalmed_token_copies_the_exceptions() {
+        let mut s = five_color_setup(&["Cursecloth Wrappings", "Gray Ogre", "Clone"]);
+        let card = grant(&mut s, "Gray Ogre");
+        activate_card(&mut s, card, 0);
+        pay_rest(&mut s);
+        settle(&mut s);
+        let token = permanent_named(&s, "Gray Ogre");
+        cast_clone_as(&mut s, token);
+
+        let copy = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Battlefield, s.game().active_player())
+            .iter()
+            .copied()
+            .filter(|object| s.game().state[*object].name == "Gray Ogre")
+            .filter_map(|object| s.game().state.permanent_of(object))
+            .find(|id| *id != token)
+            .expect("the Clone entered as a copy");
+        let view = s.game().characteristics(copy);
+        assert_eq!(view.colors.iter().collect::<Vec<_>>(), [&Color::White]);
+        assert!(view.subtypes.iter().any(|subtype| subtype == "Zombie"));
+        let object = s.game().state.permanents[copy].as_ref().unwrap().object;
+        assert!(current_object(&s, object).mana_cost.is_none());
+    }
+
+    /// CR 118.6: a card with no mana cost has an unpayable embalm cost.
+    #[test]
+    fn a_creature_card_without_a_mana_cost_cannot_be_embalmed() {
+        let mut s = five_color_setup(&["Cursecloth Wrappings", "Dryad Arbor"]);
+        let card = grant(&mut s, "Dryad Arbor");
+        assert!(!offers_activation(&s, card));
+    }
+}

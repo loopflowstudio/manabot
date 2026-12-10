@@ -90,6 +90,13 @@ pub enum Modification<N = i32> {
     /// Layer 5: the color the source's "as enters, choose a color" chose
     /// (Shimmerwilds Growth: "Enchanted land is the chosen color").
     SetChosenColor,
+    /// "Gains embalm" on a graveyard card (CR 702.128a). Resolution fixes the
+    /// embalm cost to that card's mana cost, recording a `GrantActivated`.
+    GrantEmbalm,
+    /// "Has no mana cost": the description of `CopyException::NoManaCost`,
+    /// never a record of its own.
+    #[author(runtime)]
+    NoManaCost,
     /// Layer 6 abilities granted by a continuous effect.
     GrantActivated(Box<ActivatedAbilityDefinition>),
     GrantTriggered(Box<Ability>),
@@ -266,6 +273,8 @@ impl<N> Modification<N> {
             | Self::SetTypes { .. }
             | Self::SetColors(_)
             | Self::AddColors(_)
+            | Self::GrantEmbalm
+            | Self::NoManaCost
             | Self::GrantActivated(_)
             | Self::GrantTriggered(_)
             | Self::GrantStatic(_)
@@ -398,6 +407,8 @@ impl<N> Modification<N> {
             Self::SetColors(colors) => Modification::SetColors(colors.clone()),
             Self::AddColors(colors) => Modification::AddColors(colors.clone()),
             Self::SetChosenColor => Modification::SetChosenColor,
+            Self::GrantEmbalm => Modification::GrantEmbalm,
+            Self::NoManaCost => Modification::NoManaCost,
             Self::GrantActivated(ability) => Modification::GrantActivated(ability.clone()),
             Self::GrantTriggered(ability) => Modification::GrantTriggered(ability.clone()),
             Self::GrantStatic(ability) => Modification::GrantStatic(ability.clone()),
@@ -494,6 +505,8 @@ pub enum CopyException<N = i32> {
     /// static of the same kind, whatever its amount.
     GrantStaticIfAbsent(Box<StaticAbility>),
     Nonlegendary,
+    /// "Except it has no mana cost" (CR 707.9b, 702.128a).
+    NoManaCost,
     /// "Except its name is X" (CR 707.9b): part of the copiable values, so a
     /// copy of the copy keeps it.
     SetName(String),
@@ -524,6 +537,7 @@ impl<N> CopyException<N> {
             | Self::GrantStatic(_)
             | Self::GrantStaticIfAbsent(_)
             | Self::Nonlegendary
+            | Self::NoManaCost
             | Self::SetName(_)
             | Self::Legendary
             | Self::AddKeywords(_) => None,
@@ -555,6 +569,7 @@ impl<N> CopyException<N> {
                 CopyException::GrantStaticIfAbsent(ability.clone())
             }
             Self::Nonlegendary => CopyException::Nonlegendary,
+            Self::NoManaCost => CopyException::NoManaCost,
             Self::SetName(name) => CopyException::SetName(name.clone()),
             Self::Legendary => CopyException::Legendary,
             Self::AddKeywords(keywords) => CopyException::AddKeywords(*keywords),
@@ -585,6 +600,7 @@ impl<N: Clone> CopyException<N> {
                 Modification::GrantStatic(ability.clone())
             }
             Self::Nonlegendary => Modification::Nonlegendary,
+            Self::NoManaCost => Modification::NoManaCost,
             Self::SetName(name) => Modification::SetName(name.clone()),
             Self::Legendary => Modification::Legendary,
             Self::AddKeywords(keywords) => Modification::AddKeywords(*keywords),
@@ -703,6 +719,7 @@ impl CopyException {
             Self::Nonlegendary => definition
                 .supertypes
                 .retain(|supertype| !supertype.eq_ignore_ascii_case("legendary")),
+            Self::NoManaCost => definition.mana_cost = None,
             Self::SetName(name) => definition.name = name.clone(),
             Self::Legendary => {
                 if !definition

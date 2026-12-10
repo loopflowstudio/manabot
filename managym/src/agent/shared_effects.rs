@@ -50,10 +50,12 @@ impl EffectObject {
                 })
                 .or_else(|| game.spell_on_stack(object).map(|spell| spell.id.0 as i32))
                 .or_else(|| {
-                    (game.state.zones.zone_of(object) == Some(ZoneType::Exile)
-                        && [PlayerId(0), PlayerId(1)]
-                            .into_iter()
-                            .all(|viewer| !game.hides_face_down_exile(object, viewer)))
+                    (matches!(
+                        game.state.zones.zone_of(object),
+                        Some(ZoneType::Graveyard | ZoneType::Exile)
+                    ) && [PlayerId(0), PlayerId(1)]
+                        .into_iter()
+                        .all(|viewer| !game.hides_face_down_exile(object, viewer)))
                     .then(|| game.state[object].id.0 as i32)
                 }),
             incarnation: Some(

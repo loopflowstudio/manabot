@@ -3469,6 +3469,27 @@ impl Game {
         }
     }
 
+    /// A card's activated abilities outside the battlefield: its own, then
+    /// those continuous effects grant this appearance, indexed in that order.
+    pub(crate) fn card_abilities(
+        &self,
+        object: ObjectId,
+    ) -> impl Iterator<Item = &ActivatedAbilityDefinition> {
+        self.state[object].activated_abilities.iter().chain(
+            self.state
+                .effects
+                .on(object)
+                .filter_map(|record| match &record.modification {
+                    Modification::GrantActivated(ability)
+                        if ability.zone != ActivationZone::Battlefield =>
+                    {
+                        Some(ability.as_ref())
+                    }
+                    _ => None,
+                }),
+        )
+    }
+
     /// The ability at `ability_index` of `card` when the card is in the
     /// zone of `player`'s that the ability functions from.
     pub(crate) fn card_ability_in_zone(
@@ -3477,8 +3498,9 @@ impl Game {
         card: CardId,
         ability_index: usize,
     ) -> Option<&ActivatedAbilityDefinition> {
-        let definition = &self.state[self.state.object_of(card)];
-        let ability = definition.activated_abilities.get(ability_index)?;
+        let ability = self
+            .card_abilities(self.state.object_of(card))
+            .nth(ability_index)?;
         if ability.zone == ActivationZone::Battlefield
             || !self
                 .state

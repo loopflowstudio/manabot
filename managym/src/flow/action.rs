@@ -1130,7 +1130,10 @@ impl Game {
                     {
                         self.priority_actions_for_object(player, object, locked, rules, &mut offer);
                     }
-                    if holder == player && !definition.activated_abilities.is_empty() {
+                    if holder == player
+                        && (!definition.activated_abilities.is_empty()
+                            || self.state.effects.on(object).next().is_some())
+                    {
                         self.append_priority_card_abilities(
                             player,
                             card,
@@ -1338,7 +1341,7 @@ impl Game {
     ) {
         let object = self.state.object_of(card);
         let source = ActivationSource::Card(card);
-        for (ability_index, ability) in self.state[object].activated_abilities.iter().enumerate() {
+        for (ability_index, ability) in self.card_abilities(object).enumerate() {
             if ability.zone.zone() == zone
                 && (ability.is_mana_ability()
                     || !(locked || self.nonmana_source_prohibited(object)))

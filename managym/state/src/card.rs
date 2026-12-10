@@ -1745,6 +1745,30 @@ impl ActivatedAbilityDefinition {
         }
     }
 
+    /// Embalm (CR 702.128a). Exile this card from your graveyard to create a
+    /// white Zombie token copy of it with no mana cost.
+    pub fn embalm(mana_cost: ManaCost) -> Self {
+        use crate::effect::CopyException;
+        Self {
+            zone: ActivationZone::Graveyard,
+            mana_cost,
+            costs: vec![PaymentCost::source(How::Exiled)],
+            restrictions: ActivationRestrictions::sorcery(),
+            effects: vec![Effect::CreateTokenCopy {
+                count: 1.into(),
+                of: ObjectSelector::Paid(How::Exiled),
+                exceptions: vec![
+                    CopyException::SetColors([Color::White].into_iter().collect()),
+                    CopyException::AddSubtypes(vec!["Zombie".into()]),
+                    CopyException::NoManaCost,
+                ],
+                tapped: false,
+                tapped_and_attacking: false,
+            }],
+            ..Default::default()
+        }
+    }
+
     /// Cycling (CR 702.29a). Discard this card to draw a card.
     pub fn cycling(mana_cost: ManaCost) -> Self {
         Self::discard_from_hand(mana_cost, vec![Effect::draw_cards(1.into())])
