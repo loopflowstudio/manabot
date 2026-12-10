@@ -11361,3 +11361,287 @@ fn haliya_counters_a_creature_on_entry() {
     settle(&mut s);
     assert_eq!(plus_ones(&s, ogre), 1);
 }
+
+// Oracle rulings for the last 69 cards.
+
+/// An illegal target stops the whole spell, so no Lander either.
+#[test]
+fn rulings_an_illegal_target_makes_no_lander() {
+    for name in ["Emergency Eject", "Orbital Plunge"] {
+        let mut s = cohort(&[name, "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        from_hand(&mut s, name);
+        aim(&mut s, giant);
+        remove_in_response(&mut s, giant);
+        settle(&mut s);
+        assert_eq!((landers(&s, 0), landers(&s, 1)), (0, 0), "{name}");
+    }
+}
+
+/// Setting base size overwrites an earlier setter, not modifiers or counters.
+#[test]
+fn rulings_base_size_setters_keep_modifiers_and_counters() {
+    for name in ["Genemorph Imago", "Atomic Microsizer"] {
+        let mut s = cohort(&[name, "Hill Giant", "Gray Ogre"]);
+        let source = on_board(&mut s, name);
+        let giant = on_board(&mut s, "Hill Giant");
+        until_end_of_turn(
+            &mut s,
+            giant,
+            Modification::SetBasePt {
+                power: Some(7.into()),
+                toughness: Some(7.into()),
+            },
+        );
+        until_end_of_turn(&mut s, giant, Modification::pump(2, 1));
+        set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 1);
+        assert_eq!(pt(&s, giant), (10, 9));
+        let base = if name == "Genemorph Imago" {
+            enter_battlefield(&mut s, "Forest");
+            pass_until(&mut s, Space::ChooseTarget);
+            3
+        } else {
+            let ogre = on_board(&mut s, "Gray Ogre");
+            activate(&mut s, source, 0);
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            settle(&mut s);
+            attack(&mut s, ogre);
+            1
+        };
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(pt(&s, giant), (base + 3, base + 2), "{name}");
+    }
+}
+
+/// X is the land count as the spell resolves, not as it was cast.
+#[test]
+fn rulings_consult_the_star_charts_counts_lands_as_it_resolves() {
+    let mut s = cohort(&["Consult the Star Charts", "Forest"]);
+    on_board(&mut s, "Forest");
+    from_hand(&mut s, "Consult the Star Charts");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    on_board(&mut s, "Forest");
+    on_board(&mut s, "Forest");
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(offered_cards(&s).len(), 3);
+}
+
+/// CR 702.19b: lethal damage is by toughness, less damage already marked.
+#[test]
+fn rulings_cryoshatter_blocker_still_needs_its_toughness_from_a_trampler() {
+    for marked in [0, 1] {
+        let mut s = cohort(&["Cryoshatter", "War Mammoth", "Gray Ogre"]);
+        let mammoth = on_board(&mut s, "War Mammoth");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        enchant(&mut s, "Cryoshatter", ogre);
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().damage = marked;
+        attack(&mut s, mammoth);
+        pass_until(&mut s, Space::DeclareBlocker);
+        while s.action_space().kind == Space::DeclareBlocker {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::DeclareBlocker { blocker, attacker: Some(_), .. } if *blocker == ogre),
+            );
+        }
+        s.advance_to_step(StepKind::CombatDamage);
+        settle(&mut s);
+        s.assert_life(1, 19 - marked);
+    }
+}
+
+/// Tapped as a cost, the destroy trigger sits above the ability and resolves
+/// first; the ability still resolves.
+#[test]
+fn rulings_cryoshatter_resolves_before_the_ability_that_tapped() {
+    let mut s = cohort(&["Cryoshatter", "Humble Defector"]);
+    let defector = on_board(&mut s, "Humble Defector");
+    let card = card_of(&s, defector);
+    clear_summoning_sickness(&mut s, defector);
+    enchant(&mut s, "Cryoshatter", defector);
+    let cards = hand(&s, 0).len();
+    activate(&mut s, defector, 0);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+    }
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&s, 0).len(), cards);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), cards + 2);
+}
+
+/// CR 707.2: the tokens take copiable values, and enter like any permanent.
+#[test]
+fn rulings_onslaught_copies_only_what_is_printed() {
+    let onslaught = |s: &mut Scenario, target: PermanentId| {
+        s.set_player_mana_pool(0, "RRRR");
+        from_hand(s, "Devastating Onslaught");
+        choose_mode(s, 1);
+        aim(s, target);
+        settle(s);
+    };
+    // Tapped state and counters are not copied.
+    let mut s = cohort(&["Devastating Onslaught", "Sol Ring"]);
+    let ring = on_board(&mut s, "Sol Ring");
+    set_counters(&mut s, ring, CounterKind::Charge, 3);
+    s.game_mut().state.permanents[ring].as_mut().unwrap().tap();
+    onslaught(&mut s, ring);
+    let token = rulings_other(&s, "Sol Ring", ring);
+    assert!(!tapped(&s, token));
+    assert_eq!(counters_of(&s, token, CounterKind::Charge), 0);
+
+    // A token: what its creating effect stated.
+    let mut s = cohort(&["Devastating Onslaught", "Biomechan Engineer"]);
+    enter_and_settle(&mut s, "Biomechan Engineer");
+    let engineer = s.battlefield_permanents_named(0, "Biomechan Engineer")[0];
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    activate(&mut s, engineer, 0);
+    settle(&mut s);
+    let robot = s.battlefield_permanents_named(0, "Robot Token")[0];
+    set_counters(&mut s, robot, CounterKind::PlusOnePlusOne, 2);
+    onslaught(&mut s, robot);
+    assert_eq!(pt(&s, rulings_other(&s, "Robot Token", robot)), (2, 2));
+
+    // A copy of something else: what it copied.
+    let mut s = cohort(&["Devastating Onslaught", "Sol Ring", "Copy Artifact"]);
+    let theirs = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let card = force_new_card_in_hand(&mut s, 0, "Copy Artifact");
+    cast_card(&mut s, card);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    let copy = s.battlefield_permanents_named(0, "Sol Ring")[0];
+    onslaught(&mut s, copy);
+    assert_eq!(named(&s, 0, "Sol Ring"), 2);
+
+    // Enters abilities and "enters with" both work for the token.
+    let mut s = cohort(&["Devastating Onslaught", "Cryogen Relic"]);
+    let relic = on_board(&mut s, "Cryogen Relic");
+    let cards = hand(&s, 0).len();
+    onslaught(&mut s, relic);
+    assert_eq!(hand(&s, 0).len(), cards + 1);
+
+    let mut s = cohort(&["Devastating Onslaught", "Dockworker Drone"]);
+    let drone = on_board(&mut s, "Dockworker Drone");
+    onslaught(&mut s, drone);
+    let token = rulings_other(&s, "Dockworker Drone", drone);
+    assert_eq!(counters_of(&s, token, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Two blockers deal damage at once: one trigger for the total.
+#[test]
+fn rulings_pain_for_all_triggers_once_for_a_double_block() {
+    let mut s = cohort(&["Pain for All", "Craw Wurm", "Gray Ogre"]);
+    let wurm = on_board(&mut s, "Craw Wurm");
+    enchant(&mut s, "Pain for All", wurm);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 14);
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+    }
+    attack(&mut s, wurm);
+    pass_until(&mut s, Space::DeclareBlocker);
+    while s.action_space().kind == Space::DeclareBlocker {
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        });
+    }
+    // Priority again, then through whatever damage assignment asks.
+    for _ in 0..12 {
+        if !s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        s.step_action(0);
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    s.assert_life(1, 10);
+}
+
+/// CR 604.3: the size is defined in the hand and graveyard too.
+#[test]
+fn rulings_grovestrider_counts_lands_in_every_zone() {
+    let mut s = cohort(&["Harmonious Grovestrider"]);
+    let in_hand = force_new_card_in_hand(&mut s, 0, "Harmonious Grovestrider");
+    let in_graveyard = in_graveyard(&mut s, 0, "Harmonious Grovestrider");
+    on_board(&mut s, "Forest");
+    on_board(&mut s, "Island");
+    assert_eq!(s.game().object_pt(in_hand), (2, 2));
+    assert_eq!(s.game().object_pt(in_graveyard), (2, 2));
+}
+
+#[test]
+fn rulings_hemosymbic_mite_bonus_is_fixed_on_resolution() {
+    let mut s = cohort(&["Hemosymbic Mite", "Gray Ogre"]);
+    let mite = on_board(&mut s, "Hemosymbic Mite");
+    let ogre = on_board(&mut s, "Gray Ogre");
+    attack(&mut s, mite);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    set_counters(&mut s, mite, CounterKind::PlusOnePlusOne, 3);
+    assert_eq!(pt(&s, ogre), (3, 3));
+}
+
+/// A counter that arrives after the damage draws nothing.
+#[test]
+fn rulings_haliya_needs_the_counter_as_damage_is_dealt() {
+    let mut s = cohort(&["Haliya, Ascendant Cadet", "Gray Ogre"]);
+    on_board(&mut s, "Haliya, Ascendant Cadet");
+    let ogre = on_board(&mut s, "Gray Ogre");
+    let cards = hand(&s, 0).len();
+    attack(&mut s, ogre);
+    s.advance_to_step(StepKind::CombatDamage);
+    settle(&mut s);
+    s.assert_life(1, 18);
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), cards);
+}
+
+/// An exiled sorcery keeps sorcery timing.
+#[test]
+fn rulings_territorial_bruntar_keeps_timing() {
+    let mut s = cohort(&["Territorial Bruntar", "Day of Judgment"]);
+    on_board(&mut s, "Territorial Bruntar");
+    let top = pin_top(&mut s, &["Day of Judgment"])[0];
+    enter_battlefield(&mut s, "Mountain");
+    s.pass_priority();
+    settle(&mut s);
+    let exiled = now(&s, top);
+    assert!(castable(&mut s, exiled));
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "WWWW");
+    assert!(!castable(&mut s, exiled));
+}
+
+/// CR 702.21a: an opponent targeting the Saboteur discards or loses the spell.
+#[test]
+fn sunset_saboteur_ward_counters_unless_a_card_is_discarded() {
+    for discard in [false, true] {
+        let mut s = cohort(&["Sunset Saboteur", "Lightning Bolt", "Gray Ogre"]);
+        let saboteur = s.force_permanent_on_battlefield(1, "Sunset Saboteur");
+        clear_hand(&mut s, 0);
+        let fodder = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        // The helper's two passes resolve the ward trigger.
+        bolt(&mut s, saboteur);
+        if discard {
+            select_card(&mut s, fodder);
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(named(&s, 1, "Sunset Saboteur"), usize::from(!discard));
+        assert_eq!(hand(&s, 0).len(), usize::from(!discard));
+    }
+}
