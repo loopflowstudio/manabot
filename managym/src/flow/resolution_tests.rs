@@ -190,7 +190,10 @@ fn delayed_whenever_can_follow_departure_but_end_step_cannot() {
                     TriggerSubject::This,
                 )))
             } else {
-                DelayedTriggerEvent::EndStep { your_turn: false, on_turn: None }
+                DelayedTriggerEvent::EndStep {
+                    your_turn: false,
+                    on_turn: None,
+                }
             },
             effects: DelayedEffects::new(vec![Effect::exile(ObjectSelector::This)]),
             remembered: vec![],
@@ -1573,7 +1576,10 @@ fn delayed_capture_survives_placement_and_choice_forks_without_following_reentry
                 vec![Effect::CreateDelayedTrigger {
                     intervening_if: None,
                     x: None,
-                    event: DelayedEvent::EndStep { your_turn: false, next_turn: false },
+                    event: DelayedEvent::EndStep {
+                        your_turn: false,
+                        next_turn: false,
+                    },
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::Never,
                     remember: Some(ObjectSelector::target(TargetSpec::creature())),
@@ -1765,7 +1771,10 @@ fn delayed_capture_projects_only_viewer_visible_incarnations() {
             Effect::CreateDelayedTrigger {
                 intervening_if: None,
                 x: None,
-                event: DelayedEvent::EndStep { your_turn: false, next_turn: false },
+                event: DelayedEvent::EndStep {
+                    your_turn: false,
+                    next_turn: false,
+                },
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::Never,
                 remember: Some(ObjectSelector::Moved),
@@ -1805,7 +1814,10 @@ fn completed_private_capture(player: PlayerId) -> Game {
     let capture = Effect::CreateDelayedTrigger {
         intervening_if: None,
         x: None,
-        event: DelayedEvent::EndStep { your_turn: false, next_turn: false },
+        event: DelayedEvent::EndStep {
+            your_turn: false,
+            next_turn: false,
+        },
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::Never,
         remember: Some(ObjectSelector::Selected),
@@ -1990,7 +2002,10 @@ fn hidden_selection_moved_capture_uses_its_new_zone() {
                 Effect::CreateDelayedTrigger {
                     intervening_if: None,
                     x: None,
-                    event: DelayedEvent::EndStep { your_turn: false, next_turn: false },
+                    event: DelayedEvent::EndStep {
+                        your_turn: false,
+                        next_turn: false,
+                    },
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::Never,
                     remember: Some(ObjectSelector::Moved),
@@ -2329,7 +2344,10 @@ fn delayed_lifetime_no_match_expires_without_firing_next_turn() {
             let (mut game, _, _) = fixture(PlayerId(0));
             delay_life_gain(
                 &mut game,
-                DelayedEvent::EndStep { your_turn: false, next_turn: false },
+                DelayedEvent::EndStep {
+                    your_turn: false,
+                    next_turn: false,
+                },
                 frequency,
                 expiry,
             );
@@ -2390,7 +2408,10 @@ fn delayed_lifetime_expiry_preserves_queued_and_stacked_occurrences() {
         let (mut game, _, _) = fixture(PlayerId(0));
         delay_life_gain(
             &mut game,
-            DelayedEvent::EndStep { your_turn: false, next_turn: false },
+            DelayedEvent::EndStep {
+                your_turn: false,
+                next_turn: false,
+            },
             DelayedFrequency::EachMatch,
             DelayedExpiry::ThisTurn,
         );
@@ -10465,7 +10486,10 @@ fn effect_value_delayed_counter_binds_only_departed_source_properties() {
             vec![Effect::CreateDelayedTrigger {
                 intervening_if: None,
                 x: None,
-                event: DelayedEvent::EndStep { your_turn: false, next_turn: false },
+                event: DelayedEvent::EndStep {
+                    your_turn: false,
+                    next_turn: false,
+                },
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::Never,
                 remember: None,

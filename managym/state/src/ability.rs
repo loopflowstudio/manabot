@@ -8031,7 +8031,10 @@ impl Effect {
     /// Capture exact objects for one occurrence at the next end step.
     pub fn at_next_end_step(remember: ObjectSelector, effects: Vec<Effect>) -> Self {
         Self::when_next(
-            DelayedEvent::EndStep { your_turn: false, next_turn: false },
+            DelayedEvent::EndStep {
+                your_turn: false,
+                next_turn: false,
+            },
             remember,
             effects,
         )
@@ -8767,12 +8770,14 @@ mod tests {
                 cost: PaymentCost::LifeValue(Box::new(x())),
                 x: None,
                 exile_if: None,
+                if_paid: Vec::new(),
             },
             Effect::CounterUnlessPays {
                 what: ObjectSelector::Triggering,
                 cost: PaymentCost::Life(1),
                 x: Some(Box::new(x())),
                 exile_if: None,
+                if_paid: Vec::new(),
             },
             Effect::OptionalPayment {
                 cost: PaymentCost::LifeValue(Box::new(x())),
@@ -8793,6 +8798,7 @@ mod tests {
                 ]),
                 x: None,
                 exile_if: None,
+                if_paid: Vec::new(),
             },
             Effect::TargetClause {
                 requirement: TargetRequirement {
@@ -9000,6 +9006,7 @@ mod tests {
             cost: PaymentCost::Life(1),
             x: None,
             exile_if: None,
+            if_paid: Vec::new(),
         };
         let ward = Ability::ward(PaymentCost::Life(1));
         let Ability::Triggered { program, .. } = &ward;

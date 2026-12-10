@@ -519,7 +519,8 @@ impl<'a> GameValueEnv<'a> {
                             id, clause, controller, self.asker, board,
                         ) && super::value::matches_mana_value(exact, max, || {
                             game.permanent_mana_value(id)
-                        }) && toughness.is_none_or(|limit| view.toughness <= limit) {
+                        }) && toughness.is_none_or(|limit| view.toughness <= limit)
+                        {
                             visit(object, Some((id, view)));
                         }
                     }
@@ -4955,9 +4956,8 @@ impl Game {
                         next_turn,
                     } => vec![DelayedTriggerEvent::EndStep {
                         your_turn: *your_turn,
-                        on_turn: next_turn.then(|| {
-                            self.state.turn.own_turn_round(frame.controller.0) + 1
-                        }),
+                        on_turn: next_turn
+                            .then(|| self.state.turn.own_turn_round(frame.controller.0) + 1),
                     }],
                     DelayedEvent::YouCastSpell(predicate) => {
                         vec![DelayedTriggerEvent::YouCastSpell(predicate.clone())]

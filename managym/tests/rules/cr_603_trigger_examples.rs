@@ -292,7 +292,10 @@ fn cr_603_7c_delayed_exile_tracks_an_object_across_type_changes_only() {
     install_delayed_activation(
         &mut s,
         ogre,
-        DelayedEvent::EndStep { your_turn: false, next_turn: false },
+        DelayedEvent::EndStep {
+            your_turn: false,
+            next_turn: false,
+        },
         vec![Effect::exile(ObjectSelector::Remembered)],
     );
     settle(&mut s);

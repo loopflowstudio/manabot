@@ -2196,7 +2196,10 @@ fn a_target_spec_is_declared_once_on_its_first_reader() {
         vec![Effect::CreateDelayedTrigger {
             intervening_if: None,
             x: None,
-            event: DelayedEvent::EndStep { your_turn: false, next_turn: false },
+            event: DelayedEvent::EndStep {
+                your_turn: false,
+                next_turn: false,
+            },
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::ThisTurn,
             remember: Some(declare()),

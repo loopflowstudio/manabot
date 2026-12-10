@@ -97,7 +97,10 @@ fn pin_object(game: &mut Game, controller: PlayerId, object: ObjectId) {
             selection: None,
             known_to: [true, true],
         }],
-        event: DelayedTriggerEvent::EndStep { your_turn: false, on_turn: None },
+        event: DelayedTriggerEvent::EndStep {
+            your_turn: false,
+            on_turn: None,
+        },
         controller,
         source_identity: AbilitySource::exact(object),
         effects: DelayedEffects::new(Vec::new()),

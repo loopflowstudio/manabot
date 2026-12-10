@@ -14162,7 +14162,10 @@ fn cloud_midgar_mercenary_delayed_trigger_created_by_equipped_cloud_fires_once()
                 intervening_if: None,
                 remember: None,
                 x: None,
-                event: DelayedEvent::EndStep { your_turn: true, next_turn: false },
+                event: DelayedEvent::EndStep {
+                    your_turn: true,
+                    next_turn: false,
+                },
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::ThisTurn,
                 program: vec![Effect::gain_life(1)].into(),

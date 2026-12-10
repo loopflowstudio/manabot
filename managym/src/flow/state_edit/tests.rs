@@ -964,7 +964,10 @@ fn quiet_exile_departure_skips_a_card_a_waiting_trigger_will_return() {
             selection: None,
             known_to: [true, true],
         }],
-        event: DelayedTriggerEvent::EndStep { your_turn: false, on_turn: None },
+        event: DelayedTriggerEvent::EndStep {
+            your_turn: false,
+            on_turn: None,
+        },
         controller: HERO,
         source_identity: AbilitySource::exact(source),
         effects: DelayedEffects::new(Vec::new()),

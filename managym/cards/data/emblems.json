@@ -157,5 +157,58 @@
       }
     ],
     "text_box": "Whenever an artifact you control enters, this emblem deals 3 damage to any target."
+  },
+  {
+    "key": "emblem.tezzeret_cruel_captain",
+    "label": "Emblem — Tezzeret, Cruel Captain",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Artifact"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 3},
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "predicate": {"card_type": "Creature"}},
+                  "otherwise": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": "BecomeCreature",
+                      "duration": "Indefinite"
+                    },
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {"AddSubtypes": ["Robot"]},
+                      "duration": "Indefinite"
+                    },
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {"SetBasePt": {"power": 0, "toughness": 0}},
+                      "duration": "Indefinite"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, put three +1/+1 counters on target artifact you control. If it's not a creature, it becomes a 0/0 Robot artifact creature."
   }
 ]

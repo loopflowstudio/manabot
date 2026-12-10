@@ -1034,8 +1034,8 @@ impl ReadSet {
                 predicate,
                 in_zone,
             } => {
-                let changes_on_delve = self.selector(of)
-                    | in_zone.is_some_and(|zone| self.zone(zone));
+                let changes_on_delve =
+                    self.selector(of) | in_zone.is_some_and(|zone| self.zone(zone));
                 self.selector_predicate(predicate, changes_on_delve);
                 changes_on_delve
             }

@@ -571,6 +571,80 @@
     "text_box": "Warp {3} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
   },
   {
+    "key": "eoe.chorale_of_the_void",
+    "scryfall_id": "6fda7329-0a1e-4921-bc6f-f2f4f1544878",
+    "name": "Chorale of the Void",
+    "mana_cost": "{3}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": "Attached",
+            "per": "Object",
+            "attackers": "Any"
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": "Target",
+                  "to": "Battlefield",
+                  "tapped": true,
+                  "attacking": true,
+                  "under": "You"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "AnyOf": [
+                  {"if": "PermanentLeftThisTurn", "nonland": true},
+                  {"if": "WarpedThisTurn"}
+                ]
+              },
+              "otherwise": [{"effect": "Sacrifice", "what": "This"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Enchant creature you control\nWhenever enchanted creature attacks, put target creature card from defending player's graveyard onto the battlefield under your control tapped and attacking.\nVoid — At the beginning of your end step, sacrifice this Aura unless a nonland permanent left the battlefield this turn or a spell was warped this turn."
+  },
+  {
     "key": "eoe.close_encounter",
     "scryfall_id": "a8a77351-9115-470f-8141-222c1916b337",
     "name": "Close Encounter",
@@ -717,6 +791,55 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\nWhen this land enters, sacrifice it unless you tap an untapped permanent you control.\n{T}: Add one mana of any color."
+  },
+  {
+    "key": "eoe.cosmogoyf",
+    "scryfall_id": "15b98944-23c9-4609-b323-7925adaa9aac",
+    "name": "Cosmogoyf",
+    "mana_cost": "{B}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Lhurgoyf"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Exile"],
+                    "whose": {"owned_by": "You"},
+                    "none_of": [{"token": true}]
+                  }
+                }
+              },
+              "toughness": {
+                "value": "Arithmetic",
+                "op": "Add",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Exile"],
+                      "whose": {"owned_by": "You"},
+                      "none_of": [{"token": true}]
+                    }
+                  }
+                },
+                "right": 1
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Cosmogoyf's power is equal to the number of cards you own in exile and its toughness is equal to that number plus 1."
   },
   {
     "key": "eoe.cosmogrand_zenith",
@@ -1026,6 +1149,22 @@
       }
     ],
     "text_box": "You draw two cards and lose 2 life.\nVoid — If a nonland permanent left the battlefield this turn or a spell was warped this turn, instead you draw two cards and each opponent loses 2 life."
+  },
+  {
+    "key": "eoe.divert_disaster",
+    "scryfall_id": "c5f7d2fe-628b-4493-8281-0e5f91ce5d61",
+    "name": "Divert Disaster",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "CounterUnlessPays",
+        "what": {"select": "Target", "zones": ["Stack"]},
+        "cost": {"Mana": "{2}"},
+        "if_paid": [{"effect": "CreateToken", "token": "token.lander", "count": 1}]
+      }
+    ],
+    "text_box": "Counter target spell unless its controller pays {2}. If they do, you create a Lander token. (It's an artifact with \"{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\")"
   },
   {
     "key": "eoe.dockworker_drone",
@@ -1627,6 +1766,52 @@
     "text_box": "When this Spacecraft enters, destroy target noncreature permanent. Then this Spacecraft deals 4 damage to each creature.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 5+.)\n5+ | Flying, trample"
   },
   {
+    "key": "eoe.fallers_faithful",
+    "scryfall_id": "cbb1b46f-72e0-4c2f-8012-74529bd29a0d",
+    "name": "Faller's Faithful",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 3,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "TargetMatches",
+                    "predicate": {"dealt_damage_this_turn": true}
+                  },
+                  "then": [{"effect": "Destroy", "what": "Target"}],
+                  "otherwise": [
+                    {"effect": "Destroy", "what": "Target"},
+                    {
+                      "effect": "ForPlayer",
+                      "player": "TargetController",
+                      "effects": [{"effect": "DrawCards", "count": 2}]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, destroy up to one other target creature. If that creature wasn't dealt damage this turn, its controller draws two cards."
+  },
+  {
     "key": "eoe.famished_worldsire",
     "scryfall_id": "2934c9c8-d23a-462b-83d5-94e88c8663ac",
     "name": "Famished Worldsire",
@@ -1755,6 +1940,23 @@
       }
     ],
     "text_box": "At the beginning of your end step, if you control two or more tapped creatures, you gain 2 life."
+  },
+  {
+    "key": "eoe.frenzied_baloth",
+    "scryfall_id": "c72d85e9-a0bc-4f73-8d73-c58843577f4e",
+    "name": "Frenzied Baloth",
+    "mana_cost": "{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["haste", "trample"],
+    "statics": [
+      "CantBeCountered",
+      {"static": "SpellsCantBeCountered", "card_type": "Creature"},
+      {"static": "PlayerHas", "modification": "CombatDamageCantBePrevented"}
+    ],
+    "text_box": "This spell can't be countered.\nTrample, haste\nCreature spells you control can't be countered.\nCombat damage can't be prevented."
   },
   {
     "key": "eoe.frontline_war_rager",
@@ -2356,6 +2558,36 @@
       }
     ],
     "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nVoid — At the beginning of your end step, if a nonland permanent left the battlefield this turn or a spell was warped this turn, put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "eoe.kav_landseeker",
+    "scryfall_id": "7a5a7e89-50e3-43cb-af93-d7d80a630c11",
+    "name": "Kav Landseeker",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Kavu", "Soldier"],
+    "power": 4,
+    "toughness": 3,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.lander", "count": 1},
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"EndStep": {"your_turn": true, "next_turn": true}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "CreatedThisWay",
+              "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, create a Lander token. At the beginning of the end step on your next turn, sacrifice that token. (It's an artifact with \"{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\")"
   },
   {
     "key": "eoe.kavaron_memorial_world",
@@ -3035,6 +3267,48 @@
     "text_box": "Flying\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nWhen this creature enters, creatures your opponents control get -3/-0 until your next turn."
   },
   {
+    "key": "eoe.mutinous_massacre",
+    "scryfall_id": "42d5034f-18f0-4d57-9840-6be52c286247",
+    "name": "Mutinous Massacre",
+    "mana_cost": "{3}{B}{B}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ChooseValue",
+        "kind": "Parity",
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "source_relation": "ChosenParity",
+                "card_type": "Creature"
+              }
+            }
+          },
+          {
+            "effect": "Remember",
+            "what": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+            }
+          },
+          {"effect": "GainControl", "player": "You", "what": "Remembered", "duration": "EndOfTurn"},
+          {"effect": "Untap", "what": "Remembered"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Remembered",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Choose odd or even. Destroy each creature with mana value of the chosen quality. Then gain control of all creatures until end of turn. Untap them. They gain haste until end of turn. (Zero is even.)"
+  },
+  {
     "key": "eoe.nova_hellkite",
     "scryfall_id": "424af0d0-398c-4d78-9ad5-2171bf1bcbd1",
     "name": "Nova Hellkite",
@@ -3508,6 +3782,60 @@
     "text_box": "Haste\nWarp {1}{R} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
   },
   {
+    "key": "eoe.requiem_monolith",
+    "scryfall_id": "2c44310c-80e2-4398-9b7a-097eca86ee48",
+    "name": "Requiem Monolith",
+    "mana_cost": "{2}{B}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {
+                  "GrantTriggered": {
+                    "Triggered": {
+                      "condition": {"when": "IsDealtDamage", "subject": "This"},
+                      "program": [
+                        {"effect": "DrawCards", "count": "TriggeringAmount"},
+                        {"effect": "LoseLife", "player": "You", "amount": "TriggeringAmount"}
+                      ]
+                    }
+                  }
+                },
+                "duration": "EndOfTurn"
+              },
+              {
+                "effect": "ForPlayer",
+                "player": "TargetController",
+                "effects": [
+                  {
+                    "effect": "OptionalPayment",
+                    "cost": {"Mana": "{0}"},
+                    "if_paid": [{"effect": "DealDamage", "amount": 1, "what": "Target"}]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Until end of turn, target creature gains \"Whenever this creature is dealt damage, you draw that many cards and lose that much life.\" That creature's controller may have this artifact deal 1 damage to it. Activate only as a sorcery."
+  },
+  {
     "key": "eoe.reroute_systems",
     "scryfall_id": "3bbdba38-2b99-4226-98e3-6d2580345d6d",
     "name": "Reroute Systems",
@@ -3711,6 +4039,28 @@
     "text_box": "Double strike, vigilance\nSpells you cast have affinity for artifacts. (They cost {1} less to cast for each artifact you control.)"
   },
   {
+    "key": "eoe.scout_for_survivors",
+    "scryfall_id": "ebf3a6dd-a447-46f9-8b10-091ac8cbaa18",
+    "name": "Scout for Survivors",
+    "mana_cost": "{2}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Creature"},
+          "max": 3,
+          "total_mana_value_at_most": 3
+        },
+        "effects": [
+          {"effect": "Move", "what": "Targets", "to": "Battlefield"},
+          {"effect": "PutCounters", "on": "Moved", "kind": "plus_one_plus_one", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "Return up to three target creature cards with total mana value 3 or less from your graveyard to the battlefield. Put a +1/+1 counter on each of them."
+  },
+  {
     "key": "eoe.scrounge_for_eternity",
     "scryfall_id": "baeff907-017e-4dee-aae1-19dfaab309de",
     "name": "Scrounge for Eternity",
@@ -3836,6 +4186,41 @@
     "text_box": "Destroy target artifact, enchantment, or creature with flying. Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
+    "key": "eoe.singularity_rupture",
+    "scryfall_id": "422d7bc1-e2a2-4cfc-a29d-9d67354cdafd",
+    "name": "Singularity Rupture",
+    "mana_cost": "{3}{U}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}}
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "AnyPlayer"}, "max": 2},
+        "effects": [
+          {
+            "effect": "ForPlayer",
+            "player": {"TargetClause": 0},
+            "effects": [
+              {
+                "effect": "MillCards",
+                "count": {
+                  "value": "Arithmetic",
+                  "op": "DivDown",
+                  "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
+                  "right": 2
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Destroy all creatures, then any number of target players each mill half their library, rounded down."
+  },
+  {
     "key": "eoe.sinister_cryologist",
     "scryfall_id": "e8fbe740-05ec-4ced-bb9d-3084c8c2b631",
     "name": "Sinister Cryologist",
@@ -3931,6 +4316,114 @@
       }
     ],
     "text_box": "Station (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 7+.)\n7+ | Flying\nWhenever this Spacecraft attacks, you may put a creature card from your hand onto the battlefield."
+  },
+  {
+    "key": "eoe.sothera_the_supervoid",
+    "scryfall_id": "07b10f1b-b03b-4f19-bc7e-69d5eaa5ff07",
+    "name": "Sothera, the Supervoid",
+    "mana_cost": "{2}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": {
+                    "select": "Chosen",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  },
+                  "to": "Exile",
+                  "linked": "WithSource"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AnyOf": [
+              {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  }
+                },
+                "op": "Eq",
+                "right": 0
+              },
+              {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "Opponent"},
+                      "card_type": "Creature"
+                    }
+                  }
+                },
+                "op": "Eq",
+                "right": 0
+              }
+            ]
+          },
+          "program": [
+            {"effect": "Sacrifice", "what": "This"},
+            {
+              "effect": "SelectCards",
+              "from": {
+                "select": "Matching",
+                "of": "ExiledWithSource",
+                "predicate": {"card_type": "Creature"}
+              },
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": "Selected",
+                  "to": "Battlefield",
+                  "under": "You",
+                  "with_counter": {"kind": "plus_one_plus_one", "count": 2}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever a creature you control dies, each opponent chooses a creature they control and exiles it.\nAt the beginning of your end step, if a player controls no creatures, sacrifice Sothera, then put a creature card exiled with it onto the battlefield under your control with two additional +1/+1 counters on it."
   },
   {
     "key": "eoe.specimen_freighter",
@@ -5004,6 +5497,57 @@
     "text_box": "You may put an artifact or creature card from your hand onto the battlefield. That permanent gains haste, \"When this permanent leaves the battlefield, it deals damage equal to its mana value to each creature,\" and \"At the beginning of your end step, sacrifice this permanent.\""
   },
   {
+    "key": "eoe.terrapact_intimidator",
+    "scryfall_id": "13fe3358-fd68-4245-a2ad-aa9200cf4655",
+    "name": "Terrapact Intimidator",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Kavu", "Scout"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": {"Target": {"players": "Opponent"}},
+              "effects": [
+                {
+                  "effect": "OptionalPayment",
+                  "cost": {"Mana": "{0}"},
+                  "if_paid": [
+                    {
+                      "effect": "ForPlayer",
+                      "player": "EachOpponent",
+                      "effects": [{"effect": "CreateToken", "token": "token.lander", "count": 2}]
+                    }
+                  ],
+                  "if_declined": [
+                    {
+                      "effect": "ForPlayer",
+                      "player": "EachOpponent",
+                      "effects": [
+                        {
+                          "effect": "PutCounters",
+                          "on": "This",
+                          "kind": "plus_one_plus_one",
+                          "amount": 2
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, target opponent may have you create two Lander tokens. If they don't, put two +1/+1 counters on this creature. (A Lander token is an artifact with \"{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\")"
+  },
+  {
     "key": "eoe.terrasymbiosis",
     "scryfall_id": "26008c7d-5dbe-4da2-b475-4dd307e7bc68",
     "name": "Terrasymbiosis",
@@ -5033,6 +5577,90 @@
       }
     ],
     "text_box": "Whenever you put one or more +1/+1 counters on a creature you control, you may draw that many cards. Do this only once each turn."
+  },
+  {
+    "key": "eoe.tezzeret_cruel_captain",
+    "scryfall_id": "02e8e540-8aa3-4e6a-9a11-c3949cab5f0f",
+    "name": "Tezzeret, Cruel Captain",
+    "mana_cost": "{3}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Tezzeret"],
+    "loyalty": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Artifact"}
+              }
+            }
+          },
+          "program": [{"effect": "PutCounters", "on": "This", "kind": "loyalty", "amount": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 0}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Creature"]},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {"effect": "Untap", "what": "Target"},
+              {
+                "effect": "If",
+                "condition": {
+                  "if": "TargetMatches",
+                  "predicate": {"card_type": "Artifact", "card_types_any": ["Creature"]}
+                },
+                "then": [
+                  {
+                    "effect": "PutCounters",
+                    "on": "Target",
+                    "kind": "plus_one_plus_one",
+                    "amount": 1
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -3}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"card_type": "Artifact", "max_mana_value": 1},
+            "max": 1,
+            "effects": [
+              {"effect": "Reveal", "what": "Selected"},
+              {"effect": "Move", "what": "Selected", "to": "Hand"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -7}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateEmblem", "key": "emblem.tezzeret_cruel_captain"}]
+      }
+    ],
+    "text_box": "Whenever an artifact you control enters, put a loyalty counter on Tezzeret.\n0: Untap target artifact or creature. If it's an artifact creature, put a +1/+1 counter on it.\n−3: Search your library for an artifact card with mana value 1 or less, reveal it, put it into your hand, then shuffle.\n−7: You get an emblem with \"At the beginning of combat on your turn, put three +1/+1 counters on target artifact you control. If it's not a creature, it becomes a 0/0 Robot artifact creature.\""
   },
   {
     "key": "eoe.thaumaton_torpedo",
@@ -5126,6 +5754,41 @@
       }
     ],
     "text_box": "Equipped creature gets +1/+1 and has \"{15}, Exile The Dominion Bracelet: You control target opponent during their next turn. This ability costs {X} less to activate, where X is this creature's power. Activate only as a sorcery.\" (You see all cards that player could see and make all decisions for them.)\nEquip {1}"
+  },
+  {
+    "key": "eoe.the_endstone",
+    "scryfall_id": "1227eb7f-c2a5-4112-98d0-70275a63c26a",
+    "name": "The Endstone",
+    "mana_cost": "{7}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [{"when": "PlaysLand", "who": "You"}, {"when": "Casts", "who": "You"}]
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "SetLifeTotal",
+              "amount": {
+                "value": "Arithmetic",
+                "op": "DivUp",
+                "left": {"value": "Player", "who": "You", "quantity": "StartingLife"},
+                "right": 2
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you play a land or cast a spell, draw a card.\nAt the beginning of your end step, your life total becomes half your starting life total, rounded up."
   },
   {
     "key": "eoe.the_eternity_elevator",
@@ -5973,5 +6636,44 @@
       }
     ],
     "text_box": "{T}: Return target creature card from your graveyard to the battlefield. It's a Skeleton in addition to its other types and has no abilities. Activate only as a sorcery."
+  },
+  {
+    "key": "eoe.zero_point_ballad",
+    "scryfall_id": "59cf9f4d-54cd-4cda-9726-65e16100ab46",
+    "name": "Zero Point Ballad",
+    "mana_cost": "{X}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "max_toughness": "X"
+        }
+      },
+      {"effect": "LoseLife", "player": "You", "amount": "X"},
+      {
+        "effect": "If",
+        "condition": {"if": "Compare", "left": "X", "op": "Ge", "right": 6},
+        "then": [
+          {
+            "effect": "SelectCards",
+            "from": {
+              "select": "Matching",
+              "of": "Moved",
+              "predicate": {"none_of": [{"token": true}], "card_type": "Creature"},
+              "in_zone": "Graveyard"
+            },
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield", "under": "You"}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Destroy all creatures with toughness X or less. You lose X life. If X is 6 or more, return a creature card put into a graveyard this way to the battlefield under your control."
   }
 ]

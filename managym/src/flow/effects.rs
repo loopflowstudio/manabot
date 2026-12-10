@@ -419,10 +419,7 @@ impl Game {
         !(0..2).any(|seat| {
             self.player_has(PlayerId(seat), &Modification::DamageCantBePrevented)
                 || (combat
-                    && self.player_has(
-                        PlayerId(seat),
-                        &Modification::CombatDamageCantBePrevented,
-                    ))
+                    && self.player_has(PlayerId(seat), &Modification::CombatDamageCantBePrevented))
         })
     }
 

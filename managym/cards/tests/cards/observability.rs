@@ -5772,8 +5772,14 @@ fn every_delayed_trigger_event_has_its_own_relation_code() {
             or_exiled: true,
         },
         DelayedTriggerEvent::CreatureDies,
-        DelayedTriggerEvent::EndStep { your_turn: false, on_turn: None },
-        DelayedTriggerEvent::EndStep { your_turn: true, on_turn: None },
+        DelayedTriggerEvent::EndStep {
+            your_turn: false,
+            on_turn: None,
+        },
+        DelayedTriggerEvent::EndStep {
+            your_turn: true,
+            on_turn: None,
+        },
         DelayedTriggerEvent::YouCastSpell(Box::new(CardPredicate::subtype("Lesson"))),
         DelayedTriggerEvent::Upkeep,
         DelayedTriggerEvent::TappedForMana(Box::new(CardPredicate::subtype("Mountain"))),

@@ -2213,7 +2213,10 @@ fn describe_selector(
             max_toughness,
         } => {
             let toughness = max_toughness.as_ref().map_or_else(String::new, |value| {
-                format!(" with toughness {} or less", value_description(triggering, value))
+                format!(
+                    " with toughness {} or less",
+                    value_description(triggering, value)
+                )
             });
             let mana = match (max_mana_value, exact_mana_value) {
                 (Some(value), _) => format!(

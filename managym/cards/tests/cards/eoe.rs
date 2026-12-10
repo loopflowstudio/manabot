@@ -7362,3 +7362,461 @@ fn cast_icetill_explorer_replays_lands_and_mills() {
         library - 2
     );
 }
+
+fn result_cast(s: &mut Scenario, name: &str, mana: &str) {
+    s.set_player_mana_pool(0, mana);
+    let card = force_new_card_in_hand(s, 0, name);
+    cast_card(s, card);
+}
+
+fn result_pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
+    let ch = s.game().characteristics(id);
+    (ch.power, ch.toughness)
+}
+
+fn life(s: &Scenario, player: usize) -> i32 {
+    s.game().state.players[player].life
+}
+
+fn set_life(s: &mut Scenario, player: usize, value: i32) {
+    s.game_mut().state.players[player].life = value;
+}
+
+fn library_size(s: &Scenario, player: usize) -> usize {
+    s.game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, PlayerId(player))
+        .len()
+}
+
+fn hand_size(s: &Scenario, player: usize) -> usize {
+    s.game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, PlayerId(player))
+        .len()
+}
+
+/// CR 119.5: the difference is gained or lost, rounded up from half of 20.
+#[test]
+fn result_the_endstone_sets_life_to_half() {
+    for (before, after) in [(17, 10), (4, 10), (10, 10)] {
+        let mut s = cohort(&["The Endstone", "Forest"]);
+        on_board(&mut s, "The Endstone");
+        set_life(&mut s, 0, before);
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(life(&s, 0), after, "{before}");
+    }
+}
+
+#[test]
+fn result_the_endstone_draws_for_a_land_played() {
+    let mut s = cohort(&["The Endstone", "Forest"]);
+    on_board(&mut s, "The Endstone");
+    clear_hand(&mut s, 0);
+    force_new_card_in_hand(&mut s, 0, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(&mut s, |a| matches!(a, Action::PlayLand { .. }));
+    settle(&mut s);
+    assert_eq!(hand_size(&s, 0), 1);
+}
+
+#[test]
+fn result_zero_point_ballad_bounds_toughness_and_returns_at_six() {
+    for x in [3, 6] {
+        let mut s = cohort(&["Zero Point Ballad", "Gray Ogre", "Craw Wurm"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Craw Wurm");
+        result_cast(&mut s, "Zero Point Ballad", "BBBBBBB");
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == x),
+        );
+        settle(&mut s);
+        assert_eq!(life(&s, 0), 20 - x as i32, "{x}");
+        assert_eq!(named(&s, 1, "Gray Ogre"), 0, "{x}");
+        // Craw Wurm's toughness is 4.
+        assert_eq!(named(&s, 1, "Craw Wurm"), usize::from(x < 4), "{x}");
+        if x >= 6 {
+            assert_eq!(
+                named(&s, 0, "Gray Ogre") + named(&s, 0, "Craw Wurm"),
+                1,
+                "one comes back under the caster"
+            );
+        }
+    }
+}
+
+/// "If they do" gives the Lander to Divert Disaster's controller.
+#[test]
+fn result_divert_disaster_pays_out_a_lander_only_when_paid() {
+    for pays in [true, false] {
+        let mut s = cohort(&["Divert Disaster", "Gray Ogre"]);
+        s.set_player_mana_pool(0, "RRRRR");
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        cast_card(&mut s, ogre);
+        let spell = top_spell(&s).object;
+        // The opponent holds the Disaster.
+        choose(&mut s, |a| matches!(a, Action::PassPriority { .. }));
+        s.set_player_mana_pool(1, "UU");
+        let disaster = force_new_card_in_hand(&mut s, 1, "Divert Disaster");
+        s.set_player_mana_pool(0, "RR");
+        cast_card(&mut s, disaster);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        for _ in 0..20 {
+            if has_action(&s, |a| matches!(a, Action::Decline { .. })) {
+                break;
+            }
+            s.step_action(0);
+        }
+        if pays {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(named(&s, 0, "Gray Ogre"), usize::from(pays));
+        assert_eq!(named(&s, 1, "Lander Token"), usize::from(pays));
+    }
+}
+
+/// CR 603.7: not this turn's end step, only the one on your next turn.
+#[test]
+fn result_kav_landseeker_sacrifices_its_lander_on_your_next_turn() {
+    let mut s = cohort(&["Kav Landseeker", "Forest"]);
+    enter_and_settle(&mut s, "Kav Landseeker");
+    assert_eq!(named(&s, 0, "Lander Token"), 1);
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Lander Token"), 1);
+    s.advance_to_active_step(1, StepKind::End);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Lander Token"), 1);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Lander Token"), 0);
+}
+
+/// CR 615.12: a shield counter comes off but combat damage is still dealt.
+#[test]
+fn result_frenzied_baloth_stops_combat_prevention_only() {
+    let mut s = cohort(&["Frenzied Baloth", "Gray Ogre", "Lightning Bolt"]);
+    let baloth = on_board(&mut s, "Frenzied Baloth");
+    let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let bystander = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, blocker, CounterKind::Shield, 1);
+    set_counters(&mut s, bystander, CounterKind::Shield, 1);
+    result_cast(&mut s, "Lightning Bolt", "R");
+    cost_target(&mut s, bystander);
+    settle(&mut s);
+    assert_eq!(
+        named(&s, 1, "Gray Ogre"),
+        2,
+        "noncombat damage is prevented"
+    );
+    clear_summoning_sickness(&mut s, baloth);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, baloth);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::DeclareBlocker {
+                attacker: Some(_),
+                ..
+            }
+        )
+    });
+    s.advance_to_step(StepKind::Main);
+    assert_eq!(named(&s, 1, "Gray Ogre"), 1);
+}
+
+#[test]
+fn result_sothera_exiles_for_each_death_and_returns_one() {
+    let mut s = cohort(&[
+        "Sothera, the Supervoid",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    on_board(&mut s, "Sothera, the Supervoid");
+    let mine = on_board(&mut s, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    result_cast(&mut s, "Lightning Bolt", "R");
+    cost_target(&mut s, mine);
+    settle(&mut s);
+    assert_eq!(named(&s, 1, "Hill Giant"), 0);
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Sothera, the Supervoid"), 0);
+    let returned = s.battlefield_permanents_named(0, "Hill Giant");
+    assert_eq!(returned.len(), 1);
+    assert_eq!(counters_of(&s, returned[0], CounterKind::PlusOnePlusOne), 2);
+}
+
+#[test]
+fn result_requiem_monolith_turns_damage_into_cards() {
+    let mut s = cohort(&["Requiem Monolith", "Hill Giant"]);
+    let monolith = on_board(&mut s, "Requiem Monolith");
+    let giant = on_board(&mut s, "Hill Giant");
+    let held = hand_size(&s, 0);
+    activate(&mut s, monolith, 0);
+    cost_target(&mut s, giant);
+    for _ in 0..20 {
+        if has_action(&s, |a| matches!(a, Action::PayCost { .. })) {
+            break;
+        }
+        s.step_action(0);
+    }
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(hand_size(&s, 0), held + 1);
+    assert_eq!(life(&s, 0), 19);
+}
+
+#[test]
+fn result_terrapact_intimidator_lets_the_opponent_choose() {
+    for accepts in [true, false] {
+        let mut s = cohort(&["Terrapact Intimidator", "Forest"]);
+        result_cast(&mut s, "Terrapact Intimidator", "RR");
+        for _ in 0..20 {
+            if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+                assert!(s.choose_target(Target::Player(PlayerId(1))));
+            } else if has_action(&s, |a| matches!(a, Action::Decline { .. })) {
+                break;
+            } else {
+                s.step_action(0);
+            }
+        }
+        if accepts {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        let kavu = s.battlefield_permanents_named(0, "Terrapact Intimidator")[0];
+        assert_eq!(named(&s, 0, "Lander Token"), if accepts { 2 } else { 0 });
+        assert_eq!(
+            counters_of(&s, kavu, CounterKind::PlusOnePlusOne),
+            if accepts { 0 } else { 2 }
+        );
+    }
+}
+
+#[test]
+fn result_cosmogoyf_counts_its_owners_exiled_cards() {
+    let mut s = cohort(&["Cosmogoyf", "Gray Ogre"]);
+    let goyf = on_board(&mut s, "Cosmogoyf");
+    assert_eq!(result_pt(&s, goyf), (0, 1));
+    for player in [0, 0, 1] {
+        let card = force_new_card_in_hand(&mut s, player, "Gray Ogre");
+        move_card(&mut s, card, ZoneType::Exile);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(result_pt(&s, goyf), (2, 3));
+}
+
+#[test]
+fn result_mutinous_massacre_destroys_a_parity_and_borrows_the_rest() {
+    let mut s = cohort(&["Mutinous Massacre", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre"); // mana value 3
+    s.force_permanent_on_battlefield(1, "Hill Giant"); // mana value 4
+    result_cast(&mut s, "Mutinous Massacre", "BBBRRRR");
+    for _ in 0..20 {
+        if has_action(&s, |a| matches!(a, Action::ChooseMode { .. })) {
+            break;
+        }
+        s.step_action(0);
+    }
+    // Odd.
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    settle(&mut s);
+    let survivors = (named(&s, 0, "Gray Ogre"), named(&s, 0, "Hill Giant"));
+    assert_eq!(named(&s, 1, "Gray Ogre") + named(&s, 1, "Hill Giant"), 0);
+    assert_eq!(survivors.0 + survivors.1, 1);
+}
+
+#[test]
+fn result_scout_for_survivors_returns_with_counters_under_the_total() {
+    let mut s = cohort(&["Scout for Survivors", "Savannah Lions", "Hill Giant"]);
+    let lion = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    result_cast(&mut s, "Scout for Survivors", "WWW");
+    assert!(!has_action(
+        &s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::GraveyardCard(card), .. } if *card == giant)
+    ));
+    assert!(s.choose_target(Target::GraveyardCard(lion)));
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    settle(&mut s);
+    let lion = s.battlefield_permanents_named(0, "Savannah Lions")[0];
+    assert_eq!(counters_of(&s, lion, CounterKind::PlusOnePlusOne), 1);
+}
+
+#[test]
+fn result_tezzeret_gains_loyalty_and_grows_artifact_creatures() {
+    let mut s = cohort(&["Tezzeret, Cruel Captain", "Sol Ring"]);
+    let tezzeret = enter_and_settle(&mut s, "Tezzeret, Cruel Captain");
+    let tezzeret = s.game().state.permanent_of(tezzeret).unwrap();
+    assert_eq!(counters_of(&s, tezzeret, CounterKind::Loyalty), 4);
+    enter_and_settle(&mut s, "Sol Ring");
+    assert_eq!(counters_of(&s, tezzeret, CounterKind::Loyalty), 5);
+}
+
+/// "Wasn't dealt damage" is read before the destruction.
+#[test]
+fn result_fallers_faithful_draws_for_an_unharmed_creature() {
+    let mut s = cohort(&["Faller's Faithful", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let held = hand_size(&s, 1);
+    let ogre = s.battlefield_permanents_named(1, "Gray Ogre")[0];
+    result_cast(&mut s, "Faller's Faithful", "BBB");
+    for _ in 0..20 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            break;
+        }
+        s.step_action(0);
+    }
+    cost_target(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(named(&s, 1, "Gray Ogre"), 0);
+    assert_eq!(hand_size(&s, 1), held + 2);
+}
+
+#[test]
+fn result_singularity_rupture_wraths_and_mills_the_targets() {
+    for targets in [0, 1] {
+        let mut s = cohort(&["Singularity Rupture", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let before = library_size(&s, 1);
+        result_cast(&mut s, "Singularity Rupture", "UBBBBB");
+        if targets == 1 {
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+        }
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(named(&s, 1, "Gray Ogre"), 0, "{targets}");
+        assert_eq!(
+            library_size(&s, 1),
+            before - targets * (before / 2),
+            "{targets}"
+        );
+    }
+}
+
+#[test]
+fn result_chorale_of_the_void_steals_an_attacker_then_leaves() {
+    let mut s = cohort(&["Chorale of the Void", "Gray Ogre", "Hill Giant"]);
+    let host = on_board(&mut s, "Gray Ogre");
+    clear_summoning_sickness(&mut s, host);
+    let theirs = plant_in_graveyard(&mut s, 1, "Hill Giant");
+    result_cast(&mut s, "Chorale of the Void", "BBBB");
+    cost_target(&mut s, host);
+    settle(&mut s);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, host);
+    for _ in 0..20 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::GraveyardCard(theirs)));
+            break;
+        }
+        s.step_action(0);
+    }
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Hill Giant"), 1);
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Chorale of the Void"), 0);
+}
+
+/// Both tokens of a doubled creation are "that token" (CR 614.1a, 603.7c).
+#[test]
+fn result_kav_landseeker_sacrifices_every_token_it_made() {
+    let mut s = cohort(&["Kav Landseeker", "Exalted Sunborn"]);
+    on_board(&mut s, "Exalted Sunborn");
+    enter_and_settle(&mut s, "Kav Landseeker");
+    assert_eq!(named(&s, 0, "Lander Token"), 2);
+    // Entered on the opponent's turn: the next turn of yours is the one.
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Lander Token"), 2);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Lander Token"), 0);
+}
+
+#[test]
+fn result_kav_landseeker_sacrifices_a_moonlit_copy() {
+    let mut s = cohort(&["Kav Landseeker", "Moonlit Meditation", "Hill Giant"]);
+    let host = on_board(&mut s, "Hill Giant");
+    meditate(&mut s, host);
+    tokens_cast(&mut s, "Kav Landseeker");
+    accept_replacement(&mut s);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Hill Giant"), 2);
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Hill Giant"), 1);
+}
+
+#[test]
+fn result_fallers_faithful_draws_nothing_for_a_wounded_creature() {
+    let mut s = cohort(&["Faller's Faithful", "Hill Giant", "Shock"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    result_cast(&mut s, "Shock", "R");
+    cost_target(&mut s, giant);
+    settle(&mut s);
+    let held = hand_size(&s, 1);
+    result_cast(&mut s, "Faller's Faithful", "BBB");
+    for _ in 0..20 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            break;
+        }
+        s.step_action(0);
+    }
+    cost_target(&mut s, giant);
+    settle(&mut s);
+    assert_eq!(named(&s, 1, "Hill Giant"), 0);
+    assert_eq!(hand_size(&s, 1), held);
+}
+
+/// X = 0 destroys only toughness 0 or less, and loses no life.
+#[test]
+fn result_zero_point_ballad_at_zero_spares_every_living_creature() {
+    let mut s = cohort(&["Zero Point Ballad", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    result_cast(&mut s, "Zero Point Ballad", "B");
+    if has_action(&s, |a| matches!(a, Action::ChooseMode { .. })) {
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    }
+    settle(&mut s);
+    assert_eq!((named(&s, 1, "Gray Ogre"), life(&s, 0)), (1, 20));
+}
+
+/// The emblem animates a noncreature artifact as a 0/0 Robot with its
+/// counters, and leaves a creature's own size alone.
+#[test]
+fn result_tezzeret_emblem_animates_a_noncreature_artifact() {
+    let mut s = cohort(&["Tezzeret, Cruel Captain", "Sol Ring"]);
+    let tezzeret = enter_and_settle(&mut s, "Tezzeret, Cruel Captain");
+    let tezzeret = s.game().state.permanent_of(tezzeret).unwrap();
+    set_counters(&mut s, tezzeret, CounterKind::Loyalty, 7);
+    let ring = on_board(&mut s, "Sol Ring");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, tezzeret, 2);
+    settle(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    cost_target(&mut s, ring);
+    settle(&mut s);
+    assert_eq!(result_pt(&s, ring), (3, 3));
+}
