@@ -35,6 +35,7 @@ use managym::{
         payment::{How, Toward},
         permanent::CounterKind,
         player::ManaPayment,
+        stack_object::StackObject,
     },
 };
 
@@ -9621,7 +9622,7 @@ fn soul_immolation_blights_x_up_to_the_greatest_toughness() {
     assert!(s.game().state.permanents[theirs].is_none());
 }
 
-/// Celestial Reunion offers one behold per shared creature type, and puts a
+/// Celestial Reunion offers each shared creature type, and puts a
 /// found creature of that type onto the battlefield.
 #[test]
 fn celestial_reunion_puts_a_creature_of_the_chosen_type_onto_the_battlefield() {
@@ -10683,4 +10684,326 @@ fn twilight_diviner_token_has_the_enters_ability() {
     resolve_everything(&mut s);
     assert_eq!(battlefield_count(&s, 0, "Elder Auntie"), 2);
     assert_eq!(battlefield_count(&s, 0, "Goblin Token"), 2);
+}
+
+/// With Changelings every creature type is payable (CR 702.73a); the choice is
+/// grouped so no prompt outgrows the action space.
+#[test]
+fn celestial_reunion_pages_every_creature_type() {
+    let mut s = five_color_setup(&["Celestial Reunion", "Changeling Wayfinder"]);
+    for _ in 0..2 {
+        force_new_card_in_hand(&mut s, 0, "Changeling Wayfinder");
+    }
+    cast_new(&mut s, 0, "Celestial Reunion");
+    choose_mode(&mut s, 0);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    let pages = offer_labels(&s);
+    assert!(pages.len() > 1 && pages.len() <= 64, "{pages:?}");
+    let page = pages
+        .iter()
+        .position(|label| {
+            let (first, last) = label
+                .strip_prefix("Types ")
+                .and_then(|range| range.split_once(" through "))
+                .unwrap_or_else(|| panic!("not a page: {label}"));
+            first <= "Ogre" && "Ogre" <= last
+        })
+        .expect("a page holds Ogre");
+    choose_mode(&mut s, page);
+    let types = offer_labels(&s);
+    assert!(types.len() <= 64, "{types:?}");
+    let ogre = types
+        .iter()
+        .position(|label| label == "Choose Ogre")
+        .unwrap();
+    choose_mode(&mut s, ogre);
+    for _ in 0..2 {
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    }
+    pay_rest(&mut s);
+    assert_eq!(top_spell(&s).spent.creature_type(), Some("Ogre"));
+}
+
+/// CR 707.10: a copy keeps the paid behold and the chosen type.
+#[test]
+fn celestial_reunion_copy_keeps_the_chosen_type() {
+    let mut s = five_color_setup(&["Celestial Reunion", "Llanowar Elves", "Raiding Schemes"]);
+    s.force_permanent_on_battlefield(0, "Raiding Schemes");
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    cast_new(&mut s, 0, "Celestial Reunion");
+    choose_mode(&mut s, 1);
+    for _ in 0..12 {
+        if s.game().pending_choice.is_none() {
+            break;
+        }
+        let labels = offer_labels(&s);
+        if let Some(elf) = labels.iter().position(|label| label == "Choose Elf") {
+            choose_mode(&mut s, elf);
+        } else if has_action(&s, |a| matches!(a, Action::PayCost { .. })) {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        }
+    }
+    pay_rest(&mut s);
+    // The conspire trigger.
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2, "the copy");
+    assert_eq!(top_spell(&s).spent.creature_type(), Some("Elf"));
+}
+
+/// CR 105.2, 702.78a: each tapped creature shares one of the spell's colors,
+/// and the copy of a permanent spell is not a created token (CR 608.3f).
+#[test]
+fn raiding_schemes_multicolor_copy_is_not_created() {
+    let mut s = five_color_unfunded_setup(&["Raiding Schemes", "Gray Ogre", "Llanowar Elves"]);
+    s.force_permanent_on_battlefield(0, "Raiding Schemes");
+    let red = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let green = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let second = force_new_card_in_hand(&mut s, 0, "Raiding Schemes");
+    s.set_player_mana_pool(0, "RGGGG");
+    cast_card(&mut s, second);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    for _ in 0..4 {
+        if s.game().pending_choice.is_none() {
+            break;
+        }
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    }
+    assert!(tapped(&s, red) && tapped(&s, green));
+    resolve_everything_keeping_targets(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Raiding Schemes"), 3);
+    assert!(!s.game().state.turn.history[0].created_tokens);
+}
+
+#[test]
+fn raiding_schemes_gives_colorless_spells_nothing_to_share() {
+    let mut s = five_color_setup(&["Raiding Schemes", "Mirrormind Crown", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Raiding Schemes");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast_new(&mut s, 0, "Mirrormind Crown");
+    assert!(!asked_to_conspire(&s));
+}
+
+/// A creature tapped to conspire can't also convoke.
+#[test]
+fn raiding_schemes_conspire_and_convoke_tap_different_creatures() {
+    for lions in [2, 3] {
+        let mut s = five_color_unfunded_setup(&["Raiding Schemes", "Winnowing", "Savannah Lions"]);
+        s.force_permanent_on_battlefield(0, "Raiding Schemes");
+        let lions: Vec<_> = (0..lions)
+            .map(|_| s.force_permanent_on_battlefield(0, "Savannah Lions"))
+            .collect();
+        let winnowing = force_new_card_in_hand(&mut s, 0, "Winnowing");
+        // Five of the six mana: one creature must convoke.
+        s.set_player_mana_pool(0, "WWWWW");
+        cast_card(&mut s, winnowing);
+        assert_eq!(asked_to_conspire(&s), lions.len() == 3);
+        if lions.len() == 2 {
+            continue;
+        }
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        for _ in 0..8 {
+            if s.game().pending_choice.is_none() {
+                break;
+            }
+            if has_action(&s, |a| matches!(a, Action::SelectCard { .. })) {
+                choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            } else {
+                pay_rest(&mut s);
+            }
+        }
+        assert_eq!(tapped_count(&s, &lions), 3);
+    }
+}
+
+/// Vivid's per-color slots are matched as a whole: a hybrid blue-red card and a
+/// red card are both exiled, whichever is picked first.
+#[test]
+fn sanar_assigns_multicolored_cards_to_either_color() {
+    for first in [0, 1] {
+        let mut s = five_color_setup(&["Sanar, Innovative First-Year", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Sanar, Innovative First-Year");
+        next_first_main(&mut s);
+        let top = pin_top(&mut s, &["Sanar, Innovative First-Year", "Lightning Bolt"]);
+        resolve_top(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top[first]);
+        assert_eq!(offered_cards(&s), [top[1 - first]]);
+        select_card(&mut s, top[1 - first]);
+        settle(&mut s);
+        for card in top {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+    }
+}
+
+/// CR 115.9a counts each time anything became a target: none, two objects,
+/// or one player twice is not "a single target".
+#[test]
+fn spinerock_tyrant_ignores_spells_without_a_single_target() {
+    for name in ["Divination", "Arc Trail", "Ashling's Command"] {
+        let mut s = five_color_setup(&["Spinerock Tyrant", name]);
+        s.force_permanent_on_battlefield(0, "Spinerock Tyrant");
+        cast_new(&mut s, 0, name);
+        if name == "Ashling's Command" {
+            // "Target player draws two cards" and "... creates two Treasures".
+            choose_mode(&mut s, 1);
+            choose_mode(&mut s, 2);
+        }
+        for _ in 0..4 {
+            if s.action_space().kind != ActionSpaceKind::ChooseTarget {
+                break;
+            }
+            let target = match name {
+                "Arc Trail" => offered_targets(&s)[0],
+                _ => Target::Player(PlayerId(0)),
+            };
+            assert!(s.choose_target(target), "{:?}", s.action_space());
+        }
+        pay_rest(&mut s);
+        assert_eq!(s.game().state.stack_objects.len(), 1, "{name}");
+        assert!(s.game().state.pending_triggers.is_empty(), "{name}");
+    }
+}
+
+/// The copy is made from last known information when the original is gone.
+#[test]
+fn spinerock_tyrant_copies_a_countered_spell_with_wither() {
+    let mut s = five_color_setup(&["Spinerock Tyrant", "Lightning Bolt", "Counterspell"]);
+    s.force_permanent_on_battlefield(0, "Spinerock Tyrant");
+    let theirs = s.force_permanent_on_battlefield(1, "Spinerock Tyrant");
+    let bolt = cast_new(&mut s, 0, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    pay_rest(&mut s);
+    let spell = s
+        .game()
+        .state
+        .stack_objects
+        .iter()
+        .find_map(|item| match item {
+            StackObject::Spell(spell) => Some(spell.object),
+            _ => None,
+        })
+        .expect("the Bolt is on the stack");
+    let counter = force_new_card_in_hand(&mut s, 0, "Counterspell");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    pay_rest(&mut s);
+    // Counterspell has a single target too: decline that trigger, then
+    // resolve the counter.
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    resolve_top(&mut s);
+    let bolt = now(&s, bolt);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, theirs, CounterKind::MinusOneMinusOne), 3);
+}
+
+/// The three counters may come from several creatures and be of several kinds.
+#[test]
+fn dawnhand_dissident_removes_mixed_counters_from_several_creatures() {
+    let mut s = five_color_setup(&[
+        "Dawnhand Dissident",
+        "Wall of Stone",
+        "Hill Giant",
+        "Savannah Lions",
+    ]);
+    let dissident = s.force_permanent_on_battlefield(0, "Dawnhand Dissident");
+    let wall = s.force_permanent_on_battlefield(0, "Wall of Stone");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, dissident);
+    let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    activate(&mut s, dissident, 1);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(lions)));
+    let holder = card_of(&s, wall);
+    select_card(&mut s, holder);
+    resolve_everything(&mut s);
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 1);
+    let lions = now(&s, lions);
+    assert!(castable(&mut s, lions));
+    cast_card(&mut s, lions);
+    spend_colorless(&mut s);
+    for _ in 0..8 {
+        if s.game().pending_choice.is_none() {
+            break;
+        }
+        if has_action(&s, |a| matches!(a, Action::SelectCard { .. })) {
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        } else {
+            choose_mode(&mut s, 0);
+        }
+        spend_colorless(&mut s);
+    }
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Savannah Lions"), 1);
+    assert_eq!(counters_of(&s, wall, CounterKind::MinusOneMinusOne), 0);
+    assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// A spell whose only target is gone doesn't resolve (CR 608.2b), so it is
+/// put into the graveyard with no dream counter.
+#[test]
+fn goliath_daydreamer_leaves_a_fizzled_spell_in_the_graveyard() {
+    let mut s = five_color_setup(&["Goliath Daydreamer", "Lightning Bolt", "Llanowar Elves"]);
+    s.force_permanent_on_battlefield(0, "Goliath Daydreamer");
+    let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let first = cast_new(&mut s, 0, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(elves)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    cast_new(&mut s, 0, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(elves)));
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    let first = now(&s, first);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Graveyard));
+}
+
+/// Two creatures returning together trigger once; its controller picks which
+/// to copy.
+#[test]
+fn twilight_diviner_copies_one_of_two_simultaneous_entrants() {
+    let mut s = five_color_setup(&[
+        "Twilight Diviner",
+        "Bloodline Bidding",
+        "Llanowar Elves",
+        "Dawnhand Eulogist",
+    ]);
+    s.force_permanent_on_battlefield(0, "Twilight Diviner");
+    plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    plant_in_graveyard(&mut s, 0, "Dawnhand Eulogist");
+    cast_new(&mut s, 0, "Bloodline Bidding");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Elf");
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        }
+    }
+    resolve_top(&mut s);
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        }
+    }
+    if s.action_space().kind == ActionSpaceKind::Priority {
+        resolve_top(&mut s);
+    }
+    assert_eq!(offered_cards(&s).len(), 2, "{:?}", s.action_space());
+    let pick = offered_cards(&s)[0];
+    select_card(&mut s, pick);
+    resolve_everything(&mut s);
+    let copies =
+        battlefield_count(&s, 0, "Llanowar Elves") + battlefield_count(&s, 0, "Dawnhand Eulogist");
+    assert_eq!(copies, 3);
 }

@@ -3650,9 +3650,17 @@ impl Game {
         payment: &Payment,
     ) -> Vec<PermanentId> {
         let mut candidates = self.waterbend_candidates(player);
-        if let Some(source) = payment.tapped_source() {
-            candidates.retain(|candidate| *candidate != source);
-        }
+        let source = payment.tapped_source();
+        // A permanent chosen for a counted tap cost (conspire, station) stays
+        // untapped until the costs are made, and is spoken for.
+        let chosen: Vec<_> = payment
+            .receipt
+            .contributions()
+            .iter()
+            .filter(|paid| paid.how == How::Tapped && paid.toward.is_counted_tap())
+            .filter_map(|paid| self.state.permanent_of(paid.object))
+            .collect();
+        candidates.retain(|candidate| Some(*candidate) != source && !chosen.contains(candidate));
         candidates
     }
 
