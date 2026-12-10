@@ -3214,14 +3214,16 @@ impl Game {
 
     /// Own replacements of the face that would enter, as it would exist on
     /// the battlefield (CR 614.12): a static ability that removes its
-    /// abilities (an ability loss, or a basic land type, CR 305.7) leaves it
-    /// none. Other permanents can still replace the same entry.
+    /// abilities (an ability loss, or a basic land type, CR 305.7), or the
+    /// effect putting it there (CR 611.2e), leaves it none. Other permanents can still replace the same entry.
     fn own_entry_replacements(&self, entering: &ProspectiveEntry<'_>) -> &[ReplacementEffect] {
         let Some(face) = self.battlefield_entry_face(entering.object, entering.entry) else {
             return &[];
         };
         if !face.replacement_effects.is_empty()
-            && (self.layer_board().removes_abilities || !face.statics.is_empty())
+            && (self.layer_board().removes_abilities
+                || !face.statics.is_empty()
+                || entering.entry.entry_modifications.is_some())
             && entering
                 .replacement_view()
                 .is_some_and(|(_, view)| view.printed_replacements(face).is_empty())

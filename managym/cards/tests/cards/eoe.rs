@@ -5047,3 +5047,318 @@ fn cost_mmmenon_mana_is_for_spells_outside_the_hand() {
     s.force_permanent_on_battlefield(0, "Island");
     assert!(!offers_ability(&mut s, forge, 2));
 }
+
+fn exact_power(s: &Scenario, id: PermanentId) -> i32 {
+    s.game().characteristics(id).power
+}
+
+/// Cast a fresh card from hand and stop at its first target choice or settle.
+fn exact_cast(s: &mut Scenario, name: &str, targets: &[PermanentId]) {
+    let card = force_new_card_in_hand(s, 0, name);
+    cast_card(s, card);
+    for &target in targets {
+        assert!(s.choose_target(Target::Permanent(target)), "{name}");
+    }
+}
+
+#[test]
+fn exact_xu_ifit_returns_a_bare_skeleton() {
+    for name in ["Dockworker Drone", "Mouth of the Storm"] {
+        let mut s = cohort(&[
+            "Xu-Ifit, Osteoharmonist",
+            name,
+            "Gray Ogre",
+            "Systems Override",
+        ]);
+        let xu = on_board(&mut s, "Xu-Ifit, Osteoharmonist");
+        clear_summoning_sickness(&mut s, xu);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = crate::support::inspect::library_card(&s, 0, name);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        let card = crate::support::inspect::now(&s, card);
+        activate(&mut s, xu, 0);
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+        settle(&mut s);
+        let returned = s.battlefield_permanents_named(0, name)[0];
+        // No entry counters and no entry trigger: the abilities never existed.
+        assert_eq!(counters_of(&s, returned, CounterKind::PlusOnePlusOne), 0);
+        assert_eq!(exact_power(&s, ogre), 2);
+        let types = s.game().characteristics(returned);
+        assert!(
+            types.subtypes.iter().any(|t| t.as_str() == "Skeleton"),
+            "{name}"
+        );
+        assert!(!types.keywords.has(Keyword::Flying));
+        // Abilities gained afterwards stay.
+        exact_cast(&mut s, "Systems Override", &[returned]);
+        settle(&mut s);
+        assert!(s
+            .game()
+            .characteristics(returned)
+            .keywords
+            .has(Keyword::Haste));
+    }
+}
+
+/// Syr Vondam grows for other creatures that die or are exiled, and its own
+/// departure destroys something only at power 4 or more, as it last existed.
+#[test]
+fn exact_syr_vondam_reads_its_departing_power() {
+    for (counters, zone) in [
+        (0, ZoneType::Graveyard),
+        (1, ZoneType::Exile),
+        (2, ZoneType::Graveyard),
+        (3, ZoneType::Exile),
+    ] {
+        let mut s = cohort(&["Syr Vondam, Sunstar Exemplar", "Gray Ogre", "Hill Giant"]);
+        let syr = on_board(&mut s, "Syr Vondam, Sunstar Exemplar");
+        set_counters(&mut s, syr, CounterKind::PlusOnePlusOne, counters);
+        let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let victim_card = card_of(&s, victim);
+        let syr_card = exact_object(&s, syr);
+        move_card(&mut s, syr_card, zone);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if !s.game().state.pending_triggers.is_empty() {
+            s.pass_priority();
+        }
+        if counters >= 2 {
+            assert!(s.choose_target(Target::Permanent(victim)), "{counters}");
+        }
+        settle(&mut s);
+        let expected = if counters >= 2 {
+            ZoneType::Graveyard
+        } else {
+            ZoneType::Battlefield
+        };
+        assert_eq!(zone_of(&s, victim_card), Some(expected), "{counters}");
+    }
+}
+
+#[test]
+fn exact_syr_vondam_counts_each_other_creature_you_lose() {
+    let mut s = cohort(&[
+        "Syr Vondam, Sunstar Exemplar",
+        "Gray Ogre",
+        "Hill Giant",
+        "Pyroclasm",
+    ]);
+    let syr = on_board(&mut s, "Syr Vondam, Sunstar Exemplar");
+    set_counters(&mut s, syr, CounterKind::PlusOnePlusOne, 2);
+    on_board(&mut s, "Gray Ogre");
+    on_board(&mut s, "Gray Ogre");
+    let life = s.life(0);
+    exact_cast(&mut s, "Pyroclasm", &[]);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, syr, CounterKind::PlusOnePlusOne), 4);
+    assert_eq!(s.life(0), life + 2);
+
+    // Exile from the battlefield counts; exile from a graveyard does not.
+    let giant = on_board(&mut s, "Hill Giant");
+    let card = exact_object(&s, giant);
+    move_and_settle(&mut s, card, ZoneType::Exile);
+    assert_eq!(counters_of(&s, syr, CounterKind::PlusOnePlusOne), 5);
+    let dead = crate::support::inspect::library_card(&s, 0, "Hill Giant");
+    move_card(&mut s, dead, ZoneType::Graveyard);
+    let dead = crate::support::inspect::now(&s, dead);
+    move_and_settle(&mut s, dead, ZoneType::Exile);
+    assert_eq!(counters_of(&s, syr, CounterKind::PlusOnePlusOne), 5);
+}
+
+#[test]
+fn exact_systems_override_charges_a_spacecraft_then_takes_ten() {
+    for loading_zone in [false, true] {
+        let mut s = cohort(&["Systems Override", "Wurmwall Sweeper", "Loading Zone"]);
+        let ship = s.force_permanent_on_battlefield(1, "Wurmwall Sweeper");
+        set_counters(&mut s, ship, CounterKind::Charge, 3);
+        s.game_mut().state.permanents[ship].as_mut().unwrap().tapped = true;
+        if loading_zone {
+            on_board(&mut s, "Loading Zone");
+        }
+        exact_cast(&mut s, "Systems Override", &[ship]);
+        settle(&mut s);
+        let added = if loading_zone { 20 } else { 10 };
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Wurmwall Sweeper"),
+            [ship]
+        );
+        assert!(!tapped(&s, ship));
+        assert_eq!(counters_of(&s, ship, CounterKind::Charge), 3 + added);
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, ship, CounterKind::Charge), 3 + added - 10);
+        s.advance_to_active_step(1, StepKind::Main);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Wurmwall Sweeper"),
+            [ship]
+        );
+    }
+}
+
+#[test]
+fn exact_tractor_beam_holds_until_the_aura_leaves() {
+    for name in ["Gray Ogre", "Wurmwall Sweeper"] {
+        let mut s = cohort(&["Tractor Beam", name]);
+        let host = s.force_permanent_on_battlefield(1, name);
+        exact_cast(&mut s, "Tractor Beam", &[host]);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, name), [host]);
+        assert!(tapped(&s, host));
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(tapped(&s, host), "no untap in its controller's untap step");
+        let aura = s.battlefield_permanents_named(0, "Tractor Beam")[0];
+        let aura = exact_object(&s, aura);
+        move_and_settle(&mut s, aura, ZoneType::Graveyard);
+        assert_eq!(s.battlefield_permanents_named(1, name), [host]);
+    }
+}
+
+/// The creatures are fixed as the trigger resolves and stay small through the
+/// opponent's turn.
+#[test]
+fn exact_mouth_of_the_storm_shrinks_a_locked_set() {
+    let mut s = cohort(&["Mouth of the Storm", "Gray Ogre"]);
+    let mine = on_board(&mut s, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    exact_cast(&mut s, "Mouth of the Storm", &[]);
+    settle(&mut s);
+    let later = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert_eq!(
+        [mine, theirs, later].map(|id| exact_power(&s, id)),
+        [2, -1, 2]
+    );
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(exact_power(&s, theirs), -1);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(exact_power(&s, theirs), 2);
+}
+
+/// The departing permanent deals its mana value; an artifact counts too, and
+/// the put is optional.
+#[test]
+fn exact_terminal_velocity_explodes_as_it_leaves() {
+    for name in [Some("Hill Giant"), Some("Sol Ring"), None] {
+        let mut s = cohort(&["Terminal Velocity", "Hill Giant", "Sol Ring", "Craw Wurm"]);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let chosen = force_new_card_in_hand(&mut s, 0, name.unwrap_or("Hill Giant"));
+        exact_cast(&mut s, "Terminal Velocity", &[]);
+        for _ in 0..4 {
+            if !offered_cards(&s).is_empty() {
+                break;
+            }
+            s.pass_priority();
+        }
+        if name.is_none() {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            settle(&mut s);
+            assert_eq!(zone_of(&s, chosen), Some(ZoneType::Hand));
+            continue;
+        }
+        select_card(&mut s, chosen);
+        settle(&mut s);
+        let name = name.unwrap();
+        let put = s.battlefield_permanents_named(0, name)[0];
+        assert!(s.game().characteristics(put).keywords.has(Keyword::Haste));
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(named(&s, 0, name), 0);
+        // Hill Giant's 4 kills the 6/4 Wurm; Sol Ring's 1 only marks it.
+        let damage = s.game().state.permanents[wurm]
+            .as_ref()
+            .map(|wurm| wurm.damage);
+        assert_eq!(damage, (name == "Sol Ring").then_some(1));
+    }
+}
+
+#[test]
+fn exact_dockworker_drone_passes_on_every_counter() {
+    let mut s = cohort(&["Dockworker Drone", "Gray Ogre"]);
+    let ogre = on_board(&mut s, "Gray Ogre");
+    exact_cast(&mut s, "Dockworker Drone", &[]);
+    settle(&mut s);
+    let drone = s.battlefield_permanents_named(0, "Dockworker Drone")[0];
+    assert_eq!(counters_of(&s, drone, CounterKind::PlusOnePlusOne), 1);
+    set_counters(&mut s, drone, CounterKind::Charge, 2);
+    let card = exact_object(&s, drone);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if !s.game().state.pending_triggers.is_empty() {
+        s.pass_priority();
+    }
+    // The only legal target folds into the trigger.
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, ogre, CounterKind::Charge), 2);
+}
+
+/// "Until this leaves": the card returns when the source does, nothing is
+/// exiled if the source left first, and a token never returns.
+#[test]
+fn exact_seam_rip_exiles_only_while_it_stays() {
+    for gone_early in [false, true] {
+        let mut s = cohort(&["Seam Rip", "Gray Ogre", "Sol Ring"]);
+        s.force_permanent_on_battlefield(1, "Sol Ring");
+        // The Ogre's mana value is 3, so the Ring is the only legal target.
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let rip = crate::support::inspect::library_card(&s, 0, "Seam Rip");
+        move_card(&mut s, rip, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        if gone_early {
+            let rip = crate::support::inspect::now(&s, rip);
+            move_card(&mut s, rip, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        assert_eq!(named_by(&s, 1, "Gray Ogre"), 1);
+        assert_eq!(named_by(&s, 1, "Sol Ring"), usize::from(gone_early));
+        if !gone_early {
+            let rip = crate::support::inspect::now(&s, rip);
+            move_and_settle(&mut s, rip, ZoneType::Graveyard);
+            assert_eq!(named_by(&s, 1, "Sol Ring"), 1);
+        }
+    }
+}
+
+fn named_by(s: &Scenario, player: usize, name: &str) -> usize {
+    s.battlefield_permanents_named(player, name).len()
+}
+
+/// The sweep takes every cheap artifact and creature; the activation buries
+/// them for good, one Robot each, and sacrifices the Starcage.
+#[test]
+fn exact_pinnacle_starcage_turns_the_exiled_into_robots() {
+    for bury in [false, true] {
+        let mut s = cohort(&[
+            "Pinnacle Starcage",
+            "Sol Ring",
+            "Dockworker Drone",
+            "Hill Giant",
+        ]);
+        on_board(&mut s, "Sol Ring");
+        s.force_permanent_on_battlefield(1, "Dockworker Drone");
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        exact_cast(&mut s, "Pinnacle Starcage", &[]);
+        settle(&mut s);
+        assert_eq!(named(&s, 0, "Sol Ring"), 0);
+        assert_eq!(named_by(&s, 1, "Dockworker Drone"), 0);
+        assert_eq!(named_by(&s, 1, "Hill Giant"), 1);
+        let cage = s.battlefield_permanents_named(0, "Pinnacle Starcage")[0];
+        if bury {
+            s.set_player_mana_pool(0, "WWWWWWWW");
+            activate(&mut s, cage, 0);
+            settle(&mut s);
+            assert_eq!(named(&s, 0, "Pinnacle Starcage"), 0);
+            assert_eq!(named(&s, 0, "Robot Token"), 2);
+            assert_eq!(named(&s, 0, "Sol Ring"), 0);
+        } else {
+            let object = exact_object(&s, cage);
+            move_and_settle(&mut s, object, ZoneType::Graveyard);
+            assert_eq!(named(&s, 0, "Sol Ring"), 1);
+            assert_eq!(named_by(&s, 1, "Dockworker Drone"), 1);
+        }
+    }
+}
+
+fn exact_object(s: &Scenario, id: PermanentId) -> managym::state::game_object::ObjectId {
+    s.game().state.permanents[id].as_ref().unwrap().object
+}

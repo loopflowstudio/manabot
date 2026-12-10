@@ -833,6 +833,42 @@
     "text_box": "You draw two cards and lose 2 life.\nVoid — If a nonland permanent left the battlefield this turn or a spell was warped this turn, instead you draw two cards and each opponent loses 2 life."
   },
   {
+    "key": "eoe.dockworker_drone",
+    "scryfall_id": "eeff069f-427b-42ad-afb1-36f0e547fb74",
+    "name": "Dockworker Drone",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Robot"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "PutCountersFrom", "from": "This", "on": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": 1}
+    ],
+    "text_box": "This creature enters with a +1/+1 counter on it.\nWhen this creature dies, put its counters on target creature you control."
+  },
+  {
     "key": "eoe.drill_too_deep",
     "scryfall_id": "b9d3b6e8-47c8-49e3-b204-8b659e127bde",
     "name": "Drill Too Deep",
@@ -2455,6 +2491,41 @@
     "text_box": "Defender"
   },
   {
+    "key": "eoe.mouth_of_the_storm",
+    "scryfall_id": "380f16d6-ad43-4e0d-9645-6abde6248182",
+    "name": "Mouth of the Storm",
+    "mana_cost": "{6}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": -3, "toughness": 0}},
+              "duration": "UntilYourNextTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{2}"}}],
+    "text_box": "Flying\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nWhen this creature enters, creatures your opponents control get -3/-0 until your next turn."
+  },
+  {
     "key": "eoe.nova_hellkite",
     "scryfall_id": "424af0d0-398c-4d78-9ad5-2171bf1bcbd1",
     "name": "Nova Hellkite",
@@ -2645,6 +2716,50 @@
       }
     ],
     "text_box": "When this Spacecraft enters, it deals 10 damage to up to one target creature.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 7+.)\n7+ | Flying"
+  },
+  {
+    "key": "eoe.pinnacle_starcage",
+    "scryfall_id": "b1f40c4c-a955-4d9c-8225-251fa4159124",
+    "name": "Pinnacle Starcage",
+    "mana_cost": "{1}{W}{W}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "card_types_any": ["Artifact", "Creature"],
+                  "max_mana_value": 2
+                }
+              },
+              "to": "Exile",
+              "linked": "UntilSourceLeaves"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{6}{W}{W}",
+        "effects": [
+          {"effect": "Move", "what": "ExiledWithSource", "to": "Graveyard"},
+          {
+            "effect": "CreateToken",
+            "token": "token.robot_2_2",
+            "count": {"value": "Objects", "of": "Moved", "in_zone": "Graveyard"}
+          },
+          {"effect": "Sacrifice", "what": "This"}
+        ]
+      }
+    ],
+    "text_box": "When this artifact enters, exile all artifacts and creatures with mana value 2 or less until this artifact leaves the battlefield.\n{6}{W}{W}: Put each card exiled with this artifact into its owner's graveyard, then create a 2/2 colorless Robot artifact creature token for each card put into a graveyard this way. Sacrifice this artifact."
   },
   {
     "key": "eoe.plasma_bolt",
@@ -3005,6 +3120,35 @@
       {"effect": "CreateToken", "token": "token.lander", "count": 1}
     ],
     "text_box": "As an additional cost to cast this spell, sacrifice an artifact or creature.\nReturn target creature or Spacecraft card with mana value 5 or less from your graveyard to the battlefield. Then create a Lander token. (It's an artifact with \"{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\")"
+  },
+  {
+    "key": "eoe.seam_rip",
+    "scryfall_id": "9d298847-2d02-4593-b4d3-c5b722edac1e",
+    "name": "Seam Rip",
+    "mana_cost": "{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "none_of": [{"card_type": "Land"}],
+                "max_mana_value": 2
+              },
+              "to": "Exile",
+              "linked": "UntilSourceLeaves"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, exile target nonland permanent an opponent controls with mana value 2 or less until this enchantment leaves the battlefield."
   },
   {
     "key": "eoe.secluded_starforge",
@@ -3802,6 +3946,135 @@
     "text_box": "Station (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 9+.)\n2+ | At the beginning of combat on your turn, up to one other target artifact you control becomes an artifact creature with base power and toughness 2/2 and gains flying until end of turn.\n9+ | Flying, vigilance"
   },
   {
+    "key": "eoe.syr_vondam_sunstar_exemplar",
+    "scryfall_id": "49554198-549b-4066-86ce-77a03fda0a2f",
+    "name": "Syr Vondam, Sunstar Exemplar",
+    "mana_cost": "{W}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["vigilance", "menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "Dies",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Creature"},
+                    "another": true
+                  }
+                }
+              },
+              {
+                "when": "LeavesTheBattlefield",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Creature"},
+                    "another": true
+                  }
+                },
+                "to": "Exile"
+              }
+            ]
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+            {"effect": "GainLife", "amount": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "Dies", "subject": "This"},
+              {"when": "LeavesTheBattlefield", "subject": "This", "to": "Exile"}
+            ]
+          },
+          "intervening_if": {"if": "SourceMatches", "min_power": 4},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Vigilance, menace\nWhenever another creature you control dies or is put into exile, put a +1/+1 counter on Syr Vondam and you gain 1 life.\nWhen Syr Vondam dies or is put into exile while its power is 4 or greater, destroy up to one target nonland permanent."
+  },
+  {
+    "key": "eoe.systems_override",
+    "scryfall_id": "2a34c71b-8d3c-435b-9cf8-4902f997d10d",
+    "name": "Systems Override",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Creature"]},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "GainControl", "player": "You", "what": "Target", "duration": "EndOfTurn"},
+          {"effect": "Untap", "what": "Target"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "If",
+            "condition": {"if": "TargetMatches", "predicate": {"subtype": "Spacecraft"}},
+            "then": [
+              {"effect": "PutCounters", "on": "Target", "kind": "charge", "amount": 10},
+              {
+                "effect": "If",
+                "condition": "CountersPut",
+                "then": [
+                  {
+                    "effect": "CreateDelayedTrigger",
+                    "event": {"EndStep": {}},
+                    "frequency": "Once",
+                    "expiry": "Never",
+                    "remember": "Target",
+                    "program": [
+                      {
+                        "effect": "Repeat",
+                        "count": 10,
+                        "then": {
+                          "effect": "RemoveCounters",
+                          "from": "Remembered",
+                          "count": 1,
+                          "chosen": "charge"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Gain control of target artifact or creature until end of turn. Untap that permanent. It gains haste until end of turn. If it's a Spacecraft, put ten charge counters on it. If you do, remove ten charge counters from it at the beginning of the next end step."
+  },
+  {
     "key": "eoe.tannuk_memorial_ensign",
     "scryfall_id": "52498b7b-0389-4e7b-b29f-7ac86aab9229",
     "name": "Tannuk, Memorial Ensign",
@@ -3922,6 +4195,66 @@
       }
     ],
     "text_box": "Void — This spell costs {2} less to cast if a nonland permanent left the battlefield this turn or a spell was warped this turn.\nTarget opponent reveals their hand. You choose a nonland card from it. That player discards that card."
+  },
+  {
+    "key": "eoe.terminal_velocity",
+    "scryfall_id": "1d18dc06-16f0-4a3b-8d52-dbf4aa2c393d",
+    "name": "Terminal Velocity",
+    "mana_cost": "{4}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Hand"},
+        "predicate": {"card_types_any": ["Artifact", "Creature"]},
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {
+              "GrantTriggered": {
+                "Triggered": {
+                  "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+                  "program": [
+                    {
+                      "effect": "DealDamage",
+                      "amount": {"value": "Property", "of": "This", "property": "ManaValue"},
+                      "what": {
+                        "select": "Each",
+                        "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {
+              "GrantTriggered": {
+                "Triggered": {
+                  "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+                  "program": [{"effect": "Sacrifice", "what": "This"}]
+                }
+              }
+            },
+            "duration": "Indefinite"
+          }
+        ]
+      }
+    ],
+    "text_box": "You may put an artifact or creature card from your hand onto the battlefield. That permanent gains haste, \"When this permanent leaves the battlefield, it deals damage equal to its mana value to each creature,\" and \"At the beginning of your end step, sacrifice this permanent.\""
   },
   {
     "key": "eoe.terrasymbiosis",
@@ -4162,6 +4495,38 @@
       }
     ],
     "text_box": "Haste\nYou may cast this card from your graveyard using its warp ability.\nWarp—{B}, Pay 2 life. (You may cast this card from your hand or graveyard for its warp cost. If you do, exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
+  },
+  {
+    "key": "eoe.tractor_beam",
+    "scryfall_id": "efc96d54-d6e1-49b6-b4c2-70b997776548",
+    "name": "Tractor Beam",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "any_of": [{"card_type": "Creature"}, {"subtype": "Spacecraft"}]
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Tap", "what": "Attached"}]
+        }
+      }
+    ],
+    "statics": [
+      {"static": "Continuous", "scope": "Attached", "modifications": ["Control"]},
+      {"static": "Restriction", "scope": "Attached", "kind": "DoesntUntap"}
+    ],
+    "text_box": "Enchant creature or Spacecraft\nWhen this Aura enters, tap enchanted permanent.\nYou control enchanted permanent.\nEnchanted permanent doesn't untap during its controller's untap step."
   },
   {
     "key": "eoe.tragic_trajectory",
@@ -4645,5 +5010,37 @@
       }
     ],
     "text_box": "When this Spacecraft enters, surveil 2.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 4+.)\n4+ | Flying"
+  },
+  {
+    "key": "eoe.xu_ifit_osteoharmonist",
+    "scryfall_id": "c0838f25-2193-4305-b73a-bf0c0bb4981a",
+    "name": "Xu-Ifit, Osteoharmonist",
+    "mana_cost": "{1}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Graveyard"],
+              "whose": {"owned_by": "You"},
+              "card_type": "Creature"
+            },
+            "to": "Battlefield",
+            "entry_modifications": [{"AddSubtypes": ["Skeleton"]}, "LoseAllAbilities"]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Return target creature card from your graveyard to the battlefield. It's a Skeleton in addition to its other types and has no abilities. Activate only as a sorcery."
   }
 ]
