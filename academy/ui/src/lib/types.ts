@@ -37,6 +37,8 @@ export interface CardState {
   x?: number;
   /** Counters on the card off the battlefield ("with a stash counter on it"), by kind. */
   counters?: Record<string, number>;
+  /** The creature type an emblem was created with. */
+  chosen_creature_type?: string | null;
 }
 
 /** A public permission to play a card in its current zone; only set terms are present. */
@@ -444,6 +446,8 @@ export interface StackEntryView {
   from_prepared?: boolean;
   /** A spell cast with flashback, exiled as it leaves the stack. */
   flashback?: boolean;
+  /** The creature type chosen as the spell was cast. */
+  chosen_creature_type?: string | null;
 }
 
 export interface PlayerControlView {

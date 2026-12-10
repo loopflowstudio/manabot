@@ -975,6 +975,7 @@ impl ReadSet {
             || p.min_toughness.is_some()
             || p.max_toughness.is_some()
             || p.toughness_greater_than_power
+            || p.max_power_plus_toughness.is_some()
         {
             fields |= POWER;
         }
@@ -2908,7 +2909,7 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
         self.eval.input.game().off_battlefield_matcher(
             predicate,
             self.eval.predicate_source(predicate, self.source),
-            |object| self.eval.card_pt(object).0,
+            |object| self.eval.card_pt(object),
         )
     }
 
@@ -3880,7 +3881,10 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     let matches = self.input.game().off_battlefield_matcher(
                         predicate,
                         self.predicate_source(predicate, Some(source)),
-                        |_| 0,
+                        |object| {
+                            let card = &self.input.game().state[object];
+                            (0, card.toughness.unwrap_or(0))
+                        },
                     );
                     matches(source.object)
                 },
@@ -4274,7 +4278,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     let matches = game.off_battlefield_matcher(
                         predicate,
                         self.predicate_source(predicate, Some(ctx.source)),
-                        |object| self.card_pt(object).0,
+                        |object| self.card_pt(object),
                     );
                     self.for_each_ability_donor(
                         *source,
@@ -4749,6 +4753,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::SpellsHaveAssist { .. }
         | StaticAbility::SpellsHaveCasualty { .. }
+        | StaticAbility::SpellsHaveConspire { .. }
         | StaticAbility::SpellsHaveAlternative { .. } => false,
     }
 }
@@ -5301,6 +5306,8 @@ impl CharacteristicView<'_> {
                 && p.max_toughness
                     .is_none_or(|max| self.toughness <= i32::from(max))
                 && (!p.toughness_greater_than_power || self.toughness > self.power)
+                && p.max_power_plus_toughness
+                    .is_none_or(|max| self.power + self.toughness <= i32::from(max))
                 && (!p.even_mana_value && p.min_mana_value.is_none() && p.max_mana_value.is_none()
                     || {
                         let mana_value = self.derived.mana_value();

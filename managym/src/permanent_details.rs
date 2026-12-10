@@ -80,6 +80,8 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
             exile,
         } => crate::agent::ability_description::behold_description(predicate, *count, *exile),
         PaymentCost::Blight(count) => format!("Blight {count}"),
+        PaymentCost::BlightX { .. } => "Blight X".into(),
+        PaymentCost::BeholdChosenType { count, .. } => format!("Behold {count} of a chosen type"),
         PaymentCost::Choose(clause) => {
             crate::agent::ability_description::choose_description(clause)
         }

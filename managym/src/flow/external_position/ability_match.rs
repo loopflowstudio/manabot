@@ -86,7 +86,8 @@ fn trigger_mode(condition: &TriggerCondition) -> Option<&'static str> {
         | C::WasCreated { condition }
         | C::Prepared { condition }
         | C::While { condition, .. }
-        | C::FromZone { condition, .. } => return trigger_mode(condition),
+        | C::FromZone { condition, .. }
+        | C::EnteredOrCastFrom { condition, .. } => return trigger_mode(condition),
         C::EntersTheBattlefield { .. } => "enters",
         C::Dies { .. } => "dies",
         C::LeavesTheBattlefield { .. } => "leaves",

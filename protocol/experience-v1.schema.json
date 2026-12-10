@@ -1200,6 +1200,13 @@
             "$ref": "#/$defs/LegacyCastPermissionView"
           }
         },
+        "chosen_creature_type": {
+          "description": "The creature type an emblem was created with.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "counters": {
           "description": "Counters on the card off the battlefield (\"with a stash counter on it\").",
           "type": "object",
@@ -3971,6 +3978,13 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "chosen_creature_type": {
+          "description": "The creature type chosen as the spell was cast.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "chosen_mode": {
           "type": [

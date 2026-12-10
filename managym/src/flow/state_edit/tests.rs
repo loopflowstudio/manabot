@@ -425,6 +425,7 @@ fn automatic_source_uses_all_six_tiers_and_preserves_the_known_hand_minimum() {
         source,
         ability_set,
         exiled_object: linked,
+        turn: 0,
         return_to: Some(crate::state::zone::ZoneType::Battlefield),
     });
 
@@ -800,6 +801,7 @@ fn quiet_move_preserves_exile_cards_and_defers_an_unattached_aura() {
         source: host,
         ability_set,
         exiled_object: exiled,
+        turn: 0,
         return_to: Some(crate::state::zone::ZoneType::Battlefield),
     });
 
@@ -831,6 +833,7 @@ fn quiet_exile_departure_prefers_unlinked_cards_and_clears_consumed_links() {
         source,
         ability_set: AbilitySet::Printed(game.state[source].definition_id),
         exiled_object: exiled,
+        turn: 0,
         return_to: Some(crate::state::zone::ZoneType::Battlefield),
     };
     game.state.exile_links.push(link.clone());

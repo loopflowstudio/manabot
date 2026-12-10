@@ -370,6 +370,10 @@ pub struct BattlefieldFacts {
     /// catalog definition: a face-up copy of a manifest has none either.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub face_down: bool,
+    /// The choice it made as it entered, so "the chosen type" still reads
+    /// after its source left (CR 608.2h).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chosen: Option<Arc<crate::permanent::ValueChoice>>,
 }
 
 impl BattlefieldFacts {
@@ -806,6 +810,9 @@ pub struct ObjectForm {
     /// The copy effect that made this object a copy (CR 707.2); the shown
     /// face is then the copiable values that effect produced.
     copy: Option<crate::effect::CopyEffect>,
+    /// The creature type chosen as an emblem was created (CR 114.1), which
+    /// its abilities read as "the chosen type".
+    chosen: Option<Arc<crate::permanent::ValueChoice>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1224,6 +1231,17 @@ impl Object {
         }
     }
 
+    /// The choice this emblem was created with.
+    pub fn emblem_choice(&self) -> Option<&crate::permanent::ValueChoice> {
+        self.form.as_deref()?.chosen.as_deref()
+    }
+
+    /// Bind the choice made as this emblem is created (CR 114.1).
+    pub fn set_emblem_choice(&mut self, choice: crate::permanent::ValueChoice) {
+        debug_assert_eq!(self.kind, ObjectKind::Emblem);
+        self.form.get_or_insert_with(Default::default).chosen = Some(Arc::new(choice));
+    }
+
     fn assign_definition(&mut self, id: CardDefId, definition: Arc<PrintedCharacteristics>) {
         self.definition_id = id;
         self.registry_key = PublicId(id.0);
@@ -1235,6 +1253,7 @@ impl Object {
     fn settle_form(&mut self) {
         let ordinary = self.form.as_deref().is_some_and(|form| {
             form.backing.is_none()
+                && form.chosen.is_none()
                 && form.face_down.is_none()
                 && form.copy.is_none()
                 && form
