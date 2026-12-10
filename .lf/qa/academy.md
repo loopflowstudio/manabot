@@ -12,6 +12,7 @@
 - Keep temporary databases, logs, and `ETUDE_HOME` under `.runs/`. Send `SIGINT` to the Python server PID (not an outer `uv` wrapper; `nohup` ignores `SIGINT`, so stop those with `SIGTERM`, and use a pty or direct child process when testing graceful shutdown).
 - After Rust edits, rebuild and atomically install `managym/_managym*.so` before starting the server (see `managym/AGENTS.md#rust-commands-and-bindings`).
 
+- Scene opponent: save one with `tests.fixtures.scene_checkpoint.save_scene_checkpoint(path, DecisionSettings())`, write `{"provider":"manabot","artifact":"<absolute path>","config":{}}`, and pass it as `--policy`. The baseline takes MLX when installed (`uv pip install mlx` in this venv); `MANABOT_EVAL_DEVICE=cpu|mps` covers Torch. Search needs `--decklists open` (`watch` too).
 - Reach a deep decision with a `/ws/play` script (`new_game` with `{card: count}` decks and `villain_type: "passive"`, then `command` offers by label), then open `/?game=<id>` to click it.
 - To click a prepared board headlessly, pass `config.seed`, then run a `chromium` script from `@playwright/test` on `/?game=<id>`; keep it inside `academy/ui/` while running (module resolution) and click `[data-testid=action-option]`. No Chrome extension needed.
 - Recent moves play back after a load or a Command, so the board and offers lag; press Escape before reading either. A script with no browser build uses `ACADEMY_STATIC_BUILD=1 npm run build` plus `ACADEMY_FRONTEND_BUILD`.
