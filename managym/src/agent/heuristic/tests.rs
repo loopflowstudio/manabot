@@ -47,8 +47,8 @@ fn program(obs: &mut Observation) -> &mut DecisionProgram {
     holder(obs).programs.last_mut().expect("deciding program")
 }
 fn announce(obs: &mut Observation, source: VisibleReference) {
-    let mut announcement = DecisionProgram::new(ProgramHolder::Announcement);
-    announcement.controlled = true;
+    let mut announcement =
+        DecisionProgram::new(ProgramHolder::Announcement, PlayerId(0), PlayerId(0));
     announcement.source = source;
     holder(obs).step = HolderStep::Announcement;
     holder(obs).programs = vec![announcement];

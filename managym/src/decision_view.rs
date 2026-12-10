@@ -16,6 +16,7 @@ use crate::{
         decision::{Decision, DecisionBranch, EffectFrame, ResolutionRef},
         game::{ActivationSource, DivisionParent, Game, PendingChoice},
         payment::{CostComponent, Operation},
+        trigger::PendingTrigger,
     },
     state::{
         ability::{single_mode, Effect},
@@ -28,7 +29,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::agent::observation::spell_profile_code;
+use crate::agent::{continuation::trigger_damage, observation::spell_profile_code};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "python", pyo3::pyclass(get_all, frozen))]
@@ -190,6 +191,7 @@ pub enum ProgramHolder {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DecisionProgram {
     pub holder: ProgramHolder,
+    pub controller: PlayerId,
     /// The viewer is the program's controller.
     pub controlled: bool,
     pub source: VisibleReference,
@@ -205,6 +207,16 @@ pub struct DecisionProgram {
     pub active_clause: Option<usize>,
     /// Targets already chosen, or still held by the resolving instructions.
     pub targets: Vec<ClauseTarget>,
+    /// The event object a trigger or its resolution refers back to.
+    pub context: Option<VisibleReference>,
+    /// Subjects a delayed ability retained (CR 603.7).
+    pub remembered: Vec<VisibleReference>,
+    /// Transform count captured for the source (CR 701.27g).
+    pub source_transforms: u32,
+    pub resolutions_this_turn: u32,
+    pub triggering_amount: i32,
+    /// Damage dealt in the event that fired a waiting trigger.
+    pub trigger_damage: i32,
     /// The mana cost an announcement shows.
     pub mana: Option<AnnouncedMana>,
     /// The permanent an unfinished mana payment has reserved to sacrifice.
@@ -221,10 +233,11 @@ pub struct AnnouncedMana {
 }
 
 impl DecisionProgram {
-    pub(crate) fn new(holder: ProgramHolder) -> Self {
+    pub(crate) fn new(holder: ProgramHolder, controller: PlayerId, viewer: PlayerId) -> Self {
         Self {
             holder,
-            controlled: false,
+            controller,
+            controlled: controller == viewer,
             source: VisibleReference::default(),
             ability: None,
             inherited_from: None,
@@ -235,6 +248,12 @@ impl DecisionProgram {
             x: 0,
             active_clause: None,
             targets: Vec::new(),
+            context: None,
+            remembered: Vec::new(),
+            source_transforms: 0,
+            resolutions_this_turn: 0,
+            triggering_amount: 0,
+            trigger_damage: 0,
             mana: None,
             sacrifice: None,
             picks_owed: None,
@@ -408,31 +427,7 @@ impl Game {
             });
             if let Some(trigger) = placing {
                 holder.step = HolderStep::TriggerPlacing;
-                {
-                    let mut program = DecisionProgram::new(ProgramHolder::PlacingTrigger);
-                    program.controlled = trigger.controller == viewer;
-                    program.source = trigger
-                        .source_ref()
-                        .map(|r| self.visible_reference(r, viewer))
-                        .unwrap_or_default();
-                    program.source.definition = self
-                        .pending_trigger_definition(trigger)
-                        .catalog_id()
-                        .map(|id| id.0);
-                    program.ability = Some(trigger.ability_index);
-                    program.inherited_from = trigger.inherited_from.map(|id| id.0);
-                    program.kicked = trigger.kicked;
-                    program.x = trigger.x;
-                    program.mode = trigger.final_modes().and_then(single_mode);
-                    program.active_clause = Some(trigger.targets.clause);
-                    program.targets = self.clause_targets(
-                        &trigger.targets.answers.chosen,
-                        &trigger.targets.answers.clauses,
-                        &[],
-                        viewer,
-                    );
-                    holder.programs.push(program);
-                }
+                holder.programs.push(self.trigger_program(trigger, viewer));
             }
         }
         Ok(())
@@ -449,30 +444,10 @@ impl Game {
     ) -> Option<i32> {
         match part {
             ResolutionRef::Frame(effect) => {
-                let source = self.effect_source_reference(effect, viewer);
-                let mut program = DecisionProgram::new(ProgramHolder::Resolution);
-                program.controlled = effect.controller == viewer;
-                program.source = source;
-                program.ability = effect
-                    .inherited_from
-                    .and(effect.ability_key)
-                    .map(|key| key.slot.index());
-                program.inherited_from = effect.inherited_from.map(|id| id.0);
-                program.kicked = effect.kicked;
-                program.x = effect.x;
-                program.active_clause = Some(effect.active_requirement);
-                program.targets = effect
-                    .targets
-                    .iter()
-                    .map(|slot| ClauseTarget {
-                        reference: self.target_reference(slot.target, viewer),
-                        clause: slot.requirement,
-                        legal_at_resolution_start: Some(slot.legal),
-                        division: slot.division,
-                    })
-                    .collect();
+                let program = self.effect_program(effect, viewer);
+                let source = program.source.object;
                 holder.programs.push(program);
-                source.object
+                source
             }
             ResolutionRef::Decision(decision) => {
                 let (cost, waterbend, source) = match decision {
@@ -516,6 +491,74 @@ impl Game {
         }
     }
 
+    pub(crate) fn effect_program(&self, effect: &EffectFrame, viewer: PlayerId) -> DecisionProgram {
+        let mut program =
+            DecisionProgram::new(ProgramHolder::Resolution, effect.controller, viewer);
+        program.source = self.effect_source_reference(effect, viewer);
+        program.ability = effect
+            .inherited_from
+            .and(effect.ability_key)
+            .map(|key| key.slot.index());
+        program.inherited_from = effect.inherited_from.map(|id| id.0);
+        program.kicked = effect.kicked;
+        program.x = effect.x;
+        program.source_transforms = effect.source_transforms;
+        program.resolutions_this_turn = effect.resolutions_this_turn;
+        program.triggering_amount = effect.triggering_amount;
+        program.active_clause = Some(effect.active_requirement);
+        program.targets = effect
+            .targets
+            .iter()
+            .map(|slot| ClauseTarget {
+                reference: self.target_reference(slot.target, viewer),
+                clause: slot.requirement,
+                legal_at_resolution_start: Some(slot.legal),
+                division: slot.division,
+            })
+            .collect();
+        program.remembered = self.remembered_references(&effect.remembered, viewer);
+        program.context = effect.context.map(|t| self.target_reference(t, viewer));
+        program
+    }
+
+    /// A trigger waiting to be put on the stack.
+    pub(crate) fn trigger_program(
+        &self,
+        trigger: &PendingTrigger,
+        viewer: PlayerId,
+    ) -> DecisionProgram {
+        let mut program =
+            DecisionProgram::new(ProgramHolder::PlacingTrigger, trigger.controller, viewer);
+        program.source = trigger
+            .source_ref()
+            .map(|r| self.visible_reference(r, viewer))
+            .unwrap_or_default();
+        program.source.definition = self
+            .pending_trigger_definition(trigger)
+            .catalog_id()
+            .map(|id| id.0);
+        program.ability = Some(trigger.ability_index);
+        program.inherited_from = trigger.inherited_from.map(|id| id.0);
+        program.kicked = trigger.kicked;
+        program.x = trigger.x;
+        program.mode = trigger.final_modes().and_then(single_mode);
+        program.triggering_amount = trigger.triggering_amount;
+        program.trigger_damage = self.pending_trigger_rule(trigger).map_or(0, |rule| {
+            trigger_damage(rule.event, trigger.triggering_amount)
+        });
+        program.source_transforms = trigger.source_lki.as_ref().map_or(0, |lki| lki.transforms);
+        program.active_clause = Some(trigger.targets.clause);
+        program.targets = self.clause_targets(
+            &trigger.targets.answers.chosen,
+            &trigger.targets.answers.clauses,
+            &[],
+            viewer,
+        );
+        program.remembered = self.remembered_references(&trigger.remembered, viewer);
+        program.context = trigger.context.map(|t| self.target_reference(t, viewer));
+        program
+    }
+
     fn obligation(&self, decision: &Decision, viewer: PlayerId) -> Obligation {
         match decision {
             Decision::AssignCombatDamage { .. } => Obligation::AssignCombatDamage,
@@ -549,7 +592,7 @@ impl Game {
         }
     }
 
-    fn announced_program(
+    pub(crate) fn announced_program(
         &self,
         choice: &PendingChoice,
         viewer: PlayerId,
@@ -559,8 +602,7 @@ impl Game {
             .and_then(|space| space.actions.first())
             .ok_or_else(|| AgentError("announcement has no offers".into()))?
             .player();
-        let mut program = DecisionProgram::new(ProgramHolder::Announcement);
-        program.controlled = controller == viewer;
+        let mut program = DecisionProgram::new(ProgramHolder::Announcement, controller, viewer);
         match choice {
             PendingChoice::Pay { player, payment } => {
                 match &payment.operation {
@@ -621,11 +663,20 @@ impl Game {
                 DivisionParent::Activation(targeting) => {
                     self.read_activation(targeting, viewer, &mut program);
                 }
-                DivisionParent::Trigger { .. } => {
-                    program.targets = self
-                        .division(choice, viewer)
-                        .map(|division| division.targets)
-                        .unwrap_or_default();
+                // The placing trigger holds the clauses; the division the shares.
+                DivisionParent::Trigger { targets, .. } => {
+                    let clauses = self
+                        .state
+                        .trigger_placement
+                        .as_ref()
+                        .and_then(|placement| placement.placing.as_ref())
+                        .map_or(&[][..], |trigger| &trigger.targets.answers.clauses);
+                    program.targets = self.clause_targets(
+                        &targets.answers.chosen,
+                        clauses,
+                        &targets.answers.divisions,
+                        viewer,
+                    );
                 }
             },
             PendingChoice::SpellMode { object, .. } => {
