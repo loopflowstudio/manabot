@@ -4121,6 +4121,8 @@ fn infusion_statics_cache_invalidation_and_tenured_concocter_targeting() {
             ),
         );
         card.spell_effects
+            .effects_mut()
+            .unwrap()
             .splice(0..0, [declared.clone(), declared]);
     }
     let hand_before_double = s.zone_size(0, ZoneType::Hand);

@@ -30,8 +30,8 @@ use crate::{
     },
     state::{
         ability::{
-            single_mode, DelayedExpiry, DelayedFrequency, Effect, TriggerCondition, TriggerEvent,
-            TriggerProgram, TriggerRuleBody,
+            single_mode, DelayedExpiry, DelayedFrequency, Effect, Program, TriggerCondition,
+            TriggerEvent, TriggerRuleBody,
         },
         card::CardDefId,
         game_object::{ObjectId, PlayerId, PublicId, Target},
@@ -334,7 +334,7 @@ impl ProgramProjection {
         }
     }
     pub(crate) fn of_trigger(body: &TriggerRuleBody) -> Self {
-        if let (None, TriggerProgram::Effects(effects)) = (&body.intervening_if, &body.program) {
+        if let (None, Program::Effects(effects)) = (&body.intervening_if, &body.program) {
             return Self::of(effects);
         }
         Self {
@@ -1533,7 +1533,7 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::SelectCards { walk: Some(_), .. } => obligation::EACH_PLAYER_CHOOSES,
         Decision::SelectCards { .. } => 28,
         Decision::Scry { .. } => obligation::SCRY,
-        Decision::Modal { .. } | Decision::NameCard { .. } => 10,
+        Decision::ChooseOption { .. } | Decision::NameCard { .. } => 10,
         Decision::Learn { .. } => 11,
         Decision::Discard { .. } => 12,
         Decision::LegendRule { .. } => 13,
@@ -2162,9 +2162,9 @@ mod tests {
                 grantee: player,
                 source: None,
             },
-            Decision::Modal {
+            Decision::ChooseOption {
                 player,
-                modes: vec![],
+                options: vec![],
             },
             Decision::Learn { player },
             Decision::Discard {

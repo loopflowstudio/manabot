@@ -242,6 +242,7 @@ class DecisionContextView(ProtocolModel):
     mana_progress: ManaProgressView | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    life_cost: int | None = Field(default=None, exclude_if=lambda value: value is None)
     chosen_mode: UInt32 | None
     # The spell or activated ability `source` names is being announced, so it
     # is on the stack by the rules (CR 601.2a, 602.2a) while its costs are paid.
@@ -441,6 +442,9 @@ class PlayerTurnHistoryView(ProtocolModel):
     cards_left_graveyard: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     cards_put_into_exile: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     proliferated: bool = Field(default=False, exclude_if=lambda value: not value)
+    counters_put_on_creatures: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
     plus_one_counters_put_on_creatures: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
     )
@@ -547,6 +551,7 @@ class PermanentRestriction(str, Enum):
     CANT_ATTACK = "cant_attack"
     CANT_BECOME_UNTAPPED = "cant_become_untapped"
     MIN_BLOCKERS = "min_blockers"
+    CANT_HAVE_COUNTERS_PUT_ON_IT = "cant_have_counters_put_on_it"
 
 
 class RestrictionView(ProtocolModel):
@@ -936,6 +941,7 @@ class LegacyHeroObservation(ProtocolModel):
                 or self.decision_context.reserved_sacrifice is not None
                 or self.decision_context.mana_cost is not None
                 or self.decision_context.mana_progress is not None
+                or self.decision_context.life_cost is not None
                 or self.decision_context.chosen_mode is not None
                 or self.decision_context.announcing is not None
                 or self.decision_context.paid

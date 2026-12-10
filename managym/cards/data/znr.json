@@ -31,8 +31,8 @@
         "effects": [
           {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 2},
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [
                 {
                   "effect": "ApplyContinuous",

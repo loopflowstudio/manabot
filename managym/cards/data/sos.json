@@ -337,7 +337,7 @@
     "spell_effects": [
       {
         "effect": "Discard",
-        "what": {"select": "Target", "players": "AnyPlayer"},
+        "who": {"Target": {"players": "AnyPlayer"}},
         "count": "ColorsSpentToCast"
       }
     ],
@@ -440,9 +440,8 @@
     "name": "Artistic Process",
     "mana_cost": "{3}{R}{R}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -476,7 +475,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Artistic Process deals 6 damage to target creature.\n• Artistic Process deals 2 damage to each creature you don't control.\n• Create a 3/3 blue and red Elemental creature token with flying. It gains haste until end of turn."
   },
   {
@@ -554,8 +553,8 @@
           "condition": {"when": "PutsCountersOn", "kind": "plus_one_plus_one", "subject": "This"},
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [{"effect": "AddMana", "mana": "{W}"}],
                 [{"effect": "AddMana", "mana": "{U}"}],
                 [{"effect": "AddMana", "mana": "{B}"}],
@@ -682,9 +681,8 @@
     "name": "Borrowed Knowledge",
     "mana_cost": "{2}{W}{R}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -709,7 +707,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Discard your hand, then draw cards equal to the number of cards in target opponent's hand.\n• Discard your hand, then draw cards equal to the number of cards discarded this way."
   },
   {
@@ -891,9 +889,8 @@
     "name": "Choreographed Sparks",
     "mana_cost": "{R}{R}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -950,7 +947,7 @@
         "min": 1,
         "up_to": 2
       }
-    ],
+    },
     "statics": ["CantBeCopied"],
     "text_box": "This spell can't be copied.\nChoose one or both —\n• Copy target instant or sorcery spell you control. You may choose new targets for the copy.\n• Copy target creature spell you control. The copy gains haste and \"At the beginning of the end step, sacrifice this token.\""
   },
@@ -1024,11 +1021,7 @@
               "from": {"Zone": "Hand"},
               "max": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
               "effects": [
-                {
-                  "effect": "Discard",
-                  "what": "Selected",
-                  "count": {"value": "Objects", "of": "Selected"}
-                },
+                {"effect": "DiscardCards", "what": "Selected"},
                 {
                   "effect": "DrawCards",
                   "count": {
@@ -1346,8 +1339,8 @@
         "effects": [
           {"effect": "Reveal", "what": "Selected"},
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "Move", "what": "Selected", "to": "Hand"}],
               [{"effect": "Move", "what": "Selected", "to": "Graveyard"}]
             ]
@@ -1560,8 +1553,8 @@
             }
           },
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "Tap", "what": "Target"}],
               [{"effect": "Untap", "what": "Target"}],
               []
@@ -2663,9 +2656,8 @@
     "name": "Glorious Decay",
     "mana_cost": "{1}{G}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -2701,7 +2693,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Destroy target artifact.\n• Glorious Decay deals 4 damage to target creature with flying.\n• Exile target card from a graveyard. Draw a card."
   },
   {
@@ -3435,10 +3427,7 @@
       {
         "Triggered": {
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [
-            {"effect": "DrawCards", "count": 2},
-            {"effect": "Discard", "what": {"Players": "You"}, "count": 2}
-          ]
+          "program": [{"effect": "DrawCards", "count": 2}, {"effect": "Discard", "count": 2}]
         }
       }
     ],
@@ -3773,9 +3762,8 @@
     "name": "Lorehold Charm",
     "mana_cost": "{W}{R}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -3841,7 +3829,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Each opponent sacrifices a nontoken artifact of their choice.\n• Return target artifact or creature card with mana value 2 or less from your graveyard to the battlefield.\n• Creatures you control get +1/+1 and gain trample until end of turn."
   },
   {
@@ -4190,7 +4178,7 @@
         "effect": "TargetClause",
         "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
         "effects": [
-          {"effect": "Discard", "what": "Target", "count": 2},
+          {"effect": "Discard", "who": "Target", "count": 2},
           {
             "effect": "SelectCards",
             "from": "CardsThisWay",
@@ -4288,9 +4276,8 @@
     "name": "Moment of Reckoning",
     "mana_cost": "{3}{W}{W}{B}{B}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -4330,7 +4317,7 @@
         "up_to": 4,
         "allow_repeat": true
       }
-    ],
+    },
     "text_box": "Choose up to four. You may choose the same mode more than once.\n• Destroy target nonland permanent.\n• Return target nonland permanent card from your graveyard to the battlefield."
   },
   {
@@ -4411,7 +4398,7 @@
                   "right": 5
                 }
               },
-              "then": [{"effect": "Discard", "what": {"Players": "You"}}]
+              "then": [{"effect": "Discard"}]
             }
           ]
         }
@@ -4891,8 +4878,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -4954,13 +4941,7 @@
           "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
           "right": 2
         },
-        "effects": [
-          {
-            "effect": "Discard",
-            "what": "Selected",
-            "count": {"value": "Objects", "of": "Selected"}
-          }
-        ]
+        "effects": [{"effect": "DiscardCards", "what": "Selected"}]
       },
       {
         "effect": "EachPlayerChooses",
@@ -5038,8 +5019,8 @@
             },
             "then": [
               {
-                "effect": "Modal",
-                "modes": [
+                "effect": "ChooseOne",
+                "options": [
                   [
                     {
                       "effect": "ApplyContinuous",
@@ -5162,9 +5143,8 @@
     "name": "Prismari Charm",
     "mana_cost": "{U}{R}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [{"effect": "Surveil", "count": 2}, {"effect": "DrawCards", "count": 1}],
           [
@@ -5195,7 +5175,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Surveil 2, then draw a card.\n• Prismari Charm deals 1 damage to each of one or two targets.\n• Return target nonland permanent to its owner's hand."
   },
   {
@@ -5329,9 +5309,8 @@
     "name": "Quandrix Charm",
     "mana_cost": "{U}{G}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -5373,7 +5352,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Counter target spell unless its controller pays {2}.\n• Destroy target enchantment.\n• Target creature has base power and toughness 5/5 until end of turn."
   },
   {
@@ -5954,9 +5933,8 @@
     "name": "Silverquill Charm",
     "mana_cost": "{W}{B}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -5984,7 +5962,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Put two +1/+1 counters on target creature.\n• Exile target creature with power 2 or less.\n• Each opponent loses 3 life and you gain 3 life."
   },
   {
@@ -6188,8 +6166,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": {
+            "when": "While",
+            "holds": {
               "if": "Compare",
               "left": {
                 "value": "Objects",
@@ -6280,10 +6258,7 @@
         "name": "Careful Study",
         "mana_cost": "{U}",
         "types": ["Sorcery"],
-        "spell_effects": [
-          {"effect": "DrawCards", "count": 2},
-          {"effect": "Discard", "what": {"Players": "You"}, "count": 2}
-        ],
+        "spell_effects": [{"effect": "DrawCards", "count": 2}, {"effect": "Discard", "count": 2}],
         "text_box": "Draw two cards, then discard two cards."
       }
     },
@@ -6367,9 +6342,8 @@
     "name": "Splatter Technique",
     "mana_cost": "{1}{U}{U}{R}{R}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [{"effect": "DrawCards", "count": 4}],
           [
@@ -6387,7 +6361,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Draw four cards.\n• Splatter Technique deals 4 damage to each creature and planeswalker."
   },
   {
@@ -6396,9 +6370,8 @@
     "name": "Steal the Show",
     "mana_cost": "{2}{R}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -6414,11 +6387,7 @@
                       "from": {"Zone": "Hand"},
                       "max": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
                       "effects": [
-                        {
-                          "effect": "Discard",
-                          "what": "Selected",
-                          "count": {"value": "Objects", "of": "Selected"}
-                        },
+                        {"effect": "DiscardCards", "what": "Selected"},
                         {
                           "effect": "DrawCards",
                           "count": {"value": "Objects", "of": "CardsThisWay"}
@@ -6461,7 +6430,7 @@
         "min": 1,
         "up_to": 2
       }
-    ],
+    },
     "text_box": "Choose one or both —\n• Target player discards any number of cards, then draws that many cards.\n• Steal the Show deals damage equal to the number of instant and sorcery cards in your graveyard to target creature or planeswalker."
   },
   {
@@ -6787,8 +6756,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{R}"}],
               [
                 {
@@ -6930,7 +6899,9 @@
       {
         "Triggered": {
           "condition": {"when": "BecomesTargeted", "subject": "This", "by": "Opponent"},
-          "program": [{"effect": "Modal", "modes": [[{"effect": "DrawCards", "count": 1}], []]}]
+          "program": [
+            {"effect": "ChooseOne", "options": [[{"effect": "DrawCards", "count": 1}], []]}
+          ]
         }
       }
     ],
@@ -7339,8 +7310,8 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {"effect": "DrawCards", "count": "ColorsSpentToCast"},
                   {
@@ -7351,7 +7322,7 @@
                       "op": "Ge",
                       "right": 1
                     },
-                    "then": [{"effect": "Discard", "what": {"Players": "You"}, "count": 2}]
+                    "then": [{"effect": "Discard", "count": 2}]
                   }
                 ],
                 []
@@ -7381,7 +7352,7 @@
         }
       },
       {"effect": "DrawCards", "count": 2},
-      {"effect": "Discard", "what": {"Players": "You"}}
+      {"effect": "Discard"}
     ],
     "text_box": "Traumatic Critique deals X damage to any target. Draw two cards, then discard a card."
   },
@@ -7635,9 +7606,8 @@
     "name": "Witherbloom Charm",
     "mana_cost": "{B}{G}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -7664,7 +7634,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• You may sacrifice a permanent. If you do, draw two cards.\n• You gain 5 life.\n• Destroy target nonland permanent with mana value 2 or less."
   },
   {

@@ -1510,7 +1510,7 @@ a strict JSON serialization of `managym-state`'s types:
   `"{2/W}"`, `"{W/U}"`, `"{G/P}"`); unrestricted `Mana` is a string (`"{R}{R}"`,
   or `{"mana": "...", "classes": [...]}` when restricted or expiring);
   `CardTypes` is a flat array; `EffectValue::Fixed(n)` is the bare integer `n`;
-  `TriggerProgram::Effects` is a bare effect array.
+  `Program::Effects` is a bare effect array.
 - **Comments as `notes`.** An optional top-level `notes` array of strings holds
   CR citations and rulings. It never enters `cards.bin`, the content digest, or
   the engine.
@@ -1526,12 +1526,15 @@ a strict JSON serialization of `managym-state`'s types:
   - Every `StaticContinuous` modification must belong to a layer
     (`modification_has_layer`), and every characteristic-defining ability
     (`characteristic_defining: true`) must omit `condition` (CR 604.3a(5)).
-  - `Modes` header fields (`min`, `up_to`, `unchosen`, `unchosen_this_turn`,
-    `when_kicked`, `costs`) are accepted only where the engine honors them: a
-    first top-level spell `Effect::Modal` rejects `unchosen` and
-    `unchosen_this_turn`; `TriggerProgram::Modes` rejects `when_kicked` and
-    `costs`; nested, subsequent, or activated-ability `Effect::Modal` entries
-    require default header fields.
+  - `Program::Modes` header fields (`min`, `up_to`, `unchosen`,
+    `unchosen_this_turn`, `when_kicked`, `costs`) are accepted only where the
+    engine honors them: spell `Program::Modes` rejects `unchosen` and
+    `unchosen_this_turn`, and triggered `Program::Modes` rejects `when_kicked`
+    and `costs`. Resolution-time choices use `Effect::ChooseOne { options }`,
+    which carries no `Modes` header fields.
+  - `Effect::Move.under` accepts `"Owner"` (`EntersUnder::Owner`) or
+    `{"Player": <PlayerSelector>}` (`EntersUnder::Player`) and rejects
+    `EntersUnder::Player(You)` (omit `"under"` for the resolving controller).
   - Every authored activated ability must agree between CR 605.1a
     (`ActivatedAbilityDefinition::is_mana_ability` — no loyalty cost, no target
     requirement, possible mana output on resolution, and no library movement in
@@ -1639,20 +1642,117 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   `Game::untap_permanent`, and a stun counter removed instead is no untapping.
   The ability description and learning tokens use the same template for
   each event.
-- Spell modes are announced in printed order before targets. When
-  `Modes::allow_repeat` permits the same bullet more than once (CR 700.2d),
-  each occurrence stays in the ordered list of chosen modes. Use an explicit
-  `Effect::TargetClause` in each targeted bullet so repeated occurrences get
-  independent targets, even if the caster chooses the same object twice.
-  Copies keep the chosen modes and retarget the existing clauses.
-- Every triggered, delayed (`Effect::CreateDelayedTrigger`) and reflexive
-  (`Effect::WhenYouDo`) ability holds a `TriggerProgram` — either
-  `TriggerProgram::Effects(Vec<Effect>)` or `TriggerProgram::Modes(Modes)` —
-  rather than placing mode selection inside `Effect`. Mode choices therefore
-  settle during placement before resolution, and a resolving `EffectFrame`
-  cannot hold an unchosen modal trigger. For example, Wardens of the Cycle
+- Separate **possession gates** from **event-time trigger conditions**:
+  - When a permanent only *has* a triggered ability while a condition holds ("as
+    long as ..., this permanent has 'Whenever...'", Class levels 2/3, or an
+    Equipment's attached trigger grant — CR 113.3d, 717.2b), author it as
+    `StaticAbility::Continuous` with `scope: "This"`, `condition`, and
+    `Modification::GrantTriggered`. Losing all abilities removes the grant, and
+    when the condition is unmet the permanent has no triggered ability for
+    copies or trigger doublers to see. For example, Fire Nation Cadets
+    ([`managym/cards/data/tla.json`](../managym/cards/data/tla.json)) gains
+    Firebending 2 only while a Lesson card is in your graveyard:
+
+    ```jsonc
+    {
+      "static": "Continuous",
+      "scope": "This",
+      "condition": {
+        "if": "Compare",
+        "left": {
+          "value": "Objects",
+          "of": {
+            "select": "Each",
+            "clause": {
+              "zones": ["Graveyard"],
+              "whose": {"owned_by": "You"},
+              "subtype": "Lesson"
+            }
+          }
+        },
+        "op": "Ge",
+        "right": 1
+      },
+      "modifications": [
+        {
+          "GrantTriggered": {
+            "Triggered": {
+              "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+              "program": [{"effect": "AddMana", "mana": "{R}{R}", "until_end_of_combat": true}]
+            }
+          }
+        }
+      ]
+    }
+    ```
+
+  - When the permanent always has the triggered ability and the event itself
+    checks a state or time window ("attacks while saddled", "attacks while you
+    control a creature with power 4 or greater", "during your turn", or "while
+    Fire Lord Azula is attacking" — CR 603.2), wrap the inner event in
+    `TriggerCondition::While { holds, condition }`. The ability remains present
+    on the permanent, and fails event matching when `holds` is false. For
+    example, Fire Lord Azula
+    ([`managym/cards/data/tla.json`](../managym/cards/data/tla.json)) uses
+    `Condition::SourceAttacking`:
+
+    ```jsonc
+    {
+      "when": "While",
+      "holds": "SourceAttacking",
+      "condition": {"when": "Casts", "who": "You"}
+    }
+    ```
+
+- Every spell (`spell_effects`), triggered ability, delayed trigger
+  (`Effect::CreateDelayedTrigger`), and reflexive trigger (`Effect::WhenYouDo`)
+  holds a `Program` — either `Program::Effects(Vec<Effect>)` (written as a bare
+  effect array) or `Program::Modes(Modes)` — rather than placing CR 700.2 modes
+  inside `Effect`. Modes are announced in printed order before targets
+  (CR 601.2b, 603.3c, 700.2), so a resolving `EffectFrame` never holds an
+  unchosen modal spell or trigger. When `Modes::allow_repeat` permits the same
+  bullet more than once (CR 700.2d), each occurrence stays in the ordered list
+  of chosen modes; use an explicit `Effect::TargetClause` in each targeted
+  bullet so repeated occurrences get independent targets, even if the caster
+  chooses the same object twice. Copies keep the chosen modes and retarget the
+  existing clauses. For example, Seeker's Folly
+  ([`managym/cards/data/fdn.json`](../managym/cards/data/fdn.json)) authors a
+  modal spell under `spell_effects`, and Wardens of the Cycle
   ([`managym/cards/data/fdn.json`](../managym/cards/data/fdn.json)) pairs an
-  intervening "if" with a modal `TriggerProgram`:
+  intervening "if" with a modal trigger `Program`:
+
+  ```json
+  {
+    "key": "fdn.seekers_folly",
+    "scryfall_id": "bc359da6-8b7f-45ec-b530-ce159fc35953",
+    "name": "Seeker's Folly",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [{"effect": "Discard", "who": {"Target": {"players": "Opponent"}}, "count": 2}],
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": -1, "toughness": -1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Target opponent discards two cards.\n• Creatures your opponents control get -1/-1 until end of turn."
+  }
+  ```
 
   ```json
   {
@@ -1679,13 +1779,35 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   }
   ```
 
-  In learning tokens, every `TriggerProgram` field serializes under the
-  existing `effects` key: `TriggerProgram::Effects` emits the bare effect
-  sequence so non-modal catalog definitions keep their existing tokens
-  byte-for-byte, while `TriggerProgram::Modes` emits the `TriggerProgram::Modes`
-  variant (mapped from the retired `Effect::TriggerModes` name in
-  [`token_renames.rs`](../managym/src/cards/token_renames.rs)). Projected
-  waiting, placing, stacked, delayed and Scene trigger programs use
+  Resolution-time pick-one choices (CR 608.2d, such as Vision Quest choosing
+  library or graveyard during resolution, or optional "you may" instructions
+  modeled as two options with an empty second branch) and choice-of-output mana
+  abilities (CR 605.3b) use `Effect::ChooseOne { options }` instead of
+  `Program::Modes`. At resolution, `Effect::ChooseOne` suspends on
+  `Decision::ChooseOption` (`AskTerm::ChooseOne` in Scene, while keeping the
+  wire action `Action::ChooseMode` / `ActionSpaceKind::Modal`); an empty
+  `options` list is a no-op:
+
+  ```jsonc
+  // A dual-color mana ability: picks the color when activated/resolved (CR 605.3b).
+  {
+    "effect": "ChooseOne",
+    "options": [
+      [{"effect": "AddMana", "mana": "{W}"}],
+      [{"effect": "AddMana", "mana": "{U}"}]
+    ]
+  }
+  ```
+
+  In learning tokens, every `Program` field (spell `spell_effects` as well as
+  triggered, delayed, and reflexive `program`) serializes under the `effects`
+  key: `Program::Effects` emits the bare effect sequence so non-modal catalog
+  definitions keep their existing tokens byte-for-byte, while `Program::Modes`
+  emits `Program::Modes` (mapped from retired `TriggerProgram::Modes` and
+  `Effect::TriggerModes` in
+  [`token_renames.rs`](../managym/src/cards/token_renames.rs)), and
+  `Effect::ChooseOne` inherits the learned token of retired `Effect::Modal`.
+  Projected waiting, placing, stacked, delayed and Scene trigger programs use
   `TriggerRuleBody` (`intervening_if` alongside `program`), emitting a bare
   effect sequence when `intervening_if` is absent and the program is non-modal.
 - A numeric quantity is an `EffectValue` composed from reads, arithmetic and
@@ -1805,8 +1927,8 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     `ObjectSelector::Affected` reads the modified object inside continuous
     effects only. An off-battlefield characteristic-defining ability can
     read the affected printing while counting objects in the game.
-    Spell discounts, damage replacement amounts and `ActiveIf` conditions
-    can read their source.
+    Spell discounts, damage replacement amounts, replacement `ActiveIf`
+    conditions, and `TriggerCondition::While` conditions can read their source.
     Intervening-if conditions can also read the triggering event.
     The catalog test checks the bindings at known value and condition slots
     and reports unclassified composed value slots by JSON pointer. The
@@ -2041,7 +2163,7 @@ have no controller and cannot match that restriction.
 ### Player selectors in object slots
 
 Use `ObjectSelector::Players(who)` for non-targeted players in
-`AddCounterOfEachKind`, `ApplyContinuous`, `DealDamage`, `Discard`, and
+`AddCounterOfEachKind`, `ApplyContinuous`, `DealDamage`, and
 `PutCounters`. Painlands use `{"Players": "You"}` in their mana abilities.
 Lightning, Army of One uses `Players(TriggeringPlayer)` for its damage
 replacement. Fynn, the Fangbearer uses the same selector to put two poison
@@ -2077,10 +2199,32 @@ Equipment's ability. [Catalog checks](../managym/cards/tests/cards/definitions.r
 
 Player-only verbs select their player(s) directly through a `PlayerSelector`
 rather than `ObjectSelector` or a bare `TargetSpec` — including `ControlPlayer`,
-`DrawCards`, `EachPlayerChooses`, `ExileLinked`, `LoseLife`, `MillCards`,
-`NameAndExileFromTargetPlayer`, and `RevealHandDiscardChosen`. Targeted
-selectors infer their `TargetRequirement` automatically, so cards need no
-`Effect::TargetClause` wrapper for a single plain player target.
+`Discard`, `DrawCards`, `EachPlayerChooses`, `ExileLinked`, `LoseLife`,
+`MillCards`, `NameAndExileFromTargetPlayer`, and `RevealHandDiscardChosen`.
+Targeted selectors infer their `TargetRequirement` automatically, so cards need
+no `Effect::TargetClause` wrapper for a single plain player target. Omit `"who"`
+on `Effect::Discard` when you discard (`"You"` is the default) and omit
+`"count"` for a single card (`1` is the default). To discard already-selected
+cards (such as after `SelectCards` on a revealed hand), use
+`Effect::DiscardCards { what }` — resolution keeps only objects currently in a
+hand (CR 701.9a) and ignores any non-hand objects:
+
+```jsonc
+// Oildeep Gearhulk: discards the card selected from the target player's hand.
+{"effect": "DiscardCards", "what": "Selected"}
+```
+
+When `Effect::Move` puts an object onto the battlefield under a specific
+player's control, set `"under"` to an `EntersUnder` value (CR 108.3, 110.2):
+omit `"under"` for the resolving controller (catalog checks reject
+`EntersUnder::Player(You)`), write `"under": "Owner"` (`EntersUnder::Owner`)
+for the card's owner, or write `"under": {"Player": <PlayerSelector>}` for
+another player:
+
+```jsonc
+// Zuko, Conflicted: returns the exiled card under an opponent's control.
+{"effect": "Move", "what": "Moved", "to": "Battlefield", "under": {"Player": "EachOpponent"}}
+```
 
 ```jsonc
 // Dispossess: infers one opponent target from `player`; if that target is
@@ -2138,7 +2282,11 @@ Historical checkpoints map `ObjectSelector::You` and
 and structure tokens for `Effect::DealDamageToPlayer` map to their
 `Effect::DealDamage` counterparts, and those for `Effect::GivePlayerCounters`
 map to `Effect::PutCounters`, each preserving a previously learned successor
-row. [Token renames](../managym/src/cards/token_renames.rs)
+row. Likewise, `TriggerCondition::ActiveIf` and
+`TriggerCondition::WhileSourceAttacking` map to `TriggerCondition::While`,
+`Effect::Modal` maps to `Effect::ChooseOne`, `TriggerProgram::Modes` and
+`Effect::TriggerModes` map to `Program::Modes`, and `PlayerSelector::Owner`
+maps to `EntersUnder::Owner`. [Token renames](../managym/src/cards/token_renames.rs)
 
 ### Conditions
 
@@ -2376,8 +2524,10 @@ The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests
 - At most one mandatory later clause may depend on an earlier one.
   A mandatory `DistinctFromEarlier` clause requires every earlier clause
   to have a minimum of at most one.
-- Set `TargetRequirement.opponent_chooses` only on activated abilities (including
-  `AttachedHas` and `GrantActivated`), not on spells or triggered abilities.
+- `TargetRequirement.opponent_chooses` works on spells, triggered abilities,
+  and activated abilities (CR 601.2c, 603.3d): the opponent chooses the target
+  while target legality and "you" stay relative to the spell or ability's
+  controller (CR 109.5, 702.11b).
 
 ### Static and entry scopes
 

@@ -1062,7 +1062,8 @@ fn bloodchief_ascension_does_not_look_back_when_it_dies_with_an_opposing_card() 
         if destroy_ascension {
             s.game_mut().state[wrath].spell_effects = vec![Effect::destroy(ObjectSelector::each(
                 ObjectClause::permanent(CardPredicate::nonland()),
-            ))];
+            ))]
+            .into();
         }
         cast_card(&mut s, wrath);
         spend_colorless(&mut s);

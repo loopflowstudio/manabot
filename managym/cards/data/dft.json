@@ -344,8 +344,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",
@@ -515,8 +515,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",
@@ -871,10 +871,7 @@
             "per": "Batch",
             "attackers": "Any"
           },
-          "program": [
-            {"effect": "DrawCards", "count": 1},
-            {"effect": "Discard", "what": {"Players": "You"}}
-          ]
+          "program": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
         }
       }
     ],
@@ -927,8 +924,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",
@@ -983,8 +980,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",
@@ -1032,8 +1029,8 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {
                     "effect": "SelectCards",
@@ -1110,7 +1107,7 @@
         "effects": [
           {"effect": "DealDamage", "amount": 5, "what": "Target"},
           {"effect": "DrawCards", "count": 1},
-          {"effect": "Discard", "what": {"Players": "You"}}
+          {"effect": "Discard"}
         ]
       }
     ],
@@ -1170,8 +1167,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",
@@ -1366,8 +1363,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": {"AllOf": ["YourTurn", "DuringMainPhase"]},
+            "when": "While",
+            "holds": {"AllOf": ["YourTurn", "DuringMainPhase"]},
             "condition": {
               "when": "CrewsOrSaddles",
               "subject": "This",
@@ -1467,8 +1464,8 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {
                     "effect": "SelectCards",
@@ -1737,7 +1734,7 @@
             "token": "token.pilot_1_1_c_crew_saddle",
             "count": {
               "value": "PermanentsEnteredThisTurn",
-              "any_of": [{"subtype": "Mount"}, {"subtype": "Vehicle"}]
+              "predicate": {"any_of": [{"subtype": "Mount"}, {"subtype": "Vehicle"}]}
             }
           }
         ]
@@ -1829,7 +1826,6 @@
                   "effect": "Move",
                   "what": "Target",
                   "to": "Battlefield",
-                  "under": "You",
                   "with_counter": {"kind": "finality"}
                 },
                 {
@@ -1860,9 +1856,8 @@
     "name": "Collision Course",
     "mana_cost": "{1}{W}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -1904,7 +1899,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Collision Course deals X damage to target creature, where X is the number of permanents you control that are creatures and/or Vehicles.\n• Destroy target artifact."
   },
   {
@@ -1984,9 +1979,8 @@
     "name": "Crash and Burn",
     "mana_cost": "{3}{R}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -2012,7 +2006,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Destroy target Vehicle.\n• Crash and Burn deals 6 damage to target creature or planeswalker."
   },
   {
@@ -2273,9 +2267,8 @@
     "name": "Defend the Rider",
     "mana_cost": "{G}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -2298,7 +2291,7 @@
           [{"effect": "CreateToken", "token": "token.pilot_1_1_c_crew_saddle", "count": 1}]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Target permanent you control gains hexproof and indestructible until end of turn.\n• Create a 1/1 colorless Pilot creature token with \"This token saddles Mounts and crews Vehicles as though its power were 2 greater.\""
   },
   {
@@ -2461,8 +2454,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",
@@ -2592,8 +2585,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",
@@ -2995,8 +2988,8 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {
                     "effect": "SelectCards",
@@ -3164,10 +3157,7 @@
               {"if": "AttackedThisCombat", "subtype": "Vehicle"}
             ]
           },
-          "program": [
-            {"effect": "DrawCards", "count": 3},
-            {"effect": "Discard", "what": {"Players": "You"}, "count": 2}
-          ]
+          "program": [{"effect": "DrawCards", "count": 3}, {"effect": "Discard", "count": 2}]
         }
       }
     ],
@@ -3574,8 +3564,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",
@@ -3639,8 +3629,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",
@@ -3945,8 +3935,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",
@@ -4103,8 +4093,8 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {
                     "effect": "SelectCards",
@@ -4627,8 +4617,8 @@
           "condition": {
             "when": "OnceEachTurn",
             "condition": {
-              "when": "ActiveIf",
-              "active_if": "YourTurn",
+              "when": "While",
+              "holds": "YourTurn",
               "condition": {"when": "BecomesTapped", "subject": "This"}
             }
           },
@@ -4711,7 +4701,7 @@
         "restrictions": {"exhaust": true},
         "effects": [
           {"effect": "DrawCards", "count": 1},
-          {"effect": "Discard", "what": {"Players": "You"}},
+          {"effect": "Discard"},
           {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
         ]
       }
@@ -4733,8 +4723,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "YourTurn",
+            "when": "While",
+            "holds": "YourTurn",
             "condition": {"when": "PutIntoExile", "from": ["Battlefield", "Graveyard"]}
           },
           "program": [
@@ -4897,8 +4887,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",
@@ -4917,7 +4907,12 @@
                 "max": 2
               },
               "effects": [
-                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+                {
+                  "effect": "PutCounters",
+                  "on": "Targets",
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                }
               ]
             }
           ]
@@ -5124,8 +5119,8 @@
         "restrictions": {"exhaust": true},
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}{W}{W}"}],
               [{"effect": "AddMana", "mana": "{U}{U}{U}"}],
               [{"effect": "AddMana", "mana": "{B}{B}{B}"}],
@@ -5232,8 +5227,8 @@
           },
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {
                     "effect": "SelectCards",
@@ -5769,8 +5764,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -5810,11 +5805,7 @@
                     }
                   }
                 },
-                {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "otherwise": [{"effect": "Discard", "what": {"Players": "You"}}]
-                }
+                {"effect": "If", "condition": "Moved", "otherwise": [{"effect": "Discard"}]}
               ]
             }
           ]
@@ -6067,7 +6058,7 @@
               "max": 1,
               "may": true,
               "effects": [
-                {"effect": "Discard", "what": "Selected"},
+                {"effect": "DiscardCards", "what": "Selected"},
                 {"effect": "DrawCards", "who": {"TargetClause": 0}, "count": 1}
               ]
             }
@@ -6433,9 +6424,8 @@
     "name": "Plow Through",
     "mana_cost": "{G}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -6479,7 +6469,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Target creature you control fights target creature an opponent controls. (Each deals damage equal to its power to the other.)\n• Destroy target Vehicle."
   },
   {
@@ -6826,10 +6816,7 @@
       {
         "Triggered": {
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [
-            {"effect": "DrawCards", "count": 2},
-            {"effect": "Discard", "what": {"Players": "You"}}
-          ]
+          "program": [{"effect": "DrawCards", "count": 2}, {"effect": "Discard"}]
         }
       }
     ],
@@ -6979,8 +6966,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": {"AllOf": ["YourTurn", "DuringMainPhase"]},
+            "when": "While",
+            "holds": {"AllOf": ["YourTurn", "DuringMainPhase"]},
             "condition": {
               "when": "CrewsOrSaddles",
               "subject": "This",
@@ -7208,7 +7195,7 @@
       {
         "Triggered": {
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [{"effect": "Discard", "what": {"Players": "EachOpponent"}}]
+          "program": [{"effect": "Discard", "who": "EachOpponent"}]
         }
       }
     ],
@@ -8636,8 +8623,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -8661,10 +8648,7 @@
                 {"cost": "Object", "what": "This", "how": "Sacrificed"}
               ],
               "mana_cost": "{0}",
-              "effects": [
-                {"effect": "DrawCards", "count": 2},
-                {"effect": "Discard", "what": {"Players": "You"}}
-              ]
+              "effects": [{"effect": "DrawCards", "count": 2}, {"effect": "Discard"}]
             }
           }
         ]
@@ -8823,25 +8807,6 @@
     "types": ["Planeswalker", "Artifact"],
     "subtypes": ["Equipment"],
     "loyalty": 4,
-    "abilities": [
-      {
-        "Triggered": {
-          "condition": {
-            "when": "ActiveIf",
-            "active_if": "YourTurn",
-            "condition": {"when": "DealsCombatDamage", "subject": "Attached", "per": "Object"}
-          },
-          "program": [
-            {
-              "effect": "PutCounters",
-              "on": "This",
-              "kind": "loyalty",
-              "amount": "TriggeringAmount"
-            }
-          ]
-        }
-      }
-    ],
     "activated_abilities": [
       {
         "costs": [{"Loyalty": {"Fixed": 1}}],
@@ -8883,6 +8848,40 @@
         "unless": {
           "Not": {"if": "AttachedTo", "attachment": "This", "predicate": {"card_type": "Creature"}}
         }
+      },
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "AttachedTo",
+          "attachment": "This",
+          "predicate": {"card_type": "Creature"}
+        },
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "While",
+                  "holds": "YourTurn",
+                  "condition": {
+                    "when": "DealsCombatDamage",
+                    "subject": "Attached",
+                    "per": "Object"
+                  }
+                },
+                "program": [
+                  {
+                    "effect": "PutCounters",
+                    "on": "This",
+                    "kind": "loyalty",
+                    "amount": "TriggeringAmount"
+                  }
+                ]
+              }
+            }
+          }
+        ]
       }
     ],
     "text_box": "As long as The Aetherspark is attached to a creature, The Aetherspark can't be attacked and has \"Whenever equipped creature deals combat damage during your turn, put that many loyalty counters on The Aetherspark.\"\n+1: Attach The Aetherspark to up to one target creature you control. Put a +1/+1 counter on that creature.\n−5: Draw two cards.\n−10: Add ten mana of any one color."
@@ -9244,8 +9243,8 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {
                     "effect": "SelectCards",
@@ -9376,8 +9375,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",
@@ -9520,8 +9519,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",

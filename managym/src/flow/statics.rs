@@ -2842,6 +2842,15 @@ impl Game {
                         })
                     })
             }
+            Condition::AttackingYou(predicate) => {
+                self.state.combat.as_ref().is_some_and(|combat| {
+                    combat.attack_targets.iter().any(|&(id, defender)| {
+                        defender == Some(AttackTarget::Player(controller))
+                            && self.still_in_combat(id)
+                            && self.permanent_matches_predicate(id, predicate, asker)
+                    })
+                })
+            }
             Condition::PermanentLeftThisTurn { who, nonland } => {
                 self.state
                     .turn
@@ -2992,6 +3001,9 @@ impl Game {
             // creatures still in combat count (CR 506.4).
             Condition::SourceAttackingAlone => {
                 source_id().is_some_and(|id| self.is_attacking_alone(id))
+            }
+            Condition::SourceAttacking => {
+                source_permanent().is_some_and(|permanent| permanent.attacking)
             }
             Condition::SourceTapped => source_permanent()
                 .map(|permanent| permanent.tapped)

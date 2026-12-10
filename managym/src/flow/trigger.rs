@@ -11,7 +11,7 @@ use crate::state::binding::ObjectBinding;
 
 use crate::state::{
     ability::{
-        Condition, DelayedExpiry, DelayedFrequency, InlineTrigger, TriggerProgram, TriggerRuleBody,
+        Condition, DelayedExpiry, DelayedFrequency, InlineTrigger, Program, TriggerRuleBody,
     },
     game_object::{AbilitySource, ObjectId, ObjectLki, PlayerId, Target},
     predicate::CardPredicate,
@@ -147,12 +147,12 @@ struct DelayedProgram {
 }
 
 impl DelayedEffects {
-    pub fn new(program: impl Into<TriggerProgram>) -> Self {
+    pub fn new(program: impl Into<Program>) -> Self {
         Self::with_intervening_if(program, None)
     }
 
     pub fn with_intervening_if(
-        program: impl Into<TriggerProgram>,
+        program: impl Into<Program>,
         intervening_if: Option<Condition>,
     ) -> Self {
         let body = TriggerRuleBody {

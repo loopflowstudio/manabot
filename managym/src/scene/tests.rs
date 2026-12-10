@@ -2218,7 +2218,7 @@ pub(crate) fn check_execution_choice(
         }
         assert_eq!(node.data.values().len(), columns[&kind].len());
     }
-    assert_eq!(ask_text(&scene)[0], variant("Effect::Modal"));
+    assert_eq!(ask_text(&scene)[0], variant("Effect::ChooseOne"));
     let [empty, gain] = offers(&scene).collect::<Vec<_>>()[..] else {
         panic!("two native mode offers")
     };
@@ -2441,7 +2441,8 @@ fn nested_library_selections_show_their_looked_at_pool() {
         1.into(),
         vec![lands.clone()],
         vec![lands],
-    )];
+    )]
+    .into();
     game.announce_spell_on_stack(PlayerId(0), vessel, Default::default())
         .unwrap();
     game.resolve_top_of_stack();

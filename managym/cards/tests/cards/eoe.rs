@@ -1208,7 +1208,8 @@ fn astelli_reclaimer_copy_spent_zero() {
         what: ObjectSelector::target(TargetSpec::spell()),
         exceptions: Vec::new(),
         targets: CopyTargets::MayChooseNew,
-    }];
+    }]
+    .into();
     s.set_player_mana_pool(0, "U");
     cast_card(&mut s, copy);
     assert!(s.choose_target(Target::StackSpell(original)));
@@ -1958,7 +1959,7 @@ fn station_other_effects_can_cross_threshold() {
     let other = s.force_permanent_on_battlefield(0, "Sol Ring");
     set_counters(&mut s, other, CounterKind::Charge, 1);
     let spell = force_new_card_in_hand(&mut s, 0, "Unsummon");
-    s.game_mut().state[spell].spell_effects = vec![Effect::Proliferate];
+    s.game_mut().state[spell].spell_effects = vec![Effect::Proliferate].into();
     set_counters(&mut s, ship, CounterKind::Charge, 7);
     s.set_player_mana_pool(0, "U");
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
@@ -5605,7 +5606,8 @@ fn rulings_dyadrine_copy_spent_no_mana() {
         what: ObjectSelector::target(TargetSpec::spell()),
         exceptions: Vec::new(),
         targets: CopyTargets::MayChooseNew,
-    }];
+    }]
+    .into();
     cast_card(&mut s, copier);
     assert!(s.choose_target(Target::StackSpell(original)));
     crate::support::play::resolve_top(&mut s);

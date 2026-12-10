@@ -127,7 +127,8 @@ export type PermanentRestriction =
   | 'cant_attack_alone'
   | 'cant_attack'
   | 'cant_become_untapped'
-  | 'min_blockers';
+  | 'min_blockers'
+  | 'cant_have_counters_put_on_it';
 
 export interface RestrictionView {
   kind: PermanentRestriction;
@@ -274,6 +275,7 @@ export interface PlayerTurnHistory {
   cards_left_graveyard?: number;
   cards_put_into_exile?: number;
   plus_one_counters_put_on_creatures?: number;
+  counters_put_on_creatures?: number;
   searched_library?: boolean;
   noncombat_damage_taken?: number;
   combat_damage_taken?: number;
@@ -397,6 +399,8 @@ export interface DecisionContextView {
   reserved_sacrifice: DecisionObjectView | null;
   mana_cost: string | null;
   mana_progress?: { remaining: string; floating: string } | null;
+  /** Life the pending payment costs. */
+  life_cost?: number;
   chosen_mode: number | null;
   /** `source` is being announced, so it is on the stack by the rules (CR 601.2a, 602.2a). */
   announcing?: 'spell' | 'activated_ability';

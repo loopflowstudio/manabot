@@ -2830,7 +2830,7 @@ fn delayed_trigger_mana_suffix_coupling_respects_event_and_departure_observers()
     use crate::flow::game::Game;
     use crate::flow::mana::is_payment_inert_mana_suffix;
     use crate::state::{
-        ability::{DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, TriggerProgram},
+        ability::{DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, Program},
         card::CardType,
         game_object::PlayerId,
         mana::Mana,
@@ -2892,7 +2892,7 @@ fn delayed_trigger_mana_suffix_coupling_respects_event_and_departure_observers()
         expiry: DelayedExpiry::ThisTurn,
         remember: None,
         x: None,
-        program: TriggerProgram::Effects(vec![Effect::add_mana(Mana::parse("U"))]),
+        program: Program::Effects(vec![Effect::add_mana(Mana::parse("U"))]),
     }];
     assert!(!is_payment_inert_mana_suffix(&tapped_for_mana_suffix));
     assert_eq!(

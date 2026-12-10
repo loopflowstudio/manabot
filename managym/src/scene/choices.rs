@@ -196,7 +196,7 @@ impl<'game> Projection<'game> {
         let t = targeting;
         let face = t.cast.spell(&self.game.state[t.object]);
         self.announce(t.object)?;
-        Ok(Instructions::spell(face, &t.chosen_modes))
+        Ok(Instructions::of(&face.spell_effects, &t.chosen_modes))
     }
 
     fn activation_targeting(
@@ -234,7 +234,7 @@ impl<'game> Projection<'game> {
             .ok_or_else(|| SceneReadError::projection("missing trigger rule"))?;
         let node = self.pending_trigger(trigger, rule)?;
         self.ask_on(node);
-        let text = Instructions::trigger(rule.program, &trigger.chosen_modes);
+        let text = Instructions::of(rule.program, &trigger.chosen_modes);
         self.bind(
             node,
             &text,
@@ -1202,7 +1202,7 @@ impl<'game> Projection<'game> {
                     .ok_or_else(|| SceneReadError::projection("missing trigger modes"))?;
                 return self.modes(actions, &modes.modes, &[]);
             }
-            let text = Instructions::trigger(rule.program, &trigger.chosen_modes);
+            let text = Instructions::of(rule.program, &trigger.chosen_modes);
             self.bind(
                 node,
                 &text,
@@ -1257,9 +1257,11 @@ impl<'game> Projection<'game> {
         }
         if let Some(suspended) = game.state.suspended_decision.as_ref() {
             match &suspended.decision {
-                Decision::Modal { modes, .. } => {
+                Decision::ChooseOption { options, .. } => {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                    return self.modes(actions, modes, &[]);
+                    self.modes(actions, options, &[])?;
+                    self.ask_term = Some(AskTerm::ChooseOne);
+                    return Ok(());
                 }
                 Decision::Retarget { object, chosen, .. } => {
                     let node = self.resolving_node(&suspended.frame, &suspended.decision)?;

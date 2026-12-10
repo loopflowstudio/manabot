@@ -25,8 +25,7 @@ use crate::{
         ability::{
             AbilityKey, Aggregate, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
             EffectValue, ExileStop, InlineTrigger, LibraryEnd, ObjectClause, ObjectProperty,
-            ObjectSelector, TargetRequirement, TargetSpec, TriggerEvent, TriggerProgram,
-            ValueNeeds,
+            ObjectSelector, Program, TargetRequirement, TargetSpec, TriggerEvent, ValueNeeds,
         },
         card::{ActivatedAbilityDefinition, CardType, EntryScope, Keyword, Keywords},
         effect::{CopyException, EffectDuration, Modification},
@@ -488,7 +487,7 @@ fn stack(
             .unwrap()
             .0;
         // Lightning Bolt is only a vessel for the synthetic program.
-        game.state[object_id].spell_effects = effects;
+        game.state[object_id].spell_effects = effects.into();
         game.push_spell_to_stack(
             game.latest_appearance(object_id).unwrap(),
             controller,
@@ -610,7 +609,9 @@ fn hexproof(game: &mut Game, id: PermanentId, value: bool) {
 }
 
 fn pause() -> Effect {
-    Effect::choose_one(vec![vec![], vec![Effect::gain_life(2)]])
+    Effect::ChooseOne {
+        options: vec![vec![], vec![Effect::gain_life(2)]],
+    }
 }
 
 /// The v16 bytes keep the two names an activated ability's source had as a
@@ -1009,6 +1010,8 @@ fn resolution_positional_power_damage_never_substitutes_an_illegal_victim() {
             ];
             game.state[spell_card]
                 .spell_effects
+                .effects_mut()
+                .unwrap()
                 .splice(0..0, declared.map(Effect::declare_target));
             hexproof(&mut game, victim, invalid_victim);
             if !invalid_victim {
@@ -2459,14 +2462,16 @@ fn delayed_lifetime_death_watchers_retire_on_exact_object_departure() {
 fn nested_iteration_retains_choices_scopes_and_finalizes_once() {
     for controller in [PlayerId(0), PlayerId(1)] {
         let (mut game, first, second) = fixture(controller);
-        let choose_damage = Effect::choose_one(vec![
-            vec![damage()],
-            vec![Effect::put_counters(
-                ObjectSelector::target(TargetSpec::creature()),
-                CounterKind::PlusOnePlusOne,
-                1,
-            )],
-        ]);
+        let choose_damage = Effect::ChooseOne {
+            options: vec![
+                vec![damage()],
+                vec![Effect::put_counters(
+                    ObjectSelector::target(TargetSpec::creature()),
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+            ],
+        };
         stack(
             &mut game,
             Entry::Spell,
@@ -5368,10 +5373,12 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
             PaymentCost::source(How::Sacrificed),
             PaymentCost::Life(2),
         ],
-        effects: vec![Effect::choose_one(vec![
-            vec![Effect::add_mana(Mana::parse("U"))],
-            vec![Effect::add_mana(Mana::parse("B"))],
-        ])],
+        effects: vec![Effect::ChooseOne {
+            options: vec![
+                vec![Effect::add_mana(Mana::parse("U"))],
+                vec![Effect::add_mana(Mana::parse("B"))],
+            ],
+        }],
         ..Default::default()
     }];
     game.state[source_object].abilities = vec![crate::state::ability::Ability::Triggered {
@@ -5807,9 +5814,9 @@ fn hidden_selection_child_and_saved_caller_share_one_sampled_binding() {
     child.completion = FrameCompletion::Decision(Box::new(caller));
     *root.state.suspended_decision_mut() = Some(SuspendedResolution {
         frame: child,
-        decision: Decision::Modal {
+        decision: Decision::ChooseOption {
             player: viewer,
-            modes: vec![vec![], vec![Effect::gain_life(2)]],
+            options: vec![vec![], vec![Effect::gain_life(2)]],
         },
     });
     root.publish_action_space(root.suspended_decision_action_space().unwrap());
@@ -6040,7 +6047,7 @@ fn hidden_selection_merchant_bottoms_source_before_linked_return_and_shuffles_af
         return_to: Some(crate::state::zone::ZoneType::Battlefield),
     });
     let Ability::Triggered {
-        program: TriggerProgram::Effects(effects),
+        program: Program::Effects(effects),
         ..
     } = &game.state[source].abilities[1]
     else {
@@ -6929,9 +6936,9 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
             }
             game.state.suspended_decision = Some(SuspendedResolution {
                 frame,
-                decision: Decision::Modal {
+                decision: Decision::ChooseOption {
                     player,
-                    modes: vec![vec![], vec![Effect::gain_life(2)]],
+                    options: vec![vec![], vec![Effect::gain_life(2)]],
                 },
             });
             game.publish_action_space(game.suspended_decision_action_space().unwrap());
@@ -10027,7 +10034,7 @@ fn preparation_resolution_upkeep_checks_each_sources_live_link_twice() {
         let permanent = game.scenario_force_battlefield(player, name, true).unwrap();
         let source = game.permanent_object(permanent).unwrap();
         let crate::state::ability::Ability::Triggered {
-            program: TriggerProgram::Effects(effects),
+            program: Program::Effects(effects),
             ..
         } = &mut game.state[source].abilities[0]
         else {
@@ -10483,8 +10490,7 @@ fn effect_value_delayed_counter_binds_only_departed_source_properties() {
         }
         game.resolve_top_of_stack();
 
-        let TriggerProgram::Effects(effects) =
-            &game.state.delayed_triggers[0].effects.body().program
+        let Program::Effects(effects) = &game.state.delayed_triggers[0].effects.body().program
         else {
             panic!("expected an effect list")
         };

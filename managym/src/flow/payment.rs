@@ -1156,6 +1156,8 @@ impl Game {
     fn blight_candidates(&self, player: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
         self.iter_battlefield_permanents(player)
             .filter(|&id| self.characteristics(id).is_creature())
+            // CR 118.3: a creature that can't receive the counters can't pay.
+            .filter(|&id| self.can_have_counters_put_on(id))
             .filter_map(|id| self.permanent_object(id))
     }
 
@@ -1513,6 +1515,9 @@ impl Game {
                     >= usize::from(*remaining)
             }
             CostComponent::Blight(_) => self.blight_candidates(player).next().is_some(),
+            CostComponent::AddCounters(..) => source
+                .and_then(|object| self.state.permanent_of(object))
+                .is_none_or(|id| self.can_have_counters_put_on(id)),
             CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
                 self.cost_objects(player, source, frame, component, receipt)
                     .len()
@@ -1699,8 +1704,10 @@ impl Game {
 
     /// The cost of a resolution payment is paid: spend its once-each-turn
     /// option, then run the "if paid" branch before the rest of `frame`.
-    /// The branch still reads the receipt of the resolving spell or ability
-    /// from `frame.spent`.
+    /// The branch reads the objects this payment's printed cost took from `frame.spent`
+    /// ("a copy of the blighted creature", CR 608.2c), beside the mana the
+    /// resolving spell was cast with: mana spent now is not mana spent to
+    /// cast it (CR 601.2h).
     pub(crate) fn finish_resolution_payment(
         &mut self,
         payment: PaymentProgress,
@@ -1719,6 +1726,14 @@ impl Game {
             .chain(self.returned_permanent_moves(&payment.receipt))
             .chain(self.blight_counter_events(payment.player, &payment.receipt))
             .collect();
+        if !payment.if_paid.is_empty() {
+            // A permanent tapped only to help pay mana is not an object the
+            // cost names.
+            let named = payment.receipt.contributions().iter();
+            for paid in named.filter(|paid| paid.toward == Toward::Printed) {
+                frame.spent.contribute(paid.object, paid.how, paid.toward);
+            }
+        }
         frame.prepend_effects(payment.if_paid.into_iter());
         if cost_events.is_empty() {
             if !matches!(frame.completion, FrameCompletion::TurnFaceUp(_)) {

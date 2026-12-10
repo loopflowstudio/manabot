@@ -1336,6 +1336,50 @@ def test_a_transformed_cecil_token_copy_is_named_by_its_shown_face() -> None:
         assert re.search(rf"^D\d+ — {re.escape(name)}\.", decision.text, re.M)
 
 
+def test_an_effect_outlives_the_spell_that_exiled_itself() -> None:
+    env = priority_root(("Morningtide's Light",), ("Plains",) * 4)
+    for wording in ("Cast", "Pass priority", "Pass priority"):
+        _choose(env, wording)
+    text = capture_text_decision(env).text
+    effect = re.search(r"^Effect 1: .*\(from (D\d+)\).*$", text, re.M)
+    assert effect is not None and "exact source" not in effect[0], text
+    assert f"\n{effect[1]} — Morningtide's Light." in text
+
+
+def test_a_departed_attacking_token_stays_named_in_combat_history() -> None:
+    env = priority_root(
+        ("Join the Dance", "Pyroclasm"), ("Plains", "Forest", "Mountain") * 2
+    )
+    player = env.current_agent_index()
+    _choose(env, "(Join the Dance)")
+    for _ in range(80):
+        obs = env.observation_for_player(player)
+        dead = obs.opponent.combat_damage_sources and not any(
+            p.is_token for p in obs.agent_permanents
+        )
+        if dead:
+            break
+        decision = capture_text_decision(env)
+        hit = obs.opponent.life < 20
+        wanted = "(Pyroclasm)" if hit else "Attack with"
+        action = next(
+            (a for a in decision.actions if wanted in a.description),
+            next(
+                (a for a in decision.actions if a.description == "Pass priority"),
+                decision.actions[0],
+            ),
+        )
+        submit_response(env, decision, action.reference)
+    text = capture_text_decision(env).text
+    assert re.search(r"^Dealt combat damage this turn by D\d+ ", text, re.M), text
+
+
+def test_a_shockland_states_its_life_price_and_which_land_is_asking() -> None:
+    env = priority_root(("Blood Crypt",), ())
+    _choose(env, "(Blood Crypt)")
+    assert "Pay 2 life for Blood Crypt, or decline." in capture_text_decision(env).text
+
+
 def _card_line(text: str, alias: str) -> str:
     return next(line for line in text.splitlines() if line.startswith(f"{alias} ("))
 
@@ -1726,6 +1770,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "cards_left_graveyard": "had N cards leave their graveyard",
         "cards_put_into_exile": "had N cards put into exile",
         "plus_one_counters_put_on_creatures": "put N +1/+1 counters on creatures",
+        "counters_put_on_creatures": "put N counters on creatures",
         "searched_library": "searched their library",
         "noncombat_damage_taken": "took N noncombat damage",
         "combat_damage_taken": "took N combat damage",

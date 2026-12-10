@@ -953,7 +953,7 @@ impl Game {
             Some(Decision::EachPlayerMay { effects, .. }) if mode == 0 => {
                 Some(self.resolving_effects_description(effects))
             }
-            Some(Decision::Modal { modes, .. }) => match modes.get(mode)?.as_slice() {
+            Some(Decision::ChooseOption { options, .. }) => match options.get(mode)?.as_slice() {
                 [] => Some("Decline".into()),
                 [Effect::AddMana { mana, .. }] => Some(format!("Add {}", mana_description(mana))),
                 [Effect::CreateToken {
@@ -1062,19 +1062,7 @@ impl Game {
                     let trigger = self.state.trigger_placement.as_ref()?.placing.as_ref()?;
                     &self.pending_mode_rule(trigger)?.modes
                 };
-                // A spell may declare its targets ahead of every bullet.
-                let shared = match &self.pending_choice {
-                    Some(PendingChoice::SpellMode { object, cast, .. }) => cast
-                        .spell(&self.state[*object])
-                        .spell_effects
-                        .iter()
-                        .find_map(|effect| match effect {
-                            Effect::TargetClause { requirement, .. } => Some(&requirement.spec),
-                            _ => None,
-                        }),
-                    _ => None,
-                };
-                Some(effects_description_for(shared, modes.get(mode)?))
+                Some(effects_description(modes.get(mode)?))
             }
         }
     }
@@ -1476,6 +1464,14 @@ impl Game {
         }
 
         self.payable_cast_cost(player, object, cast)
+            .or_else(|| {
+                if self.restricted_spend_mana_value(player) == 0 {
+                    return None;
+                }
+                self.nonzero_x_cost(player, object, cast, |cast| {
+                    self.payable_cast_cost(player, object, cast)
+                })
+            })
             .map(|cost| cost.mana_value)
     }
 
@@ -2678,9 +2674,9 @@ mod identity_tests {
         let player = PlayerId(0);
         *game.state.suspended_decision_mut() = Some(SuspendedResolution {
             frame: EffectFrame::new(player, vec![]),
-            decision: Decision::Modal {
+            decision: Decision::ChooseOption {
                 player,
-                modes: vec![
+                options: vec![
                     vec![Effect::create_tokens("token.goblin_1_1_r", 1)],
                     vec![Effect::create_tokens("token.goblin_1_1_r", 2)],
                     vec![Effect::CreateToken {

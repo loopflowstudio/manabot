@@ -1,4 +1,4 @@
-use crate::ability::{Modes, ObjectClause};
+use crate::ability::{Modes, ObjectClause, Program};
 use crate::cost_modification::{ActivatedKind, CostModification};
 use crate::payment::Toward;
 use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
@@ -776,6 +776,9 @@ pub enum Restriction {
     /// It can't be declared as a defender (CR 508.1b-c). A creature already
     /// attacking it, or put onto the battlefield attacking, is unaffected.
     CantBeAttacked,
+    /// "Can't have counters put on it" (CR 101.2, 122.6): placing, moving and
+    /// paying with counters all fail; counters already there stay.
+    CantHaveCountersPutOnIt,
 }
 
 impl Restriction {
@@ -799,6 +802,7 @@ impl Restriction {
         Self::MustBeBlocked,
         Self::MustBeBlockedByAllAble,
         Self::CantBeAttacked,
+        Self::CantHaveCountersPutOnIt,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -1830,7 +1834,7 @@ pub fn mana_output_choices(effect: &Effect) -> Option<Vec<Mana>> {
         return Some(vec![mana.clone()]);
     }
     match effect {
-        Effect::Modal(Modes { modes, .. }) => modes
+        Effect::ChooseOne { options } => options
             .iter()
             .map(|effects| match effects.as_slice() {
                 [effect] => fixed_mana_output(effect).cloned(),
@@ -1846,8 +1850,8 @@ fn is_static_mana_output(effect: &Effect) -> bool {
     fixed_mana_output(effect).is_some()
         || matches!(
             effect,
-            Effect::Modal(Modes { modes, .. })
-                if modes
+            Effect::ChooseOne { options }
+                if options
                     .iter()
                     .all(|effects| matches!(effects.as_slice(), [e] if fixed_mana_output(e).is_some()))
         )
@@ -1869,7 +1873,9 @@ fn is_mana_output(effect: &Effect) -> bool {
         } => [then, otherwise]
             .iter()
             .all(|branch| matches!(branch.as_slice(), [effect @ Effect::AddMana { .. }] if is_mana_output(effect))),
-        Effect::Modal(_) => is_static_mana_output(effect),
+        Effect::ChooseOne { options } => options.iter().all(|option| {
+            matches!(option.as_slice(), [effect @ Effect::AddMana { .. }] if is_mana_output(effect))
+        }),
         _ => false,
     }
 }
@@ -2775,6 +2781,9 @@ pub enum SourceQuality {
     ChosenColor,
     /// A subtype, by its table name ("protection from Vampires", CR 702.16a).
     Subtype(&'static str),
+    /// "From each of your opponents" (CR 702.16k): any source controlled by
+    /// a player other than the protected permanent's controller.
+    Opponents,
 }
 
 impl SourceQuality {
@@ -2802,6 +2811,7 @@ impl SourceQuality {
         match self {
             Self::Everything => "everything",
             Self::ChosenColor => "chosen color",
+            Self::Opponents => "your opponents",
             Self::Color(Color::White) => "white",
             Self::Color(Color::Blue) => "blue",
             Self::Color(Color::Black) => "black",
@@ -2838,6 +2848,7 @@ impl SourceQuality {
             .or_else(|| match name {
                 "colorless" => Some(Self::Color(Color::Colorless)),
                 "generic" => Some(Self::Color(Color::Generic)),
+                "your opponents" => Some(Self::Opponents),
                 _ => crate::subtype::canonical_subtype(name).map(Self::Subtype),
             })
     }
@@ -2847,6 +2858,7 @@ impl SourceQuality {
         match self {
             Self::Everything => QualityLeaf::Variant("SourceQuality::Everything".into()),
             Self::ChosenColor => QualityLeaf::Variant("SourceQuality::ChosenColor".into()),
+            Self::Opponents => QualityLeaf::Variant("SourceQuality::Opponents".into()),
             Self::Color(color) => QualityLeaf::Variant(format!("Color::{color:?}")),
             Self::CardType(kind) => QualityLeaf::Variant(format!("CardType::{kind:?}")),
             Self::Subtype(subtype) => QualityLeaf::Text(subtype),
@@ -3769,7 +3781,7 @@ pub struct PrintedCharacteristics {
     pub alternative_costs: Vec<AlternativeCost>,
     /// Convoke, improvise and delve (CR 601.2h).
     pub mana_assists: ManaPaymentAssists,
-    pub spell_effects: Vec<Effect>,
+    pub spell_effects: Program,
     pub abilities: Vec<Ability>,
     pub activated_abilities: Vec<ActivatedAbilityDefinition>,
     /// Outputs of the permanent's one bare-tap mana ability. Entries add
@@ -3964,7 +3976,7 @@ struct DefinitionWire<'a> {
     mana_abilities: &'a Vec<ManaAbility>,
     triggered_mana_abilities: &'a Vec<TriggeredManaAbility>,
     activated_abilities: &'a Vec<ActivatedAbilityDefinition>,
-    spell_effects: &'a Vec<Effect>,
+    spell_effects: &'a Program,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     alternative_costs: &'a Vec<AlternativeCost>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -4231,50 +4243,31 @@ impl PrintedCharacteristics {
         self.types.is_instant() || self.keywords.has(Keyword::Flash)
     }
 
-    /// Modes are announced before targets (CR 601.2b-c). Only spell-level
-    /// modal effects participate; choices inside resolving abilities do not.
+    /// Modes are announced before targets (CR 601.2b-c).
     pub fn spell_modes(&self) -> Option<&Modes> {
-        self.spell_effects.iter().find_map(|effect| match effect {
-            Effect::Modal(rule) => Some(rule),
-            _ => None,
-        })
+        self.spell_effects.modes()
     }
 
     pub fn spell_effects_for_modes(&self, chosen: &[usize]) -> Vec<Effect> {
         // Counted first: collecting the flattened iterator regrows large effects.
-        let selected = self.spell_effects_in_modes(chosen);
+        let selected = self.spell_effects.in_modes(chosen);
         let mut effects = Vec::with_capacity(selected.clone().count());
         effects.extend(selected.cloned());
         effects
-    }
-
-    /// The announced spell's program, borrowing its effects for inspection.
-    pub fn spell_effects_in_modes<'a, 'm>(
-        &'a self,
-        chosen: &'m [usize],
-    ) -> impl Iterator<Item = &'a Effect> + Clone + use<'a, 'm> {
-        self.spell_effects.iter().flat_map(move |effect| {
-            let (plain, modal) = match effect {
-                Effect::Modal(rule) => (None, Some(rule)),
-                _ => (Some(effect), None),
-            };
-            plain
-                .into_iter()
-                .chain(modal.into_iter().flat_map(|rule| rule.selected(chosen)))
-        })
     }
 
     pub fn target_requirements_for_modes(&self, chosen: &[usize]) -> Cow<'_, [TargetRequirement]> {
         if chosen.is_empty() {
             return self.target_requirements();
         }
-        effect_target_requirements(self.spell_effects_in_modes(chosen))
+        effect_target_requirements(self.spell_effects.in_modes(chosen))
     }
 
     /// Explicit clauses bind distinct targets; repeated effects on "that"
     /// target share the inferred single clause.
     pub fn target_requirements(&self) -> Cow<'_, [TargetRequirement]> {
-        effect_target_requirements(&self.spell_effects)
+        // Modal spells declare no target until their modes are announced.
+        effect_target_requirements(self.spell_effects.in_modes(&[]))
     }
 
     /// A Saga (CR 715.1): an enchantment with the Saga subtype.

@@ -437,6 +437,8 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(
             f"put {count} +1/+1 counter{'' if count == 1 else 's'} on creatures"
         )
+    if count := history.counters_put_on_creatures:
+        parts.append(f"put {count} counter{'' if count == 1 else 's'} on creatures")
     if history.searched_library:
         parts.append("searched their library")
     if amount := history.noncombat_damage_taken:
@@ -579,6 +581,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "CantBeCountered": "can't be countered",
         "CantBlock": "can't block",
         "CantBecomeUntapped": "can't become untapped",
+        "CantHaveCountersPutOnIt": "can't have counters put on it",
         "DoesntUntap": "doesn't untap during its controller's untap step",
         "Saddled": "saddled",
         "Prepared": "prepared",
@@ -612,6 +615,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "CantGainLife": "can't gain life",
         "DamageCantBePrevented": "damage can't be prevented",
         "AdditionalLandPlay": "may play an additional land each turn",
+        "CantDraw": "can't draw cards",
         "FirstCoinFlipWins": "wins the first coin flip each turn",
         "ReuseExhaustOnceEachTurn": "may reuse an exhaust ability during their turn",
         "ExtraPowerUpActivation": "may activate each power-up ability one more time",
@@ -1490,9 +1494,11 @@ class _Renderer:
     def _shared_effect_lines(self) -> list[str]:
         lines: list[str] = []
         for index, record in enumerate(self.state.shared_effects or [], 1):
+            # A source that left the public board joins to nothing; the effect
+            # still names its definition.
             source = (
                 f"; exact source {self._effect_object(record.source)}"
-                if record.source is not None
+                if record.source is not None and record.source.object_id is not None
                 else ""
             )
             members = ", ".join(

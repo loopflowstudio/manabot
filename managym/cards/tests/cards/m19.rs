@@ -411,12 +411,7 @@ fn entry_choice_each_controller_answers_in_apnap_order() {
     };
     use managym::{
         flow::turn::StepKind,
-        state::{
-            ability::{Effect, PlayerSelector},
-            game_object::PlayerId,
-            mana::Color,
-            zone::ZoneType,
-        },
+        state::{ability::Effect, game_object::PlayerId, mana::Color, zone::ZoneType},
     };
     let mut s =
         crate::support::game::five_color_setup(&["Diamond Mare", "Rise of the Dark Realms"]);
@@ -426,10 +421,14 @@ fn entry_choice_each_controller_answers_in_apnap_order() {
     }
     // A simultaneous return under the owners' control, with seat one active.
     let spell = move_from_library(&mut s, 1, "Rise of the Dark Realms", ZoneType::Hand);
-    let Effect::Move { under, .. } = &mut s.game_mut().state[spell].spell_effects[0] else {
+    let Effect::Move { under, .. } = &mut s.game_mut().state[spell]
+        .spell_effects
+        .effects_mut()
+        .unwrap()[0]
+    else {
         unreachable!()
     };
-    *under = Some(PlayerSelector::Owner);
+    *under = Some(managym::state::ability::EntersUnder::Owner);
     s.set_player_mana_pool(1, "7BB");
     cast_card(&mut s, spell);
     resolve_top(&mut s);

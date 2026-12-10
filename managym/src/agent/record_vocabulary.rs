@@ -295,6 +295,7 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     noncombat_damage_taken: 1,
     proliferated: true,
     plus_one_counters_put_on_creatures: 1,
+    counters_put_on_creatures: 1,
     combat_damage_taken: 1,
     equip_abilities_activated: 1,
     max_attack_batch_power: 1,
@@ -307,10 +308,10 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
 };
 
 fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
-    use crate::state::ability::{TriggerProgram, TriggerRuleBody};
+    use crate::state::ability::{Program, TriggerRuleBody};
     for program in [
-        TriggerProgram::Effects(Vec::new()),
-        TriggerProgram::Modes(Default::default()),
+        Program::Effects(Vec::new()),
+        Program::Modes(Default::default()),
     ] {
         register_rules(
             out,
@@ -445,6 +446,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CardType(CardType::Creature),
         ChosenColor,
         Subtype("Wizard"),
+        Opponents,
     );
     for &quality in SourceQuality::ALL {
         register_rules(out, &quality);
@@ -465,7 +467,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, TurnCount;
         LifeGained, LifeLost, LoyaltyActivations, EquipActivations, CardsDiscarded,
         CardsFromLibraryToGraveyard, CreaturesDied, CardsDrawn, PermanentsSacrificed,
-        SpellsCast, PlusOneCountersPutOnCreatures, DamageTaken, CombatDamageTaken,
+        SpellsCast, PlusOneCountersPutOnCreatures, CountersPutOnCreatures, DamageTaken, CombatDamageTaken,
         NoncombatDamageTaken, PlaysOutsideHand,
         CardsLeftGraveyard, CardsPutIntoExile,
     );
@@ -778,7 +780,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             AdditionalLandPlay,
             NextCreatureCastFlash, NextSpellFree, CreatureRule, BlockRestriction,
             LifeTotalCantChange,
-            CantActivatePowerUp, CantGainLife, CastOnlyFromHand, CantCastOrActivateNonmana,
+            CantActivatePowerUp, CantGainLife, CantDraw, CastOnlyFromHand, CantCastOrActivateNonmana,
             FirstCoinFlipWins, ReuseExhaustOnceEachTurn, ExtraPowerUpActivation,
             SeesOpponentsHands, PayLifeForMana,
             CantLoseAndOpponentsCantWin,

@@ -65,7 +65,8 @@ fn copy_until_end_of_turn(
         exceptions,
         retain_ability: false,
         duration: Some(EffectDuration::EndOfTurn),
-    }];
+    }]
+    .into();
     s.set_player_mana_pool(0, "2WW");
     cast_card(s, spell);
     spend_colorless(s);
@@ -2135,7 +2136,8 @@ fn cr_611_2c_resolved_boost_keeps_the_original_white_creatures() {
         affected: ObjectSelector::each(ObjectClause::permanent(white_creatures())),
         modification: Modification::pump(1, 1),
         duration: EffectDuration::EndOfTurn,
-    }];
+    }]
+    .into();
     cast_card(&mut s, spell);
     spend_colorless(&mut s);
     resolve_top(&mut s);
@@ -2351,21 +2353,26 @@ fn cr_613_6_base_stats_apply_to_the_artifacts_animated_in_layer_four() {
         what: ObjectSelector::each(ObjectClause::permanent(
             CardPredicate::card_type(CardType::Artifact).and_not(CardPredicate::creature()),
         )),
-    }];
-    s.game_mut().state[spell].spell_effects.extend(
-        [
-            Modification::BecomeCreature,
-            Modification::SetBasePt {
-                power: Some(2.into()),
-                toughness: Some(2.into()),
-            },
-        ]
-        .map(|modification| Effect::ApplyContinuous {
-            affected: ObjectSelector::Remembered,
-            modification,
-            duration: EffectDuration::EndOfTurn,
-        }),
-    );
+    }]
+    .into();
+    s.game_mut().state[spell]
+        .spell_effects
+        .effects_mut()
+        .unwrap()
+        .extend(
+            [
+                Modification::BecomeCreature,
+                Modification::SetBasePt {
+                    power: Some(2.into()),
+                    toughness: Some(2.into()),
+                },
+            ]
+            .map(|modification| Effect::ApplyContinuous {
+                affected: ObjectSelector::Remembered,
+                modification,
+                duration: EffectDuration::EndOfTurn,
+            }),
+        );
     cast_card(&mut s, spell);
     spend_colorless(&mut s);
     resolve_top(&mut s);

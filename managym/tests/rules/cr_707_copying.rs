@@ -26,7 +26,8 @@ fn cr_707_2_clone_does_not_copy_a_resolved_power_modifier() {
             modification: Modification::pump(-2, 0),
             duration: EffectDuration::EndOfTurn,
         },
-    ];
+    ]
+    .into();
 
     cast_card(&mut s, spell);
     assert!(s.choose_target(Target::Permanent(target)));
@@ -115,7 +116,8 @@ fn cr_707_12_cast_enchantment_copy_keeps_its_linked_play_permission() {
             )
         })))
         .free(),
-    )];
+    )]
+    .into();
 
     cast_card(&mut s, spell);
     resolve_top(&mut s);

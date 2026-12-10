@@ -114,7 +114,10 @@
                       "effect": "ForPlayer",
                       "player": "TriggeringPlayersOpponents",
                       "effects": [
-                        {"effect": "Modal", "modes": [[{"effect": "DrawCards", "count": 1}], []]}
+                        {
+                          "effect": "ChooseOne",
+                          "options": [[{"effect": "DrawCards", "count": 1}], []]
+                        }
                       ]
                     }
                   ]

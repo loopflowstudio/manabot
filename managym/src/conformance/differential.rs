@@ -44,6 +44,7 @@ struct TurnHistory {
     casts: [Vec<RecordedCast>; 2],
     entry_seen: [bool; 2],
     plus_one_counters: [u32; 2],
+    counters: [u32; 2],
 }
 
 #[derive(Default)]
@@ -323,6 +324,7 @@ impl HistoryFold {
                 if kind == CounterKind::PlusOnePlusOne {
                     self.turn.plus_one_counters[by.0] += count as u32;
                 }
+                self.turn.counters[by.0] += count as u32;
                 self.counters_put
                     .insert((permanent_object(game, permanent)?, by, kind));
             }
@@ -521,6 +523,7 @@ impl TurnHistory {
                 // Bound-only.
                 land_entered,
                 plus_one_counters_put_on_creatures,
+                counters_put_on_creatures,
                 // Not in the ledger. Neither are TurnState's crewed_this_turn and lands_played.
                 speed_trigger_fired: _,
                 warped_this_turn: _,
@@ -537,7 +540,13 @@ impl TurnHistory {
                     "history[{seat}].plus_one_counters_put_on_creatures exceeds ledger placements"
                 ));
             }
+            if counters_put_on_creatures > self.counters[seat] {
+                return Err(format!(
+                    "history[{seat}].counters_put_on_creatures exceeds ledger placements"
+                ));
+            }
             actual.land_entered = false;
+            actual.counters_put_on_creatures = 0;
             actual.plus_one_counters_put_on_creatures = 0;
             actual.warped_this_turn = false;
             actual.exhaust_abilities_activated = 0;
@@ -720,6 +729,9 @@ mod tests {
             }),
             ("land_entered", |g| {
                 g.state.turn.history[0].land_entered = true
+            }),
+            ("counters_put_on_creatures", |g| {
+                g.state.turn.history[0].counters_put_on_creatures = 1
             }),
             ("plus_one_counters_put_on_creatures", |g| {
                 g.state.turn.history[0].plus_one_counters_put_on_creatures = 1

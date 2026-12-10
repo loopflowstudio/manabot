@@ -46,7 +46,8 @@ fn cr_101_4_each_player_chooses_before_either_sacrifice() {
         CardPredicate::creature(),
         1,
         Vec::new(),
-    )];
+    )]
+    .into();
     s.game_mut().skip_trivial = false;
     cast_card(&mut s, spell);
     resolve_top(&mut s);

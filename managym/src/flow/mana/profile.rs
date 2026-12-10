@@ -265,7 +265,7 @@ impl BoardArithmeticProfile {
             | ReuseExhaustOnceEachTurn
             | ExtraPowerUpActivation
             | PayLifeForMana(_) => self.writes_non_pt = true,
-            CantActivatePowerUp => {}
+            CantActivatePowerUp | CantDraw => {}
             DamageCantBePrevented | ProtectionFromEverything | ProtectionFromOpponents => {
                 self.damage_replacements = true;
             }
