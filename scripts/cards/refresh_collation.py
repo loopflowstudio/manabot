@@ -34,7 +34,7 @@ else:
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / ".cache/mtgjson"
 OUT = ROOT / "managym/cards/src/collation"
-MTGJSON_VERSION = "5.3.0+20261207"
+MTGJSON_VERSION = "5.3.0+20261209"
 URL = "https://mtgjson.com/api/v5/{}.json.gz"
 
 # set -> (paper booster, Arena booster) names in MTGJSON.
@@ -43,10 +43,16 @@ BOOSTERS = {
     "fin": ("play", "play-arena"),
     "fra": ("play", "play-arena"),
     "hob": ("play", "play-arena"),
+    "msh": ("play", "play-arena"),
+    "spm": ("play", "arena"),
     "tla": ("play", "play-arena"),
     "tmt": ("play", "play-arena"),
     "vow": ("draft", "arena"),
 }
+
+# Arena released Marvel's Spider-Man as Through the Omenpaths: the same Oracle
+# cards under other names, so its Arena booster is in that set's MTGJSON file.
+ARENA_SET = {"spm": "om1"}
 
 # FIN's main-set mythic upgrade is 1:8.4 on Arena.
 # https://magic.wizards.com/en/mtgarena/drop-rates
@@ -70,6 +76,9 @@ OVERRIDES: dict[tuple[str, str, str], dict] = {
         ("fra", "arena"),
         ("hob", "paper"),
         ("hob", "arena"),
+        # Without it 26% of opened msh packs had all five colors in their
+        # commons; all 68,632 unopened MSH packs did.
+        ("msh", "arena"),
     ]
 } | {
     ("tmt", "arena", "commonNoLegend"): {
@@ -159,6 +168,16 @@ OVERRIDES: dict[tuple[str, str, str], dict] = {
     ("tla", "arena", "foilReplacement"): {
         "rarity_weights": {"common": 580, "uncommon": 280, "rare_or_mythic": 140},
     },
+    # In 65,865 MSH unopened packs without a Source Material card
+    # (https://www.17lands.com/public_datasets), the two slots' joint rarity
+    # counts fit these mixes (chi-squared 0.01 on 2 degrees of freedom vs 319
+    # for MTGJSON's weights and 26 with the paper wildcard held fixed).
+    ("msh", "arena", "wildcard"): {
+        "rarity_weights": {"common": 124, "uncommon": 663, "rare_or_mythic": 213},
+    },
+    ("msh", "arena", "foilReplacement"): {
+        "rarity_weights": {"common": 605, "uncommon": 312, "rare_or_mythic": 83},
+    },
 }
 
 # (set, "paper"|"arena") -> {sheet: (weight of variants drawing it, weight of
@@ -205,23 +224,50 @@ def reduce_weights(entries: list[list[int]], column: int) -> list[list[int]]:
     return entries
 
 
-def build_set(code: str) -> dict:
-    payload, digest = fetch(code)
-    data = payload["data"]
-    files = {code.upper(): digest}
-    printings = {card["uuid"]: card for card in data["cards"]}
-    for aux in data["booster"][BOOSTERS[code][0]]["sourceSetCodes"]:
-        if aux.upper() == code.upper():
-            continue
-        aux_payload, aux_digest = fetch(aux)
-        files[aux.upper()] = aux_digest
-        printings.update({card["uuid"]: card for card in aux_payload["data"]["cards"]})
+def arena_names(booster: dict, printings: dict) -> dict[str, str]:
+    """Oracle ID to the front-face name printed on the Arena booster's card."""
+    names: dict[str, str] = {}
+    for sheet in booster["sheets"].values():
+        for uuid in sheet["cards"]:
+            card = printings[uuid]
+            oid = card["identifiers"]["scryfallOracleId"]
+            printed = card.get("printedName") or card.get("flavorName") or card["name"]
+            name = printed.split(" // ")[0]
+            if names.setdefault(oid, name) != name:
+                raise ValueError(
+                    f"{card['name']}: Arena printings are named both "
+                    f"{names[oid]!r} and {name!r}"
+                )
+    return names
 
-    by_name = {name: data["booster"][name] for name in BOOSTERS[code]}
+
+def build_set(code: str) -> dict:
+    labels = ("paper", "arena")
+    codes = (code, ARENA_SET.get(code, code))
+    payloads: dict[str, dict] = {}
+    files: dict[str, str] = {}
+    printings: dict[str, dict] = {}
+
+    def load(set_code: str) -> dict:
+        key = set_code.upper()
+        if key not in payloads:
+            payloads[key], files[key] = fetch(set_code)
+            printings.update(
+                {card["uuid"]: card for card in payloads[key]["data"]["cards"]}
+            )
+        return payloads[key]
+
+    boosters_in = {}
+    for label, set_code, name in zip(labels, codes, BOOSTERS[code]):
+        booster = load(set_code)["data"]["booster"][name]
+        for aux in booster["sourceSetCodes"]:
+            load(aux)
+        boosters_in[label] = booster
+
     sheet_keys = {
         (code, label, sheet)
-        for label, name in zip(("paper", "arena"), BOOSTERS[code])
-        for sheet in by_name[name]["sheets"]
+        for label, booster in boosters_in.items()
+        for sheet in booster["sheets"]
     }
     unmatched = sorted(key for key in OVERRIDES.keys() - sheet_keys if key[0] == code)
     if unmatched:
@@ -229,13 +275,16 @@ def build_set(code: str) -> dict:
     # Booster-scoped rarity: a showcase printing outside the booster can
     # carry another rarity, so weigh only printings a sheet draws.
     rarity_weight: dict[str, Counter] = defaultdict(Counter)
+    paper_rarities: dict[str, set] = defaultdict(set)
     oracle: dict[str, dict] = {}
-    for booster in by_name.values():
+    for label, booster in boosters_in.items():
         for sheet in booster["sheets"].values():
             for uuid, weight in sheet["cards"].items():
                 card = printings[uuid]
                 oid = card["identifiers"]["scryfallOracleId"]
                 rarity_weight[oid][card["rarity"]] += weight
+                if label == "paper":
+                    paper_rarities[oid].add(card["rarity"])
                 oracle.setdefault(oid, card)
     order = sorted(oracle)
     index = {oid: i for i, oid in enumerate(order)}
@@ -243,27 +292,40 @@ def build_set(code: str) -> dict:
         {
             "oracle_id": oid,
             "name": oracle[oid]["name"].split(" // ")[0],
-            "rarity": rarity_weight[oid].most_common(1)[0][0],
+            # The paper printing wins a tie.
+            "rarity": max(
+                rarity_weight[oid],
+                key=lambda r: (rarity_weight[oid][r], r in paper_rarities[oid]),
+            ),
             "colors": "".join(sorted(oracle[oid].get("colors", []))),
             "is_basic": "Basic" in oracle[oid].get("supertypes", []),
             "is_land": "Land" in oracle[oid]["types"],
         }
         for oid in order
     ]
+    if code in ARENA_SET:
+        names = arena_names(boosters_in["arena"], printings)
+        for card in cards:
+            if names.get(card["oracle_id"], card["name"]) != card["name"]:
+                card["arena_name"] = names[card["oracle_id"]]
 
     boosters = {}
-    for label, name in zip(("paper", "arena"), BOOSTERS[code]):
-        boosters[label] = build_booster(code, label, by_name[name], printings, index)
+    for label, name in zip(labels, BOOSTERS[code]):
+        boosters[label] = build_booster(
+            code, label, boosters_in[label], printings, index
+        )
         boosters[label]["mtgjson"] = name
     if signature(boosters["arena"]) == signature(boosters["paper"]):
         boosters["arena"] = "paper"
 
+    meta = payloads[code.upper()]["meta"]
     return {
         "schema_version": 1,
         "set": code,
+        **({"arena_set": ARENA_SET[code]} if code in ARENA_SET else {}),
         "source": {
-            "mtgjson_version": payload["meta"]["version"],
-            "mtgjson_date": payload["meta"]["date"],
+            "mtgjson_version": meta["version"],
+            "mtgjson_date": meta["date"],
             "files": dict(sorted(files.items())),
         },
         "cards": cards,

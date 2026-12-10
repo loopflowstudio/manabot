@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 COLLATION_DIR = Path(__file__).resolve().parents[2] / "managym/cards/src/collation"
-BONUS_SHEETS = {"specialGuest", "throughTheAges", "sourceMaterial"}
+BONUS_SHEETS = {"specialGuest", "throughTheAges", "sourceMaterial", "bonusSheet"}
 BOOSTER_SET_TYPES = {"core", "expansion", "draft_innovation", "masters"}
 # The List is a bonus slot; Assassin's Creed was sold in Beyond Boosters.
 NON_LIMITED_BOOSTERS = {"acr", "plst"}
@@ -86,8 +86,6 @@ SHEETS = (
     LimitedSheet("ecl", "spg", "Special Guests", released_at="2026-01-23"),
     LimitedSheet("sos", "spg", "Special Guests", released_at="2026-04-24"),
     LimitedSheet("eoe", "eos", "Stellar Sights"),
-    LimitedSheet("spm", "mar", "Marvel Universe", released_at="2025-09-26"),
-    LimitedSheet("msh", "mar", "Marvel Universe", released_at="2026-06-26"),
     LimitedSheet("sos", "soa", "Mystical Archive"),
     LimitedSheet("trk", "sds", "Stardates"),
 )

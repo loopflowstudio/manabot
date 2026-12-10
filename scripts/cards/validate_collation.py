@@ -8,7 +8,7 @@ boosters, so their rarity mix, land count and color spread test a collation.
     uv run python -m scripts.cards.validate_collation --refresh  # rewrite the fixture
     uv run python -m scripts.cards.validate_collation --table    # Markdown comparison
 
-`--refresh` caches `draft_data_public.<SET>.PremierDraft.csv.gz` under
+`--refresh` caches `draft_data_public.<SET>.<event>.csv.gz` under
 .cache/17lands/ and writes aggregates only (histograms, per-card counts) to
 tests/fixtures/collation/17lands_p1p1_sample.json. The data is CC BY 4.0.
 """
@@ -34,8 +34,10 @@ CACHE = ROOT / ".cache/17lands"
 FIXTURE = ROOT / "tests/fixtures/collation/17lands_p1p1_sample.json"
 URL = (
     "https://data.17landscapes.com/analysis_data/draft_data/"
-    "draft_data_public.{}.PremierDraft.csv.gz"
+    "draft_data_public.{}.{}.csv.gz"
 )
+# Through the Omenpaths had no Premier Draft.
+EVENTS = {"spm": "PickTwoDraft"}
 PACKS = 10_000
 OPENED_PACKS = 100_000
 SETS = collated_sets()
@@ -56,6 +58,21 @@ SOURCE_NAMES = {"Bespoke B?": "Bespoke Bō"}
 
 def pack_filter(code: str) -> dict:
     return FILTERS.get(code, DEFAULT_FILTER)
+
+
+def source_key(code: str) -> tuple[str, str]:
+    """17Lands set code and event for a collation."""
+    arena_set = load_collation(code).get("arena_set", code)
+    return arena_set.upper(), EVENTS.get(code, "PremierDraft")
+
+
+def canonical_names(collation: dict) -> dict[str, str]:
+    """17Lands column name to collation card name, where they differ."""
+    return SOURCE_NAMES | {
+        card["arena_name"]: card["name"]
+        for card in collation["cards"]
+        if "arena_name" in card
+    }
 
 
 def cards_by_name(collation: dict) -> dict[str, dict]:
@@ -129,19 +146,19 @@ def histogram_mean_var(histogram: dict[str, int]) -> tuple[float, float]:
 
 
 def fetch(code: str) -> Path:
-    path = CACHE / f"draft_data_public.{code.upper()}.PremierDraft.csv.gz"
+    url = URL.format(*source_key(code))
+    path = CACHE / url.rsplit("/", 1)[1]
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         # curl: framework Python lacks a CA bundle (managym/cards/AGENTS.md).
-        subprocess.run(
-            ["curl", "-sfL", "-o", str(path), URL.format(code.upper())], check=True
-        )
+        subprocess.run(["curl", "-sfL", "-o", str(path), url], check=True)
     return path
 
 
 def source_headers(code: str) -> dict:
+    url = URL.format(*source_key(code))
     out = subprocess.run(
-        ["curl", "-sfI", URL.format(code.upper())],
+        ["curl", "-sfI", url],
         check=True,
         capture_output=True,
         text=True,
@@ -151,7 +168,7 @@ def source_headers(code: str) -> dict:
         key, _, value = line.partition(":")
         headers[key.strip().lower()] = value.strip()
     return {
-        "url": URL.format(code.upper()),
+        "url": url,
         "last_modified": headers.get("last-modified"),
         "content_length": int(headers["content-length"]),
     }
@@ -159,16 +176,18 @@ def source_headers(code: str) -> dict:
 
 def read_unopened_packs(code: str, limit: int = PACKS) -> list[dict[str, int]]:
     spec = pack_filter(code)
+    names = canonical_names(load_collation(code))
     packs = []
     with gzip.open(fetch(code), "rt", newline="") as handle:
         reader = csv.reader(handle)
         header = next(reader)
         pack_at, pick_at = header.index("pack_number"), header.index("pick_number")
-        card_at = [
-            (i, SOURCE_NAMES.get(name[len("pack_card_") :], name[len("pack_card_") :]))
+        columns = [
+            (i, name.removeprefix("pack_card_"))
             for i, name in enumerate(header)
             if name.startswith("pack_card_")
         ]
+        card_at = [(i, names.get(name, name)) for i, name in columns]
         for row in reader:
             if int(row[pick_at]) != spec["pick_number"]:
                 continue
@@ -180,9 +199,10 @@ def read_unopened_packs(code: str, limit: int = PACKS) -> list[dict[str, int]]:
     return packs
 
 
-def refresh() -> None:
-    sets = {}
-    for code in SETS:
+def refresh(codes: list[str] | None = None) -> None:
+    """Rewrite the fixture's samples for `codes`, or for every set."""
+    sets = json.loads(FIXTURE.read_text(encoding="utf-8"))["sets"] if codes else {}
+    for code in codes or SETS:
         collation = load_collation(code)
         packs = read_unopened_packs(code)
         sets[code] = {
@@ -198,7 +218,7 @@ def refresh() -> None:
                 "schema_version": 1,
                 "license": "CC BY 4.0, 17Lands (https://www.17lands.com/public_datasets)",
                 "retrieved": datetime.now(timezone.utc).date().isoformat(),
-                "sets": sets,
+                "sets": dict(sorted(sets.items())),
             },
             separators=(",", ":"),
         )
@@ -296,7 +316,7 @@ def main() -> None:
     parser.add_argument("--set", type=str.lower, action="append", dest="sets")
     args = parser.parse_args()
     if args.refresh:
-        refresh()
+        refresh(args.sets)
     if args.table:
         print(table(args.packs, args.sets))
 
