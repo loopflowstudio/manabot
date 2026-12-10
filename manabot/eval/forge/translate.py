@@ -1,9 +1,10 @@
 """Join Forge menu rows to native actions; step only the current Forge decision."""
 
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 import logging
+from typing import Protocol
 
 from manabot.eval.forge.protocol import (
     Announced,
@@ -30,6 +31,16 @@ from managym._managym import (
     _external_announced,
     _external_placed_triggers,
 )
+
+
+class PositionLoss(Protocol):
+    # Shape of the private Rust PositionLoss returned by _build_external_position.
+    @property
+    def opaque_stack_ids(self) -> Sequence[int]: ...
+
+    @property
+    def truncated(self) -> bool: ...
+
 
 Choose = Callable[[Env, Observation], int]
 PublicIds = dict[str, dict[int, int]]
@@ -619,7 +630,7 @@ def _selection(
 def translate(
     prompt: Decision,
     setup: GameSetup,
-    choose: Choose,
+    choose_rebuilt: Callable[[Env, Observation, PositionLoss], int],
     metrics: DecisionMetrics,
     *,
     seed: int,
@@ -671,6 +682,10 @@ def translate(
     ids["player"] = {
         p.player_index: p.id for p in (observation.agent, observation.opponent)
     }
+
+    def choose(env: Env, observation: Observation) -> int:
+        return choose_rebuilt(env, observation, loss)
+
     try:
         if prompt.method == _PRIORITY:
             return _priority(

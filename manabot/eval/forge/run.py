@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from contextlib import ExitStack
 from dataclasses import asdict, dataclass
 import json
+from math import isfinite
 from pathlib import Path
 import random
 from time import perf_counter
@@ -14,10 +15,34 @@ import numpy as np
 
 from manabot.eval.forge.bridge import forge_worker
 from manabot.eval.forge.control import play_control
-from manabot.eval.forge.decks import ScheduledPair, smoke_fdn_deck, trophy_main_decks
-from manabot.eval.forge.protocol import Decision, ForgeMC, Reply, Result, SeatId
-from manabot.eval.forge.seats import EvaluationSeat, checkpoint_seat
-from manabot.eval.forge.translate import Agreement, DecisionMetrics, translate
+from manabot.eval.forge.decks import (
+    ScheduledPair,
+    random_pool_decks,
+    smoke_fdn_deck,
+    trophy_main_decks,
+)
+from manabot.eval.forge.protocol import (
+    DEFAULT_GAME_SECONDS,
+    MAX_GAME_SECONDS,
+    Decision,
+    ForgeMC,
+    Reply,
+    Result,
+    SeatId,
+)
+from manabot.eval.forge.seats import (
+    SEARCH_SECONDS,
+    EvaluationSeat,
+    SearchMetrics,
+    checkpoint_seat,
+)
+from manabot.eval.forge.translate import (
+    Agreement,
+    DecisionMetrics,
+    PositionLoss,
+    translate,
+)
+from manabot.eval.probe_decks import FDN_POOLS, TLA_POOLS
 from manabot.eval.results import bootstrap_mean_interval
 from manabot.infra.confidence import wilson_interval
 from managym import Env, Observation
@@ -151,24 +176,36 @@ def play_forge(
     policy: EvaluationSeat,
     *,
     forge_mc: ForgeMC = "off",
+    game_seconds: int = DEFAULT_GAME_SECONDS,
 ) -> dict:
     started = perf_counter()
     legs: list[Leg] = []
+    search = SearchMetrics() if policy.search is not None else None
     with ExitStack() as worker:
         play = worker.enter_context(forge_worker(log_path))
         for pair in pairs:
-            for request in pair.games(forge_mc):
+            for request in pair.games(forge_mc, game_timeout_seconds=game_seconds):
                 seed = request.seed
                 setup = policy.setup(request, control=False)
                 metrics = DecisionMetrics()
-                choose_native = policy.open_game()
+                choose_native = policy.open_game(metrics=search)
                 rng = random.Random(seed % 2**64)
                 samples = random.Random(f"policy:{seed}")
-
-                def choose(env: Env, obs: Observation) -> int:
-                    return choose_native(env, obs, samples.getrandbits(64))
+                game_deadline = perf_counter() + request.game_timeout_seconds
 
                 def respond(prompt: Decision) -> Reply:
+                    # One socket prompt can expand to many native sub-decisions.
+                    deadline = min(game_deadline, perf_counter() + SEARCH_SECONDS)
+
+                    def choose(env: Env, obs: Observation, loss: PositionLoss) -> int:
+                        return choose_native(
+                            env,
+                            obs,
+                            samples.getrandbits(64),
+                            deadline=deadline,
+                            loss=loss,
+                        )
+
                     return translate(
                         prompt, setup, choose, metrics, seed=rng.getrandbits(64)
                     )
@@ -179,7 +216,10 @@ def play_forge(
                     worker.close()
                     timeout_log = log_path.with_name(f"{log_path.name}.{len(legs)}")
                     play = worker.enter_context(forge_worker(timeout_log))
-    return summarize(legs, perf_counter() - started)
+    report = summarize(legs, perf_counter() - started)
+    if search is not None:
+        report["search"] = search.receipt()
+    return report
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -190,9 +230,20 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--deterministic", action="store_true")
     parser.add_argument("--decklists", choices=["closed", "open"], default="closed")
+    parser.add_argument(
+        "--precision", choices=["auto", "float32", "bf16"], default="auto"
+    )
+    parser.add_argument("--search", choices=["none", "flat_mirror"], default="none")
+    parser.add_argument("--search-budget", type=int)
+    parser.add_argument("--search-depth", type=int)
+    parser.add_argument("--search-beta", type=float)
+    parser.add_argument("--search-threads", type=int, default=1)
+    parser.add_argument("--game-seconds", type=int, default=600)
     parser.add_argument("--control", action="store_true")
     parser.add_argument(
-        "--deck-suite", choices=["smoke-fdn", "fdn-trophies"], default="smoke-fdn"
+        "--deck-suite",
+        choices=["smoke-fdn", "fdn-trophies", "tla-trophies", "random-pools"],
+        default="smoke-fdn",
     )
     parser.add_argument("--pairs", type=int, default=2)
     parser.add_argument("--seed", type=int, default=42)
@@ -207,16 +258,59 @@ def main(argv: Sequence[str] | None = None) -> None:
         parser.error("--deterministic requires a checkpoint")
     if args.control and args.forge_mc != "off":
         parser.error("--forge-mc does not apply to --control")
+    if not 1 <= args.game_seconds <= MAX_GAME_SECONDS:
+        parser.error(f"--game-seconds must be in 1..{MAX_GAME_SECONDS}")
+    search = None
+    if args.search == "flat_mirror":
+        if not args.checkpoint or args.decklists != "open" or args.deterministic:
+            parser.error(
+                "flat_mirror requires --checkpoint and --decklists open without --deterministic"
+            )
+        sizes = (args.search_budget, args.search_depth, args.search_threads)
+        if any(value is not None and value < 1 for value in sizes) or (
+            args.search_beta is not None
+            and (args.search_beta <= 0 or not isfinite(args.search_beta))
+        ):
+            parser.error(
+                "search budget, depth, threads and beta must be positive and finite"
+            )
+        from manabot.eval.search_benchmark import END_OF_TURN_SEARCH, SearchArm
+
+        params = END_OF_TURN_SEARCH.params | {
+            "gate": "no_mana_payment",
+            "threads": args.search_threads,
+        }
+        if args.search_budget is not None:
+            del params["worlds"]
+        if args.search_depth is not None:
+            params["depth"] = args.search_depth
+        if args.search_beta is not None:
+            params["beta"] = args.search_beta
+        search = SearchArm(
+            algorithm=END_OF_TURN_SEARCH.algorithm,
+            budget=args.search_budget,
+            params=params,
+        )
     policy = (
         checkpoint_seat(
-            args.checkpoint, deterministic=args.deterministic, decklists=args.decklists
+            args.checkpoint,
+            deterministic=args.deterministic,
+            decklists=args.decklists,
+            precision=args.precision,
+            search=search,
         )
         if args.checkpoint
         else EvaluationSeat(decklists=args.decklists)
     )
     screening = None
-    if args.deck_suite == "fdn-trophies":
-        decks, screening = trophy_main_decks(args.pairs, args.seed)
+    corpora = {"fdn-trophies": FDN_POOLS, "tla-trophies": TLA_POOLS}
+    if args.deck_suite in corpora:
+        decks, screening = trophy_main_decks(
+            args.pairs, args.seed, corpus=corpora[args.deck_suite]
+        )
+        scheduled_decks = list(decks.items())
+    elif args.deck_suite == "random-pools":
+        decks, screening = random_pool_decks(args.pairs, args.seed)
         scheduled_decks = list(decks.items())
     else:
         scheduled_decks = [("smoke-fdn", smoke_fdn_deck())] * args.pairs
@@ -224,12 +318,17 @@ def main(argv: Sequence[str] | None = None) -> None:
         ScheduledPair(deck_id, args.seed + i, deck)
         for i, (deck_id, deck) in enumerate(scheduled_decks)
     ]
+    policy.warm(next(pairs[0].games()), control=args.control)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     report = (
-        play_control(pairs, policy)
+        play_control(pairs, policy, game_seconds=args.game_seconds)
         if args.control
         else play_forge(
-            pairs, args.out.with_suffix(".forge.log"), policy, forge_mc=args.forge_mc
+            pairs,
+            args.out.with_suffix(".forge.log"),
+            policy,
+            forge_mc=args.forge_mc,
+            game_seconds=args.game_seconds,
         )
     )
     report.update(
@@ -238,6 +337,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         deck_suite=args.deck_suite,
         deck_screening=screening,
         seed=args.seed,
+        game_seconds=args.game_seconds,
         forge_mc=None if args.control else args.forge_mc,
         control=args.control,
     )
