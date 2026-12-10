@@ -10615,3 +10615,362 @@ fn zealous_display_untaps_on_the_opponents_turn() {
         assert_eq!(s.game().characteristics(later).pt(), (3, 3));
     }
 }
+
+// Equipment, Void, tapping and the end step.
+
+use crate::support::{game::plant_in_graveyard as in_graveyard, inspect::library};
+use managym::agent::action::ActionSpaceKind as Space;
+
+type Id = managym::state::game_object::PermanentId;
+
+fn pt(s: &Scenario, id: Id) -> (i32, i32) {
+    s.game().characteristics(id).pt()
+}
+
+/// Something nonland leaves the battlefield, which turns Void on.
+fn void_on(s: &mut Scenario) {
+    let spare = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spare = card_of(s, spare);
+    move_card(s, spare, ZoneType::Graveyard);
+}
+
+fn end_step(s: &mut Scenario) {
+    s.advance_to_step(StepKind::End);
+    settle(s);
+}
+
+#[test]
+fn etb_equipment_attaches_and_grants() {
+    for (name, size, keyword, lasts) in [
+        ("Illvoi Light Jammer", (3, 4), Keyword::Hexproof, false),
+        ("Squire's Lightblade", (3, 2), Keyword::FirstStrike, false),
+        ("Meltstrider's Gear", (4, 3), Keyword::Reach, true),
+    ] {
+        let mut s = cohort(&[name, "Gray Ogre"]);
+        let ogre = on_board(&mut s, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        enter_until_target(&mut s, name);
+        assert!(!offered_targets(&s).contains(&Target::Permanent(theirs)));
+        assert!(s.choose_target(Target::Permanent(ogre)), "{name}");
+        settle(&mut s);
+        let gear = s.battlefield_permanents_named(0, name)[0];
+        assert_eq!(attached_host(&s, gear), Some(ogre), "{name}");
+        assert_eq!(pt(&s, ogre), size, "{name}");
+        assert!(keywords(&s, ogre).has(keyword), "{name}");
+        s.advance_to_active_step(1, StepKind::Main);
+        assert_eq!(keywords(&s, ogre).has(keyword), lasts, "{name}");
+    }
+}
+
+fn attached_host(s: &Scenario, equipment: Id) -> Option<Id> {
+    match permanent(s, equipment).attached_to? {
+        managym::state::game_object::AttachmentTarget::Permanent(host) => {
+            s.game().state.permanent_of(host)
+        }
+        managym::state::game_object::AttachmentTarget::Player(_) => None,
+    }
+}
+
+/// The target needs no equipped relation, and "up to one" may be none.
+#[test]
+fn atomic_microsizer_shrinks_any_creature() {
+    let mut s = cohort(&["Atomic Microsizer", "Gray Ogre", "Hill Giant"]);
+    let sizer = on_board(&mut s, "Atomic Microsizer");
+    let ogre = on_board(&mut s, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 2);
+    activate(&mut s, sizer, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(pt(&s, ogre), (3, 2));
+    attack(&mut s, ogre);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(pt(&s, giant), (3, 3), "base 1/1 under two counters");
+    pass_until(&mut s, Space::Priority);
+    s.advance_to_step(StepKind::CombatDamage);
+    s.assert_life(1, 17);
+}
+
+#[test]
+fn hylderblade_moves_only_with_void() {
+    for void in [false, true] {
+        let mut s = cohort(&["Hylderblade", "Gray Ogre"]);
+        let blade = on_board(&mut s, "Hylderblade");
+        let ogre = on_board(&mut s, "Gray Ogre");
+        if void {
+            void_on(&mut s);
+        }
+        s.advance_to_step(StepKind::End);
+        if void {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        settle(&mut s);
+        assert_eq!(attached_host(&s, blade), void.then_some(ogre));
+        assert_eq!(pt(&s, ogre), if void { (5, 3) } else { (2, 2) });
+    }
+}
+
+#[test]
+fn interceptor_mechan_returns_a_card_and_grows_with_void() {
+    for void in [false, true] {
+        let mut s = cohort(&["Interceptor Mechan", "Kavaron Skywarden", "Gray Ogre"]);
+        let warden = on_board(&mut s, "Kavaron Skywarden");
+        let ogre = in_graveyard(&mut s, 0, "Gray Ogre");
+        enter_until_target(&mut s, "Interceptor Mechan");
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Hand));
+        if void {
+            void_on(&mut s);
+        }
+        end_step(&mut s);
+        let mechan = s.battlefield_permanents_named(0, "Interceptor Mechan")[0];
+        for id in [mechan, warden] {
+            assert_eq!(
+                counters_of(&s, id, CounterKind::PlusOnePlusOne),
+                i32::from(void)
+            );
+        }
+    }
+}
+
+/// Once for the whole batch of combat damage; noncombat damage is nothing.
+#[test]
+fn elegy_acolyte_draws_once_per_combat_and_makes_a_robot_with_void() {
+    let mut s = cohort(&["Elegy Acolyte", "Gray Ogre", "Hill Giant"]);
+    let acolyte = on_board(&mut s, "Elegy Acolyte");
+    let ogre = on_board(&mut s, "Gray Ogre");
+    let cards = hand(&s, 0).len();
+    for id in [acolyte, ogre] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[acolyte, ogre]);
+    s.advance_to_step(StepKind::CombatDamage);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), cards + 1);
+    s.assert_life(0, 23); // 4 lifelink, then lose 1
+    void_on(&mut s);
+    end_step(&mut s);
+    assert_eq!(named(&s, 0, "Robot Token"), 1);
+}
+
+#[test]
+fn chrome_companion_gains_life_and_tucks_a_card() {
+    let mut s = cohort(&["Chrome Companion", "Gray Ogre"]);
+    let dog = on_board(&mut s, "Chrome Companion");
+    clear_summoning_sickness(&mut s, dog);
+    let ogre = in_graveyard(&mut s, 1, "Gray Ogre");
+    activate(&mut s, dog, 0);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    settle(&mut s);
+    s.assert_life(0, 21);
+    assert_eq!(library(&s, 1).first().copied(), Some(now(&s, ogre)));
+}
+
+/// "Another" creature, and a bonus never goes below zero (CR 107.1b).
+#[test]
+fn hemosymbic_mite_pumps_by_its_power() {
+    for counters in [-2, 0, 2] {
+        let mut s = cohort(&["Hemosymbic Mite", "Gray Ogre"]);
+        let mite = on_board(&mut s, "Hemosymbic Mite");
+        let ogre = on_board(&mut s, "Gray Ogre");
+        let (kind, amount) = if counters < 0 {
+            until_end_of_turn(&mut s, mite, Modification::pump(counters, 0));
+            (CounterKind::PlusOnePlusOne, 0)
+        } else {
+            (CounterKind::PlusOnePlusOne, counters)
+        };
+        set_counters(&mut s, mite, kind, amount);
+        attack(&mut s, mite);
+        assert_eq!(offered_targets(&s), [Target::Permanent(ogre)]);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let bonus = (1 + counters).max(0);
+        assert_eq!(pt(&s, ogre), (2 + bonus, 2 + bonus), "{counters}");
+    }
+}
+
+/// Declining the sacrifice gets nothing.
+#[test]
+fn comet_crawler_and_swarm_culler_pay_off_only_when_sacrificing() {
+    for name in ["Comet Crawler", "Swarm Culler"] {
+        for sacrifice in [false, true] {
+            let mut s = cohort(&[name, "Gray Ogre"]);
+            let source = on_board(&mut s, name);
+            let ogre = on_board(&mut s, "Gray Ogre");
+            let fodder = card_of(&s, ogre);
+            let cards = hand(&s, 0).len();
+            let before = pt(&s, source);
+            clear_summoning_sickness(&mut s, source);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with_group(&mut s, &[source]);
+            s.pass_priority();
+            s.pass_priority();
+            if sacrifice {
+                select_card(&mut s, fodder);
+            } else {
+                choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            }
+            settle(&mut s);
+            assert_eq!(named(&s, 0, "Gray Ogre"), usize::from(!sacrifice), "{name}");
+            let culler = name == "Swarm Culler";
+            assert_eq!(
+                hand(&s, 0).len(),
+                cards + usize::from(culler && sacrifice),
+                "{name}"
+            );
+            let bonus = if !culler && sacrifice { 2 } else { 0 };
+            assert_eq!(pt(&s, source), (before.0 + bonus, before.1), "{name}");
+        }
+    }
+}
+
+/// The sacrifice is a cost, repeatable, and never the Zealot itself.
+#[test]
+fn umbral_collar_zealot_sacrifices_to_surveil() {
+    let mut s = cohort(&["Umbral Collar Zealot", "Gray Ogre", "Sol Ring"]);
+    let zealot = on_board(&mut s, "Umbral Collar Zealot");
+    assert!(!offers_ability(&mut s, zealot, 0));
+    for (fodder, mill) in [("Gray Ogre", true), ("Sol Ring", false)] {
+        let id = on_board(&mut s, fodder);
+        let top = pin_top(&mut s, &["Sol Ring"])[0];
+        activate(&mut s, zealot, 0);
+        if s.action_space().kind != Space::Priority {
+            let card = card_of(&s, id);
+            select_card(&mut s, card);
+        }
+        assert_eq!(named(&s, 0, fodder), 0, "paid before surveil");
+        s.pass_priority();
+        s.pass_priority();
+        if mill {
+            select_card(&mut s, top);
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        let zone = if mill {
+            ZoneType::Graveyard
+        } else {
+            ZoneType::Library
+        };
+        assert_eq!(zone_of(&s, now(&s, top)), Some(zone));
+    }
+}
+
+/// Two tapped creatures at both times; an empty hand still draws two.
+#[test]
+fn sami_and_vaultguard_need_two_tapped_creatures() {
+    for tapped_creatures in [1, 2] {
+        for empty_hand in [false, true] {
+            let mut s = cohort(&["Sami, Ship's Engineer", "Vaultguard Trooper", "Gray Ogre"]);
+            on_board(&mut s, "Sami, Ship's Engineer");
+            on_board(&mut s, "Vaultguard Trooper");
+            for _ in 0..tapped_creatures {
+                let ogre = on_board(&mut s, "Gray Ogre");
+                s.game_mut().state.permanents[ogre].as_mut().unwrap().tap();
+            }
+            if empty_hand {
+                clear_hand(&mut s, 0);
+            } else {
+                force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+            }
+            let cards = hand(&s, 0).len();
+            s.advance_to_step(StepKind::End);
+            if tapped_creatures < 2 {
+                assert!(s.game().state.stack_objects.is_empty());
+                continue;
+            }
+            for _ in 0..8 {
+                match s.action_space().kind {
+                    Space::OrderTriggers => s.step_action(0),
+                    Space::Priority if !s.game().state.stack_objects.is_empty() => {
+                        s.pass_priority()
+                    }
+                    Space::Priority => break,
+                    _ => choose(&mut s, |a| matches!(a, Action::PayCost { .. })),
+                }
+            }
+            assert_eq!(hand(&s, 0).len(), 2, "had {cards}");
+            assert_eq!(named(&s, 0, "Robot Token"), 1);
+            let robot = s.battlefield_permanents_named(0, "Robot Token")[0];
+            assert!(tapped(&s, robot));
+        }
+    }
+}
+
+/// CR 608.2h: a departed Mite pumps by its last known power.
+#[test]
+fn hemosymbic_mite_gone_uses_its_last_power() {
+    let mut s = cohort(&["Hemosymbic Mite", "Gray Ogre"]);
+    let mite = on_board(&mut s, "Hemosymbic Mite");
+    let ogre = on_board(&mut s, "Gray Ogre");
+    set_counters(&mut s, mite, CounterKind::PlusOnePlusOne, 3);
+    attack(&mut s, mite);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    remove_in_response(&mut s, mite);
+    settle(&mut s);
+    assert_eq!(pt(&s, ogre), (6, 6));
+}
+
+#[test]
+fn atomic_microsizer_target_cannot_be_blocked() {
+    let mut s = cohort(&["Atomic Microsizer", "Gray Ogre"]);
+    let sizer = on_board(&mut s, "Atomic Microsizer");
+    let ogre = on_board(&mut s, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    activate(&mut s, sizer, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    attack(&mut s, ogre);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    for _ in 0..4 {
+        assert!(!has_action(&s, |a| matches!(
+            a,
+            Action::DeclareBlocker {
+                attacker: Some(_),
+                ..
+            }
+        )));
+        if s.action_space().kind != Space::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    s.advance_to_step(StepKind::CombatDamage);
+    s.assert_life(1, 18);
+}
+
+/// "If you do": declining keeps the hand. The condition is checked again on
+/// resolution, and an untapped creature by then stops both abilities.
+#[test]
+fn vaultguard_trooper_declines_and_rechecks_on_resolution() {
+    for untap in [false, true] {
+        let mut s = cohort(&["Vaultguard Trooper", "Gray Ogre"]);
+        on_board(&mut s, "Vaultguard Trooper");
+        let ogres: Vec<_> = (0..2).map(|_| on_board(&mut s, "Gray Ogre")).collect();
+        for &ogre in &ogres {
+            s.game_mut().state.permanents[ogre].as_mut().unwrap().tap();
+        }
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let cards = hand(&s, 0).len();
+        s.advance_to_step(StepKind::End);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        if untap {
+            s.game_mut().state.permanents[ogres[0]]
+                .as_mut()
+                .unwrap()
+                .tapped = false;
+        }
+        s.pass_priority();
+        s.pass_priority();
+        if !untap {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), cards);
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+}
