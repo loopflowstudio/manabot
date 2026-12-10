@@ -1082,6 +1082,10 @@ fn turn_history_at_least_text(
                 "lands or spells from anywhere other than a hand"
             )
         ),
+        TurnCount::TokensCreated => format!(
+            "{subject} created {}",
+            amount("a token", "tokens")
+        ),
         TurnCount::EquipActivations => format!(
             "{subject} activated {}",
             amount("an equip ability", "equip abilities")
@@ -2678,6 +2682,7 @@ fn turn_history_description(
         TurnCount::PlaysOutsideHand => {
             by_player("lands played and spells cast from anywhere other than a hand")
         }
+        TurnCount::TokensCreated => by_player("the number of tokens created"),
         TurnCount::CardsDiscarded => by_player("the number of cards discarded"),
         TurnCount::PlusOneCountersPutOnCreatures => {
             by_player("the number of +1/+1 counters put on creatures")

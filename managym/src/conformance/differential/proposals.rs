@@ -246,6 +246,7 @@ fn audit_proposal(
             &mut batch.events[0],
             &batch.binding,
             None,
+            &[],
             |pending, raw| {
                 rounds += 1;
                 checked.candidates += raw.len();

@@ -121,7 +121,7 @@ fn walk_values(
                     }
                     (
                         _,
-                        "EntersWithCounters" | "EntersTappedUnless" | "AsEntersExileFromGraveyard",
+                        "EntersWithCounters" | "EntersTappedUnless" | "AsEntersMove",
                     ) => Needs::RESOLUTION,
                     (_, "ModifyDamage") | ("CreatureRule", "condition") => Needs::SOURCE,
                     (_, "Continuous" | "KeywordGrant") => {

@@ -5703,10 +5703,11 @@
     ],
     "replacement_effects": [
       {
-        "replace": "AsEntersExileFromGraveyard",
-        "predicate": {"card_type": "Creature"},
+        "replace": "AsEntersMove",
+        "what": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Creature"},
+        "how": "Exiled",
         "max": "X",
-        "counters_per_card": ["plus_one_plus_one", 3]
+        "counters_per_object": ["plus_one_plus_one", 3]
       }
     ],
     "text_box": "As Mimeoplasm enters, exile up to X creature cards from your graveyard. It enters with three +1/+1 counters on it for each creature card exiled this way.\n{2}: Mimeoplasm becomes a copy of target creature card exiled with it, except it's 0/0 and has this ability."

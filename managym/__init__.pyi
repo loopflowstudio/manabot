@@ -1185,6 +1185,7 @@ class PlayerTurnHistory:
     proliferated: bool
     flipped_coin: bool
     plays_outside_hand: int
+    tokens_created: int
     plus_one_counters_put_on_creatures: int
     searched_library: bool
     noncombat_damage_taken: int

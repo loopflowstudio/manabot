@@ -296,6 +296,10 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub plays_outside_hand: u16,
+    /// Tokens created under this player's control (CR 111.2).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub tokens_created: u16,
 }
 
 impl PlayerTurnHistory {
@@ -318,6 +322,7 @@ impl PlayerTurnHistory {
             TurnCount::CombatDamageTaken => self.combat_damage_taken,
             TurnCount::NoncombatDamageTaken => self.noncombat_damage_taken,
             TurnCount::PlaysOutsideHand => u32::from(self.plays_outside_hand),
+            TurnCount::TokensCreated => u32::from(self.tokens_created),
         })
     }
 

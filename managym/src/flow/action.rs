@@ -635,6 +635,7 @@ impl Game {
                 Decision::SearchNamed { .. } => Some("Stop searching and shuffle".into()),
                 Decision::Surveil { .. } => Some("Keep on top".into()),
                 Decision::Proliferate { .. } => Some("Finish proliferating".into()),
+                Decision::OrderReplacement { .. } => Some("Don't replace".into()),
                 _ => None,
             },
             _ => None,

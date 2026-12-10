@@ -302,6 +302,7 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     end_steps: 1,
     flipped_coin: true,
     plays_outside_hand: 1,
+    tokens_created: 1,
 };
 
 fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
@@ -464,7 +465,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         LifeGained, LifeLost, LoyaltyActivations, EquipActivations, CardsDiscarded,
         CardsFromLibraryToGraveyard, CreaturesDied, CardsDrawn, PermanentsSacrificed,
         SpellsCast, PlusOneCountersPutOnCreatures, DamageTaken, CombatDamageTaken,
-        NoncombatDamageTaken, PlaysOutsideHand,
+        NoncombatDamageTaken, PlaysOutsideHand, TokensCreated,
     );
     witnesses!(out, HistoryTurn; ThisTurn, LastTurn);
     register_rules(
@@ -782,6 +783,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             ProtectionFromEverything, ProtectionFromOpponents, LoseLandTypes, Hexproof, Control,
             HasAbilitiesOfSource, AllCreatureTypes,
     );
+    use crate::state::card::TokenReplacement;
     witnesses!(out, ReplacementEffect;
         ActiveIf {
             active_if: Condition::HasMaxSpeed,
@@ -790,10 +792,11 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         AsEntersChoose {
             kind: EntryChoiceKind::Color, look_at_opponent_hand: true,
         },
-        AsEntersExileFromGraveyard {
-            predicate: creature(),
-            max: EffectValue::X,
-            counters_per_card: Some((CounterKind::PlusOnePlusOne, 3)),
+        AsEntersMove {
+            what: ObjectClause::creature(),
+            how: How::Sacrificed,
+            max: Some(EffectValue::X),
+            counters_per_object: Some((CounterKind::PlusOnePlusOne, 3)),
         },
         ExileIfWouldDie {
             whose,
@@ -835,12 +838,24 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         MultiplyTokens { multiplier: 2 },
         AddTokens { predicate: creature(), token: "token.spirit".into(), count: 1 },
-        ReplaceTokenCreation { predicate: creature(), token: "token.spirit".into() },
+        ReplaceTokenCreation {
+            predicate: creature(),
+            with: TokenReplacement::Token("token.spirit".into()),
+            optional: false,
+        },
         EntersAsCopy {
             on: EntryCopyScope::This(ObjectClause::creature()),
             exceptions: vec![CopyException::Nonlegendary],
             additional_counters: Some((counter, EffectValue::Fixed(1))),
             then: Vec::new(),
+        },
+    );
+    register_rules(
+        out,
+        &ReplacementEffect::ReplaceTokenCreation {
+            predicate: creature(),
+            with: TokenReplacement::CopyOfAttached,
+            optional: true,
         },
     );
 

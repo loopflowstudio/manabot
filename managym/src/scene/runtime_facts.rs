@@ -271,6 +271,7 @@ fn player_history(
     count!(CombatPhases, combat_phases);
     count!(EndSteps, end_steps);
     count!(PlaysOutsideHand);
+    count!(TokensCreated);
     count!(SpellsCast);
 
     for (fact, enabled, spelling) in [

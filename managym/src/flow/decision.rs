@@ -2933,6 +2933,12 @@ impl Game {
                         player: *player,
                         mode,
                     })
+                    .chain(
+                        candidates
+                            .iter()
+                            .any(ReplacementCandidate::is_optional)
+                            .then_some(Action::Decline { player: *player }),
+                    )
                     .collect(),
                 focus: source_focus(),
             },
@@ -3968,6 +3974,15 @@ impl Game {
                     }
                 }
                 Ok(())
+            }
+            (Decision::OrderReplacement { candidates, .. }, Action::Decline { .. })
+                if candidates.iter().any(ReplacementCandidate::is_optional) =>
+            {
+                let candidates = std::mem::take(candidates);
+                let mut batch = suspended.frame.batch.take().expect("retained event batch");
+                self.decline_replacement(&mut batch, &candidates);
+                suspended.frame.batch = Some(batch);
+                self.run_payment_frame(suspended.frame)
             }
             (Decision::OrderReplacement { .. }, Action::ChooseMode { mode, .. }) => {
                 self.apply_replacement_order(suspended, *mode)
@@ -5584,7 +5599,7 @@ impl Game {
         if origin == SelectionOrigin::AsEnters {
             let mut frame = suspended.frame;
             let mut batch = frame.batch.take().expect("retained entry");
-            self.choose_entry_exile(&mut batch, selected);
+            self.choose_entry_move(&mut batch, selected);
             frame.batch = Some(batch);
             self.run_frame(frame);
             return;

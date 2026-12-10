@@ -63,6 +63,7 @@ player_history_facts! {
     FlippedCoin,
     SpellsCast,
     PlaysOutsideHand,
+    TokensCreated,
 }
 
 impl PlayerHistoryFact {
@@ -110,6 +111,7 @@ impl PlayerHistoryFact {
             TurnCount::EquipActivations => Self::EquipActivations,
             TurnCount::SpellsCast => Self::SpellsCast,
             TurnCount::PlaysOutsideHand => Self::PlaysOutsideHand,
+            TurnCount::TokensCreated => Self::TokensCreated,
             TurnCount::DamageTaken => {
                 return Self::CombatDamageTaken
                     .bit(turn)

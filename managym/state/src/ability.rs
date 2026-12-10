@@ -1958,6 +1958,8 @@ pub enum TurnCount {
     /// Lands played and spells cast from anywhere other than the player's
     /// hand (CR 305.1, 601.2a).
     PlaysOutsideHand,
+    /// Tokens created under the player's control (CR 111.2).
+    TokensCreated,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).
