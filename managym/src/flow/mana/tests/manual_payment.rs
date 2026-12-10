@@ -2149,7 +2149,7 @@ fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
     assert!(!blue(&fork));
     // Only the step moved: the layer board's other inputs didn't.
     let mut stepped = game.state.revisions();
-    stepped.step += 1;
+    stepped.speed_and_step += 1;
     assert_eq!(stepped, fork.state.revisions());
 
     game.scenario_clear_hand(player);

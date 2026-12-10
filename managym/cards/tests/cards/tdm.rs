@@ -8,11 +8,11 @@ use crate::support::{
     game::{
         clear_summoning_sickness, enter_battlefield, five_color_unfunded_setup,
         force_new_card_in_hand, move_card, move_to_hand, pin_library_top, plant_in_graveyard,
-        response_priority_setup, set_counters, Scenario,
+        response_priority_setup, set_counters, until_end_of_turn, Scenario,
     },
     inspect::{
-        can_cast, can_play_land, card_of, counters_of, hand, keywords, library_card, now, observed, offer_labels,
-        offered_cards, offered_targets, tapped, top_spell, zone_of,
+        can_cast, can_play_land, card_of, counters_of, hand, keywords, library_card, now, observed,
+        offer_labels, offered_cards, offered_targets, tapped, top_spell, zone_of,
     },
     play::{
         activate, attack_with, cast_card, choose, choose_mode, enter_and_settle, pass_until,
@@ -24,7 +24,8 @@ use managym::agent::observation::Observation;
 use managym::flow::combat::AttackTarget;
 use managym::flow::turn::StepKind;
 use managym::flow::{cast_permission::PlayRoute, game::PendingChoice};
-use managym::state::card::Keyword;
+use managym::state::card::{CardType, Keyword};
+use managym::state::effect::Modification;
 use managym::state::game_object::{ObjectId, PermanentId, Target};
 use managym::state::permanent::CounterKind;
 use managym::state::{
@@ -1874,10 +1875,11 @@ fn descendant_of_storms_endures_only_when_paid() {
     for pay in [true, false] {
         let mut s = five_color_unfunded_setup(&["Descendant of Storms"]);
         let descendant = s.force_permanent_on_battlefield(0, "Descendant of Storms");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
         clear_summoning_sickness(&mut s, descendant);
         pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
         attack_with(&mut s, descendant);
-        s.set_player_mana_pool(0, "WC");
+        s.set_player_mana_pool(0, "WWCC");
         resolve_top(&mut s);
         if pay {
             choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
@@ -1887,6 +1889,7 @@ fn descendant_of_storms_endures_only_when_paid() {
         }
         assert_eq!(plus_one(&s, descendant), i32::from(pay));
         assert!(spirits(&s, 0).is_empty());
+        assert!(s.game().state.suspended_decision.is_none(), "offered once");
     }
 }
 
@@ -2894,7 +2897,11 @@ fn wayspeaker_bodyguard_returns_a_small_permanent_and_taps_on_flurry() {
     let ptera = now(&s, ptera);
     enter_with_triggers_stacked(&mut s, "Wayspeaker Bodyguard");
     let offered = offered_targets(&s);
-    assert_eq!(offered.len(), 2, "the Pterafractyl and the Lions: {offered:?}");
+    assert_eq!(
+        offered.len(),
+        2,
+        "the Pterafractyl and the Lions: {offered:?}"
+    );
     choose(
         &mut s,
         |a| matches!(a, Action::ChooseTarget { target: Target::GraveyardCard(o), .. } if *o == ptera),
@@ -2913,4 +2920,199 @@ fn wayspeaker_bodyguard_returns_a_small_permanent_and_taps_on_flurry() {
     }
     settle(&mut s);
     assert!(tapped(&s, giant));
+}
+
+// Rulings witnesses that the mechanics' own tests don't reach.
+
+/// A permanent that stopped being a creature still endures.
+#[test]
+fn a_noncreature_permanent_still_endures() {
+    let mut s = five_color_unfunded_setup(&["Warden of the Grove", "Gray Ogre"]);
+    let warden = s.force_permanent_on_battlefield(0, "Warden of the Grove");
+    set_counters(&mut s, warden, CounterKind::PlusOnePlusOne, 2);
+    let ogre = enter_with_triggers_stacked(&mut s, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::SetTypes {
+            types: vec![CardType::Artifact],
+            subtypes: vec![],
+        },
+    );
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    assert_eq!(plus_one(&s, ogre), 2);
+}
+
+/// CR 508.4: Warriors put onto the battlefield attacking were never declared.
+#[test]
+fn mobilized_warriors_do_not_trigger_attack_abilities() {
+    let mut s = five_color_unfunded_setup(&["Dalkovan Packbeasts", "Ingris Stingerquill"]);
+    s.force_permanent_on_battlefield(0, "Ingris Stingerquill");
+    let beasts = s.force_permanent_on_battlefield(0, "Dalkovan Packbeasts");
+    declare(&mut s, beasts);
+    settle(&mut s);
+    assert_eq!(warriors(&s, 0).len(), 3);
+    s.assert_life(1, 19);
+}
+
+/// A card that only mentions Dragons isn't a Dragon card.
+#[test]
+fn a_card_that_mentions_dragons_cannot_be_beheld() {
+    let (mut s, exhale) = exhale_off_turn("Molten Exhale", &["Dragonlord's Servant"]);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    force_new_card_in_hand(&mut s, 0, "Dragonlord's Servant");
+    s.set_player_mana_pool(0, "RR");
+    pass_to_player_zero(&mut s);
+    assert!(!can_cast(&s, exhale));
+}
+
+/// A Dragon card revealed for a spell still on the stack can be revealed again.
+#[test]
+fn a_revealed_dragon_card_can_be_beheld_again() {
+    let (mut s, first) = exhale_off_turn("Molten Exhale", &[]);
+    let giants = [0, 1].map(|_| s.force_permanent_on_battlefield(1, "Hill Giant"));
+    let second = force_new_card_in_hand(&mut s, 0, "Molten Exhale");
+    let dragon = force_new_card_in_hand(&mut s, 0, "Shivan Dragon");
+    s.set_player_mana_pool(0, "RRRR");
+    pass_to_player_zero(&mut s);
+    for (spell, giant) in [(first, giants[0]), (second, giants[1])] {
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        select_card(&mut s, dragon);
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+}
+
+/// On your turn you act on a card that just reached your graveyard before
+/// anyone else gets priority.
+#[test]
+fn a_card_put_into_your_graveyard_on_your_turn_is_usable_at_once() {
+    let mut s = five_color_unfunded_setup(&["Unending Whisper", "Agent of Kotis", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.advance_to_active_step(0, StepKind::Main);
+    let whisper = force_new_card_in_hand(&mut s, 0, "Unending Whisper");
+    s.set_player_mana_pool(0, "UUUUUUUUUU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, whisper);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    let whisper = now(&s, whisper);
+    assert!(can_cast(&s, whisper));
+
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    let agent = s.force_permanent_on_battlefield(0, "Agent of Kotis");
+    let agent = card_of(&s, agent);
+    move_card(&mut s, agent, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    let agent = now(&s, agent);
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == agent)));
+}
+
+#[test]
+fn kheru_goldkeeper_triggers_once_for_cards_leaving_together() {
+    let mut s = five_color_unfunded_setup(&["Kheru Goldkeeper", "Splendid Reclamation"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.advance_to_active_step(0, StepKind::Main);
+    s.force_permanent_on_battlefield(0, "Kheru Goldkeeper");
+    plant_in_graveyard(&mut s, 0, "Forest");
+    plant_in_graveyard(&mut s, 0, "Island");
+    let reclamation = force_new_card_in_hand(&mut s, 0, "Splendid Reclamation");
+    s.set_player_mana_pool(0, "GGGG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, reclamation);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Cast Naga Fleshcrafter beside `other` and have it enter as a copy of it.
+fn naga_entering_as(other: &str) -> (Scenario, PermanentId) {
+    let mut s = five_color_unfunded_setup(&["Naga Fleshcrafter", other, "Savannah Lions"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.advance_to_active_step(0, StepKind::Main);
+    let original = s.force_permanent_on_battlefield(0, other);
+    let naga = force_new_card_in_hand(&mut s, 0, "Naga Fleshcrafter");
+    s.set_player_mana_pool(0, "UUUU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, naga);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(original)));
+    (s, original)
+}
+
+/// Renew the Naga in the graveyard onto `target`.
+fn renew_naga(s: &mut Scenario, target: PermanentId) {
+    let card = plant_in_graveyard(s, 0, "Naga Fleshcrafter");
+    let card = now(s, card);
+    s.set_player_mana_pool(0, "UUU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    renew(s, card);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+    resolve_top(s);
+}
+
+/// The copied card's enters ability triggers on entry; Renew enters nothing.
+#[test]
+fn naga_entry_copy_endures_but_a_renewed_copy_does_not() {
+    let (mut s, carver) = naga_entering_as("Dusyut Earthcarver");
+    stack_triggers(&mut s);
+    resolve_top(&mut s);
+    choose_mode(&mut s, 1);
+    assert_eq!(spirits(&s, 0), [(3, 3)]);
+
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    renew_naga(&mut s, carver);
+    assert_eq!(s.game().characteristics(lions).power, 4);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(s.game().state.pending_triggers.is_empty());
+}
+
+/// Copying a copy takes what that creature copied.
+#[test]
+fn naga_renew_copies_what_a_copy_is_copying() {
+    let (mut s, _) = naga_entering_as("Hill Giant");
+    settle(&mut s);
+    let copy = s.battlefield_permanents_named(0, "Hill Giant")[1];
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    renew_naga(&mut s, copy);
+    assert_eq!(s.game().characteristics(lions).pt(), (3, 3));
+}
+
+/// X is 0 on a copy: Slumbering Trudge arrives with all three stun counters.
+#[test]
+fn naga_copy_reads_x_as_zero() {
+    let (mut s, trudge) = naga_entering_as("Slumbering Trudge");
+    settle(&mut s);
+    let copy = s
+        .battlefield_permanents_named(0, "Slumbering Trudge")
+        .into_iter()
+        .find(|p| *p != trudge)
+        .unwrap();
+    assert_eq!(counters_of(&s, copy, CounterKind::Stun), 3);
+    assert!(tapped(&s, copy));
+}
+
+/// A copied token gives its original characteristics, not its counters.
+#[test]
+fn naga_renew_copies_a_token_s_original_characteristics() {
+    let mut s = five_color_unfunded_setup(&["Naga Fleshcrafter", "Dragon Fodder", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.advance_to_active_step(0, StepKind::Main);
+    let fodder = force_new_card_in_hand(&mut s, 0, "Dragon Fodder");
+    s.set_player_mana_pool(0, "RR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, fodder);
+    resolve_top(&mut s);
+    let goblin = s.battlefield_permanents_named(0, "Goblin Token")[0];
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    renew_naga(&mut s, goblin);
+    assert_eq!(s.game().characteristics(giant).pt(), (1, 1));
+    assert_eq!(s.game().characteristics(goblin).pt(), (2, 2));
 }
