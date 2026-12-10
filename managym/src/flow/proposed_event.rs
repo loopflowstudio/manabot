@@ -3236,7 +3236,7 @@ impl Game {
             // CR 303.4g: an Aura that can't enchant the stated object or
             // player stays where it is.
             let legal = enchant.is_some_and(|spec| match attachment.player() {
-                Some(seat) => self.can_enchant_player(seat, spec, player),
+                Some(seat) => self.can_enchant_player(seat, spec, &aura),
                 None => attachment
                     .object()
                     .and_then(|host| self.lookup_current_permanent(host).ok())
@@ -3253,7 +3253,7 @@ impl Game {
             candidates.extend(
                 seats
                     .into_iter()
-                    .filter(|&seat| self.can_enchant_player(seat, spec, player))
+                    .filter(|&seat| self.can_enchant_player(seat, spec, &aura))
                     .map(Target::Player),
             );
             candidates.extend(
@@ -4344,9 +4344,21 @@ impl Game {
         damage_source: Option<ObjectId>,
     ) {
         let board = self.layer_board();
-        let source_controller = damage_source.and_then(|source| self.source_controller(source));
-        let protects = |modification: &Modification| {
-            modification.protects_player_from(player, source_controller)
+        let source = LazyCell::new(|| {
+            let source = damage_source?;
+            Some(self.targeting_source(self.source_controller(source)?, source))
+        });
+        let protects = |modification: &Modification| match modification {
+            // Matching `Protection` first keeps other grants from forcing `source`.
+            Modification::GrantStatic(ability) => {
+                matches!(**ability, StaticAbility::Protection(_))
+                    // Only protection from everything holds with no source to read.
+                    && (ability.protects_from(|_| false)
+                        || source
+                            .as_ref()
+                            .is_some_and(|source| source.is_warded_off_by(ability, player)))
+            }
+            _ => false,
         };
         let statics = board.player_modifications[player.0]
             .iter()
@@ -7082,6 +7094,7 @@ mod tests {
 
     #[test]
     fn prevent_all_folds_overlapping_player_protection_records() {
+        use crate::state::card::{SourceQuality, StaticAbility};
         use crate::state::effect::{Affected, EffectDuration, Modification};
 
         let (mut game, ogre) = game_with_ogre();
@@ -7091,7 +7104,9 @@ mod tests {
                 None,
                 defender,
                 [Affected::Player(defender)],
-                Modification::ProtectionFromEverything,
+                Modification::GrantStatic(Box::new(StaticAbility::Protection(
+                    SourceQuality::Everything,
+                ))),
                 EffectDuration::UntilYourNextTurn,
             );
         }

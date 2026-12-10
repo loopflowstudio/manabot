@@ -50,6 +50,7 @@ const recordStatuses: Record<string, string> = {
   Suspected: 'Suspected',
   CantActivateAbilities: "Can't activate abilities",
   MustBeBlockedByAllAble: 'Must be blocked by all able',
+  // Recorded by engines before player protection became a granted static.
   ProtectionFromEverything: 'Protection from everything',
   ProtectionFromOpponents: 'Protection from opponents',
   DoubleDamageReceived: 'Double damage received',

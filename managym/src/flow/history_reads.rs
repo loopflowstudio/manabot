@@ -540,15 +540,12 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
             "WarpedThisTurn" => Player::Warped.bit(ThisTurn),
             "SetDayNight" => Player::SpellsCast.bit(LastTurn),
             "AttackedThisCombat" => HistoryReads::ATTACKS,
-            "PermanentsEnteredThisTurnAtLeast" | "PermanentsEnteredThisTurn" => {
-                HistoryReads::ENTERED_PERMANENTS
-            }
+            "PermanentsEnteredThisTurn" => HistoryReads::ENTERED_PERMANENTS,
             "DealtCombatDamageBy" => HistoryReads::COMBAT_HITS,
             "CrewedByThis" => HistoryReads::CREWED,
             "PutCounterOnSourceThisTurn" => HistoryReads::SOURCE_COUNTERS_PUT,
             "CreatureDamagedByThis" => HistoryReads::DAMAGE_PAIRS,
             "DamagedBySourceInCombat" => HistoryReads::COMBAT_HITS,
-            "CreaturesAttackedThisTurn" => HistoryReads::ATTACKS,
             "SourceDealtCombatDamage" => HistoryReads::SOURCE_COMBAT_DAMAGE,
             "ManaSpent" | "ColorsSpent" | "ColorsSpentToCast" => HistoryReads::MANA_SPENT,
             "BentAllFourThisTurn" => Player::Bent.bit(ThisTurn),

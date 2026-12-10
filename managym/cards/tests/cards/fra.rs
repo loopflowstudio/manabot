@@ -1,4 +1,8 @@
-use crate::{cast_prepared_insets, support::game::Scenario};
+use crate::{
+    cast_prepared_insets,
+    support::game::{protection, Scenario},
+};
+use managym::state::card::SourceQuality;
 use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::permanent::Designation;
 use managym::state::permission::LeaveStack;
@@ -9876,10 +9880,7 @@ fn grim_repriser_and_command_the_stage_read_the_correct_turns_noncombat_damage()
         },
         flow::turn::StepKind,
         state::{
-            effect::{EffectDuration, Modification},
-            game_object::PlayerId,
-            permanent::CounterKind,
-            zone::ZoneType,
+            effect::EffectDuration, game_object::PlayerId, permanent::CounterKind, zone::ZoneType,
         },
     };
 
@@ -9912,7 +9913,7 @@ fn grim_repriser_and_command_the_stage_read_the_correct_turns_noncombat_damage()
     player_effect(
         &mut prevented,
         1,
-        Modification::ProtectionFromEverything,
+        protection(SourceQuality::Everything),
         EffectDuration::EndOfTurn,
     );
     activate(&mut prevented, warden, 0);
@@ -9993,12 +9994,7 @@ fn ruric_thar_magecrusher_loses_hexproof_only_after_committed_combat_damage() {
     };
     use managym::{
         flow::turn::StepKind,
-        state::{
-            card::Keyword,
-            effect::{EffectDuration, Modification},
-            target::Target,
-            zone::ZoneType,
-        },
+        state::{card::Keyword, effect::EffectDuration, target::Target, zone::ZoneType},
     };
 
     let name = "Ruric Thar, Magecrusher";
@@ -10018,7 +10014,7 @@ fn ruric_thar_magecrusher_loses_hexproof_only_after_committed_combat_damage() {
     player_effect(
         &mut s,
         1,
-        Modification::ProtectionFromEverything,
+        protection(SourceQuality::Everything),
         EffectDuration::EndOfTurn,
     );
     s.advance_to_step(StepKind::DeclareAttackers);

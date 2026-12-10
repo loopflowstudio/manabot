@@ -5156,6 +5156,29 @@ def test_plague_of_vermin_bid_text_tracks_totals_and_passes() -> None:
     assert "life bid passes: 0" in answered
 
 
+def test_teferis_protection_reaches_text_as_the_casters_protection() -> None:
+    env = priority_root(("Teferi's Protection",), ("Plains",) * 3)
+    _choose(env, "Cast ")
+    for _ in range(2):  # both players pass and the spell resolves
+        priority = capture_text_decision(env)
+        submit_response(env, priority, priority.actions[0].reference)
+    # Both seats read the line, so it names the holder only under "affects".
+    for holder in ("You", "Opponent"):
+        text = capture_text_decision(env).text
+        [effect] = [
+            line
+            for line in text.splitlines()
+            if "protection from" in line and line.startswith("Effect ")
+        ]
+        assert (
+            "until its controller's next turn: protection from everything (" in effect
+        )
+        assert effect.endswith(f"affects {holder} (record 2).")
+        if holder == "You":
+            decision = capture_text_decision(env)
+            submit_response(env, decision, decision.actions[0].reference)
+
+
 def test_a_chosen_behold_type_is_public_on_the_stack() -> None:
     """Celestial Reunion's chosen type reaches text, Observation and Scene."""
     env = priority_root(
