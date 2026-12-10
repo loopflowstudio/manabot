@@ -2884,15 +2884,14 @@
     ],
     "replacement_effects": [
       {
-        "replace": "ModifyDraw",
-        "who": "You",
-        "additional": 1,
-        "condition": {
+        "replace": "ActiveIf",
+        "active_if": {
           "if": "Compare",
           "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
           "op": "Le",
           "right": 1
-        }
+        },
+        "effect": {"replace": "ModifyDraw", "who": "You", "additional": 1}
       }
     ],
     "text_box": "Flying\nWhen this creature enters, draw a card.\nAs long as you have one or fewer cards in hand, if you would draw one or more cards, you draw that many cards plus one instead.\nWarp {1}{U}"

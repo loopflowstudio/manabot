@@ -55,6 +55,14 @@ def _toward(frame: ExperienceFrame, name: str) -> InteractionOffer:
     raise AssertionError(f"{name} is unreachable")
 
 
+def _root_span(count: int) -> tuple[int, int]:
+    """The widest span of one root group, and the prompts it takes to reach a name."""
+    span, prompts = managym.NAME_BRANCHING, 2
+    while span * managym.NAME_BRANCHING < count:
+        span, prompts = span * managym.NAME_BRANCHING, prompts + 1
+    return span, prompts
+
+
 @pytest.mark.parametrize("case", ["installed", "large-search", "large-policy"])
 def test_sozin_search_reconnect_retains_selection_visibility_and_stale_rejection(
     monkeypatch: pytest.MonkeyPatch,
@@ -106,6 +114,7 @@ def test_sozin_search_reconnect_retains_selection_visibility_and_stale_rejection
                 frame = ExperienceFrame.model_validate(result["update"]["frame"])
             else:
                 pytest.fail("Sozin's naming decision was not reached")
+            prompts = _root_span(len(managym.naming_catalog()))[1]
 
             if case != "installed":
                 # Inject a scenario root in native authority only. Rebuild the
@@ -117,7 +126,8 @@ def test_sozin_search_reconnect_retains_selection_visibility_and_stale_rejection
                 game.published_prompt = None
                 frame = ExperienceFrame.model_validate(game._experience_frame())
                 assert len(catalog) > 512
-                assert len(frame.offers) == -(-len(catalog) // managym.NAME_BRANCHING)
+                span, prompts = _root_span(len(catalog))
+                assert len(frame.offers) == -(-len(catalog) // span)
                 assert frame.offers[0].label.startswith(f"Names {catalog[0].name} ")
                 assert frame.offers[-1].label.endswith(f" through {catalog[-1].name}")
                 assert (
@@ -212,7 +222,7 @@ def test_sozin_search_reconnect_retains_selection_visibility_and_stale_rejection
                 assert stale_name["rejection"]["code"] == "stale_revision"
                 if name_offer.label.startswith("Name "):
                     break
-        assert len(selections) == 2
+        assert len(selections) == prompts
         with client.websocket_connect("/ws/play") as socket:
             socket.send_json(
                 {
