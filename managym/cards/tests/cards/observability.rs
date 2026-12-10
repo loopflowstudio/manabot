@@ -248,7 +248,6 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
             "loyalty_activated_this_turn",
             Seen::Permanent(permanent::LOYALTY_ACTIVATED_THIS_TURN),
         ),
-        ("activated_this_turn", Seen::Fact(FactKind::UsedAbility)),
     ]
 }
 
