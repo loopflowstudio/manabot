@@ -210,6 +210,15 @@ def build_set(code: str) -> dict:
     data = payload["data"]
     files = {code.upper(): digest}
     printings = {card["uuid"]: card for card in data["cards"]}
+    if absent := sorted(set(BOOSTERS[code]) - data["booster"].keys()):
+        raise SystemExit(
+            f"{code}: MTGJSON has no {', '.join(absent)} booster (it has "
+            f"{', '.join(sorted(data['booster']))}). Without an Arena booster, point "
+            'both products in BOOSTERS at the paper one, e.g. ("play", "play"), and '
+            "record Arena departures in OVERRIDES / VARIANT_SHARES, citing Draftmancer "
+            "src/BoosterFactory.ts or the MTG Arena drop rates; check them against "
+            "17Lands with scripts/cards/validate_collation.py."
+        )
     for aux in data["booster"][BOOSTERS[code][0]]["sourceSetCodes"]:
         if aux.upper() == code.upper():
             continue
