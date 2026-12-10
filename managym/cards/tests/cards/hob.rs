@@ -4430,7 +4430,7 @@ fn old_fat_spider_duration_control_change_ability_loss_and_unpreventable() {
             player_effect(
                 &mut combat,
                 1,
-                Modification::DamageCantBePrevented,
+                Modification::DamageCantBePrevented(DamageKind::Any),
                 EffectDuration::EndOfTurn,
             );
         }

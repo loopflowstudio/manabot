@@ -422,9 +422,10 @@ impl Game {
     /// Whether damage can be prevented: no effect says it can't (CR 615.12).
     pub(crate) fn damage_can_be_prevented(&self, combat: bool) -> bool {
         !(0..2).any(|seat| {
-            self.player_has(PlayerId(seat), &Modification::DamageCantBePrevented)
-                || (combat
-                    && self.player_has(PlayerId(seat), &Modification::CombatDamageCantBePrevented))
+            self.player_effects(PlayerId(seat)).any(|effect| {
+                matches!(&effect.modification,
+                    Modification::DamageCantBePrevented(kind) if kind.includes(combat))
+            })
         })
     }
 

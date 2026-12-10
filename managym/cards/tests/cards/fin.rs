@@ -6820,7 +6820,12 @@ fn alexander_shield_yields_to_unpreventable_damage_and_the_last_chapter_taps() {
         0,
         TargetSpec::permanent(CardPredicate::creature()),
         Target::Permanent(ogre),
-        |_| Effect::until_end_of_turn(ObjectSelector::you(), Modification::DamageCantBePrevented),
+        |_| {
+            Effect::until_end_of_turn(
+                ObjectSelector::you(),
+                Modification::DamageCantBePrevented(DamageKind::Any),
+            )
+        },
     );
     bolt_creature(&mut s, ogre);
     assert!(s.game().state.permanents[ogre].is_none());
@@ -13454,7 +13459,7 @@ fn absolute_virtue_yields_to_unpreventable_damage_and_adamantoise_can_redirect_i
             None,
             PlayerId(1),
             [Affected::Player(PlayerId(1))],
-            Modification::DamageCantBePrevented,
+            Modification::DamageCantBePrevented(DamageKind::Any),
             EffectDuration::EndOfTurn,
         );
         attack_into_absolute_virtue(&mut s);

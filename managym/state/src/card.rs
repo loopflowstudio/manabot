@@ -1342,7 +1342,6 @@ pub enum EntryUnless {
 )]
 pub enum TokenReplacement {
     /// The token definition with this `token.*` key.
-    #[author(rename = "token")]
     #[serde(rename = "token_name")]
     Token(String),
     /// A copy of the object this permanent is attached to (CR 707.2), read

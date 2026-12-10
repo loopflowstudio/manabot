@@ -5,6 +5,7 @@ use crate::support::{
     inspect::{can_cast, card_of, has_action, observed, tapped, top_spell},
     play::{cast_card, choose, choose_mode, resolve_top, settle},
 };
+use managym::state::ability::DamageKind;
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::turn::StepKind,
@@ -2384,7 +2385,7 @@ fn unpreventable_lethal_damage_spends_one_shield_then_destroys() {
         None,
         PlayerId(0),
         [Affected::Player(PlayerId(0))],
-        Modification::DamageCantBePrevented,
+        Modification::DamageCantBePrevented(DamageKind::Any),
         EffectDuration::EndOfTurn,
     );
     cast(&mut s, "Lightning Strike");

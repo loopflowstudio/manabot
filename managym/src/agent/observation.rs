@@ -793,7 +793,6 @@ pub const MODIFICATION_NAMES: [&str; 89] = [
     Restriction::CantBeAttacked.name(),
     Restriction::CantHaveCountersPutOnIt.name(),
     "CantDraw",
-    "CombatDamageCantBePrevented",
 ];
 
 impl ContinuousEffectData {
@@ -982,8 +981,7 @@ impl ContinuousEffectData {
             | Modification::ProtectionFromOpponents
             | Modification::Control
             | Modification::HasAbilitiesOfSource
-            | Modification::DamageCantBePrevented
-            | Modification::CombatDamageCantBePrevented
+            | Modification::DamageCantBePrevented(_)
             | Modification::NothingCanBeCountered
             | Modification::EachCreatureAttacksAndAvoidsController => {}
         }

@@ -1051,6 +1051,16 @@ impl Game {
                     "assign_combat_damage",
                     "Assign combat damage from the attacker.",
                 ),
+                Decision::OrderReplacement { .. }
+                    if space.actions.iter().any(|action| {
+                        matches!(action, crate::agent::action::Action::Decline { .. })
+                    }) =>
+                {
+                    (
+                        "order_replacement",
+                        "Choose the next replacement to apply to the proposed event, or decline the optional one.",
+                    )
+                }
                 Decision::OrderReplacement { .. } => (
                     "order_replacement",
                     "Choose the next replacement to apply to the proposed event.",

@@ -4003,3 +4003,68 @@ fn scene_projects_the_source_less_speed_trigger_stack_node() {
     assert_eq!(game.state.players[active.0].speed, 2);
     assert_eq!(fork.state.players[active.0].speed, 2);
 }
+
+/// CR 614.1a: an optional token replacement is one offer to take and one to
+/// decline, with or without a doubler competing (CR 616.1).
+#[test]
+fn scene_offers_declining_an_optional_token_replacement() {
+    for doubler in [false, true] {
+        let mut game = priority_fixture(&[
+            "Moonlit Meditation",
+            "Hill Giant",
+            "Dragon Fodder",
+            "Doubling Season",
+        ]);
+        let host = game
+            .scenario_force_battlefield(PlayerId(0), "Hill Giant", true)
+            .unwrap();
+        let aura = game
+            .scenario_force_battlefield(PlayerId(0), "Moonlit Meditation", true)
+            .unwrap();
+        game.state.permanents[aura].as_mut().unwrap().attached_to = Some(host.into());
+        if doubler {
+            game.scenario_force_battlefield(PlayerId(0), "Doubling Season", true)
+                .unwrap();
+        }
+        let fodder = hand_card(&mut game, PlayerId(0), "Dragon Fodder");
+        game.announce_spell_on_stack(PlayerId(0), fodder, Default::default())
+            .unwrap();
+        game.resolve_top_of_stack();
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+        let scene = project(&game).unwrap().admit().unwrap();
+        let actions = &game.action_space().unwrap().actions;
+        assert_eq!(offers(&scene).count(), if doubler { 3 } else { 2 });
+        let declined = offers(&scene)
+            .filter(|edge| matches!(actions[edge.offered.unwrap()], Action::Decline { .. }))
+            .map(|edge| edge.literal.clone())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            declined,
+            [literal(Some(TextTerm::Decline.word()), Vec::new())]
+        );
+
+        for accept in [false, true] {
+            let mut game = game.clone();
+            step_offer(&mut game, |action| match action {
+                Action::ChooseMode { mode: 0, .. } => accept,
+                Action::Decline { .. } => !accept,
+                _ => false,
+            });
+            let creatures = |name: &str| {
+                game.state
+                    .permanents
+                    .iter()
+                    .flatten()
+                    .filter(|permanent| game.state[permanent.card].name == name)
+                    .count()
+            };
+            let doubled = if doubler { 2 } else { 1 };
+            if accept {
+                assert_eq!(creatures("Hill Giant"), 1 + 2 * doubled);
+            } else {
+                assert_eq!(creatures("Goblin Token"), 2 * doubled);
+            }
+        }
+    }
+}

@@ -4267,9 +4267,13 @@ fn continuous_description_in(
                 },
             }
         }
-        Modification::DamageCantBePrevented => format!("Damage can't be prevented{until}"),
-        Modification::CombatDamageCantBePrevented => {
-            format!("Combat damage can't be prevented{until}")
+        Modification::DamageCantBePrevented(kind) => {
+            let damage = match kind {
+                DamageKind::Any => "Damage",
+                DamageKind::Combat => "Combat damage",
+                DamageKind::Noncombat => "Noncombat damage",
+            };
+            format!("{damage} can't be prevented{until}")
         }
         Modification::EachCreatureAttacksAndAvoidsController => format!(
             "Each creature attacks each combat if able and attacks a player other than {} if able{until}",

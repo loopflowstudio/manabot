@@ -1,8 +1,6 @@
 use super::history_reads::PlayerHistoryFact;
 use crate::state::ability::AbilitySet;
-use crate::state::ability::{
-    EntersUnder, InlineTrigger, ObjectClause, Program, TriggerEvent,
-};
+use crate::state::ability::{EntersUnder, InlineTrigger, ObjectClause, Program, TriggerEvent};
 use crate::state::permission::{PlayDuration, PlayTerms};
 // resolution.rs
 // Resolving stack objects. Effects execute through an EffectFrame so a

@@ -1765,6 +1765,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "proliferated": "proliferated",
         "flipped_coin": "flipped a coin",
         "plays_outside_hand": "from outside their hand",
+        "tokens_created": "created N tokens",
         "plus_one_counters_put_on_creatures": "put N +1/+1 counters on creatures",
         "counters_put_on_creatures": "put N counters on creatures",
         "searched_library": "searched their library",

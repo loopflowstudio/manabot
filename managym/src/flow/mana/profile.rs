@@ -264,10 +264,7 @@ impl BoardArithmeticProfile {
             | ExtraPowerUpActivation
             | PayLifeForMana(_) => self.writes_non_pt = true,
             CantActivatePowerUp | CantDraw => {}
-            DamageCantBePrevented
-            | CombatDamageCantBePrevented
-            | ProtectionFromEverything
-            | ProtectionFromOpponents => {
+            DamageCantBePrevented(_) | ProtectionFromEverything | ProtectionFromOpponents => {
                 self.damage_replacements = true;
             }
             Replacement(effect) => self.add_replacement(effect),

@@ -446,8 +446,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
             true,
             Modification::replacement(ReplacementEffect::MultiplyTokens { multiplier: 2 }),
         ),
-        (true, Modification::DamageCantBePrevented),
-        (true, Modification::CombatDamageCantBePrevented),
+        (true, Modification::DamageCantBePrevented(DamageKind::Any)),
         (true, Modification::NothingCanBeCountered),
         (true, Modification::EachCreatureAttacksAndAvoidsController),
         permanent(Modification::replacement(

@@ -7,6 +7,7 @@ use crate::support::{
     inspect::{card_of, zone_of},
     play::{attack_with, cast, cast_card, offers_ability, pass_until, settle},
 };
+use managym::state::ability::DamageKind;
 use managym::{
     agent::{action::Action, action::ActionSpaceKind, observation::Observation},
     flow::turn::StepKind,
@@ -537,7 +538,7 @@ fn teferis_protection_locks_life_without_preventing_unpreventable_combat_damage(
         None,
         PlayerId(1),
         [Affected::Player(PlayerId(1))],
-        Modification::DamageCantBePrevented,
+        Modification::DamageCantBePrevented(DamageKind::Any),
         EffectDuration::EndOfTurn,
     );
     s.advance_to_active_step(1, StepKind::DeclareAttackers);

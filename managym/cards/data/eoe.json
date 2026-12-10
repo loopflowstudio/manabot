@@ -2152,7 +2152,7 @@
     "statics": [
       "CantBeCountered",
       {"static": "SpellsCantBeCountered", "card_type": "Creature"},
-      {"static": "PlayerHas", "modification": "CombatDamageCantBePrevented"}
+      {"static": "PlayerHas", "modification": {"DamageCantBePrevented": "Combat"}}
     ],
     "text_box": "This spell can't be countered.\nTrample, haste\nCreature spells you control can't be countered.\nCombat damage can't be prevented."
   },
