@@ -530,6 +530,11 @@ impl Game {
         self.run_frame(frame);
     }
 
+    /// CR 101.2, 121.3: whether `player` can draw at all.
+    pub(crate) fn can_draw_cards(&self, player: PlayerId) -> bool {
+        !self.player_has(player, &Modification::CantDraw)
+    }
+
     /// An instruction for each player to draw some number of cards, replaced
     /// as a whole before its first draw is proposed (CR 121.2a).
     pub(super) fn draw_instruction(
@@ -561,7 +566,9 @@ impl Game {
             let Some((player, count)) = owed.pop_front() else {
                 break None;
             };
-            if count == 0 {
+            // CR 121.3, 614.17c: a prohibited draw is never proposed, so it
+            // can't be replaced or lose the game from an empty library.
+            if count == 0 || !self.can_draw_cards(player) {
                 continue;
             }
             if count > 1 {

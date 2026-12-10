@@ -98,9 +98,11 @@ impl<'a> Fighter<'a> {
             .iter()
             .filter_map(|name| SourceQuality::from_wire_name(name))
             .any(|quality| {
-                matches_source_quality(quality, source.colors, has_type, |name| {
-                    has_subtype(body, name)
-                })
+                // Every fight weighed here is between opposing creatures.
+                quality == SourceQuality::Opponents
+                    || matches_source_quality(quality, source.colors, has_type, |name| {
+                        has_subtype(body, name)
+                    })
             })
     }
 

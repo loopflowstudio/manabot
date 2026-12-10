@@ -705,3 +705,31 @@ fn farseek_offers_a_nonbasic_land_with_a_listed_land_type() {
     let sanctum = library_card(&s, 0, "Theorist's Sanctum");
     assert!(offered_cards_with_aliases(&s).contains(&sanctum));
 }
+
+#[test]
+fn overgrown_tomb_pays_life_or_enters_tapped() {
+    crate::support::play::shockland_pays_life_or_enters_tapped(
+        "Overgrown Tomb",
+        ["Swamp", "Forest"],
+        "BG",
+    );
+}
+
+#[test]
+fn overgrown_tomb_put_onto_the_battlefield_tapped_stays_tapped() {
+    crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Overgrown Tomb");
+}
+
+#[test]
+fn temple_garden_pays_life_or_enters_tapped() {
+    crate::support::play::shockland_pays_life_or_enters_tapped(
+        "Temple Garden",
+        ["Forest", "Plains"],
+        "GW",
+    );
+}
+
+#[test]
+fn temple_garden_put_onto_the_battlefield_tapped_stays_tapped() {
+    crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Temple Garden");
+}

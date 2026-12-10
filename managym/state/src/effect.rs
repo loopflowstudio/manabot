@@ -251,6 +251,8 @@ pub enum Modification<N = i32> {
     /// The affected player may spend mana as though it were mana of any type
     /// to cast spells matching the predicate.
     SpendAnyManaToCast(Box<crate::predicate::CardPredicate>),
+    /// The affected player can't draw cards (CR 101.2, 121.3).
+    CantDraw,
 }
 
 impl<N> Modification<N> {
@@ -311,6 +313,7 @@ impl<N> Modification<N> {
             | Self::HasAbilitiesOfSource
             | Self::AllCreatureTypes
             | Self::CantGainLife
+            | Self::CantDraw
             | Self::CastOnlyFromHand
             | Self::CantCastOrActivateNonmana
             | Self::FirstCoinFlipWins
@@ -449,6 +452,7 @@ impl<N> Modification<N> {
             Self::CantActivatePowerUp => Modification::CantActivatePowerUp,
             Self::CantCast(spells) => Modification::CantCast(spells.clone()),
             Self::CantGainLife => Modification::CantGainLife,
+            Self::CantDraw => Modification::CantDraw,
             Self::CastOnlyFromHand => Modification::CastOnlyFromHand,
             Self::CantCastOrActivateNonmana => Modification::CantCastOrActivateNonmana,
             Self::CantLoseAndOpponentsCantWin => Modification::CantLoseAndOpponentsCantWin,

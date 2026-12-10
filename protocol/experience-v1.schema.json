@@ -780,6 +780,15 @@
         "instruction": {
           "type": "string"
         },
+        "life_cost": {
+          "description": "Life the pending payment costs.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
         "mana_cost": {
           "$ref": "#/$defs/RequiredNullable3"
         },
@@ -2405,7 +2414,8 @@
         "cant_attack_alone",
         "cant_attack",
         "cant_become_untapped",
-        "min_blockers"
+        "min_blockers",
+        "cant_have_counters_put_on_it"
       ]
     },
     "PlayerControlView": {
@@ -2483,6 +2493,12 @@
         },
         "combat_phases": {
           "description": "Combat phases begun during this player's turn (CR 500.8, 500.11):\na skipped phase never begins.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "counters_put_on_creatures": {
+          "description": "Counters of any kind this player put on creatures (CR 122.6),\nincluding those a creature entered the battlefield with.",
           "type": "integer",
           "format": "uint32",
           "minimum": 0

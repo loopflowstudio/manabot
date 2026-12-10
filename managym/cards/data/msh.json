@@ -752,7 +752,7 @@
                 "min": 1,
                 "max": 2
               },
-              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+              "effects": [{"effect": "Move", "what": "Targets", "to": "Hand"}]
             }
           ]
         ],

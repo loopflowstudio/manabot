@@ -2,6 +2,7 @@
 
 use managym::flow::modification_has_layer;
 use managym::state::cost_modification::{CostModification, CostSubject};
+use managym::state::subtype::is_basic_land_type;
 use managym::state::{
     ability::{
         effect_target_requirements, Ability, Actor, Aggregate, CastWindow, Condition, Effect,
@@ -10,12 +11,13 @@ use managym::state::{
         TriggerCondition, TurnStep, ValueNeeds,
     },
     card::{
-        ActivatedAbilityDefinition, CardType, DamageTransform, EntryCopyScope,
+        ActivatedAbilityDefinition, CardType, DamageTransform, EntryCopyScope, ManaAbility,
         MeldResultDefinition, PrintedCharacteristics, ReplacementEffect, Restriction,
         StaticAbility, StaticContinuous, StaticRestriction, StaticScope, StaticTypeGrant,
+        TriggeredManaAbility,
     },
     effect::{CopyException, Modification},
-    mana::ManaCost,
+    mana::{ManaCost, SpendPredicate},
     permanent::CounterKind,
     predicate::CardPredicate,
     subtype::subtype_category,
@@ -27,6 +29,22 @@ use serde_json::Value;
 use std::any::Any;
 use std::collections::HashMap;
 use std::sync::LazyLock;
+
+fn names_a_clause_index(effect: &Effect) -> bool {
+    #[derive(Default)]
+    struct Indexes(bool);
+    impl Visitor for Indexes {
+        fn variant(&mut self, ty: &'static str, name: &'static str) {
+            self.0 |= matches!(
+                (ty, name),
+                ("ObjectSelector", "ClauseTarget") | ("PlayerSelector", "TargetClause")
+            );
+        }
+    }
+    let mut indexes = Indexes::default();
+    effect.walk(&mut indexes);
+    indexes.0
+}
 
 /// The JSON walk reaches inset spells, nested grants and effect programs. Slots
 /// identify typed nodes so identical spellings such as Moved are unambiguous.
@@ -472,6 +490,52 @@ fn authored_definitions() -> impl Iterator<Item = &'static PrintedCharacteristic
         .chain(MELD_RESULTS.iter().map(|meld| &meld.printed))
 }
 
+/// `Target` reads one chosen target and `Targets` every one, so an
+/// instruction under a clause that takes several says `Targets` (CR 601.2c).
+#[test]
+fn every_multi_target_instruction_reads_all_its_targets() {
+    #[derive(Default)]
+    struct Singular(bool);
+    impl Visitor for Singular {
+        fn field(&mut self, _owner: &'static str, field: &'static str, value: &dyn Any) {
+            self.0 |= matches!(field, "what" | "on" | "affected")
+                && matches!(
+                    value.downcast_ref::<ObjectSelector>(),
+                    Some(ObjectSelector::Target(_))
+                );
+        }
+    }
+    #[derive(Default)]
+    struct Clauses(bool);
+    impl Visitor for Clauses {
+        fn node(&mut self, node: &dyn Any) {
+            let Some(Effect::TargetClause {
+                requirement,
+                effects,
+            }) = node.downcast_ref::<Effect>()
+            else {
+                return;
+            };
+            for effect in effects {
+                if requirement.max > 1 && !matches!(effect, Effect::ForEachTarget { .. }) {
+                    let mut singular = Singular::default();
+                    effect.walk(&mut singular);
+                    self.0 |= singular.0;
+                }
+            }
+        }
+    }
+    let one_slot: Vec<_> = authored_definitions()
+        .filter(|definition| {
+            let mut clauses = Clauses::default();
+            definition.walk(&mut clauses);
+            clauses.0
+        })
+        .map(|definition| &definition.name)
+        .collect();
+    assert!(one_slot.is_empty(), "{one_slot:?}");
+}
+
 /// The rules read CR 605.1a (`is_mana_ability`); the payment engine reads what
 /// it can run inline (`pays_inline`). A card that separates them needs the
 /// engine to resolve that mana ability off the stack first (CR 605.3b).
@@ -745,6 +809,12 @@ impl TargetAudit {
             Some(EffectValue::Fixed(n)) => (*min, (*n).max(0) as usize),
             Some(_) => (*min, bullets.len()),
         };
+        // A clause index counts across every chosen bullet, so only the first
+        // printed bullet knows where its own clauses fall (CR 700.2d).
+        if max > 1 && bullets.iter().skip(1).flatten().any(names_a_clause_index) {
+            self.reject(path, "a later bullet names a target clause by index");
+        }
+
         if max > 1 {
             let targeted: Vec<_> = bullets
                 .iter()
@@ -1439,6 +1509,33 @@ fn rejects_invalid_target_provenance() {
             .iter()
             .any(|finding| finding
                 .ends_with("multi-mode program mixes inferred targets across bullets")),
+        "{:?}",
+        audit.findings
+    );
+
+    let mut audit = TargetAudit::default();
+    audit.modal(
+        &Modes {
+            min: 1,
+            up_to: Some(2.into()),
+            modes: vec![
+                vec![Effect::declare_target(TargetRequirement::one(
+                    creature.clone(),
+                ))],
+                vec![
+                    Effect::declare_target(TargetRequirement::one(creature.clone())),
+                    damage(ObjectSelector::ClauseTarget(0)),
+                ],
+            ],
+            ..Default::default()
+        },
+        "/fixture",
+    );
+    assert!(
+        audit
+            .findings
+            .iter()
+            .any(|finding| finding.ends_with("a later bullet names a target clause by index")),
         "{:?}",
         audit.findings
     );
@@ -2385,4 +2482,73 @@ fn rejects_modes_headers_their_position_ignores() {
         program: Program::Modes(rule()),
     }];
     assert_eq!(silent_fields(&trigger), ["ignored Modes.costs"]);
+}
+
+/// CR 305.6: a land type carries its mana ability. The catalog authors it, so
+/// a typed land without one taps for nothing.
+#[test]
+fn every_land_with_a_basic_land_type_has_a_mana_ability() {
+    let silent: Vec<_> = authored_definitions()
+        .filter(|card| {
+            card.types.is_land()
+                && card
+                    .subtypes
+                    .iter()
+                    .any(|subtype| is_basic_land_type(subtype))
+                && card.mana_abilities.is_empty()
+                && !card
+                    .activated_abilities
+                    .iter()
+                    .any(|ability| ability.is_mana_ability())
+        })
+        .map(|card| &card.name)
+        .collect();
+    assert!(silent.is_empty(), "{silent:?}");
+}
+
+/// The X a cast may announce reads mana-value restrictions from the pool
+/// (`restricted_spend_mana_value`). A mana ability with one could make that
+/// mana after X is announced, so the probe would have to read the board too.
+#[test]
+fn mana_value_restricted_mana_is_pooled_before_casting() {
+    #[derive(Default)]
+    struct Restricted(bool);
+    impl Visitor for Restricted {
+        fn node(&mut self, node: &dyn Any) {
+            self.0 |= matches!(
+                node.downcast_ref::<SpendPredicate>(),
+                Some(SpendPredicate::Spell(spell)) if spell.min_mana_value.is_some()
+            );
+        }
+    }
+    fn restricted(node: &dyn Walk) -> bool {
+        let mut restricted = Restricted::default();
+        node.walk(&mut restricted);
+        restricted.0
+    }
+    #[derive(Default)]
+    struct DuringPayment(bool);
+    impl Visitor for DuringPayment {
+        fn node(&mut self, node: &dyn Any) {
+            self.0 |= if let Some(ability) = node.downcast_ref::<ActivatedAbilityDefinition>() {
+                ability.is_mana_ability() && restricted(ability)
+            } else if let Some(ability) = node.downcast_ref::<ManaAbility>() {
+                restricted(ability)
+            } else if let Some(ability) = node.downcast_ref::<TriggeredManaAbility>() {
+                restricted(ability)
+            } else {
+                false
+            };
+        }
+    }
+    let mut pooled = Vec::new();
+    for definition in authored_definitions() {
+        let mut during_payment = DuringPayment::default();
+        definition.walk(&mut during_payment);
+        assert!(!during_payment.0, "{}", definition.name);
+        if restricted(definition) {
+            pooled.push(definition.name.as_str());
+        }
+    }
+    assert!(pooled.contains(&"Ashling, Rimebound"), "{pooled:?}");
 }
