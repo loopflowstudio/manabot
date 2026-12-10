@@ -301,6 +301,9 @@ class DecisionRows(Protocol):
     @property
     def action_capacity(self) -> int: ...
     def select(self, indexes: np.ndarray | slice) -> DecisionRows: ...
+    def tables(self) -> dict[str, bytes]:
+        """The packed bytes of one encoded decision, for exact comparison."""
+        ...
 
 
 @runtime_checkable
@@ -349,6 +352,15 @@ def truncated_action_slots(
             counts[batch] = batch.action_counts
         saturated.append(live and counts[batch][row] == capacity)
     return _slots_with_dropped_offers(vector, saturated, capacity)
+
+
+def truncated_row_slots(
+    vector: managym.VectorEnv, rows: DecisionRows, live: Sequence[bool]
+) -> list[int]:
+    """`truncated_action_slots` for `DecisionRows` read in live-slot order."""
+    saturated = np.zeros(len(live), dtype=bool)
+    saturated[np.flatnonzero(live)] = rows.action_counts == rows.action_capacity
+    return _slots_with_dropped_offers(vector, saturated.tolist(), rows.action_capacity)
 
 
 def _slots_with_dropped_offers(
@@ -598,13 +610,7 @@ def rollout_values(
                     read = decisions.read(pool.vector, live, action_overflow)
                 reads.append(read)
                 if action_overflow == "first-legal":
-                    saturated = np.zeros(len(live), dtype=bool)
-                    saturated[np.flatnonzero(live)] = (
-                        read.action_counts == read.action_capacity
-                    )
-                    overflowing = _slots_with_dropped_offers(
-                        pool.vector, saturated.tolist(), read.action_capacity
-                    )
+                    overflowing = truncated_row_slots(pool.vector, read, live)
             for slot in overflowing:
                 truncated_decisions[pool.indices[slot]] += 1
             for slot, (index, active) in enumerate(

@@ -79,6 +79,11 @@ class VectorDecisions:
         return tuple(result)
 
 
+def rollout_format(space: PolicySpace) -> managym.ObservationLayout | SceneSpace:
+    """What `rollout_values` reads this policy's decisions through."""
+    return space if isinstance(space, SceneSpace) else space.layout
+
+
 def require_search_space(space: PolicySpace) -> ObservationSpace:
     if not isinstance(space, ObservationSpace):
         raise ValueError("Search does not support Scene checkpoints")

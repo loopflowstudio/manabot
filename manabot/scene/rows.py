@@ -328,6 +328,11 @@ class SceneRows:
     def edge_counts(self) -> np.ndarray:
         return np.fromiter((row.edge_count for row in self.scenes), np.int64, len(self))
 
+    def tables(self) -> dict[str, bytes]:
+        (scene,) = self.scenes
+        assert len(scene.batch.scenes) == 1, "comparison needs one encoded decision"
+        return scene.batch.handle.tables()
+
     def check_action_support(self) -> None:
         counts = self.action_counts
         if ((counts < 1) | (counts > self.action_capacity)).any():

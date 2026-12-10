@@ -9,13 +9,20 @@ from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 import json
+from typing import Any
 
 import numpy as np
 
 from manabot.env.observation import step_buffers
 import managym
 from managym.decision import DecisionFrame, PublicCommitment
-from managym.search import FloatArray, regularized_update, truncated_action_slots
+from managym.search import (
+    DecisionFormat,
+    FloatArray,
+    regularized_update,
+    truncated_action_slots,
+    truncated_row_slots,
+)
 
 
 @dataclass
@@ -54,10 +61,14 @@ def hero_policy_input(
     snapshot: managym.GameSnapshot,
     restore: managym.RestoreOptions,
     viewer: int,
-    layout: managym.ObservationLayout,
+    layout: managym.ObservationLayout | DecisionFormat,
     action_overflow: str,
-) -> dict[str, tuple[bool, bytes, bytes]]:
-    view = snapshot.restore(restore).observation_for_player(viewer)
+) -> object:
+    """The packed bytes the hero's policy reads at its own decision."""
+    env = snapshot.restore(restore)
+    if not isinstance(layout, managym.ObservationLayout):
+        return layout.encode(env).tables()
+    view = env.observation_for_player(viewer)
     return managym.encode_observation_batch([view], layout, action_overflow).tables()
 
 
@@ -85,8 +96,9 @@ def back_up(
 def mirror_tree(
     worlds: Sequence[managym.GameSnapshot],
     prior: FloatArray,
-    layout: managym.ObservationLayout,
-    evaluate: Callable[[managym.ObservationBatch], tuple[list[FloatArray], np.ndarray]],
+    layout: managym.ObservationLayout | DecisionFormat,
+    # Reads an `ObservationBatch`, or the format's `DecisionRows`.
+    evaluate: Callable[[Any], tuple[list[FloatArray], np.ndarray]],
     interior: Callable[[FloatArray], FloatArray],
     *,
     budget: int | None,
@@ -134,7 +146,10 @@ def mirror_tree(
     effective_worlds: list[float] = []
     shared_sets = 0
     truncated_decisions = 0
-    action_cap = layout.limits.actions
+    if isinstance(layout, managym.ObservationLayout):
+        fused, decisions = layout, None
+    else:
+        fused, decisions = None, layout
     max_shared_prior_delta = 0.0
 
     for ply in range(1, depth + 1):
@@ -237,11 +252,14 @@ def mirror_tree(
                 n,
                 skip_trivial=skip_trivial,
                 decision_memory_include_own=include_own,
-                decision_events=layout.policy_history,
+                decision_events=fused is not None and fused.policy_history,
                 threads=min(threads, n),
             )
             outcomes = step_buffers(n)
-            vector.set_observation_layout(outcomes, layout, action_overflow)
+            if fused is not None:
+                vector.set_observation_layout(outcomes, fused, action_overflow)
+            else:
+                decisions.register(vector, outcomes)
             vector.load_slots_into_buffers(
                 [
                     managym.SlotLoad.snapshot(i, snapshot, restore)
@@ -260,23 +278,34 @@ def mirror_tree(
             live = np.flatnonzero(ended == 0)
             by_slot: dict[int, tuple[FloatArray, float]] = {}
             if len(live):
-                rows = vector.observation_rows()
-                if action_overflow == "first-legal":
-                    truncated_decisions += len(
-                        truncated_action_slots(
-                            vector, rows, [not done for done in ended], action_cap
+                if decisions is not None:
+                    alive = [not done for done in ended]
+                    batch = decisions.read(vector, alive, action_overflow)
+                    if action_overflow == "first-legal":
+                        truncated_decisions += len(
+                            truncated_row_slots(vector, batch, alive)
                         )
-                    )
-                batch = rows[0][0]
-                if (
-                    len(live) != n
-                    or batch.batch_size != n
-                    or any(
-                        source is not batch or at != i
-                        for i, (source, at) in enumerate(rows)
-                    )
-                ):
-                    batch = batch.gather([rows[i] for i in live])
+                else:
+                    rows = vector.observation_rows()
+                    if action_overflow == "first-legal":
+                        truncated_decisions += len(
+                            truncated_action_slots(
+                                vector,
+                                rows,
+                                [not done for done in ended],
+                                fused.limits.actions,
+                            )
+                        )
+                    batch = rows[0][0]
+                    if (
+                        len(live) != n
+                        or batch.batch_size != n
+                        or any(
+                            source is not batch or at != i
+                            for i, (source, at) in enumerate(rows)
+                        )
+                    ):
+                        batch = batch.gather([rows[i] for i in live])
                 priors, values = evaluate(batch)
                 check()
                 if values.shape != (len(live),) or not np.all(np.abs(values) <= 1):
