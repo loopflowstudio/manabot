@@ -5533,7 +5533,7 @@ impl Game {
             remaining: window
                 .max_casts
                 .or_else(|| (!window.any_number).then_some(1)),
-            free: window.free,
+            cost: window.cost.clone(),
             leave_stack: window.leave_stack,
             if_none_cast: window.if_none_cast.clone(),
             leftover,

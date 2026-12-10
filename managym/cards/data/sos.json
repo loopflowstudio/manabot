@@ -3268,7 +3268,12 @@
         "player": "You",
         "until": {"TotalManaValue": 4},
         "effects": [
-          {"effect": "MayCast", "from": {"Objects": "Selected"}, "any_number": true, "free": true}
+          {
+            "effect": "MayCast",
+            "from": {"Objects": "Selected"},
+            "any_number": true,
+            "cost": "WithoutPayingManaCost"
+          }
         ]
       },
       "Paradigm",
@@ -3831,6 +3836,48 @@
       }
     },
     "text_box": "Choose one —\n• Each opponent sacrifices a nontoken artifact of their choice.\n• Return target artifact or creature card with mana value 2 or less from your graveyard to the battlefield.\n• Creatures you control get +1/+1 and gain trample until end of turn."
+  },
+  {
+    "key": "sos.lorehold_the_historian",
+    "scryfall_id": "71a6701f-40f1-43ef-bff5-a5907fd67cd6",
+    "name": "Lorehold, the Historian",
+    "mana_cost": "{3}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elder", "Dragon"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["flying", "haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "Opponent"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
+                {
+                  "effect": "If",
+                  "condition": "Moved",
+                  "then": [{"effect": "DrawCards", "count": 1}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CardsInHandHaveMiracle",
+        "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+        "cost": "{2}"
+      }
+    ],
+    "text_box": "Flying, haste\nEach instant and sorcery card in your hand has miracle {2}. (You may cast a card for its miracle cost when you draw it if it's the first card you drew this turn.)\nAt the beginning of each opponent's upkeep, you may discard a card. If you do, draw a card."
   },
   {
     "key": "sos.lumaret_s_favor",
@@ -5376,7 +5423,7 @@
       {
         "Triggered": {
           "condition": "YouCastThis",
-          "program": [{"effect": "MayCast", "from": "Cascade", "free": true}]
+          "program": [{"effect": "MayCast", "from": "Cascade", "cost": "WithoutPayingManaCost"}]
         }
       }
     ],
@@ -5387,7 +5434,7 @@
         "ability": {
           "Triggered": {
             "condition": {"when": "FromZone", "zone": "Hand", "condition": "YouCastThis"},
-            "program": [{"effect": "MayCast", "from": "Cascade", "free": true}]
+            "program": [{"effect": "MayCast", "from": "Cascade", "cost": "WithoutPayingManaCost"}]
           }
         }
       }
@@ -7077,7 +7124,7 @@
                   "card_types_any": ["Instant", "Sorcery"]
                 }
               },
-              "free": true,
+              "cost": "WithoutPayingManaCost",
               "leave_stack": "ExileInsteadOfGraveyard"
             }
           ]

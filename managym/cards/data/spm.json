@@ -2553,7 +2553,7 @@
                 "property": {"Counters": "ingenuity"}
               }
             },
-            "free": true
+            "cost": "WithoutPayingManaCost"
           }
         ]
       }

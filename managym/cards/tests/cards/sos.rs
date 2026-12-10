@@ -10,7 +10,7 @@ use crate::support::{
 };
 use managym::state::permanent::{CounterKind, Designation};
 use managym::{
-    agent::action::Action,
+    agent::action::{Action, ActionSpaceKind, ActionType},
     flow::turn::StepKind,
     state::{
         card::{Keyword, SpellProfile},
@@ -11309,4 +11309,112 @@ fn mana_sculpt_on_a_spell_cast_for_free_adds_nothing() {
     s.advance_to_phase(managym::flow::turn::PhaseKind::PostcombatMain);
     settle(&mut s);
     assert_eq!(mana_total(&s, 0), 0);
+}
+
+/// Lorehold on the battlefield, `top` pinned on the library, and Divination
+/// (draw two) resolving up to its first question.
+fn miracle_draw(top: &[&str]) -> Scenario {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        play::{cast_owned, resolve_top},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Lorehold, the Historian",
+        "Divination",
+        "Lightning Bolt",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Lorehold, the Historian");
+    only_pool(&mut s, "UCCCC");
+    pin_top(&mut s, top);
+    cast_owned(&mut s, "Divination");
+    resolve_top(&mut s);
+    s
+}
+
+#[test]
+fn lorehold_miracle_reveals_before_the_second_draw_and_casts_for_two() {
+    use crate::support::{inspect::hand, play::resolve_top};
+    let mut s = miracle_draw(&["Lightning Bolt", "Lightning Bolt"]);
+    // CR 702.94a: the reveal is asked as the first card is drawn.
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert_eq!(hand(&s, 0).len(), 1);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    // The second draw happens and is not the first of the turn.
+    assert_eq!(hand(&s, 0).len(), 2);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    resolve_top(&mut s);
+    // Timing is ignored, and {2} replaces the mana cost (CR 118.9).
+    let before = s.game().state.players[0].mana_pool.mana.iter().sum::<u8>();
+    let bolt = crate::support::inspect::offered_cards(&s)[0];
+    crate::support::play::select_card(&mut s, bolt);
+    s.choose_target(Target::Player(PlayerId(1)));
+    settle(&mut s);
+    let after = s.game().state.players[0].mana_pool.mana.iter().sum::<u8>();
+    assert_eq!(before - after, 2);
+    s.assert_life(1, 17);
+}
+
+#[test]
+fn lorehold_miracle_asks_nothing_for_a_later_draw_or_an_unmatched_card() {
+    use crate::support::inspect::hand;
+    let s = miracle_draw(&["Gray Ogre", "Lightning Bolt"]);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(hand(&s, 0).len(), 2);
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+#[test]
+fn lorehold_miracle_declined_or_discarded_casts_nothing() {
+    use crate::support::{game::move_card, inspect::hand, play::resolve_top};
+    let mut declined = miracle_draw(&["Lightning Bolt", "Gray Ogre"]);
+    assert!(declined.take_action_by_type(ActionType::DeclineChoice));
+    assert!(declined.game().state.stack_objects.is_empty());
+    assert_eq!(hand(&declined, 0).len(), 2);
+    // An unrevealed card stays unknown to the opponent.
+    assert!(declined.game().state.players[0].known_hand.is_empty());
+
+    let mut discarded = miracle_draw(&["Lightning Bolt", "Gray Ogre"]);
+    assert!(discarded.take_action_by_type(ActionType::PayCost));
+    let bolt = hand(&discarded, 0)
+        .into_iter()
+        .find(|&card| discarded.game().state[card].name == "Lightning Bolt")
+        .unwrap();
+    assert_eq!(discarded.game().state.players[0].known_hand.len(), 1);
+    move_card(&mut discarded, bolt, ZoneType::Graveyard);
+    resolve_top(&mut discarded);
+    assert_eq!(discarded.action_space().kind, ActionSpaceKind::Priority);
+    assert!(discarded.game().state.stack_objects.is_empty());
+    discarded.assert_life(1, 20);
+}
+
+#[test]
+fn lorehold_miracle_follows_the_first_draw_of_each_turn() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::{hand, offered_cards},
+        play::select_card,
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Lorehold, the Historian", "Lightning Bolt", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Lorehold, the Historian");
+    move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Hand);
+    pin_top(&mut s, &["Lightning Bolt", "Lightning Bolt"]);
+    // The opponent's upkeep: discard, then the replacing draw is the first.
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+        "no upkeep discard".into(),
+    );
+    let ogre = offered_cards(&s)[0];
+    select_card(&mut s, ogre);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    // The turn-based draw (CR 504.1) of the next turn asks too.
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::PayOrNot,
+        "no miracle prompt on the next turn".into(),
+    );
+    assert_eq!(s.game().state.turn.active_player, PlayerId(0));
+    assert_eq!(hand(&s, 0).len(), 2);
 }

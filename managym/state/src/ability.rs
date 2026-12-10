@@ -1,4 +1,4 @@
-use crate::permission::{LeaveStack, PlayDuration, PlayTerms};
+use crate::permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms};
 use std::{borrow::Cow, sync::LazyLock};
 
 use super::card::{CardType, Keyword, Keywords};
@@ -4004,9 +4004,10 @@ pub struct CastWindow {
     /// "Any number of spells"; otherwise one.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub any_number: bool,
-    /// "Without paying its mana cost" (CR 118.9); otherwise the caster pays.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub free: bool,
+    /// What the spells cost: their own mana cost, nothing, or a stated mana
+    /// cost in its place (CR 118.9).
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub cost: PlayCost,
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub leave_stack: LeaveStack,
     /// Instructions that run when the window closes with nothing cast
@@ -4033,7 +4034,7 @@ impl CastWindow {
             predicate: CardPredicate::default(),
             mana_value: None,
             any_number: false,
-            free: false,
+            cost: PlayCost::Normal,
             leave_stack: LeaveStack::Normal,
             if_none_cast: Vec::new(),
             spending: None,
@@ -4044,7 +4045,10 @@ impl CastWindow {
 
     /// The same window without paying mana costs.
     pub fn free(self) -> Self {
-        Self { free: true, ..self }
+        Self {
+            cost: PlayCost::WithoutPayingManaCost,
+            ..self
+        }
     }
 }
 
@@ -4062,7 +4066,7 @@ impl CastWindow {
 pub enum CastFrom {
     Hand,
     Graveyard,
-    /// The exact cards `what` names, still in a graveyard or in exile.
+    /// The exact cards `what` names, still in a hand, a graveyard or exile.
     Objects(ObjectSelector),
     /// Copies of the exiled cards `what` names, made in exile as the
     /// instruction begins (CR 707.12).

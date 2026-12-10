@@ -41,7 +41,7 @@ use crate::{
             PermanentLkiLog, PermanentVec, PlayerId, Target,
         },
         knowledge::{LibraryExposure, LibraryKnowledge},
-        mana::ManaPool,
+        mana::{ManaCost, ManaPool},
         permanent::{CounterKind, Permanent, SpellEntry},
         stack_object::{SpellLki, StackObject, TriggeredAbilityOnStack},
         zone::{ZoneManager, ZoneType},
@@ -523,6 +523,27 @@ pub struct CastChoices {
     pub origin: Option<CastOrigin>,
 }
 
+/// A resolving effect's stated mana cost, as symbol counts: [`CastChoices`]
+/// is `Copy` through cast enumeration, which a [`ManaCost`] is not. Hybrid and
+/// {X} symbols don't fit, and no stated cost in the catalog has one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct OfferedMana([u8; 7]);
+
+impl OfferedMana {
+    pub(crate) fn new(cost: &ManaCost) -> Option<Self> {
+        let plain = cost.hybrid.is_empty() && cost.monocolored_hybrid.is_none() && cost.x == 0;
+        plain.then_some(Self(cost.cost))
+    }
+
+    pub(crate) fn cost(self) -> ManaCost {
+        ManaCost {
+            cost: self.0,
+            mana_value: self.0.iter().sum(),
+            ..ManaCost::default()
+        }
+    }
+}
+
 /// Where the alternative cost a cast takes in place of its mana cost (CR 118.9)
 /// comes from. It names the source, never the keyword: the keyword is
 /// `AlternativeCost::keyword` on the chosen entry.
@@ -537,6 +558,9 @@ pub enum CastAlternative {
     Warp,
     /// Cleave (CR 702.148a); the spell profile selects the cleaved text.
     Cleave,
+    /// The mana cost a resolving effect states in place of the spell's own
+    /// (miracle, CR 702.94a).
+    Mana(OfferedMana),
     /// An entry of `Game::alternative_costs(object, cast)`: the printed
     /// alternatives in printed order, then each functioning grant in
     /// announcement order (CR 118.9a, 601.2b).

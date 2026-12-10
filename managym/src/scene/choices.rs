@@ -40,7 +40,7 @@ use crate::{
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost},
         payment::{How, Toward},
-        permission::{LeaveStack, PlayKeyword},
+        permission::{LeaveStack, PlayCost, PlayKeyword},
         predicate::CardPredicate,
         zone::{ZoneSet, ZoneType},
     },
@@ -326,9 +326,11 @@ impl<'game> Projection<'game> {
             below,
             budget,
             remaining,
-            free,
+            cost,
             ..
         } = offer;
+        // The ask says whether mana is paid at all; each offer states its price.
+        let free = &(*cost == PlayCost::WithoutPayingManaCost);
         let mut listed = zones.iter();
         let first = listed.next().unwrap_or(ZoneType::Exile);
         self.ask_text = if listed.next().is_none() {

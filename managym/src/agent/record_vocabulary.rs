@@ -326,7 +326,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         flow::{
             cast_permission::PlayRoute,
             event::GameEvent,
-            game::{CastAlternative, CastChoiceStep, CastChoices, HybridAnnouncement},
+            game::{CastAlternative, CastChoiceStep, CastChoices, HybridAnnouncement, OfferedMana},
             payment::{CostComponent, Help},
             proposed_event::{CandidateEffect, CounterProvenance, EventBinding, EventCause},
             turn::{AdditionalCombat, Bending},
@@ -454,7 +454,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &StaticAbility::HexproofFrom(SourceQuality::Everything));
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
     witnesses!(out, StateBasedAction; ZeroLoyalty, LegendRule);
-    witnesses!(out, CastAlternative; Free, Permission, Warp, Cleave, Cost(0));
+    let two = OfferedMana::new(&ManaCost::parse("{2}")).expect("plain cost");
+    witnesses!(out, CastAlternative; Free, Permission, Warp, Cleave, Cost(0), Mana(two));
     witnesses!(out, CastChoiceStep; Alternative(0), Additional, Casualty(0));
     witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, Cleaved);
     witnesses!(out, ZoneType; Library, Hand, Battlefield, Graveyard, Stack, Exile, Command);

@@ -2042,7 +2042,7 @@ impl<'a> ReferenceCensus<'a> {
                         below: _,
                         budget: _,
                         remaining: _,
-                        free: _,
+                        cost: _,
                         leave_stack: _,
                         if_none_cast: _,
                         leftover,

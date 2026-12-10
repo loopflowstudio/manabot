@@ -1797,6 +1797,7 @@ fn relation_rows(
 mod tests {
     use super::*;
     use crate::flow::decision::SpendCompletion;
+    use crate::state::permission::PlayCost;
     use std::collections::HashMap;
 
     #[test]
@@ -2176,7 +2177,7 @@ mod tests {
                 player,
                 offer: CastOffer {
                     predicate: predicate.clone(),
-                    free: true,
+                    cost: PlayCost::WithoutPayingManaCost,
                     ..CastOffer::new(OfferedCards::Zone(ZoneType::Hand))
                 },
                 spends: None,

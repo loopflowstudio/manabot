@@ -3168,6 +3168,13 @@ pub enum StaticAbility {
         predicate: crate::predicate::CardPredicate,
         assist: ManaPaymentAssist,
     },
+    /// "Each [predicate] card in your hand has miracle {cost}" (CR 702.94a):
+    /// its owner may reveal it as they draw it, if it's the first card they've
+    /// drawn this turn, and when they do may cast it for `cost`.
+    CardsInHandHaveMiracle {
+        predicate: crate::predicate::CardPredicate,
+        cost: crate::mana::ManaCost,
+    },
     /// "[Predicate] spells you cast have web-slinging {cost}": the spell may
     /// be cast for `cost` as though it printed it.
     SpellsHaveAlternative {

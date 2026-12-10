@@ -1184,7 +1184,7 @@
           {
             "effect": "MayCast",
             "from": {"CopiesOf": {"Paid": "Exiled"}},
-            "free": true,
+            "cost": "WithoutPayingManaCost",
             "max_casts": 3
           }
         ]
@@ -2349,7 +2349,7 @@
                   "right": 0
                 }
               },
-              "free": true
+              "cost": "WithoutPayingManaCost"
             }
           ]
         }
@@ -2991,7 +2991,7 @@
                         {
                           "effect": "MayCast",
                           "from": {"Objects": "Remembered"},
-                          "free": true,
+                          "cost": "WithoutPayingManaCost",
                           "max_casts": 2
                         }
                       ]

@@ -25,7 +25,8 @@ use crate::{
         event::GameEvent,
         game::{
             ActivatedTargeting, ActivationSource, CastAlternative, CastChoiceStep, CastChoices,
-            CastOrigin, DivisionParent, Game, HybridAnnouncement, PendingChoice, SpellTargeting,
+            CastOrigin, DivisionParent, Game, HybridAnnouncement, OfferedMana, PendingChoice,
+            SpellTargeting,
         },
         knowledge::Announcement,
         mana::PaymentModel,
@@ -346,10 +347,17 @@ impl CastOffer {
         let spell = crate::cards::content_pack::spell_face(object, profile)?;
         // A free cast already has an alternative cost and cannot be cleaved (CR 118.9a).
         let cast = CastChoices::default().with_profile(profile)?;
-        let cast = if self.free {
-            cast.choose_alternative(CastAlternative::Free)?
-        } else {
-            cast
+        let cast = match &self.cost {
+            PlayCost::Normal | PlayCost::OwnManaCost => cast,
+            PlayCost::WithoutPayingManaCost => cast.choose_alternative(CastAlternative::Free)?,
+            PlayCost::Mana(cost) => {
+                cast.choose_alternative(CastAlternative::Mana(OfferedMana::new(cost)?))?
+            }
+            // These price a play permission; no resolving instruction states them.
+            PlayCost::Sneak(_)
+            | PlayCost::WaterbendManaValue
+            | PlayCost::Foretell
+            | PlayCost::PayLifeManaValue => return None,
         };
         Some(CastChoices {
             spending: self.spending,
@@ -992,6 +1000,7 @@ impl Game {
         let spell = cast.spell(&self.state[object]);
         match cast.alternative {
             Some(CastAlternative::Free) => Some(ManaCost::default()),
+            Some(CastAlternative::Mana(mana)) => Some(mana.cost()),
             // CR 702.148a: the cleave cost replaces the mana cost wherever
             // the card is cast from; face admission refuses other alternatives.
             Some(CastAlternative::Cleave) => spell.cleave_cost().cloned(),

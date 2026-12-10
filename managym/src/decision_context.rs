@@ -8,6 +8,7 @@
 
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::flow::play::CastCostPrompt;
+use crate::state::permission::PlayCost;
 use crate::{
     agent::{
         ability_description::{cost_description, predicate_description},
@@ -1178,7 +1179,9 @@ impl Game {
                     "revealed_hand",
                     "Choose a card from the revealed hand for its owner to discard.",
                 ),
-                Decision::CastDuringResolution { offer, .. } if offer.free => (
+                Decision::CastDuringResolution { offer, .. }
+                    if offer.cost == PlayCost::WithoutPayingManaCost =>
+                (
                     "free_cast",
                     "Choose a spell to cast without paying its mana cost, or decline.",
                 ),

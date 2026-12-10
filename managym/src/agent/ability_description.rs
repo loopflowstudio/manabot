@@ -3255,10 +3255,16 @@ fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> Stri
         ),
         None => String::new(),
     };
-    let free = match (window.free, window.any_number) {
-        (false, _) => "",
-        (true, false) => " without paying its mana cost",
-        (true, true) => " without paying their mana costs",
+    let free = match (&window.cost, window.any_number) {
+        (PlayCost::WithoutPayingManaCost, false) => " without paying its mana cost".into(),
+        (PlayCost::WithoutPayingManaCost, true) => " without paying their mana costs".into(),
+        (PlayCost::Mana(cost), false) => {
+            format!(
+                " by paying {} rather than its mana cost",
+                cost_description(cost)
+            )
+        }
+        _ => String::new(),
     };
     let mut text = format!("{found}You may cast {cards}{bound}{free}");
     if window.spending.is_some() {
