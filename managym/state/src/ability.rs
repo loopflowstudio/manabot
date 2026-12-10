@@ -2710,7 +2710,10 @@ pub enum EffectValue {
     /// instructions (Garnet: "for each lore counter removed this way").
     CountersRemovedThisWay,
     /// Matching casts by the controller strictly before the triggering spell.
-    SpellsCastBeforeTriggering(CardPredicate),
+    SpellsCastBeforeTriggering {
+        who: Actor,
+        spells: Box<CardPredicate>,
+    },
     /// The amount the tapped creature contributes to station, with applicable statics.
     StationAmount,
     /// Number of objects named by a resolution result or selector.
@@ -8182,7 +8185,7 @@ impl EffectValue {
             Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => {
                 read == ContextRead::SourceCastPayment
             }
-            Self::SpellsCastBeforeTriggering(_) => read == ContextRead::TriggeringObject,
+            Self::SpellsCastBeforeTriggering { .. } => read == ContextRead::TriggeringObject,
             Self::TriggeringAmount => read == ContextRead::TriggeringEventValue,
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }
@@ -8213,9 +8216,9 @@ impl EffectValue {
             | Self::TurnHistory { who, .. }
             | Self::Devotion { who, .. } => who.needs(),
             Self::Property { of, .. } | Self::Objects { of, .. } => of.needs(),
-            Self::SpellsCastBeforeTriggering(predicate) => Needs::FRAME
+            Self::SpellsCastBeforeTriggering { spells, .. } => Needs::FRAME
                 .union(Needs::TRIGGERING)
-                .union(Needs::predicate(predicate)),
+                .union(Needs::predicate(spells)),
             Self::TriggeringAmount => Needs::FRAME.union(Needs::TRIGGERING),
             Self::SharedCardTypesWithExiledWithSource => Needs::SOURCE.union(Needs::CAST_SPELL),
             Self::X

@@ -194,10 +194,12 @@ impl HistoryFold {
                 *running = running.saturating_add(u32::from(spent));
                 equal("SpellCast.spend_after", running, &spend_after)?;
                 history[caster.0].plays_outside_hand += u16::from(outside_hand);
+                let ordinal = self.turn.casts.iter().map(Vec::len).sum::<usize>() as u16;
                 self.turn.casts[caster.0].push(RecordedCast {
                     object: object_id,
                     profile,
                     outside_hand,
+                    ordinal,
                 });
             }
             GameEvent::LandPlayed { player, from, .. } => {
@@ -664,6 +666,7 @@ mod tests {
                     object,
                     profile: SpellProfile::Front,
                     outside_hand: false,
+                    ordinal: 0,
                 });
             }),
             ("turn.damage_pairs", |g| {

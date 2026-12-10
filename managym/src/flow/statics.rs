@@ -559,6 +559,8 @@ pub(super) struct StaticKinds {
     pub(super) entry_trigger_suppression: bool,
     /// Grants keywords to its controller's spells.
     pub(super) spell_keyword_grant: bool,
+    /// Grants triggered abilities to its controller's spells.
+    pub(super) spell_trigger_grant: bool,
     pub(super) spells_have_assist: bool,
     pub(super) spells_have_alternative: bool,
     /// Makes triggered abilities trigger an additional time (CR 603.2d).
@@ -582,6 +584,11 @@ impl StaticKinds {
                 if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
             {
                 self.spell_keyword_grant = true
+            }
+            StaticAbility::TriggeredGrant(grant)
+                if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
+            {
+                self.spell_trigger_grant = true
             }
             _ => {}
         }
@@ -3355,6 +3362,7 @@ mod cache_tests {
                         object,
                         profile: crate::state::card::SpellProfile::Front,
                         outside_hand: false,
+                        ordinal: 0,
                     },
                 );
             };

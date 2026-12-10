@@ -522,6 +522,7 @@ impl<'a> ReferenceCensus<'a> {
                 object,
                 profile: _,
                 outside_hand: _,
+                ordinal: _,
             } in seat_casts
             {
                 self.mark_object(*object);

@@ -507,18 +507,27 @@ pub struct RecordedCast {
     /// Cast from anywhere other than a hand ("from anywhere other than your
     /// hand"), read as the spell was cast.
     pub outside_hand: bool,
+    /// How many spells either player had cast this turn before this one.
+    /// Storm (CR 702.40a) asks it, and the seats' lists share no order.
+    pub ordinal: u16,
 }
 
-/// A front-face cast keeps the bare slot recorded before profiles existed;
-/// any other profile records `(slot, profile)`.
+/// A front-face cast from hand records `(slot, ordinal)`; anything else adds
+/// its profile, and a cast from outside a hand adds `true`.
 impl serde::Serialize for RecordedCast {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        if self.outside_hand {
-            serde::Serialize::serialize(&(self.object, self.profile, true), serializer)
-        } else if self.profile.is_front() {
-            serde::Serialize::serialize(&self.object, serializer)
+        let Self {
+            object,
+            profile,
+            outside_hand,
+            ordinal,
+        } = *self;
+        if outside_hand {
+            serde::Serialize::serialize(&(object, ordinal, profile, true), serializer)
+        } else if profile.is_front() {
+            serde::Serialize::serialize(&(object, ordinal), serializer)
         } else {
-            serde::Serialize::serialize(&(self.object, self.profile), serializer)
+            serde::Serialize::serialize(&(object, ordinal, profile), serializer)
         }
     }
 }
@@ -712,11 +721,22 @@ impl TurnState {
         Arc::make_mut(&mut self.casts)
     }
 
-    /// Earlier casts by this player, bounded by the exact stack appearance.
-    pub fn casts_before(&self, caster: PlayerId, spell: ObjectId) -> Option<&[RecordedCast]> {
-        let casts = &self.casts.this_turn[caster.0];
-        let index = casts.iter().position(|cast| cast.object == spell)?;
-        Some(&casts[..index])
+    /// Spells cast this turn by either player, including a referee's
+    /// unidentified ones.
+    pub fn spells_cast_so_far(&self) -> u16 {
+        let identified = self.casts.this_turn.iter().map(Vec::len).sum::<usize>();
+        let unidentified = self.casts.unidentified.iter().sum::<u32>() as usize;
+        u16::try_from(identified + unidentified).unwrap_or(u16::MAX)
+    }
+
+    /// The record of this turn's cast of that exact stack appearance.
+    pub fn cast_of(&self, spell: ObjectId) -> Option<RecordedCast> {
+        self.casts
+            .this_turn
+            .iter()
+            .flatten()
+            .find(|cast| cast.object == spell)
+            .copied()
     }
 
     pub fn creature_died_this_turn(&self) -> bool {

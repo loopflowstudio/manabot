@@ -151,7 +151,8 @@
               "effect": "Repeat",
               "count": {
                 "value": "SpellsCastBeforeTriggering",
-                "card_types_any": ["Instant", "Sorcery"]
+                "who": "You",
+                "spells": {"card_types_any": ["Instant", "Sorcery"]}
               },
               "then": "CopyTriggeringObject"
             }

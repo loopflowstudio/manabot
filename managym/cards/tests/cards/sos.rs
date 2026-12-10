@@ -460,12 +460,7 @@ fn prepared_copy_follows_its_controllers_cast_permission() {
     let spell = top_spell(&s);
     assert_eq!(spell.controller, PlayerId(1));
     assert_eq!(spell.cast_from, ZoneType::Exile);
-    assert!(s
-        .game()
-        .state
-        .turn
-        .casts_before(PlayerId(1), spell.object)
-        .is_some());
+    assert!(s.game().state.turn.cast_of(spell.object).is_some());
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Exile, 0);
     assert_eq!(s.battlefield_permanents_named(1, "Treasure Token").len(), 1);
@@ -8559,4 +8554,244 @@ fn improvisation_capstone_exiles_until_total_mana_value_four_and_casts_them_now(
     assert_eq!(tokens_named(&s, "Gray Ogre").len(), 0);
     assert_eq!(exiled_named(&s, "Improvisation Capstone").len(), 1);
     assert_eq!(s.game().state.delayed_triggers.len(), 1);
+}
+
+fn granted_spell_setup(names: &[&str]) -> Scenario {
+    let mut s = five_color_setup(names);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    for player in 0..2 {
+        s.game_mut().state.players[player].life = 100;
+    }
+    s
+}
+
+/// `player` casts a fresh Lightning Bolt at the other player and holds it
+/// with its triggers unresolved.
+fn cast_bolt(s: &mut Scenario, player: usize) -> ObjectId {
+    use crate::support::{game::force_new_card_in_hand, play::cast_card};
+    use managym::agent::action::ActionSpaceKind;
+    let bolt = force_new_card_in_hand(s, player, "Lightning Bolt");
+    s.set_player_mana_pool(player, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    while s.action_space().player != Some(PlayerId(player))
+        && s.action_space().kind == ActionSpaceKind::Priority
+    {
+        s.pass_priority();
+    }
+    cast_card(s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1 - player))));
+    crate::support::inspect::now(s, bolt)
+}
+
+fn triggers_on_stack(s: &Scenario) -> usize {
+    use managym::state::stack_object::StackObject;
+    (s.game().state.stack_objects.iter())
+        .filter(|object| matches!(object, StackObject::TriggeredAbility(_)))
+        .count()
+}
+
+fn assert_granted_trigger_observed(s: &Scenario, grantor: &str) {
+    use managym::agent::{
+        observation::Observation, observation_encoder::ObservationEncoderConfig,
+        observation_rows::InputRows,
+    };
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let observation = Observation::for_player(s.game(), viewer);
+        InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
+        let by = format!("(granted by {grantor})");
+        assert!(
+            (observation.stack_objects.iter()).any(|object| object
+                .description
+                .as_deref()
+                .is_some_and(|text| text.contains(&by))),
+            "{:?}",
+            observation.stack_objects
+        );
+    }
+}
+
+#[test]
+fn prismari_granted_spell_storm_counts_every_earlier_spell_but_no_copies() {
+    use crate::support::play::{resolve_top, settle};
+    let mut s = granted_spell_setup(&["Prismari, the Inspiration", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Prismari, the Inspiration");
+
+    // The first spell of the turn storms for zero.
+    cast_bolt(&mut s, 0);
+    assert_eq!(triggers_on_stack(&s), 1);
+    assert_granted_trigger_observed(&s, "Prismari, the Inspiration");
+    settle(&mut s);
+    assert_eq!(s.life(1), 97);
+
+    // The opponent's spell triggers nothing of yours, but it counts.
+    cast_bolt(&mut s, 1);
+    assert_eq!(triggers_on_stack(&s), 0);
+    settle(&mut s);
+
+    // Two earlier spells: two copies, whose Bolt response comes too late.
+    cast_bolt(&mut s, 0);
+    cast_bolt(&mut s, 0);
+    // The response storms for three, itself plus three copies.
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 97 - 3 * 4 - 3 * 3);
+
+    // Copies were never cast: four spells came before this one.
+    cast_bolt(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(s.life(1), 76 - 3 * 5);
+}
+
+#[test]
+fn prismari_granted_spell_storm_survives_a_counter_and_retargets_each_copy() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, choose, resolve_top, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = granted_spell_setup(&[
+        "Prismari, the Inspiration",
+        "Lightning Bolt",
+        "Counterspell",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Prismari, the Inspiration");
+    let ogres = [0, 1].map(|_| s.force_permanent_on_battlefield(1, "Gray Ogre"));
+    cast_bolt(&mut s, 1);
+    settle(&mut s);
+    cast_bolt(&mut s, 1);
+    settle(&mut s);
+
+    let bolt = cast_bolt(&mut s, 0);
+    let counter = force_new_card_in_hand(&mut s, 0, "Counterspell");
+    s.set_player_mana_pool(0, "UU");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    // Counterspell storms too: resolve its trigger, its copies, then it.
+    while s.game().state.stack_objects.len() > 1 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            // Every Counterspell copy keeps its target.
+            choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+        } else {
+            resolve_top(&mut s);
+        }
+    }
+    resolve_top(&mut s);
+    for ogre in ogres {
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    settle(&mut s);
+    assert!(ogres
+        .iter()
+        .all(|&id| s.game().state.permanents[id].is_none()));
+    assert_eq!(s.life(1), 100, "the countered original deals nothing");
+}
+
+#[test]
+fn two_prismaris_each_grant_a_separate_storm() {
+    use crate::support::play::settle;
+    let mut s = granted_spell_setup(&[
+        "Prismari, the Inspiration",
+        "Lightning Bolt",
+        "Sakashima of a Thousand Faces",
+    ]);
+    s.force_permanent_on_battlefield(0, "Sakashima of a Thousand Faces");
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Prismari, the Inspiration");
+    }
+    cast_bolt(&mut s, 1);
+    settle(&mut s);
+    cast_bolt(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(s.life(1), 100 - 3 * 3);
+}
+
+#[test]
+fn quandrix_granted_spell_cascade_offers_a_cheaper_card_to_spells_from_hand() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_library_top},
+        inspect::{offered_cards, zone_of},
+        play::{cast_card, resolve_top, select_card, settle},
+    };
+    let mut s = granted_spell_setup(&[
+        "Quandrix, the Proof",
+        "Divination",
+        "Lightning Bolt",
+        "Gray Ogre",
+        "Counterspell",
+    ]);
+    s.force_permanent_on_battlefield(0, "Quandrix, the Proof");
+    // Gray Ogre costs three, no less than Divination; the Bolt costs one.
+    pin_library_top(&mut s, 0, &["Mountain", "Gray Ogre", "Lightning Bolt"]);
+    let divination = force_new_card_in_hand(&mut s, 0, "Divination");
+    s.set_player_mana_pool(0, "UUU");
+    cast_card(&mut s, divination);
+    assert_eq!(triggers_on_stack(&s), 1);
+    assert_granted_trigger_observed(&s, "Quandrix, the Proof");
+    resolve_top(&mut s);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 1);
+    assert_eq!(s.game().state[offered[0]].name, "Lightning Bolt");
+    select_card(&mut s, offered[0]);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    // Cast from exile, so the Bolt has no cascade of its own.
+    assert_eq!(triggers_on_stack(&s), 0);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    settle(&mut s);
+    assert_eq!(s.life(1), 97);
+    assert_eq!(zone_of(&s, divination), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn quandrix_granted_spell_cascade_resolves_after_its_spell_is_countered() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_library_top},
+        inspect::{now, offered_cards},
+        play::{cast_card, resolve_top, settle},
+    };
+    let mut s = granted_spell_setup(&[
+        "Quandrix, the Proof",
+        "Divination",
+        "Lightning Bolt",
+        "Counterspell",
+    ]);
+    s.force_permanent_on_battlefield(0, "Quandrix, the Proof");
+    pin_library_top(&mut s, 0, &["Lightning Bolt"]);
+    let divination = force_new_card_in_hand(&mut s, 0, "Divination");
+    s.set_player_mana_pool(0, "UUU");
+    cast_card(&mut s, divination);
+    let target = now(&s, divination);
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.set_player_mana_pool(1, "UU");
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(target)));
+    resolve_top(&mut s);
+    assert_eq!(triggers_on_stack(&s), 1);
+    resolve_top(&mut s);
+    assert_eq!(offered_cards(&s).len(), 1, "measured against Divination");
+    settle(&mut s);
+}
+
+#[test]
+fn quandrix_cast_has_only_its_printed_cascade() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_library_top},
+        play::{cast_card, resolve_top, settle},
+    };
+    let mut s = granted_spell_setup(&["Quandrix, the Proof", "Lightning Bolt"]);
+    pin_library_top(&mut s, 0, &["Lightning Bolt"]);
+    let quandrix = force_new_card_in_hand(&mut s, 0, "Quandrix, the Proof");
+    s.set_player_mana_pool(0, "UGGGGG");
+    cast_card(&mut s, quandrix);
+    assert_eq!(triggers_on_stack(&s), 1);
+    resolve_top(&mut s);
+    assert!(offers_a_cast(&s));
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Quandrix, the Proof")
+            .len(),
+        1
+    );
 }

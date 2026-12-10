@@ -94,16 +94,31 @@ pub(super) fn stacked_trigger_description(
     game: &crate::flow::game::Game,
     trigger: &crate::state::stack_object::TriggeredAbilityOnStack,
 ) -> String {
-    trigger_description(
+    let rule = crate::flow::resolution::stacked_trigger_rule(trigger);
+    // A spell's cast trigger it acquired from a static names its grantor.
+    let grantor = matches!(
+        rule.event,
+        TriggerEvent::Condition(condition) if *condition.leaf() == TriggerCondition::YouCastThis
+    )
+    .then(|| game.state.permanents[trigger.acquired?.grantor()?].as_ref())
+    .flatten();
+    let text = trigger_description(
         crate::flow::resolution::stacked_trigger_face(trigger),
         trigger
             .source_object()
             .map_or("Player", |source| game.unnamed_label(source)),
-        crate::flow::resolution::stacked_trigger_rule(trigger),
+        rule,
         Some(&trigger.chosen_modes),
         trigger.x,
         trigger.triggering_amount,
-    )
+    );
+    match grantor {
+        Some(permanent) => format!(
+            "{text} (granted by {})",
+            game.observed_object_name(permanent.object)
+        ),
+        None => text,
+    }
 }
 
 /// A triggered ability's text with its X filled in where its event binds
@@ -2545,9 +2560,14 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         }
         EffectValue::ColorsSpentToCast => "the number of colors of mana spent to cast it".into(),
         EffectValue::StationAmount => "the tapped creature’s contribution to station".into(),
-        EffectValue::SpellsCastBeforeTriggering(predicate) => format!(
-            "the number of {} you cast before the triggering spell this turn",
-            predicate_description(predicate, "spells")
+        EffectValue::SpellsCastBeforeTriggering { who, spells } => format!(
+            "the number of {}{} cast before the triggering spell this turn",
+            predicate_description(spells, "spells"),
+            match who {
+                Actor::You => " you",
+                Actor::Opponent => " your opponents",
+                Actor::AnyPlayer => "",
+            }
         ),
         EffectValue::TurnHistory {
             who,

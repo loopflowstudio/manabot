@@ -2935,6 +2935,7 @@ impl Game {
                 object,
                 profile: cast.profile,
                 outside_hand,
+                ordinal: 0,
             },
         );
         if cast.spell(&self.state[object]).types.is_creature() {

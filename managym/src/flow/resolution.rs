@@ -34,9 +34,9 @@ use crate::{
             effect_target_requirements, Ability, Aggregate, AttachHost, BoundController, CastFrom,
             CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, DelayedEvent,
             DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, ExileStop, ExileViewer,
-            LibraryEnd, LinkedChooser, LinkedExile, Modes, ObjectProperty, ObjectSelector,
-            PlayerSelector, PropertyValue, TargetRequirement, TargetSpec, TargetsTogether,
-            TriggerRule, ValueNeeds,
+            HistoryTurn, LibraryEnd, LinkedChooser, LinkedExile, Modes, ObjectProperty,
+            ObjectSelector, PlayerSelector, PropertyValue, TargetRequirement, TargetSpec,
+            TargetsTogether, TriggerRule, ValueNeeds,
         },
         binding::ZoneSelection,
         card::{
@@ -838,23 +838,36 @@ impl ValueEnv for GameValueEnv<'_> {
                 .slot
                 .or_else(|| frame.active_targets().next())
                 .map_or(0, |slot| slot.division),
-            EffectValue::SpellsCastBeforeTriggering(predicate) => {
-                let Some(Target::StackSpell(spell)) = frame.context else {
+            EffectValue::SpellsCastBeforeTriggering { who, spells } => {
+                let turn = &self.game.state.turn;
+                let Some(this) = (match frame.context {
+                    Some(Target::StackSpell(spell)) => turn.cast_of(spell),
+                    _ => None,
+                }) else {
                     return Some(0);
                 };
-                self.game
-                    .state
-                    .turn
-                    .casts_before(frame.controller, spell)
-                    .map_or(0, |casts| {
-                        casts
-                            .iter()
-                            .filter(|cast| {
-                                self.game
-                                    .recorded_cast_matches_predicate(**cast, predicate, self.asker)
-                            })
-                            .count() as i32
-                    })
+                let seats = [PlayerId(0), PlayerId(1)]
+                    .into_iter()
+                    .filter(|&seat| who.includes(frame.controller, seat));
+                // A referee's unidentified casts are some spell of unknown kind.
+                let unidentified = if **spells == CardPredicate::default() {
+                    seats
+                        .clone()
+                        .map(|seat| turn.casts.unidentified[seat.0])
+                        .sum::<u32>() as i32
+                } else {
+                    0
+                };
+                unidentified
+                    + seats
+                        .flat_map(|seat| turn.casts_for(seat, HistoryTurn::ThisTurn))
+                        .filter(|cast| {
+                            cast.ordinal < this.ordinal
+                                && self
+                                    .game
+                                    .recorded_cast_matches_predicate(**cast, spells, self.asker)
+                        })
+                        .count() as i32
             }
             _ => return None,
         })

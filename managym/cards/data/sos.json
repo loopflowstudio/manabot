@@ -3732,6 +3732,38 @@
     "text_box": "Choose one —\n• Surveil 2, then draw a card.\n• Prismari Charm deals 1 damage to each of one or two targets.\n• Return target nonland permanent to its owner's hand."
   },
   {
+    "key": "sos.prismari_the_inspiration",
+    "scryfall_id": "767ff9fa-4e7f-421a-b911-45186b520ae1",
+    "name": "Prismari, the Inspiration",
+    "mana_cost": "{5}{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elder", "Dragon"],
+    "power": 7,
+    "toughness": 7,
+    "keywords": ["flying"],
+    "statics": [
+      {"Ward": {"Life": 5}},
+      {
+        "static": "TriggeredGrant",
+        "scope": {"SpellsYouControl": {"card_types_any": ["Instant", "Sorcery"]}},
+        "ability": {
+          "Triggered": {
+            "condition": "YouCastThis",
+            "program": [
+              {
+                "effect": "Repeat",
+                "count": {"value": "SpellsCastBeforeTriggering"},
+                "then": "CopyTriggeringObject"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "text_box": "Flying\nWard—Pay 5 life.\nInstant and sorcery spells you cast have storm. (Whenever you cast an instant or sorcery spell, copy it for each spell cast before it this turn. You may choose new targets for the copies.)"
+  },
+  {
     "key": "sos.proctors_gaze",
     "scryfall_id": "b127d543-0a90-4af6-9410-94d5cd30389e",
     "name": "Proctor's Gaze",
@@ -3835,6 +3867,39 @@
       }
     ],
     "text_box": "Choose one —\n• Counter target spell unless its controller pays {2}.\n• Destroy target enchantment.\n• Target creature has base power and toughness 5/5 until end of turn."
+  },
+  {
+    "key": "sos.quandrix_the_proof",
+    "scryfall_id": "015afe31-af3c-4c9b-9997-d7c33b915a33",
+    "name": "Quandrix, the Proof",
+    "mana_cost": "{4}{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elder", "Dragon"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["flying", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "program": [{"effect": "MayCast", "from": "Cascade", "free": true}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "TriggeredGrant",
+        "scope": {"SpellsYouControl": {"card_types_any": ["Instant", "Sorcery"]}},
+        "ability": {
+          "Triggered": {
+            "condition": {"when": "FromZone", "zone": "Hand", "condition": "YouCastThis"},
+            "program": [{"effect": "MayCast", "from": "Cascade", "free": true}]
+          }
+        }
+      }
+    ],
+    "text_box": "Flying, trample\nCascade (When you cast this spell, exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order.)\nInstant and sorcery spells you cast from your hand have cascade."
   },
   {
     "key": "sos.quill_blade_laureate",

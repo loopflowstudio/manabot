@@ -1793,7 +1793,8 @@ impl TrackedState {
     }
 
     /// `player` cast a spell this turn.
-    pub(crate) fn record_cast(&mut self, player: PlayerId, cast: super::turn::RecordedCast) {
+    pub(crate) fn record_cast(&mut self, player: PlayerId, mut cast: super::turn::RecordedCast) {
+        cast.ordinal = self.state.turn.spells_cast_so_far();
         self.note_turn_or_stack_write();
         self.log_history(HistoryWrite::player(
             PlayerHistoryFact::SpellsCast,
