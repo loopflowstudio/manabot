@@ -1964,9 +1964,11 @@ fn two_prismatic_undercurrents_allow_three_land_plays() {
 /// Colorless permanents add no color: a Squawkroaster beside a colorless artifact counts one.
 #[test]
 fn squawkroaster_ignores_colorless_permanents() {
-    let mut s = five_color_unfunded_setup(&["Squawkroaster", "Sol Ring"]);
+    let mut s = five_color_unfunded_setup(&["Squawkroaster", "Sol Ring", "Steam Vents"]);
     let roaster = s.force_permanent_on_battlefield(0, "Squawkroaster");
     s.force_permanent_on_battlefield(0, "Sol Ring");
+    // A land is colorless whatever mana it taps for (CR 105.2c).
+    s.force_permanent_on_battlefield(0, "Steam Vents");
     assert_eq!(s.game().characteristics(roaster).power, 1);
 }
 
