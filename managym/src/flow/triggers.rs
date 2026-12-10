@@ -3014,8 +3014,10 @@ impl Game {
             {
                 return;
             }
-            let mut inline =
-                InlineTrigger::new(TriggerCarrier::Condition(condition.clone()), program.clone());
+            let mut inline = InlineTrigger::new(
+                TriggerCarrier::Condition(condition.clone()),
+                program.clone(),
+            );
             inline.body.intervening_if = intervening_if.clone();
             granted.push((self.static_grant_key(source), inline));
         });

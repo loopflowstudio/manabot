@@ -10,8 +10,7 @@ use managym::state::{
         effect_target_requirements, Ability, Actor, Aggregate, CastWindow, Condition, ContextRead,
         DelayedEvent, Effect, EffectValue, EntersUnder, EntryCounters, ExileStop, Modes,
         ObjectClause, ObjectProperty, ObjectSelector, PlayerSelector, Program, TargetRelation,
-        TargetRequirement, TargetSpec,
-        TriggerCondition, TurnStep, ValueNeeds,
+        TargetRequirement, TargetSpec, TriggerCondition, TurnStep, ValueNeeds,
     },
     card::{
         ActivatedAbilityDefinition, CardType, DamageTransform, EntryCopyScope, ManaAbility,
