@@ -395,44 +395,82 @@ Maintainer workflows for regenerating collation tables from a pinned MTGJSON v5
 snapshot and validating Arena distributions against 17Lands live in
 [Booster collation](../managym/cards/tests/cards/README.md#booster-collation).
 
-## The TLA pool corpus
+## Limited pool corpora
 
-Restore the frozen corpus from the repository root:
+The Torch-free `manabot.recipes.limited_pools` registry exposes nine frozen
+17Lands trophy pool corpora (`FDN`, `VOW`, `FRA`, `TLA`, `FIN`, `TMT`, `MSH`,
+`HOB`, and `SPM`), each with a fixed 90/10 train/held-out split. Restore a
+corpus from the repository root:
 
 ```sh
-uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg282/pools-v2/corpus.json
+uv run --extra artifacts python -m manabot.data fetch \
+    experiments/data/hob/pools-v1/corpus.json
 ```
 
-Then load it and keep the pools the installed engine can play:
+Load its splits, check legality against the set's Limited format, and filter to
+pools the installed engine can play:
 
 ```python
-from pathlib import Path
-
 from manabot import managym
-from manabot.pools import PoolCorpus
+from manabot.recipes.limited_pools import (
+    POPULATIONS,
+    deck,
+    limited_format,
+    playable_population_pools,
+    read_population_pools,
+)
 
-corpus = PoolCorpus.read(Path("experiments/data/mtg282/pools-v2/corpus.json"))
-assert len(corpus.pools) == 1000
+print(POPULATIONS)
+# ('FDN', 'VOW', 'FRA', 'TLA', 'FIN', 'TMT', 'MSH', 'HOB', 'SPM')
 
-def playable(pool):
-    return not managym.unsupported_cards([*pool.cards, *pool.human_build])
-
-held_out = [p for p in corpus.pools if p.split == "held_out" and playable(p)]
-training = [p for p in corpus.pools if p.split == "train" and playable(p)]
-print(len(training), len(held_out))
+all_held = read_population_pools("HOB", "held_out")
+held = playable_population_pools("HOB", "held_out")
+train = playable_population_pools("HOB", "train")
+fmt = limited_format("HOB")
+assert all(
+    fmt.issues(deck(pool).main, pool=managym.CardPool(pool.cards)) == []
+    for pool in held[:16]
+)
+print(f"HOB: train={len(train)} held_out={len(held)}/{len(all_held)} playable")
 ```
 
 ```text
-900 100
+HOB: train=4833 held_out=536/536 playable
 ```
 
-The corpus holds the first 1,000 trophy drafts in the retained 17Lands corpus
-as 17Lands recorded them. It is plain source data: `manabot.pools` imports
-nothing from the engine or from training, the file has no world field, and
-loading does not check cards against the installed engine. Loading does not
-download a fresh 17Lands dump or launch training.
+| Population | 17Lands source | Manifest path | `limited_format()` card pool |
+| --- | --- | --- | --- |
+| `FDN` | `FDN.PremierDraft` | `experiments/data/mtg540/pools-v1/corpus.json` | `Limited.of_boosters(["fdn"])` |
+| `VOW` | `VOW.PremierDraft` | `experiments/data/vow/pools-v1/corpus.json` | `Limited.of_boosters(["vow"])` |
+| `FRA` | `FRA.PremierDraft` | `experiments/data/fra/pools-v1/corpus.json` | `Limited.of_boosters(["fra"])` |
+| `TLA` | `TLA.PremierDraft` | `experiments/data/mtg409/pools-v2/corpus.json` | `Limited.of_boosters(["tla"])` |
+| `FIN` | `FIN.PremierDraft` | `experiments/data/fin/pools-v1/corpus.json` | `Limited.of_boosters(["fin"])` |
+| `TMT` | `TMT.PremierDraft` (`Bespoke B?` → `Bespoke Bō`) | `experiments/data/tmt/pools-v1/corpus.json` | `Limited.of_boosters(["tmt"])` |
+| `MSH` | `MSH.PremierDraft` | `experiments/data/msh/pools-v1/corpus.json` | eligible cards in `set_cards(["msh", "mar"])` |
+| `HOB` | `HOB.PremierDraft` | `experiments/data/hob/pools-v1/corpus.json` | `Limited.of_boosters(["hob"])` |
+| `SPM` | `OM1.PickTwoDraft` (Arena reskin mapped to `SPM`) | `experiments/data/spm/pools-v1/corpus.json` | eligible cards in `set_cards(["spm", "mar"])` |
 
-Each pool has:
+Notes on specific populations:
+
+- **`MSH` and `SPM` formats:** Neither set has a booster collation table yet, so
+  `limited_format()` builds `managym.format.Limited` from eligible card entries
+  in `managym.set_cards([set_code, "mar"])` so supported Marvel Universe (`MAR`)
+  bonus-sheet cards appearing in real trophy decks stay legal.
+- **`SPM` selection strength:** Arena runs *Spider-Man* as the `OM1`
+  `PickTwoDraft` reskin, where trophies end at 4 wins (`<= 1` loss, `<= 5`
+  matches) rather than 7 Premier wins. Do not read `SPM` and PremierDraft
+  populations as equally filtered.
+- **Registry helpers:** `corpus_input(pop)` returns the manifest-pinned
+  `etude.spec.Input` and `corpus_path(pop)` resolves under `ETUDE_INPUTS_DIR`
+  when set (otherwise the checkout path). `deck(pool)` constructs a
+  `managym.Deck` with the human main deck and remaining pool cards as sideboard,
+  and `unsupported_pool_cards(pool)` lists any card names the installed engine
+  cannot play. Unknown population keys raise `KeyError`; missing files raise
+  `FileNotFoundError`; manifest SHA-256 mismatches raise `ValueError`.
+
+Each `PoolCorpus` is plain source data (`manabot.pools` imports nothing from the
+engine or training, the file has no world field, and loading never downloads a
+fresh 17Lands dump or launches training). Each `Pool` has:
 
 | Field | Meaning |
 | --- | --- |
@@ -441,25 +479,30 @@ Each pool has:
 | `human_build` | The human's main deck, including its basics |
 | `split` | `"train"` or `"held_out"` |
 
-The human build is from the draft's seventh win; provenance records which of
-the player's builds that was. A 41-card human build stays 41 cards. Pool cards
-not in the human build remain available outside its main deck. Two drafts
-with identical lists remain two pools.
+The human build is from the draft's trophy win (seventh win in `PremierDraft`,
+fourth win in `PickTwoDraft`); provenance records which of the player's builds
+that was. A 41-card human build stays 41 cards. Pool cards not in the human
+build remain available outside its main deck. Two drafts with identical lists
+remain two pools.
 
-Whether a pool is playable belongs to whoever plays it. The engine now defines
-every card used by these pools, so all 1,000 are playable: 900 training and
-100 held out. Defining more cards makes more pools
-playable and moves no pool between splits. **State the playable pool
-count with any result measured on the corpus**; held-out results before and
-after a card-support change cover different pools. A run's own population is
-frozen in its regime, which embeds the deck lists it used.
+Every corpus retains **all** trophy drafts, including drafts containing
+unauthored bonus-sheet cards (`FCA`, `MAR`, `OMB`). `read_population_pools(pop,
+split)` returns the whole split in digest-verified corpus order with stable
+positions. `playable_population_pools(pop, split)` filters to pools with no
+`unsupported_pool_cards(pool)`; its positions shift whenever missing cards are
+authored, while split membership never moves. **Use `pool.id` as the only
+identity stable across engine changes, and state the playable pool count with
+any result measured on a partially supported set (`FIN`, `MSH`, `SPM`).** A
+run's own population is frozen in its record.
 
-The split ranks all 1,000 drafts by SHA256 of `mtg-282-held-out-v1:<id>`,
-with the id as the tie-breaker, and holds out the first 100. Consumers load
-that saved split; they do not make a fresh random split on each run. Training
-draws from the training pools. To evaluate a builder, play its deck against
-the human build of the **same held-out pool**, using a fixed reference pilot.
-Evaluate pilot changes separately on fixed trophy lists.
+Each split ranks all drafts in the corpus by SHA256 of
+`mtg-282-held-out-v1:<id>`, with the id as the tie-breaker, and holds out the
+first `held_out_count` (`len(trophies) // 10` for all complete corpora; the
+earlier 1,000-draft TLA pilot at `experiments/data/mtg282/pools-v2/corpus.json`
+holds out 100). Consumers load that saved split rather than re-splitting at
+runtime. Training draws from `"train"` pools; to evaluate a builder, play its
+deck against the human build of the **same held-out pool** with a fixed
+reference pilot, and evaluate pilot changes separately on fixed trophy lists.
 
 To play human builds in self-play, name each deck by its pool:
 
@@ -467,8 +510,8 @@ To play human builds in self-play, name each deck by its pool:
 from manabot.training.decks import UniformDecks
 
 population = UniformDecks(
-    decks=tuple(managym.Deck(p.human_build) for p in training),
-    entry_ids=tuple(p.id for p in training),
+    decks=tuple(managym.Deck(p.human_build) for p in train),
+    entry_ids=tuple(p.id for p in train),
 )
 ```
 
@@ -476,33 +519,52 @@ Add `decklists="closed"` to train without either player knowing the other's
 list, or `decklists="mixed"` for a seeded 50/50 per-game draw; the default is open
 ([closed training](../manabot/README.md#closed-decklists)).
 
-TLA Limited games outgrow the default observation capacities; a run on
-these decks stops with a typed capacity error within its first few dozen
-games. Copy `OBSERVATION` and the `game_errors` policy (with
-`recover_capacity=True`) of
+Limited games outgrow the default observation capacities; a run on these decks
+stops with a typed capacity error within its first few dozen games. Copy
+`OBSERVATION` and the `game_errors` policy (with `recover_capacity=True`) of
 [`experiments/tla_frontier.py`](../experiments/tla_frontier.py).
 
 ### Deriving and publishing
 
-To derive from retained source text instead of restoring the artifact:
+To fetch and freeze a new 17Lands trophy corpus (`corpus-v1`), then derive its
+90/10 `PoolCorpus` (`pools-v1`):
 
 ```sh
-uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg213/corpus-v1/corpus.json
-uv run python -m experiments.tla_pools experiments/data/mtg213/corpus-v1/corpus.json experiments/data/mtg282/pools-v2/corpus.json
+uv run python -m experiments.tla_corpus experiments/data/hob/corpus-v1 \
+    --expansion HOB --all-trophies
+uv run python -m experiments.tla_pools \
+    experiments/data/hob/corpus-v1/corpus.json \
+    experiments/data/hob/pools-v1/corpus.json \
+    --held-out 536
 ```
 
-Derivation reparses the unchanged source decklists and saves all 1,000 pools,
-their split and source provenance: digests, attribution and license. A
-malformed list fails derivation with its draft, line and reason. Unknown card
-names are kept as recorded. `--held-out` defaults to 100; changing it defines
-a different split. An existing output file is never overwritten: choose a new
-versioned path. The historical v10 pilot's 134-deck population and its
-evidence keep their original identities.
+`experiments.tla_corpus` supports `--event-type PremierDraft` (default: 7 wins,
+at most 2 losses and 9 matches) and `--event-type PickTwoDraft` (4 wins, at most
+1 loss and 5 matches, as used for Arena's `OM1` → `SPM` reskin). For Bo1 draw
+rematches (`game_number > 1`), it retains one `GameEvidence` per `match_number`
+from that match's highest `game_number` while still rejecting duplicate
+`(match_number, game_number)` rows.
 
-Publish a derived corpus to the experiment artifact store with:
+When a 17Lands dump needs card-name aliases (such as `TMT`'s `Bespoke B?` →
+`Bespoke Bō` encoding fix or `OM1` → `SPM` reskin names), place `name_map.json`
+(`{"source name": "canonical name"}`) in the source directory beside
+`source.json` and `games.csv.gz`. The CLI loads `name_map.json` automatically
+whenever it is present (including during offline rebuilds via `--source-dir`),
+and fails before scanning rows if two CSV columns collide on one canonical name
+or if any map key is absent from the CSV's `deck_`/`sideboard_` headers.
+
+`experiments.tla_pools` reparses the source decklists and saves every trophy,
+its split, and source provenance (digests, attribution, and license). A
+malformed list fails derivation with its draft, line, and reason; unknown card
+names are kept as recorded so playability remains a consumer filter. Neither
+command overwrites an existing output file—choose a new versioned directory.
+
+Publish derived corpora (including retained `source.json`, `games.csv.gz`,
+optional `name_map.json`, and `pools-v1/corpus.json`) to the artifact store:
 
 ```sh
-uv run --extra artifacts python -m manabot.data publish experiments/data/mtg282/pools-v2/corpus.json
+doppler run -p manabot -c prd -- uv run --extra artifacts python -m manabot.data publish \
+    experiments/data/hob
 ```
 
 Commit `experiments/data.manifest.json`, keeping the corpus bytes in the
