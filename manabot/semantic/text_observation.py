@@ -564,6 +564,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "MinBlockers": f"can't be blocked except by {effect.amount} or more creatures",
         "CantBeAttackedByMoreThanOne": "can't be attacked by more than one creature",
         "CantAttackOrBlock": "can't attack or block",
+        "CantBeAttacked": "can't be attacked",
         "CantAttack": "can't attack",
         "CantAttackAlone": "can't attack alone",
         "AttacksEachCombat": "attacks each combat if able",

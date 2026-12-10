@@ -451,6 +451,7 @@ fn pending_turn_and_combat_schedules_are_part_of_match_identity() {
         .push(managym::flow::turn::AdditionalCombat {
             attackers: None,
             followed_by_main: false,
+            after_main: false,
         });
     assert_ne!(combat.state.deterministic_hash(), hash);
     combat.state.turn.additional_combats.make_mut()[0].attackers =

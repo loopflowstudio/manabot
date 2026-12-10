@@ -837,6 +837,12 @@ pub enum TriggerCondition {
         predicate: CardPredicate,
         per: Per,
     },
+    /// "Whenever one or more cards are put into exile from [from]": once for
+    /// each simultaneous move, looking back to the sources before it (CR
+    /// 603.10a). Tokens are not cards.
+    PutIntoExile {
+        from: ZoneSet,
+    },
     /// Whenever this source deals damage to any recipient.
     SourceDealsDamage,
     /// "When this creature deals combat damage" (CR 510.2) to any recipient,
@@ -4251,6 +4257,10 @@ pub enum Effect {
         /// the combat begins after the current main phase.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         followed_by_main: bool,
+        /// "After this main phase" with no main phase between the added
+        /// combats (Full Throttle); outside a main phase it adds nothing.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        after_main: bool,
     },
     /// "There is an additional end step after this step" (CR 500.8, 513.1).
     AdditionalEndStep,
@@ -8240,6 +8250,7 @@ impl TriggerCondition {
             | Self::PutIntoGraveyard { .. }
             | Self::DealsCombatDamage { .. }
             | Self::LeavesGraveyard { .. }
+            | Self::PutIntoExile { .. }
             | Self::SourceDealsDamage
             | Self::SourceDealsCombatDamage
             | Self::DealsDamage { .. }

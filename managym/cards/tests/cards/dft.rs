@@ -2838,6 +2838,7 @@ fn howlsquad_heavy_forced_attack_expires_after_that_combat() {
         .push(AdditionalCombat {
             attackers: None,
             followed_by_main: false,
+            after_main: false,
         });
     for _ in 0..40 {
         if s.action_space().kind == ActionSpaceKind::DeclareAttacker {
@@ -7112,4 +7113,460 @@ fn vnwxt_removes_the_hand_limit_below_max_speed() {
         "failed to reach the next turn".into(),
     );
     assert_eq!(s.zone_size(0, ZoneType::Hand), held);
+}
+
+// Exile batches, consecutive combats and unattackable planeswalkers.
+use crate::support::{
+    game::{move_card, move_from_library},
+    play::{activate, choose},
+};
+use managym::{
+    flow::{
+        combat::AttackTarget,
+        turn::{PhaseKind, StepKind},
+    },
+    state::{
+        ability::{ObjectClause, ObjectSelector},
+        card::{SourceQuality, StaticAbility},
+        game_object::ObjectId,
+        mana::Color,
+        permanent::CounterKind,
+        predicate::CardPredicate,
+        zone::ZoneSet,
+    },
+};
+
+const KETRAMOSE: &str = "Ketramose, the New Dawn";
+const THROTTLE: &str = "Full Throttle";
+const SPARK: &str = "The Aetherspark";
+const CHANDRA: &str = "Chandra, Spark Hunter";
+const OGRE: &str = "Gray Ogre";
+
+/// Cast a Bolt rewritten to resolve `effects`, as `player`.
+fn resolve_effects(s: &mut Scenario, player: usize, effects: Vec<Effect>) {
+    let card = force_new_card_in_hand(s, player, "Lightning Bolt");
+    s.game_mut().state[card].spell_effects = effects;
+    s.set_player_mana_pool(player, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if s.action_space().player != Some(PlayerId(player)) {
+        s.pass_priority();
+    }
+    cast_card(s, card);
+    settle(s);
+}
+
+fn exiled(s: &mut Scenario, player: usize, count: usize) -> Vec<ObjectId> {
+    (0..count)
+        .map(|_| move_from_library(s, player, "Forest", ZoneType::Exile))
+        .collect()
+}
+
+fn library_size(s: &Scenario) -> usize {
+    s.zone_size(0, ZoneType::Library)
+}
+
+fn hand_size(s: &Scenario) -> usize {
+    s.zone_size(0, ZoneType::Hand)
+}
+
+fn each(zones: &[ZoneType]) -> ObjectSelector {
+    ObjectSelector::Each {
+        clause: ObjectClause::new(ZoneSet::of(zones), CardPredicate::creature()),
+        controller: None,
+        except: None,
+        max_mana_value: None,
+        exact_mana_value: None,
+    }
+}
+
+fn ketramose_board() -> (Scenario, PermanentId) {
+    let mut s = five_color_setup(&[KETRAMOSE, OGRE, "Lightning Bolt", "Forest"]);
+    let ketramose = put_onto_battlefield(&mut s, 0, KETRAMOSE);
+    clear_summoning_sickness(&mut s, ketramose);
+    (s, ketramose)
+}
+
+#[test]
+fn ketramose_needs_seven_cards_in_exile_across_both_players_to_attack() {
+    for count in [6, 7] {
+        let (mut s, _) = ketramose_board();
+        exiled(&mut s, 0, 3);
+        exiled(&mut s, 1, count - 3);
+        s.advance_to_step(StepKind::BeginningOfCombat);
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(
+            s.action_space().kind == ActionSpaceKind::DeclareAttacker,
+            count == 7
+        );
+    }
+}
+
+#[test]
+fn ketramose_stays_attacking_when_the_exile_count_drops() {
+    let (mut s, ketramose) = ketramose_board();
+    let cards = exiled(&mut s, 0, 4);
+    exiled(&mut s, 1, 3);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, ketramose);
+    move_card(&mut s, cards[0], ZoneType::Graveyard);
+    s.advance_to_phase(PhaseKind::PostcombatMain);
+    assert_eq!(s.life(1), 16);
+}
+
+#[test]
+fn ketramose_triggers_once_for_a_batch_from_graveyards_and_battlefield() {
+    let (mut s, _) = ketramose_board();
+    for player in [0, 1] {
+        move_from_library(&mut s, player, OGRE, ZoneType::Graveyard);
+    }
+    put_onto_battlefield(&mut s, 1, OGRE);
+    let hand = hand_size(&s);
+    resolve_effects(
+        &mut s,
+        0,
+        vec![Effect::exile(each(&[
+            ZoneType::Graveyard,
+            ZoneType::Battlefield,
+        ]))],
+    );
+    // Ketramose exiled itself too and still saw the batch (CR 603.10a).
+    assert_eq!(s.life(0), 19);
+    assert_eq!(hand_size(&s), hand + 1);
+}
+
+#[test]
+fn ketramose_ignores_tokens_other_zones_and_the_opponents_turn() {
+    let (mut s, _) = ketramose_board();
+    // From the library and the hand.
+    exiled(&mut s, 0, 1);
+    let held = force_new_card_in_hand(&mut s, 0, OGRE);
+    move_card(&mut s, held, ZoneType::Exile);
+    settle(&mut s);
+    // A token leaving the battlefield is not a card.
+    resolve_effects(
+        &mut s,
+        0,
+        vec![Effect::create_tokens("token.elephant_3_3_g", 1)],
+    );
+    resolve_effects(
+        &mut s,
+        0,
+        vec![Effect::exile(ObjectSelector::each_you_control(
+            CardPredicate {
+                named: Some("Elephant".into()),
+                ..Default::default()
+            },
+        ))],
+    );
+    assert_eq!(s.life(0), 20);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    put_onto_battlefield(&mut s, 1, OGRE);
+    resolve_effects(
+        &mut s,
+        1,
+        vec![Effect::exile(ObjectSelector::each_you_control(
+            CardPredicate {
+                named: Some(OGRE.into()),
+                ..Default::default()
+            },
+        ))],
+    );
+    assert_eq!(s.life(0), 20);
+}
+
+#[test]
+fn ketramose_triggers_for_an_exile_cost_before_the_ability_resolves() {
+    let mut s = five_color_setup(&[KETRAMOSE, "Feldon's Cane"]);
+    put_onto_battlefield(&mut s, 0, KETRAMOSE);
+    let cane = put_onto_battlefield(&mut s, 0, "Feldon's Cane");
+    activate(&mut s, cane, 0);
+    // The trigger sits above the ability its cost paid for.
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    settle(&mut s);
+    assert_eq!(s.life(0), 19);
+}
+
+/// Record the combats and mains from the current step to the end step.
+fn phases_until_end(s: &mut Scenario) -> Vec<&'static str> {
+    let mut seen = Vec::new();
+    let mut last = None;
+    for _ in 0..200 {
+        let step = s.current_step();
+        if step == StepKind::End {
+            return seen;
+        }
+        if last != Some(step) {
+            last = Some(step);
+            match step {
+                StepKind::BeginningOfCombat => seen.push("combat"),
+                StepKind::Main | StepKind::PostcombatMain => seen.push("main"),
+                _ => {}
+            }
+        }
+        s.advance_default_action();
+    }
+    panic!("the turn never ended");
+}
+
+fn cast_throttle(s: &mut Scenario) {
+    let card = force_new_card_in_hand(s, 0, THROTTLE);
+    s.set_player_mana_pool(0, "4RR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(s, card);
+    settle(s);
+}
+
+#[test]
+fn full_throttle_adds_two_combats_with_no_main_between_them() {
+    for (step, expected) in [
+        (
+            StepKind::Main,
+            &["main", "combat", "combat", "combat", "main"][..],
+        ),
+        (StepKind::PostcombatMain, &["main", "combat", "combat"][..]),
+    ] {
+        let mut s = five_color_setup(&[THROTTLE]);
+        s.advance_to_step(step);
+        cast_throttle(&mut s);
+        assert_eq!(phases_until_end(&mut s), expected);
+    }
+}
+
+#[test]
+fn full_throttle_untaps_attackers_at_each_later_combat() {
+    let mut s = five_color_setup(&[THROTTLE, OGRE]);
+    let ogre = put_onto_battlefield(&mut s, 0, OGRE);
+    clear_summoning_sickness(&mut s, ogre);
+    cast_throttle(&mut s);
+    for combat in 1..=3 {
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::DeclareAttacker,
+            format!("no attack in combat {combat}"),
+        );
+        attack_with(&mut s, ogre);
+        s.advance_to_step(StepKind::EndOfCombat);
+    }
+    s.advance_to_phase(PhaseKind::PostcombatMain);
+    assert_eq!(s.life(1), 14);
+}
+
+/// Outside a main phase there are no extra combats, but the untap
+/// trigger still waits. In the opponent's main phase they get the combats.
+#[test]
+fn full_throttle_counts_the_resolving_phase_and_the_turn_owner() {
+    let mut s = five_color_setup(&[THROTTLE, OGRE, "Lightning Bolt"]);
+    let card = force_new_card_in_hand(&mut s, 0, THROTTLE);
+    let effects = s.game().state[card].spell_effects.clone();
+    let ogre = put_onto_battlefield(&mut s, 0, OGRE);
+    s.advance_to_step(StepKind::Upkeep);
+    resolve_effects(&mut s, 0, effects.clone());
+    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert_eq!(s.game().state.delayed_triggers.len(), 1);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    resolve_effects(&mut s, 0, effects);
+    assert_eq!(phases_until_end(&mut s).len(), 5);
+    assert_eq!(s.active_player(), 1);
+    assert!(s.game().state.permanents[ogre].is_some());
+}
+
+fn can_be_attacked(s: &mut Scenario, walker: PermanentId) -> bool {
+    let target = AttackTarget::Permanent(s.game().permanent_object(walker).unwrap());
+    s.action_space().actions.iter().any(|action| {
+        matches!(action, Action::DeclareAttacker { attack, .. } if *attack == Some(target))
+    })
+}
+
+fn loyalty(s: &Scenario, id: PermanentId) -> i32 {
+    s.game().state.permanents[id]
+        .as_ref()
+        .unwrap()
+        .counters
+        .get(CounterKind::Loyalty)
+}
+
+fn equip_spark(s: &mut Scenario, spark: PermanentId, host: PermanentId) {
+    activate(s, spark, 0);
+    assert!(s.choose_target(Target::Permanent(host)));
+    settle(s);
+}
+
+fn spark_board() -> (Scenario, PermanentId, PermanentId, PermanentId) {
+    let mut s = five_color_setup(&[SPARK, OGRE, "Lightning Bolt"]);
+    let spark = put_onto_battlefield(&mut s, 0, SPARK);
+    let host = put_onto_battlefield(&mut s, 0, OGRE);
+    clear_summoning_sickness(&mut s, host);
+    let attacker = put_onto_battlefield(&mut s, 1, OGRE);
+    clear_summoning_sickness(&mut s, attacker);
+    (s, spark, host, attacker)
+}
+
+#[test]
+fn the_aetherspark_cannot_be_attacked_while_attached() {
+    for attach in [false, true] {
+        let (mut s, spark, host, _) = spark_board();
+        if attach {
+            equip_spark(&mut s, spark, host);
+            assert_eq!(loyalty(&s, spark), 5);
+        }
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        assert_eq!(can_be_attacked(&mut s, spark), !attach);
+    }
+}
+
+#[test]
+fn the_aetherspark_gains_loyalty_from_its_hosts_combat_damage_on_your_turn() {
+    let (mut s, spark, host, _) = spark_board();
+    equip_spark(&mut s, spark, host);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, host);
+    s.advance_to_phase(PhaseKind::PostcombatMain);
+    settle(&mut s);
+    // 5 after +1, and a 3/3 host dealt 3.
+    assert_eq!(loyalty(&s, spark), 8);
+}
+
+/// WotC: attaching it while it is attacked does not remove the attack.
+#[test]
+fn the_aetherspark_attached_mid_combat_stays_attacked() {
+    let (mut s, spark, _, attacker) = spark_board();
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    let target = AttackTarget::Permanent(s.game().permanent_object(spark).unwrap());
+    choose(&mut s, |a| {
+        matches!(a, Action::DeclareAttacker { permanent, attack, .. }
+            if *permanent == attacker && *attack == Some(target))
+    });
+    s.pass_priority();
+    resolve_effects(
+        &mut s,
+        0,
+        vec![Effect::Attach {
+            attachment: ObjectSelector::each_you_control(CardPredicate {
+                named: Some(SPARK.into()),
+                ..Default::default()
+            }),
+            what: ObjectSelector::each_you_control(CardPredicate::creature()),
+            optional: false,
+        }],
+    );
+    s.advance_to_phase(PhaseKind::PostcombatMain);
+    assert_eq!(loyalty(&s, spark), 2);
+}
+
+#[test]
+fn the_aetherspark_draws_two_and_adds_ten_mana() {
+    let (mut s, spark, _, _) = spark_board();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    crate::support::game::set_counters(&mut s, spark, CounterKind::Loyalty, 20);
+    activate(&mut s, spark, 1);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, spark, 2);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    s.advance_default_action();
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 10);
+}
+
+fn chandra_board() -> (Scenario, PermanentId) {
+    let mut s = five_color_setup(&[CHANDRA, OGRE, SPARK, "Lightning Bolt"]);
+    let chandra = put_onto_battlefield(&mut s, 0, CHANDRA);
+    (s, chandra)
+}
+
+#[test]
+fn chandra_creates_a_vehicle_that_she_animates_with_haste() {
+    let (mut s, chandra) = chandra_board();
+    activate(&mut s, chandra, 1);
+    settle(&mut s);
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::ChooseTarget,
+        "no Vehicle to animate".into(),
+    );
+    let vehicle = s
+        .action_space()
+        .actions
+        .iter()
+        .find_map(|action| match action {
+            Action::ChooseTarget {
+                target: Target::Permanent(id),
+                ..
+            } => Some(*id),
+            _ => None,
+        })
+        .expect("the token is offered");
+    assert!(s.choose_target(Target::Permanent(vehicle)));
+    settle(&mut s);
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::DeclareAttacker,
+        "the animated Vehicle cannot attack".into(),
+    );
+    attack_with(&mut s, vehicle);
+    s.advance_to_phase(PhaseKind::PostcombatMain);
+    assert_eq!(s.life(1), 17);
+}
+
+#[test]
+fn chandra_draws_only_after_a_sacrifice_or_discard() {
+    for pay in [false, true] {
+        let (mut s, chandra) = chandra_board();
+        let artifact = put_onto_battlefield(&mut s, 0, SPARK);
+        crate::support::game::clear_hand(&mut s, 0);
+        let library = library_size(&s);
+        activate(&mut s, chandra, 0);
+        for _ in 0..12 {
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                if s.game().state.stack_objects.is_empty() {
+                    break;
+                }
+                s.pass_priority();
+                continue;
+            }
+            let wanted = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|action| matches!(action, Action::Decline { .. }) != pay);
+            s.step_action(wanted.unwrap_or(0));
+        }
+        assert_eq!(library_size(&s), library - usize::from(pay));
+        assert_eq!(s.game().state.permanents[artifact].is_none(), pay);
+    }
+}
+
+/// WotC: the colorless emblem can damage a creature with protection from
+/// red.
+#[test]
+fn chandra_emblem_damages_through_protection_from_red() {
+    let (mut s, chandra) = chandra_board();
+    let ogre = put_onto_battlefield(&mut s, 1, OGRE);
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::GrantStatic(Box::new(StaticAbility::Protection(SourceQuality::Color(
+            Color::Red,
+        )))),
+    );
+    crate::support::game::set_counters(&mut s, chandra, CounterKind::Loyalty, 7);
+    activate(&mut s, chandra, 2);
+    settle(&mut s);
+    let object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    put_onto_battlefield(&mut s, 0, SPARK);
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::ChooseTarget,
+        "the emblem never triggered".into(),
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().state.permanent_of(object), None);
+    assert_eq!(s.life(PlayerId(0).0), 20);
 }

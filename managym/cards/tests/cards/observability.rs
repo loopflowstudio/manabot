@@ -1457,6 +1457,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::AdditionalCombatPhase {
             attackers: Some(CardPredicate::creature()),
             followed_by_main: false,
+            after_main: true,
         },
         Effect::AdditionalEndStep,
         Effect::PayLifeBid {
@@ -1591,6 +1592,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Discards { .. } => "TriggerCondition::Discards",
         TriggerCondition::PutIntoGraveyard { .. } => "TriggerCondition::PutIntoGraveyard",
         TriggerCondition::LeavesGraveyard { .. } => "TriggerCondition::LeavesGraveyard",
+        TriggerCondition::PutIntoExile { .. } => "TriggerCondition::PutIntoExile",
         TriggerCondition::SourceDealsDamage => "TriggerCondition::SourceDealsDamage",
         TriggerCondition::SourceDealsCombatDamage => "TriggerCondition::SourceDealsCombatDamage",
         TriggerCondition::DealsCombatDamage { .. } => "TriggerCondition::DealsCombatDamage",
@@ -1737,6 +1739,9 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             whose: Actor::You,
             predicate: CardPredicate::creature(),
             per: Per::Object,
+        },
+        TriggerCondition::PutIntoExile {
+            from: managym::state::zone::ZoneSet::of(&[ZoneType::Graveyard, ZoneType::Battlefield]),
         },
         TriggerCondition::SourceDealsDamage,
         TriggerCondition::SourceDealsCombatDamage,
@@ -3515,6 +3520,7 @@ fn turn_history_moves_each_players_named_column() {
                     .push(managym::flow::turn::AdditionalCombat {
                         attackers: None,
                         followed_by_main: false,
+                        after_main: false,
                     })
             }
             "additional_end_steps" => turn.additional_end_steps = 1,
@@ -7114,6 +7120,7 @@ fn transforms_and_scheduled_combat_restrictions_reach_policy_facts() {
         .push(managym::flow::turn::AdditionalCombat {
             attackers: Some(CardPredicate::creature()),
             followed_by_main: false,
+            after_main: false,
         });
     let scheduled = encoded(&s, 0);
     assert_ne!(flipped.rows("facts"), scheduled.rows("facts"));

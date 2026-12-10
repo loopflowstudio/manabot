@@ -3401,15 +3401,17 @@ impl Game {
             Effect::AdditionalCombatPhase {
                 attackers,
                 followed_by_main,
+                after_main,
             } => {
                 // CR 500.8: "after this main phase" adds nothing outside a main phase.
-                if *followed_by_main && !self.state.turn.can_cast_sorceries() {
+                if (*followed_by_main || *after_main) && !self.state.turn.can_cast_sorceries() {
                     return None;
                 }
                 self.state
                     .push_additional_combat(crate::flow::turn::AdditionalCombat {
                         attackers: attackers.clone(),
                         followed_by_main: *followed_by_main,
+                        after_main: *after_main,
                     });
                 None
             }

@@ -2282,16 +2282,19 @@ impl Game {
         };
         // CR 603.10a: graveyard-departure triggers look back, including when
         // the source enters the battlefield from the graveyard in this batch.
-        let graveyard_sources = if batch.events.iter().any(|pending| {
+        let departure_sources = if batch.events.iter().any(|pending| {
             matches!(
                 pending.event,
                 ProposedEvent::ZoneMove {
                     from: Some(ZoneType::Graveyard),
                     ..
+                } | ProposedEvent::ZoneMove {
+                    to: ZoneType::Exile,
+                    ..
                 }
             )
         }) {
-            self.graveyard_departure_sources()
+            self.departure_sources()
         } else {
             Vec::new()
         };
@@ -2804,7 +2807,7 @@ impl Game {
                 cards,
             });
         }
-        self.process_event_batch(&sources, &graveyard_sources);
+        self.process_event_batch(&sources, &departure_sources);
         self.settle_event_boundary();
         BatchProgress::Complete { results, followups }
     }

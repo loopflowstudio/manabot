@@ -718,6 +718,17 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 ),
             }
         }
+        TriggerCondition::PutIntoExile { from } => {
+            let zones: Vec<_> = from.iter().map(|zone| match zone {
+                ZoneType::Graveyard => "graveyards".to_string(),
+                ZoneType::Battlefield => "the battlefield".to_string(),
+                zone => zone_phrase(zone).to_string(),
+            }).collect();
+            format!(
+                "Whenever one or more cards are put into exile from {}",
+                zones.join(" and/or ")
+            )
+        }
         TriggerCondition::SourceDealsDamage => "this source deals damage".into(),
         TriggerCondition::SourceDealsCombatDamage => {
             "When this creature deals combat damage".into()
@@ -3363,6 +3374,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         AdditionalCombatPhase { followed_by_main: true, .. } => {
             "After this main phase, there is an additional combat phase followed by an additional main phase".into()
         }
+        AdditionalCombatPhase { after_main: true, .. } => {
+            "After this main phase, there is an additional combat phase".into()
+        }
         AdditionalCombatPhase { attackers, .. } => match attackers {
             None => "After this phase, there is an additional combat phase".into(),
             Some(predicate) => format!(
@@ -3938,6 +3952,7 @@ fn continuous_description_in(
             Restriction::CantBeAttackedByMoreThanOne => {
                 format!("{subject} can't be attacked by more than one creature each combat{until}")
             }
+            Restriction::CantBeAttacked => format!("{subject} can't be attacked{until}"),
             Restriction::AttacksEachCombat => {
                 format!("{subject} attacks each combat if able{until}")
             }

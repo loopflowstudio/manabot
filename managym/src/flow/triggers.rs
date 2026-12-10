@@ -351,6 +351,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         }
         TriggerCondition::PutIntoGraveyard { .. } => EventKinds::of(EventKind::CardMoved),
         TriggerCondition::LeavesGraveyard { .. } => EventKinds::of(EventKind::CardsLeftGraveyard),
+        TriggerCondition::PutIntoExile { .. } => EventKinds::of(EventKind::CardsExiled),
         TriggerCondition::SourceDealsDamage | TriggerCondition::SourceDealsCombatDamage => {
             EventKinds::of(EventKind::SourceDealtDamage)
         }
@@ -1036,8 +1037,53 @@ impl Game {
         self.drain_pending_events(None, &[]);
     }
 
-    pub(super) fn graveyard_departure_sources(&self) -> Vec<TriggerSourceSnapshot> {
-        self.snapshot_lookback_sources(EventKinds::of(EventKind::CardsLeftGraveyard))
+    /// Pre-batch watchers for cards leaving a graveyard or entering exile.
+    pub(super) fn departure_sources(&self) -> Vec<TriggerSourceSnapshot> {
+        self.snapshot_lookback_sources(
+            EventKinds::of(EventKind::CardsLeftGraveyard) | EventKinds::of(EventKind::CardsExiled),
+        )
+    }
+
+    /// One "put into exile" occurrence for every card this batch exiled.
+    fn check_exile_batch_triggers(
+        &mut self,
+        events: &[GameEvent],
+        departure_sources: &[TriggerSourceSnapshot],
+    ) {
+        if !self.trigger_index().watches(EventKind::CardsExiled) && departure_sources.is_empty() {
+            return;
+        }
+        let cards: Vec<_> = events
+            .iter()
+            .filter_map(|event| match event {
+                GameEvent::CardMoved {
+                    object_id,
+                    departed,
+                    from: Some(from),
+                    to: ZoneType::Exile,
+                    ..
+                } if *from != ZoneType::Exile
+                    && matches!(
+                        self.state.objects.provenance(*object_id),
+                        Some((_, _, ObjectKind::Card))
+                    ) =>
+                {
+                    Some((departed.unwrap_or(*object_id), *from))
+                }
+                _ => None,
+            })
+            .collect();
+        if cards.is_empty() {
+            return;
+        }
+        let event = GameEvent::CardsExiled { cards };
+        // Moves outside a snapshotted batch have no watcher to look back to.
+        if departure_sources.is_empty() {
+            let sources = self.indexed_sources(EventKinds::of(EventKind::CardsExiled));
+            self.check_triggers_for_event(&event, &sources, None);
+        } else {
+            self.check_triggers_for_event(&event, departure_sources, None);
+        }
     }
 
     /// Leaves-the-battlefield triggers look back to the whole pre-batch
@@ -1045,15 +1091,15 @@ impl Game {
     pub(crate) fn process_event_batch(
         &mut self,
         before: &[TriggerSourceSnapshot],
-        graveyard_sources: &[TriggerSourceSnapshot],
+        departure_sources: &[TriggerSourceSnapshot],
     ) {
-        self.drain_pending_events(Some(before), graveyard_sources);
+        self.drain_pending_events(Some(before), departure_sources);
     }
 
     fn drain_pending_events(
         &mut self,
         before: Option<&[TriggerSourceSnapshot]>,
-        graveyard_sources: &[TriggerSourceSnapshot],
+        departure_sources: &[TriggerSourceSnapshot],
     ) {
         while !self.state.pending_events.is_empty() {
             // Triggered abilities see the designation a storied permanent
@@ -1062,7 +1108,7 @@ impl Game {
             let events = std::mem::take(self.state.pending_events_mut());
             self.check_source_damage_triggers(&events);
             self.check_recipient_damage_triggers(&events);
-            if !graveyard_sources.is_empty() {
+            if !departure_sources.is_empty() {
                 // Each owner's cards that left their graveyard in this batch,
                 // as they were there (CR 603.10a).
                 let mut departed: [Vec<ObjectId>; 2] = Default::default();
@@ -1088,12 +1134,13 @@ impl Game {
                                 owner: PlayerId(seat),
                                 cards,
                             },
-                            graveyard_sources,
+                            departure_sources,
                             None,
                         );
                     }
                 }
             }
+            self.check_exile_batch_triggers(&events, departure_sources);
             let mut prior_controllers: Vec<(ObjectId, PlayerId)> = Vec::new();
             for event in &events {
                 if let GameEvent::ControlChanged { object, from, .. } = event {
@@ -1920,6 +1967,16 @@ impl Game {
                             emit(condition, TriggerMember::Cards(matching));
                         }
                     }
+                }
+            }
+            (TriggerCondition::PutIntoExile { from }, GameEvent::CardsExiled { cards }) => {
+                let matching: Vec<_> = cards
+                    .iter()
+                    .filter(|(_, zone)| from.contains(*zone))
+                    .map(|&(card, _)| card)
+                    .collect();
+                if !matching.is_empty() {
+                    emit(condition, TriggerMember::Cards(matching));
                 }
             }
             (

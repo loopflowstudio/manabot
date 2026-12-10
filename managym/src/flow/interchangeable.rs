@@ -982,6 +982,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::Connived { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
+            | GameEvent::CardsExiled { .. }
             | GameEvent::TurnStarted { .. }
             | GameEvent::DayNightChanged { .. }
             | GameEvent::StepStarted { .. }

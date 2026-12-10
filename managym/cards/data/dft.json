@@ -1398,6 +1398,76 @@
     "text_box": "When Caradora enters, you may search your library for a Mount or Vehicle card, reveal it, put it into your hand, then shuffle.\nIf one or more +1/+1 counters would be put on a creature or Vehicle you control, that many plus one +1/+1 counters are put on it instead."
   },
   {
+    "key": "dft.chandra_spark_hunter",
+    "scryfall_id": "11f9b98e-48a1-491e-bdab-6e94e4ec747a",
+    "name": "Chandra, Spark Hunter",
+    "mana_cost": "{3}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Chandra"],
+    "loyalty": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Vehicle"
+                },
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Targets",
+                  "modification": "BecomeCreature",
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Targets",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "OptionalPayment",
+            "cost": {
+              "AnyOf": [{"cost": "Sacrifice", "predicate": {"card_type": "Artifact"}}, "Discard"]
+            },
+            "if_paid": [{"effect": "DrawCards", "count": 1}]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": 0}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateToken", "token": "token.vehicle_3_2_c_crew_1", "count": 1}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -7}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateEmblem", "key": "emblem.chandra_spark_hunter"}]
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, choose up to one target Vehicle you control. Until end of turn, it becomes an artifact creature and gains haste.\n+2: You may sacrifice an artifact or discard a card. If you do, draw a card.\n0: Create a 3/2 colorless Vehicle artifact token with crew 1.\n−7: You get an emblem with \"Whenever an artifact you control enters, this emblem deals 3 damage to any target.\""
+  },
+  {
     "key": "dft.chitin_gravestalker",
     "scryfall_id": "903b4141-04a3-44c4-9d3e-aa2a773d9883",
     "name": "Chitin Gravestalker",
@@ -2598,6 +2668,37 @@
     "text_box": "Fuel the Flames deals 2 damage to each creature.\nCycling {2} ({2}, Discard this card: Draw a card.)"
   },
   {
+    "key": "dft.full_throttle",
+    "scryfall_id": "d91f7cad-89e8-45cb-a78e-b35b0ee64783",
+    "name": "Full Throttle",
+    "mana_cost": "{4}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "AdditionalCombatPhase", "after_main": true},
+      {"effect": "AdditionalCombatPhase", "after_main": true},
+      {
+        "effect": "CreateDelayedTrigger",
+        "event": {"Whenever": {"when": "BeginningOf", "step": "Combat"}},
+        "frequency": "EachMatch",
+        "expiry": "ThisTurn",
+        "program": [
+          {
+            "effect": "Untap",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "card_type": "Creature",
+                "attacked_this_turn": true
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "After this main phase, there are two additional combat phases.\nAt the beginning of each combat this turn, untap all creatures that attacked this turn."
+  },
+  {
     "key": "dft.gas_guzzler",
     "scryfall_id": "4db3a28c-e4b4-4b18-8d56-e3842184d105",
     "name": "Gas Guzzler",
@@ -3620,6 +3721,47 @@
       }
     ],
     "text_box": "Vigilance\nExhaust — {1}{U}: Draw a card, then discard a card. Put a +1/+1 counter on this creature. (Activate each exhaust ability only once.)"
+  },
+  {
+    "key": "dft.ketramose_the_new_dawn",
+    "scryfall_id": "cffae8d0-7b4e-42ed-8124-24a86b38f490",
+    "name": "Ketramose, the New Dawn",
+    "mana_cost": "{1}{W}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["God"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["lifelink", "menace", "indestructible"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "ActiveIf",
+            "active_if": "YourTurn",
+            "condition": {"when": "PutIntoExile", "from": ["Battlefield", "Graveyard"]}
+          },
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {"effect": "LoseLife", "player": "You", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": "This",
+        "kind": "CantAttackOrBlock",
+        "unless": {
+          "if": "Compare",
+          "left": {"value": "Objects", "of": {"select": "Each", "clause": {"zones": ["Exile"]}}},
+          "op": "Ge",
+          "right": 7
+        }
+      }
+    ],
+    "text_box": "Menace, lifelink, indestructible\nKetramose can't attack or block unless there are seven or more cards in exile.\nWhenever one or more cards are put into exile from graveyards and/or the battlefield during your turn, you draw a card and lose 1 life."
   },
   {
     "key": "dft.kickoff_celebrations",
@@ -6652,6 +6794,79 @@
     "subtypes": ["Dinosaur", "Ooze"],
     "power": 9,
     "toughness": 7
+  },
+  {
+    "key": "dft.the_aetherspark",
+    "scryfall_id": "05690d52-06c4-40b1-8360-380418a83250",
+    "name": "The Aetherspark",
+    "mana_cost": "{4}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker", "Artifact"],
+    "subtypes": ["Equipment"],
+    "loyalty": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "ActiveIf",
+            "active_if": "YourTurn",
+            "condition": {"when": "DealsCombatDamage", "subject": "Attached", "per": "Object"}
+          },
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": "This",
+              "kind": "loyalty",
+              "amount": "TriggeringAmount"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "max": 1
+            },
+            "effects": [
+              {"effect": "Attach", "attachment": "This", "what": "Target"},
+              {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -5}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "DrawCards", "count": 2}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -10}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddOneColorManaValue", "amount": 10}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": "This",
+        "kind": "CantBeAttacked",
+        "unless": {
+          "Not": {"if": "AttachedTo", "attachment": "This", "predicate": {"card_type": "Creature"}}
+        }
+      }
+    ],
+    "text_box": "As long as The Aetherspark is attached to a creature, The Aetherspark can't be attacked and has \"Whenever equipped creature deals combat damage during your turn, put that many loyalty counters on The Aetherspark.\"\n+1: Attach The Aetherspark to up to one target creature you control. Put a +1/+1 counter on that creature.\n−5: Draw two cards.\n−10: Add ten mana of any one color."
   },
   {
     "key": "dft.the_speed_demon",

@@ -467,6 +467,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         &AdditionalCombat {
             attackers: Some(CardPredicate::creature()),
             followed_by_main: true,
+            after_main: true,
         },
     );
     register_rules(out, &PLAYER_HISTORY_WITNESS);

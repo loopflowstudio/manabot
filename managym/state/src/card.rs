@@ -769,6 +769,9 @@ pub enum Restriction {
     MustBeBlocked,
     /// Every creature able to block it does so (CR 509.1c).
     MustBeBlockedByAllAble,
+    /// It can't be declared as a defender (CR 508.1b-c). A creature already
+    /// attacking it, or put onto the battlefield attacking, is unaffected.
+    CantBeAttacked,
 }
 
 impl Restriction {
@@ -791,6 +794,7 @@ impl Restriction {
         Self::CantActivateAbilities,
         Self::MustBeBlocked,
         Self::MustBeBlockedByAllAble,
+        Self::CantBeAttacked,
     ];
 
     pub const fn name(self) -> &'static str {

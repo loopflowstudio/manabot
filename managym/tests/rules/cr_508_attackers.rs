@@ -191,6 +191,7 @@ fn cr_508_8_phased_out_attacker_counts_only_in_its_combat() {
         .push(AdditionalCombat {
             attackers: None,
             followed_by_main: false,
+            after_main: false,
         });
     s.advance_to_step(DeclareAttackers);
     s.declare_attack();

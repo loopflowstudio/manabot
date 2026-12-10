@@ -233,12 +233,13 @@ impl Game {
                 return true;
             };
             let id = self.state.permanent_of(object).expect("offered defender");
-            !self.has_restriction(id, Restriction::CantBeAttackedByMoreThanOne)
-                || !self.state.combat.iter().any(|c| {
-                    c.attack_targets[c.already_attacking..]
-                        .iter()
-                        .any(|(_, d)| *d == Some(target))
-                })
+            !self.has_restriction(id, Restriction::CantBeAttacked)
+                && (!self.has_restriction(id, Restriction::CantBeAttackedByMoreThanOne)
+                    || !self.state.combat.iter().any(|c| {
+                        c.attack_targets[c.already_attacking..]
+                            .iter()
+                            .any(|(_, d)| *d == Some(target))
+                    }))
         })
     }
 
