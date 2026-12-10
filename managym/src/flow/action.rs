@@ -1452,6 +1452,14 @@ impl Game {
         }
 
         self.payable_cast_cost(player, object, cast)
+            .or_else(|| {
+                if self.restricted_spend_mana_value(player) == 0 {
+                    return None;
+                }
+                self.nonzero_x_cost(player, object, cast, |cast| {
+                    self.payable_cast_cost(player, object, cast)
+                })
+            })
             .map(|cost| cost.mana_value)
     }
 

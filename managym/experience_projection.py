@@ -298,6 +298,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "flipped_coin": history.flipped_coin,
         "plays_outside_hand": history.plays_outside_hand,
         "plus_one_counters_put_on_creatures": history.plus_one_counters_put_on_creatures,
+        "counters_put_on_creatures": history.counters_put_on_creatures,
         "searched_library": history.searched_library,
         "noncombat_damage_taken": history.noncombat_damage_taken,
         "combat_damage_taken": history.combat_damage_taken,
@@ -951,7 +952,7 @@ def redact_observation(observation: dict[str, Any]) -> None:
             **{
                 key: value
                 for key, value in context.items()
-                if key not in {"paid", "copy_order", "retarget"}
+                if key not in {"paid", "copy_order", "retarget", "life_cost"}
             },
             "source": None,
             "targets": [],

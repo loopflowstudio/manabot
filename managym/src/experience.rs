@@ -479,6 +479,7 @@ pub enum PermanentRestriction {
     CantAttack,
     CantBecomeUntapped,
     MinBlockers,
+    CantHaveCountersPutOnIt,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, JsonSchema, Serialize)]
@@ -948,6 +949,9 @@ pub struct DecisionContextView {
     /// The balance after eligible floating mana, without spending it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mana_progress: Option<ManaProgressView>,
+    /// Life the pending payment costs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub life_cost: Option<u32>,
     #[serde(deserialize_with = "deserialize_required_nullable")]
     pub chosen_mode: RequiredNullable<u32>,
     /// `source` is a spell (`spell`) or an activated ability

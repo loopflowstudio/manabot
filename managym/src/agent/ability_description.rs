@@ -1087,6 +1087,10 @@ fn turn_history_at_least_text(
             "{subject} sacrificed {}",
             amount("a permanent", "permanents")
         ),
+        TurnCount::CountersPutOnCreatures => format!(
+            "{subject} put {}",
+            amount("a counter on a creature", "counters on creatures")
+        ),
         TurnCount::PlusOneCountersPutOnCreatures => format!(
             "{subject} put {}",
             amount(
@@ -1137,6 +1141,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::DayNight(DayNight::Night) => "it's night".into(),
         Condition::Always => "always".into(),
         Condition::DuringCombat => "during combat".into(),
+        Condition::AttackingYou(predicate) => format!(
+            "{} is attacking you",
+            with_indefinite_article(&predicate_description(predicate, "creature"))
+        ),
         Condition::DuringMainPhase => "during a main phase".into(),
         Condition::FirstOfTurn(TurnOccurrence::CombatPhase) => {
             "it's the first combat phase of the turn".into()
@@ -2380,9 +2388,14 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "the number of differently named {} you control",
             predicate_description(predicate, "permanents"),
         ),
-        EffectValue::PermanentsEnteredThisTurn(predicate) => format!(
-            "the number of {} that entered the battlefield under your control this turn",
+        EffectValue::PermanentsEnteredThisTurn { predicate, another } => format!(
+            "the number of {}{} that entered the battlefield under your control this turn",
+            if *another { "other " } else { "" },
             predicate_description(predicate, "permanents"),
+        ),
+        EffectValue::AttackedThisTurn(predicate) => format!(
+            "the number of {} you attacked with this turn",
+            predicate_description(predicate, "creatures"),
         ),
         EffectValue::ChosenNumber => "the chosen number".into(),
         EffectValue::GraveyardsAtLeast { cards } => {
@@ -2689,6 +2702,7 @@ fn turn_history_description(
         TurnCount::PlusOneCountersPutOnCreatures => {
             by_player("the number of +1/+1 counters put on creatures")
         }
+        TurnCount::CountersPutOnCreatures => by_player("the number of counters put on creatures"),
         TurnCount::CardsDrawn => by_player("the number of cards drawn"),
         TurnCount::PermanentsSacrificed => by_player("the number of permanents sacrificed"),
     }
@@ -4031,6 +4045,9 @@ fn continuous_description_in(
                 format!("{subject} can't be attacked by more than one creature each combat{until}")
             }
             Restriction::CantBeAttacked => format!("{subject} can't be attacked{until}"),
+            Restriction::CantHaveCountersPutOnIt => {
+                format!("{subject} can't have counters put on it{until}")
+            }
             Restriction::AttacksEachCombat => {
                 format!("{subject} attacks each combat if able{until}")
             }
@@ -4112,6 +4129,7 @@ fn continuous_description_in(
             format!("{subject}: life total can't change{until}")
         }
         Modification::CantGainLife => format!("{subject} can't gain life{until}"),
+        Modification::CantDraw => format!("{subject} can't draw cards{until}"),
         Modification::CastOnlyFromHand => {
             format!("{subject} can cast spells only from their hand{until}")
         }

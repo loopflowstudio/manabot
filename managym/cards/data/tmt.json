@@ -56,7 +56,12 @@
                 "max": 2
               },
               "effects": [
-                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+                {
+                  "effect": "PutCounters",
+                  "on": "Targets",
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                }
               ]
             }
           ]
@@ -232,7 +237,7 @@
                 "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
                 "max": 3
               },
-              "effects": [{"effect": "Destroy", "what": "Target"}]
+              "effects": [{"effect": "Destroy", "what": "Targets"}]
             }
           ]
         }
@@ -1146,7 +1151,7 @@
                 },
                 "max": 2
               },
-              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+              "effects": [{"effect": "Move", "what": "Targets", "to": "Hand"}]
             }
           ]
         }
@@ -3234,7 +3239,7 @@
           "min": 1,
           "max": 2
         },
-        "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+        "effects": [{"effect": "Move", "what": "Targets", "to": "Battlefield"}]
       }
     ],
     "text_box": "Sneak {1}{W} (You may cast this spell for {1}{W} if you also return an unblocked attacker you control to hand during the declare blockers step.)\nReturn one or two target creature cards each with mana value 3 or less from your graveyard to the battlefield."
@@ -5180,7 +5185,7 @@
                 "spec": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"},
                 "max": 2
               },
-              "effects": [{"effect": "Untap", "what": "Target"}]
+              "effects": [{"effect": "Untap", "what": "Targets"}]
             },
             {"effect": "AdditionalCombatPhase"}
           ]

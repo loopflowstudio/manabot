@@ -3572,6 +3572,9 @@
           "cards_drawn": {
             "kind": "attribute"
           },
+          "counters_put_on_creatures": {
+            "kind": "attribute"
+          },
           "cards_from_library_to_graveyard": {
             "kind": "attribute"
           },

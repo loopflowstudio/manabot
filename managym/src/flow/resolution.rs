@@ -166,6 +166,15 @@ impl TargetingSource {
         }
     }
 
+    /// Whether `ability` is protection from this source for a permanent
+    /// `protected` controls (CR 702.16a, 702.16k).
+    pub(super) fn is_warded_off_by(&self, ability: &StaticAbility, protected: PlayerId) -> bool {
+        ability.protects_from(|quality| match quality {
+            SourceQuality::Opponents => self.controller != protected,
+            quality => self.matches(quality),
+        })
+    }
+
     #[inline]
     pub(super) fn matches(&self, quality: SourceQuality) -> bool {
         matches_source_quality(
@@ -186,6 +195,8 @@ pub(crate) fn matches_source_quality(
     match quality {
         SourceQuality::Everything => true,
         SourceQuality::ChosenColor => false,
+        // A relation between controllers, never a characteristic.
+        SourceQuality::Opponents => false,
         SourceQuality::Color(Color::Colorless) => colors == 0,
         SourceQuality::Color(color) => colors & color.bit() != 0,
         SourceQuality::CardType(kind) => has_type(kind),
@@ -783,7 +794,7 @@ impl ValueEnv for GameValueEnv<'_> {
         })
     }
 
-    fn entered_permanents(&self, predicate: &CardPredicate) -> usize {
+    fn entered_permanents(&self, predicate: &CardPredicate, another: bool) -> usize {
         self.game
             .state
             .turn
@@ -791,9 +802,26 @@ impl ValueEnv for GameValueEnv<'_> {
             .iter()
             .filter(|&&(object, entered_under)| {
                 entered_under == self.controller
+                    && !(another && self.source == Some(object))
                     && self
                         .game
                         .recorded_object_matches_predicate(object, predicate, self.asker)
+            })
+            .count()
+    }
+
+    fn attacked_creatures(&self, predicate: &CardPredicate) -> usize {
+        if self.game.state.turn.active_player != self.controller {
+            return 0;
+        }
+        self.game
+            .state
+            .turn
+            .attacks_this_turn
+            .iter()
+            .filter(|&&(object, _)| {
+                self.game
+                    .recorded_object_matches_predicate(object, predicate, self.asker)
             })
             .count()
     }
@@ -894,15 +922,15 @@ impl Game {
 
     /// Protection on a permanent applies to damage, enchant/equip, blocks,
     /// and targeting alike. Resolve source qualities only for a protected object.
-    pub(super) fn protected_from(
-        &self,
-        permanent: PermanentId,
-        matches: impl Fn(SourceQuality) -> bool,
-    ) -> bool {
+    pub(super) fn protected_from(&self, permanent: PermanentId, source: &TargetingSource) -> bool {
+        let protected = self.state.permanents[permanent]
+            .as_ref()
+            .expect("live protected permanent")
+            .controller;
         self.layer_view(permanent)
             .static_abilities
             .iter()
-            .any(|ability| ability.protects_from(&matches))
+            .any(|ability| source.is_warded_off_by(ability, protected))
     }
 
     pub(super) fn protected_from_permanent(
@@ -915,7 +943,7 @@ impl Game {
             .expect("live protection source")
             .controller;
         let source = TargetingSource::layered(controller, &self.layer_view(source));
-        self.protected_from(recipient, |quality| source.matches(quality))
+        self.protected_from(recipient, &source)
     }
 
     pub(crate) fn permanent_power_or_lki(&self, object: ObjectId) -> Option<i32> {
@@ -1869,14 +1897,22 @@ impl Game {
     /// A permanent target's creature types: current ones while it remains,
     /// else as it last existed on the battlefield (CR 608.2h).
     fn last_known_creature_types(&self, target: Target) -> Option<CreatureTypes> {
-        let Target::Permanent(id) = target else {
-            return None;
-        };
-        self.with_permanent_or_lki(
-            id,
-            |_| self.layer_view(id).creature_types.clone(),
-            |lki| lki.creature_types.clone(),
-        )
+        match target {
+            Target::Permanent(id) => self.with_permanent_or_lki(
+                id,
+                |_| self.layer_view(id).creature_types.clone(),
+                |lki| lki.creature_types.clone(),
+            ),
+            // The exact card appearance, so one that has left the graveyard
+            // reads as it last was there (CR 608.2h); changeling applies in
+            // every zone (CR 702.73a).
+            Target::GraveyardCard(object) | Target::ExiledCard(object) => self
+                .state
+                .object(object)
+                .ok()
+                .map(|card| card.creature_types()),
+            _ => None,
+        }
     }
 
     /// The nonempty names of a legal prefix, or None if two already coincide.
@@ -2544,6 +2580,11 @@ impl Game {
                     return None;
                 };
                 if from_id == to_id {
+                    return None;
+                }
+                // CR 122.5: counters that can't be put on the destination
+                // are not removed from the source.
+                if !self.can_have_counters_put_on(*to_id) {
                     return None;
                 }
                 let available = self.state.permanents[*from_id]
@@ -3936,10 +3977,10 @@ impl Game {
                 top,
                 if_top,
             } => {
-                let Some(Target::Permanent(id)) = self.present_primary_target(frame) else {
-                    return None;
-                };
-                let object_id = self.state.permanents[id].as_ref()?.object;
+                // A permanent, or a spell on the stack: moving a spell there
+                // does not counter it (CR 701.6a).
+                let chosen = self.present_primary_target(frame)?;
+                let object_id = self.target_object(chosen)?;
                 let target = ObjectSelector::Target(target.clone());
                 let first_end = if *top {
                     LibraryEnd::Top
@@ -6056,7 +6097,7 @@ impl Game {
                             || (opposing && view.keywords.has(Keyword::Hexproof))
                             || view.static_abilities.iter().any(|ability| match ability {
                                 StaticAbility::HexproofFrom(q) => opposing && source.matches(*q),
-                                _ => ability.protects_from(|q| source.matches(q)),
+                                _ => source.is_warded_off_by(ability, permanent.controller),
                             });
                         !disallowed
                             && self.permanent_matches_clause_on_board(

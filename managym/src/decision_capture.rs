@@ -111,6 +111,13 @@ impl Game {
                 .filter_map(|stack| u32::try_from(stack.source_card_registry_key).ok()),
         );
         for player in [&agent.agent, &agent.opponent] {
+            // A combat-damage source may have left view since (a dead token).
+            ids.extend(
+                player
+                    .combat_damage_sources
+                    .iter()
+                    .filter_map(|&(key, _)| u32::try_from(key?).ok()),
+            );
             ids.extend(player.known_hand.keys());
             ids.extend(player.known_library.values());
             for counts in [

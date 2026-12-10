@@ -242,8 +242,8 @@ impl SpendPredicate {
 
     pub fn matches(&self, context: &SpendingContext) -> bool {
         match (self, context) {
-            (Self::Spell(predicate), SpendingContext::Cast { spell, .. }) => {
-                predicate.matches_printed_spell(&spell.0, ObjectKind::Card, None)
+            (Self::Spell(predicate), SpendingContext::Cast { spell, x, .. }) => {
+                spell.matches(predicate, *x)
             }
             (
                 Self::Activated { source, equip },
@@ -566,20 +566,17 @@ pub enum SpendEffect {
 impl SpendEffect {
     /// Whether spending this mana in `context` has its effect.
     pub fn applies(&self, context: &SpendingContext) -> bool {
-        let SpendingContext::Cast { spell, .. } = context else {
+        let SpendingContext::Cast { spell, x, .. } = context else {
             return false;
         };
-        let spell = &*spell.0;
         match self {
             Self::CreatureEntersWithPlusOneCounter { without_subtype } => {
-                spell.types.is_creature() && !spell.has_subtype(without_subtype)
+                spell.0.types.is_creature() && !spell.0.has_subtype(without_subtype)
             }
             Self::SpellGainsKeyword {
                 spell: predicate, ..
             }
-            | Self::CopySpell { spell: predicate } => {
-                predicate.matches_printed_spell(spell, ObjectKind::Card, None)
-            }
+            | Self::CopySpell { spell: predicate } => spell.matches(predicate, *x),
         }
     }
 }
@@ -829,6 +826,25 @@ impl PartialEq for SpellSnapshot {
 
 impl Eq for SpellSnapshot {}
 
+impl SpellSnapshot {
+    /// Match the spell on the stack, where its announced X counts toward its
+    /// mana value (CR 202.3e).
+    fn matches(&self, predicate: &CardPredicate, x: u8) -> bool {
+        let spell = &*self.0;
+        predicate.matches_printing_with_source(
+            spell,
+            ObjectKind::Card,
+            spell
+                .mana_cost
+                .as_ref()
+                .map_or(0, |cost| cost.mana_value_at(x)),
+            spell.power.unwrap_or(0),
+            None,
+            None,
+        )
+    }
+}
+
 impl std::hash::Hash for SpellSnapshot {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         std::ptr::hash(Arc::as_ptr(&self.0), state);
@@ -861,6 +877,9 @@ pub enum SpendingContext {
     Cast {
         spell: SpellSnapshot,
         from: ZoneType,
+        /// The announced value of X. The cost's own symbols already show it.
+        #[serde(skip)]
+        x: u8,
     },
     Activate {
         zone: ZoneType,
@@ -884,6 +903,7 @@ impl SpendingContext {
                 ..Default::default()
             })),
             from: ZoneType::Hand,
+            x: 0,
         }
     }
 
@@ -1574,6 +1594,21 @@ impl Mana {
     /// Non-ordinary classes with their amounts by color, sorted by class.
     pub fn classes(&self) -> &[PooledClass] {
         self.classes.as_deref().map_or(&[], Vec::as_slice)
+    }
+
+    /// The largest N of any "spend this mana only to cast spells with mana
+    /// value N or greater" in this mana.
+    pub fn max_spell_min_mana_value(&self) -> u8 {
+        self.classes()
+            .iter()
+            .filter_map(|(class, _)| class.restriction.as_ref())
+            .flat_map(ManaRestriction::predicates)
+            .filter_map(|predicate| match predicate {
+                SpendPredicate::Spell(spell) => spell.min_mana_value,
+                SpendPredicate::Activated { .. } => None,
+            })
+            .max()
+            .unwrap_or(0)
     }
 
     fn amounts_by_class(&self) -> impl Iterator<Item = (Option<&ManaClass>, &[u8; 6])> {

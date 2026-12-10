@@ -1137,8 +1137,12 @@ impl ReadSet {
             EffectValue::DistinctPermanentNames(predicate) => {
                 self.distinct_names(predicate);
             }
-            EffectValue::PermanentsEnteredThisTurn(predicate) => {
+            EffectValue::PermanentsEnteredThisTurn { predicate, .. } => {
                 self.state.history.include(HistoryReads::ENTERED_PERMANENTS);
+                self.predicate(predicate);
+            }
+            EffectValue::AttackedThisTurn(predicate) => {
+                self.state.history.include(HistoryReads::ATTACKS);
                 self.predicate(predicate);
             }
             EffectValue::Devotion { .. } => {
@@ -1235,6 +1239,7 @@ impl ReadSet {
             }
             Condition::Not(condition) => self.condition(condition),
             Condition::SourceTapped => self.state.tapped = true,
+            Condition::AttackingYou(predicate) => self.predicate(predicate),
             Condition::PermanentEnteredThisTurn(predicate)
             | Condition::PermanentsEnteredThisTurnAtLeast { predicate, .. }
             | Condition::AttackedThisTurn(predicate)
@@ -1369,6 +1374,11 @@ pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Opt
                 reads.selector(what);
                 if let Some(source) = by {
                     reads.selector(source);
+                }
+            }
+            Effect::ChooseOne { options } => {
+                for effect in options.iter().flatten() {
+                    effect_reads(reads, effect);
                 }
             }
             Effect::AddManaPerColor { predicate } => {
@@ -3132,7 +3142,7 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             .distinct_permanent_names(self.controller, predicate, self.source, usize::MAX)
     }
 
-    fn entered_permanents(&self, predicate: &CardPredicate) -> usize {
+    fn entered_permanents(&self, predicate: &CardPredicate, another: bool) -> usize {
         let Some(source) = self.source else { return 0 };
         self.eval
             .input
@@ -3143,8 +3153,21 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             .iter()
             .filter(|&&(object, entered_under)| {
                 entered_under == self.controller
+                    && !(another && source.object == object)
                     && self.eval.matches_history_object(object, predicate, source)
             })
+            .count()
+    }
+
+    fn attacked_creatures(&self, predicate: &CardPredicate) -> usize {
+        let Some(source) = self.source else { return 0 };
+        let turn = &self.eval.input.game().state.turn;
+        if turn.active_player != self.controller {
+            return 0;
+        }
+        turn.attacks_this_turn
+            .iter()
+            .filter(|&&(object, _)| self.eval.matches_history_object(object, predicate, source))
             .count()
     }
 
@@ -3858,6 +3881,22 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             .attacked
                             .iter()
                             .any(|&object| self.matches_history_object(object, predicate, source))
+                    })
+            }
+            Condition::AttackingYou(predicate) => {
+                let controller = self.controller_of(source);
+                self.input
+                    .game()
+                    .state
+                    .combat
+                    .as_ref()
+                    .is_some_and(|combat| {
+                        combat.attack_targets.iter().any(|&(id, defender)| {
+                            defender == Some(AttackTarget::Player(controller))
+                                && self.get(id).is_some()
+                                && self.input.phased_in(id)
+                                && self.matches(id, predicate, Some(source))
+                        })
                     })
             }
             Condition::PermanentEnteredThisTurn(predicate)

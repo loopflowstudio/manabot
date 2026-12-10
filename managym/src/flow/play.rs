@@ -1069,6 +1069,7 @@ impl Game {
         cost.purpose = SpendingContext::Cast {
             spell: SpellSnapshot(Arc::clone(card_ref)),
             from: self.casting_zone(object),
+            x: cast.x,
         };
         if cast.flash_surcharge {
             cost = cost.plus(card_ref.flash_surcharge()?);
@@ -1796,8 +1797,9 @@ impl Game {
         Ok(())
     }
 
-    /// Legal announcements within the requested range. Payability is monotone
-    /// in X, but cast prohibitions can leave gaps among the payable values.
+    /// Legal announcements within the requested range. Cast prohibitions can
+    /// leave gaps among the payable values, and so can mana restricted to
+    /// large mana values.
     pub(super) fn legal_x_values(
         &self,
         player: PlayerId,
@@ -1835,9 +1837,22 @@ impl Game {
             XAnnouncements::Menu => (0..=limit, false),
             XAnnouncements::Scan(range) => (*range.start()..=limit.min(*range.end()), false),
         };
+        // Payability is monotone in X only once the mana value reaches the
+        // restriction (CR 106.6): below `reach`, an unpayable X is a gap
+        // rather than the end.
+        let reach = spell.mana_cost.as_ref().map_or(0, |cost| {
+            if cost.x == 0 {
+                0
+            } else {
+                self.restricted_spend_mana_value(player)
+                    .saturating_sub(cost.mana_value)
+            }
+        });
         let board = self.layer_board();
         candidates
-            .take_while(move |&x| checked || x == 0 || payable(x))
+            .take_while(move |&x| checked || x == 0 || x < reach || payable(x))
+            // `take_while` already probed everything from `reach` up.
+            .filter(move |&x| checked || x >= reach || payable(x))
             .filter(move |&x| {
                 let prohibitions = &board.play_rules[player.0].cast_prohibitions;
                 prohibitions.is_empty()
@@ -2229,12 +2244,38 @@ impl Game {
             self.payable_cast_cost(player, object, cast)
         };
         price(cast).or_else(|| {
-            if !self.cast_needs_x_announcement(object, cast) {
+            if prohibitions.is_empty() && self.restricted_spend_mana_value(player) == 0 {
                 return None;
             }
-            self.legal_x_values(player, object, cast, XAnnouncements::Scan(1..=u8::MAX))
-                .find_map(|x| price(self.announced(object, cast, x)))
+            self.nonzero_x_cost(player, object, cast, price)
         })
+    }
+
+    /// The mana value a spell must reach before all of `player`'s mana can
+    /// pay for it (CR 106.6), 0 when none is restricted this way. Only pooled
+    /// mana counts: `mana_value_restricted_mana_is_pooled_before_casting`
+    /// keeps the restriction off mana abilities, which could make it mid-cast.
+    pub(super) fn restricted_spend_mana_value(&self, player: PlayerId) -> u8 {
+        self.state.players[player.0]
+            .mana_pool
+            .mana()
+            .max_spell_min_mana_value()
+    }
+
+    /// `price` of the first legal nonzero X. A spell unpayable at X=0 can
+    /// still be cast with mana restricted to large mana values (CR 106.6).
+    pub(super) fn nonzero_x_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        price: impl Fn(CastChoices) -> Option<ManaCost>,
+    ) -> Option<ManaCost> {
+        if !self.cast_needs_x_announcement(object, cast) {
+            return None;
+        }
+        self.legal_x_values(player, object, cast, XAnnouncements::Scan(1..=u8::MAX))
+            .find_map(|x| price(self.announced(object, cast, x)))
     }
 
     /// Offer the alternative costs from `start` on. `Fixed` continues to the
@@ -3245,8 +3286,21 @@ impl Game {
         permanent: PermanentId,
         ability: &ActivatedAbilityDefinition,
     ) -> bool {
-        let adjustment = if ability.loyalty_cost().is_some() {
-            self.loyalty_cost_adjustment(player, ActivationSource::Permanent(permanent), ability)
+        let adjustment = if let Some(loyalty) = ability.loyalty_cost() {
+            let adjustment = self.loyalty_cost_adjustment(
+                player,
+                ActivationSource::Permanent(permanent),
+                ability,
+            );
+            // CR 118.3, 606.4: a cost that puts loyalty counters on a
+            // permanent that can't have them put on it can't be paid.
+            if matches!(loyalty, crate::state::card::LoyaltyCost::Fixed(_))
+                && loyalty.counter_change(0) + adjustment > 0
+                && !self.can_have_counters_put_on(permanent)
+            {
+                return false;
+            }
+            adjustment
         } else {
             0
         };
@@ -3277,14 +3331,19 @@ impl Game {
         else {
             return 1..=0;
         };
-        let least = i32::from(ability.x_min);
+        let mut least = i32::from(ability.x_min);
         let mut most = if ability.loyalty_cost() == Some(crate::state::card::LoyaltyCost::MinusX) {
-            source.counter_count(CounterKind::Loyalty)
-                + self.loyalty_cost_adjustment(
-                    player,
-                    ActivationSource::Permanent(permanent),
-                    ability,
-                )
+            let adjustment = self.loyalty_cost_adjustment(
+                player,
+                ActivationSource::Permanent(permanent),
+                ability,
+            );
+            // CR 118.3: a −X that would net counters onto a permanent that
+            // can't have them can't be paid.
+            if !self.can_have_counters_put_on(permanent) {
+                least = least.max(adjustment);
+            }
+            source.counter_count(CounterKind::Loyalty) + adjustment
         } else if let Some(kind) = ability.remove_counters_x() {
             source.counter_count(kind)
         } else if let Some(tap) = ability.tap_x() {

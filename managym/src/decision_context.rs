@@ -494,6 +494,7 @@ impl Game {
             reserved_sacrifice: RequiredNullable(None),
             mana_cost: RequiredNullable(None),
             mana_progress: None,
+            life_cost: None,
             chosen_mode: RequiredNullable(None),
             recent_facts: Vec::new(),
             announcing: None,
@@ -1092,14 +1093,6 @@ impl Game {
                         "Get the stated counters for the resolving effect, or decline. The counters are put on you at once.",
                     )
                 }
-                Decision::Payment(progress)
-                    if matches!(progress.owed.first(), Some(CostComponent::Life(_))) =>
-                {
-                    (
-                        "resolution_payment",
-                        "Pay the stated life for the resolving effect, or decline. Paying is offered only when your life total is at least that amount, and the life is lost at once.",
-                    )
-                }
                 Decision::Payment(_) => (
                     "resolution_payment",
                     "Choose a legal payment for the resolving effect, or decline when offered. Submitted costs remain committed.",
@@ -1246,6 +1239,26 @@ impl Game {
             };
             view.stage = stage.into();
             view.instruction = instruction.into();
+            // A payment asked outside any frame (a land's "pay 2 life" as it
+            // enters) still names its price and the entering card.
+            if let Decision::Payment(progress) = &suspended.decision {
+                if let (None, Some(entry)) = (&view.source.0, progress.entry) {
+                    view.source = RequiredNullable(self.decision_object(entry));
+                }
+                if let Some(crate::flow::payment::CostComponent::Life(amount)) =
+                    progress.owed.first()
+                {
+                    let purpose = view
+                        .source
+                        .0
+                        .as_ref()
+                        .map_or("the resolving effect", |source| &source.label);
+                    view.instruction = format!(
+                        "Pay {amount} life for {purpose}, or decline. Paying is offered only when your life total is at least that amount, and the life is lost at once."
+                    );
+                    view.life_cost = Some(*amount);
+                }
+            }
         }
         if let Some(placement) = self
             .state
