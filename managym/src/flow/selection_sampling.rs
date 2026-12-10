@@ -77,6 +77,10 @@ impl VisibleObjects<'_> {
             if matches!(decision, Decision::DiscardFromRevealedHand { owner: revealed, .. } if *revealed == owner)
             {
                 exposed.extend(game.revealed_hand_objects(decision));
+            } else if let Decision::SelectObjects { candidates, .. } = decision {
+                // The offers name these cards to whoever picks among them.
+                exposed.extend(candidates);
+                exposed.extend(decision.revealed_objects());
             } else {
                 exposed.extend(decision.revealed_objects());
             }

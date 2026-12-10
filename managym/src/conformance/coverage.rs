@@ -506,7 +506,8 @@ fn visit_trigger(
 ) {
     visit(condition, from);
     match condition {
-        TriggerCondition::FromZone { zone, condition } => {
+        TriggerCondition::FromZone { zone, condition }
+        | TriggerCondition::EnteredOrCastFrom { zone, condition } => {
             visit_trigger(condition, Some(*zone), visit);
         }
         TriggerCondition::AnyOf(conditions) => {

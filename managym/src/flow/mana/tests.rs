@@ -2242,6 +2242,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
         suffixes,
         [
             "Ether",
+            "Foraging Wickermaw",
             "Foreboding Statue",
             "Rubble Rouser",
             "Tarnished Citadel",

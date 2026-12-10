@@ -22,7 +22,7 @@ use crate::{
             ProposedEvent, ReplacementId, ZoneEntry,
         },
         statics::{Asker, LayerBoard},
-        trigger::{DelayedTrigger, DelayedTriggerEvent, ExileLink},
+        trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
         ability::{DayNight, LibraryEnd},
@@ -1157,6 +1157,7 @@ impl Game {
             x: cast.x,
             replicate: cast.replicate,
             casualty: Vec::new(),
+            conspire: cast.conspire,
             chosen_modes: Vec::new(),
             spent: Default::default(),
             extra_entry_counters: None,
@@ -1750,12 +1751,8 @@ impl Game {
             for exiled_object in linked_exiles {
                 if self.state.zones.zone_of(exiled_object) == Some(ZoneType::Exile) {
                     let ability_set = self.linked_to_printed(object_id).set;
-                    self.state.exile_links_mut().push(ExileLink {
-                        source: object_id,
-                        ability_set,
-                        exiled_object,
-                        return_to: None,
-                    });
+                    self.state
+                        .link_exile(object_id, ability_set, exiled_object, None);
                 }
             }
             self.push_effects(carried);

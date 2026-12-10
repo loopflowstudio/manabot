@@ -198,6 +198,7 @@ impl Game {
             None,
             None,
             None,
+            None,
         )
     }
 
@@ -213,6 +214,7 @@ impl Game {
         sacrifice: Option<(&[PermanentId], usize)>,
         graveyard: Option<GraveyardExile>,
         tapped_return: Option<TappedReturn>,
+        taps: Option<(&[PermanentId], usize)>,
     ) -> bool {
         let help = permissions.help.for_remaining_cost(cost);
         let model = self.payment_model_with_help(
@@ -227,7 +229,14 @@ impl Game {
             let cost = help.cost_after_arrivals(cost, arrivals);
             let obligations =
                 self.cost_obligations(player, &cost, permissions, life, model.coupled.is_some());
-            let query = PaymentQuery::new(pool, &obligations);
+            let query = PaymentQuery {
+                counted: taps.map(|(candidates, count)| CountedTaps {
+                    candidates,
+                    count,
+                    selected: None,
+                }),
+                ..PaymentQuery::new(pool, &obligations)
+            };
             model.payable(match permissions.reserved_tap {
                 Some(permanent) => query.reserving_tap(permanent),
                 None => query,

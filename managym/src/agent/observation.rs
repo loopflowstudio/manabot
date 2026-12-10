@@ -12,6 +12,7 @@ use crate::{
     agent::observation_encoder::representable,
     cards::content_pack::default_content_pack,
     flow::{
+        cast_permission::PlayRoute,
         decision::Decision,
         event::{EventEntity, EventSubject, GameEvent},
         game::Game,
@@ -423,6 +424,8 @@ pub struct CardData {
     /// Counters on it off the battlefield ("with a stash counter on it"),
     /// by `CounterKind` name.
     pub counters: BTreeMap<String, i32>,
+    /// The creature type an emblem was created with (CR 114.1).
+    pub chosen_creature_type: Option<String>,
 }
 
 /// A visible outside-game copy, owned by the viewer or revealed for a choice.
@@ -593,6 +596,10 @@ pub struct StackObjectData {
     /// A spell cast with flashback, exiled when it leaves the stack
     /// (CR 702.34a); its stack copies are not.
     pub flashback: bool,
+    /// The creature type chosen as the spell was cast (CR 601.2b): Celestial
+    /// Reunion's "choose a creature type and behold".
+    #[serde(default)]
+    pub chosen_creature_type: Option<String>,
     /// A spell owns identity and characteristics; abilities do not.
     #[serde(default)]
     pub spell: Option<SpellData>,
@@ -716,7 +723,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 88] = [
+pub const MODIFICATION_NAMES: [&str; 89] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -805,6 +812,7 @@ pub const MODIFICATION_NAMES: [&str; 88] = [
     Restriction::CantBeAttacked.name(),
     Restriction::CantHaveCountersPutOnIt.name(),
     "CantDraw",
+    "ExileOnResolve",
 ];
 
 impl ContinuousEffectData {
@@ -1998,8 +2006,12 @@ impl Observation {
             attached_to: permanent
                 .attached_to
                 .and_then(|attachment| match attachment {
+                    // A host exiled to pay a cost is gone before state-based
+                    // actions unattach this (CR 400.7).
                     AttachmentTarget::Permanent(object) => game
-                        .object_event_ref(object)
+                        .lookup_current_permanent(object)
+                        .ok()
+                        .and_then(|_| game.object_event_ref(object))
                         .map(|object| object.entity.0 as i32),
                     AttachmentTarget::Player(seat) => {
                         Some(game.state.players[seat as usize].id.0 as i32)
@@ -2183,6 +2195,7 @@ impl Observation {
             put_into_graveyard_this_turn: card.arrival.is_some(),
             discarded_this_turn: card.arrival == Some(GraveyardArrival::Discarded),
             counters: card.counters,
+            chosen_creature_type: card.chosen_creature_type,
         }
     }
 
@@ -2366,6 +2379,10 @@ impl Observation {
             },
             from_prepared: matches!(stack_object, StackObject::Spell(spell) if spell.from_prepared),
             flashback: matches!(stack_object, StackObject::Spell(spell) if spell.leave_stack == LeaveStack::Exile),
+            chosen_creature_type: match stack_object {
+                StackObject::Spell(spell) => spell.spent.creature_type().map(str::to_owned),
+                _ => None,
+            },
             spell: match stack_object {
                 StackObject::Spell(spell) => Some(Self::spell_data(game, spell)),
                 _ => None,
@@ -2744,7 +2761,7 @@ impl Observation {
         let (play_route, route_mana_value, quota_type) = match (action, route) {
             (Action::CastSpell { object, .. } | Action::PlayLand { object, .. }, Some(route)) => {
                 let quota = match route {
-                    crate::flow::cast_permission::PlayRoute::Static {
+                    PlayRoute::Static {
                         kind: Some(kind), ..
                     } => Some(kind as u8 + 1),
                     _ => None,
@@ -2794,7 +2811,7 @@ impl Observation {
                 }
                 _ => None,
             },
-            focus: Self::action_focus(visible, action)
+            focus: Self::routed_focus(visible, action, route)
                 .into_iter()
                 .map(|id| id.0 as i32)
                 .collect(),
@@ -2816,6 +2833,15 @@ impl Observation {
         visible: &VisibleObjects<'_>,
         action: &Action,
     ) -> SmallVec<[PublicId; 2]> {
+        Self::routed_focus(visible, action, visible.game.resolved_play_route(action))
+    }
+
+    /// [`Self::action_focus`] with `route`, the action's resolved play route.
+    fn routed_focus(
+        visible: &VisibleObjects<'_>,
+        action: &Action,
+        route: Option<PlayRoute>,
+    ) -> SmallVec<[PublicId; 2]> {
         let game = visible.game;
         match action {
             Action::ChooseTrigger { trigger_id, .. } => game
@@ -2828,11 +2854,11 @@ impl Observation {
                 .map(|id| smallvec![PublicId(id as u32)])
                 .unwrap_or_default(),
             Action::PlayLand { object, .. } | Action::CastSpell { object, .. }
-                if let Some(crate::flow::cast_permission::PlayRoute::Static {
+                if let Some(PlayRoute::Static {
                     source,
                     kind: Some(_),
                     ..
-                }) = game.resolved_play_route(action) =>
+                }) = route =>
             {
                 smallvec![game.state[object].id, game.state[source].id]
             }
@@ -3580,12 +3606,19 @@ pub(super) struct VisibleCard {
     pub cast_permissions: Vec<CastPermissionData>,
     pub arrival: Option<GraveyardArrival>,
     pub counters: BTreeMap<String, i32>,
+    pub chosen_creature_type: Option<String>,
 }
 
 impl VisibleCard {
     fn new(game: &Game, object_id: ObjectId, zone: ZoneType) -> Self {
         let object = &game.state[object_id];
         Self {
+            chosen_creature_type: match object.emblem_choice() {
+                Some(crate::state::permanent::ValueChoice::CreatureType(name)) => {
+                    Some(name.clone())
+                }
+                _ => None,
+            },
             is_lesson: object.has_subtype("Lesson"),
             power_toughness: game.object_pt(object_id),
             id: object.id.0 as i32,

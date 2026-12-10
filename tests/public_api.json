@@ -1444,6 +1444,9 @@
           "characteristics": {
             "kind": "attribute"
           },
+          "chosen_creature_type": {
+            "kind": "attribute"
+          },
           "counters": {
             "kind": "attribute"
           },
@@ -3581,16 +3584,13 @@
           "cards_drawn": {
             "kind": "attribute"
           },
+          "cards_from_library_to_graveyard": {
+            "kind": "attribute"
+          },
           "cards_left_graveyard": {
             "kind": "attribute"
           },
           "cards_put_into_exile": {
-            "kind": "attribute"
-          },
-          "counters_put_on_creatures": {
-            "kind": "attribute"
-          },
-          "cards_from_library_to_graveyard": {
             "kind": "attribute"
           },
           "combat_damage_taken": {
@@ -4035,6 +4035,9 @@
           },
           "characteristics": {
             "kind": "attribute"
+          },
+          "chosen_creature_type": {
+            "kind": "property"
           },
           "chosen_mode": {
             "kind": "attribute"

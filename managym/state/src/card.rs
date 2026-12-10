@@ -1268,6 +1268,9 @@ impl DamageRecipient {
 pub enum ValueChoiceKind {
     Color,
     CreatureType,
+    /// "Choose Elemental, Elf, Faerie, Giant, Goblin, Kithkin, Merfolk, or
+    /// Treefolk" (CR 205.3m): the answer is an ordinary creature type.
+    LorwynCreatureType,
     CardName,
     /// "Choose a nonland card name" (CR 201.4).
     NonlandCardName,
@@ -1407,6 +1410,12 @@ pub enum ReplacementEffect {
     /// "If it would [leave], exile it instead": replaces a departure from the
     /// stack or the battlefield to any other zone (CR 702.84a, 122.1h).
     ExileInstead,
+    /// "Exile that card with a [counter] on it instead of putting it into
+    /// your graveyard as it resolves" (CR 608.2n, 614.1a): only the resolved
+    /// spell's own move, never a counter or a fizzle.
+    ExileOnResolve {
+        counter: CounterKind,
+    },
     DiscardedInstead {
         by: super::ability::Actor,
         to: ZoneType,
@@ -1622,7 +1631,7 @@ fn is_mana_suffix_effect(effect: &Effect) -> bool {
             on: ObjectSelector::This,
             ..
         } => true,
-        _ => false,
+        _ => effect.reads_produced_color(),
     };
     allowed_suffix && !effect.reads_target()
 }
@@ -1780,6 +1789,12 @@ pub fn materialize_one_color_mana(
                     crate::mana::CreatureManaPurpose::Activate => {
                         SpendPredicate::activated(creature_of_type())
                     }
+                    crate::mana::CreatureManaPurpose::CastSpell => {
+                        SpendPredicate::Spell(CardPredicate::subtype(t))
+                    }
+                    crate::mana::CreatureManaPurpose::ActivateSource => {
+                        SpendPredicate::activated(CardPredicate::subtype(t))
+                    }
                 });
             }
         }
@@ -1896,6 +1911,22 @@ fn is_static_mana_output(effect: &Effect) -> bool {
                     .iter()
                     .all(|effects| matches!(effects.as_slice(), [e] if fixed_mana_output(e).is_some()))
         )
+}
+
+impl Effect {
+    /// "This creature becomes that color": a mana ability's instruction that
+    /// refers to the mana it added, so it follows the color choice
+    /// (CR 608.2c, 605.3b) rather than preceding it.
+    pub fn reads_produced_color(&self) -> bool {
+        matches!(
+            self,
+            Effect::ApplyContinuous {
+                affected: ObjectSelector::This,
+                modification: crate::effect::Modification::SetChosenColor,
+                ..
+            }
+        )
+    }
 }
 
 /// A leading effect that adds mana now (CR 605.1a), including outputs
@@ -3213,6 +3244,13 @@ pub enum StaticAbility {
         who: Actor,
         predicate: crate::predicate::CardPredicate,
         cost: Box<AlternativeCost>,
+    },
+    /// "[Predicate] spells you cast have conspire" (CR 702.78a): as such a
+    /// spell is cast, its controller may tap two untapped creatures they
+    /// control that share a color with it; when they do, it is copied. Each
+    /// instance is paid and triggers separately (CR 702.78b).
+    SpellsHaveConspire {
+        predicate: crate::predicate::CardPredicate,
     },
 }
 
