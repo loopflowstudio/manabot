@@ -5397,6 +5397,7 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
         source: source_ref,
         ability_set: crate::state::ability::AbilitySet::Printed(source_def),
         exiled_object: returned_ref,
+        turn: 0,
         return_to: Some(crate::state::zone::ZoneType::Battlefield),
     });
     game.state.players[player.0].mana_pool = Mana::parse("R").into();
@@ -5606,6 +5607,7 @@ fn retained_batch_state_based_departure_retains_linked_entry_and_lki() {
         source: source_ref,
         ability_set: crate::state::ability::AbilitySet::Printed(source_def),
         exiled_object: returned_ref,
+        turn: 0,
         return_to: Some(crate::state::zone::ZoneType::Battlefield),
     });
     game.state.permanents[source].as_mut().unwrap().damage = 2;
@@ -6043,6 +6045,7 @@ fn hidden_selection_merchant_bottoms_source_before_linked_return_and_shuffles_af
         source: source_ref,
         ability_set: crate::state::ability::AbilitySet::Printed(source_def),
         exiled_object: returned_ref,
+        turn: 0,
         return_to: Some(crate::state::zone::ZoneType::Battlefield),
     });
     let Ability::Triggered {

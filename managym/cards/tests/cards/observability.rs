@@ -1575,6 +1575,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::State(_) => "TriggerCondition::State",
         TriggerCondition::SpellTargetsOnlyThis { .. } => "TriggerCondition::SpellTargetsOnlyThis",
         TriggerCondition::FromZone { .. } => "TriggerCondition::FromZone",
+        TriggerCondition::EnteredOrCastFrom { .. } => "TriggerCondition::EnteredOrCastFrom",
         TriggerCondition::Prepared { .. } => "TriggerCondition::Prepared",
         TriggerCondition::EntersTheBattlefield { .. } => "TriggerCondition::EntersTheBattlefield",
         TriggerCondition::Transforms { .. } => "TriggerCondition::Transforms",
@@ -1885,6 +1886,10 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::FromZone {
             zone: ZoneType::Exile,
+            condition: enters(),
+        },
+        TriggerCondition::EnteredOrCastFrom {
+            zone: ZoneType::Graveyard,
             condition: enters(),
         },
         TriggerCondition::Prepared {

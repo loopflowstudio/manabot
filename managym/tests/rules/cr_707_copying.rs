@@ -96,7 +96,10 @@ fn cr_707_12_cast_enchantment_copy_keeps_its_linked_play_permission() {
         who: Actor::AnyPlayer,
         limit: PlayLimit::OnceEachTurn,
         ..StaticPlay::new(
-            PlayScope::ExiledWithSource,
+            PlayScope::ExiledWithSource {
+                owner: Actor::AnyPlayer,
+                this_turn: false,
+            },
             PlayTerms {
                 own_turn_only: true,
                 play_lands: true,

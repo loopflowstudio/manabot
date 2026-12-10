@@ -2661,13 +2661,7 @@ impl Game {
                         if link.linked {
                             let ability_set = self.linked_to_printed(link.source).set;
                             self.state
-                                .exile_links_mut()
-                                .push(crate::flow::trigger::ExileLink {
-                                    source: link.source,
-                                    ability_set,
-                                    exiled_object: object,
-                                    return_to: None,
-                                });
+                                .link_exile(link.source, ability_set, object, None);
                         }
                         if link.gain_life > 0 {
                             life_gains.push((link.controller, link.gain_life));
@@ -2806,15 +2800,12 @@ impl Game {
                                 ZoneEntry::default(),
                             ));
                         }
-                        _ => self
-                            .state
-                            .exile_links_mut()
-                            .push(crate::flow::trigger::ExileLink {
-                                source: linked_source.creator,
-                                ability_set: linked_source.set,
-                                exiled_object: object,
-                                return_to,
-                            }),
+                        _ => self.state.link_exile(
+                            linked_source.creator,
+                            linked_source.set,
+                            object,
+                            return_to,
+                        ),
                     }
                 }
             }
@@ -3055,14 +3046,7 @@ impl Game {
                 }
                 for object in result.arrivals() {
                     if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
-                        self.state
-                            .exile_links_mut()
-                            .push(crate::flow::trigger::ExileLink {
-                                source,
-                                ability_set,
-                                exiled_object: object,
-                                return_to: None,
-                            });
+                        self.state.link_exile(source, ability_set, object, None);
                     }
                 }
             }

@@ -152,10 +152,28 @@ impl StaticPlay {
 #[author(tag = "scope")]
 pub enum PlayScope {
     ThisCard(ZoneType),
-    Zone { zone: ZoneType, owner: Actor },
-    LibraryTop { owner: Actor },
-    ExiledWithSource,
-    ExiledWithCounter { counter: CounterKind, owner: Actor },
+    Zone {
+        zone: ZoneType,
+        owner: Actor,
+    },
+    LibraryTop {
+        owner: Actor,
+    },
+    /// Cards exiled with this object (CR 607.2a), narrowed to those `owner`
+    /// owns ("cards you own exiled with this creature") and, with
+    /// `this_turn`, to those exiled this turn.
+    ExiledWithSource {
+        #[author(default)]
+        #[serde(skip_serializing_if = "Actor::is_any")]
+        owner: Actor,
+        #[author(default)]
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        this_turn: bool,
+    },
+    ExiledWithCounter {
+        counter: CounterKind,
+        owner: Actor,
+    },
 }
 
 #[derive(

@@ -218,6 +218,8 @@ pub struct ExileLink {
     /// V16 recorded a row here, so its bytes keep the slot alone.
     #[serde(rename = "exiled_card")]
     pub exiled_object: ObjectId,
+    /// The turn the card was exiled ("exiled with ... this turn").
+    pub turn: u32,
     /// "Until [source] leaves the battlefield": the card returns to the zone
     /// it was exiled from (CR 610.3) as the source leaves. `None` stays
     /// exiled, linked for the departed source's abilities.

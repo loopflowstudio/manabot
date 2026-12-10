@@ -145,6 +145,7 @@ fn trigger_abilities<'a>(
 struct BatchEntryFilter {
     from: Option<ZoneType>,
     was_created: bool,
+    entered_or_cast_from: Option<ZoneType>,
 }
 
 impl BatchEntryFilter {
@@ -155,6 +156,7 @@ impl BatchEntryFilter {
         Some(Self {
             from: self.from.or(inner.from),
             was_created: self.was_created || inner.was_created,
+            entered_or_cast_from: self.entered_or_cast_from.or(inner.entered_or_cast_from),
         })
     }
 }
@@ -2031,10 +2033,21 @@ impl Game {
             }
             _ if condition_event_kinds(condition) == EventKinds::of(EventKind::Simultaneous) => {
                 if let GameEvent::Simultaneous { events } = event {
-                    if events
+                    let mut fired = events
                         .iter()
-                        .any(|inner| self.batch_member_fires(condition, owner, inner))
-                    {
+                        .filter(|inner| self.batch_member_fires(condition, owner, inner))
+                        .peekable();
+                    if fired.peek().is_none() {
+                    } else if matches!(condition, TriggerCondition::EntersTheBattlefield { .. }) {
+                        // "One or more ... enter": bind the ones that did.
+                        let entered = fired
+                            .filter_map(|inner| match inner {
+                                GameEvent::CardMoved { object_id, .. } => Some(*object_id),
+                                _ => None,
+                            })
+                            .collect();
+                        emit(condition, TriggerMember::Cards(entered));
+                    } else {
                         emit(condition, TriggerMember::Event);
                     }
                 }
@@ -2045,6 +2058,15 @@ impl Game {
             }
             _ => {}
         }
+    }
+
+    /// Whether the entry moved from `zone`, or was a spell cast from there
+    /// (CR 400.7d).
+    fn entered_or_cast_from(&self, event: &GameEvent, zone: ZoneType) -> bool {
+        self.event_origin(event) == Some(zone)
+            || matches!(event, GameEvent::CardMoved { object_id, .. }
+                if self.state.spell_entry(*object_id)
+                    .is_some_and(|entry| entry.cast_from == Some(zone)))
     }
 
     /// Whether one event of a batch passes the trigger's per-entry wrappers
@@ -2060,6 +2082,9 @@ impl Game {
             && filter
                 .from
                 .is_none_or(|zone| self.event_origin(member) == Some(zone))
+            && filter
+                .entered_or_cast_from
+                .is_none_or(|zone| self.entered_or_cast_from(member, zone))
             && (!filter.was_created
                 || matches!(
                     member,
@@ -3490,6 +3515,14 @@ impl Game {
                         (condition, ok)
                     } else {
                         (condition, self.event_origin(event) == Some(*zone))
+                    }
+                }
+                TriggerCondition::EnteredOrCastFrom { zone, condition } => {
+                    if is_enter_batch {
+                        entry_filter.entered_or_cast_from = Some(*zone);
+                        (condition, true)
+                    } else {
+                        (condition, self.entered_or_cast_from(event, *zone))
                     }
                 }
                 TriggerCondition::WasCreated { condition } => {

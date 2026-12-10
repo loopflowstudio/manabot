@@ -625,8 +625,12 @@ impl Game {
                 {
                     u8::from(play.limit != PlayLimit::Unlimited)
                 }
-                PlayScope::ExiledWithSource
-                    if zone == ZoneType::Exile && self.is_exiled_with(object, entry.source) =>
+                PlayScope::ExiledWithSource {
+                    owner: who,
+                    this_turn,
+                } if zone == ZoneType::Exile
+                    && who.includes(entry.controller, owner)
+                    && self.is_exiled_with(object, entry.source, this_turn) =>
                 {
                     0
                 }
@@ -932,10 +936,14 @@ impl Game {
             .contains(&(player, route))
     }
 
-    fn is_exiled_with(&self, object: ObjectId, source: ObjectId) -> bool {
-        self.state
-            .exiled_with(self.linked_to_printed(source))
-            .any(|exiled| exiled == object)
+    fn is_exiled_with(&self, object: ObjectId, source: ObjectId, this_turn: bool) -> bool {
+        let linked = self.linked_to_printed(source);
+        let turn = self.state.turn.turn_number;
+        self.state.exile_links.iter().any(|link| {
+            link.exiled_object == object
+                && link.linked_source() == linked
+                && (!this_turn || link.turn == turn)
+        })
     }
 
     /// The selected mana or alternative cost, before announcing X or applying

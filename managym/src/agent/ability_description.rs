@@ -463,6 +463,11 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             condition_description(condition, attached),
             format!("{zone:?}").to_lowercase()
         ),
+        TriggerCondition::EnteredOrCastFrom { zone, condition } => format!(
+            "{} (entered or cast from {})",
+            condition_description(condition, attached),
+            format!("{zone:?}").to_lowercase()
+        ),
         TriggerCondition::Prepared { condition } => {
             format!("{} (a prepared spell)", condition_description(condition, attached))
         }

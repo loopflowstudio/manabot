@@ -187,7 +187,11 @@ impl Game {
                                 _ => "with disturb".into(),
                             },
                             (_, PlayScope::LibraryTop { .. }, _) => "from library".into(),
-                            (PlayRoute::Static { source, .. }, PlayScope::ExiledWithSource, _) => {
+                            (
+                                PlayRoute::Static { source, .. },
+                                PlayScope::ExiledWithSource { .. },
+                                _,
+                            ) => {
                                 format!(
                                     "from among the cards exiled with {}",
                                     self.state[source].name

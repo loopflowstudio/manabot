@@ -3,8 +3,8 @@
 use crate::support::{
     game::{
         clear_hand, clear_summoning_sickness, enter_battlefield, five_color_setup,
-        five_color_unfunded_setup, force_new_card_in_hand, move_card, move_from_library, pin_top,
-        plant_in_graveyard, set_counters, until_end_of_turn, Scenario,
+        five_color_unfunded_setup, force_new_card_in_hand, move_card, move_from_library,
+        pin_library_top, pin_top, plant_in_graveyard, set_counters, until_end_of_turn, Scenario,
     },
     inspect::{
         assert_choice_contract, can_activate, can_cast, card_of, counters_of, has_action, library,
@@ -9068,4 +9068,156 @@ fn winnowing_keeps_each_players_chosen_creature_and_its_kin() {
     assert_eq!(battlefield_count(&s, 1, "Hill Giant"), 0);
     assert_eq!(battlefield_count(&s, 1, "Savannah Lions"), 1);
     assert_eq!(battlefield_count(&s, 1, "Changeling Wayfinder"), 1);
+}
+
+/// Gain 2 with a lifelinked attacker, then let Bre's end step exile `top`.
+fn bre_end_step(top: &str) -> (Scenario, ObjectId) {
+    let mut s = five_color_setup(&["Bre of Clan Stoutarm", "Savannah Lions", "Hill Giant"]);
+    let bre = s.force_permanent_on_battlefield(0, "Bre of Clan Stoutarm");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    clear_summoning_sickness(&mut s, bre);
+    clear_summoning_sickness(&mut s, lions);
+    activate(&mut s, bre, 0);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(lions)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let card = pin_top(&mut s, &[top])[0];
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[lions]);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    (s, card)
+}
+
+#[test]
+fn bre_casts_a_spell_within_the_life_gained_and_keeps_a_bigger_one() {
+    let (mut s, lions) = bre_end_step("Savannah Lions");
+    select_card(&mut s, lions);
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Savannah Lions"), 2);
+
+    let (mut s, giant) = bre_end_step("Hill Giant");
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, giant)), Some(ZoneType::Hand));
+}
+
+#[test]
+fn end_blaze_epiphany_exiles_cards_equal_to_the_dead_creatures_power() {
+    let mut s = five_color_setup(&["End-Blaze Epiphany", "Hill Giant", "Savannah Lions"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let spell = force_new_card_in_hand(&mut s, 0, "End-Blaze Epiphany");
+    let before = library(&s, 0).len();
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(library(&s, 0).len(), before - 3);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 3);
+    select_card(&mut s, offered[0]);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, offered[0]), Some(ZoneType::Exile));
+}
+
+/// The opponent picks which X cards to reveal; you pick one of those. An
+/// instant exiled this way is castable by you with any mana.
+#[test]
+fn taster_of_wares_takes_a_revealed_instant() {
+    let mut s = five_color_setup(&["Taster of Wares", "Lightning Bolt", "Hill Giant"]);
+    clear_hand(&mut s, 1);
+    let bolt_card = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    enter_until_target(&mut s, "Taster of Wares");
+    target_opponent(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    select_card(&mut s, bolt_card);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(offered_cards(&s), vec![bolt_card]);
+    select_card(&mut s, bolt_card);
+    resolve_everything(&mut s);
+    let exiled = now(&s, bolt_card);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, exiled), "green mana pays the red cost");
+}
+
+#[test]
+fn twilight_diviner_copies_a_creature_that_came_from_a_graveyard_once_a_turn() {
+    let mut s = five_color_setup(&["Twilight Diviner", "Savannah Lions", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Twilight Diviner");
+    let from_hand = force_new_card_in_hand(&mut s, 0, "Savannah Lions");
+    move_and_settle(&mut s, from_hand, ZoneType::Battlefield);
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Savannah Lions"), 1);
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    move_and_settle(&mut s, giant, ZoneType::Battlefield);
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Hill Giant"), 2);
+    let again = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    move_and_settle(&mut s, again, ZoneType::Battlefield);
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Savannah Lions"), 2);
+}
+
+/// Cast the creature Dawnhand Dissident exiled, paying three counters; an
+/// opponent's exiled creature is never offered.
+#[test]
+fn dawnhand_dissident_casts_only_your_exiled_creatures_for_counters() {
+    let mut s = five_color_setup(&["Dawnhand Dissident", "Wall of Stone", "Savannah Lions"]);
+    let dissident = s.force_permanent_on_battlefield(0, "Dawnhand Dissident");
+    let wall = s.force_permanent_on_battlefield(0, "Wall of Stone");
+    clear_summoning_sickness(&mut s, dissident);
+    let mine = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    let theirs = plant_in_graveyard(&mut s, 1, "Savannah Lions");
+    for card in [mine, theirs] {
+        activate(&mut s, dissident, 1);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+        let holder = card_of(&s, wall);
+        select_card(&mut s, holder);
+        resolve_everything(&mut s);
+        s.game_mut().state.permanents[dissident]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+    }
+    let (mine, theirs) = (now(&s, mine), now(&s, theirs));
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Exile));
+    // Two blight 2 costs left four counters on creatures you control.
+    assert!(castable(&mut s, mine));
+    assert!(!can_cast(&s, theirs));
+    cast_card(&mut s, mine);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Savannah Lions"), 1);
+    assert_eq!(counters_of(&s, wall, CounterKind::MinusOneMinusOne), 1);
+}
+
+#[test]
+fn maralen_casts_one_spell_from_this_turns_exile_within_her_count() {
+    let mut s = five_color_setup(&[
+        "Maralen, Fae Ascendant",
+        "Savannah Lions",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let top = pin_library_top(&mut s, 1, &["Savannah Lions", "Hill Giant"]);
+    enter_until_target(&mut s, "Maralen, Fae Ascendant");
+    target_opponent(&mut s);
+    resolve_everything(&mut s);
+    let (cheap, dear) = (now(&s, top[0]), now(&s, top[1]));
+    assert_eq!(zone_of(&s, cheap), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, dear), Some(ZoneType::Exile));
+    // One Elf Faerie counts once: mana value 1 fits, 4 does not.
+    assert!(castable(&mut s, cheap));
+    assert!(!can_cast(&s, dear));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!castable(&mut s, cheap), "exiled on an earlier turn");
 }

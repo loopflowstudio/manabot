@@ -931,6 +931,70 @@
     "text_box": "This creature enters with two -1/-1 counters on it.\n{1}{R}, Remove a counter from this creature: Target creature can't block this turn. Activate only as a sorcery."
   },
   {
+    "key": "ecl.bre_of_clan_stoutarm",
+    "scryfall_id": "013cefb7-a059-45c2-81b0-187f35aac4a2",
+    "name": "Bre of Clan Stoutarm",
+    "mana_cost": "{2}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Giant", "Warrior"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "LifeGained"},
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {
+              "effect": "MayCast",
+              "from": "UntilNonland",
+              "mana_value": {
+                "TotalAtMost": {"value": "TurnHistory", "who": "You", "count": "LifeGained"}
+              },
+              "free": true
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}{W}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddKeywords": ["flying", "lifelink"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}{W}, {T}: Another target creature you control gains flying and lifelink until end of turn.\nAt the beginning of your end step, if you gained life this turn, exile cards from the top of your library until you exile a nonland card. You may cast that card without paying its mana cost if the spell's mana value is less than or equal to the amount of life you gained this turn. Otherwise, put it into your hand."
+  },
+  {
     "key": "ecl.brigid_clachans_heart",
     "scryfall_id": "cb7d5bbb-4f68-4e38-8bb0-a95af21b24c8",
     "name": "Brigid, Clachan's Heart",
@@ -1955,6 +2019,62 @@
       }
     ],
     "text_box": "Put two -1/-1 counters on each creature."
+  },
+  {
+    "key": "ecl.dawnhand_dissident",
+    "scryfall_id": "6ac1f765-f348-4813-88dc-26376e0f3f33",
+    "name": "Dawnhand Dissident",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Warlock"],
+    "power": 1,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"Blight": 1}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "Surveil", "count": 1}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"Blight": 2}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"zones": ["Graveyard"]}, "min": 1, "max": 1},
+            "effects": [
+              {"effect": "Move", "what": "Target", "to": "Exile", "linked": "WithSource"}
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "ExiledWithSource", "owner": "You"},
+        "who": "You",
+        "terms": {
+          "predicate": {"card_type": "Creature"},
+          "own_turn_only": true,
+          "additional_costs": [
+            {
+              "cost": "RemoveCounters",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "count": 3
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "{T}, Blight 1: Surveil 1.\n{T}, Blight 2: Exile target card from a graveyard.\nDuring your turn, you may cast creature spells from among cards you own exiled with this creature by removing three counters from among creatures you control in addition to paying their other costs."
   },
   {
     "key": "ecl.dawnhand_eulogist",
@@ -2998,6 +3118,57 @@
       {"replace": "EntersWithCounters", "on": "This", "kind": "minus_one_minus_one", "count": 3}
     ],
     "text_box": "This creature enters with three -1/-1 counters on it.\nWhenever this creature becomes tapped while it has a -1/-1 counter on it, remove a -1/-1 counter from it."
+  },
+  {
+    "key": "ecl.end_blaze_epiphany",
+    "scryfall_id": "0f0a90ae-b3b3-4f52-8997-eac514b29e57",
+    "name": "End-Blaze Epiphany",
+    "mana_cost": "{X}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "DealDamage", "amount": "X", "what": "Target"},
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": "Dies",
+            "frequency": "Once",
+            "expiry": "ThisTurn",
+            "remember": "Target",
+            "program": [
+              {
+                "effect": "Move",
+                "what": {
+                  "LibraryTop": {"value": "Property", "of": "Triggering", "property": "Power"}
+                },
+                "to": "Exile"
+              },
+              {
+                "effect": "SelectCards",
+                "from": "Moved",
+                "min": 1,
+                "max": 1,
+                "effects": [
+                  {
+                    "effect": "GrantPlay",
+                    "what": "Selected",
+                    "until": "ThroughYourNextTurn",
+                    "terms": {"play_lands": true}
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "End-Blaze Epiphany deals X damage to target creature. When that creature dies this turn, exile a number of cards from the top of your library equal to its power, then choose a card exiled this way. Until the end of your next turn, you may play that card."
   },
   {
     "key": "ecl.enraged_flamecaster",
@@ -5587,6 +5758,71 @@
       }
     ],
     "text_box": "When this creature enters or dies, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "ecl.maralen_fae_ascendant",
+    "scryfall_id": "4b1ace1f-84ec-499d-8a52-c0ad26a70d77",
+    "name": "Maralen, Fae Ascendant",
+    "mana_cost": "{2}{U}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Faerie", "Noble"],
+    "power": 4,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "ThisOr": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"subtypes_any": ["Elf", "Faerie"]},
+                  "another": true
+                }
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "LibraryTopOf",
+                "player": {"Target": {"players": "Opponent"}},
+                "count": 2
+              },
+              "to": "Exile",
+              "linked": "WithSource"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "ExiledWithSource", "this_turn": true},
+        "who": "You",
+        "limit": "OnceEachTurn",
+        "terms": {
+          "max_mana_value": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtypes_any": ["Elf", "Faerie"]
+              }
+            }
+          },
+          "cost": "WithoutPayingManaCost"
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever Maralen or another Elf or Faerie you control enters, exile the top two cards of target opponent's library.\nOnce each turn, you may cast a spell with mana value less than or equal to the number of Elves and Faeries you control from among cards exiled with Maralen this turn without paying its mana cost."
   },
   {
     "key": "ecl.meanders_guide",
@@ -8588,6 +8824,76 @@
     "text_box": "Whenever you cast a spell with mana value 4 or greater, draw a card."
   },
   {
+    "key": "ecl.taster_of_wares",
+    "scryfall_id": "8a6c2e99-2d4c-455a-a394-55ff32a95142",
+    "name": "Taster of Wares",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Warlock"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": {"Target": {"players": "Opponent"}},
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Hand"},
+                  "min": 99,
+                  "max": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "Opponent"},
+                        "subtype": "Goblin"
+                      }
+                    }
+                  },
+                  "effects": [
+                    {"effect": "Reveal", "what": "Selected"},
+                    {
+                      "effect": "ForPlayer",
+                      "player": "EachOpponent",
+                      "effects": [
+                        {
+                          "effect": "SelectCards",
+                          "from": "Selected",
+                          "min": 1,
+                          "max": 1,
+                          "effects": [
+                            {"effect": "Move", "what": "Selected", "to": "Exile"},
+                            {
+                              "effect": "GrantPlay",
+                              "what": {
+                                "select": "Matching",
+                                "of": "Moved",
+                                "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+                              },
+                              "until": "WhileControllingSource",
+                              "terms": {"spending": "AnyType"}
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, target opponent reveals X cards from their hand, where X is the number of Goblins you control. You choose one of those cards. That player exiles it. If an instant or sorcery card is exiled this way, you may cast it for as long as you control this creature, and mana of any type can be spent to cast that spell."
+  },
+  {
     "key": "ecl.tend_the_sprigs",
     "scryfall_id": "388f6d9d-bb9a-4a3d-93c5-701db194863c",
     "name": "Tend the Sprigs",
@@ -9090,6 +9396,56 @@
       }
     ],
     "text_box": "Tweeze deals 3 damage to any target. You may discard a card. If you do, draw a card."
+  },
+  {
+    "key": "ecl.twilight_diviner",
+    "scryfall_id": "40e615a7-93a9-4753-a96c-a18237ab240b",
+    "name": "Twilight Diviner",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Cleric"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Surveil", "count": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {
+              "when": "EnteredOrCastFrom",
+              "zone": "Graveyard",
+              "condition": {
+                "when": "EntersTheBattlefield",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Creature"},
+                    "another": true
+                  }
+                },
+                "per": "Batch"
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": "Remembered",
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "CreateTokenCopy", "of": "Selected"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, surveil 2.\nWhenever one or more other creatures you control enter, if they entered or were cast from a graveyard, create a token that's a copy of one of them. This ability triggers only once each turn."
   },
   {
     "key": "ecl.twinflame_travelers",

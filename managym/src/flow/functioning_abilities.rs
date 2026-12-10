@@ -175,6 +175,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::WasCreated { condition }
         | TriggerCondition::OnceEachTurn { condition }
         | TriggerCondition::FromZone { condition, .. }
+        | TriggerCondition::EnteredOrCastFrom { condition, .. }
         | TriggerCondition::Prepared { condition }
         | TriggerCondition::While { condition, .. } => trigger_condition_zones(condition),
         TriggerCondition::AnyOf(_)

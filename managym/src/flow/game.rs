@@ -1623,6 +1623,25 @@ impl TrackedState {
         &mut self.state.cast_permissions
     }
 
+    /// Link `exiled_object` to `source` (CR 607.2a), stamped with this turn.
+    pub(crate) fn link_exile(
+        &mut self,
+        source: ObjectId,
+        ability_set: crate::state::ability::AbilitySet,
+        exiled_object: ObjectId,
+        return_to: Option<ZoneType>,
+    ) {
+        let turn = self.turn.turn_number;
+        self.exile_links_mut()
+            .push(crate::flow::trigger::ExileLink {
+                source,
+                ability_set,
+                exiled_object,
+                turn,
+                return_to,
+            });
+    }
+
     /// Links from a source to the cards it exiled. Layers read them through
     /// `ExiledWithSource*` watches on the graveyard/exile revision and the
     /// SBA pass through the same slot, so a write advances it.

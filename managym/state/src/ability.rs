@@ -512,6 +512,13 @@ pub enum TriggerCondition {
     WasCast {
         condition: Box<TriggerCondition>,
     },
+    /// "[Subject] enters, if it entered or was cast from [zone]": it moved
+    /// to the battlefield from that zone, or the spell it was (CR 400.7d)
+    /// was cast from there.
+    EnteredOrCastFrom {
+        zone: ZoneType,
+        condition: Box<TriggerCondition>,
+    },
     /// "Whenever you create [a token]": the entering object came into being
     /// as a token (CR 111.1), rather than a card or a resolving spell copy
     /// that becomes a token as it enters (CR 111.12, 608.3f).
@@ -8575,6 +8582,7 @@ impl TriggerCondition {
             | Self::WasCreated { condition }
             | Self::OnceEachTurn { condition }
             | Self::FromZone { condition, .. }
+            | Self::EnteredOrCastFrom { condition, .. }
             | Self::Prepared { condition }
             | Self::InGraveyard { condition }
             | Self::While { condition, .. } => Some(condition),
@@ -8764,6 +8772,7 @@ mod tests {
                 chosen: None,
             },
             Effect::EachPlayerChooses {
+                by_you: false,
                 from: ObjectSelector::Selected,
                 own: false,
                 starting_with_you: false,
@@ -8775,6 +8784,7 @@ mod tests {
                 effects: vec![],
             },
             Effect::EachPlayerChooses {
+                by_you: false,
                 from: ObjectSelector::Selected,
                 own: false,
                 starting_with_you: false,
@@ -8922,6 +8932,7 @@ mod tests {
                 duration: PlayerControlDuration::NextTurn,
             },
             Effect::EachPlayerChooses {
+                by_you: false,
                 from: ObjectSelector::Selected,
                 own: false,
                 starting_with_you: false,

@@ -239,7 +239,7 @@ fn static_play_code(play: &StaticPlay) -> u8 {
             }
         }
         PlayScope::ExiledWithCounter { .. } => 8,
-        PlayScope::ExiledWithSource | PlayScope::Zone { .. } => 12,
+        PlayScope::ExiledWithSource { .. } | PlayScope::Zone { .. } => 12,
     }
 }
 
@@ -817,7 +817,7 @@ impl Game {
         let linked = rules
             .play_permissions
             .iter()
-            .filter(|entry| entry.ability.from == PlayScope::ExiledWithSource)
+            .filter(|entry| matches!(entry.ability.from, PlayScope::ExiledWithSource { .. }))
             .flat_map(|entry| self.state.exiled_with(self.linked_to_printed(entry.source)));
         let marked_play = rules
             .play_permissions
@@ -930,7 +930,7 @@ mod tests {
                             _,
                         ) => 10,
                         (PlayScope::LibraryTop { .. }, None, PlayLimit::OnceEachTurn) => 11,
-                        (PlayScope::ExiledWithSource, None, PlayLimit::OnceEachTurn) => 12,
+                        (PlayScope::ExiledWithSource { .. }, None, _) => 12,
                         shape => panic!("unclassified play permission on {}: {shape:?}", face.name),
                     };
                     assert_eq!(code, expected, "{}", face.name);
