@@ -816,3 +816,11 @@ class SceneInference:
             else torch.distributions.Categorical(logits=logits).sample()
         )
         return int(action.item())
+
+
+def fixed_inference(
+    policy: ScenePolicy, device: torch.device, precision: str
+) -> SceneInference:
+    """Open training inference, compiled where CUDA BF16 forwards allow it."""
+    compiled = device.type == "cuda" and precision == "bf16" and compilation_allowed()
+    return SceneInference(policy, compiled=compiled)

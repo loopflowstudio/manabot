@@ -87,31 +87,38 @@ class SceneSpace:
         live: Sequence[bool],
         action_overflow: str,
     ) -> "SceneRows":
-        packed, errors = self._native_rows(vector, list(live), action_overflow)
-        if errors:
-            raise managym.AgentError(errors[0][2])
+        rows, failures = self.read_slots(vector, live, action_overflow)
+        if failures:
+            raise managym.AgentError(next(iter(failures.values())).message)
+        return rows
+
+    def read_slots(
+        self,
+        vector: managym.VectorEnv,
+        live: Sequence[bool],
+        action_overflow: str,
+    ) -> tuple["SceneRows", dict[int, SceneReadFailure]]:
+        """Return the readable live slots in slot order and the rest by slot."""
+        packed, errors = vector._scene_rows(
+            list(live),
+            _ALL_OFFERS if self.complete_offers else self.settings.max_actions,
+            action_overflow,
+            self.card_frames,
+        )
         batch = PackedScenes(packed)
         rows = tuple(batch.row(i) for i in range(len(batch.scenes)))
         capacity = self.settings.max_actions
         if self.complete_offers:
-            capacity = max(capacity, *(row.action_count for row in rows))
-        return SceneRows(rows, capacity)
+            capacity = max((capacity, *(row.action_count for row in rows)))
+        return SceneRows(rows, capacity), {
+            slot: SceneReadFailure(site, message) for slot, site, message in errors
+        }
 
     def concatenate(self, selections: Sequence["SceneRows"]) -> "SceneRows":
         """Join reads; complete reads each carry their own widest offer set."""
         capacity = max(rows.action_capacity for rows in selections)
         return SceneRows(
             tuple(scene for rows in selections for scene in rows.scenes), capacity
-        )
-
-    def _native_rows(
-        self, vector: managym.VectorEnv, mask: list[bool], action_overflow: str
-    ) -> tuple[_PackedScenes, list[tuple[int, str, str]]]:
-        return vector._scene_rows(
-            mask,
-            _ALL_OFFERS if self.complete_offers else self.settings.max_actions,
-            action_overflow,
-            self.card_frames,
         )
 
     def configure(
@@ -139,20 +146,14 @@ class SceneSpace:
         mask = active.tolist()
 
         with env.guard_decision_rows(slots, mask):
-            packed, errors = self._native_rows(
+            rows, failures = self.read_slots(
                 env.native, mask, self.settings.action_overflow
             )
-        failures = {
-            slot: SceneReadFailure(site, message) for slot, site, message in errors
-        }
         if failures:
             active[list(failures)] = False
             slots = slots[active[slots]]
-        batch = PackedScenes(packed)
-        rows = tuple(
-            batch.row(i) for i in np.searchsorted(np.flatnonzero(active), slots)
-        )
-        return SceneRows(rows, self.settings.max_actions), failures
+        order = np.searchsorted(np.flatnonzero(active), slots)
+        return rows.select(order), failures
 
 
 def _scene_dtype(fields: str, *, real: tuple[str, ...] = ()) -> np.dtype:

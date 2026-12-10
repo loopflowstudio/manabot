@@ -5,7 +5,7 @@ rollout policy both see ordinary acting-viewer observations.
 """
 
 from collections.abc import Callable, Sequence
-from contextlib import nullcontext
+from contextlib import closing, nullcontext
 from dataclasses import dataclass, field, replace
 from functools import partial
 from itertools import islice
@@ -22,11 +22,18 @@ from manabot.backends.torch.arrays import to_numpy
 from manabot.backends.torch.compile import eager_forward
 from manabot.backends.torch.learner import Learner, update_ema
 from manabot.backends.torch.policy import ActorCritic, PolicyInference
+from manabot.backends.torch.scene_policy import (
+    SceneInference,
+    ScenePolicy,
+    fixed_inference,
+)
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig
 from manabot.infra.profiler import Profiler
-from manabot.policy.spans import ObservationSelection
+from manabot.policy.game_input import PolicySpace, rollout_format
+from manabot.policy.spans import BatchRow, ObservationSelection
+from manabot.scene.rows import SceneReadFailure, SceneRow, SceneRows, SceneSpace
 from manabot.sim.search.decision_bucket import (
     SEARCH_GATES,
     DecisionBucket,
@@ -48,6 +55,7 @@ from manabot.training.state.game_errors import (
     GameErrorState,
     GameOutcome,
     RecordAttempt,
+    UnreadableAttempt,
     settle,
 )
 from manabot.training.updates.search_target import (
@@ -71,7 +79,11 @@ from managym.search import (
     restrict_prior,
     rollout_values,
     truncated_action_slots,
+    truncated_row_slots,
 )
+
+type ExitPolicy = ActorCritic | ScenePolicy
+type SearchBatch = managym.ObservationBatch | SceneRows
 
 
 class SearchTeacher(SearchBudget, BaseModel):
@@ -123,12 +135,13 @@ class SearchExit(BaseModel):
         if disclosure != "closed":
             raise ValueError("ExIt needs closed-deck games")
         model = base.model
-        if (
+        # Scene critics are always scalar and history-free.
+        if base.scene is None and (
             model is None
             or model.value_kind != "scalar"
             or model.decision_memory != "none"
         ):
-            raise ValueError("ExIt requires a non-recurrent v11 scalar policy")
+            raise ValueError("ExIt requires a Scene or non-recurrent v11 scalar policy")
         if not isinstance(base.learning, DampedPolicyLearning):
             raise ValueError("ExIt shares the damped-policy Adam schedule")
         if base.behavior != "current-self" or base.learning_seats != "both":
@@ -234,11 +247,28 @@ def _settle_game(
     policy = settings.game_errors
     if policy is None:
         if outcome != "completed":
-            raise RuntimeError(f"ExIt game did not complete: {outcome}")
+            detail = info.get("game_error", "")
+            raise RuntimeError(f"ExIt game did not complete: {outcome} {detail}")
         return state
     setup = game.setup
     complete = outcome == "completed"
-    attempt = GameAttempt(
+    # Scene replays read `scene_settings`; only a capacity receipt needs the
+    # recipe's encoder configuration.
+    observation = (
+        settings.observation
+        if settings.scene is None or outcome == "resource_limit"
+        else None
+    )
+    make_attempt: Callable[..., GameAttempt] = GameAttempt
+    if outcome == "unreadable":
+        assert settings.scene is not None
+        make_attempt = partial(
+            UnreadableAttempt,
+            unreadable_site=info["unreadable_site"],
+            scene_settings=DecisionSettings.from_config(settings.observation),
+            card_frames=settings.scene.card_frames,
+        )
+    attempt = make_attempt(
         stream=slot,
         seed=game.seed,
         seat=actor,
@@ -255,7 +285,7 @@ def _settle_game(
         error=info.get("game_error", outcome) if not complete else None,
         frame_json=info.get("game_error_frame"),
         native_trace=info.get("game_error_trace"),
-        observation=settings.observation,
+        observation=observation,
         valid_samples=len(game.pending) if complete else 0,
         discarded_samples=0 if complete else len(game.pending),
         seconds=perf_counter() - game.started,
@@ -284,22 +314,46 @@ class SelectedRoot:
 
 @dataclass(frozen=True)
 class SearchSelection:
-    batch: managym.ObservationBatch
+    batch: SearchBatch | None  # readable live slots in order
     actions: list[int]
     roots: list[SelectedRoot]
     contested: int
     gate_skipped: int
     prefix_overflows: int
+    unreadable: dict[int, SceneReadFailure]  # Scene decisions the engine refused
+
+
+def evaluate_scene_rows(
+    learner: Learner[ExitPolicy],
+    inference: SceneInference,
+    profiler: Profiler,
+    rows: SceneRows,
+) -> tuple[np.ndarray, np.ndarray]:
+    with profiler.track("forward"), learner.forward_precision():
+        logits, values = inference.evaluate_rows(rows)
+    illegal = np.arange(logits.shape[1]) >= rows.action_counts[:, None]
+    rl.require(
+        torch.from_numpy((np.isfinite(logits) | illegal).all(-1) & np.isfinite(values)),
+        "nonfinite_search_forward",
+        logits=torch.from_numpy(logits),
+        value=torch.from_numpy(values),
+    )
+    return logits, values
 
 
 def evaluate_search_batch(
-    learner: Learner[ActorCritic],
-    inference: PolicyInference,
+    learner: Learner[ExitPolicy],
+    inference: PolicyInference | SceneInference,
     profiler: Profiler,
-    batch: managym.ObservationBatch,
+    batch: SearchBatch,
     *,
     clip_value: bool = True,
 ) -> tuple[np.ndarray, np.ndarray]:
+    if isinstance(batch, SceneRows):
+        assert isinstance(inference, SceneInference)
+        logits, values = evaluate_scene_rows(learner, inference, profiler, batch)
+        return logits, values.clip(-1, 1) if clip_value else values
+    assert isinstance(inference, PolicyInference)
     with (
         profiler.track("forward"),
         eager_forward() if batch.batch_size == 1 else nullcontext(),
@@ -340,24 +394,40 @@ def select_search_roots(
     settings: SearchExit,
     vector: managym.VectorEnv,
     active: list[bool],
-    space: ObservationSpace,
+    space: PolicySpace,
     evaluate_raw: Evaluate,
     rng: np.random.Generator,
     profiler: Profiler,
 ) -> SearchSelection:
     """Draw raw actions and apply the teacher gate before snapshotting any root."""
     teacher = settings.teacher
-    rows = vector.observation_rows()
+    first_legal = settings.self_play.observation.action_overflow == "first-legal"
     live = [slot for slot, enabled in enumerate(active) if enabled]
-    batch = ObservationSelection(space, tuple(rows[slot] for slot in live)).batch
-    logits, raw_values = evaluate_raw(batch)
-    priors = policy_probabilities(logits, batch.action_counts)
-    overflows = (
-        set(truncated_action_slots(vector, rows, active, batch.layout.limits.actions))
-        if settings.self_play.observation.action_overflow == "first-legal"
-        else set()
-    )
     actions = [0] * len(active)
+    unreadable: dict[int, SceneReadFailure] = {}
+    overflows: set[int] = set()
+    if isinstance(space, SceneSpace):
+        batch, unreadable = space.read_slots(
+            vector, active, settings.self_play.observation.action_overflow
+        )
+        live = [slot for slot in live if slot not in unreadable]
+        if not live:
+            return SearchSelection(None, actions, [], 0, 0, 0, unreadable)
+        if first_legal:
+            readable = [
+                enabled and slot not in unreadable
+                for slot, enabled in enumerate(active)
+            ]
+            overflows = set(truncated_row_slots(vector, batch, readable))
+    else:
+        rows = vector.observation_rows()
+        batch = ObservationSelection(space, tuple(rows[slot] for slot in live)).batch
+        if first_legal:
+            capacity = batch.layout.limits.actions
+            overflows = set(truncated_action_slots(vector, rows, active, capacity))
+    logits, raw_values = evaluate_raw(batch)
+    counts = batch.action_counts
+    priors = policy_probabilities(logits, counts)
     contested = 0
     candidates = []
     for row, (slot, prior) in enumerate(zip(live, priors, strict=True)):
@@ -400,7 +470,13 @@ def select_search_roots(
                 if gate(bucket):
                     roots.append(replace(candidate, bucket=bucket))
     return SearchSelection(
-        batch, actions, roots, contested, len(candidates) - len(roots), len(overflows)
+        batch,
+        actions,
+        roots,
+        contested,
+        len(candidates) - len(roots),
+        len(overflows),
+        unreadable,
     )
 
 
@@ -454,7 +530,7 @@ def score_search_roots(
     teacher: SearchTeacher,
     roots: Sequence[DeterminizedRoot],
     evaluate: Evaluate,
-    layout: managym.ObservationLayout,
+    layout: managym.ObservationLayout | SceneSpace,
     profiler: Profiler,
     check: Callable[[], None],
 ) -> list[RolloutValues]:
@@ -480,13 +556,16 @@ def score_search_roots(
             check=check,
             profiler=profiler,
             _turn_limits=limits,
-            _read_turns=turn_reader(layout) if limits is not None else None,
+            # Scene rows carry their turns.
+            _read_turns=turn_reader(layout)
+            if limits is not None and isinstance(layout, managym.ObservationLayout)
+            else None,
         )
 
 
 def start_search_games(
     base: SelfPlay,
-    layout: managym.ObservationLayout,
+    layout: managym.ObservationLayout | SceneSpace,
     size: int,
     seed: int,
 ) -> tuple[managym.VectorEnv, list[GameTrace], dict[str, np.ndarray]]:
@@ -499,9 +578,13 @@ def start_search_games(
         size,
         seed=seed,
         threads=min(size, base.workers),
-        decision_events=layout.policy_history,
+        decision_events=isinstance(layout, managym.ObservationLayout)
+        and layout.policy_history,
     )
-    vector.set_observation_layout(buffers, layout, base.observation.action_overflow)
+    if isinstance(layout, managym.ObservationLayout):
+        vector.set_observation_layout(buffers, layout, base.observation.action_overflow)
+    else:
+        layout.register(vector, buffers)
     if (source := base.deck_source) is not None:
         vector.set_training_decks(
             source.players(),
@@ -561,7 +644,7 @@ def search_game_outcome(
 @torch.no_grad()
 def collect_search_targets(
     settings: SearchExit,
-    learner: Learner[ActorCritic],
+    learner: Learner[ExitPolicy],
     rng: np.random.Generator,
     *,
     seed: int,
@@ -573,7 +656,7 @@ def collect_search_targets(
     base, teacher = settings.self_play, settings.teacher
     agent = learner.agent
     space = agent.observation_space
-    layout = space.layout
+    layout = rollout_format(space)
     profiler = Profiler()
     errors = game_errors if game_errors is not None else GameErrorState()
     size = settings.search_streams
@@ -585,15 +668,46 @@ def collect_search_targets(
 
     with profiler.track("collection"):
         vector, traces, buffers = start_search_games(base, layout, size, seed)
-        with agent.inference_scope(layout=collection_layout(base)) as inference:
+        scope = (
+            closing(fixed_inference(agent, learner.device, learner.precision))
+            if isinstance(agent, ScenePolicy)
+            else agent.inference_scope(layout=collection_layout(base))
+        )
+        # The scope closes here, before the update steps the cached weights.
+        with scope as inference:
             evaluate = partial(evaluate_search_batch, learner, inference, profiler)
             evaluate_raw = partial(evaluate, clip_value=False)
             while any(active):
                 check()
-                live = [i for i, enabled in enumerate(active) if enabled]
                 selected = select_search_roots(
                     settings, vector, active, space, evaluate_raw, rng, profiler
                 )
+                if selected.unreadable:
+                    mask = [slot in selected.unreadable for slot in range(size)]
+                    frames = vector.semantic_decision_frames_json(mask)
+                    actors = vector.current_agent_indices()
+                    for slot, failure in selected.unreadable.items():
+                        game = traces[slot]
+                        errors = _settle_game(
+                            base,
+                            errors,
+                            record_attempt,
+                            game,
+                            slot,
+                            actors[slot],
+                            "unreadable",
+                            {
+                                "game_error_class": managym.AgentError.__name__,
+                                "game_error": failure.message,
+                                "game_error_frame": frames[slot],
+                                "unreadable_site": failure.site,
+                            },
+                        )
+                        game.pending.clear()
+                        active[slot] = False
+                live = [i for i, enabled in enumerate(active) if enabled]
+                if not live:
+                    continue
                 roots = determinize_search_roots(
                     vector, traces, selected.roots, teacher.world_count, profiler, check
                 )
@@ -608,11 +722,19 @@ def collect_search_targets(
                 searched += len(roots)
                 if roots:
                     batch = selected.batch
-                    compact = batch.gather(
-                        [(batch, item.decision.row) for item in roots]
-                    )
-                    for row, (item, result) in enumerate(
-                        zip(roots, scores, strict=True)
+                    assert batch is not None
+                    observations: list[BatchRow] | list[SceneRow]
+                    if isinstance(batch, SceneRows):
+                        observations = [
+                            batch.scenes[item.decision.row] for item in roots
+                        ]
+                    else:
+                        compact = batch.gather(
+                            [(batch, item.decision.row) for item in roots]
+                        )
+                        observations = [(compact, row) for row in range(len(roots))]
+                    for item, result, observation in zip(
+                        roots, scores, observations, strict=True
                     ):
                         decision, root = item.decision, item.root
                         game = traces[decision.slot]
@@ -633,7 +755,7 @@ def collect_search_targets(
                                 actions=decision.actions,
                                 values=result.values,
                                 raw_value=decision.raw_value,
-                                observation=(compact, row),
+                                observation=observation,
                                 viewer=root.viewer,
                                 played_action=action,
                                 decision_index=len(game.actions),
@@ -725,8 +847,8 @@ def collect_search_targets(
 
 def search_exit_step(
     settings: SearchExit,
-    learner: Learner[ActorCritic],
-    ema: ActorCritic | None,
+    learner: Learner[ExitPolicy],
+    ema: ExitPolicy | None,
     counts: Counts,
     rng: np.random.Generator,
     *,
