@@ -3,12 +3,18 @@
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from functools import partial
 import random
 from time import perf_counter
 
 from manabot.eval.forge.decks import ScheduledPair
-from manabot.eval.forge.protocol import SeatId
-from manabot.eval.forge.seats import EvaluationSeat, NativeChoice, heuristic_seat
+from manabot.eval.forge.protocol import DEFAULT_GAME_SECONDS, GameRequest, SeatId
+from manabot.eval.forge.seats import (
+    EvaluationSeat,
+    NativeChoice,
+    SearchMetrics,
+    heuristic_seat,
+)
 from manabot.eval.forge.translate import MAX_SUBDECISIONS, PublicIds, match_offers
 from manabot.infra.confidence import wilson_interval
 from managym import (
@@ -22,7 +28,6 @@ from managym import (
 )
 from managym._managym import _build_external_position
 
-MAX_GAME_SECONDS = 120
 U64_MASK = 2**64 - 1
 COMBAT = (ActionSpaceEnum.DECLARE_ATTACKER, ActionSpaceEnum.DECLARE_BLOCKER)
 
@@ -210,7 +215,7 @@ def _reconstructed_choice(
     _measure_input_loss(obs, rebuilt, counts)
     _measure_stack_ability_agreement(obs, rebuilt, ids, loss.opaque_stack_ids, counts)
     joined = _join(env, obs, rebuilt, ids)
-    rebuilt_slot = choose(branch, rebuilt, sample_seed)
+    rebuilt_slot = choose(branch, rebuilt, sample_seed, loss=loss)
     return counts.compare(
         obs, live_slot, rebuilt_slot, len(rebuilt.action_space.actions), joined
     )
@@ -300,7 +305,7 @@ def _declare(
         if declarer is None or declarer in declarations:
             break
         slot = (
-            choose(branch, row, _combat_seed(batch_seed, declarer))
+            choose(branch, row, _combat_seed(batch_seed, declarer), loss=loss)
             if len(actions) > 1
             else 0
         )
@@ -343,6 +348,7 @@ class ControlGame:
             "seat": self.seat,
             "arm": self.arm,
             "outcome": self.outcome,
+            "opening": self.opening,
             "decisions": self.decisions.receipt(),
         }
 
@@ -350,24 +356,28 @@ class ControlGame:
 def _game(
     policy: EvaluationSeat,
     setup: GameSetup,
-    seed: int,
-    seat: SeatId,
+    request: GameRequest,
     deck_id: str,
     *,
-    reconstruct: bool,
+    arm: str,
+    search: SearchMetrics | None,
 ) -> ControlGame:
+    reconstruct = arm == "rebuilt"
+    seed, seat = request.seed, request.seat
     env = policy.env(seed & U64_MASK)
     obs, _ = env.reset(setup)
     opening = env.state_digest()
-    live = policy.open_game()
-    rebuilt = policy.open_game()
+    deadline = perf_counter() + request.game_timeout_seconds
+    live = partial(
+        policy.open_game(metrics=None if reconstruct else search), deadline=deadline
+    )
+    rebuilt = partial(policy.open_game(metrics=search), deadline=deadline)
     opponent = heuristic_seat()
     rng = random.Random(seed & U64_MASK)
     counts = Decisions()
     batch: dict[int, Declaration] = {}
     batch_at = None
     batch_seed = 0
-    deadline = perf_counter() + MAX_GAME_SECONDS
     while not obs.game_over and perf_counter() < deadline:
         if obs.agent.player_index == seat:
             sample_seed = rng.getrandbits(64)
@@ -411,25 +421,35 @@ def _game(
         deck_id,
         seed,
         seat,
-        "rebuilt" if reconstruct else "live",
+        arm,
         outcome,
         counts,
         opening,
     )
 
 
-def play_control(pairs: Sequence[ScheduledPair], policy: EvaluationSeat) -> dict:
+def play_control(
+    pairs: Sequence[ScheduledPair],
+    policy: EvaluationSeat,
+    *,
+    game_seconds: int = DEFAULT_GAME_SECONDS,
+) -> dict:
     started = perf_counter()
     games: list[ControlGame] = []
+    search = {
+        arm: SearchMetrics() if policy.search is not None else None
+        for arm in ("live", "rebuilt")
+    }
     for pair in pairs:
-        for request in pair.games():
-            seed, seat = request.seed, request.seat
+        for request in pair.games(game_timeout_seconds=game_seconds):
             setup = policy.setup(request, control=True)
-            live = _game(policy, setup, seed, seat, pair.deck_id, reconstruct=False)
-            rebuilt = _game(policy, setup, seed, seat, pair.deck_id, reconstruct=True)
+            live, rebuilt = (
+                _game(policy, setup, request, pair.deck_id, arm=arm, search=search[arm])
+                for arm in ("live", "rebuilt")
+            )
             if live.opening != rebuilt.opening:
                 raise RuntimeError(
-                    f"control opening did not reproduce for {seed=} {seat=}"
+                    f"control opening did not reproduce for seed={request.seed} seat={request.seat}"
                 )
             games.extend((live, rebuilt))
 
@@ -438,7 +458,7 @@ def play_control(pairs: Sequence[ScheduledPair], policy: EvaluationSeat) -> dict
 
     arms = {}
     counts = Decisions()
-    for arm in ("live", "rebuilt"):
+    for arm, metrics in search.items():
         outcomes = Counter(g.outcome for g in games if g.arm == arm)
         points = outcomes["win"] + outcomes["draw"] / 2
         terminal = sum(outcomes.values()) - outcomes["timeout_draw"]
@@ -447,6 +467,8 @@ def play_control(pairs: Sequence[ScheduledPair], policy: EvaluationSeat) -> dict
             "win_rate": points / terminal if terminal else None,
             "wilson_95_ci": wilson_interval(points, terminal) if terminal else None,
         }
+        if metrics is not None:
+            arms[arm]["search"] = metrics.receipt()
     for game in games:
         counts.add(game.decisions)
 

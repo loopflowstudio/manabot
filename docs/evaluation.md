@@ -1918,7 +1918,9 @@ Setup verifies the release SHA-256, compiles the controller and indexes Forge's
 card catalog under `~/.cache/manabot/forge/2.0.16/`. Each pair plays both seats
 with identical main decks. The runner prints the JSON receipt, writes it to
 `--out`, and sends JVM diagnostics to a sibling `.forge.log` file. The worker
-uses a 1536 MiB heap cap and a 30-second decision timeout.
+uses a 1536 MiB heap cap and a 30-second decision timeout. The seed-42
+four-game smoke finished 1–3 with 201 bridged decisions, zero fallbacks and
+zero translation errors.
 
 - **Checkpoint.** Pass `--seat checkpoint --checkpoint PATH` for a local
   safetensors policy. The runner admits the decks, uses the saved mana settings
@@ -1932,9 +1934,6 @@ uses a 1536 MiB heap cap and a 30-second decision timeout.
   to `closed`. Use `--decklists open` for open disclosure. Forge's Monte Carlo
   setting is `--forge-mc off` by default and also accepts `on` or `max`.
 
-The seed-42 four-game smoke finished 1–3 with 201 bridged decisions, zero
-fallbacks and zero translation errors.
-
 ### Reconstruction control
 
 Add `--control` to play the same seat against `native-v4` inside Managym.
@@ -1942,14 +1941,18 @@ Each seating plays twice from the same opening, once on the live game and
 once choosing from reconstructed positions. Both choices use the same
 sampling seed. Combat is reconstructed once per declaration and matched by
 creature and target. Use the same deck suite, pair count and seed as the Forge
-run to reproduce its schedule. The control runs without a JVM. Only
-`fdn-trophies` needs the cached Forge card catalog.
+run to reproduce its schedule. The control runs without a JVM. The built-in
+`smoke-fdn` deck needs no Forge cache. Artifact-backed suites use the cached
+Forge card catalog.
 
 `rebuilt_minus_live_win_rate` compares deals that finished in both arms.
 `action_agreement` counts projected choices that select the same live action.
 An unmatched choice counts as a disagreement. A failed projection is outside
 that denominator. Both use the live policy to continue and appear in
-`decisions.live_only`.
+`decisions.live_only`, as do standalone payment or targeting continuations
+without a Forge prompt. When measuring search, the rebuilt arm's search tally
+covers projected decisions only. Its elapsed time also includes the live
+choices used for action agreement and as fallback when projection fails.
 
 For every rebuilt non-spell stack item resolved to a native ability, the
 control arm checks its resolved `ability_index` against the live stack object
@@ -1961,7 +1964,7 @@ Any mismatch indicates a wrong ability match rather than an opaque stub.
 ### Fidelity metrics and limits
 
 - **Score.** A win scores one point and a terminal draw scores half a point.
-  The 120-second game limit produces a separate `timeout_draws` count excluded
+  Games that exceed the game clock count as `timeout_draws` and are excluded
   from the win rate and Wilson interval. Forge uses one random stream for
   shuffles and AI choices. It checks opening hands, library order and starting
   player locally across swapped seats. A paired bootstrap interval requires
@@ -2014,9 +2017,64 @@ Any mismatch indicates a wrong ability match rather than an opaque stub.
   knowledge, hidden library order, recent events, decision history and the
   identities behind cast counts. `_build_external_position` returns the rebuild
   loss (opaque stack item IDs and whether the root continuation is truncated)
-  alongside the rebuilt environment so future search can skip only roots with
-  loss. The harness supports single games with raw policies. Search remains a
-  follow-up.
+  alongside the rebuilt environment so search skips only roots with genuine
+  loss. Forge remains the match referee, not a rules oracle. The harness
+  supports single games with swapped seats, not sideboarding or Etude replay
+  storage.
+
+### Search benchmark
+
+To search over determinized worlds, use a checkpoint that supports search
+with `--search flat_mirror --decklists open`. Measure search lift against
+`--search none --decklists open` with the same checkpoint, precision, game
+clock and deck schedule. Report raw open minus raw closed separately as the
+deck disclosure effect.
+
+```sh
+uv run python -m manabot.eval.forge.run \
+  --seat checkpoint \
+  --checkpoint .runs/tla_fdn_champion/00000200-raw.safetensors \
+  --search flat_mirror --decklists open \
+  --deck-suite fdn-trophies --pairs 1 --seed 60401 \
+  --out .runs/forge-fdn-search.json
+```
+
+To run the corresponding native control, use the same arguments with
+`--control` and a separate output path. Both receipts record each leg's
+`opening` digest. Forge hashes the starting seat and both ordered hands and
+libraries before mulligans. Pair raw-open and search-open on
+`(deck_id, seed, seat)` when both seats have terminal results and matching
+digests across arms. For older Forge receipts without a digest, report an
+unpaired interval.
+
+| Option | Meaning |
+| --- | --- |
+| `--deck-suite` | `smoke-fdn` repeats an offline Foundations deck. `fdn-trophies` and `tla-trophies` sample distinct held-out human mains from the pinned FDN and TLA corpora. `random-pools` alternates FDN and TLA, building a deterministic two-color main from 23 screened held-out spells and 17 basic lands apportioned by mana requirements. |
+| `--precision` | `auto` (the checkpoint's recommended evaluation precision), `float32`, or `bf16`. |
+| `--search` | `none` (default) or `flat_mirror`. Search requires a compatible checkpoint and open decklists, and does not accept `--deterministic`. |
+| `--search-budget` | Optional total rollout budget per searched decision. By default each retained offer gets `32` worlds. |
+| `--search-depth` | Maximum rollout depth in plies (default `48`). Search also stops at the next turn boundary. |
+| `--search-beta` | Regularization weight (default `0.05`). |
+| `--search-threads` | Native rollout threads per call (default `1`). |
+| `--game-seconds` | Per-game wall-clock limit in Forge and the native control (default `600`, valid range `1..3600`). The Foundations pilot used `120` seconds. Report timeout counts next to win rates. |
+
+The search arm uses the [u1868 end-of-turn settings](../experiments/reports/search_u1868_meta.md)
+with the `no_mana_payment` gate and a root prior floor of `0.01`. Native
+sub-decisions within one Forge prompt share a 25-second decision clock.
+The floor gate takes the highest-prior action when only one clears the floor.
+Other skips and search failures use the raw policy. `search.skipped_reasons`
+distinguishes prior gates (`floor-skip` and `single-retained`), the mana-payment
+gate (`gate-skip`), `action-overflow`, `search-timeout` and
+`search-unavailable:<reason>`.
+
+Forge and the rebuilt control also record `opaque-stack` when the bridge
+reports unresolved stack abilities, and `truncated-continuation` when the
+bridge omits the rest of a resolving effect. Executable rebuilt stack abilities
+remain eligible for search. The native control reports search telemetry
+separately for live and rebuilt play.
+
+The [Forge benchmark report](../experiments/reports/forge_champion_search_eval.md)
+gives measured search counts, skip reasons and throughput for both sets.
 
 ## Open direction
 
@@ -2069,7 +2127,9 @@ replays, and deliver results through Etude.
 - **External Forge bridge (`manabot.eval.forge`, internal)** owns the referee
   connection, action translation and native reconstruction control. Managym
   owns position reconstruction and rebuild-loss reporting through its private
-  `_build_external_position` binding.
+  `_build_external_position` binding. The search benchmark extension reuses
+  `SearchArm` and `flat_mirror_choice` from `manabot.eval.search_benchmark`.
+  The bridge stays outside `PUBLIC_MODULES` and Etude's tournament schema.
 - **Evidence and replay (`manabot.sim.card_evidence`, `manabot.sim.replay`):**
   `LegContext` (wire format for `record.context["evaluation"]`), `GameEvidence`,
   in-memory `capture_record_evidence` and `encode_evidence`, `ReplayReceipt`,
