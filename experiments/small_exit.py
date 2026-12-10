@@ -5,13 +5,14 @@ Transformer Scene policy (5.78M params, 5x32 BF16-aligned heads, `ema=0.99`
 with warmup):
 
 1. `anchor`: Train two independent warm `u400` anchors (`81001`, `81002`)
-   packed on one RunPod L40S, exporting raw, EMA, and learner milestones.
+   packed on one Colab host (`colab-g4-s8` preferred, `colab-l4-4x-s2`
+   fallback), exporting raw, EMA, and learner milestones.
 2. `probe`: Measure throughput (labels/s, updates/hr, phase breakdown, RSS,
-   VRAM, GPU util) and compare `rp-l40s-s6` vs `rp-pro6000-s8` across stream
+   VRAM, GPU util) on Colab (`colab-g4-s8` / `colab-l4-4x-s2`) across stream
    counts (`64/128/192/256`) and rollout mana (`auto` vs `manual`).
 3. `train`: Run 6 active hours of matched equal-wall-time and equal-dollar
    training across 3 arms (`pure-rl`, `exit-hybrid`, `exit-pure`) x 2 seeds
-   packed onto one GPU, saving hourly active-time milestones (`1h..6h`).
+   packed onto Colab, saving hourly active-time milestones (`1h..6h`).
 4. `evaluate`: Score `0h..6h` curves vs `native-v4` and `2h/4h/6h` direct
    head-to-head on held-out closed-deck TLA deals (64 deals/pair; 128 deals
    at the 6h endpoint).
@@ -109,25 +110,30 @@ DEFAULT_BATCH_ROOTS = 2048
 DEFAULT_TARGET_BETA = 0.10
 DEFAULT_ROLLOUT_MANA_PAYMENT: Literal["auto", "manual"] = "auto"
 
-# Stage 1 (anchor): 2 seeds packed on 1 rp-l40s-s6 ($1.09/hr), dollar-only cap
-# so Etude pools 2 x $1.80 = $3.60 (~3.3h shared wall window for ~2.2h active).
+# Stage 1 (anchor): 2 seeds packed on 1 colab-g4-s8 (80 GiB VRAM, 100 GiB RAM,
+# 16 vCPUs) or 1 colab-l4-4x-s2 fallback (21 GiB VRAM, 48 GiB RAM, 12 vCPUs).
+# Set explicit max_hours and max_attempts=6 for clean Colab exit-75 resumes.
 ANCHOR_RESOURCES = Resources(vram_gb=8, ram_gb=12, vcpus=6)
+ANCHOR_MAX_HOURS = 5.0
 ANCHOR_MAX_USD = Decimal("1.80")
+COLAB_MAX_ATTEMPTS = 6
 
-# Stage 2 (probe): exclusive host timing probe (~15-25 min actual; 2h min window).
+# Stage 2 (probe): exclusive Colab host timing probe (~15-25 min actual; 2h window).
 PROBE_MAX_HOURS = 2.0
-PROBE_L40S_MAX_USD = Decimal("2.45")
-PROBE_BLACKWELL_MAX_USD = Decimal("5.60")
+PROBE_MAX_USD = Decimal("2.45")
 
-# Stage 3 (train): Plan A packs all 6 runs (2 seeds x 3 arms) onto 1 rp-l40s-s6
-# ($1.09/hr): 6 x $1.30 = $7.80 pooled (~7.15h shared wall window for 6.0h active).
-# Switch to Plan B (2 x rp-l40s-s6, 3 arms/pod, 4 vCPUs/arm, $2.50/run) or
-# Plan C (1 x rp-pro6000-s8, 6 arms/pod, 9 GiB RAM/arm) if Stage 2 telemetry
-# warrants more vCPUs or RAM per arm.
-TRAIN_RESOURCES_PLAN_A = Resources(vram_gb=6, ram_gb=7, vcpus=2)
-TRAIN_MAX_USD_PLAN_A = Decimal("1.30")
-TRAIN_RESOURCES_PLAN_B = Resources(vram_gb=12, ram_gb=14, vcpus=4)
-TRAIN_MAX_USD_PLAN_B = Decimal("2.50")
+# Stage 3 (train): Colab-only placement (no RunPod).
+# - g4-6arm (default): pack all 6 runs (2 seeds x 3 arms) onto 1 colab-g4-s8
+#   (80 GiB VRAM, 100 GiB RAM, 16 vCPUs -> 10 GiB VRAM, 14 GiB RAM, 2 vCPUs/arm).
+# - g4-3arm: 2 x colab-g4-s8 (3 arms/pod = 1 seed/pod, 5 vCPUs & 28 GiB RAM/arm).
+# - l4-3arm (fallback): 2 x colab-l4-4x-s2 (3 arms/pod = 1 seed/pod, 4 vCPUs & 14 GiB RAM/arm).
+TRAIN_MAX_HOURS = 8.0
+TRAIN_RESOURCES_G4_6ARM = Resources(vram_gb=10, ram_gb=14, vcpus=2)
+TRAIN_MAX_USD_G4_6ARM = Decimal("1.50")
+TRAIN_RESOURCES_G4_3ARM = Resources(vram_gb=20, ram_gb=28, vcpus=5)
+TRAIN_MAX_USD_G4_3ARM = Decimal("2.50")
+TRAIN_RESOURCES_L4_3ARM = Resources(vram_gb=6, ram_gb=14, vcpus=4)
+TRAIN_MAX_USD_L4_3ARM = Decimal("2.00")
 
 # Stage 4 (evaluate): closed-deck TLA trophy deals in BF16.
 CURVE_DEALS = range(64)
@@ -206,9 +212,7 @@ class Config(tla_trophy.Config):
     updates: int = Field(default=ANCHOR_UPDATE, ge=1)
     checkpoint_every: int = Field(default=ANCHOR_CHECKPOINT_EVERY, ge=1)
     checkpoint_every_seconds: float | None = Field(default=None, gt=0)
-    max_training_seconds: float | None = Field(
-        default=None, gt=0, allow_inf_nan=False
-    )
+    max_training_seconds: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     teacher: SearchTeacher = TEACHER
     rollout_mana_payment: Literal["auto", "manual"] = DEFAULT_ROLLOUT_MANA_PAYMENT
     search_probability: float = Field(default=DEFAULT_SEARCH_PROBABILITY, gt=0, le=1)
@@ -333,7 +337,9 @@ def train(config: Config) -> None:
     with track(clocks=CLOCKS, config=config, strict=True) as run:
         base = settings(config)
         if not config.fixture:
-            base = base.model_copy(update={"pretrained": run.input("anchor.safetensors")})
+            base = base.model_copy(
+                update={"pretrained": run.input("anchor.safetensors")}
+            )
         if (
             config.checkpoint_every_seconds is not None
             and "checkpoint_every_seconds" in SelfPlay.model_fields
@@ -391,7 +397,7 @@ def training_jobs(
     revision: str | None = None,
     stage: Stage = "anchor",
     fixture: bool = False,
-    placement: Literal["l40s-6arm", "l40s-3arm", "blackwell"] = "l40s-6arm",
+    placement: Literal["g4-6arm", "g4-3arm", "l4-3arm"] = "g4-6arm",
 ) -> list[TrainingJob[Config]]:
     """Declare Stage 1 warm anchors, Stage 2 hardware probe, or Stage 3 6h trial."""
     from experiments.small_exit import Config, train
@@ -431,9 +437,9 @@ def training_jobs(
                 extras=() if fixture else ("artifacts",),
                 environment=_env_vars(1 if fixture else full.threads, fixture=fixture),
                 resources=None if fixture else ANCHOR_RESOURCES,
-                max_hours=None,
+                max_hours=ANCHOR_MAX_HOURS,
                 max_usd=ANCHOR_MAX_USD,
-                max_attempts=1,
+                max_attempts=COLAB_MAX_ATTEMPTS,
             )
         ]
 
@@ -459,13 +465,10 @@ def training_jobs(
             workers=4,
             threads=2,
         )
-        probe_cap = (
-            PROBE_BLACKWELL_MAX_USD if placement == "blackwell" else PROBE_L40S_MAX_USD
-        )
         probe_name = (
-            "throughput-probe-blackwell"
-            if placement == "blackwell"
-            else "throughput-probe-l40s"
+            "throughput-probe-colab-l4"
+            if placement == "l4-3arm"
+            else "throughput-probe-colab-g4"
         )
         return [
             TrainingJob(
@@ -486,23 +489,23 @@ def training_jobs(
                 environment=_env_vars(1 if fixture else full.threads, fixture=fixture),
                 resources=None,
                 max_hours=PROBE_MAX_HOURS,
-                max_usd=probe_cap,
-                max_attempts=1,
+                max_usd=PROBE_MAX_USD,
+                max_attempts=3,
             )
         ]
 
     # Stage 3: matched 6-hour equal-wall-time and equal-dollar trial (2 seeds x 3 arms).
-    if placement == "l40s-3arm":
-        resources = TRAIN_RESOURCES_PLAN_B
-        cap = TRAIN_MAX_USD_PLAN_B
+    if placement == "g4-3arm":
+        resources = TRAIN_RESOURCES_G4_3ARM
+        cap = TRAIN_MAX_USD_G4_3ARM
         workers = 4
-    elif placement == "blackwell":
-        resources = Resources(vram_gb=8, ram_gb=9, vcpus=2)
-        cap = Decimal("2.95")
-        workers = 2
+    elif placement == "l4-3arm":
+        resources = TRAIN_RESOURCES_L4_3ARM
+        cap = TRAIN_MAX_USD_L4_3ARM
+        workers = 4
     else:
-        resources = TRAIN_RESOURCES_PLAN_A
-        cap = TRAIN_MAX_USD_PLAN_A
+        resources = TRAIN_RESOURCES_G4_6ARM
+        cap = TRAIN_MAX_USD_G4_6ARM
         workers = 2
 
     jobs: list[TrainingJob[Config]] = []
@@ -553,9 +556,9 @@ def training_jobs(
                         1 if fixture else full.threads, fixture=fixture
                     ),
                     resources=None if fixture else resources,
-                    max_hours=None,
+                    max_hours=TRAIN_MAX_HOURS,
                     max_usd=cap,
-                    max_attempts=1,
+                    max_attempts=COLAB_MAX_ATTEMPTS,
                 )
             )
     return jobs

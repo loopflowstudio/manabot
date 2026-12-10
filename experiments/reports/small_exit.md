@@ -1,6 +1,6 @@
 # Small-Model Scene ExIt vs. Pure RL on TLA
 
-> **Status: Design only (awaiting approval and sibling task `15c5b2` Scene search parity).** No GPUs have been rented and no runs have been launched.
+> **Status: Approved — running Stage 1 on Colab.** Hardware updated to Colab-only (`colab-g4-s8` preferred, `colab-l4-4x-s2` fallback; no RunPod). Stage 1 `u400` anchors launching now while PR #1013 (`15c5b2` Scene search parity) finishes CI/merge.
 
 Can online Expert Iteration (ExIt) beat pure damped-policy self-play at **equal wall time and equal dollar cost** on a compact Scene model where search rollouts are fast? This design compares `pure-rl`, `exit-hybrid`, and `exit-pure` over 6 active hours on two independent seeds of a **5.78M-parameter `w160l8-p4` RMSNorm+SwiGLU Scene Transformer** (`ema=0.99` with warmup), after measuring exact small-model Scene ExIt throughput and L40S-vs-Blackwell packing economics in a short probe. The entire four-stage study fits comfortably under **$25** (**~$12.35** expected settled spend under 6-arm L40S packing, or **~$19.45** under 3-arm L40S packing if vCPU contention requires 4 vCPUs/arm).
 
@@ -90,6 +90,10 @@ doppler run -p manabot -c prd -- doppler run -p loopflow -c prd -- \
   uv run etude launch experiments/small_exit.py --stage anchor --rent rp-l40s-s6 --quote
 ```
 
+## Operational log
+
+- **2026-12-11:** Design approved with one operational hardware change (keeping the same scientific question, model, teacher, and equal-active-time matching): run all training stages on Colab only (`colab-g4-s8` preferred, `colab-l4-4x-s2` fallback; no RunPod). Added `max_hours` (`5.0` anchor / `2.0` probe / `8.0` train) and `max_attempts=6` for clean Colab `exit 75` resumes, and switched Stage 2–3 placements to `g4-6arm` / `g4-3arm` / `l4-3arm`.
+
 ## Results
 
-*Pending approval, sibling task `15c5b2`, and Stage 0–4 execution.*
+*Stage 1 launching on `colab-g4-s8`; Stages 0/2/3/4 follow once PR #1013 lands.*
