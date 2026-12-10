@@ -2328,6 +2328,8 @@ pub enum ObjectProperty {
     /// How many mana symbols of this color its mana cost has, a hybrid symbol
     /// counted once (CR 107.4e, 700.5). A permanent reads its copiable cost.
     ManaSymbols(Color),
+    /// The spell’s current chosen X, or its last value on the stack (CR 608.2h).
+    AnnouncedX,
 }
 
 #[derive(
@@ -2554,6 +2556,7 @@ pub enum ArithmeticOp {
     DivUp,
     Min,
     Max,
+    Pow,
 }
 
 #[derive(
@@ -2792,7 +2795,7 @@ pub enum PaymentCost {
     },
     /// "Pay life equal to [value]", read when the ability resolves (ward's
     /// "Pay life equal to this creature's power"); a negative value owes
-    /// nothing (CR 107.1b). Resolving costs only: fixed prices use `Life`.
+    /// nothing (CR 107.1b). Spell additional costs may read the announced X.
     LifeValue(Box<EffectValue>),
     Discard,
     /// Discard a card from hand matching the predicate.
@@ -3777,6 +3780,9 @@ pub struct Modes {
     pub up_to: Option<EffectValue>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub unchosen: bool,
+    /// The same printed bullet may be chosen multiple times (CR 700.2d).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub allow_repeat: bool,
     /// "Choose one that hasn't been chosen this turn" (CR 700.2): the same
     /// record as `unchosen`, forgotten at end of turn.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -3822,6 +3828,7 @@ impl Modes {
             up_to,
             unchosen,
             unchosen_this_turn,
+            allow_repeat: _,
             when_kicked,
             costs: _,
         } = self;
@@ -5749,7 +5756,7 @@ pub struct TargetRequirement {
     /// this clause's targets (CR 601.2c, 608.2b). Read from the controller
     /// and the announced X alone.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub total_mana_value_at_most: Option<EffectValue>,
+    pub total_mana_value_at_most: Option<Box<EffectValue>>,
     /// "Target creature of an opponent's choice": the controller's opponent
     /// chooses this clause's targets as the ability is activated; legality
     /// is still from the controller's side (CR 115.4).
@@ -5758,7 +5765,7 @@ pub struct TargetRequirement {
     /// CR 601.2d / 602.2b: total amount divided among this clause's chosen
     /// targets during announcement (at least 1 per target).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub division: Option<EffectValue>,
+    pub division: Option<Box<EffectValue>>,
     /// How each target of this clause must stand to the targets of an
     /// earlier clause ("other targets", "attached to that creature",
     /// "controlled by different players").
@@ -8103,6 +8110,10 @@ impl EffectValue {
         self.arithmetic(ArithmeticOp::Mul, right)
     }
 
+    pub fn pow(self, exponent: impl Into<Self>) -> Self {
+        self.arithmetic(ArithmeticOp::Pow, exponent)
+    }
+
     pub fn div_down(self, divisor: impl Into<Self>) -> Self {
         self.arithmetic(ArithmeticOp::DivDown, divisor)
     }
@@ -8496,7 +8507,7 @@ impl TriggerCondition {
         };
         if predicate.source_relation == Some(crate::predicate::SourceRelation::ChosenName) {
             predicate.source_relation = None;
-            predicate.named = Some(name.to_owned());
+            predicate.named = Some(name.into());
         }
     }
 

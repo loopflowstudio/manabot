@@ -1426,6 +1426,10 @@ pub enum ReplacementEffect {
         on: EntryScope,
         kind: CounterKind,
         count: EffectValue,
+        /// Set the entering tap state as part of this same replacement,
+        /// independently of later changes to the counters.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        tapped_if: Option<Box<Condition>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
     },
@@ -1433,10 +1437,14 @@ pub enum ReplacementEffect {
     /// controller would lose as a step or phase ends becomes red instead
     /// (CR 106.4, 614.1a). Read by `Game::clear_mana_pools`.
     UnspentManaBecomesRed,
-    /// Replace a positive placement on a matching permanent you control with
+    /// Replace a positive placement on a matching permanent with
     /// `count * multiplier + additional` counters. Entry counters are placements
     /// too (CR 122.6). `None` matches every counter kind.
     ModifyCounters {
+        /// Who controls the permanent receiving the counters, relative to the source.
+        #[author(default = Actor::You)]
+        #[serde(skip_serializing_if = "Actor::is_you")]
+        controlled_by: Actor,
         /// Only placements caused by effects, including replacement effects
         /// applied to an original cost or turn action (CR 614.16).
         effects_only: bool,
@@ -4137,7 +4145,11 @@ impl PrintedCharacteristics {
     }
 
     pub fn spell_effects_for_modes(&self, chosen: &[usize]) -> Vec<Effect> {
-        self.spell_effects_in_modes(chosen).cloned().collect()
+        // Counted first: collecting the flattened iterator regrows large effects.
+        let selected = self.spell_effects_in_modes(chosen);
+        let mut effects = Vec::with_capacity(selected.clone().count());
+        effects.extend(selected.cloned());
+        effects
     }
 
     /// The announced spell's program, borrowing its effects for inspection.

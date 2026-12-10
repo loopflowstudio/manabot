@@ -324,6 +324,7 @@ fn carth_modifiers_stack_and_the_combined_payment_is_replaced_once() {
             let source = card_of(&s, ogre);
             s.game_mut().state[source].replacement_effects.push(
                 ReplacementEffect::ModifyCounters {
+                    controlled_by: managym::state::ability::Actor::You,
                     effects_only: false,
                     kind: Some(CounterKind::Loyalty),
                     predicate: CardPredicate {

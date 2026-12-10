@@ -66,6 +66,28 @@
     "text_box": "This creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)"
   },
   {
+    "key": "sos.ajanis_response",
+    "scryfall_id": "9cd1417a-badc-4abd-a8ca-5b31f85c1072",
+    "name": "Ajani's Response",
+    "mana_cost": "{4}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "target": {"Matching": {"predicate": {"tapped": true, "card_type": "Creature"}}},
+        "change": {"Reduce": {"amount": {"Generic": 3}}}
+      }
+    ],
+    "text_box": "This spell costs {3} less to cast if it targets a tapped creature.\nDestroy target creature."
+  },
+  {
     "key": "sos.ambitious_augmenter",
     "scryfall_id": "85629088-2007-4db5-9397-bac12a3d7498",
     "name": "Ambitious Augmenter",
@@ -153,6 +175,51 @@
       }
     ],
     "text_box": "Converge — Archaic's Agony deals X damage to target creature, where X is the number of colors of mana spent to cast this spell. Exile cards from the top of your library equal to the excess damage dealt to that creature this way. You may play those cards until the end of your next turn."
+  },
+  {
+    "key": "sos.artistic_process",
+    "scryfall_id": "bce9d933-be58-4301-beb4-07b04d0b69f0",
+    "name": "Artistic Process",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Modal",
+        "modes": [
+          [
+            {
+              "effect": "DealDamage",
+              "amount": 6,
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+            }
+          ],
+          [
+            {
+              "effect": "DealDamage",
+              "amount": 2,
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                }
+              }
+            }
+          ],
+          [
+            {"effect": "CreateToken", "token": "token.blue_red_elemental", "count": 1},
+            {
+              "effect": "ApplyContinuous",
+              "affected": "CreatedThisWay",
+              "modification": {"AddKeywords": ["haste"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        ]
+      }
+    ],
+    "text_box": "Choose one —\n• Artistic Process deals 6 damage to target creature.\n• Artistic Process deals 2 damage to each creature you don't control.\n• Create a 3/3 blue and red Elemental creature token with flying. It gains haste until end of turn."
   },
   {
     "key": "sos.berta_wise_extrapolator",
@@ -288,6 +355,59 @@
     "text_box": "This creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)"
   },
   {
+    "key": "sos.borrowed_knowledge",
+    "scryfall_id": "a3226e14-554d-47c9-b8b6-dfeb53cc41ba",
+    "name": "Borrowed Knowledge",
+    "mana_cost": "{2}{W}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Modal",
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {"effect": "DiscardHand", "who": "You"},
+                {
+                  "effect": "DrawCards",
+                  "count": {
+                    "value": "Player",
+                    "who": {"TargetClause": 0},
+                    "quantity": "CardsInHand"
+                  }
+                }
+              ]
+            }
+          ],
+          [
+            {"effect": "DiscardHand", "who": "You"},
+            {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}}
+          ]
+        ]
+      }
+    ],
+    "text_box": "Choose one —\n• Discard your hand, then draw cards equal to the number of cards in target opponent's hand.\n• Discard your hand, then draw cards equal to the number of cards discarded this way."
+  },
+  {
+    "key": "sos.brush_off",
+    "scryfall_id": "151eab82-d20f-433b-b3bb-1d44e2871d5c",
+    "name": "Brush Off",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": [{"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}}],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "target": {"Matching": {"predicate": {"card_types_any": ["Instant", "Sorcery"]}}},
+        "change": {"Reduce": {"amount": {"Mana": "{1}{U}"}}}
+      }
+    ],
+    "text_box": "This spell costs {1}{U} less to cast if it targets an instant or sorcery spell.\nCounter target spell."
+  },
+  {
     "key": "sos.campus_composer",
     "scryfall_id": "fac8ac39-ecb4-4142-bf37-131c65660a9b",
     "name": "Campus Composer",
@@ -386,6 +506,57 @@
     "text_box": "Ward {1}, haste\nOpus — Whenever you cast an instant or sorcery spell, this creature gets +1/+1 until end of turn. If five or more mana was spent to cast that spell, create a token that's a copy of this creature."
   },
   {
+    "key": "sos.colossus_of_the_blood_age",
+    "scryfall_id": "bfa7f0a4-6b65-4e53-ba00-848df260d8e3",
+    "name": "Colossus of the Blood Age",
+    "mana_cost": "{4}{W}{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 6,
+    "toughness": 6,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "DealDamage", "amount": 3, "what": {"Players": "EachOpponent"}},
+            {"effect": "GainLife", "amount": 3}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "max": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+              "effects": [
+                {
+                  "effect": "Discard",
+                  "what": "Selected",
+                  "count": {"value": "Objects", "of": "Selected"}
+                },
+                {
+                  "effect": "DrawCards",
+                  "count": {
+                    "value": "Arithmetic",
+                    "op": "Add",
+                    "left": {"value": "Objects", "of": "CardsThisWay"},
+                    "right": 1
+                  }
+                }
+              ],
+              "if_declined": [{"effect": "DrawCards", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, it deals 3 damage to each opponent and you gain 3 life.\nWhen this creature dies, discard any number of cards, then draw that many cards plus one."
+  },
+  {
     "key": "sos.conciliator_s_duelist",
     "scryfall_id": "b654da8c-8e93-4d2b-9b10-4b55241bcfbc",
     "name": "Conciliator's Duelist",
@@ -443,6 +614,32 @@
       }
     ],
     "text_box": "When this creature enters, draw a card. Each player loses 1 life.\nRepartee — Whenever you cast an instant or sorcery spell that targets a creature, exile up to one target creature. Return that card to the battlefield under its owner's control at the beginning of the next end step."
+  },
+  {
+    "key": "sos.cost_of_brilliance",
+    "scryfall_id": "3a46816b-9f75-4c72-9ec6-cded6a4a0d01",
+    "name": "Cost of Brilliance",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1}
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 1}
+      },
+      {"effect": "DrawCards", "who": {"TargetClause": 0}, "count": 2},
+      {"effect": "LoseLife", "player": {"TargetClause": 0}, "amount": 2},
+      {
+        "effect": "PutCounters",
+        "on": {"ClauseTarget": 1},
+        "kind": "plus_one_plus_one",
+        "amount": 1
+      }
+    ],
+    "text_box": "Target player draws two cards and loses 2 life. Put a +1/+1 counter on up to one target creature."
   },
   {
     "key": "sos.cuboid_colony",
@@ -552,6 +749,94 @@
       }
     ],
     "text_box": "When this creature enters, tap target creature an opponent controls and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nOpus — Whenever you cast an instant or sorcery spell, this creature gets +1/+1 until end of turn. If five or more mana was spent to cast that spell, this creature gets +2/+2 until end of turn instead."
+  },
+  {
+    "key": "sos.dinas_guidance",
+    "scryfall_id": "775c1e50-08a4-413f-ab0f-f1c2a79cfe94",
+    "name": "Dina's Guidance",
+    "mana_cost": "{1}{B}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"card_type": "Creature"},
+        "max": 1,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "Move", "what": "Selected", "to": "Hand"}],
+              [{"effect": "Move", "what": "Selected", "to": "Graveyard"}]
+            ]
+          },
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for a creature card, reveal it, put it into your hand or graveyard, then shuffle."
+  },
+  {
+    "key": "sos.dissection_practice",
+    "scryfall_id": "ddbf1242-6832-475e-9a77-65dd9b4bb32a",
+    "name": "Dissection Practice",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1}
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 1}
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 1}
+      },
+      {"effect": "LoseLife", "player": {"TargetClause": 0}, "amount": 1},
+      {"effect": "GainLife", "amount": 1},
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"ClauseTarget": 1},
+        "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"ClauseTarget": 2},
+        "modification": {"ModifyPt": {"power": -1, "toughness": -1}},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Target opponent loses 1 life and you gain 1 life.\nUp to one target creature gets +1/+1 until end of turn.\nUp to one target creature gets -1/-1 until end of turn."
+  },
+  {
+    "key": "sos.divergent_equation",
+    "scryfall_id": "26295e25-f1bf-4665-ba00-dad35c49bbc2",
+    "name": "Divergent Equation",
+    "mana_cost": "{X}{X}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Graveyard"],
+            "whose": {"owned_by": "You"},
+            "card_types_any": ["Instant", "Sorcery"]
+          },
+          "max": 1,
+          "max_x": true
+        }
+      },
+      {"effect": "Move", "what": "Targets", "to": "Hand"},
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "text_box": "Return up to X target instant and/or sorcery cards from your graveyard to your hand.\nExile Divergent Equation."
   },
   {
     "key": "sos.efflorescence",
@@ -673,6 +958,24 @@
       }
     },
     "text_box": "This creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)"
+  },
+  {
+    "key": "sos.embrace_the_paradox",
+    "scryfall_id": "c0cf5e0f-3668-46f2-850d-d91a538e8ead",
+    "name": "Embrace the Paradox",
+    "mana_cost": "{3}{U}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 3},
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Hand"},
+        "predicate": {"card_type": "Land"},
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true}]
+      }
+    ],
+    "text_box": "Draw three cards. You may put a land card from your hand onto the battlefield tapped."
   },
   {
     "key": "sos.emeritus_of_abundance",
@@ -969,6 +1272,90 @@
     "text_box": "Flying\nWhenever this creature attacks, it becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)"
   },
   {
+    "key": "sos.end_of_the_hunt",
+    "scryfall_id": "0809b51a-6a05-4f18-9bf4-1b8382da648f",
+    "name": "End of the Hunt",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ForPlayer",
+        "player": {"Target": {"players": "Opponent"}},
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_types_any": ["Creature", "Planeswalker"]
+              },
+              "exact_mana_value": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_types_any": ["Creature", "Planeswalker"]
+                  }
+                },
+                "property": "ManaValue",
+                "aggregate": "Max"
+              }
+            },
+            "min": 1,
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Target opponent exiles a creature or planeswalker they control with the greatest mana value among creatures and planeswalkers they control."
+  },
+  {
+    "key": "sos.erode",
+    "scryfall_id": "32e670da-7563-4f6a-a7db-4c126a440eb8",
+    "name": "Erode",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker"]
+        }
+      },
+      {
+        "effect": "ForPlayer",
+        "player": "TargetController",
+        "effects": [
+          {
+            "effect": "OptionalPayment",
+            "cost": {"Mana": "{0}"},
+            "if_paid": [
+              {
+                "effect": "SelectCards",
+                "from": {"Zone": "Library"},
+                "predicate": {"supertype": "basic", "card_type": "Land"},
+                "max": 1,
+                "effects": [
+                  {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                  "ShuffleLibrary"
+                ],
+                "if_declined": ["ShuffleLibrary"]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Destroy target creature or planeswalker. Its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle."
+  },
+  {
     "key": "sos.exhibition_tidecaller",
     "scryfall_id": "a58c364e-d0c5-41b9-8c8b-2e5a99468cc7",
     "name": "Exhibition Tidecaller",
@@ -1055,6 +1442,109 @@
       }
     ],
     "text_box": "Opus — Whenever you cast an instant or sorcery spell, this creature gets +1/+1 until end of turn. If five or more mana was spent to cast that spell, this creature also gains double strike until end of turn."
+  },
+  {
+    "key": "sos.fix_whats_broken",
+    "scryfall_id": "c0cd1d71-8e4a-4e00-80cd-83aec231fa57",
+    "name": "Fix What's Broken",
+    "mana_cost": "{2}{W}{B}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Pay": {"LifeValue": "X"}}],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Graveyard"],
+            "whose": {"owned_by": "You"},
+            "card_types_any": ["Artifact", "Creature"]
+          },
+          "exact_mana_value": "X"
+        },
+        "to": "Battlefield"
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, pay X life.\nReturn each artifact and creature card with mana value X from your graveyard to the battlefield."
+  },
+  {
+    "key": "sos.flow_state",
+    "scryfall_id": "47d6093b-b1b6-4956-8bfd-02cce899f832",
+    "name": "Flow State",
+    "mana_cost": "{1}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {
+          "AllOf": [
+            {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_type": "Instant"
+                  }
+                }
+              },
+              "op": "Ge",
+              "right": 1
+            },
+            {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_type": "Sorcery"
+                  }
+                }
+              },
+              "op": "Ge",
+              "right": 1
+            }
+          ]
+        },
+        "then": [
+          {
+            "effect": "SelectCards",
+            "from": {"LibraryTop": 3},
+            "min": 2,
+            "max": 2,
+            "effects": [
+              {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+              {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+            ],
+            "if_declined": [
+              {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+            ]
+          }
+        ],
+        "otherwise": [
+          {
+            "effect": "SelectCards",
+            "from": {"LibraryTop": 3},
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+              {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+            ],
+            "if_declined": [
+              {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order. If there is an instant card and a sorcery card in your graveyard, instead put two of them into your hand and the rest on the bottom of your library in any order."
   },
   {
     "key": "sos.follow_the_lumarets",
@@ -1251,6 +1741,98 @@
     "text_box": "Ward {2}\nIncrement (Whenever you cast a spell, if the amount of mana you spent is greater than this creature's power or toughness, put a +1/+1 counter on this creature.)\nAt the beginning of each end step, if you put a counter on this creature this turn, create a 0/0 green and blue Fractal creature token and put three +1/+1 counters on it."
   },
   {
+    "key": "sos.geometers_arthropod",
+    "scryfall_id": "ec0f3613-1edc-40e8-8f26-2e5ef13be55e",
+    "name": "Geometer's Arthropod",
+    "mana_cost": "{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Fractal", "Crab"],
+    "power": 1,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"has_x_in_mana_cost": true}},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {
+                "LibraryTop": {"value": "Property", "of": "Triggering", "property": "AnnouncedX"}
+              },
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a spell with {X} in its mana cost, look at the top X cards of your library. Put one of them into your hand and the rest on the bottom of your library in a random order."
+  },
+  {
+    "key": "sos.glorious_decay",
+    "scryfall_id": "a335f396-1004-4fee-842a-a35ff6ba17f2",
+    "name": "Glorious Decay",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Modal",
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": {"ClauseTarget": 0}}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "keyword": "flying", "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "DealDamage", "amount": 4, "what": {"ClauseTarget": 0}}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Graveyard"]}, "min": 1, "max": 1},
+              "effects": [
+                {"effect": "Move", "what": {"ClauseTarget": 0}, "to": "Exile"},
+                {"effect": "DrawCards", "count": 1}
+              ]
+            }
+          ]
+        ]
+      }
+    ],
+    "text_box": "Choose one —\n• Destroy target artifact.\n• Glorious Decay deals 4 damage to target creature with flying.\n• Exile target card from a graveyard. Draw a card."
+  },
+  {
     "key": "sos.goblin_glasswright",
     "scryfall_id": "c85c5f06-dd31-4e2c-97be-2f64d65069ea",
     "name": "Goblin Glasswright",
@@ -1371,6 +1953,31 @@
     "text_box": "At the beginning of your upkeep, surveil 1. Then if there are three or more creature cards in your graveyard, this creature becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)"
   },
   {
+    "key": "sos.group_project",
+    "scryfall_id": "e8abc1eb-6225-4b18-8502-b5324b818aed",
+    "name": "Group Project",
+    "mana_cost": "{1}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "CreateToken", "token": "token.red_white_spirit", "count": 1}],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {
+          "face": "FrontOnly",
+          "cost": {"Mana": "{0}"},
+          "additional_costs": [
+            {"Tap": [{"predicate": {"card_type": "Creature"}, "count": 3}, "Printed"]}
+          ],
+          "leave_stack": "Exile"
+        }
+      }
+    ],
+    "text_box": "Create a 2/2 red and white Spirit creature token.\nFlashback—Tap three untapped creatures you control. (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
     "key": "sos.harmonized_trio",
     "scryfall_id": "617208ff-dd9b-44fd-a740-d3188081e5cc",
     "name": "Harmonized Trio",
@@ -1419,6 +2026,47 @@
       }
     },
     "text_box": "{T}, Tap two untapped creatures you control: This creature becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)"
+  },
+  {
+    "key": "sos.heated_argument",
+    "scryfall_id": "0038d212-3d95-4f98-8c2e-7b2404d0ced7",
+    "name": "Heated Argument",
+    "mana_cost": "{4}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 6,
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {
+        "effect": "OptionalPayment",
+        "cost": {"cost": "ExileFromGraveyard", "count": 1},
+        "if_paid": [{"effect": "DealDamage", "amount": 2, "what": {"Players": "TargetController"}}]
+      }
+    ],
+    "text_box": "Heated Argument deals 6 damage to target creature. You may exile a card from your graveyard. If you do, Heated Argument also deals 2 damage to that creature's controller."
+  },
+  {
+    "key": "sos.homesickness",
+    "scryfall_id": "6e4a1f82-b0b1-4608-91f8-130bee731435",
+    "name": "Homesickness",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1}
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 2}
+      },
+      {"effect": "DrawCards", "who": {"TargetClause": 0}, "count": 2},
+      {"effect": "Tap", "what": {"ClauseTarget": 1}},
+      {"effect": "PutCounters", "on": {"ClauseTarget": 1}, "kind": "stun", "amount": 1}
+    ],
+    "text_box": "Target player draws two cards. Tap up to two target creatures. Put a stun counter on each of them. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
   },
   {
     "key": "sos.honorbound_page",
@@ -1497,6 +2145,26 @@
       }
     ],
     "text_box": "Reach\nIncrement (Whenever you cast a spell, if the amount of mana you spent is greater than this creature's power or toughness, put a +1/+1 counter on this creature.)"
+  },
+  {
+    "key": "sos.imperious_inkmage",
+    "scryfall_id": "d5df1c3f-2536-4476-b8cd-34b026c38366",
+    "name": "Imperious Inkmage",
+    "mana_cost": "{1}{W}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Orc", "Warlock"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Surveil", "count": 2}]
+        }
+      }
+    ],
+    "text_box": "Vigilance\nWhen this creature enters, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
   },
   {
     "key": "sos.infirmary_healer",
@@ -1883,6 +2551,83 @@
     "text_box": "Lluwen enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)\nExile a creature card from your graveyard: Lluwen becomes prepared. Activate only as a sorcery."
   },
   {
+    "key": "sos.lorehold_charm",
+    "scryfall_id": "5fe70295-e550-4577-a341-dab6c25aabfd",
+    "name": "Lorehold Charm",
+    "mana_cost": "{W}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Modal",
+        "modes": [
+          [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"token": true}],
+                  "card_type": "Artifact"
+                }
+              },
+              "own": true,
+              "chooser": "EachOpponent",
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "Sacrifice", "who": "EachOpponent", "what": "Selected"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": ["Artifact", "Creature"],
+                  "max_mana_value": 2
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": {"ClauseTarget": 0}, "to": "Battlefield"}]
+            }
+          ],
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["trample"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        ]
+      }
+    ],
+    "text_box": "Choose one —\n• Each opponent sacrifices a nontoken artifact of their choice.\n• Return target artifact or creature card with mana value 2 or less from your graveyard to the battlefield.\n• Creatures you control get +1/+1 and gain trample until end of turn."
+  },
+  {
     "key": "sos.lumaret_s_favor",
     "scryfall_id": "c5e7c856-8b71-44e6-8998-0b0b3ff0ef99",
     "name": "Lumaret's Favor",
@@ -2001,6 +2746,63 @@
     "text_box": "Reach, trample\nConverge — This creature enters with a +1/+1 counter on it for each color of mana spent to cast it.\nWhenever you cast an instant or sorcery spell, creatures you control get +1/+0 until end of turn for each color of mana spent to cast that spell."
   },
   {
+    "key": "sos.mathemagics",
+    "scryfall_id": "cd3cc172-5609-4bc8-9d84-50680fed6df9",
+    "name": "Mathemagics",
+    "mana_cost": "{X}{X}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DrawCards",
+        "who": {"Target": {"players": "AnyPlayer"}},
+        "count": {"value": "Arithmetic", "op": "Pow", "left": 2, "right": "X"}
+      }
+    ],
+    "text_box": "Target player draws 2ˣ cards. (2⁰ = 1, 2¹ = 2, 2² = 4, 2³ = 8, 2⁴ = 16, 2⁵ = 32, and so on.)"
+  },
+  {
+    "key": "sos.matterbending_mage",
+    "scryfall_id": "460c6afd-cddf-4fea-925f-b27517ff250a",
+    "name": "Matterbending Mage",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1,
+                "another": true
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"has_x_in_mana_cost": true}},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"Restriction": "CantBeBlocked"},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, return up to one other target creature to its owner's hand.\nWhenever you cast a spell with {X} in its mana cost, this creature can't be blocked this turn."
+  },
+  {
     "key": "sos.melancholic_poet",
     "scryfall_id": "d8309815-7035-47a5-acf2-2b2ac1e65037",
     "name": "Melancholic Poet",
@@ -2031,6 +2833,61 @@
       }
     ],
     "text_box": "Repartee — Whenever you cast an instant or sorcery spell that targets a creature, each opponent loses 1 life and you gain 1 life."
+  },
+  {
+    "key": "sos.mind_into_matter",
+    "scryfall_id": "0a7f0fdf-1d4b-4458-a19c-274611e8a59a",
+    "name": "Mind into Matter",
+    "mana_cost": "{X}{U}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": "X"},
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Hand"},
+        "predicate": {
+          "card_types_any": [
+            "Artifact",
+            "Battle",
+            "Creature",
+            "Enchantment",
+            "Land",
+            "Planeswalker"
+          ]
+        },
+        "max_mana_value": "X",
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true}]
+      }
+    ],
+    "text_box": "Draw X cards. Then you may put a permanent card with mana value X or less from your hand onto the battlefield tapped."
+  },
+  {
+    "key": "sos.mind_roots",
+    "scryfall_id": "9d5fdbda-ebbe-45d6-a668-5ddee057a063",
+    "notes": ["The discard can be redirected to a public zone (CR 400.7j)."],
+    "name": "Mind Roots",
+    "mana_cost": "{1}{B}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+        "effects": [
+          {"effect": "Discard", "what": "Target", "count": 2},
+          {
+            "effect": "SelectCards",
+            "from": "CardsThisWay",
+            "predicate": {"card_type": "Land"},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Target player discards two cards. Put up to one land card discarded this way onto the battlefield tapped under your control."
   },
   {
     "key": "sos.molten_core_maestro",
@@ -2073,6 +2930,92 @@
       }
     ],
     "text_box": "Menace\nOpus — Whenever you cast an instant or sorcery spell, put a +1/+1 counter on this creature. If five or more mana was spent to cast that spell, add an amount of {R} equal to this creature's power."
+  },
+  {
+    "key": "sos.molten_note",
+    "scryfall_id": "506f69aa-7dc4-4dd7-990a-7371fc1762c0",
+    "name": "Molten Note",
+    "mana_cost": "{X}{W}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": {"value": "ManaSpentToCast"},
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {
+        "effect": "Untap",
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{6}{W}{R}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Molten Note deals damage to target creature equal to the amount of mana spent to cast this spell. Untap all creatures you control.\nFlashback {6}{R}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
+    "key": "sos.moment_of_reckoning",
+    "scryfall_id": "577d9dc8-7720-4dc9-b650-64b4729b309b",
+    "name": "Moment of Reckoning",
+    "mana_cost": "{3}{W}{W}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Modal",
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "none_of": [{"card_type": "Land"}],
+                  "card_types_any": [
+                    "Artifact",
+                    "Battle",
+                    "Creature",
+                    "Enchantment",
+                    "Land",
+                    "Planeswalker"
+                  ]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+            }
+          ]
+        ],
+        "up_to": 4,
+        "allow_repeat": true
+      }
+    ],
+    "text_box": "Choose up to four. You may choose the same mode more than once.\n• Destroy target nonland permanent.\n• Return target nonland permanent card from your graveyard to the battlefield."
   },
   {
     "key": "sos.moseo_vein_s_new_dean",
@@ -2161,6 +3104,18 @@
     "text_box": "Opus — Whenever you cast an instant or sorcery spell, draw a card. Then discard a card unless five or more mana was spent to cast that spell."
   },
   {
+    "key": "sos.muses_encouragement",
+    "scryfall_id": "c59e0004-1d6a-42a1-8ce4-31da2af2e1bf",
+    "name": "Muse's Encouragement",
+    "mana_cost": "{4}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "CreateToken", "token": "token.blue_red_elemental", "count": 1},
+      {"effect": "Surveil", "count": 2}
+    ],
+    "text_box": "Create a 3/3 blue and red Elemental creature token with flying.\nSurveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
+  },
+  {
     "key": "sos.old_growth_educator",
     "scryfall_id": "eb7e858a-9b85-49b2-a379-ee656b64935a",
     "name": "Old-Growth Educator",
@@ -2192,6 +3147,129 @@
       }
     ],
     "text_box": "Reach, vigilance\nInfusion — When this creature enters, put two +1/+1 counters on it if you gained life this turn."
+  },
+  {
+    "key": "sos.orysa_tide_choreographer",
+    "scryfall_id": "010ed379-63f5-452c-9cd4-00d51647c0e3",
+    "name": "Orysa, Tide Choreographer",
+    "mana_cost": "{4}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Bard"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 2}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "property": "Toughness"
+          },
+          "op": "Ge",
+          "right": 10
+        },
+        "change": {"Reduce": {"amount": {"Generic": 3}}}
+      }
+    ],
+    "text_box": "This spell costs {3} less to cast if creatures you control have total toughness 10 or greater.\nWhen Orysa enters, draw two cards."
+  },
+  {
+    "key": "sos.page_loose_leaf",
+    "scryfall_id": "8c6fecfd-8241-4cf0-b1eb-19472b99e0ed",
+    "name": "Page, Loose Leaf",
+    "mana_cost": "{2}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 0,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "DiscardMatching", "source_relation": "Namesake"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "RevealUntil",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Hand"},
+              {
+                "effect": "Move",
+                "library_end": "BottomRandom",
+                "what": "Unselected",
+                "to": "Library"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\nGrandeur — Discard another card named Page, Loose Leaf: Reveal cards from the top of your library until you reveal an instant or sorcery card. Put that card into your hand and the rest on the bottom of your library in a random order."
+  },
+  {
+    "key": "sos.paradox_surveyor",
+    "scryfall_id": "d7cb1af2-0302-46ff-8303-ae9d07541a01",
+    "name": "Paradox Surveyor",
+    "mana_cost": "{G/U}{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 5},
+              "predicate": {"any_of": [{"card_type": "Land"}, {"has_x_in_mana_cost": true}]},
+              "max": 1,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Reach\nWhen this creature enters, look at the top five cards of your library. You may reveal a land card or a card with {X} in its mana cost from among them and put it into your hand. Put the rest on the bottom of your library in a random order."
   },
   {
     "key": "sos.pensive_professor",
@@ -2272,6 +3350,43 @@
     "text_box": "Flying\nThis creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)"
   },
   {
+    "key": "sos.planar_engineering",
+    "scryfall_id": "c83b96a3-ddfd-4d11-8a85-5bf62087cbb9",
+    "name": "Planar Engineering",
+    "mana_cost": "{3}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "EachPlayerChooses",
+        "from": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Land"
+          }
+        },
+        "own": true,
+        "chooser": "You",
+        "min": 2,
+        "max": 2,
+        "effects": [{"effect": "Sacrifice", "what": "Selected"}]
+      },
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"supertype": "basic", "card_type": "Land"},
+        "max": 4,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Sacrifice two lands. Search your library for four basic land cards, put them onto the battlefield tapped, then shuffle."
+  },
+  {
     "key": "sos.poisoner_s_apprentice",
     "scryfall_id": "3755a2e9-af55-4625-a006-2a86c7893a96",
     "name": "Poisoner's Apprentice",
@@ -2312,6 +3427,314 @@
       }
     ],
     "text_box": "Infusion — When this creature enters, target creature an opponent controls gets -4/-4 until end of turn if you gained life this turn."
+  },
+  {
+    "key": "sos.pox_plague",
+    "scryfall_id": "9c99c17b-ad3a-4859-97e8-469718b81cd9",
+    "name": "Pox Plague",
+    "mana_cost": "{B}{B}{B}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ForPlayer",
+        "player": "EachPlayer",
+        "effects": [
+          {
+            "effect": "LoseLife",
+            "player": "You",
+            "amount": {
+              "value": "Arithmetic",
+              "op": "DivDown",
+              "left": {"value": "Player", "who": "You", "quantity": "LifeTotal"},
+              "right": 2
+            }
+          }
+        ]
+      },
+      {
+        "effect": "EachPlayerChooses",
+        "from": {"Zone": "Hand"},
+        "own": true,
+        "chooser": "EachPlayer",
+        "per_chooser": true,
+        "min": {
+          "value": "Arithmetic",
+          "op": "DivDown",
+          "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+          "right": 2
+        },
+        "max": {
+          "value": "Arithmetic",
+          "op": "DivDown",
+          "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+          "right": 2
+        },
+        "effects": [
+          {
+            "effect": "Discard",
+            "what": "Selected",
+            "count": {"value": "Objects", "of": "Selected"}
+          }
+        ]
+      },
+      {
+        "effect": "EachPlayerChooses",
+        "from": {"select": "Each", "clause": {"zones": ["Battlefield"]}},
+        "own": true,
+        "chooser": "EachPlayer",
+        "per_chooser": true,
+        "min": {
+          "value": "Arithmetic",
+          "op": "DivDown",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+            }
+          },
+          "right": 2
+        },
+        "max": {
+          "value": "Arithmetic",
+          "op": "DivDown",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+            }
+          },
+          "right": 2
+        },
+        "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Selected"}]
+      }
+    ],
+    "text_box": "Each player loses half their life, then discards half the cards in their hand, then sacrifices half the permanents they control of their choice. Round down each time."
+  },
+  {
+    "key": "sos.practiced_offense",
+    "scryfall_id": "79c7cf94-c0a1-432d-90d7-7f0599c2e7a8",
+    "name": "Practiced Offense",
+    "mana_cost": "{2}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "controller": "TargetPlayer"
+            },
+            "kind": "plus_one_plus_one",
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Objects", "of": "Target"},
+              "op": "Ge",
+              "right": 1
+            },
+            "then": [
+              {
+                "effect": "Modal",
+                "modes": [
+                  [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {"AddKeywords": ["double_strike"]},
+                      "duration": "EndOfTurn"
+                    }
+                  ],
+                  [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {"AddKeywords": ["lifelink"]},
+                      "duration": "EndOfTurn"
+                    }
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{1}{W}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Put a +1/+1 counter on each creature target player controls. Target creature gains your choice of double strike or lifelink until end of turn.\nFlashback {1}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
+    "key": "sos.prismari_charm",
+    "scryfall_id": "8f6c2a5e-fe13-407c-aadd-c9caf2884ff1",
+    "name": "Prismari Charm",
+    "mana_cost": "{U}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Modal",
+        "modes": [
+          [{"effect": "Surveil", "count": 2}, {"effect": "DrawCards", "count": 1}],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "players": "AnyPlayer",
+                  "zones": ["Battlefield"],
+                  "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                },
+                "min": 1,
+                "max": 2
+              },
+              "effects": [{"effect": "DealDamage", "amount": 1, "what": "Targets"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": {"ClauseTarget": 0}, "to": "Hand"}]
+            }
+          ]
+        ]
+      }
+    ],
+    "text_box": "Choose one —\n• Surveil 2, then draw a card.\n• Prismari Charm deals 1 damage to each of one or two targets.\n• Return target nonland permanent to its owner's hand."
+  },
+  {
+    "key": "sos.proctors_gaze",
+    "scryfall_id": "b127d543-0a90-4af6-9410-94d5cd30389e",
+    "name": "Proctor's Gaze",
+    "mana_cost": "{2}{U}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+          "max": 1
+        }
+      },
+      {"effect": "Move", "what": "Target", "to": "Hand"},
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"supertype": "basic", "card_type": "Land"},
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Return up to one target nonland permanent to its owner's hand. Search your library for a basic land card, put it onto the battlefield tapped, then shuffle."
+  },
+  {
+    "key": "sos.pterafractyl",
+    "scryfall_id": "ecd33152-e290-4505-addd-a8d08cefdddd",
+    "name": "Pterafractyl",
+    "mana_cost": "{X}{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Dinosaur", "Fractal"],
+    "power": 1,
+    "toughness": 0,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 2}]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
+    ],
+    "text_box": "Flying\nThis creature enters with X +1/+1 counters on it.\nWhen this creature enters, you gain 2 life."
+  },
+  {
+    "key": "sos.quandrix_charm",
+    "scryfall_id": "318486e0-f255-40f5-8150-dc272eec9d7d",
+    "name": "Quandrix Charm",
+    "mana_cost": "{U}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Modal",
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Stack"]}, "min": 1, "max": 1},
+              "effects": [
+                {"effect": "CounterUnlessPays", "what": "Target", "cost": {"Mana": "{2}"}}
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Enchantment"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": {"ClauseTarget": 0}}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {"ClauseTarget": 0},
+                  "modification": {"SetBasePt": {"power": 5, "toughness": 5}},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    ],
+    "text_box": "Choose one —\n• Counter target spell unless its controller pays {2}.\n• Destroy target enchantment.\n• Target creature has base power and toughness 5/5 until end of turn."
   },
   {
     "key": "sos.quill_blade_laureate",
@@ -2404,6 +3827,61 @@
       }
     ],
     "text_box": "Vigilance\nRepartee — Whenever you cast an instant or sorcery spell that targets a creature, this creature gets +1/+1 until end of turn."
+  },
+  {
+    "key": "sos.render_speechless",
+    "scryfall_id": "25bbb1c7-14e8-444f-ab98-e95f50927460",
+    "name": "Render Speechless",
+    "mana_cost": "{2}{W}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+        "effects": [
+          {
+            "effect": "RevealHandDiscardChosen",
+            "player": "Target",
+            "predicate": {"none_of": [{"card_type": "Land"}]}
+          }
+        ]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 1},
+        "effects": [
+          {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 2}
+        ]
+      }
+    ],
+    "text_box": "Target opponent reveals their hand. You choose a nonland card from it. That player discards that card.\nPut two +1/+1 counters on up to one target creature."
+  },
+  {
+    "key": "sos.run_behind",
+    "scryfall_id": "40ecc34b-4cd0-4998-bbf4-7faa6fd3d7e0",
+    "name": "Run Behind",
+    "mana_cost": "{3}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        }
+      },
+      {"effect": "OwnerPutsIntoLibrary", "top": true}
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "target": {"Matching": {"predicate": {"attacking": true, "card_type": "Creature"}}},
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "This spell costs {1} less to cast if it targets an attacking creature.\nTarget creature's owner puts it on their choice of the top or bottom of their library."
   },
   {
     "key": "sos.sanar_unfinished_genius",
@@ -2579,6 +4057,45 @@
     "text_box": "Menace\nRepartee — Whenever you cast an instant or sorcery spell that targets a creature, put a +1/+1 counter on this creature.\nWhen this creature dies, if it had counters on it, put those counters on up to one target creature."
   },
   {
+    "key": "sos.silverquill_charm",
+    "scryfall_id": "3eb73579-f1c6-4762-81d2-9568ab501fac",
+    "name": "Silverquill Charm",
+    "mana_cost": "{W}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Modal",
+        "modes": [
+          [
+            {
+              "effect": "PutCounters",
+              "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+              "kind": "plus_one_plus_one",
+              "amount": 2
+            }
+          ],
+          [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "card_type": "Creature",
+                "max_power": 2
+              },
+              "to": "Exile"
+            }
+          ],
+          [
+            {"effect": "LoseLife", "player": "EachOpponent", "amount": 3},
+            {"effect": "GainLife", "amount": 3}
+          ]
+        ]
+      }
+    ],
+    "text_box": "Choose one —\n• Put two +1/+1 counters on target creature.\n• Exile target creature with power 2 or less.\n• Each opponent loses 3 life and you gain 3 life."
+  },
+  {
     "key": "sos.skycoach_conductor",
     "scryfall_id": "4ecbca71-9a1d-44c5-b709-d6f565941d5e",
     "name": "Skycoach Conductor",
@@ -2632,6 +4149,26 @@
     ],
     "mana_abilities": [{"mana": "{C}"}],
     "text_box": "{T}: Add {C}.\n{3}, {T}: Target creature becomes prepared. (Only creatures with prepare spells can become prepared.)"
+  },
+  {
+    "key": "sos.slumbering_trudge",
+    "scryfall_id": "3a925370-58ac-4181-9acc-db7b0e0abf17",
+    "name": "Slumbering Trudge",
+    "mana_cost": "{X}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Plant", "Beast"],
+    "power": 6,
+    "toughness": 6,
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "stun",
+        "count": {"value": "Arithmetic", "op": "Sub", "left": 3, "right": "X"},
+        "tapped_if": {"if": "Compare", "left": "X", "op": "Le", "right": 2}
+      }
+    ],
+    "text_box": "This creature enters with a number of stun counters on it equal to three minus X. If X is 2 or less, it enters tapped. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
   },
   {
     "key": "sos.snarl_song",
@@ -2700,6 +4237,21 @@
       }
     ],
     "text_box": "Repartee — Whenever you cast an instant or sorcery spell that targets a creature, this creature can't be blocked this turn.\nWhenever this creature deals combat damage to a player, you draw a card and lose 1 life."
+  },
+  {
+    "key": "sos.soaring_stoneglider",
+    "scryfall_id": "2fbe446b-60fd-43da-8358-985392293af8",
+    "name": "Soaring Stoneglider",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Elephant", "Cleric"],
+    "power": 4,
+    "toughness": 3,
+    "keywords": ["flying", "vigilance"],
+    "additional_costs": [
+      {"Pay": {"AnyOf": [{"cost": "ExileFromGraveyard", "count": 2}, {"Mana": "{1}{W}"}]}}
+    ],
+    "text_box": "As an additional cost to cast this spell, exile two cards from your graveyard or pay {1}{W}.\nFlying, vigilance"
   },
   {
     "key": "sos.spectacular_skywhale",
@@ -2823,6 +4375,151 @@
     "text_box": "Whenever one or more tokens you control enter, this creature becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)"
   },
   {
+    "key": "sos.splatter_technique",
+    "scryfall_id": "969b6657-c3b9-47e1-a42e-95bbcccf452d",
+    "name": "Splatter Technique",
+    "mana_cost": "{1}{U}{U}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Modal",
+        "modes": [
+          [{"effect": "DrawCards", "count": 4}],
+          [
+            {
+              "effect": "DealDamage",
+              "amount": 4,
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "card_types_any": ["Creature", "Planeswalker"]
+                }
+              }
+            }
+          ]
+        ]
+      }
+    ],
+    "text_box": "Choose one —\n• Draw four cards.\n• Splatter Technique deals 4 damage to each creature and planeswalker."
+  },
+  {
+    "key": "sos.steal_the_show",
+    "scryfall_id": "7ac6649f-980e-4404-9c05-458c30578ecc",
+    "name": "Steal the Show",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Modal",
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": {"TargetClause": 0},
+                  "effects": [
+                    {
+                      "effect": "SelectCards",
+                      "from": {"Zone": "Hand"},
+                      "max": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+                      "effects": [
+                        {
+                          "effect": "Discard",
+                          "what": "Selected",
+                          "count": {"value": "Objects", "of": "Selected"}
+                        },
+                        {
+                          "effect": "DrawCards",
+                          "count": {"value": "Objects", "of": "CardsThisWay"}
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Creature", "Planeswalker"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "DealDamage",
+                  "amount": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Graveyard"],
+                        "whose": {"owned_by": "You"},
+                        "card_types_any": ["Instant", "Sorcery"]
+                      }
+                    }
+                  },
+                  "what": "Target"
+                }
+              ]
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": 2
+      }
+    ],
+    "text_box": "Choose one or both —\n• Target player discards any number of cards, then draws that many cards.\n• Steal the Show deals damage equal to the number of instant and sorcery cards in your graveyard to target creature or planeswalker."
+  },
+  {
+    "key": "sos.stirring_honormancer",
+    "scryfall_id": "ee84b04d-78fc-416f-9166-72e5417c3e17",
+    "name": "Stirring Honormancer",
+    "mana_cost": "{2}{W/B}{W}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Rhino", "Bard"],
+    "power": 4,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {
+                "LibraryTop": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  }
+                }
+              },
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+                {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, look at the top X cards of your library, where X is the number of creatures you control. Put one of those cards into your hand and the rest into your graveyard."
+  },
+  {
     "key": "sos.stirring_hopesinger",
     "scryfall_id": "21375667-b318-47f8-a482-9c8c2b5b14c0",
     "name": "Stirring Hopesinger",
@@ -2865,6 +4562,34 @@
       }
     ],
     "text_box": "Flying, lifelink\nRepartee — Whenever you cast an instant or sorcery spell that targets a creature, put a +1/+1 counter on each creature you control."
+  },
+  {
+    "key": "sos.stress_dream",
+    "scryfall_id": "1ec40a1b-51e7-4a35-966c-ab2a10f21a80",
+    "name": "Stress Dream",
+    "mana_cost": "{3}{U}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 1}
+      },
+      {"effect": "DealDamage", "amount": 5, "what": "Target"},
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 2},
+        "min": 1,
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+          {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+        ],
+        "if_declined": [
+          {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+        ]
+      }
+    ],
+    "text_box": "Stress Dream deals 5 damage to up to one target creature. Look at the top two cards of your library. Put one of those cards into your hand and the other on the bottom of your library."
   },
   {
     "key": "sos.strife_scholar",
@@ -3432,6 +5157,28 @@
     "text_box": "Vigilance\nConverge — When this creature enters, you may draw X cards, where X is the number of colors of mana spent to cast this spell. If you draw one or more cards this way, discard two cards."
   },
   {
+    "key": "sos.traumatic_critique",
+    "scryfall_id": "2a812fa7-4599-4e25-97db-20ffc6bc0b26",
+    "name": "Traumatic Critique",
+    "mana_cost": "{X}{U}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": "X",
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      },
+      {"effect": "DrawCards", "count": 2},
+      {"effect": "Discard", "what": {"Players": "You"}}
+    ],
+    "text_box": "Traumatic Critique deals X damage to any target. Draw two cards, then discard a card."
+  },
+  {
     "key": "sos.ulna_alley_shopkeep",
     "scryfall_id": "c25e1ae5-f17c-4eee-98f1-5681981af31c",
     "name": "Ulna Alley Shopkeep",
@@ -3488,6 +5235,94 @@
     "text_box": "Deathtouch\nThis creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)"
   },
   {
+    "key": "sos.vibrant_outburst",
+    "scryfall_id": "f9ba68ef-6efc-4249-8b74-e33f47173902",
+    "name": "Vibrant Outburst",
+    "mana_cost": "{U}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "players": "AnyPlayer",
+            "zones": ["Battlefield"],
+            "card_types_any": ["Creature", "Planeswalker", "Battle"]
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 1}
+      },
+      {"effect": "DealDamage", "amount": 3, "what": {"ClauseTarget": 0}},
+      {"effect": "Tap", "what": {"ClauseTarget": 1}}
+    ],
+    "text_box": "Vibrant Outburst deals 3 damage to any target. Tap up to one target creature."
+  },
+  {
+    "key": "sos.vicious_rivalry",
+    "scryfall_id": "6fa9cd18-3181-4373-ab65-49bf9de9487f",
+    "name": "Vicious Rivalry",
+    "mana_cost": "{2}{B}{G}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Pay": {"LifeValue": "X"}}],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Creature"]},
+          "max_mana_value": "X"
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, pay X life.\nDestroy all artifacts and creatures with mana value X or less."
+  },
+  {
+    "key": "sos.visionarys_dance",
+    "scryfall_id": "846a0e79-a530-429e-8f7f-4b87f1b0156e",
+    "name": "Visionary's Dance",
+    "mana_cost": "{5}{U}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "CreateToken", "token": "token.blue_red_elemental", "count": 2}],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"LibraryTop": 2},
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+              {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Create two 3/3 blue and red Elemental creature tokens with flying.\n{2}, Discard this card: Look at the top two cards of your library. Put one of them into your hand and the other into your graveyard."
+  },
+  {
+    "key": "sos.wild_hypothesis",
+    "scryfall_id": "04fdfabc-c247-4384-a5bb-f49035f8aae0",
+    "name": "Wild Hypothesis",
+    "mana_cost": "{X}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "CreateToken", "token": "token.fractal", "count": 1},
+      {"effect": "PutCounters", "on": "CreatedThisWay", "kind": "plus_one_plus_one", "amount": "X"},
+      {"effect": "Surveil", "count": 2}
+    ],
+    "text_box": "Create a 0/0 green and blue Fractal creature token. Put X +1/+1 counters on it.\nSurveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
+  },
+  {
     "key": "sos.wildgrowth_archaic",
     "scryfall_id": "0e6e2188-7203-4d10-a838-27233f283cd5",
     "name": "Wildgrowth Archaic",
@@ -3521,6 +5356,105 @@
       }
     ],
     "text_box": "Reach, trample\nConverge — This creature enters with a +1/+1 counter on it for each color of mana spent to cast it.\nWhenever you cast a creature spell, that creature enters with X additional +1/+1 counters on it, where X is the number of colors of mana spent to cast it."
+  },
+  {
+    "key": "sos.witherbloom_charm",
+    "scryfall_id": "254437f7-7a8a-4b11-9cea-e8e7ea23c59e",
+    "name": "Witherbloom Charm",
+    "mana_cost": "{B}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Modal",
+        "modes": [
+          [
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+              },
+              "optional": true
+            },
+            {"effect": "If", "condition": "Moved", "then": [{"effect": "DrawCards", "count": 2}]}
+          ],
+          [{"effect": "GainLife", "amount": 5}],
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "none_of": [{"card_type": "Land"}],
+                "max_mana_value": 2
+              }
+            }
+          ]
+        ]
+      }
+    ],
+    "text_box": "Choose one —\n• You may sacrifice a permanent. If you do, draw two cards.\n• You gain 5 life.\n• Destroy target nonland permanent with mana value 2 or less."
+  },
+  {
+    "key": "sos.witherbloom_the_balancer",
+    "scryfall_id": "ed7b2361-97c6-49e2-bf0b-4770f4ffe2f0",
+    "name": "Witherbloom, the Balancer",
+    "mana_cost": "{6}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elder", "Dragon"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["flying", "deathtouch"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+          "origin": "Any"
+        },
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Affinity for creatures (This spell costs {1} less to cast for each creature you control.)\nFlying, deathtouch\nInstant and sorcery spells you cast have affinity for creatures."
   },
   {
     "key": "sos.withering_curse",
@@ -3560,5 +5494,43 @@
       }
     ],
     "text_box": "All creatures get -2/-2 until end of turn.\nInfusion — If you gained life this turn, destroy all creatures instead."
+  },
+  {
+    "key": "sos.zimones_experiment",
+    "scryfall_id": "a6597852-4267-4ea6-a391-f927e4833be2",
+    "name": "Zimone's Experiment",
+    "mana_cost": "{3}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 5},
+        "predicate": {"any_of": [{"card_type": "Land"}, {"card_type": "Creature"}]},
+        "max": 2,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"},
+          {
+            "effect": "Move",
+            "what": {"select": "Matching", "of": "Selected", "predicate": {"card_type": "Land"}},
+            "to": "Battlefield",
+            "tapped": true
+          },
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Matching",
+              "of": "Selected",
+              "predicate": {"card_type": "Creature"}
+            },
+            "to": "Hand"
+          }
+        ],
+        "if_declined": [
+          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+        ]
+      }
+    ],
+    "text_box": "Look at the top five cards of your library. You may reveal up to two creature and/or land cards from among them, then put the rest on the bottom of your library in a random order. Put all land cards revealed this way onto the battlefield tapped and put all creature cards revealed this way into your hand."
   }
 ]

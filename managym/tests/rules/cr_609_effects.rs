@@ -473,6 +473,7 @@ fn cr_122_5_and_609_3_move_counters() {
     let mut clamped = s.clone();
     clamped.game_mut().state[dest_obj].replacement_effects.push(
         ReplacementEffect::ModifyCounters {
+            controlled_by: Actor::You,
             kind: Some(CounterKind::PlusOnePlusOne),
             predicate: CardPredicate::creature(),
             multiplier: 2,

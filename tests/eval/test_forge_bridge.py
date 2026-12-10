@@ -7,7 +7,9 @@ from pathlib import Path
 import subprocess
 import sys
 import tarfile
+from time import sleep
 
+from pydantic import ValidationError
 import pytest
 
 from manabot.eval.forge import bridge
@@ -21,11 +23,64 @@ from manabot.eval.forge.protocol import (
     GameRequest,
     Ref,
     Reply,
+    Result,
 )
 from manabot.eval.forge.run import main
 from manabot.eval.forge.setup import JAR, _extract, launch_files
 from manabot.eval.forge.translate import DecisionMetrics, translate
 from managym import ActionEnum, ActionSpaceEnum, GameSetup, PlayerConfig
+
+
+def test_game_clock_is_on_the_wire_and_bounded() -> None:
+    deck = smoke_fdn_deck()
+    request = GameRequest(seed=42, seat=0, decks=(deck, deck))
+    assert json.loads(request.model_dump_json())["game_timeout_seconds"] == 120
+    assert (
+        GameRequest(
+            seed=42, seat=0, decks=(deck, deck), game_timeout_seconds=600
+        ).game_timeout_seconds
+        == 600
+    )
+    for bad in (0, 3601, "600", True):
+        with pytest.raises(ValidationError, match="game_timeout_seconds"):
+            GameRequest(seed=42, seat=0, decks=(deck, deck), game_timeout_seconds=bad)
+
+
+def test_forge_result_accepts_receipts_without_an_opening_digest() -> None:
+    result = Result.model_validate(
+        {
+            "type": "result",
+            "outcome": "win",
+            "turns": 8,
+            "bridged_decisions": 8,
+            "auto_pass_no_options": 3,
+            "fallbacks": [],
+            "translation_errors": 0,
+            "delegated_payments": 2,
+            "opening_deal_mirrored": None,
+        }
+    )
+    assert result.opening is None
+
+
+def test_forge_scores_a_game_timeout_before_its_decision_timeout(
+    tmp_path: Path,
+) -> None:
+    try:
+        launch_files()
+    except RuntimeError as error:
+        pytest.skip(str(error))
+
+    def respond(_prompt: Decision) -> Reply:
+        sleep(1.1)
+        return Reply(action="keep")
+
+    deck = smoke_fdn_deck()
+    request = GameRequest(seed=42, seat=0, decks=(deck, deck), game_timeout_seconds=1)
+    with forge_worker(tmp_path / "clock.log") as play:
+        assert play(request, respond).outcome == "timeout_draw"
+        with pytest.raises(BridgeError, match="cannot be reused"):
+            play(request, respond)
 
 
 @pytest.mark.parametrize(
@@ -211,6 +266,40 @@ def test_ordinary_single_blocks_do_not_delegate_combat_damage(tmp_path: Path) ->
     assert receipt["games"] == {"wins": 1, "losses": 1, "draws": 0, "timeout_draws": 0}
     assert receipt["fallback_breakdown"] == []
     assert receipt["translation_errors"] == 0
+    assert all(leg["opening"] for leg in receipt["legs"])
+
+
+def test_forge_opening_digest_survives_a_changed_mulligan(tmp_path: Path) -> None:
+    try:
+        launch_files()
+    except RuntimeError as error:
+        pytest.skip(str(error))
+
+    deck = smoke_fdn_deck()
+    openings: dict[tuple[bool, int], str] = {}
+    for redraw in (False, True):
+        with forge_worker(tmp_path / f"opening-{redraw}.log") as play:
+            for seat in (0, 1):
+                mulligans = 0
+
+                def respond(prompt: Decision) -> Reply:
+                    if prompt.method != "mulliganKeepHand":
+                        return Reply(action="fallback")
+                    nonlocal mulligans
+                    mulligans += 1
+                    return Reply(
+                        action="mulligan" if redraw and mulligans == 1 else "keep"
+                    )
+
+                result = play(
+                    GameRequest(seed=42, seat=seat, decks=(deck, deck)), respond
+                )
+                assert result.outcome != "timeout_draw"
+                assert mulligans == (2 if redraw else 1)
+                assert result.opening
+                openings[redraw, seat] = result.opening
+    for seat in (0, 1):
+        assert openings[False, seat] == openings[True, seat]
 
 
 @pytest.mark.parametrize(
@@ -301,7 +390,7 @@ def test_forge_places_simultaneous_triggers_with_native_order_and_targets(
                 return Reply(action="fallback")
             picked_target = False
 
-            def choose(_env, observation):
+            def choose(_env, observation, _loss):
                 nonlocal picked_target
                 space = observation.action_space
                 if space.action_space_type == ActionSpaceEnum.ORDER_TRIGGERS:
@@ -433,7 +522,7 @@ def test_forge_confirms_optional_library_trigger_from_its_native_choice(
             assert resolving is not None and resolving.kind == "trigger"
             assert all(item.id != resolving.id for item in prompt.position.stack)
 
-            def choose(_env, observation):
+            def choose(_env, observation, _loss):
                 space = observation.action_space
                 assert space.action_space_type == ActionSpaceEnum.MODAL
                 mode = int(confirmations == 0)
@@ -632,7 +721,7 @@ def test_forge_replays_run_away_together_target_pair(
                 reply = translate(
                     prompt,
                     setup,
-                    lambda _env, obs: next(
+                    lambda _env, obs, _loss: next(
                         i
                         for i, action in enumerate(obs.action_space.actions)
                         if action.action_type == ActionEnum.PRIORITY_PASS_PRIORITY

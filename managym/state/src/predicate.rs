@@ -247,7 +247,7 @@ pub struct CardPredicate {
     /// "named [name]": the object's name as it is (or last was) equals this
     /// one (CR 201.2). An empty name names nothing (CR 201.2a).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub named: Option<String>,
+    pub named: Option<Box<str>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keyword: Option<Keyword>,
     /// "with no counters on it" or "with counters on it" (CR 122.1). Only
@@ -308,6 +308,9 @@ pub struct CardPredicate {
     /// Has a mana-cost symbol of this color, including hybrid and Phyrexian.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub has_mana_symbol: Option<Color>,
+    /// The mana cost contains X, regardless of its announced value.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_x_in_mana_cost: bool,
     /// Has no abilities after continuous effects are applied (CR 113.12, 613.1f).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_abilities: bool,
@@ -450,6 +453,7 @@ impl CardPredicate {
                 colors_any,
                 min_colors: None,
                 has_mana_symbol: None,
+                has_x_in_mana_cost: false,
                 no_abilities: false,
                 play_keyword: None,
                 cast_with: None,
@@ -490,8 +494,14 @@ impl CardPredicate {
         &self,
         mana_cost: impl FnOnce() -> Option<&'a ManaCost>,
     ) -> bool {
-        self.has_mana_symbol.is_none_or(|color| {
-            mana_cost().is_some_and(|cost| cost.symbols_of(&[color].into()) > 0)
+        if !self.has_x_in_mana_cost && self.has_mana_symbol.is_none() {
+            return true;
+        }
+        mana_cost().is_some_and(|cost| {
+            (!self.has_x_in_mana_cost || cost.x > 0)
+                && self
+                    .has_mana_symbol
+                    .is_none_or(|color| cost.symbols_of(&[color].into()) > 0)
         })
     }
 

@@ -552,16 +552,28 @@ impl Game {
     pub(crate) fn draw_batch(
         &self,
         frame: &EffectFrame,
-        mut owed: VecDeque<PlayerId>,
+        mut owed: VecDeque<(PlayerId, usize)>,
         start: [u32; 2],
         applied: Vec<(PlayerId, ReplacementId)>,
         draw_step: bool,
     ) -> EventBatch {
-        let player = owed.pop_front();
-        let next = player.map(|player| ProposedEvent::Draw { player, draw_step });
+        let next = loop {
+            let Some((player, count)) = owed.pop_front() else {
+                break None;
+            };
+            if count == 0 {
+                continue;
+            }
+            if count > 1 {
+                owed.push_front((player, count - 1));
+            }
+            break Some(ProposedEvent::Draw { player, draw_step });
+        };
         let instructed: Vec<_> = applied
             .iter()
-            .filter(|(drawer, _)| Some(*drawer) == player)
+            .filter(|(drawer, _)| {
+                matches!(&next, Some(ProposedEvent::Draw { player, .. }) if player == drawer)
+            })
             .map(|(_, identity)| *identity)
             .collect();
         let binding = EventBinding::Draw {
@@ -2211,6 +2223,7 @@ impl Game {
             controller: spell.controller,
             profile: spell.profile,
             mana_value: object.mana_value_with_x(spell.x),
+            x: spell.x,
             cast_from: spell.cast_from,
             spent: spell.spent.clone(),
             colors: object.colors(),

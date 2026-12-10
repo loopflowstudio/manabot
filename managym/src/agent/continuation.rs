@@ -32,6 +32,7 @@ use crate::{
             single_mode, DelayedExpiry, DelayedFrequency, Effect, TriggerCondition, TriggerEvent,
             TriggerProgram, TriggerRuleBody,
         },
+        card::CardDefId,
         game_object::{ObjectId, PlayerId, PublicId, Target},
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
@@ -109,9 +110,9 @@ pub struct VisibleReference {
 }
 
 impl VisibleReference {
-    pub(crate) fn definition(definition: Option<u32>) -> Self {
+    pub(crate) fn definition(definition: Option<CardDefId>) -> Self {
         Self {
-            definition,
+            definition: definition.and_then(CardDefId::catalog_id).map(|id| id.0),
             ..Self::default()
         }
     }
@@ -546,8 +547,7 @@ impl<'a> VisibleObjects<'a> {
             Target::Permanent(id) => match game.permanent_object(id) {
                 Some(object) => self.reference(object),
                 None => VisibleReference::definition(
-                    game.departed_permanent_lki(id)
-                        .map(|lki| lki.definition_id.0),
+                    game.departed_permanent_lki(id).map(|lki| lki.definition_id),
                 ),
             },
             Target::StackSpell(_) | Target::StackAbility(_) => match stack {
@@ -565,7 +565,7 @@ impl<'a> VisibleObjects<'a> {
                         .state
                         .spell_lki
                         .get(&object)
-                        .map(|spell| spell.definition_id.0),
+                        .map(|spell| spell.definition_id),
                     _ => None,
                 }),
             },

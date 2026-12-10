@@ -110,6 +110,7 @@ fn every_arithmetic_operator_reaches_tokens_and_description() {
         DivUp => DivUp, "7 divided by 3, rounded up";
         Min => Min, "7, to a maximum of 3";
         Max => Max, "7, to a minimum of 3";
+        Pow => Pow, "7 to the power of 3";
     }) {
         let value = EffectValue::Arithmetic {
             op,
@@ -136,6 +137,7 @@ fn every_object_property_reaches_tokens_and_description() {
         Power => Power, "power";
         Toughness => Toughness, "toughness";
         ManaValue => ManaValue, "mana value";
+        AnnouncedX => AnnouncedX, "announced X";
         ManaSpent => ManaSpent, "mana spent to cast";
         ColorsSpent => ColorsSpent, "number of colors of mana spent to cast";
         ManaSymbols(..) => ManaSymbols(Color::Blue), "number of blue mana symbols in the mana cost";

@@ -1001,7 +1001,7 @@ impl ReadSet {
             )
         );
         if changes_on_delve {
-            self.state.graveyard.any |= p.has_mana_symbol.is_some();
+            self.state.graveyard.any |= p.has_mana_symbol.is_some() || p.has_x_in_mana_cost;
             self.state.graveyard.fields |= fields;
             if p.token {
                 self.state.graveyard.fields |= OBJECT_KIND;
@@ -1176,6 +1176,7 @@ impl ReadSet {
             | ObjectProperty::TotalCounters
             | ObjectProperty::ManaValue
             | ObjectProperty::ManaSpent
+            | ObjectProperty::AnnouncedX
             | ObjectProperty::ManaSymbols(_)
             | ObjectProperty::ColorsSpent => 0,
         };

@@ -476,6 +476,7 @@ mod tests {
 
     fn modify_counters() -> ReplacementEffect {
         ReplacementEffect::ModifyCounters {
+            controlled_by: managym_state::ability::Actor::You,
             effects_only: false,
             kind: None,
             predicate: CardPredicate::default(),
@@ -942,6 +943,7 @@ mod tests {
         game.state[object]
             .replacement_effects
             .extend([1, 2].map(|count| ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::other_you_control(goblin.clone()),
                 kind: CounterKind::PlusOnePlusOne,
                 count: count.into(),

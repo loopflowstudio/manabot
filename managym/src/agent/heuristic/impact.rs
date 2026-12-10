@@ -1172,6 +1172,7 @@ fn observed_predicate_atoms(
         colors_any,
         min_colors,
         has_mana_symbol,
+        has_x_in_mana_cost,
         no_abilities,
         play_keyword,
         cast_with,
@@ -1207,6 +1208,7 @@ fn observed_predicate_atoms(
         || !colors_any.is_empty()
         || min_colors.is_some()
         || has_mana_symbol.is_some()
+        || *has_x_in_mana_cost
         || *no_abilities
         || play_keyword.is_some()
         || cast_with.is_some()

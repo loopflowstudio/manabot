@@ -45,7 +45,7 @@ def test_translates_exact_cast_and_target(positions, setup, manual):
         )
     seen = []
 
-    def choose(_env, observation):
+    def choose(_env, observation, _loss):
         for kind in (
             ActionEnum.PRIORITY_CAST_SPELL,
             ActionEnum.CHOOSE_TARGET,
@@ -78,7 +78,7 @@ def test_cast_requires_one_match_in_the_first_target_menu(positions, setup, copi
     group = prompt.options[0].target_groups[0]
     group.candidates[:] = group.candidates * copies
 
-    def choose(_env, observation):
+    def choose(_env, observation, _loss):
         return next(
             i
             for i, action in enumerate(observation.action_space.actions)
@@ -116,7 +116,7 @@ def test_surveil_orders_kept_cards_after_selecting_graveyard_cards(positions, se
     # Send cards 3 and 1 to the graveyard, then put card 2 on top of card 0.
     picks = iter([203, 201, None, 202])
 
-    def choose(_env, observation):
+    def choose(_env, observation, _loss):
         card = next(picks)
         for i, action in enumerate(observation.action_space.actions):
             if card is None and action.action_type == ActionEnum.DECLINE_CHOICE:
@@ -177,7 +177,7 @@ def test_fiery_annihilation_reply_preserves_optional_target_clause(
     if exile_equipment:
         chosen.add(ids["permanent"][equipment.id])
 
-    def choose(_env, observation):
+    def choose(_env, observation, _loss):
         for i, action in enumerate(observation.action_space.actions):
             if action.action_type == ActionEnum.PRIORITY_CAST_SPELL:
                 return i
@@ -231,7 +231,7 @@ def test_translates_targeted_mode_for_waiting_trigger(positions):
         mana_payment=("auto", "auto"),
     )
 
-    def choose(_env, observation):
+    def choose(_env, observation, _loss):
         return next(
             i
             for i, action in enumerate(observation.action_space.actions)
@@ -299,7 +299,7 @@ def test_translates_only_the_matched_optional_trigger_payment(
         mana_payment=("auto", "auto"),
     )
 
-    def choose(_env, observation):
+    def choose(_env, observation, _loss):
         assert take is not None
         space = observation.action_space
         assert space.action_space_type == ActionSpaceEnum.PAY_OR_NOT
@@ -319,7 +319,7 @@ def test_ambiguous_cast_is_not_resolved_by_option_order(positions, setup):
     prompt = positions["stack"]
     duplicate = prompt.model_copy(update={"options": prompt.options * 2})
 
-    def cast(_env, obs):
+    def cast(_env, obs, _loss):
         return next(
             i
             for i, a in enumerate(obs.action_space.actions)
@@ -375,7 +375,7 @@ def test_priority_replies_with_committed_cast_announcements(
     )
     _, ids, _ = _build_external_position(prompt.model_dump_json(), setup, seed=42)
 
-    def choose(_env, observation):
+    def choose(_env, observation, _loss):
         for i, action in enumerate(observation.action_space.actions):
             if (
                 (
@@ -435,7 +435,7 @@ def test_priority_joins_two_activations_on_one_permanent(positions):
     decks[1][name] = 1
     setup = GameSetup([PlayerConfig("A", decks[0]), PlayerConfig("B", decks[1])])
 
-    def choose(_env, observation):
+    def choose(_env, observation, _loss):
         return next(
             i
             for i, action in enumerate(observation.action_space.actions)
@@ -464,7 +464,7 @@ def test_priority_joins_flashback_from_graveyard(positions):
     decks[1]["Think Twice"] = 1
     setup = GameSetup([PlayerConfig("A", decks[0]), PlayerConfig("B", decks[1])])
 
-    def choose(_env, observation):
+    def choose(_env, observation, _loss):
         return next(
             i
             for i, action in enumerate(observation.action_space.actions)
@@ -497,7 +497,7 @@ def test_folded_land_copies_covered_by_same_native_offer(positions, setup):
         if card["zone"] == "Hand" and card["name"] == "Forest"
     ]
 
-    def land(_env, obs):
+    def land(_env, obs, _loss):
         return next(
             i
             for i, a in enumerate(obs.action_space.actions)
@@ -515,7 +515,7 @@ def test_folded_land_copies_covered_by_same_native_offer(positions, setup):
 def test_bridge_batches_combat_using_original_option_ids(positions, setup, method):
     prompt = positions[method]
 
-    def declare(_env, obs):
+    def declare(_env, obs, _loss):
         return next(
             (i for i, a in enumerate(obs.action_space.actions) if a.declared), 0
         )
@@ -528,8 +528,13 @@ def test_bridge_batches_combat_using_original_option_ids(positions, setup, metho
 
 
 def test_heuristic_handles_opening_prompt(positions, setup):
+    choose = heuristic_seat()
     assert translate(
-        positions["opening"], setup, heuristic_seat(), DecisionMetrics(), seed=42
+        positions["opening"],
+        setup,
+        lambda env, obs, _: choose(env, obs),
+        DecisionMetrics(),
+        seed=42,
     ).action in ("keep", "mulligan")
 
 
@@ -560,7 +565,7 @@ def test_london_bottom_orders_choices_for_forge(positions, setup):
     }
     chosen = []
 
-    def select(_env, obs):
+    def select(_env, obs, _loss):
         chosen.append(menu[obs.action_space.actions[0].focus[0]])
         return 0
 

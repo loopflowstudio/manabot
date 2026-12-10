@@ -266,6 +266,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "last known definition",
     "last known spell",
     "last known spell profile",
+    "last known spell X",
     "last known kicker",
     "legend group",
     "legends kept",
@@ -607,13 +608,16 @@ impl<'a> Projection<'a> {
     /// A departed spell as it last existed on the stack (CR 608.2h): what a
     /// trigger reading "that spell" will see after it is countered.
     fn spell_lki(&mut self, spell: &SpellLki) {
-        let definition = VisibleReference::definition(Some(spell.definition_id.0));
+        let definition = VisibleReference::definition(Some(spell.definition_id));
         self.reference("pre-event object", definition);
         self.field("last known definition", &spell.definition_id);
         self.field(
             "last known spell",
             &(spell.mana_value, &spell.colors, spell.spent.total()),
         );
+        if spell.x != 0 {
+            self.field("last known spell X", &spell.x);
+        }
         if !spell.profile.is_front() {
             self.field("last known spell profile", &spell.profile);
         }
@@ -1200,7 +1204,7 @@ impl<'a> Projection<'a> {
             .or(values.definition_id)
             .filter(|id| Some(*id) != shown_referenced)
         {
-            self.reference("copy definition", VisibleReference::definition(Some(id.0)));
+            self.reference("copy definition", VisibleReference::definition(Some(id)));
         }
         if catalog_row.is_none() {
             self.tokens
@@ -1211,7 +1215,7 @@ impl<'a> Projection<'a> {
             let (front, _) = &faces.front;
             self.reference(
                 "copy front face",
-                VisibleReference::definition(Some(front.0)),
+                VisibleReference::definition(Some(*front)),
             );
         }
         if values.copy_overrides_faces {
@@ -2251,7 +2255,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 let definition = game.state.cards[*card].definition;
                 out.reference(
                     "meld component",
-                    VisibleReference::definition(Some(definition.0)),
+                    VisibleReference::definition(Some(definition)),
                 );
                 out.note(|| {
                     format!(
