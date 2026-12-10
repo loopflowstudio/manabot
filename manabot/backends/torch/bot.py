@@ -1,9 +1,11 @@
 """One viewer observation through a loaded baseline, retaining all legal scores."""
 
 import torch
+from typing_extensions import deprecated
 
 from manabot.backends.torch.policy import PolicyInference
 from manabot.env.observation import ObservationSpace
+from manabot.infra.config import V11_REMOVAL
 import managym
 from managym.policy import encode_policy_observations
 
@@ -12,6 +14,8 @@ __all__ = [
 ]
 
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+@deprecated(V11_REMOVAL, stacklevel=1)
 def evaluate_observation(
     scope: PolicyInference, space: ObservationSpace, observation: managym.Observation
 ) -> tuple[tuple[float, ...], float]:

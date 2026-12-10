@@ -10,16 +10,19 @@
     },
     "manabot.backends.torch.bot": {
       "evaluate_observation": {
+        "deprecated": true,
         "kind": "function",
         "signature": "(scope, space, observation)"
       }
     },
     "manabot.backends.torch.checkpoint": {
       "load_checkpoint": {
+        "deprecated": true,
         "kind": "function",
         "signature": "(path, *, include_belief_binding=..., bucketed_shapes=..., live_tokens=...)"
       },
       "save_checkpoint": {
+        "deprecated": true,
         "kind": "function",
         "signature": "(agent, obs_space, path, *, player_configs, extra=..., belief_schema=...)"
       }
@@ -60,6 +63,7 @@
     },
     "manabot.backends.torch.policy": {
       "ActorCritic": {
+        "deprecated": true,
         "kind": "class",
         "members": {
           "__init__": {
@@ -169,6 +173,7 @@
         }
       },
       "PolicyInference": {
+        "deprecated": true,
         "kind": "class",
         "members": {
           "__init__": {
@@ -315,25 +320,31 @@
     },
     "manabot.env.memory_store": {
       "MemoryArchive": {
+        "deprecated": true,
         "kind": "opaque"
       },
       "MemoryCapacities": {
+        "deprecated": true,
         "kind": "type_alias"
       },
       "Prefix": {
+        "deprecated": true,
         "kind": "opaque"
       },
       "archive_memory": {
+        "deprecated": true,
         "kind": "function",
         "signature": "(prefixes, capacities)"
       },
       "restore_memory": {
+        "deprecated": true,
         "kind": "function",
         "signature": "(archive)"
       }
     },
     "manabot.env.observation": {
       "ObservationSpace": {
+        "deprecated": true,
         "kind": "class",
         "members": {
           "__init__": {
@@ -359,22 +370,27 @@
         }
       },
       "column": {
+        "deprecated": true,
         "kind": "function",
         "signature": "(array, name)"
       },
       "column_names": {
+        "deprecated": true,
         "kind": "function",
         "signature": "(array)"
       },
       "columns": {
+        "deprecated": true,
         "kind": "function",
         "signature": "(array, *names)"
       },
       "encode_policy_batch": {
+        "deprecated": true,
         "kind": "function",
         "signature": "(space, observations, *, blank_decision_memory=...)"
       },
       "width": {
+        "deprecated": true,
         "kind": "function",
         "signature": "(array)"
       }
@@ -446,6 +462,7 @@
         }
       },
       "ModelConfig": {
+        "deprecated": true,
         "kind": "class",
         "members": {
           "attention_exclusive": {
@@ -559,6 +576,7 @@
         }
       },
       "ObservationConfig": {
+        "deprecated": true,
         "kind": "class",
         "members": {
           "__init__": {
@@ -659,9 +677,11 @@
         }
       },
       "POLICY_INPUT_VERSION": {
+        "deprecated": true,
         "kind": "value"
       },
       "PolicyInputVersion": {
+        "deprecated": true,
         "kind": "type_alias"
       },
       "RewardConfig": {
@@ -718,6 +738,7 @@
         }
       },
       "UnsupportedPolicyInput": {
+        "deprecated": true,
         "kind": "class",
         "members": {
           "__init__": {

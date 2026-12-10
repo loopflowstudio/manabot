@@ -4,7 +4,8 @@ Configuration models shared across training, simulation and runtime setup.
 
 import os
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
+import warnings
 
 from pydantic import (
     AliasChoices,
@@ -14,6 +15,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from typing_extensions import deprecated
 
 from manabot.scene.config import SceneConfig
 from managym import (
@@ -41,9 +43,31 @@ __all__ = [
 # The policy input a fresh configuration selects. Input v11 gives each game
 # thing one object row (cards outside the battlefield and stack, permanents
 # with their characteristics, a stack segment) and carries v10's turn state.
-PolicyInputVersion = Literal[11]
-POLICY_INPUT_VERSION: PolicyInputVersion = 11
-SUPPORTED_POLICY_INPUTS = (POLICY_INPUT_VERSION,)
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+V11_REMOVAL = (
+    "deprecated: the v11 flat policy input is removed in 0.4.0; "
+    "the Scene replacement is published in 0.4.0"
+)
+_PolicyInputVersion = Literal[11]
+_POLICY_INPUT_VERSION: _PolicyInputVersion = 11
+SUPPORTED_POLICY_INPUTS = (_POLICY_INPUT_VERSION,)
+if TYPE_CHECKING:
+    PolicyInputVersion = _PolicyInputVersion
+    POLICY_INPUT_VERSION = _POLICY_INPUT_VERSION
+
+
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+def __getattr__(name: str) -> object:
+    deprecated_values = {
+        "PolicyInputVersion": _PolicyInputVersion,
+        "POLICY_INPUT_VERSION": _POLICY_INPUT_VERSION,
+    }
+    if name not in deprecated_values:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    warnings.warn(f"{name} is {V11_REMOVAL}", DeprecationWarning, stacklevel=2)
+    return deprecated_values[name]
+
+
 # The last revision whose encoders, bindings and model accept inputs v1-v8.
 LAST_MULTI_INPUT_REVISION = "ac601834d"
 # How the critic summarizes the final object board; see ActorCritic._value_from_objects.
@@ -72,6 +96,8 @@ class BaseConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+@deprecated(V11_REMOVAL, stacklevel=1)
 class UnsupportedPolicyInput(ValueError):
     """A checkpoint, replay or saved configuration bound to another policy input.
 
@@ -84,17 +110,21 @@ class UnsupportedPolicyInput(ValueError):
         super().__init__(
             f"the checkpoint was written for policy input v{version} and must "
             "be run from the revision that recorded it; this revision supports "
-            f"policy input v{POLICY_INPUT_VERSION}. v0.2.7 is the last release supporting v9-v10, "
+            f"policy input v{_POLICY_INPUT_VERSION}. v0.2.7 is the last release supporting v9-v10, "
             f"and {LAST_MULTI_INPUT_REVISION} is the last revision supporting v1-v8"
         )
 
 
-_OBSERVATION_LIMITS = ObservationLimits()
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+with warnings.catch_warnings(action="ignore", category=DeprecationWarning):
+    _OBSERVATION_LIMITS = ObservationLimits()
 
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+@deprecated(V11_REMOVAL, stacklevel=1)
 class ObservationConfig(BaseConfig):
     # Always serialized, so a saved configuration names its input.
-    policy_input_version: PolicyInputVersion = POLICY_INPUT_VERSION
+    policy_input_version: _PolicyInputVersion = _POLICY_INPUT_VERSION
     # Local facts and shared effects have separate row capacities.
     max_facts: int = Field(default=_OBSERVATION_LIMITS.facts, gt=0)
 
@@ -139,7 +169,7 @@ class ObservationConfig(BaseConfig):
     def __init__(self, **data: Any) -> None:
         # Pydantic wraps ValueError from field validators. Direct callers also
         # need to distinguish an unsupported policy from malformed settings.
-        version = data.get("policy_input_version", POLICY_INPUT_VERSION)
+        version = data.get("policy_input_version", _POLICY_INPUT_VERSION)
         if version not in SUPPORTED_POLICY_INPUTS:
             raise UnsupportedPolicyInput(version)
         super().__init__(**data)
@@ -348,6 +378,8 @@ BF16_MIN_HIDDEN_DIM = 160
 ATTENTION_HEAD_ALIGNMENT = 8
 
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+@deprecated(V11_REMOVAL, stacklevel=1)
 class ModelConfig(BaseConfig):
     """Model construction contract, independent of learning and execution settings.
 

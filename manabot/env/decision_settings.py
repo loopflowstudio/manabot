@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from managym import ManaFloats, ManaPayment, ObservationLimits
+from managym import ManaFloats, ManaPayment
 
 if TYPE_CHECKING:
     from manabot.infra.config import ObservationConfig
@@ -14,7 +14,8 @@ if TYPE_CHECKING:
 class DecisionSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    max_actions: int = Field(default=ObservationLimits().actions, gt=0)
+    # The native action capacity, `ObservationLimits().actions`.
+    max_actions: int = Field(default=512, gt=0)
     action_overflow: Literal["error", "first-legal"] = "error"
     mana_payment: ManaPayment = "manual"
     mana_floats: ManaFloats = "off"

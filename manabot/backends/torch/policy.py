@@ -22,6 +22,7 @@ import warnings
 import numpy as np
 import torch
 import torch.nn as nn
+from typing_extensions import deprecated
 
 from manabot.backends.torch.arrays import device_of, on_device, to_numpy, transfer
 from manabot.backends.torch.compile import compilation_allowed, run_compiled_forward
@@ -41,7 +42,7 @@ from manabot.backends.torch.semantic_cards import (
 from manabot.backends.torch.shared_effects import SharedEffectEncoder
 from manabot.belief.encoding import BeliefRows
 from manabot.env.observation import FACT_KINDS, ObservationSpace
-from manabot.infra.config import ModelConfig
+from manabot.infra.config import V11_REMOVAL, ModelConfig
 from manabot.infra.log import getLogger
 from manabot.infra.profiler import Profiler
 from manabot.model.architecture import ArchitectureReceipt, architecture_receipt
@@ -153,6 +154,8 @@ def warn_execution_shapes(
         )
 
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+@deprecated(V11_REMOVAL, stacklevel=1)
 class ActorCritic(nn.Module):
     """
     Shared actor/critic network that:
@@ -1328,23 +1331,33 @@ class ActorCritic(nn.Module):
             return value
 
 
-class ObjectEncoder(ActorCritic):
-    """The shared object trunk for a model with its own prediction head."""
+# The internal subclass must not report its own base as deprecated.
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+with warnings.catch_warnings(action="ignore", category=DeprecationWarning):
 
-    _object_encoder = True
+    class ObjectEncoder(ActorCritic):
+        """The shared object trunk for a model with its own prediction head."""
 
-    def encode_objects(
-        self, obs: Prepared[torch.Tensor]
-    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
-        """Return object rows, validity and the definitions those rows read.
+        _object_encoder = True
 
-        Semantic definitions have the prepared catalog coverage.
-        """
-        encoded, state = self._encode_objects(obs, self._prepared_programs(obs))
-        return encoded[:, : state.validity.shape[1]], state.validity, state.definitions
+        def encode_objects(
+            self, obs: Prepared[torch.Tensor]
+        ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
+            """Return object rows, validity and the definitions those rows read.
 
-    def forward(self, obs: Prepared[torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor]:
-        raise TypeError("ObjectEncoder requires encode_objects")
+            Semantic definitions have the prepared catalog coverage.
+            """
+            encoded, state = self._encode_objects(obs, self._prepared_programs(obs))
+            return (
+                encoded[:, : state.validity.shape[1]],
+                state.validity,
+                state.definitions,
+            )
+
+        def forward(
+            self, obs: Prepared[torch.Tensor]
+        ) -> tuple[torch.Tensor, torch.Tensor]:
+            raise TypeError("ObjectEncoder requires encode_objects")
 
 
 def forward_inference(
@@ -1365,6 +1378,8 @@ def collection_memory() -> CollectionMemory[torch.Tensor]:
     )
 
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+@deprecated(V11_REMOVAL, stacklevel=1)
 class PolicyInference:
     """One unchanged behavior policy; batches expire with the scope.
 
