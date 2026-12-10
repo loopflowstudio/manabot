@@ -296,9 +296,8 @@ def test_prefetch_records_final_headers_and_rejects_short_bodies(
     assert (tmp_path / "games.csv.gz").read_bytes() == b"dump"
 
 
-def test_refresh_publishes_every_pool_once(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+def _tmt_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+    """A scratch checkout with three retained TMT drafts and no R2 credentials."""
     manifest = tmp_path / "experiments/data.manifest.json"
     manifest.parent.mkdir(parents=True)
     manifest.write_text('{"schema_version":1,"store":"r2://test","files":{}}')
@@ -316,6 +315,13 @@ def test_refresh_publishes_every_pool_once(
         row["expansion"] = "TMT"
     _, source = _source(directory, rows)
     (directory / "source.json").write_text(source.model_dump_json())
+    return manifest, directory
+
+
+def test_refresh_publishes_every_pool_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    manifest, directory = _tmt_checkout(tmp_path, monkeypatch)
 
     with pytest.raises(SystemExit, match="doppler run"):
         refresh_trophy_corpus.main(["--set", "tmt", "--held-out", "1"])
@@ -344,6 +350,24 @@ def test_refresh_publishes_every_pool_once(
         refresh_trophy_corpus.main(["--set", "tmt"])
 
 
+def test_failed_publish_names_every_directory_to_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _tmt_checkout(tmp_path, monkeypatch)
+    for variable in refresh_trophy_corpus.R2_VARIABLES:
+        monkeypatch.setenv(variable, "test")
+
+    def offline(*args, **kwargs):
+        raise OSError("offline")
+
+    monkeypatch.setattr(data, "publish_artifact", offline)
+    retry = "publish experiments/data/tmt/corpus-v1 experiments/data/tmt/pools-v1"
+    with pytest.raises(SystemExit, match=retry):
+        refresh_trophy_corpus.main(["--set", "tmt", "--held-out", "1"])
+    with pytest.raises(SystemExit, match=retry):
+        refresh_trophy_corpus.main(["--set", "tmt"])
+
+
 def test_replayed_match_leaves_the_whole_event_out(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -352,6 +376,8 @@ def test_replayed_match_leaves_the_whole_event_out(
     path, source = _source(tmp_path, replay + _event("clean"))
     corpus = build_corpus(path, source, target=None)
     assert [t.event_id for t in corpus.trophies] == ["clean"]
-    assert "left out 1 events with a replayed match: replayed" in capsys.readouterr().out
+    assert (
+        "left out 1 events with a replayed match: replayed" in capsys.readouterr().out
+    )
     with pytest.raises(ValueError, match="unexpected game result"):
         build_corpus(path, source, target=2)

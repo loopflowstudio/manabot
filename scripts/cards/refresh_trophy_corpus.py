@@ -12,6 +12,8 @@ set is what requires it to be complete (tests/training/test_trophy_corpora.py).
 import argparse
 import os
 from pathlib import Path
+import re
+import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,16 +30,39 @@ from scripts.cards.seventeen_lands import trophy_corpus_paths  # noqa: E402
 R2_VARIABLES = ("R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY")
 
 
+DATA_COMMAND = (
+    "doppler run -p manabot -c prd -- uv run --extra artifacts python -m manabot.data"
+)
+
+
+def set_code(value: str) -> str:
+    if not re.fullmatch(r"[a-z0-9]{3,5}", code := value.lower()):
+        raise argparse.ArgumentTypeError(f"not a set code: {value}")
+    return code
+
+
+def positive(value: str) -> int:
+    if (number := int(value)) < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return number
+
+
 def refresh(code: str, *, held_out: int = 100, publish: bool = True) -> None:
     paths = trophy_corpus_paths(code)
     manifest = data.load_manifest(data.MANIFEST)
-    for path in (paths.corpus, paths.pools):
-        if path in manifest.files or (data.ROOT / path).exists():
-            raise SystemExit(
-                f"No corpus written: {path} is already frozen; choose a new "
-                "versioned directory, or publish a local build with "
-                f"`manabot.data publish {Path(path).parent}`"
-            )
+    directories = " ".join(sorted({str(Path(path).parent) for path in paths}))
+    if any(
+        path in manifest.files or (data.ROOT / path).exists()
+        for path in (paths.corpus, paths.pools)
+    ):
+        unpublished = any(
+            path not in manifest.files and (data.ROOT / path).exists() for path in paths
+        )
+        verb = "publish" if unpublished else "fetch"
+        raise SystemExit(
+            f"No corpus written: {code} is already frozen; {verb} it with "
+            f"`{DATA_COMMAND} {verb} {directories}`"
+        )
     if publish and (missing := [v for v in R2_VARIABLES if not os.environ.get(v)]):
         raise SystemExit(
             f"Publishing needs {', '.join(missing)}: run under "
@@ -46,7 +71,13 @@ def refresh(code: str, *, held_out: int = 100, publish: bool = True) -> None:
         )
 
     directory = (data.ROOT / paths.source).parent
-    source = prefetch(directory, url=source_url(code.upper()))
+    url = source_url(code.upper())
+    try:
+        source = prefetch(directory, url=url)
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(
+            f"No corpus written: could not download {url}\n{error.stderr.strip()}"
+        ) from None
     corpus = build_corpus(
         data.ROOT / paths.games, source, target=None, expansion=code.upper()
     )
@@ -75,19 +106,25 @@ def refresh(code: str, *, held_out: int = 100, publish: bool = True) -> None:
     if unsupported:
         print(
             f"{code}: {len(unsupported)} unsupported cards: "
-            + ", ".join(sorted(unsupported))
+            + "; ".join(sorted(unsupported))
         )
     if publish:
-        changed = data.publish_data(
-            [str(data.ROOT / path) for path in paths], manifest_path=data.MANIFEST
-        )
+        try:
+            changed = data.publish_data(
+                [str(data.ROOT / path) for path in paths], manifest_path=data.MANIFEST
+            )
+        except Exception as error:
+            raise SystemExit(
+                f"Built but not published: {error}\n"
+                f"Retry with `{DATA_COMMAND} publish {directories}`"
+            ) from error
         print(f"published {len(changed)} files to experiments/data.manifest.json")
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--set", type=str.lower, required=True, dest="code")
-    parser.add_argument("--held-out", type=int, default=100)
+    parser.add_argument("--set", type=set_code, required=True, dest="code")
+    parser.add_argument("--held-out", type=positive, default=100)
     parser.add_argument(
         "--no-publish", action="store_false", dest="publish", help="Build locally only"
     )
