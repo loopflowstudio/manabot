@@ -3570,6 +3570,12 @@ fn draw_instruction_riddler_applies_once_under_a_per_card_doubler() {
     // One card becomes two by Riddler, each of which becomes two by Bard.
     s.game_mut().draw_cards(PlayerId(0), 1);
     assert_eq!(hand(&s, 0).len(), 4);
+
+    // The ruling's numbers: two becomes three, and each of those two.
+    let mut s = riddler_position(1, 0);
+    s.force_permanent_on_battlefield(0, "Bard, King of Dale");
+    s.game_mut().draw_cards(PlayerId(0), 2);
+    assert_eq!(hand(&s, 0).len(), 6);
 }
 
 /// The ruling-level interaction with warp: cast for {1}{U} from a hand holding
@@ -5361,4 +5367,797 @@ fn exact_pinnacle_starcage_turns_the_exiled_into_robots() {
 
 fn exact_object(s: &Scenario, id: PermanentId) -> managym::state::game_object::ObjectId {
     s.game().state.permanents[id].as_ref().unwrap().object
+}
+
+// Directed witnesses for the second cohort's Oracle rulings.
+
+/// Activate Adagia's copy ability on `target` and resolve it.
+fn rulings_adagia_copy(s: &mut Scenario, adagia: PermanentId, target: PermanentId) {
+    activate(s, adagia, 2);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+    settle(s);
+}
+
+fn rulings_other(s: &Scenario, name: &str, not: PermanentId) -> PermanentId {
+    s.battlefield_permanents_named(0, name)
+        .into_iter()
+        .find(|&id| id != not)
+        .unwrap_or_else(|| panic!("no second {name}"))
+}
+
+/// CR 707.2: the token takes copiable values only, from a card, from a token
+/// and through an existing copy.
+#[test]
+fn rulings_adagia_copies_copiable_values_only() {
+    let mut s = cohort(&["Adagia, Windswept Bastion", "Sol Ring", "Copy Artifact"]);
+    let adagia = charged(&mut s, "Adagia, Windswept Bastion", 12);
+    let ring = on_board(&mut s, "Sol Ring");
+    set_counters(&mut s, ring, CounterKind::Charge, 3);
+    s.game_mut().state.permanents[ring].as_mut().unwrap().tapped = true;
+    rulings_adagia_copy(&mut s, adagia, ring);
+    let token = rulings_other(&s, "Sol Ring", ring);
+    assert!(!tapped(&s, token));
+    assert_eq!(counters_of(&s, token, CounterKind::Charge), 0);
+
+    // The copied permanent is itself a copy of something else.
+    let mut s = cohort(&["Adagia, Windswept Bastion", "Sol Ring", "Copy Artifact"]);
+    let adagia = charged(&mut s, "Adagia, Windswept Bastion", 12);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let card = force_new_card_in_hand(&mut s, 0, "Copy Artifact");
+    cast_card(&mut s, card);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    let copy = s.battlefield_permanents_named(0, "Sol Ring")[0];
+    rulings_adagia_copy(&mut s, adagia, copy);
+    assert_eq!(named(&s, 0, "Sol Ring"), 2);
+
+    // The copied permanent is a token: its creating effect's characteristics.
+    let mut s = cohort(&[
+        "Adagia, Windswept Bastion",
+        "Wurmwall Sweeper",
+        "Infinite Guideline Station",
+    ]);
+    let adagia = charged(&mut s, "Adagia, Windswept Bastion", 12);
+    enter_and_settle(&mut s, "Infinite Guideline Station");
+    let robot = s.battlefield_permanents_named(0, "Robot Token")[0];
+    set_counters(&mut s, robot, CounterKind::PlusOnePlusOne, 2);
+    rulings_adagia_copy(&mut s, adagia, robot);
+    let token = rulings_other(&s, "Robot Token", robot);
+    let view = s.game().characteristics(token);
+    assert_eq!((view.power, view.toughness), (2, 2));
+    assert!(view.is_creature());
+}
+
+/// The copy's own enter ability triggers.
+#[test]
+fn rulings_adagia_copy_runs_its_enter_ability() {
+    let mut s = cohort(&["Adagia, Windswept Bastion", "Wurmwall Sweeper", "Gray Ogre"]);
+    let adagia = charged(&mut s, "Adagia, Windswept Bastion", 12);
+    let sweeper = on_board(&mut s, "Wurmwall Sweeper");
+    pin_top(&mut s, &["Gray Ogre", "Gray Ogre"]);
+    activate(&mut s, adagia, 2);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(sweeper)));
+    }
+    for _ in 0..6 {
+        if !offered_cards(&s).is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(offered_cards(&s).len(), 2, "surveil 2");
+
+    // "Enters with" works for the token too.
+    let mut s = cohort(&["Adagia, Windswept Bastion", "Dockworker Drone"]);
+    let adagia = charged(&mut s, "Adagia, Windswept Bastion", 12);
+    let drone = on_board(&mut s, "Dockworker Drone");
+    rulings_adagia_copy(&mut s, adagia, drone);
+    let token = rulings_other(&s, "Dockworker Drone", drone);
+    assert_eq!(counters_of(&s, token, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Planet carries no intrinsic mana ability: Adagia makes only {W}.
+#[test]
+fn rulings_planet_subtype_grants_no_mana_ability() {
+    let mut s = five_color_unfunded_setup(&["Adagia, Windswept Bastion"]);
+    s.allow_priority_floats();
+    let adagia = on_board(&mut s, "Adagia, Windswept Bastion");
+    assert!(!offers_ability(&mut s, adagia, 1));
+    assert!(!offers_ability(&mut s, adagia, 2));
+    crate::support::play::tap_for_mana(&mut s, adagia);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &managym::state::mana::Mana::parse("W")
+    );
+}
+
+/// A copied Aura may be attached to a hexproof creature: nothing is targeted.
+#[test]
+fn rulings_adagia_aura_host_may_have_hexproof() {
+    let mut s = cohort(&[
+        "Adagia, Windswept Bastion",
+        "Pacifism",
+        "Gray Ogre",
+        "Survey Mechan",
+    ]);
+    let adagia = charged(&mut s, "Adagia, Windswept Bastion", 12);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let mechan = s.force_permanent_on_battlefield(1, "Survey Mechan");
+    let aura = force_new_card_in_hand(&mut s, 0, "Pacifism");
+    cast_card(&mut s, aura);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let aura = s.battlefield_permanents_named(0, "Pacifism")[0];
+    activate(&mut s, adagia, 2);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(aura)));
+    }
+    s.pass_priority();
+    s.pass_priority();
+    assert!(offered_targets(&s).contains(&Target::Permanent(mechan)));
+    assert!(s.choose_target(Target::Permanent(mechan)));
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Pacifism"), 2);
+}
+
+/// A warp permanent exiled some other way is not castable from exile.
+#[test]
+fn rulings_warp_exiled_another_way_is_not_castable() {
+    let mut s = cohort(&["All-Fates Stalker"]);
+    let card = force_new_card_in_hand(&mut s, 0, "All-Fates Stalker");
+    cast_printed_warp(&mut s, card);
+    s.pass_priority();
+    s.pass_priority();
+    settle(&mut s);
+    let stalker = s.battlefield_permanents_named(0, "All-Fates Stalker")[0];
+    let object = exact_object(&s, stalker);
+    let exiled = move_card(&mut s, object, ZoneType::Exile);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    assert!(!castable(&mut s, exiled));
+}
+
+/// CR 202.3e: {X} is 0 outside the stack: in hand for Anticausal Vestige, on
+/// the battlefield for Pinnacle Starcage and Seam Rip, and as last known for
+/// Terminal Velocity.
+#[test]
+fn rulings_x_is_zero_in_mana_value() {
+    let mut s = cohort(&["Anticausal Vestige", "Broodguard Elite", "Forest"]);
+    for _ in 0..2 {
+        on_board(&mut s, "Forest");
+    }
+    let vestige = on_board(&mut s, "Anticausal Vestige");
+    let vestige = card_of(&s, vestige);
+    let elite = force_new_card_in_hand(&mut s, 0, "Broodguard Elite");
+    move_card(&mut s, vestige, ZoneType::Exile);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..4 {
+        if !offered_cards(&s).is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert!(offered_cards(&s).contains(&elite));
+
+    for name in ["Pinnacle Starcage", "Seam Rip"] {
+        let mut s = cohort(&[name, "Broodguard Elite"]);
+        let elite = s.force_permanent_on_battlefield(1, "Broodguard Elite");
+        set_counters(&mut s, elite, CounterKind::PlusOnePlusOne, 5);
+        let card = crate::support::inspect::library_card(&s, 0, name);
+        move_card(&mut s, card, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        settle(&mut s);
+        assert_eq!(named_by(&s, 1, "Broodguard Elite"), 0, "{name}");
+    }
+
+    let mut s = cohort(&["Terminal Velocity", "Broodguard Elite", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let elite = force_new_card_in_hand(&mut s, 0, "Broodguard Elite");
+    exact_cast(&mut s, "Terminal Velocity", &[]);
+    for _ in 0..4 {
+        if !offered_cards(&s).is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    select_card(&mut s, elite);
+    for _ in 0..3 {
+        settle(&mut s);
+    }
+    assert_eq!(named(&s, 0, "Broodguard Elite"), 0);
+    assert_eq!(s.game().state.permanents[wurm].as_ref().unwrap().damage, 2);
+}
+
+/// Cast `name` with X = 1 and return it on the battlefield.
+fn rulings_counter_source(s: &mut Scenario, name: &str) -> PermanentId {
+    if name == "Broodguard Elite" {
+        let source = on_board(s, name);
+        set_counters(s, source, CounterKind::PlusOnePlusOne, 1);
+        source
+    } else {
+        exact_cast(s, name, &[]);
+        settle(s);
+        s.battlefield_permanents_named(0, name)[0]
+    }
+}
+
+/// CR 704.3: -1/-1 counters that kill the source leave with it, beside every
+/// +1/+1 counter. Caradora makes the unannihilated +1/+1 counters visible.
+#[test]
+fn rulings_lethal_minus_counters_pass_on_with_the_plus_counters() {
+    for name in ["Broodguard Elite", "Dockworker Drone"] {
+        let mut s = cohort(&[name, "Hill Giant", "Caradora, Heart of Alacria"]);
+        let source = rulings_counter_source(&mut s, name);
+        let giant = on_board(&mut s, "Hill Giant");
+        on_board(&mut s, "Caradora, Heart of Alacria");
+        set_counters(&mut s, source, CounterKind::MinusOneMinusOne, 2);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..4 {
+            if s.game().state.stack_objects.is_empty() {
+                s.pass_priority();
+            }
+            if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+                assert!(s.choose_target(Target::Permanent(giant)));
+            }
+        }
+        settle(&mut s);
+        assert_eq!(named(&s, 0, name), 0, "{name}");
+        // One +1/+1 becomes two under Caradora; both -1/-1 arrive too.
+        let view = s.game().characteristics(giant);
+        assert_eq!((view.power, view.toughness), (3, 3), "{name}");
+    }
+}
+
+/// CR 707.10: a copy of Dyadrine was not cast, so no mana was spent on it.
+#[test]
+fn rulings_dyadrine_copy_spent_no_mana() {
+    use managym::state::ability::{CopyTargets, Effect, ObjectSelector, TargetSpec};
+    let mut s = cohort(&["Dyadrine, Synthesis Amalgam", "Unsummon"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Dyadrine, Synthesis Amalgam");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 2);
+    let original = top_spell(&s).object;
+    let copier = force_new_card_in_hand(&mut s, 0, "Unsummon");
+    s.game_mut().state[copier].spell_effects = vec![Effect::CopySpell {
+        what: ObjectSelector::target(TargetSpec::spell()),
+        exceptions: Vec::new(),
+        targets: CopyTargets::MayChooseNew,
+    }];
+    cast_card(&mut s, copier);
+    assert!(s.choose_target(Target::StackSpell(original)));
+    crate::support::play::resolve_top(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 0);
+    crate::support::play::resolve_top(&mut s);
+    let copy = s.battlefield_permanents_named(0, "Dyadrine, Synthesis Amalgam")[0];
+    assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// The counters follow the mana paid, not X or the mana value: a reduction
+/// lowers them, a free cast gives none and a counter tax adds none.
+#[test]
+fn rulings_dyadrine_counts_only_mana_paid_to_cast() {
+    // The Earth Crystal: {1} off, then twice the four mana actually spent.
+    let mut s = cohort(&["Dyadrine, Synthesis Amalgam", "The Earth Crystal"]);
+    on_board(&mut s, "The Earth Crystal");
+    let card = force_new_card_in_hand(&mut s, 0, "Dyadrine, Synthesis Amalgam");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 3);
+    assert_eq!(top_spell(&s).spent.total(), 4);
+    settle(&mut s);
+    let dyadrine = s.battlefield_permanents_named(0, "Dyadrine, Synthesis Amalgam")[0];
+    assert_eq!(counters_of(&s, dyadrine, CounterKind::PlusOnePlusOne), 8);
+
+    let mut s = cohort(&["Dyadrine, Synthesis Amalgam", "Omniscience"]);
+    on_board(&mut s, "Omniscience");
+    let card = force_new_card_in_hand(&mut s, 0, "Dyadrine, Synthesis Amalgam");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::command(&mut s, |a| {
+        matches!(a, Action::CastSpell {
+            object, route: Some(managym::flow::cast_permission::PlayRoute::Static { .. }), ..
+        } if *object == card)
+    });
+    crate::support::play::pay_rest(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 0);
+    crate::support::play::resolve_top(&mut s);
+    settle(&mut s);
+    let dyadrine = s.battlefield_permanents_named(0, "Dyadrine, Synthesis Amalgam")[0];
+    assert_eq!(counters_of(&s, dyadrine, CounterKind::PlusOnePlusOne), 0);
+
+    let mut s = cohort(&["Dyadrine, Synthesis Amalgam", "Geistlight Snare"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Dyadrine, Synthesis Amalgam");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 1);
+    let spell = top_spell(&s).object;
+    s.pass_priority();
+    let counter = force_new_card_in_hand(&mut s, 1, "Geistlight Snare");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    crate::support::play::resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    crate::support::play::resolve_top(&mut s);
+    settle(&mut s);
+    let dyadrine = s.battlefield_permanents_named(0, "Dyadrine, Synthesis Amalgam")[0];
+    assert_eq!(counters_of(&s, dyadrine, CounterKind::PlusOnePlusOne), 3);
+}
+
+/// The extra token is created the same way: tapped Robots stay tapped.
+#[test]
+fn rulings_exalted_sunborn_extra_tokens_are_tapped_too() {
+    let mut s = cohort(&["Infinite Guideline Station", "Exalted Sunborn"]);
+    on_board(&mut s, "Exalted Sunborn");
+    enter_and_settle(&mut s, "Infinite Guideline Station");
+    let robots = s.battlefield_permanents_named(0, "Robot Token");
+    assert_eq!(robots.len(), 2);
+    assert!(robots.iter().all(|&robot| tapped(&s, robot)));
+}
+
+/// Haliya reads life gained, whatever the total did afterwards.
+#[test]
+fn rulings_haliya_counts_life_gained_not_the_total() {
+    let mut s = cohort(&["Haliya, Guided by Light", "Gray Ogre", "Lightning Strike"]);
+    on_board(&mut s, "Haliya, Guided by Light");
+    for _ in 0..3 {
+        enter_and_settle(&mut s, "Gray Ogre");
+    }
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Strike");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    s.assert_life(0, 20);
+    let before = hand(&s, 0).len();
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+/// CR 616.1: the permanents' controller orders Loading Zone against Caradora.
+#[test]
+fn rulings_loading_zone_controller_orders_counter_modifiers() {
+    for first in [0, 1] {
+        let mut s = cohort(&[
+            "Loading Zone",
+            "Caradora, Heart of Alacria",
+            "Drix Fatemaker",
+            "Gray Ogre",
+        ]);
+        on_board(&mut s, "Loading Zone");
+        on_board(&mut s, "Caradora, Heart of Alacria");
+        let ogre = on_board(&mut s, "Gray Ogre");
+        enter_until_target(&mut s, "Drix Fatemaker");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        assert_ne!(s.action_space().kind, ActionSpaceKind::Priority);
+        s.step_action(first);
+        settle(&mut s);
+        assert_eq!(
+            counters_of(&s, ogre, CounterKind::PlusOnePlusOne),
+            if first == 0 { 3 } else { 4 },
+        );
+    }
+}
+
+/// A creature that enters with counters enters with twice that many.
+#[test]
+fn rulings_loading_zone_doubles_entry_counters() {
+    let mut s = cohort(&["Loading Zone", "Dockworker Drone"]);
+    on_board(&mut s, "Loading Zone");
+    exact_cast(&mut s, "Dockworker Drone", &[]);
+    settle(&mut s);
+    let drone = s.battlefield_permanents_named(0, "Dockworker Drone")[0];
+    assert_eq!(counters_of(&s, drone, CounterKind::PlusOnePlusOne), 2);
+}
+
+/// CR 701.10: the amount doubled is fixed as the effect begins to apply.
+#[test]
+fn rulings_mightform_double_is_fixed_when_it_applies() {
+    let mut s = cohort(&["Mightform Harmonizer", "Gray Ogre", "Forest"]);
+    on_board(&mut s, "Mightform Harmonizer");
+    let ogre = on_board(&mut s, "Gray Ogre");
+    enter_until_target(&mut s, "Forest");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    until_end_of_turn(&mut s, ogre, Modification::pump(1, 0));
+    assert_eq!(s.game().characteristics(ogre).power, 5);
+}
+
+/// The Emissary's trigger is its own object: countering the spell that caused
+/// it does not stop the Drone.
+#[test]
+fn rulings_pinnacle_emissary_trigger_survives_a_countered_spell() {
+    let mut s = cohort(&["Pinnacle Emissary", "All-Fates Scroll", "Counterspell"]);
+    on_board(&mut s, "Pinnacle Emissary");
+    let scroll = force_new_card_in_hand(&mut s, 0, "All-Fates Scroll");
+    cast_card(&mut s, scroll);
+    let spell = s.game().state.zones.successor(scroll).unwrap_or(scroll);
+    s.pass_priority();
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "All-Fates Scroll"), 0);
+    assert_eq!(named(&s, 0, "Drone Token"), 1);
+}
+
+/// A Starcage that leaves before its enter trigger resolves exiles nothing.
+#[test]
+fn rulings_starcage_gone_early_exiles_nothing() {
+    let mut s = cohort(&["Pinnacle Starcage", "Sol Ring"]);
+    on_board(&mut s, "Sol Ring");
+    let cage = crate::support::inspect::library_card(&s, 0, "Pinnacle Starcage");
+    move_card(&mut s, cage, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    let cage = crate::support::inspect::now(&s, cage);
+    move_card(&mut s, cage, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Sol Ring"), 1);
+}
+
+/// Exiling a host sends its Aura to the graveyard and drops its counters; a
+/// token has mana value 0, is exiled and never returns.
+#[test]
+fn rulings_starcage_sheds_attachments_counters_and_tokens() {
+    let mut s = cohort(&[
+        "Pinnacle Starcage",
+        "Pacifism",
+        "Llanowar Elves",
+        "Infinite Guideline Station",
+    ]);
+    let elves = on_board(&mut s, "Llanowar Elves");
+    set_counters(&mut s, elves, CounterKind::PlusOnePlusOne, 2);
+    let aura = force_new_card_in_hand(&mut s, 0, "Pacifism");
+    cast_card(&mut s, aura);
+    assert!(s.choose_target(Target::Permanent(elves)));
+    settle(&mut s);
+    enter_and_settle(&mut s, "Infinite Guideline Station");
+    let tokens = named(&s, 0, "Robot Token");
+    assert!(tokens > 0);
+    exact_cast(&mut s, "Pinnacle Starcage", &[]);
+    for _ in 0..3 {
+        settle(&mut s);
+    }
+    assert_eq!(named(&s, 0, "Llanowar Elves"), 0);
+    assert_eq!(named(&s, 0, "Robot Token"), 0);
+    assert_eq!(named(&s, 0, "Pacifism"), 0);
+    let aura = crate::support::inspect::now(&s, aura);
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+    let cage = s.battlefield_permanents_named(0, "Pinnacle Starcage")[0];
+    let cage = exact_object(&s, cage);
+    move_and_settle(&mut s, cage, ZoneType::Graveyard);
+    let elves = s.battlefield_permanents_named(0, "Llanowar Elves")[0];
+    assert_eq!(counters_of(&s, elves, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(named(&s, 0, "Robot Token"), 0);
+}
+
+/// Cards played with the Technician's permission keep their costs and timing.
+#[test]
+fn rulings_possibility_technician_keeps_costs_and_timing() {
+    for name in ["Forest", "Gray Ogre"] {
+        let mut s = cohort(&["Possibility Technician", name]);
+        let top = pin_top(&mut s, &[name])[0];
+        enter_and_settle(&mut s, "Possibility Technician");
+        let exiled = s.game().state.zones.successor(top).unwrap();
+        let offered = |s: &Scenario| {
+            has_action(s, |a| {
+                matches!(a, Action::PlayLand { object, .. } if *object == exiled)
+                    || matches!(a, Action::CastSpell { object, .. } if *object == exiled)
+            })
+        };
+        assert!(offered(&s), "{name}");
+        if name == "Gray Ogre" {
+            s.set_player_mana_pool(0, "");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert!(!offered(&s), "unpayable");
+            s.set_player_mana_pool(0, "20RRRR");
+        }
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        s.set_player_mana_pool(0, "20RRRR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!offered(&s), "{name} outside a main phase");
+    }
+}
+
+/// An Aura returned without being cast stays where it is with no legal host,
+/// and Seam Rip's returns to a host its owner chooses, hexproof included.
+#[test]
+fn rulings_returned_auras_choose_a_host_or_stay() {
+    let mut s = cohort(&["Rescue Skiff", "Pacifism"]);
+    let aura = force_new_card_in_hand(&mut s, 0, "Pacifism");
+    let aura = move_card(&mut s, aura, ZoneType::Graveyard);
+    enter_and_settle(&mut s, "Rescue Skiff");
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+
+    for host in [true, false] {
+        let mut s = cohort(&[
+            "Seam Rip",
+            "Pacifism",
+            "Gray Ogre",
+            "Survey Mechan",
+            "Disenchant",
+        ]);
+        // Player 0 owns the Aura; player 1's Seam Rip takes it.
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let aura = force_new_card_in_hand(&mut s, 0, "Pacifism");
+        cast_card(&mut s, aura);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let aura = s.battlefield_permanents_named(0, "Pacifism")[0];
+        let aura = exact_object(&s, aura);
+        let rip = crate::support::inspect::library_card(&s, 1, "Seam Rip");
+        move_card(&mut s, rip, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        settle(&mut s);
+        assert_eq!(named(&s, 0, "Pacifism"), 0);
+        let exiled = s.game().state.zones.successor(aura).unwrap();
+        let mechan = host.then(|| s.force_permanent_on_battlefield(1, "Survey Mechan"));
+        if !host {
+            let card = card_of(&s, ogre);
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        let rip = s.battlefield_permanents_named(1, "Seam Rip")[0];
+        exact_cast(&mut s, "Disenchant", &[rip]);
+        if let Some(mechan) = mechan {
+            pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+            assert_eq!(s.action_space().player, Some(PlayerId(0)));
+            assert!(s.choose_target(Target::Permanent(mechan)));
+            settle(&mut s);
+            assert_eq!(named(&s, 0, "Pacifism"), 1);
+        } else {
+            settle(&mut s);
+            assert_eq!(named(&s, 0, "Pacifism"), 0);
+            assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+        }
+    }
+}
+
+/// Each additional trigger takes its own targets.
+#[test]
+fn rulings_vocalist_instances_choose_targets_separately() {
+    let mut s = cohort(&[
+        "Starfield Vocalist",
+        "Drix Fatemaker",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    on_board(&mut s, "Starfield Vocalist");
+    let ogre = on_board(&mut s, "Gray Ogre");
+    let giant = on_board(&mut s, "Hill Giant");
+    enter_until_target(&mut s, "Drix Fatemaker");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    for id in [ogre, giant] {
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 1);
+    }
+}
+
+/// Entry replacements ("enters with", "as it enters") are not triggers.
+#[test]
+fn rulings_vocalist_leaves_entry_replacements_alone() {
+    let mut s = cohort(&["Starfield Vocalist", "Dockworker Drone", "Clone"]);
+    on_board(&mut s, "Starfield Vocalist");
+    exact_cast(&mut s, "Dockworker Drone", &[]);
+    settle(&mut s);
+    let drone = s.battlefield_permanents_named(0, "Dockworker Drone")[0];
+    assert_eq!(counters_of(&s, drone, CounterKind::PlusOnePlusOne), 1);
+    let clone = force_new_card_in_hand(&mut s, 0, "Clone");
+    cast_card(&mut s, clone);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.choose_target(Target::Permanent(drone)));
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Dockworker Drone"), 2);
+    for id in s.battlefield_permanents_named(0, "Dockworker Drone") {
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 1);
+    }
+}
+
+/// CR 601.2f: the price is fixed before mana abilities, even when paying it
+/// removes a land name.
+#[test]
+fn rulings_survey_mechan_price_is_locked_before_mana_abilities() {
+    use managym::state::{ability::PaymentCost, card::ActivatedAbilityDefinition, mana::Mana};
+    let mut s = five_color_unfunded_setup(&["Survey Mechan", "Evolving Wilds"]);
+    let mechan = on_board(&mut s, "Survey Mechan");
+    for name in ["Island", "Swamp", "Forest", "Mountain"] {
+        s.force_permanent_on_battlefield(0, name);
+    }
+    let land = s.force_permanent_on_battlefield(0, "Evolving Wilds");
+    let object = card_of(&s, land);
+    s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::source(How::Sacrificed),
+        ],
+        effects: vec![managym::state::ability::Effect::add_mana(Mana::parse("C"))],
+        ..Default::default()
+    }];
+    s.allow_priority_floats();
+    // Five names leave {5}: one floating, three Islands' worth and the Wilds.
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, mechan, 0);
+    while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+    }
+    // Nobody else acts while the cost is being paid.
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert!(!has_action(&s, |a| matches!(
+        a,
+        Action::PassPriority { .. }
+    )));
+    let before = hand(&s, 1).len();
+    crate::support::play::command(
+        &mut s,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == land),
+    );
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), before + 3);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+    assert_eq!(named(&s, 0, "Survey Mechan"), 0);
+}
+
+/// The Voidborn sees an artifact creature and a creature that die beside it.
+#[test]
+fn rulings_voidborn_sees_artifacts_dying_with_it() {
+    let mut s = cohort(&[
+        "Susurian Voidborn",
+        "Hullcarver",
+        "Gray Ogre",
+        "Day of Judgment",
+    ]);
+    for name in ["Susurian Voidborn", "Hullcarver", "Gray Ogre"] {
+        on_board(&mut s, name);
+    }
+    exact_cast(&mut s, "Day of Judgment", &[]);
+    for _ in 0..4 {
+        settle(&mut s);
+    }
+    s.assert_life(0, 23);
+    s.assert_life(1, 17);
+}
+
+/// CR 608.2b: an illegal opponent means no life is gained either.
+#[test]
+fn rulings_voidborn_illegal_opponent_gains_nothing() {
+    let mut s = cohort(&["Susurian Voidborn", "Crystal Barricade"]);
+    let voidborn = on_board(&mut s, "Susurian Voidborn");
+    let object = exact_object(&s, voidborn);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if !s.game().state.pending_triggers.is_empty() {
+        s.pass_priority();
+    }
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+    }
+    assert!(!s.game().state.stack_objects.is_empty());
+    s.force_permanent_on_battlefield(1, "Crystal Barricade");
+    settle(&mut s);
+    s.assert_life(0, 20);
+    s.assert_life(1, 20);
+}
+
+/// The animated Vehicle is 2/2, was not crewed, and stays 2/2 once crewed.
+#[test]
+fn rulings_labship_animation_is_not_crewing() {
+    let mut s = cohort(&[
+        "Synthesizer Labship",
+        "Smuggler's Copter",
+        "Veteran Motorist",
+    ]);
+    charged(&mut s, "Synthesizer Labship", 2);
+    let motorist = on_board(&mut s, "Veteran Motorist");
+    let copter = on_board(&mut s, "Smuggler's Copter");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(copter)));
+    settle(&mut s);
+    let size = |s: &Scenario| {
+        let view = s.game().characteristics(copter);
+        (view.power, view.toughness)
+    };
+    assert_eq!(size(&s), (2, 2), "no crew trigger");
+    clear_summoning_sickness(&mut s, motorist);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, copter, 0);
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            break;
+        }
+        s.step_action(0);
+    }
+    settle(&mut s);
+    assert!(tapped(&s, motorist));
+    // The Motorist's +1/+1 applies to the 2/2, not the printed 3/3.
+    assert_eq!(size(&s), (3, 3));
+}
+
+/// CR 613.4b: the 2/2 replaces an earlier base size and counters still apply;
+/// reaching a station threshold does not restore the printed size, a later
+/// setter wins, and the artifact may attack at once.
+#[test]
+fn rulings_labship_base_size_layers() {
+    let animate = |s: &mut Scenario, target: PermanentId| {
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        pass_until(s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(s);
+    };
+    let size = |s: &Scenario, id| {
+        let view = s.game().characteristics(id);
+        (view.power, view.toughness)
+    };
+    let mut s = cohort(&["Synthesizer Labship", "Rescue Skiff"]);
+    charged(&mut s, "Synthesizer Labship", 2);
+    let skiff = on_board(&mut s, "Rescue Skiff");
+    clear_summoning_sickness(&mut s, skiff);
+    animate(&mut s, skiff);
+    set_counters(&mut s, skiff, CounterKind::Charge, 10);
+    assert_eq!(size(&s, skiff), (2, 2));
+    until_end_of_turn(
+        &mut s,
+        skiff,
+        Modification::SetBasePt {
+            power: 4.into(),
+            toughness: 4.into(),
+        },
+    );
+    assert_eq!(size(&s, skiff), (4, 4));
+
+    let mut s = cohort(&["Synthesizer Labship", "Sol Ring"]);
+    charged(&mut s, "Synthesizer Labship", 2);
+    let ring = on_board(&mut s, "Sol Ring");
+    clear_summoning_sickness(&mut s, ring);
+    animate(&mut s, ring);
+    attack(&mut s, ring);
+    assert!(tapped(&s, ring));
+}
+
+/// "One or more other creatures" leaving with Syr Vondam each trigger it.
+#[test]
+fn rulings_syr_vondam_sees_creatures_leaving_with_it() {
+    let mut s = cohort(&[
+        "Syr Vondam, Sunstar Exemplar",
+        "Gray Ogre",
+        "Hill Giant",
+        "Day of Judgment",
+    ]);
+    for name in ["Syr Vondam, Sunstar Exemplar", "Gray Ogre", "Hill Giant"] {
+        on_board(&mut s, name);
+    }
+    exact_cast(&mut s, "Day of Judgment", &[]);
+    for _ in 0..4 {
+        settle(&mut s);
+    }
+    s.assert_life(0, 22);
+}
+
+/// A returned permanent loses "enters tapped" before it can apply.
+#[test]
+fn rulings_xu_ifit_return_does_not_enter_tapped() {
+    let mut s = cohort(&["Xu-Ifit, Osteoharmonist", "Diregraf Ghoul"]);
+    let xu = on_board(&mut s, "Xu-Ifit, Osteoharmonist");
+    clear_summoning_sickness(&mut s, xu);
+    let ghoul = crate::support::inspect::library_card(&s, 0, "Diregraf Ghoul");
+    let ghoul = move_card(&mut s, ghoul, ZoneType::Graveyard);
+    activate(&mut s, xu, 0);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::GraveyardCard(ghoul)));
+    }
+    settle(&mut s);
+    let ghoul = s.battlefield_permanents_named(0, "Diregraf Ghoul")[0];
+    assert!(!tapped(&s, ghoul));
 }
