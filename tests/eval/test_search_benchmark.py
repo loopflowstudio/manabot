@@ -31,7 +31,7 @@ from manabot.env.match import Match as EngineMatch
 from manabot.eval import search_benchmark as search
 from manabot.eval.agents import resident_policies
 from manabot.eval.pairing import PARTICIPANTS, pairing_legs
-from manabot.policy.game_input import require_search_space
+from manabot.policy.game_input import require_v11_space
 from manabot.sim.matchup import DeckMatchup
 from manabot.verify.text_observation import priority_root
 import managym
@@ -69,7 +69,7 @@ def _root_state(checkpoint: Path, label: str):
     resident = resident_policies("cpu").forward(
         checkpoint_ref(checkpoint, label), "float32"
     )
-    space = require_search_space(resident.inputs.space)
+    space = require_v11_space(resident.inputs.space)
     env = managym.Env(seed=11)
     obs, _ = env.reset(EngineMatch().to_rust())
     frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
@@ -1824,7 +1824,7 @@ def test_search_deadline_names_binding_clock(
 
     pin = checkpoint_ref(checkpoint, "test")
     resident = resident_policies("cpu").forward(pin, "float32")
-    space = require_search_space(resident.inputs.space)
+    space = require_v11_space(resident.inputs.space)
     deployment = search.SearchDeployment("test", pin, "float32", "cpu")
     (job,) = search.search_eval_jobs(
         deployment=deployment,

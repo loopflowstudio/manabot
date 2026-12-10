@@ -11,7 +11,6 @@ from etude.train.read import read
 from etude.train.state import read_state
 import numpy as np
 import pytest
-import torch
 
 from manabot.backends.torch.checkpoint import BACKEND, load_policy
 from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
@@ -191,12 +190,12 @@ def test_shipped_scene_fork_restarts_schedule_and_recovers(
         space.settings.max_actions,
     )
     with BACKEND.runtime.scoped(1, "float32", "cpu"):
-        torch.testing.assert_close(
+        for before, after in zip(
             SceneInference(original).evaluate_rows(rows),
             SceneInference(started).evaluate_rows(rows),
-            atol=0,
-            rtol=0,
-        )
+            strict=True,
+        ):
+            np.testing.assert_array_equal(after, before)
 
     staged.unlink()
     initial.unlink()  # The retry must export the freshly restored state.

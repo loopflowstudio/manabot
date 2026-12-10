@@ -15,13 +15,13 @@ import torch
 from torch import Tensor, nn
 from torch.nn import functional as F
 
-from manabot.backends.torch.arrays import from_numpy, on_device
+from manabot.backends.torch.arrays import from_numpy, on_device, to_numpy
 from manabot.backends.torch.compile import compilation_allowed, run_compiled_forward
 from manabot.backends.torch.compile_cache import scene_cache_key
 from manabot.backends.torch.live_tokens import attend_jagged
 from manabot.backends.torch.object_attention import qk_rms_norm
 from manabot.backends.torch.packed_gru import packed_gru
-from manabot.backends.torch.policy import ProjectionLayer, layer_init
+from manabot.backends.torch.policy import ActorCritic, ProjectionLayer, layer_init
 from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import input_width
@@ -280,6 +280,8 @@ class SceneBlock(SceneAttention):
 
 
 class ScenePolicy(nn.Module):
+    normalize_logits = staticmethod(ActorCritic.normalize_logits)
+
     def __init__(
         self,
         width: int = 160,
@@ -794,16 +796,20 @@ class SceneInference:
         return self.policy.forward_distribution(obs, inference=self)
 
     @torch.inference_mode()
-    def evaluate_rows(self, rows: SceneRows) -> tuple[Tensor, Tensor]:
+    def evaluate_rows(self, rows: SceneRows) -> tuple[np.ndarray, np.ndarray]:
         inputs = on_device(
             self.policy.prepare(rows, inference=True), self.policy.words.weight.device
         )
         logits, values = self.forward_distribution(inputs)
-        return logits.masked_fill(~inputs.legal, -torch.inf), values[:, 0]
+        logits = logits.float().masked_fill(~inputs.legal, -torch.inf)
+        return to_numpy(logits), to_numpy(values[:, 0].float())
 
     @torch.inference_mode()
     def sample_scene(self, rows: SceneRows, *, deterministic: bool) -> int:
-        logits, _ = self.evaluate_rows(rows)
+        # Sample on the policy's device, so its generator drives the draw.
+        logits = torch.from_numpy(self.evaluate_rows(rows)[0]).to(
+            self.policy.words.weight.device
+        )
         action = (
             logits.argmax(-1)
             if deterministic

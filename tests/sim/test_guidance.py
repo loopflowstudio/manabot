@@ -94,7 +94,7 @@ def test_policy_prior_evaluator_normalizes_only_legal_logits() -> None:
     evaluator = PolicyPriorRandomLeafEvaluator(
         _PolicyOnlyAgent([0.0, 1.0, 50.0], 0.0), ObservationSpace()
     )
-    priors = evaluator.root_priors(observation(), action_count=2)
+    priors = evaluator.root_priors(None, observation(), action_count=2)
 
     np.testing.assert_allclose(
         priors, np.array([0.26894143, 0.7310586]), rtol=0, atol=1e-7
@@ -107,4 +107,4 @@ def test_policy_prior_evaluator_rejects_nonfinite_legal_logits() -> None:
         _PolicyOnlyAgent([0.0, float("nan")], 0.0), ObservationSpace()
     )
     with pytest.raises(RuntimeError, match="nonfinite"):
-        evaluator.root_priors(observation(), action_count=2)
+        evaluator.root_priors(None, observation(), action_count=2)

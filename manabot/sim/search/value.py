@@ -22,7 +22,7 @@ from manabot.env.observation import (
     ObservationSpace,
 )
 from manabot.model.world import validate_agent_setup
-from manabot.policy.game_input import require_search_space
+from manabot.policy.game_input import require_v11_space
 from manabot.policy.protocol import BackendPolicy, PolicyLoader
 from manabot.sim.search.flat_mc import DEFAULT_MAX_PLAYOUT_STEPS, SearchStats
 import managym
@@ -253,7 +253,7 @@ def load_value_scorer(
     checkpoint: str, *, backend: PolicyLoader, device: str = "cpu"
 ) -> ValueScorer:
     agent, space = backend.load_policy(checkpoint)
-    require_search_space(space)
+    require_v11_space(space)
     return ValueScorer(agent, device=device)
 
 
