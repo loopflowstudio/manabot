@@ -30,3 +30,5 @@ sos.silverquill_charm
 sos.splatter_technique
 sos.burrog_barrage
 sos.living_history
+sos.abstract_paintmage
+sos.hydro_channeler

@@ -9660,3 +9660,334 @@ fn history_primary_research_counts_x_as_zero_in_the_graveyard() {
     enter_until_target(&mut s, "Primary Research");
     assert!(offered_targets(&s).contains(&Target::GraveyardCard(walker)));
 }
+
+fn mana_total(s: &Scenario, player: usize) -> u32 {
+    s.game().state.players[player].mana_pool.total() as u32
+}
+
+/// Unfunded five-color game with `lands` of one name already untapped.
+fn mana_setup(names: &[&str], lands: &[(&str, usize)]) -> Scenario {
+    let mut s = crate::support::game::five_color_unfunded_setup(names);
+    for (land, count) in lands {
+        crate::support::game::force_lands(&mut s, 0, land, *count);
+    }
+    s
+}
+
+fn mana_ready(s: &mut Scenario, name: &str) -> PermanentId {
+    let id = s.force_permanent_on_battlefield(0, name);
+    crate::support::game::clear_summoning_sickness(s, id);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    id
+}
+
+#[test]
+fn mana_rubble_rouser_reflexive_trigger_waits_for_the_spell_it_pays_for() {
+    use crate::support::{
+        game::{move_to_hand, plant_in_graveyard},
+        inspect::{can_cast, now, tapped},
+        play::{pay_rest, resolve_top},
+    };
+    let mut s = mana_setup(
+        &["Rubble Rouser", "Gray Ogre", "Raging Goblin"],
+        &[("Plains", 2)],
+    );
+    let rouser = mana_ready(&mut s, "Rubble Rouser");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, ogre), "no graveyard card, no red mana");
+    let fodder = plant_in_graveyard(&mut s, 0, "Raging Goblin");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, ogre));
+    cast_card(&mut s, ogre);
+    pay_rest(&mut s);
+    assert!(tapped(&s, rouser));
+    assert_eq!(zone_of(&s, fodder), Some(ZoneType::Exile));
+    assert_eq!(s.game().state.stack_objects.len(), 2, "spell, then trigger");
+    s.assert_life(1, 20);
+    resolve_top(&mut s);
+    s.assert_life(1, 19);
+    s.assert_life(0, 20);
+    let spell = now(&s, ogre);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
+}
+
+#[test]
+fn mana_rubble_rouser_keeps_the_graveyard_when_lands_suffice() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{cast, pay_rest},
+    };
+    let mut s = mana_setup(
+        &["Rubble Rouser", "Gray Ogre", "Raging Goblin"],
+        &[("Mountain", 3)],
+    );
+    mana_ready(&mut s, "Rubble Rouser");
+    let card = plant_in_graveyard(&mut s, 0, "Raging Goblin");
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    cast(&mut s, "Gray Ogre");
+    pay_rest(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn mana_rubble_rouser_may_discard_then_draw_as_it_enters() {
+    use crate::support::{
+        game::{enter_battlefield, force_new_card_in_hand},
+        play::{resolve_top, select_card},
+    };
+    let mut s = mana_setup(&["Rubble Rouser", "Gray Ogre"], &[]);
+    let card = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    enter_battlefield(&mut s, "Rubble Rouser");
+    s.pass_priority();
+    resolve_top(&mut s);
+    select_card(&mut s, card);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+    s.assert_zone_size(0, ZoneType::Hand, 1);
+}
+
+#[test]
+fn mana_sculpt_returns_the_spent_mana_in_the_next_main_phase() {
+    use crate::support::{
+        game::move_to_hand,
+        play::{cast, spend_colorless},
+    };
+    for wizard in [true, false] {
+        let mut s = five_color_setup(&["Mana Sculpt", "Gray Ogre", "Hydro-Channeler"]);
+        if wizard {
+            s.force_permanent_on_battlefield(0, "Hydro-Channeler");
+        }
+        let ogre = cast(&mut s, "Gray Ogre");
+        spend_colorless(&mut s);
+        let sculpt = move_to_hand(&mut s, "Mana Sculpt");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, sculpt);
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::StackSpell(ogre)));
+        }
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+        // Cast in the first main phase: the mana waits for the next one.
+        s.advance_to_phase(managym::flow::turn::PhaseKind::PostcombatMain);
+        settle(&mut s);
+        assert_eq!(mana_total(&s, 0), if wizard { 3 } else { 0 });
+    }
+}
+
+#[test]
+fn mana_paintmage_adds_mana_only_instants_and_sorceries_can_use() {
+    use crate::support::{game::move_to_hand, inspect::can_cast};
+    let mut s = mana_setup(
+        &["Abstract Paintmage", "Lightning Bolt", "Raging Goblin"],
+        &[],
+    );
+    s.force_permanent_on_battlefield(0, "Abstract Paintmage");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    assert_eq!(mana_total(&s, 0), 2);
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    let goblin = move_to_hand(&mut s, "Raging Goblin");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, bolt));
+    assert!(!can_cast(&s, goblin));
+}
+
+#[test]
+fn mana_hydro_channeler_restricts_both_of_its_abilities() {
+    use crate::support::{game::move_to_hand, inspect::can_cast};
+    for (lands, spell, creature) in [
+        (0, "Ancestral Recall", "Aegis Turtle"),
+        (1, "Lightning Bolt", "Raging Goblin"),
+    ] {
+        let mut s = mana_setup(&["Hydro-Channeler", spell, creature], &[("Plains", lands)]);
+        mana_ready(&mut s, "Hydro-Channeler");
+        let spell = move_to_hand(&mut s, spell);
+        let creature = move_to_hand(&mut s, creature);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, spell));
+        assert!(!can_cast(&s, creature));
+    }
+}
+
+#[test]
+fn mana_tablet_mills_a_playable_card_and_restricts_its_double_red() {
+    use crate::support::{
+        game::{move_to_hand, pin_library_top},
+        inspect::{can_cast, can_play_land, now},
+        play::enter_and_settle,
+    };
+    let mut s = mana_setup(
+        &["Tablet of Discovery", "Lightning Strike", "Gray Ogre"],
+        &[],
+    );
+    let top = pin_library_top(&mut s, 0, &["Mountain"])[0];
+    enter_and_settle(&mut s, "Tablet of Discovery");
+    let milled = now(&s, top);
+    assert_eq!(zone_of(&s, milled), Some(ZoneType::Graveyard));
+    assert!(can_play_land(&s, milled));
+    // {R}{R} is for instants and sorceries; {R} alone cannot reach {2}{R}.
+    let strike = move_to_hand(&mut s, "Lightning Strike");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, strike));
+    assert!(!can_cast(&s, ogre));
+}
+
+#[test]
+fn mana_resonating_lute_doubles_lands_for_instants_and_sorceries_only() {
+    use crate::support::{game::move_to_hand, inspect::can_cast};
+    let mut s = mana_setup(
+        &["Resonating Lute", "Lightning Strike", "Gray Ogre"],
+        &[("Mountain", 1)],
+    );
+    s.force_permanent_on_battlefield(0, "Resonating Lute");
+    let strike = move_to_hand(&mut s, "Lightning Strike");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, strike));
+    assert!(!can_cast(&s, ogre));
+}
+
+#[test]
+fn mana_resonating_lute_draws_even_if_the_hand_shrinks_after_activation() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card},
+        inspect::hand,
+        play::{activate, offers_ability},
+    };
+    let mut s = mana_setup(&["Resonating Lute"], &[]);
+    let lute = mana_ready(&mut s, "Resonating Lute");
+    for _ in 0..6 {
+        force_new_card_in_hand(&mut s, 0, "Forest");
+    }
+    assert!(!offers_ability(&mut s, lute, 0));
+    force_new_card_in_hand(&mut s, 0, "Forest");
+    assert!(offers_ability(&mut s, lute, 0));
+    activate(&mut s, lute, 0);
+    for card in hand(&s, 0).into_iter().take(3) {
+        move_card(&mut s, card, ZoneType::Graveyard);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 5);
+}
+
+#[test]
+fn mana_great_hall_becomes_a_wizard_once_and_grows_on_instants() {
+    use crate::support::{
+        inspect::{observed, pt_modifications},
+        play::{activate, cast, resolve_top, target_opponent},
+    };
+    let mut s = five_color_setup(&["Great Hall of the Biblioplex", "Lightning Bolt"]);
+    let hall = mana_ready(&mut s, "Great Hall of the Biblioplex");
+    activate(&mut s, hall, 1);
+    settle(&mut s);
+    let card = observed(&s, hall);
+    assert_eq!((card.power, card.toughness), (2, 4));
+    // "If this land isn't a creature": a second activation changes nothing.
+    activate(&mut s, hall, 1);
+    settle(&mut s);
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(pt_modifications(&s, hall), (1, 0), "one granted trigger");
+}
+
+#[test]
+fn mana_great_hall_pays_one_life_and_cannot_tap_while_newly_a_creature() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::can_cast,
+        play::{activate, offers_ability, pay_rest},
+    };
+    let mut s = mana_setup(
+        &[
+            "Great Hall of the Biblioplex",
+            "Lightning Bolt",
+            "Raging Goblin",
+        ],
+        &[("Plains", 5)],
+    );
+    let hall = s.force_permanent_on_battlefield(0, "Great Hall of the Biblioplex");
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    let goblin = move_to_hand(&mut s, "Raging Goblin");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, bolt));
+    assert!(!can_cast(&s, goblin));
+    activate(&mut s, hall, 1);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(!offers_ability(&mut s, hall, 0), "summoning sick");
+}
+
+#[test]
+fn mana_manawurm_grows_by_mana_spent_before_the_spell_resolves() {
+    use crate::support::{
+        inspect::pt_modifications,
+        play::{cast, resolve_top, spend_colorless, target_opponent},
+    };
+    let mut s = five_color_setup(&["Aberrant Manawurm", "Lightning Strike"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Aberrant Manawurm");
+    cast(&mut s, "Lightning Strike");
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(pt_modifications(&s, wurm), (2, 0));
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn mana_diary_pages_reduce_its_draw_down_to_free() {
+    use crate::support::{
+        game::set_counters,
+        inspect::counters_of,
+        play::{activate, cast, offers_ability, target_opponent},
+    };
+    let mut s = mana_setup(&["Diary of Dreams", "Lightning Bolt"], &[("Mountain", 1)]);
+    let diary = s.force_permanent_on_battlefield(0, "Diary of Dreams");
+    assert!(!offers_ability(&mut s, diary, 0));
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, diary, CounterKind::Page), 1);
+    set_counters(&mut s, diary, CounterKind::Page, 6);
+    assert!(offers_ability(&mut s, diary, 0), "free with six pages");
+    activate(&mut s, diary, 0);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 1);
+}
+
+/// Wizards ruling on Mana Sculpt: an uncounterable target stays and still pays
+/// out; an illegal target means nothing happens.
+#[test]
+fn mana_sculpt_ruling_distinguishes_uncounterable_from_illegal_targets() {
+    use crate::support::{game::move_to_hand, play::cast};
+    for (target, illegal, expected) in [
+        ("Tokka & Rahzar, Terrible Twos", false, 2),
+        ("Gray Ogre", true, 0),
+    ] {
+        let mut s = five_color_setup(&["Mana Sculpt", "Counterspell", "Hydro-Channeler", target]);
+        s.force_permanent_on_battlefield(0, "Hydro-Channeler");
+        s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+        let spell = cast(&mut s, target);
+        let respond = |s: &mut Scenario, name: &str| {
+            let card = move_to_hand(s, name);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            cast_card(s, card);
+            if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+                assert!(s.choose_target(Target::StackSpell(spell)));
+            }
+        };
+        respond(&mut s, "Mana Sculpt");
+        if illegal {
+            respond(&mut s, "Counterspell");
+        }
+        settle(&mut s);
+        s.advance_to_phase(managym::flow::turn::PhaseKind::PostcombatMain);
+        settle(&mut s);
+        assert_eq!(mana_total(&s, 0), expected, "{target}");
+    }
+}

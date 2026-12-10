@@ -1569,6 +1569,8 @@ fn is_mana_suffix_effect(effect: &Effect) -> bool {
         | Effect::DrainLife { .. }
         | Effect::LoseLife { .. }
         | Effect::CreateDelayedTrigger { .. }
+        // CR 603.12: the reflexive ability uses the stack on its own.
+        | Effect::WhenYouDo { .. }
         | Effect::PutCounters {
             on: ObjectSelector::This,
             ..

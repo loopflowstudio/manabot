@@ -309,8 +309,6 @@ columns! { turn_state {
     32: END_STEPS => ("end_steps", ValueLayout::COUNT),
     33: FLIPPED_COIN => ("flipped_coin", ValueLayout::FLAG),
     34: PLAYS_OUTSIDE_HAND => ("plays_outside_hand", ValueLayout::COUNT),
-    35: CARDS_LEFT_GRAVEYARD => ("cards_left_graveyard", ValueLayout::COUNT),
-    36: CARDS_PUT_INTO_EXILE => ("cards_put_into_exile", ValueLayout::COUNT),
 } }
 
 columns! { card {

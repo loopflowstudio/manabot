@@ -497,7 +497,9 @@ fn scene_prices_both_flashback_routes_and_shows_the_stack_exit() {
         assert_eq!(bounce.state.zones.zone_of(arrival), Some(ZoneType::Exile));
 
         let mut copied = branch.clone();
-        copied.copy_stack_object(spell, PlayerId(0), &[], None).unwrap();
+        copied
+            .copy_stack_object(spell, PlayerId(0), &[], None)
+            .unwrap();
         let stack = project(&copied).unwrap().admit().unwrap();
         assert_eq!(flashback_nodes(&stack).count(), 1);
         assert!(matches!(

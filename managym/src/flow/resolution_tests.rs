@@ -7624,7 +7624,8 @@ fn end_turn_resumes_its_state_based_check_before_cleanup() {
             .0
     };
     let bolt = spell(&mut game, "Lightning Bolt");
-    let Some(Target::StackSpell(copy)) = game.copy_stack_object(Target::StackSpell(bolt), player, &[], None)
+    let Some(Target::StackSpell(copy)) =
+        game.copy_stack_object(Target::StackSpell(bolt), player, &[], None)
     else {
         panic!("expected a spell copy");
     };

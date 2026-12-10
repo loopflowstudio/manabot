@@ -1,5 +1,41 @@
 [
   {
+    "key": "sos.aberrant_manawurm",
+    "scryfall_id": "797131cf-d80d-4050-bebd-2ce1d7fae5d0",
+    "name": "Aberrant Manawurm",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Wurm"],
+    "power": 2,
+    "toughness": 5,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {
+                "ModifyPt": {
+                  "power": {"value": "Property", "of": "Triggering", "property": "ManaSpent"},
+                  "toughness": 0
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Trample\nWhenever you cast an instant or sorcery spell, this creature gets +X/+0 until end of turn, where X is the amount of mana spent to cast that spell."
+  },
+  {
     "key": "sos.abigale_poet_laureate",
     "scryfall_id": "77285d12-e658-4eb3-ba13-ff202afab9c8",
     "name": "Abigale, Poet Laureate",
@@ -35,6 +71,42 @@
       }
     },
     "text_box": "Flying\nWhenever you cast a creature spell, Abigale becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)"
+  },
+  {
+    "key": "sos.abstract_paintmage",
+    "scryfall_id": "ea008094-d995-4740-9b39-c61049356c55",
+    "name": "Abstract Paintmage",
+    "mana_cost": "{U/R}{U}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Djinn", "Sorcerer"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+          "program": [
+            {
+              "effect": "AddMana",
+              "mana": {
+                "mana": "",
+                "classes": [
+                  [
+                    {
+                      "restriction": {
+                        "Only": [{"Spell": {"card_types_any": ["Instant", "Sorcery"]}}]
+                      }
+                    },
+                    "{U}{R}"
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your first main phase, add {U}{R}. Spend this mana only to cast instant and sorcery spells."
   },
   {
     "key": "sos.adventurous_eater",
@@ -1031,6 +1103,46 @@
       }
     ],
     "text_box": "When this creature enters, tap target creature an opponent controls and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nOpus — Whenever you cast an instant or sorcery spell, this creature gets +1/+1 until end of turn. If five or more mana was spent to cast that spell, this creature gets +2/+2 until end of turn instead."
+  },
+  {
+    "key": "sos.diary_of_dreams",
+    "scryfall_id": "ee1e0a96-af80-444e-a456-5b256cf60625",
+    "name": "Diary of Dreams",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "subtypes": ["Book"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+          },
+          "program": [{"effect": "PutCounters", "on": "This", "kind": "page", "amount": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "cost_modifications": [
+          {
+            "subject": "This",
+            "change": {
+              "Reduce": {
+                "amount": {
+                  "Generic": {"value": "Property", "of": "This", "property": {"Counters": "page"}}
+                }
+              }
+            }
+          }
+        ],
+        "mana_cost": "{5}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Whenever you cast an instant or sorcery spell, put a page counter on this artifact.\n{5}, {T}: Draw a card. This ability costs {1} less to activate for each page counter on this artifact."
   },
   {
     "key": "sos.dinas_guidance",
@@ -2408,6 +2520,80 @@
     "text_box": "At the beginning of your upkeep, surveil 1. Then if there are three or more creature cards in your graveyard, this creature becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)"
   },
   {
+    "key": "sos.great_hall_of_the_biblioplex",
+    "scryfall_id": "42d92674-2664-411c-b9c5-b04da7c845f4",
+    "name": "Great Hall of the Biblioplex",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"Life": 1}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddOneColorManaValue",
+            "amount": 1,
+            "restriction": {"Only": [{"Spell": {"card_types_any": ["Instant", "Sorcery"]}}]}
+          }
+        ]
+      },
+      {
+        "mana_cost": "{5}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {"Not": {"if": "SourceMatches", "card_type": "Creature"}},
+            "then": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": "BecomeCreature",
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"AddSubtypes": ["Wizard"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetBasePt": {"power": 2, "toughness": 4}},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {
+                  "GrantTriggered": {
+                    "Triggered": {
+                      "condition": {
+                        "when": "Casts",
+                        "who": "You",
+                        "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+                      },
+                      "program": [
+                        {
+                          "effect": "ApplyContinuous",
+                          "affected": "This",
+                          "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+                          "duration": "EndOfTurn"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}, Pay 1 life: Add one mana of any color. Spend this mana only to cast an instant or sorcery spell.\n{5}: If this land isn't a creature, it becomes a 2/4 Wizard creature with \"Whenever you cast an instant or sorcery spell, this creature gets +1/+0 until end of turn.\" It's still a land."
+  },
+  {
     "key": "sos.group_project",
     "scryfall_id": "e8abc1eb-6225-4b18-8502-b5324b818aed",
     "name": "Group Project",
@@ -2650,6 +2836,52 @@
       }
     ],
     "text_box": "Reach\nIncrement (Whenever you cast a spell, if the amount of mana you spent is greater than this creature's power or toughness, put a +1/+1 counter on this creature.)"
+  },
+  {
+    "key": "sos.hydro_channeler",
+    "scryfall_id": "099f8400-d70a-48ef-8ff6-645eae97e072",
+    "name": "Hydro-Channeler",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Wizard"],
+    "power": 1,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": {
+              "mana": "",
+              "classes": [
+                [
+                  {
+                    "restriction": {
+                      "Only": [{"Spell": {"card_types_any": ["Instant", "Sorcery"]}}]
+                    }
+                  },
+                  "{U}"
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "AddOneColorManaValue",
+            "amount": 1,
+            "restriction": {"Only": [{"Spell": {"card_types_any": ["Instant", "Sorcery"]}}]}
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {U}. Spend this mana only to cast an instant or sorcery spell.\n{1}, {T}: Add one mana of any color. Spend this mana only to cast an instant or sorcery spell."
   },
   {
     "key": "sos.imperious_inkmage",
@@ -3346,6 +3578,53 @@
       }
     ],
     "text_box": "Reach, trample\nConverge — This creature enters with a +1/+1 counter on it for each color of mana spent to cast it.\nWhenever you cast an instant or sorcery spell, creatures you control get +1/+0 until end of turn for each color of mana spent to cast that spell."
+  },
+  {
+    "key": "sos.mana_sculpt",
+    "scryfall_id": "200c8e3d-c53b-40c7-a29a-fccc1281bfc6",
+    "name": "Mana Sculpt",
+    "mana_cost": "{1}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}},
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtype": "Wizard"
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "then": [
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {
+              "Whenever": {
+                "AnyOf": [
+                  {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+                  {"when": "BeginningOf", "step": "SecondMain", "whose": "You"}
+                ]
+              }
+            },
+            "frequency": "Once",
+            "expiry": "Never",
+            "x": {"value": "Property", "of": "Target", "property": "ManaSpent"},
+            "program": [{"effect": "AddMana", "mana": "{C}", "amount": "X"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Counter target spell. If you control a Wizard, add an amount of {C} equal to the amount of mana spent to cast that spell at the beginning of your next main phase."
   },
   {
     "key": "sos.mathemagics",
@@ -4638,6 +4917,52 @@
     "text_box": "Target opponent reveals their hand. You choose a nonland card from it. That player discards that card.\nPut two +1/+1 counters on up to one target creature."
   },
   {
+    "key": "sos.resonating_lute",
+    "scryfall_id": "6ef168d6-28f2-4c24-9bfa-82c35663b729",
+    "name": "Resonating Lute",
+    "mana_cost": "{2}{U}{R}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+            "op": "Ge",
+            "right": 7
+          }
+        },
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+        },
+        "modifications": [
+          {
+            "GrantActivated": {
+              "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+              "mana_cost": "{0}",
+              "effects": [
+                {
+                  "effect": "AddOneColorManaValue",
+                  "amount": 2,
+                  "restriction": {"Only": [{"Spell": {"card_types_any": ["Instant", "Sorcery"]}}]}
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Lands you control have \"{T}: Add two mana of any one color. Spend this mana only to cast instant and sorcery spells.\"\n{T}: Draw a card. Activate only if you have seven or more cards in your hand."
+  },
+  {
     "key": "sos.restoration_seminar",
     "scryfall_id": "83a32ec6-8322-4e4d-a4ff-5470adb05fda",
     "name": "Restoration Seminar",
@@ -4659,6 +4984,55 @@
       {"effect": "Move", "what": "This", "to": "Exile"}
     ],
     "text_box": "Return target nonland permanent card from your graveyard to the battlefield.\nParadigm (Then exile this spell. After you first resolve a spell with this name, you may cast a copy of it from exile without paying its mana cost at the beginning of each of your first main phases.)"
+  },
+  {
+    "key": "sos.rubble_rouser",
+    "scryfall_id": "afe61957-a9bb-42b0-98e8-b5fa418cbaff",
+    "name": "Rubble Rouser",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dwarf", "Sorcerer"],
+    "power": 1,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
+                {
+                  "effect": "If",
+                  "condition": "Moved",
+                  "then": [{"effect": "DrawCards", "count": 1}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "ExileFromGraveyard", "count": 1}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "AddMana", "mana": "{R}"},
+          {
+            "effect": "WhenYouDo",
+            "program": [{"effect": "DealDamage", "amount": 1, "what": {"Players": "EachOpponent"}}]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, you may discard a card. If you do, draw a card.\n{T}, Exile a card from your graveyard: Add {R}. When you do, this creature deals 1 damage to each opponent."
   },
   {
     "key": "sos.run_behind",
@@ -5591,6 +5965,62 @@
       }
     ],
     "text_box": "Converge — When this creature enters, exile target nonland permanent an opponent controls with mana value less than or equal to the number of colors of mana spent to cast this creature.\n{2}: Put target card from a graveyard on the bottom of its owner's library."
+  },
+  {
+    "key": "sos.tablet_of_discovery",
+    "scryfall_id": "13059664-a940-4a66-8100-0c90b884bab4",
+    "name": "Tablet of Discovery",
+    "mana_cost": "{2}{R}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "MillCards", "count": 1},
+            {
+              "effect": "GrantPlay",
+              "what": "CardsThisWay",
+              "until": "ThisTurn",
+              "terms": {"play_lands": true}
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "restriction": {
+                            "Only": [{"Spell": {"card_types_any": ["Instant", "Sorcery"]}}]
+                          }
+                        },
+                        "{R}{R}"
+                      ]
+                    ]
+                  }
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this artifact enters, mill a card. You may play that card this turn. (To mill a card, put the top card of your library into your graveyard.)\n{T}: Add {R}.\n{T}: Add {R}{R}. Spend this mana only to cast instant and sorcery spells."
   },
   {
     "key": "sos.tackle_artist",
