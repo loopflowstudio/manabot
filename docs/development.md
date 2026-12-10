@@ -528,21 +528,30 @@ or set pastes the guard's per-`(set, mechanic)` count table
 (`total / tested / ignored / needs / out-of-scope`) and lists any divergences
 fixed or filed. [Release-note mechanic rulings ledger](../managym/README.md#release-note-mechanic-rulings-ledger)
 
-**Limited collation closure.** Complete these steps on the closing PR.
+**Limited closure.** Complete these steps on the closing PR.
 
 1. Generate `managym/cards/src/collation/<set>.json` with
    `scripts/cards/refresh_collation.py` and register it in `SOURCES` in
-   `managym/cards/src/collation.rs`.
+   `managym/cards/src/collation.rs`. A set MTGJSON gives no Arena booster
+   follows the [paper-booster fallback](../managym/cards/tests/cards/README.md#booster-collation).
 2. Remove the host's `SHEETS` entries and split sheet TSVs. Run
    `uv run python scripts/cards/coverage.py refresh --bulk <default-cards.jsonl.gz>`
    to generate its booster worklist and
    `uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>`
    to remove the host from uncollated booster membership in the printing records.
-3. Run `uv run python scripts/cards/coverage.py report --set <set> --close <set>`.
-   An exit code of 0 clears the collation gates. Add the set to
-   `CLOSED_LIMITED_SETS` in `scripts/cards/coverage.py` and `CLOSED_COLLATIONS`
-   in `managym/cards/tests/cards/scryfall.rs` to enforce them on future runs.
-4. Compare the set against 17Lands unopened packs with
+3. Freeze and publish the set's 17Lands PremierDraft trophy-deck and pool corpus
+   with `doppler run -p manabot -c prd -- uv run --extra artifacts python scripts/cards/refresh_trophy_corpus.py --set <set>`
+   (pass `--no-publish` for an offline check; commit the updated
+   `experiments/data.manifest.json`) and record the trophy, eligible, and
+   playable/total pool counts in the PR.
+   [Trophy corpora](../managym/cards/tests/cards/README.md#trophy-corpora)
+4. Run `uv run python scripts/cards/coverage.py report --set <set> --close <set>`.
+   An exit code of 0 clears both the collation and offline trophy-corpus gates.
+   Add the set to `CLOSED_LIMITED_SETS` in `scripts/cards/coverage.py` and
+   `CLOSED_COLLATIONS` in `managym/cards/tests/cards/scryfall.rs`, then verify
+   every closed set's frozen pools are playable:
+   `doppler run -p manabot -c prd -- uv run --extra dev --extra artifacts python -m pytest tests/training/test_trophy_corpora.py -q`.
+5. Compare the set against 17Lands unopened packs with
    `uv run python -m scripts.cards.validate_collation --table --set <set>`
    and paste the table in the PR. `tests/training/test_pack_collation.py`
    checks the comparison against the accepted tolerances.
