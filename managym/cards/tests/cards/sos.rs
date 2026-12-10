@@ -11374,6 +11374,12 @@ fn lorehold_miracle_declined_or_discarded_casts_nothing() {
     assert_eq!(hand(&declined, 0).len(), 2);
     // An unrevealed card stays unknown to the opponent.
     assert!(declined.game().state.players[0].known_hand.is_empty());
+    // {2} is left, which is no longer a price for the Bolt.
+    let bolt = hand(&declined, 0)
+        .into_iter()
+        .find(|&card| declined.game().state[card].name == "Lightning Bolt")
+        .unwrap();
+    assert!(!crate::support::play::castable(&mut declined, bolt));
 
     let mut discarded = miracle_draw(&["Lightning Bolt", "Gray Ogre"]);
     assert!(discarded.take_action_by_type(ActionType::PayCost));
@@ -12397,4 +12403,168 @@ fn daydream_returns_to_the_owner_and_loses_a_token() {
     announce(&mut token, "Daydream", "W", &[Target::Permanent(inkling)]);
     settle(&mut token);
     assert_eq!(token_count(&token, 0, "Inkling Token"), 0);
+}
+
+/// Wizards ruling on Miracle: cost increases apply to the miracle cost, and
+/// additional costs such as kicker may be paid with it.
+#[test]
+fn lorehold_miracle_ruling_takes_cost_increases_and_kicker() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::offered_cards,
+        play::{cast_owned, resolve_top, select_card},
+    };
+    for (extra, spell, kicked, price, life) in [
+        (
+            Some("Thalia, Guardian of Thraben"),
+            "Lightning Bolt",
+            false,
+            3,
+            17,
+        ),
+        (None, "Burst Lightning", true, 6, 16),
+    ] {
+        let mut names = vec!["Lorehold, the Historian", "Divination", spell, "Gray Ogre"];
+        names.extend(extra);
+        let mut s = five_color_unfunded_setup(&names);
+        for name in ["Lorehold, the Historian"].into_iter().chain(extra) {
+            s.force_permanent_on_battlefield(0, name);
+        }
+        only_pool(&mut s, "UCCCCCCCCC");
+        pin_top(&mut s, &[spell, "Gray Ogre"]);
+        cast_owned(&mut s, "Divination");
+        resolve_top(&mut s);
+        assert!(s.take_action_by_type(ActionType::PayCost));
+        resolve_top(&mut s);
+        let total = |s: &Scenario| s.game().state.players[0].mana_pool.mana.iter().sum::<u8>();
+        let before = total(&s);
+        let card = offered_cards(&s)[0];
+        select_card(&mut s, card);
+        if kicked {
+            assert!(s.take_action_by_type(ActionType::PayCost), "{spell} kicker");
+        }
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(before - total(&s), price, "{spell}");
+        s.assert_life(1, life);
+    }
+}
+
+/// Wizards ruling on Miracle: the card is drawn whether or not it is cast, and
+/// "whenever you draw" abilities see it.
+#[test]
+fn lorehold_miracle_ruling_still_draws_the_card() {
+    use crate::support::game::{five_color_unfunded_setup, pin_top};
+    for answer in [ActionType::PayCost, ActionType::DeclineChoice] {
+        let mut s = five_color_unfunded_setup(&[
+            "Lorehold, the Historian",
+            "Clinquant Skymage",
+            "Divination",
+            "Lightning Bolt",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Lorehold, the Historian");
+        let skymage = s.force_permanent_on_battlefield(0, "Clinquant Skymage");
+        only_pool(&mut s, "UCC");
+        pin_top(&mut s, &["Lightning Bolt", "Gray Ogre"]);
+        crate::support::play::cast_owned(&mut s, "Divination");
+        crate::support::play::resolve_top(&mut s);
+        assert!(s.take_action_by_type(answer));
+        // Nothing is left for the miracle cost, so the Bolt stays in hand.
+        settle(&mut s);
+        assert_eq!(
+            crate::support::inspect::counters_of(&s, skymage, CounterKind::PlusOnePlusOne),
+            2
+        );
+        assert_eq!(crate::support::inspect::hand(&s, 0).len(), 2);
+    }
+}
+
+/// Wizards rulings on Miracle: only a draw counts, and the cast ignores the
+/// card type's timing.
+#[test]
+fn lorehold_miracle_ruling_needs_a_draw_and_casts_a_sorcery_mid_resolution() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{hand, offered_cards},
+        play::{cast_owned, resolve_top, select_card},
+    };
+    let mut looked =
+        five_color_unfunded_setup(&["Lorehold, the Historian", "Stock Up", "Lightning Bolt"]);
+    looked.force_permanent_on_battlefield(0, "Lorehold, the Historian");
+    only_pool(&mut looked, "UCCCC");
+    crate::support::game::pin_top(&mut looked, &["Lightning Bolt"]);
+    cast_owned(&mut looked, "Stock Up");
+    resolve_top(&mut looked);
+    for _ in 0..2 {
+        let offered = offered_cards(&looked);
+        let card = offered
+            .iter()
+            .copied()
+            .find(|&card| looked.game().state[card].name == "Lightning Bolt")
+            .unwrap_or(offered[0]);
+        select_card(&mut looked, card);
+    }
+    settle(&mut looked);
+    assert_eq!(looked.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(hand(&looked, 0).len(), 2);
+    assert!(looked.game().state.stack_objects.is_empty());
+
+    let mut s = miracle_draw(&["Divination", "Gray Ogre"]);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    resolve_top(&mut s);
+    let sorcery = offered_cards(&s)[0];
+    select_card(&mut s, sorcery);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+}
+
+/// Wizards ruling on Petrified Hamlet: a named card keeps its mana abilities
+/// and loses its other activated abilities.
+#[test]
+fn petrified_hamlet_ruling_keeps_the_named_lands_mana_ability() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::{castable, choose_entry_value, offers_ability, play_land, resolve_top},
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Petrified Hamlet", "Fields of Strife", "Lightning Bolt"]);
+    let fields = s.force_permanent_on_battlefield(0, "Fields of Strife");
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    play_land(&mut s, "Petrified Hamlet");
+    s.set_player_mana_pool(0, "WRCC");
+    assert!(offers_ability(&mut s, fields, 1));
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Fields of Strife");
+    assert!(!offers_ability(&mut s, fields, 1));
+    // Only Fields can make {R}.
+    s.set_player_mana_pool(0, "");
+    assert!(castable(&mut s, bolt));
+}
+
+/// Wizards ruling on Daydream: Auras go to the graveyard, Equipment stays
+/// behind unattached, and the creature returns as a new object.
+#[test]
+fn daydream_ruling_leaves_auras_and_equipment_behind() {
+    use crate::support::inspect::permanent;
+    use managym::state::game_object::AttachmentTarget;
+
+    let mut s = composing(&["Daydream", "Gray Ogre", "Pacifism", "Swiftfoot Boots"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let [aura, boots] = ["Pacifism", "Swiftfoot Boots"].map(|name| {
+        let id = s.force_permanent_on_battlefield(0, name);
+        s.game_mut().state.permanents[id]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(ogre_card));
+        id
+    });
+    let aura_card = card_of(&s, aura);
+    announce(&mut s, "Daydream", "W", &[Target::Permanent(ogre)]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, aura_card), Some(ZoneType::Graveyard));
+    assert_eq!(permanent(&s, boots).attached_to, None);
+    let returned = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(returned.len(), 1);
+    assert_ne!(card_of(&s, returned[0]), ogre_card);
 }
