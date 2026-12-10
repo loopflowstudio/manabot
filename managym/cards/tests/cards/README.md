@@ -400,7 +400,10 @@ names. The table reports rarity mix, mythic rate, basics, lands, bonus cards,
 and five-color common coverage. Offline tests also compare each card's copies
 per pack and the rates of commons grouped by color count. A column can reach
 `|z|` between 2 and 3 through sampling variance. Check a larger 17Lands sample
-before adjusting a weight. `--refresh` caches each source under
+before adjusting a weight. One departure is expected: `spm` opened packs always
+cover all five common colors, while 219 of 59,587 unopened OM1 packs do not,
+nearly all with a bonus card and only 7 commons. Its test bounds that rate gap
+instead of its `z`. `--refresh` caches each source under
 `.cache/17lands/` and writes histograms and per-card counts (under canonical
 names) to `tests/fixtures/collation/17lands_p1p1_sample.json`; pass `--set` to
 update only those sets while leaving other frozen samples untouched, or omit
