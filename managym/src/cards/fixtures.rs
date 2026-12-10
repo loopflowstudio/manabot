@@ -41,7 +41,7 @@ fn island_face(name: &str) -> PrintedCharacteristics {
 }
 
 /// A modal double-faced card with a sorcery front and a land back
-/// (CR 712.12): one land play or one cast, never both.
+/// (CR 712.8b, 712.9): one land play or one cast, never both.
 pub(super) fn tidal_errand() -> CardDefinition {
     CardDefinition {
         printed: PrintedCharacteristics {

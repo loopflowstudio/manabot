@@ -82,7 +82,7 @@ struct CanonicalCard {
     backing_definition_id: Option<CardDefId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     masked_copy_definition_id: Option<CardDefId>,
-    /// A transformed object's front face (CR 712.8). Omitted on its front.
+    /// A transformed object's front face (CR 712.6d). Omitted on its front.
     #[serde(skip_serializing_if = "Option::is_none")]
     front_definition_id: Option<CardDefId>,
     owner: PlayerId,

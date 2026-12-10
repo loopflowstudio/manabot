@@ -561,9 +561,7 @@ impl Game {
         let Some(permanent) = self.state.permanents[aura].as_ref() else {
             return false;
         };
-        let enchant = self.state[permanent.object]
-            .enchant()
-            .filter(|_| !view.abilities_lost);
+        let enchant = view.enchant(&self.state[permanent.object]);
         let Some(enchant) = enchant else {
             return true;
         };

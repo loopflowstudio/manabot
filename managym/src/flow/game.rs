@@ -535,7 +535,7 @@ pub enum CastAlternative {
     Cleave,
     /// An entry of `Game::alternative_costs(object, cast)`: the printed
     /// alternatives in printed order, then each functioning grant in
-    /// announcement order (CR 702.188b).
+    /// announcement order (CR 118.9a, 601.2b).
     Cost(usize),
 }
 

@@ -1577,7 +1577,7 @@
           }
         },
         "class_level": {
-          "description": "Class level (CR 716.2a); `0` is level 1 or not a Class.",
+          "description": "Class level (CR 717.2d); `0` is level 1 or not a Class.",
           "type": "integer",
           "format": "uint8",
           "maximum": 255,
@@ -2495,7 +2495,7 @@
           "minimum": 0
         },
         "equip_abilities_activated": {
-          "description": "Equip abilities this player activated (CR 702.6a, 602.2i), counted\nas each is put on the stack.",
+          "description": "Equip abilities this player activated (CR 702.6a, 602.2b), counted\nas each is put on the stack.",
           "type": "integer",
           "format": "uint32",
           "minimum": 0

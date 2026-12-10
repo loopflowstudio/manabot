@@ -827,13 +827,13 @@ impl Game {
             .is_some_and(|permanent| permanent.has_designation(Designation::Harnessed))
     }
 
-    /// CR 716.2a: a Class's level; a Class with no level set is level 1.
+    /// CR 717.2d: a Class's level; a Class with no level set is level 1.
     pub fn class_level(&self, source: ObjectId) -> u8 {
         self.permanent_of_object(source)
             .map_or(1, |permanent| permanent.class_level())
     }
 
-    /// CR 716.2: set a Class to `level` if it is currently lower.
+    /// CR 717.2a: set a Class to `level` if it is currently lower.
     pub(super) fn set_class_level(&mut self, id: PermanentId, level: u8) {
         if self.live_permanent(id).class_level() >= level {
             return;
@@ -1348,7 +1348,7 @@ impl Game {
         }
     }
 
-    /// The face that would enter (CR 712.11a, 712.14). A missing face or an
+    /// The face that would enter (CR 712.11a, 712.11b). A missing face or an
     /// instant or sorcery face cannot enter the battlefield (CR 304.4, 307.4).
     pub(super) fn battlefield_entry_face(
         &self,
@@ -1888,7 +1888,14 @@ impl Game {
                 _ => None,
             })
             .collect();
-        if actions.is_empty() || self.with_layer_board(|board| board.view(id).abilities_lost) {
+        if actions.is_empty()
+            || self.with_layer_board(|board| {
+                board
+                    .view(id)
+                    .printed_replacements(self.copiable_printed(object))
+                    .is_empty()
+            })
+        {
             return;
         }
         for action in actions {

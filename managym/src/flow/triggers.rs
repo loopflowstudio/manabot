@@ -999,7 +999,7 @@ impl Game {
         self.check_state_triggers();
     }
 
-    /// Offer an activation (CR 602.2i, 605.3b) to the abilities watching
+    /// Offer an activation (CR 602.2b, 605.3b) to the abilities watching
     /// for one. Mana abilities activate inside payments, so nothing is
     /// recorded while no ability could trigger, and whether the ability was an
     /// exhaust ability is read only then.
@@ -1291,11 +1291,7 @@ impl Game {
                 .source_face(source.object, source.definition)
                 .expect("source face");
             let lki = source.lki.as_deref();
-            let printed = if lki.is_some_and(|lki| lki.abilities_lost) {
-                &[]
-            } else {
-                face.abilities.as_slice()
-            };
+            let printed = lki.map_or(face.abilities.as_slice(), |lki| lki.printed_triggers(face));
             let granted = source.granted_abilities();
             for (origin, ability) in trigger_abilities(printed, granted) {
                 let Ability::Triggered {
@@ -2691,11 +2687,7 @@ impl Game {
                         .as_ref()
                         .expect("indexed permanent");
                     view = self.layer_view(id);
-                    let printed = if view.abilities_lost {
-                        &[]
-                    } else {
-                        face.abilities.as_slice()
-                    };
+                    let printed = view.printed_triggers(face);
                     (
                         permanent.controller,
                         Some(&permanent.counters),

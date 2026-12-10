@@ -7945,7 +7945,7 @@ fn basic_supertype_follows_a_temporary_copy_and_its_departure() {
 /// CR 608.2h, 707.8a: a token copy of a departed creature uses the copiable
 /// values it last had. A front-face-up transforming card leaves no snapshot,
 /// yet its copy is a transforming token; a single-faced copy of that face
-/// (CR 712.9) leaves one that cannot transform.
+/// (CR 712.7) leaves one that cannot transform.
 #[test]
 fn departed_copy_source_keeps_catalog_faces_only_on_a_transforming_card() {
     use crate::flow::decision::{EffectFrame, FrameCompletion};

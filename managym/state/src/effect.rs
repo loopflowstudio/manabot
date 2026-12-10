@@ -895,7 +895,7 @@ pub enum EffectDuration {
     /// after the untap step of the affected permanent's controller at that
     /// time, whether or not it would have untapped.
     ControllersNextUntapStep,
-    /// "Won't untap during your next untap step" (exert, CR 701.39a): binds
+    /// "Won't untap during your next untap step" (exert, CR 701.43a): binds
     /// only on the record controller's untap step and ends after it, whoever
     /// controls the affected permanent by then.
     YourNextUntapStep,

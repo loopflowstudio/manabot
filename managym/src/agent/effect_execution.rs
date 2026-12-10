@@ -3680,8 +3680,8 @@ mod tests {
         }
     }
 
-    /// A modal back face entering is not a transformation (CR 712.11,
-    /// 712.14), and each entry form records only its own historical key:
+    /// A modal back face entering is not a transformation (CR 712.9,
+    /// 712.10), and each entry form records only its own historical key:
     /// `manifested`, `transformed`, `modal_back` or the `meld` pair.
     #[test]
     fn an_entry_face_reads_and_records_only_its_own_form() {

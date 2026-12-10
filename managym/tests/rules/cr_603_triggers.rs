@@ -1151,3 +1151,18 @@ fn ordeal_of_nylea_checks_counters_only_when_its_attack_trigger_resolves() {
     resolve_top(&mut s);
     assert_eq!(zone_of(&s, ordeal), Some(ZoneType::Graveyard));
 }
+
+/// CR 113.3d, 717.2a — "as long as ..., this has [a triggered ability]" is a
+/// static ability, so the object has no such ability while the gate is false.
+#[test]
+#[ignore = "be72cb: possession gates are TriggerCondition::ActiveIf, so the ability is always had"]
+fn cr_113_3d_unmet_possession_gate_grants_no_triggered_ability() {
+    let mut s = five_color_setup(&["Fire Nation Cadets", "Leader's Talent"]);
+    let cadets = s.force_permanent_on_battlefield(0, "Fire Nation Cadets");
+    let talent = s.force_permanent_on_battlefield(0, "Leader's Talent");
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    let had = |id| s.game().characteristics(id).triggered_abilities.len();
+    // No Lesson in the graveyard; a level 1 Class has only its first ability.
+    assert_eq!((had(cadets), had(talent)), (0, 1));
+}
