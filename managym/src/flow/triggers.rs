@@ -23,8 +23,8 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Ability, AbilityKey, AbilitySet, Actor, AttackSize,
-            AttackedKind, ContextRead, DamageRecipientFilter, DelayedFrequency, Effect,
+            effect_target_requirements, Ability, AbilityKey, AbilitySet, AbilitySlot, Actor,
+            AttackSize, AttackedKind, ContextRead, DamageRecipientFilter, DelayedFrequency, Effect,
             EffectiveTrigger, GrantKey, InlineTrigger, KeywordAction, LinkedAbilitySource, Per,
             Program, SpellTargetFilter, SpellTargetQuantifier, TargetSpec, TriggerCondition,
             TriggerEvent, TriggerRule, TriggerSubject, TurnStep,
@@ -95,7 +95,7 @@ impl TriggerAbility {
                     set: grant
                         .acquired
                         .map_or(AbilitySet::Printed(source.definition), AbilitySet::Acquired),
-                    index: grant.ability_index,
+                    slot: AbilitySlot::Triggered(grant.ability_index),
                 }
             }
         }
@@ -420,7 +420,8 @@ fn event_amount(event: &GameEvent, member: &TriggerMember) -> i32 {
         // declared, even if some leave before resolution (CR 508.3a).
         (_, TriggerMember::AttackBatch(attackers)) => attackers.len() as i32,
         (_, TriggerMember::CombatTotal(_, total)) => *total as i32,
-        (GameEvent::LifeChanged { old, new, .. }, _) if new < old => old - new,
+        // "That much" is the life gained or lost.
+        (GameEvent::LifeChanged { old, new, .. }, _) => (new - old).abs(),
         (GameEvent::DamageDealt { amount, .. }, _) => *amount as i32,
         (GameEvent::SourceDealtDamage { amount, .. }, _)
         | (GameEvent::PermanentDealtDamage { amount, .. }, _) => *amount,
@@ -1574,17 +1575,8 @@ impl Game {
                 }
             }
             match event {
-                // A life-gain trigger's "that much" is the life just gained.
-                GameEvent::LifeChanged { old, new, .. } if new > old => {
-                    trigger.x = new - old;
-                }
                 // CR 702.29: cycling {X}'s trigger knows the X it was paid with.
                 GameEvent::CardCycled { x, .. } => trigger.x = i32::from(*x),
-                // A counters trigger's "that much" is the number just put.
-                GameEvent::CountersPut { count, .. }
-                | GameEvent::PlayerCountersPut { count, .. } => {
-                    trigger.x = i32::from(u8::try_from(*count).unwrap_or(u8::MAX));
-                }
                 // CR 107.3m, 400.7d: an entering permanent's own trigger
                 // remembers the choices and payment from its spell.
                 GameEvent::CardMoved {

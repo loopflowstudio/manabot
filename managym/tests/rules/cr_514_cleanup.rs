@@ -104,7 +104,6 @@ fn cr_514_3a_cleanup_grants_priority_after_a_legend_choice() {
 /// CR 514.3a — cleanup priority is still the same turn, so "this turn" facts
 /// about damage taken and abilities used still hold.
 #[test]
-#[ignore = "acf673: cleanup clears turn history before it grants priority"]
 fn cr_514_3a_turn_history_holds_during_cleanup_priority() {
     use crate::support::play::{activate, offers_ability, settle};
     use managym::state::{

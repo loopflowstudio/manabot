@@ -5836,8 +5836,9 @@ pub struct TargetRequirement {
     /// `min` 0, or "X targets", exactly X, with any other `min`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub max_x: bool,
-    /// "Up to X targets" where X is read as the clause is announced
-    /// (CR 601.2c, 603.3d): caps `max` and is not re-read at resolution.
+    /// "Up to X targets" where X, or a trigger's "that much", is read as the
+    /// clause is announced (CR 601.2c, 603.3d): caps `max` and is not re-read
+    /// at resolution.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_value: Option<Box<EffectValue>>,
     /// Kicker replaces the ordinary bound with “up to N”, including zero.
@@ -8370,7 +8371,7 @@ pub enum AbilityOrigin {
 ///
 /// Stores slots as `Option<NonZeroU32>` (`slot + 1`) so `GrantKey` stays
 /// compact inline on `EffectFrame` and stack carriers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct GrantKey {
     grantor_plus_one: Option<std::num::NonZeroU32>,
     pub timestamp: crate::game_object::PublicId,
@@ -8439,24 +8440,41 @@ impl serde::Serialize for GrantKey {
 /// `Game::linked_ability_source` and stored on [`LinkedAbilitySource`] and
 /// `ExileLink`.
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, crate::walk::Walk,
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
 )]
 pub enum AbilitySet {
     /// CR 607.1, 607.1a–b; Layer-1 copies establish a new printed set.
     Printed(crate::card::CardDefId),
     /// CR 607.5: abilities acquired together through one Layer-6 effect.
     Acquired(GrantKey),
-    /// Printed activated abilities, indexed into `activated_abilities`
-    /// rather than the triggered `abilities` list the other sets index.
-    Activated(crate::card::CardDefId),
 }
 
-/// Per-turn identity of a triggered or activated ability: source incarnation, set and slot.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+/// Where an ability sits in its set. Triggered and activated abilities are
+/// listed separately, so each has its own numbering.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
+)]
+pub enum AbilitySlot {
+    Triggered(usize),
+    Activated(usize),
+}
+
+impl AbilitySlot {
+    pub fn index(self) -> usize {
+        match self {
+            Self::Triggered(index) | Self::Activated(index) => index,
+        }
+    }
+}
+
+/// Identity of a triggered or activated ability (CR 602.5b): source
+/// incarnation, set and slot. It does not move when other abilities of the
+/// source come or go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AbilityKey {
     pub source: ObjectId,
     pub set: AbilitySet,
-    pub index: usize,
+    pub slot: AbilitySlot,
 }
 
 impl AbilityKey {
@@ -8464,15 +8482,30 @@ impl AbilityKey {
         Self {
             source,
             set: AbilitySet::Printed(face),
-            index,
+            slot: AbilitySlot::Triggered(index),
         }
     }
 
     pub fn activated(source: ObjectId, face: crate::card::CardDefId, index: usize) -> Self {
         Self {
             source,
-            set: AbilitySet::Activated(face),
-            index,
+            set: AbilitySet::Printed(face),
+            slot: AbilitySlot::Activated(index),
+        }
+    }
+
+    /// `ability` as the permanent `source`, showing `face`, has it now.
+    pub fn for_activation(
+        source: ObjectId,
+        face: crate::card::CardDefId,
+        ability: &crate::card::ActivatedAbilityDefinition,
+    ) -> Self {
+        Self {
+            source,
+            set: ability.acquired.map_or(AbilitySet::Printed(face), |grant| {
+                AbilitySet::Acquired(grant.key)
+            }),
+            slot: AbilitySlot::Activated(ability.ability_index),
         }
     }
 }
@@ -8480,12 +8513,19 @@ impl AbilityKey {
 impl serde::Serialize for AbilityKey {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let source = crate::game_object::Exact(&self.source);
-        match self.set {
+        match (self.set, self.slot) {
             // Preserve the printed tuple recorded on suspended once-per-turn offers.
-            AbilitySet::Printed(face) => (source, face, self.index).serialize(serializer),
-            AbilitySet::Acquired(grant) => (source, grant, self.index).serialize(serializer),
-            AbilitySet::Activated(face) => {
-                (source, face, self.index, "activated").serialize(serializer)
+            (AbilitySet::Printed(face), AbilitySlot::Triggered(index)) => {
+                (source, face, index).serialize(serializer)
+            }
+            (AbilitySet::Acquired(grant), AbilitySlot::Triggered(index)) => {
+                (source, grant, index).serialize(serializer)
+            }
+            (AbilitySet::Printed(face), AbilitySlot::Activated(index)) => {
+                (source, face, index, "activated").serialize(serializer)
+            }
+            (AbilitySet::Acquired(grant), AbilitySlot::Activated(index)) => {
+                (source, grant, index, "activated").serialize(serializer)
             }
         }
     }

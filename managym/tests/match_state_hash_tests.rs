@@ -335,11 +335,11 @@ fn content_schema_and_referenced_definitions_change_the_hash() {
     shifted_state.players[0].known_hand.remove(&shifted_id);
     original_state
         .turn
-        .ability_triggers_this_turn
+        .ability_uses_this_turn
         .insert(AbilityKey::printed(object, original_id, 0), 1);
     shifted_state
         .turn
-        .ability_triggers_this_turn
+        .ability_uses_this_turn
         .insert(AbilityKey::printed(object, shifted_id, 0), 1);
     let trigger_hash = original_state.deterministic_hash_over(&original);
     assert_eq!(

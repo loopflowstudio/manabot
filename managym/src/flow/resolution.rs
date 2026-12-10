@@ -1595,7 +1595,7 @@ impl Game {
         let (linked_face, linked_grant) = match ability.linked_set {
             Some(AbilitySet::Printed(face)) => (face, None),
             Some(AbilitySet::Acquired(key)) => (ability.source_definition_id, Some(key)),
-            Some(AbilitySet::Activated(_)) | None => (ability.source_definition_id, None),
+            None => (ability.source_definition_id, None),
         };
         let frame = EffectFrame {
             program,

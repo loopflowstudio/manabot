@@ -437,7 +437,7 @@ impl StackObject {
 
 impl TriggeredAbilityOnStack {
     pub fn ability_key(&self) -> Option<crate::ability::AbilityKey> {
-        use crate::ability::{AbilityKey, AbilitySet, TriggerEvent};
+        use crate::ability::{AbilityKey, AbilitySet, AbilitySlot, TriggerEvent};
         let set = match self.inline.as_deref().map(|inline| &inline.event) {
             None => AbilitySet::Printed(self.source_definition_id?),
             Some(TriggerEvent::Condition(_)) => AbilitySet::Acquired(self.acquired?),
@@ -446,7 +446,7 @@ impl TriggeredAbilityOnStack {
         Some(AbilityKey {
             source: self.source_object()?,
             set,
-            index: self.ability_index,
+            slot: AbilitySlot::Triggered(self.ability_index),
         })
     }
 

@@ -37,7 +37,7 @@ use managym::agent::observation_layout::{
     action, card, fact, permanent, player, relation, stack, turn_state,
 };
 use managym::flow::zones::TransformCause;
-use managym::state::ability::{EntersUnder, Modes, Program};
+use managym::state::ability::{AbilitySet, AbilitySlot, EntersUnder, Modes, Program};
 use managym::state::game_object::ObjectKind;
 use managym::{
     agent::{
@@ -192,7 +192,6 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
         spell_entry: _,
         attached_to: _,
         spent_abilities: _,
-        activated_this_turn: _,
         loyalty_activated_this_turn: _,
         keyword_counter_timestamps: _,
     } = permanent;
@@ -650,7 +649,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         history,
         graveyard_arrivals: _,
         entered_this_turn: _,
-        ability_triggers_this_turn: _,
+        ability_uses_this_turn: _,
         attacks_this_turn: _,
         crewed_this_turn: _,
         counters_put_this_turn: _,
@@ -6039,10 +6038,11 @@ fn mai(exhausted: bool) -> (Scenario, PermanentId) {
     let mut s = five_color_unfunded_setup(&["Mai, Jaded Edge"]);
     let mai = s.force_permanent_on_battlefield(1, "Mai, Jaded Edge");
     if exhausted {
+        let face = s.game().state[card_of(&s, mai)].definition_id;
         s.game_mut().state.permanents[mai]
             .as_mut()
             .unwrap()
-            .spent_abilities = Box::new([0]);
+            .spent_abilities = Box::new([(AbilitySet::Printed(face), AbilitySlot::Activated(0))]);
     }
     (s, mai)
 }

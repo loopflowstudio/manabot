@@ -1866,7 +1866,7 @@ impl Observation {
             } else {
                 counts
                     .range(abilities)
-                    .map(|(key, count)| (key.index, count))
+                    .map(|(key, count)| (key.slot.index(), count))
                     .collect()
             }
         };
@@ -1875,7 +1875,7 @@ impl Observation {
         let activated_abilities = AbilityKey::activated(permanent.object, face, 0)
             ..=AbilityKey::activated(permanent.object, face, usize::MAX);
         let (exhausted_abilities, power_up_activations) =
-            characteristics.spent_activation_counts(permanent);
+            characteristics.spent_activation_counts(permanent, face);
         permanent::PermanentData {
             chosen: match permanent.chosen.as_deref() {
                 Some(crate::state::permanent::EntryChoice::Objects(_)) => None,
@@ -1939,19 +1939,17 @@ impl Observation {
             class_level: permanent.class_level,
             chosen_modes: permanent.chosen_mode_indices().collect(),
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,
-            once_each_turn_used: (permanent.activated_this_turn.len()
-                + game
-                    .state
-                    .turn
-                    .ability_triggers_this_turn
-                    .range(AbilityKey::printed(permanent.object, CardDefId(0), 0)..)
-                    .take_while(|(key, _)| key.source == permanent.object)
-                    .filter(|(key, _)| match key.set {
-                        AbilitySet::Printed(printed) => printed == face,
-                        AbilitySet::Acquired(_) => true,
-                        AbilitySet::Activated(_) => false,
-                    })
-                    .count()) as i32,
+            once_each_turn_used: game
+                .state
+                .turn
+                .ability_uses_this_turn
+                .range(AbilityKey::printed(permanent.object, CardDefId(0), 0)..)
+                .take_while(|(key, _)| key.source == permanent.object)
+                .filter(|(key, _)| match key.set {
+                    AbilitySet::Printed(printed) => printed == face,
+                    AbilitySet::Acquired(_) => true,
+                })
+                .count() as i32,
             granted_firebending: i32::from(characteristics.firebending),
             temp_subtypes: characteristics
                 .added_subtypes
@@ -2104,9 +2102,9 @@ impl Observation {
                 .activated_abilities
                 .iter()
                 .enumerate()
-                .filter(|(index, ability)| {
-                    permanent.activation_used(
-                        *index,
+                .filter(|(_, ability)| {
+                    game.activation_used(
+                        permanent,
                         ability,
                         game.activation_limits(permanent.controller),
                     )

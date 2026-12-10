@@ -2509,7 +2509,16 @@ fn build_seed(
             mana_abilities: source.mana_abilities.clone(),
             triggered_mana_abilities: source.triggered_mana_abilities.clone(),
             ward: source.ward().cloned(),
-            activated_abilities: source.activated_abilities.clone(),
+            activated_abilities: source
+                .activated_abilities
+                .iter()
+                .cloned()
+                .enumerate()
+                .map(|(ability_index, ability)| ActivatedAbilityDefinition {
+                    ability_index,
+                    ..ability
+                })
+                .collect(),
             triggered_abilities: source
                 .abilities
                 .iter()
@@ -4170,9 +4179,19 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 };
                 let has_activated = !definition.activated_abilities.is_empty();
                 let details = self.view_mut(id).details_mut();
-                details
-                    .activated_abilities
-                    .extend(definition.activated_abilities.iter().cloned().map(acquire));
+                details.activated_abilities.extend(
+                    definition
+                        .activated_abilities
+                        .iter()
+                        .cloned()
+                        .enumerate()
+                        .map(|(ability_index, ability)| {
+                            acquire(ActivatedAbilityDefinition {
+                                ability_index,
+                                ..ability
+                            })
+                        }),
+                );
                 details.triggered_abilities.extend(
                     definition.abilities.iter().cloned().enumerate().map(
                         |(ability_index, ability)| EffectiveTrigger {
@@ -4222,11 +4241,14 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             activated.extend(
                                 face.activated_abilities
                                     .iter()
-                                    .filter(|ability| ability.zone == ActivationZone::Battlefield)
-                                    .cloned()
-                                    .map(|mut ability| {
-                                        ability.acquired = set;
-                                        ability
+                                    .enumerate()
+                                    .filter(|(_, ability)| {
+                                        ability.zone == ActivationZone::Battlefield
+                                    })
+                                    .map(|(ability_index, ability)| ActivatedAbilityDefinition {
+                                        acquired: set,
+                                        ability_index,
+                                        ..ability.clone()
                                     }),
                             );
                             mana.extend(face.mana_abilities.iter().cloned());
@@ -4251,10 +4273,14 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 };
                 let mut granted = (**ability).clone();
                 granted.acquired = Some(AbilityGrant { key, attachment });
-                self.view_mut(id)
-                    .details_mut()
+                let details = self.view_mut(id).details_mut();
+                // One effect can grant several abilities under one key.
+                granted.ability_index = details
                     .activated_abilities
-                    .push(granted);
+                    .iter()
+                    .filter(|other| other.acquired.is_some_and(|grant| grant.key == key))
+                    .count();
+                details.activated_abilities.push(granted);
                 self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
             }
             Operation::CatalogTrigger(ability) => {

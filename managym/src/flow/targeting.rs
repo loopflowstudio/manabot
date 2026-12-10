@@ -133,6 +133,8 @@ struct TargetContext<'a> {
     controller: PlayerId,
     identity: Option<AbilitySource>,
     x: i32,
+    /// "That much" for a triggered ability; zero otherwise.
+    triggering_amount: i32,
     spent: &'a PaymentReceipt,
     kicked: bool,
     follows_departure: bool,
@@ -145,6 +147,7 @@ impl<'a> TargetContext<'a> {
             controller,
             identity: Some(AbilitySource::new(object, None)),
             x: i32::from(cast.x),
+            triggering_amount: 0,
             spent: PaymentReceipt::none(),
             kicked: cast.kicked,
             follows_departure: false,
@@ -157,6 +160,7 @@ impl<'a> TargetContext<'a> {
             controller: trigger.controller,
             identity: trigger.source_identity,
             x: trigger.x,
+            triggering_amount: trigger.triggering_amount,
             spent: &trigger.spent,
             kicked: trigger.kicked,
             follows_departure: trigger.follows_departure,
@@ -254,6 +258,7 @@ impl Game {
                 .activation_object(source)
                 .map(|object| AbilitySource::new(object, Some(object))),
             x,
+            triggering_amount: 0,
             spent: PaymentReceipt::none(),
             kicked: false,
             follows_departure: false,
@@ -526,28 +531,25 @@ impl Game {
         clause: &TargetRequirement,
     ) -> (usize, Option<i32>) {
         let mut max = clause.max_for(context.x, context.kicked);
+        let announcement = || {
+            let mut frame = EffectFrame::at_announcement(
+                context.controller,
+                context
+                    .identity
+                    .map(|source| AbilitySource::exact(source.object())),
+                context.x,
+                context.follows_departure,
+            );
+            frame.triggering_amount = context.triggering_amount;
+            frame
+        };
         if let Some(value) = &clause.max_value {
-            let frame = EffectFrame::at_announcement(
-                context.controller,
-                context
-                    .identity
-                    .map(|source| AbilitySource::exact(source.object())),
-                context.x,
-                context.follows_departure,
-            );
-            max = max.min(self.effect_value(value, &frame).max(0) as usize);
+            max = max.min(self.effect_value(value, &announcement()).max(0) as usize);
         }
-        let division = clause.division.as_ref().map(|amount| {
-            let frame = EffectFrame::at_announcement(
-                context.controller,
-                context
-                    .identity
-                    .map(|source| AbilitySource::exact(source.object())),
-                context.x,
-                context.follows_departure,
-            );
-            self.effect_value(amount, &frame).max(0)
-        });
+        let division = clause
+            .division
+            .as_ref()
+            .map(|amount| self.effect_value(amount, &announcement()).max(0));
         (
             division.map_or(max, |total| max.min(total as usize)),
             division,

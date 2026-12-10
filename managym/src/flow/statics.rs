@@ -1,8 +1,10 @@
 //! Derived characteristics and rules questions. `layers::evaluate_board` owns
 //! CR 613 evaluation; this module caches its immutable board and exposes the one
 //! public view. Activation prices and dynamic mana outputs are finalized afterwards.
+use crate::state::ability::AbilityKey;
 #[cfg(test)]
 use crate::state::ability::EffectValue;
+use crate::state::card::CardDefId;
 #[cfg(test)]
 use crate::state::permission::{PlayDuration, PlayTerms};
 
@@ -377,11 +379,19 @@ impl Characteristics {
     }
 
     /// Count recorded activations by their current ability restrictions, including repeats.
-    pub(crate) fn spent_activation_counts(&self, permanent: &Permanent) -> (i32, u32) {
+    pub(crate) fn spent_activation_counts(
+        &self,
+        permanent: &Permanent,
+        face: CardDefId,
+    ) -> (i32, u32) {
         let mut exhaust = 0usize;
         let mut power_up = 0usize;
-        for &index in &permanent.spent_abilities {
-            if let Some(ability) = self.activated_abilities.get(index) {
+        for &identity in &permanent.spent_abilities {
+            let found = self.activated_abilities.iter().find(|ability| {
+                let key = AbilityKey::for_activation(permanent.object, face, ability);
+                (key.set, key.slot) == identity
+            });
+            if let Some(ability) = found {
                 exhaust += usize::from(ability.restrictions.exhaust);
                 power_up += usize::from(ability.restrictions.power_up);
             }

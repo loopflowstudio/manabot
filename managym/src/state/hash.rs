@@ -20,7 +20,7 @@ use crate::{
         turn::TurnState,
     },
     state::{
-        ability::{AbilityKey, AbilitySet},
+        ability::{AbilityKey, AbilitySet, AbilitySlot},
         card::CardDefId,
         game_object::{
             ObjectId, ObjectLki, ObjectVec, PermanentId, PermanentVec, PlayerId, PublicId,
@@ -170,19 +170,17 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             let mut printed = Vec::new();
             let mut acquired = Vec::new();
             for (&key, count) in map.iter() {
-                match key.set {
-                    AbilitySet::Printed(face) => {
-                        printed.push((key.source, (face, key.index), count))
+                match (key.set, key.slot) {
+                    (AbilitySet::Printed(face), AbilitySlot::Triggered(index)) => {
+                        printed.push((key.source, (face, index), count))
                     }
-                    AbilitySet::Acquired(_) | AbilitySet::Activated(_) => {
-                        acquired.push((key, count))
-                    }
+                    _ => acquired.push((key, count)),
                 }
             }
             (printed, acquired)
         };
         let (ability_triggers_this_turn, acquired_ability_triggers) =
-            counts(&turn.ability_triggers_this_turn);
+            counts(&turn.ability_uses_this_turn);
         let (ability_resolutions_this_turn, acquired_ability_resolutions) =
             counts(&turn.ability_resolutions_this_turn);
         Self {

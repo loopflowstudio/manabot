@@ -4,8 +4,8 @@ use managym::flow::modification_has_layer;
 use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::{
     ability::{
-        effect_target_requirements, Ability, Actor, Aggregate, CastWindow, Condition, Effect,
-        EffectValue, EntersUnder, EntryCounters, Modes, ObjectClause, ObjectProperty,
+        effect_target_requirements, Ability, Actor, Aggregate, CastWindow, Condition, ContextRead,
+        Effect, EffectValue, EntersUnder, EntryCounters, Modes, ObjectClause, ObjectProperty,
         ObjectSelector, PlayerSelector, Program, TargetRelation, TargetRequirement,
         TriggerCondition, TurnStep, ValueNeeds,
     },
@@ -189,10 +189,17 @@ fn walk_values(
                     | "up_to" | "LifeValue" | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => {
                         (value_needs(field), "")
                     }
-                    // Announcement binds only the controller and X, never the
-                    // source or a triggering event (`can_add_clause_target`).
+                    // Announcement binds the controller and X, never the source
+                    // (`can_add_clause_target`); `max_value` also reads a
+                    // trigger's "that much".
                     "total_mana_value_at_most" | "max_value" => {
-                        if value_needs(field).is_some_and(|needs| !needs.fits(ValueNeeds::FRAME)) {
+                        let that_much = key == "max_value" && field == "TriggeringAmount";
+                        let available = if that_much {
+                            bindings
+                        } else {
+                            ValueNeeds::FRAME
+                        };
+                        if value_needs(field).is_some_and(|needs| !needs.fits(available)) {
                             found.push(child);
                         }
                         continue;
@@ -2385,4 +2392,49 @@ fn rejects_modes_headers_their_position_ignores() {
         program: Program::Modes(rule()),
     }];
     assert_eq!(silent_fields(&trigger), ["ignored Modes.costs"]);
+}
+
+/// CR 107.3 / 608.2h — a life or counters trigger reads "that much" as
+/// `TriggeringAmount`; its `X` is never bound from the event.
+#[test]
+fn life_and_counter_triggers_read_no_x() {
+    struct Triggers<'a> {
+        card: &'a str,
+        seen: usize,
+        reading_x: Vec<String>,
+    }
+    impl Visitor for Triggers<'_> {
+        fn node(&mut self, node: &dyn Any) {
+            let Some(Ability::Triggered {
+                condition, program, ..
+            }) = node.downcast_ref::<Ability>()
+            else {
+                return;
+            };
+            let condition = serde_json::to_string(condition).expect("conditions serialize");
+            if ["GainsLife", "LosesLife", "PutsCountersOn", "NthCounter"]
+                .iter()
+                .any(|when| condition.contains(&format!("\"{when}\"")))
+            {
+                self.seen += 1;
+                if program.reads(ContextRead::AnnouncedX) {
+                    self.reading_x.push(self.card.to_string());
+                }
+            }
+        }
+    }
+    let mut seen = 0;
+    let mut reading_x = Vec::new();
+    for definition in authored_definitions() {
+        let mut triggers = Triggers {
+            card: &definition.name,
+            seen: 0,
+            reading_x: Vec::new(),
+        };
+        definition.walk(&mut triggers);
+        seen += triggers.seen;
+        reading_x.append(&mut triggers.reading_x);
+    }
+    assert!(seen > 0);
+    assert!(reading_x.is_empty(), "{reading_x:?}");
 }

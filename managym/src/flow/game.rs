@@ -2,7 +2,7 @@
 // Core game structs: GameState and Game.
 
 use super::history_reads::{HistoryReads, HistoryWrite, PlayerHistoryFact};
-use crate::state::ability::HistoryTurn;
+use crate::state::ability::{AbilitySet, AbilitySlot, HistoryTurn};
 use crate::state::card::SpellProfile;
 use crate::state::player::{ManaFloats, ManaPayment};
 use crate::state::predicate::GraveyardArrival;
@@ -1405,6 +1405,15 @@ impl TrackedState {
             // Rollover resets every ThisTurn fact and shifts LastTurn, so it
             // is also the only write that changes the turn number `TurnsTaken` reads.
             self.log_history(HistoryWrite::ALL);
+            for index in 0..self.state.permanents.len() {
+                let id = PermanentId(index);
+                if self.state.permanents[id]
+                    .as_ref()
+                    .is_some_and(Permanent::has_turn_history)
+                {
+                    self.clear_permanent_turn_history(id);
+                }
+            }
         }
     }
 
@@ -1713,7 +1722,7 @@ impl TrackedState {
     /// The exact source took its ability's once-each-turn option.
     pub(crate) fn record_ability_trigger(&mut self, key: crate::state::ability::AbilityKey) {
         self.note_turn_or_stack_write();
-        self.state.turn.ability_triggers_this_turn.increment(key);
+        self.state.turn.ability_uses_this_turn.increment(key);
     }
 
     /// Count a resolution of `key` this turn and return the new total.
@@ -1945,7 +1954,7 @@ impl TrackedState {
     pub(crate) fn record_activation(
         &mut self,
         permanent_id: PermanentId,
-        ability_index: usize,
+        identity: (AbilitySet, AbilitySlot),
         ability: &ActivatedAbilityDefinition,
     ) {
         self.note_turn_or_stack_write();
@@ -1953,7 +1962,7 @@ impl TrackedState {
             return;
         }
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
-            permanent.record_activation(ability_index, ability);
+            permanent.record_activation(identity, ability);
         }
     }
 

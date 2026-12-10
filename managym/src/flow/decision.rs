@@ -508,7 +508,7 @@ fn serialize_ability_index<S: serde::Serializer>(
     key: &Option<crate::state::ability::AbilityKey>,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
-    serde::Serialize::serialize(&key.map(|key| key.index), serializer)
+    serde::Serialize::serialize(&key.map(|key| key.slot.index()), serializer)
 }
 
 /// Runtime progress through one authored `ForEachTarget`, not another program.
@@ -1853,10 +1853,7 @@ impl Game {
     }
 
     pub(super) fn once_each_turn_spent(&self, key: crate::state::ability::AbilityKey) -> bool {
-        self.state
-            .turn
-            .ability_triggers_this_turn
-            .contains_key(&key)
+        self.state.turn.ability_uses_this_turn.contains_key(&key)
     }
 
     /// Record that the exact source took its ability's once-each-turn option.

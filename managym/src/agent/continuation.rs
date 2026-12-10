@@ -1316,7 +1316,7 @@ impl Game {
             ability: effect
                 .inherited_from
                 .and(effect.ability_key)
-                .map(|key| key.index),
+                .map(|key| key.slot.index()),
             inherited_from: effect.inherited_from.map(|id| VisibleReference {
                 definition: Some(id.0),
                 ..Default::default()

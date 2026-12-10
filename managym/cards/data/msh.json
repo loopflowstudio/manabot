@@ -4134,8 +4134,8 @@
                   "whose": {"controlled_by": "You"},
                   "card_type": "Creature"
                 },
-                "max": 1,
-                "max_x": true
+                "max": 2147483647,
+                "max_value": "TriggeringAmount"
               },
               "effects": [
                 {

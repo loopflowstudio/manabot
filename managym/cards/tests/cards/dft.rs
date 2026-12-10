@@ -385,7 +385,9 @@ fn cr_702_177b_refueler_cannot_reuse_loots_mana_during_exhaust_payment() {
                 .as_ref()
                 .unwrap()
                 .spent_abilities
-                .as_ref(),
+                .iter()
+                .map(|(_, slot)| slot.index())
+                .collect::<Vec<_>>(),
             [0]
         );
     }

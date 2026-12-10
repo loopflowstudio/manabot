@@ -3796,7 +3796,7 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
     let definition = game.state[recipient].definition_id;
     let key = AbilityKey::printed(recipient, definition, 0);
     game.state.turn.ability_resolutions_this_turn.insert(key, 2);
-    game.state.turn.ability_triggers_this_turn.insert(key, 1);
+    game.state.turn.ability_uses_this_turn.insert(key, 1);
     let creature_face = game.state[creature].definition_id;
     game.state
         .turn
@@ -3808,12 +3808,27 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
         .printed
         .abilities[0];
 
-    for (index, active) in view.activated_abilities.iter().enumerate() {
+    for active in view.activated_abilities.iter() {
         let mut activated = game.clone();
-        activated.state.permanents[ogre]
-            .as_mut()
-            .unwrap()
-            .record_activation(index, active);
+        activated.record_activation(ogre, active);
+        // A spent triggered ability counts beside the activated one, and the
+        // activated one's ledger entry does not also read as triggered.
+        let triggered = AbilityKey::printed(creature, creature_face, 0);
+        activated
+            .state
+            .turn
+            .ability_uses_this_turn
+            .insert(triggered, 1);
+        let observed = crate::agent::observation::Observation::for_player(&mut activated, player);
+        let used = observed
+            .agent_permanents
+            .iter()
+            .chain(&observed.opponent_permanents)
+            .find(|permanent| {
+                permanent.id == activated.state.permanents[ogre].as_ref().unwrap().id.0 as i32
+            })
+            .unwrap();
+        assert_eq!(used.once_each_turn_used, 2);
         activated.scenario_refresh_priority().unwrap();
         for card_frames in [false, true] {
             let scene = admitted_scene(&activated, card_frames);
@@ -3851,6 +3866,9 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
             let mut expected = fact(TextTerm::UsedAbility, number(1));
             expected.extend(program(&crate::cards::tokens::public_activation(active)).unwrap());
             assert_eq!(used, vec![&expected]);
+            assert!(!programs
+                .iter()
+                .any(|entry| entry.first() == Some(&TextTerm::AbilityTriggered.word())));
             for edge_label in ["damaged", "crewed", "dealt_combat_damage_to"] {
                 let edges: Vec<_> = answers(&scene, edge_label).collect();
                 assert_eq!(edges.len(), 1, "{edge_label}");

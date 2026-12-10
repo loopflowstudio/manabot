@@ -229,7 +229,7 @@ impl<'a> ReferenceCensus<'a> {
     #[inline]
     fn mark_ability_set(&mut self, set: AbilitySet) {
         match set {
-            AbilitySet::Printed(_) | AbilitySet::Activated(_) => {}
+            AbilitySet::Printed(_) => {}
             AbilitySet::Acquired(key) => self.mark_opt_grant_key(Some(key)),
         }
     }
@@ -357,11 +357,13 @@ impl<'a> ReferenceCensus<'a> {
                     attacking: _,
                     spell_entry: _, // vouched as history for settled permanents
                     attached_to,
-                    spent_abilities: _,
-                    activated_this_turn: _,
+                    spent_abilities,
                     loyalty_activated_this_turn: _,
                 } = permanent;
                 self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
+                for &(set, _) in spent_abilities.iter() {
+                    self.mark_ability_set(set);
+                }
                 if let Some(EntryChoice::Objects(objects)) = chosen.as_deref() {
                     for &object in objects {
                         self.mark_object(object);
@@ -499,7 +501,7 @@ impl<'a> ReferenceCensus<'a> {
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
             crewed_this_turn,
             counters_put_this_turn: _, // per-object entries compared in `post_census_permanents_equivalent` for readers
-            ability_triggers_this_turn,
+            ability_uses_this_turn,
             ability_resolutions_this_turn,
             extra_turns: _,
             beginning: _,
@@ -544,7 +546,7 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_object(vehicle);
             }
         }
-        for &key in ability_triggers_this_turn
+        for &key in ability_uses_this_turn
             .keys()
             .chain(ability_resolutions_this_turn.keys())
         {
@@ -2185,7 +2187,6 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         spell_entry,
         attached_to,
         spent_abilities,
-        activated_this_turn,
         loyalty_activated_this_turn,
     } = left;
     let Permanent {
@@ -2214,7 +2215,6 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         spell_entry: r_spell_entry,
         attached_to: r_attached_to,
         spent_abilities: r_spent,
-        activated_this_turn: r_activated,
         loyalty_activated_this_turn: r_loyalty_activated,
     } = right;
 
@@ -2242,7 +2242,6 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
             == settled_spell_entry_key(r_spell_entry.as_deref())
         && attached_to == r_attached_to
         && spent_abilities == r_spent
-        && activated_this_turn == r_activated
         && loyalty_activated_this_turn == r_loyalty_activated
 }
 
@@ -3240,7 +3239,6 @@ impl Game {
             spell_entry,
             attached_to,
             spent_abilities,
-            activated_this_turn,
             loyalty_activated_this_turn,
         } = perm;
         let settled_entry = settled_spell_entry_key(spell_entry.as_deref());
@@ -3267,7 +3265,7 @@ impl Game {
         hasher.word((obj.owner.0 as u64) << 32 | controller.0 as u64);
         std::hash::Hash::hash(&obj.kind(), &mut hasher);
         hasher.word(u64::from(*transforms) << 32 | u64::from(*damage as u32));
-        hasher.word((spent_abilities.len() as u64) << 32 | activated_this_turn.len() as u64);
+        hasher.word(spent_abilities.len() as u64);
         for (kind, count) in counters.iter() {
             std::hash::Hash::hash(&kind, &mut hasher);
             hasher.word(u64::from(count as u32));

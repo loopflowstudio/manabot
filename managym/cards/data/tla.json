@@ -2653,7 +2653,10 @@
             "subject": {"Matching": {"predicate": {"card_type": "Creature"}}}
           },
           "program": [
-            {"effect": "MayOnceEachTurn", "effects": [{"effect": "GainLife", "amount": "X"}]}
+            {
+              "effect": "MayOnceEachTurn",
+              "effects": [{"effect": "GainLife", "amount": "TriggeringAmount"}]
+            }
           ]
         }
       }

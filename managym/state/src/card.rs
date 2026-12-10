@@ -2647,6 +2647,12 @@ pub struct ActivatedAbilityDefinition {
     #[author(runtime)]
     #[serde(skip)]
     pub linked_set: Option<crate::ability::AbilitySet>,
+    /// Slot within the printed or acquired ability set, stamped by the layer
+    /// view so the ability keeps its [`crate::ability::AbilityKey`] when
+    /// earlier abilities come or go.
+    #[author(runtime)]
+    #[serde(skip)]
+    pub ability_index: usize,
     /// Resolution effects in printed order ("draw a card, then discard a card").
     pub effects: Vec<Effect>,
 }

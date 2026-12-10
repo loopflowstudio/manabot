@@ -1,6 +1,7 @@
 use smallvec::SmallVec;
 
 use super::{
+    ability::{AbilitySet, AbilitySlot},
     card::{ActivatedAbilityDefinition, Keyword},
     game_object::{AttachmentTarget, Object, ObjectId, PlayerId, PublicId},
 };
@@ -650,7 +651,7 @@ pub struct Permanent {
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub chosen_modes: u8,
     /// Mode indices chosen by "hasn't been chosen this turn" triggers; turn
-    /// history like `activated_this_turn`, cleared in cleanup.
+    /// history, cleared when the turn rolls over.
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub chosen_modes_this_turn: u8,
     pub summoning_sick: bool,
@@ -685,16 +686,12 @@ pub struct Permanent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::game_object::exact")]
     pub attached_to: Option<AttachmentTarget>,
-    /// Once-per-object abilities (indices into the effective activated
-    /// abilities) this object has activated; a new object starts fresh
-    /// (CR 400.7). Power-up indices repeat once per activation so
+    /// Once-per-object abilities this object has activated; a new object
+    /// starts fresh (CR 400.7). The object is the source of each, so no source
+    /// is stored. Power-up entries repeat once per activation so
     /// extra-activation grants (e.g. Wonder Man) can count uses.
-    #[serde(rename = "exhausted", skip_serializing_if = "<[usize]>::is_empty")]
-    pub spent_abilities: Box<[usize]>,
-    /// "Once each turn" abilities this object has activated this turn,
-    /// cleared at cleanup.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub activated_this_turn: Vec<usize>,
+    #[serde(rename = "exhausted", skip_serializing_if = "<[_]>::is_empty")]
+    pub spent_abilities: Box<[(AbilitySet, AbilitySlot)]>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub loyalty_activated_this_turn: bool,
 }
@@ -736,14 +733,19 @@ impl Permanent {
 
     /// Whether this object has used up the ability: a once-per-object
     /// ability ever (CR 702.177a, 602.5b), "once each turn" already this
-    /// turn (CR 602.5b).
+    /// turn (CR 602.5b), which the turn ledger records.
     pub fn activation_used(
         &self,
-        index: usize,
+        identity: (AbilitySet, AbilitySlot),
         ability: &ActivatedAbilityDefinition,
         limits: ActivationLimits,
+        used_this_turn: bool,
     ) -> bool {
-        let spent = self.spent_abilities.iter().filter(|&&i| i == index).count();
+        let spent = self
+            .spent_abilities
+            .iter()
+            .filter(|&&used| used == identity)
+            .count();
         if ability.restrictions.power_up && limits.power_up_barred {
             return true;
         }
@@ -757,22 +759,23 @@ impl Permanent {
                 || ability.restrictions.power_up
                 || (ability.restrictions.exhaust && !limits.reuse_exhaust))
                 && spent >= allowed)
-            || (ability.restrictions.once_each_turn && self.activated_this_turn.contains(&index))
+            || (ability.restrictions.once_each_turn && used_this_turn)
     }
 
-    /// Record an activation against the ability's use limits.
-    pub fn record_activation(&mut self, index: usize, ability: &ActivatedAbilityDefinition) {
+    /// Record an activation against the ability's per-object use limits.
+    pub fn record_activation(
+        &mut self,
+        identity: (AbilitySet, AbilitySlot),
+        ability: &ActivatedAbilityDefinition,
+    ) {
         self.loyalty_activated_this_turn |= ability.loyalty_cost().is_some();
         if ability.restrictions.once_per_object()
-            && (ability.restrictions.power_up || !self.spent_abilities.contains(&index))
+            && (ability.restrictions.power_up || !self.spent_abilities.contains(&identity))
         {
             let mut spent = std::mem::take(&mut self.spent_abilities).into_vec();
-            spent.push(index);
+            spent.push(identity);
             spent.sort_unstable();
             self.spent_abilities = spent.into_boxed_slice();
-        }
-        if ability.restrictions.once_each_turn {
-            self.activated_this_turn.push(index);
         }
     }
 
@@ -821,7 +824,6 @@ impl Permanent {
             spell_entry: Default::default(),
             attached_to: None,
             spent_abilities: Default::default(),
-            activated_this_turn: Vec::new(),
             loyalty_activated_this_turn: false,
         }
     }
@@ -872,11 +874,17 @@ impl Permanent {
         }
     }
 
-    /// "Once each turn" limits and "dealt damage this turn" reset in the
-    /// cleanup step.
+    /// Whether any of this permanent's "this turn" facts is set.
+    pub fn has_turn_history(&self) -> bool {
+        self.loyalty_activated_this_turn
+            || self.damage_history.any_this_turn()
+            || self.chosen_modes_this_turn != 0
+    }
+
+    /// "This turn" facts end with the turn, not in the cleanup step: cleanup
+    /// can grant priority and repeat first (CR 514.3a).
     pub fn clear_turn_history(&mut self) {
         self.damage_history.clear_turn();
-        self.activated_this_turn.clear();
         self.loyalty_activated_this_turn = false;
         self.chosen_modes_this_turn = 0;
     }

@@ -584,7 +584,7 @@ fn granted_targeted_trigger_spends_on_firing_even_if_it_does_not_resolve() {
     };
     let key = trigger.ability_key().unwrap();
     assert_eq!(
-        s.game().state.turn.ability_triggers_this_turn.get(&key),
+        s.game().state.turn.ability_uses_this_turn.get(&key),
         Some(1)
     );
     let mut held = s.clone();
@@ -605,7 +605,7 @@ fn granted_targeted_trigger_spends_on_firing_even_if_it_does_not_resolve() {
     settle(&mut s);
     assert_eq!(counters(&s, target), 0);
     assert_eq!(
-        s.game().state.turn.ability_triggers_this_turn.get(&key),
+        s.game().state.turn.ability_uses_this_turn.get(&key),
         Some(1)
     );
     assert!(s.game().state.turn.ability_resolutions_this_turn.is_empty());

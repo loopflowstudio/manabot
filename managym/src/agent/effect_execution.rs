@@ -545,7 +545,7 @@ impl<'a> Projection<'a> {
     fn once_each_turn(&mut self, key: Option<crate::state::ability::AbilityKey>) {
         if let Some(key) = key {
             self.object("once each turn source", key.source);
-            self.field("once each turn ability", &key.index);
+            self.field("once each turn ability", &key.slot.index());
         }
     }
 
@@ -2129,7 +2129,7 @@ fn project_frame(
         out.field("triggering player", &player);
     }
     if let Some(key) = effect.ability_key {
-        out.field("ability", &key.index);
+        out.field("ability", &key.slot.index());
     }
     if let Some(object) = effect.chosen {
         out.object("chosen object", object);

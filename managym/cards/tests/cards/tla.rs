@@ -15208,7 +15208,7 @@ fn planetarium_casts_the_top_card_free_after_a_scry_once_each_turn() {
     planetarium_scry(&mut s, planetarium);
     settle(&mut s);
     assert_eq!(library_top(&s, 0), top[0], "a land is not cast");
-    let used = &s.game().state.turn.ability_triggers_this_turn;
+    let used = &s.game().state.turn.ability_uses_this_turn;
     assert!(used.is_empty(), "nothing spent");
 }
 
@@ -19000,11 +19000,11 @@ fn koh_the_face_stealer_spends_earth_kingdom_generals_allowance_per_grant() {
     assert!(s.take_action_by_type(ActionType::PayCost));
     settle(&mut s);
     s.assert_life(0, life + 1); // Paid one life to re-choose, gained one life.
-    let used = &s.game().state.turn.ability_triggers_this_turn;
+    let used = &s.game().state.turn.ability_uses_this_turn;
     assert_eq!(used.len(), 2);
     assert!(used
         .keys()
-        .all(|key| matches!(key.set, AbilitySet::Acquired(_)) && key.index == 1));
+        .all(|key| matches!(key.set, AbilitySet::Acquired(_)) && key.slot.index() == 1));
 }
 
 fn assert_koh_stacked_mode(s: &Scenario, mode: usize) {

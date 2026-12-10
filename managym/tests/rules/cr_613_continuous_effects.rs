@@ -827,7 +827,7 @@ fn cr_613_two_recipients_of_one_static_grant_have_independent_turn_limits() {
         ),
     );
     enter_and_settle(&mut s, "Forest");
-    let used = s.game().state.turn.ability_triggers_this_turn.clone();
+    let used = s.game().state.turn.ability_uses_this_turn.clone();
     assert_eq!(used.len(), 2);
     let mut keys = used.keys();
     let (first, second) = (keys.next().unwrap(), keys.next().unwrap());

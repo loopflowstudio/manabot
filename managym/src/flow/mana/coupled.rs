@@ -487,6 +487,8 @@ fn upfront_mutates(
 #[derive(PartialEq, Eq)]
 struct CoupledMemoKey {
     permanents: Vec<Option<crate::state::permanent::Permanent>>,
+    /// Once-each-turn abilities already used this turn.
+    ability_uses: crate::flow::turn::TurnAbilityCounts,
     life: [i32; 2],
     history: [crate::flow::turn::PlayerTurnHistory; 2],
     arrivals: Vec<(ObjectId, GraveyardArrival)>,
@@ -523,11 +525,11 @@ impl CoupledMemoKey {
         arrivals.sort_unstable();
         let mut permanents = state.permanents.0.clone();
         for permanent in permanents.iter_mut().flatten() {
-            permanent.activated_this_turn.sort_unstable();
             permanent.spent_abilities.sort_unstable();
         }
         Self {
             permanents,
+            ability_uses: state.turn.ability_uses_this_turn.clone(),
             life: [state.players[0].life, state.players[1].life],
             history: state.turn.history,
             arrivals,
@@ -553,8 +555,10 @@ impl std::hash::Hash for CoupledMemoKey {
                     counter.hash(hash);
                 }
                 p.spent_abilities.hash(hash);
-                p.activated_this_turn.hash(hash);
             }
+        }
+        for (key, count) in self.ability_uses.iter() {
+            (key, count).hash(hash);
         }
         self.life.hash(hash);
         self.history.hash(hash);
@@ -1590,4 +1594,42 @@ fn fork_for_payment(game: &Game) -> Game {
 fn prepend(step: PaymentStep, mut path: Vec<PaymentStep>) -> Vec<PaymentStep> {
     path.insert(0, step);
     path
+}
+
+#[cfg(test)]
+mod memo_tests {
+    use super::*;
+    use crate::state::ability::AbilityKey;
+
+    /// The once-each-turn ledger lives off the permanents, so the memo key
+    /// must carry it for failed searches to stay exact.
+    #[test]
+    fn memo_key_separates_states_differing_only_in_a_spent_ability() {
+        let unused = Game::new(
+            ["a", "b"]
+                .map(|name| {
+                    crate::state::player::PlayerConfig::new(
+                        name,
+                        [("Forest".to_string(), 40)].into(),
+                    )
+                })
+                .to_vec(),
+            7,
+            false,
+        );
+        let mut spent = unused.clone();
+        let source = spent
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0))
+            .iter()
+            .copied()
+            .next()
+            .unwrap();
+        let face = spent.state[source].definition_id;
+        spent.spend_once_each_turn(AbilityKey::activated(source, face, 0));
+        let key = |game: &Game| CoupledMemoKey::new(game, PlayerId(0), &[], None);
+        assert!(key(&unused) != key(&spent));
+        assert!(key(&unused) == key(&unused.clone()));
+    }
 }

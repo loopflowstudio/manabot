@@ -4423,7 +4423,7 @@ impl Game {
                     || self
                         .check_activation_terms(player, source.object, ability)
                         .is_err()
-                    || source.activation_used(index, ability, *limits)
+                    || self.activation_used(source, ability, *limits)
                     || !source.can_pay_counters(ability, 0)
                 {
                     continue;
@@ -6793,8 +6793,7 @@ impl Game {
             }
         }
         self.record_activation_start(player, ability);
-        self.state
-            .record_activation(permanent, ability_index, ability);
+        self.record_activation(permanent, ability);
         let (frame, resume) = self.take_mana_caller(player);
         *self.state.suspended_decision_mut() = Some(SuspendedResolution {
             frame,
@@ -8078,7 +8077,7 @@ impl Game {
             let can_tap = !permanent.tapped
                 && (!permanent.summoning_sick
                     || !self.summoning_sick_for_activation(&board, source.permanent, &view));
-            for (ability_index, ability) in view.activated_abilities.iter().enumerate() {
+            for ability in view.activated_abilities.iter() {
                 if probe.followups.len() == autotapper::FOLLOWUPS {
                     return probe;
                 }
@@ -8088,11 +8087,7 @@ impl Game {
                 if ability.zone != ActivationZone::Battlefield
                     || ability.mana_cost.mana_value == 0
                     || ability.mana_choices().is_some()
-                    || permanent.activation_used(
-                        ability_index,
-                        ability,
-                        self.activation_limits(player),
-                    )
+                    || self.activation_used(permanent, ability, self.activation_limits(player))
                     || self
                         .check_activation_terms(player, permanent.object, ability)
                         .is_err()
