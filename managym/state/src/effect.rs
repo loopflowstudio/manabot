@@ -22,8 +22,8 @@ use std::{collections::BTreeMap, sync::Arc};
 use super::{
     ability::{Ability, EffectValue},
     card::{
-        ActivatedAbilityDefinition, CardDefId, CardType, Keywords, PrintedCharacteristics,
-        ReplacementEffect, Restriction, StaticAbility,
+        ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, Keywords,
+        PrintedCharacteristics, ReplacementEffect, Restriction, StaticAbility,
     },
     cost_modification::{CostChange, ManaAmount},
     game_object::{CopiableValues, ObjectId, PlayerId, PublicId},
@@ -90,6 +90,16 @@ pub enum Modification<N = i32> {
     /// Layer 5: the color the source's "as enters, choose a color" chose
     /// (Shimmerwilds Growth: "Enchanted land is the chosen color").
     SetChosenColor,
+    /// Layer 4: the creature type the source's "as enters, choose a creature
+    /// type" chose (Lifecraft Engine).
+    AddChosenCreatureType,
+    /// "Gains embalm" on a graveyard card (CR 702.128a). Resolution fixes the
+    /// embalm cost to that card's mana cost, recording a `GrantActivated`.
+    GrantEmbalm,
+    /// "Has no mana cost": the description of `CopyException::NoManaCost`,
+    /// never a record of its own.
+    #[author(runtime)]
+    NoManaCost,
     /// Layer 6 abilities granted by a continuous effect.
     GrantActivated(Box<ActivatedAbilityDefinition>),
     GrantTriggered(Box<Ability>),
@@ -259,6 +269,8 @@ impl<N> Modification<N> {
             | Self::SetTypes { .. }
             | Self::SetColors(_)
             | Self::AddColors(_)
+            | Self::GrantEmbalm
+            | Self::NoManaCost
             | Self::GrantActivated(_)
             | Self::GrantTriggered(_)
             | Self::GrantStatic(_)
@@ -308,6 +320,7 @@ impl<N> Modification<N> {
             | Self::PayLifeForMana(_)
             | Self::SpendAnyManaToCast(_)
             | Self::SetChosenColor
+            | Self::AddChosenCreatureType
             | Self::CantLoseAndOpponentsCantWin => None,
         }
     }
@@ -389,6 +402,9 @@ impl<N> Modification<N> {
             Self::SetColors(colors) => Modification::SetColors(colors.clone()),
             Self::AddColors(colors) => Modification::AddColors(colors.clone()),
             Self::SetChosenColor => Modification::SetChosenColor,
+            Self::AddChosenCreatureType => Modification::AddChosenCreatureType,
+            Self::GrantEmbalm => Modification::GrantEmbalm,
+            Self::NoManaCost => Modification::NoManaCost,
             Self::GrantActivated(ability) => Modification::GrantActivated(ability.clone()),
             Self::GrantTriggered(ability) => Modification::GrantTriggered(ability.clone()),
             Self::GrantStatic(ability) => Modification::GrantStatic(ability.clone()),
@@ -483,6 +499,8 @@ pub enum CopyException<N = i32> {
     /// static of the same kind, whatever its amount.
     GrantStaticIfAbsent(Box<StaticAbility>),
     Nonlegendary,
+    /// "Except it has no mana cost" (CR 707.9b, 702.128a).
+    NoManaCost,
     /// "Except its name is X" (CR 707.9b): part of the copiable values, so a
     /// copy of the copy keeps it.
     SetName(String),
@@ -513,6 +531,7 @@ impl<N> CopyException<N> {
             | Self::GrantStatic(_)
             | Self::GrantStaticIfAbsent(_)
             | Self::Nonlegendary
+            | Self::NoManaCost
             | Self::SetName(_)
             | Self::Legendary
             | Self::AddKeywords(_) => None,
@@ -544,6 +563,7 @@ impl<N> CopyException<N> {
                 CopyException::GrantStaticIfAbsent(ability.clone())
             }
             Self::Nonlegendary => CopyException::Nonlegendary,
+            Self::NoManaCost => CopyException::NoManaCost,
             Self::SetName(name) => CopyException::SetName(name.clone()),
             Self::Legendary => CopyException::Legendary,
             Self::AddKeywords(keywords) => CopyException::AddKeywords(*keywords),
@@ -574,6 +594,7 @@ impl<N: Clone> CopyException<N> {
                 Modification::GrantStatic(ability.clone())
             }
             Self::Nonlegendary => Modification::Nonlegendary,
+            Self::NoManaCost => Modification::NoManaCost,
             Self::SetName(name) => Modification::SetName(name.clone()),
             Self::Legendary => Modification::Legendary,
             Self::AddKeywords(keywords) => Modification::AddKeywords(*keywords),
@@ -692,6 +713,7 @@ impl CopyException {
             Self::Nonlegendary => definition
                 .supertypes
                 .retain(|supertype| !supertype.eq_ignore_ascii_case("legendary")),
+            Self::NoManaCost => definition.mana_cost = None,
             Self::SetName(name) => definition.name = name.clone(),
             Self::Legendary => {
                 if !definition
@@ -1018,6 +1040,7 @@ struct EffectRecordsInner {
     /// Four SpellCostRecord bits per player.
     spell_cost_bits: u8,
     has_copy: bool,
+    has_card_ability: bool,
     has_replacement: bool,
 }
 
@@ -1047,6 +1070,11 @@ impl EffectRecordsInner {
         }
         match record.modification {
             Modification::Copy(_) => self.has_copy = true,
+            Modification::GrantActivated(ref ability)
+                if ability.zone != ActivationZone::Battlefield =>
+            {
+                self.has_card_ability = true;
+            }
             Modification::Restriction(kind) => self.restriction_bits |= kind.bit(),
             Modification::Replacement(_) => self.has_replacement = true,
             _ => {}
@@ -1120,6 +1148,29 @@ impl EffectRecords {
             .rev()
             .find_map(|record| match &record.modification {
                 Modification::Copy(values) => Some((values.as_ref(), record.timestamp)),
+                _ => None,
+            })
+    }
+
+    /// Activated abilities granted to this card that function outside the
+    /// battlefield, in timestamp order.
+    #[inline]
+    pub fn card_abilities_on(
+        &self,
+        object: ObjectId,
+    ) -> impl Iterator<Item = &ActivatedAbilityDefinition> {
+        self.inner
+            .as_deref()
+            .filter(|inner| inner.has_card_ability)
+            .and_then(|inner| Some((inner, inner.by_object.get(&object)?)))
+            .into_iter()
+            .flat_map(|(inner, indices)| indices.iter().map(|&index| &inner.records[index]))
+            .filter_map(|record| match &record.modification {
+                Modification::GrantActivated(ability)
+                    if ability.zone != ActivationZone::Battlefield =>
+                {
+                    Some(ability.as_ref())
+                }
                 _ => None,
             })
     }

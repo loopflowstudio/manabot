@@ -175,6 +175,9 @@ pub struct ActivatedAbilityOnStack {
     /// (CR 606.4); `None` for any other ability.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub loyalty_change: Option<i32>,
+    /// The activated ability's retained linked set (CR 607.5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub linked_set: Option<super::ability::AbilitySet>,
     /// CR 607.5: the Layer-6 acquiring effect that granted or inherited this
     /// activated ability, fixed at activation. Printed / Layer-1 copies have none.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -413,6 +416,14 @@ impl StackObject {
 
     pub fn follows_departure(&self) -> bool {
         matches!(self, Self::TriggeredAbility(trigger) if trigger.follows_departure)
+    }
+
+    /// The retained linked set an activated ability brought with it (CR 607.5).
+    pub fn linked_set(&self) -> Option<super::ability::AbilitySet> {
+        match self {
+            Self::ActivatedAbility(ability) => ability.linked_set,
+            Self::Spell(_) | Self::TriggeredAbility(_) => None,
+        }
     }
 
     pub fn targets_mut(&mut self) -> &mut [Target] {

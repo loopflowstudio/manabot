@@ -169,7 +169,7 @@ pub(super) fn player_programs(
             programs,
             TextTerm::AdditionalCombat,
             turn.additional_combats.iter().rev().map(|combat| {
-                (combat.attackers.is_some() || combat.followed_by_main).then_some(combat)
+                (combat.attackers.is_some() || combat.follows_main()).then_some(combat)
             }),
         )?;
         if turn.additional_end_steps > 0 {

@@ -20666,6 +20666,7 @@ fn secret_of_bloodbending_control_does_not_extend_into_an_extra_combat() {
         .push(managym::flow::turn::AdditionalCombat {
             attackers: None,
             followed_by_main: false,
+            after_main: false,
         });
     s.advance_to_active_step(1, StepKind::EndOfCombat);
     s.advance_to_active_step(1, StepKind::BeginningOfCombat);

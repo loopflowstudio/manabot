@@ -111,6 +111,7 @@ fn every_arithmetic_operator_reaches_tokens_and_description() {
         Min => Min, "7, to a maximum of 3";
         Max => Max, "7, to a minimum of 3";
         Pow => Pow, "7 to the power of 3";
+        Rem => Rem, "the remainder of 7 divided by 3";
     }) {
         let value = EffectValue::Arithmetic {
             op,

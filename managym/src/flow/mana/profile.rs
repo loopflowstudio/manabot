@@ -283,6 +283,9 @@ impl BoardArithmeticProfile {
             | SetColors(_)
             | AddColors(_)
             | SetChosenColor
+            | AddChosenCreatureType
+            | GrantEmbalm
+            | NoManaCost
             | GrantActivated(_)
             | GrantStatic(_)
             | AddSubtypes(_)
@@ -335,6 +338,13 @@ impl BoardArithmeticProfile {
 
     pub(in crate::flow) fn add_replacement(&mut self, replacement: &ReplacementEffect) {
         match replacement {
+            ReplacementEffect::ActiveIf { active_if, effect } => {
+                let mut reads = ReadSet::default();
+                reads.condition(active_if);
+                self.reads_keywords |= reads.reads_keywords();
+                self.reads.merge(reads.state);
+                self.add_replacement(effect);
+            }
             ReplacementEffect::ExileInstead => self.counter_or_zone_replacements = true,
             ReplacementEffect::Skip { .. } => self.skip_replacements = true,
             ReplacementEffect::ModifyDamage {
@@ -374,10 +384,10 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::GraveyardInstead { .. }
             | ReplacementEffect::ModifyCounters { .. } => self.counter_or_zone_replacements = true,
             ReplacementEffect::AsEntersChoose { .. }
+            | ReplacementEffect::AsEntersExileFromGraveyard { .. }
             | ReplacementEffect::DiscardedInstead { .. }
             | ReplacementEffect::DrawInstead { .. }
             | ReplacementEffect::ModifyMill { .. }
-            | ReplacementEffect::Skip { .. }
             | ReplacementEffect::ConniveInstead { .. }
             | ReplacementEffect::EntersPrepared
             | ReplacementEffect::EntersTapped { .. }

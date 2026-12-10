@@ -2241,6 +2241,14 @@ impl Game {
             {
                 p
             }
+            StaticScope::AttackingOpponent(p)
+                if matches!(
+                    self.state.combat.as_ref().and_then(|combat| combat.defender(target)),
+                    Some(AttackTarget::Player(player)) if player != source_controller
+                ) =>
+            {
+                p
+            }
             _ => return false,
         };
         matches(predicate)
@@ -3005,6 +3013,16 @@ impl Game {
                 ).unwrap_or(false))
             }
             Condition::Moved => frame.is_some_and(|frame| !frame.moved.is_empty()),
+            Condition::MovedMatching { whose, predicate } => frame.is_some_and(|frame| {
+                frame
+                    .moved_from
+                    .iter()
+                    .filter_map(|departure| self.object_lki(departure.object))
+                    .any(|lki| {
+                        whose.matches(controller, lki.controller, || Some(lki.owner))
+                            && self.lki_matches_predicate(lki, predicate, asker)
+                    })
+            }),
             Condition::WonFlip => frame.is_some_and(|frame| frame.won_flip),
             Condition::CountersPut => frame.is_some_and(|frame| frame.counters_put),
             Condition::CardsThisWayMatch(predicate) => frame.is_some_and(|frame| {

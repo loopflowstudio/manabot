@@ -3727,16 +3727,19 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
     let combat = AdditionalCombat {
         attackers: Some(CardPredicate::land()),
         followed_by_main: false,
+        after_main: false,
     };
     game.state.turn.additional_combats.extend([
         AdditionalCombat {
             attackers: None,
             followed_by_main: false,
+            after_main: false,
         },
         combat.clone(),
         AdditionalCombat {
             attackers: None,
             followed_by_main: false,
+            after_main: false,
         },
     ]);
     game.state.turn.additional_end_steps = 1;

@@ -883,6 +883,7 @@ class CombatView(ProtocolModel):
     player_index: UInt32
     attackers: str | None = Field(default=None, exclude_if=lambda value: value is None)
     followed_by_main: bool = Field(default=False, exclude_if=lambda value: not value)
+    after_main: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 class ScheduleView(ProtocolModel):

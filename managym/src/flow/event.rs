@@ -356,6 +356,12 @@ pub enum GameEvent {
         #[serde(skip)]
         cards: Vec<ObjectId>,
     },
+    /// Cards put into exile in one batch, each with the zone it left. Built
+    /// for trigger matching.
+    CardsExiled {
+        #[serde(skip)]
+        cards: Vec<(ObjectId, ZoneType)>,
+    },
     /// Trigger occurrence for one source across all recipients in a damage batch.
     SourceDealtDamage {
         source: ObjectId,
@@ -516,6 +522,7 @@ pub enum EventKind {
     DayNightChanged,
     CrewsOrSaddles,
     LastCounterRemoved,
+    CardsExiled,
 }
 
 impl GameEvent {
@@ -535,6 +542,7 @@ impl GameEvent {
             GameEvent::CardMoved { .. } => EventKind::CardMoved,
             GameEvent::CardsDiscarded { .. } => EventKind::CardsDiscarded,
             GameEvent::CardsLeftGraveyard { .. } => EventKind::CardsLeftGraveyard,
+            GameEvent::CardsExiled { .. } => EventKind::CardsExiled,
             GameEvent::SourceDealtDamage { .. } => EventKind::SourceDealtDamage,
             GameEvent::PermanentDealtDamage { .. } => EventKind::PermanentDealtDamage,
             GameEvent::ExiledCardPlayed { .. } => EventKind::ExiledCardPlayed,

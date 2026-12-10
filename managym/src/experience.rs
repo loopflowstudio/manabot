@@ -1061,6 +1061,10 @@ pub struct CombatView {
     /// An additional main phase follows this combat phase.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub followed_by_main: bool,
+    /// Pending: it begins when the current main phase ends, with no main
+    /// phase between it and the next combat.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub after_main: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]

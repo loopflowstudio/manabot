@@ -530,6 +530,10 @@ pub enum StaticScope {
     /// planeswalker or battle that player controls is not attacking them
     /// (CR 506.3, 508.1b).
     AttackingYou(CardPredicate),
+    /// "Each creature that's attacking one of your opponents": matching
+    /// permanents whose combat defender is an opponent of the source's
+    /// controller, not an opponent's planeswalker or battle (CR 508.1b).
+    AttackingOpponent(CardPredicate),
     /// "Creatures attacking enchanted player" (Curse of Hospitality): each
     /// attacking creature whose declared attack target is the player the
     /// source Aura enchants, not a planeswalker or battle (CR 506.2).
@@ -769,6 +773,9 @@ pub enum Restriction {
     MustBeBlocked,
     /// Every creature able to block it does so (CR 509.1c).
     MustBeBlockedByAllAble,
+    /// It can't be declared as a defender (CR 508.1b-c). A creature already
+    /// attacking it, or put onto the battlefield attacking, is unaffected.
+    CantBeAttacked,
 }
 
 impl Restriction {
@@ -791,6 +798,7 @@ impl Restriction {
         Self::CantActivateAbilities,
         Self::MustBeBlocked,
         Self::MustBeBlockedByAllAble,
+        Self::CantBeAttacked,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -1331,6 +1339,13 @@ pub enum EntryUnless {
 #[cfg_attr(test, derive(strum::VariantNames))]
 #[author(tag = "replace")]
 pub enum ReplacementEffect {
+    /// "As long as [condition], [replacement]" (Max speed, CR 702.178a).
+    /// Only wraps replacements a permanent or emblem applies while it is on
+    /// the battlefield or in the command zone.
+    ActiveIf {
+        active_if: Condition,
+        effect: Box<ReplacementEffect>,
+    },
     AsEntersChoose {
         kind: EntryChoiceKind,
         look_at_opponent_hand: bool,
@@ -1366,6 +1381,16 @@ pub enum ReplacementEffect {
         to: ZoneType,
     },
     EntersPrepared,
+    /// "As this enters, exile up to `max` [predicate] cards from your
+    /// graveyard" (CR 614.1c). The exiles are simultaneous with the entry and
+    /// linked to the permanent that arrives (CR 607.2a). It enters with
+    /// `counters_per_card` for each card exiled.
+    AsEntersExileFromGraveyard {
+        predicate: CardPredicate,
+        max: EffectValue,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        counters_per_card: Option<(CounterKind, u8)>,
+    },
     /// "If [who] would draw a card, [effects] instead" (CR 614.1a, 614.6):
     /// each card drawn is its own event (CR 121.2), and a replaced draw is
     /// no draw, so an empty library loses nothing (CR 121.4). The effects
@@ -1871,6 +1896,30 @@ impl ActivatedAbilityDefinition {
                 ObjectSelector::This,
                 crate::effect::Modification::Saddled,
             )],
+            ..Default::default()
+        }
+    }
+
+    /// Embalm (CR 702.128a). Exile this card from your graveyard to create a
+    /// white Zombie token copy of it with no mana cost.
+    pub fn embalm(mana_cost: ManaCost) -> Self {
+        use crate::effect::CopyException;
+        Self {
+            zone: ActivationZone::Graveyard,
+            mana_cost,
+            costs: vec![PaymentCost::source(How::Exiled)],
+            restrictions: ActivationRestrictions::sorcery(),
+            effects: vec![Effect::CreateTokenCopy {
+                count: 1.into(),
+                of: ObjectSelector::Paid(How::Exiled),
+                exceptions: vec![
+                    CopyException::SetColors([Color::White].into_iter().collect()),
+                    CopyException::AddSubtypes(vec!["Zombie".into()]),
+                    CopyException::NoManaCost,
+                ],
+                tapped: false,
+                tapped_and_attacking: false,
+            }],
             ..Default::default()
         }
     }
@@ -2564,6 +2613,14 @@ pub struct ActivatedAbilityDefinition {
     #[author(runtime)]
     #[serde(skip)]
     pub acquired: Option<AbilityGrant>,
+    /// CR 607.5: the set this ability was printed in or acquired with, kept
+    /// by "except it has this ability" so that the retained ability alone
+    /// stays linked to what it exiled before the copy. `None` reads the set
+    /// of the object that has the ability. Omitted from the ability's text,
+    /// like `acquired`; live announcements and stacked abilities record it.
+    #[author(runtime)]
+    #[serde(skip)]
+    pub linked_set: Option<crate::ability::AbilitySet>,
     /// Resolution effects in printed order ("draw a card, then discard a card").
     pub effects: Vec<Effect>,
 }
