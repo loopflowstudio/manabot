@@ -242,10 +242,12 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                 .to_vec();
             for card in cards {
                 let exiled_object = game.move_object(card, ZoneType::Exile);
+                let turn = game.state.turn.turn_number;
                 game.state.exile_links.push(ExileLink {
                     source,
                     ability_set,
                     exiled_object,
+                    turn,
                     return_to: None,
                 });
             }
@@ -294,10 +296,12 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                 let exiled_object = game.move_object(card, ZoneType::Exile);
                 if let Some(&source) = sources.get(index % sources.len().max(1)) {
                     let ability_set = AbilitySet::Printed(game.state[source].definition_id);
+                    let turn = game.state.turn.turn_number;
                     game.state.exile_links.push(ExileLink {
                         source,
                         ability_set,
                         exiled_object,
+                        turn,
                         return_to: None,
                     });
                 } else {

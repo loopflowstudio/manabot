@@ -383,6 +383,11 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
             transform: DamageTransform::PreventAll,
         })),
         permanent(Modification::replacement(ReplacementEffect::ExileInstead)),
+        permanent(Modification::replacement(
+            ReplacementEffect::ExileOnResolve {
+                counter: CounterKind::Dream,
+            },
+        )),
         (true, Modification::KeepUnspentMana(Color::Red)),
         (true, Modification::MaxHandSize(MaxHandSize::Unlimited)),
         (true, Modification::AdditionalLandPlay),
@@ -493,6 +498,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::TargetAndSameName(_) => "ObjectSelector::TargetAndSameName",
         ObjectSelector::Triggering => "ObjectSelector::Triggering",
         ObjectSelector::TriggeringSpellTargets => "ObjectSelector::TriggeringSpellTargets",
+        ObjectSelector::Stack { .. } => "ObjectSelector::Stack",
         ObjectSelector::Attached => "ObjectSelector::Attached",
         ObjectSelector::AttachedTo(_) => "ObjectSelector::AttachedTo",
         ObjectSelector::CanEquip { .. } => "ObjectSelector::CanEquip",
@@ -533,6 +539,9 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::TargetAndSameName(Some(Box::new(TargetSpec::creature()))),
         ObjectSelector::Triggering,
         ObjectSelector::TriggeringSpellTargets,
+        ObjectSelector::Stack {
+            controller: Actor::Opponent,
+        },
         ObjectSelector::Attached,
         ObjectSelector::AttachedTo(Box::new(ObjectSelector::target(TargetSpec::creature()))),
         ObjectSelector::CanEquip {
@@ -594,6 +603,7 @@ fn except_token(except: &Except) -> &'static str {
         Except::Target => "Except::Target",
         Except::CreatedThisWay => "Except::CreatedThisWay",
         Except::Remembered => "Except::Remembered",
+        Except::SelectedAndKin => "Except::SelectedAndKin",
         Except::Matching { .. } => "Except::Matching",
     }
 }
@@ -1179,6 +1189,7 @@ fn effect_witnesses() -> Vec<Effect> {
             max: EffectValue::Fixed(2),
             effects: draw(),
             if_declined: draw(),
+            slot_per_color: false,
         },
         Effect::DrainLife { amount: value() },
         Effect::ExchangeLifeTotals {
@@ -1320,7 +1331,7 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::target(TargetSpec::spell()),
             x: None,
             cost: PaymentCost::Mana(ManaCost::parse("{2}")),
-            exile_if: Some(CardPredicate::default()),
+            exile_if: Some(Box::new(CardPredicate::default())),
             if_paid: draw(),
         },
         Effect::Earthbend {
@@ -1457,6 +1468,7 @@ fn effect_witnesses() -> Vec<Effect> {
             own: true,
             starting_with_you: true,
             chooser: PlayerSelector::EachPlayer,
+            by_you: true,
             per_chooser: false,
             min: 0.into(),
             max: Some(1.into()),
@@ -1597,6 +1609,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::State(_) => "TriggerCondition::State",
         TriggerCondition::SpellTargetsOnlyThis { .. } => "TriggerCondition::SpellTargetsOnlyThis",
         TriggerCondition::FromZone { .. } => "TriggerCondition::FromZone",
+        TriggerCondition::EnteredOrCastFrom { .. } => "TriggerCondition::EnteredOrCastFrom",
         TriggerCondition::Prepared { .. } => "TriggerCondition::Prepared",
         TriggerCondition::EntersTheBattlefield { .. } => "TriggerCondition::EntersTheBattlefield",
         TriggerCondition::Transforms { .. } => "TriggerCondition::Transforms",
@@ -1905,6 +1918,10 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             zone: ZoneType::Exile,
             condition: enters(),
         },
+        TriggerCondition::EnteredOrCastFrom {
+            zone: ZoneType::Graveyard,
+            condition: enters(),
+        },
         TriggerCondition::Prepared {
             condition: Box::new(TriggerCondition::casts(
                 Actor::You,
@@ -2151,6 +2168,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Hare Apparent",
             "fdn",
             "hare_apparent_can_exceed_the_constructed_copy_limit",
+        ),
+        StaticAbility::SpellsHaveConspire { .. } => witnessed(
+            "StaticAbility::SpellsHaveConspire",
+            Seen::Actions("conspire is offered as the spell is cast"),
+            "Raiding Schemes",
+            "ecl",
+            "raiding_schemes_conspire_taps_two_sharing_a_color_and_copies_once",
         ),
         StaticAbility::Continuous(_) => witnessed(
             "StaticAbility::Continuous",
@@ -4433,6 +4457,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         put_into_graveyard_this_turn => [column(Card, card::PUT_INTO_GRAVEYARD_THIS_TURN)],
         discarded_this_turn => [Excluded("v11 policy inputs are frozen")],
         counters => [FactOccurrence(FactKind::Counter)],
+        chosen_creature_type => [FactOccurrence(FactKind::ChosenSubtype)],
     }));
     fields.extend(encoding!(CastPermissionData {
         player_id => [Columns(Card, card::PERMISSION, 2)],
@@ -4655,6 +4680,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         sneak_defender => [Join(Stack, stack::SNEAK_DEFENDER)],
         from_prepared => [column(Stack, stack::FROM_PREPARED)],
         flashback => [column(Stack, stack::FLASHBACK)],
+        chosen_creature_type => [FactOccurrence(FactKind::ChosenSubtype)],
         spell => [Identity, Rows("SpellData below")],
     }));
     fields.extend(encoding!(SpellData {

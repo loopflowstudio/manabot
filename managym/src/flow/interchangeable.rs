@@ -448,6 +448,7 @@ impl<'a> ReferenceCensus<'a> {
                 ability_set,
                 exiled_object,
                 return_to: _,
+                turn: _,
             } = link;
             self.mark_object(*source);
             self.mark_ability_set(*ability_set);
@@ -676,6 +677,7 @@ impl<'a> ReferenceCensus<'a> {
             x: _,
             replicate: _,
             casualty: _,
+            conspire: _,
             additional_cost: _,
             tiered_mode: _,
             hybrid: _,
@@ -757,6 +759,7 @@ impl<'a> ReferenceCensus<'a> {
             x: _,
             replicate: _,
             casualty,
+            conspire: _,
             chosen_modes: _,
             spent,
             extra_entry_counters: _,
@@ -1345,6 +1348,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::Source(_)
             | CostComponent::Exile { .. }
             | CostComponent::Behold { .. }
+            | CostComponent::BeholdChosenType { .. }
             | CostComponent::Blight(_)
             | CostComponent::Choose(_) => {}
             CostComponent::AnyOf(choices) => {
@@ -1429,6 +1433,7 @@ impl<'a> ReferenceCensus<'a> {
             life_lost: _,
             cards_drawn: _,
             counters_removed: _,
+            countered: _,
             applied_replacements,
             this_way,
             damaged,
@@ -1697,6 +1702,7 @@ impl<'a> ReferenceCensus<'a> {
             discard,
             cast_from: _,
             resolving_adventure: _,
+            resolved_spell: _,
             adventure_player: _,
             profile: _,
             prepared: _,
@@ -1910,7 +1916,11 @@ impl<'a> ReferenceCensus<'a> {
                 resume,
             } => {
                 match production {
-                    ManaProduction::Output { source, tapped: _ } => self.mark_opt_object(*source),
+                    ManaProduction::Output {
+                        source,
+                        tapped: _,
+                        then: _,
+                    } => self.mark_opt_object(*source),
                     ManaProduction::Bonus {
                         source,
                         tapped,

@@ -427,6 +427,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, ValueChoiceKind;
         Color,
         CreatureType,
+        LorwynCreatureType,
         CardName,
         NonlandCardName,
         NoncreatureCardType,
@@ -456,13 +457,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
     witnesses!(out, StateBasedAction; ZeroLoyalty, LegendRule);
     witnesses!(out, CastAlternative; Free, Permission, Warp, Cleave, Cost(0));
-    witnesses!(out, CastChoiceStep; Alternative(0), Additional, Casualty(0));
+    witnesses!(out, CastChoiceStep; Alternative(0), Additional, Casualty(0), Conspire);
     witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, Cleaved);
     witnesses!(out, ZoneType; Library, Hand, Battlefield, Graveyard, Stack, Exile, Command);
     witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld, Blighted, Exerted, Chosen);
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
-        Forage, Saddle, Station, GraveyardExile, Teamwork, LinkedExile, Casualty,
+        Forage, Saddle, Station, GraveyardExile, Teamwork, LinkedExile, Casualty, Conspire,
     );
     witnesses!(out, Bending; Water, Earth, Fire, Air);
     witnesses!(out, TurnCount;
@@ -668,7 +669,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Discard,
         AnyOf(vec![vec![CostComponent::Life(1)]]),
         Exile { what: this.clone() },
-        Behold { predicate: creature(), remaining: 1, exile: false },
+        Behold { predicate: predicate(), remaining: 1, exile: false, creature_type: None },
+        BeholdChosenType { predicate: predicate(), count: 1, scope: None },
         Choose(Box::new(ObjectClause::creature_you_control())),
         DiscardAtRandom,
         Blight(1),
@@ -724,6 +726,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Choose(Box::new(ObjectClause::creature_you_control())),
         DiscardAtRandom,
         Blight(1),
+        BlightX {
+            max: Box::new(EffectValue::Fixed(1)),
+        },
+        BeholdChosenType {
+            predicate: creature(),
+            count: 2,
+        },
         Object { what: this, how: How::Tapped },
         Tap(tap(), toward),
         TapPower { power: 4, toward },
@@ -819,6 +828,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         GraveyardInstead { what: GraveyardMover::This, to: ReplacementZone::Exile },
         ExileInstead,
+        ExileOnResolve { counter: CounterKind::Dream },
         DiscardedInstead { by: Actor::You, to: ZoneType::Exile },
         EntersPrepared,
         DrawInstead { who: Actor::You, except_first_in_draw_step: true, effects: vec![] },
@@ -886,6 +896,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             x: 1,
             replicate: 1,
             casualty: 1,
+            conspire: 1,
             additional_cost: Some(0),
             tiered_mode: Some(0),
             hybrid: Some(hybrid),
@@ -970,6 +981,14 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &Condition::DuringMainPhase);
     register_rules(out, &ObjectSelector::NextSpellYouCast);
     register_rules(out, &ObjectSelector::TriggeringSpellTargets);
+    register_rules(
+        out,
+        &ObjectSelector::Stack {
+            controller: Actor::Opponent,
+        },
+    );
+    register_rules(out, &EffectValue::CounteredThisWay);
+    register_rules(out, &crate::state::ability::SpellTargetFilter::Single);
     register_rules(out, &TriggerCondition::YouCycleThis);
     register_rules(
         out,

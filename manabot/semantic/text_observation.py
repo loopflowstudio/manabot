@@ -1261,6 +1261,8 @@ class _Renderer:
                 optional += f"; {kind.replace('_', ' ')} counters {count}"
             for permission in card.cast_permissions:
                 optional += "; " + self._cast_permission(permission, int(card.zone))
+            if card.chosen_creature_type:
+                optional += f"; chosen {card.chosen_creature_type}"
             mana_cost = characteristics.mana_cost
             cost = self._occurrence_cost(mana_cost, card.registry_key)
             lines.append(
@@ -1747,6 +1749,8 @@ class _Renderer:
                 details.append("prepare spell")
             if item.flashback:
                 details.append("cast with flashback (exiled as it leaves the stack)")
+            if item.chosen_creature_type:
+                details.append(f"chosen {item.chosen_creature_type}")
             if targets:
                 details.append("targets " + ", ".join(targets))
             spell = ""

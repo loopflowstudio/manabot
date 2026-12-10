@@ -6046,7 +6046,7 @@
       "statics": [
         {
           "static": "PlayPermission",
-          "from": "ExiledWithSource",
+          "from": {"scope": "ExiledWithSource"},
           "who": "You",
           "limit": "OnceEachTurn",
           "terms": {"play_lands": true, "own_turn_only": true, "cost": "WithoutPayingManaCost"}

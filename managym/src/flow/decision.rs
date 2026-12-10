@@ -392,6 +392,9 @@ pub struct EffectFrame {
     /// instructions; a child scope starts its own count.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub counters_removed: i32,
+    /// Spells and abilities the scope's latest `Counter` actually countered.
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub countered: i32,
     /// Inside a draw or connive replacement's instructions: the replacements
     /// already applied to the event they replace, which never apply to the
     /// events those instructions make (CR 614.5).
@@ -596,6 +599,7 @@ impl EffectFrame {
             life_lost: 0,
             cards_drawn: 0,
             counters_removed: 0,
+            countered: 0,
             applied_replacements: None,
             chosen_value: None,
             accepting: [false; 2],
@@ -903,6 +907,10 @@ pub enum ManaProduction {
         #[serde(serialize_with = "crate::state::game_object::exact")]
         source: Option<ObjectId>,
         tapped: Option<TappedForMana>,
+        /// Instructions about the added mana's color, run once it is chosen
+        /// (CR 608.2c).
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        then: Vec<Effect>,
     },
     /// The type that `source`'s triggered mana ability adds after
     /// `tapped`'s ability produced `produced`, chosen by the tapping player.
@@ -1044,6 +1052,9 @@ pub struct SelectionWalk {
     pub from: crate::state::ability::ObjectSelector,
     /// Each chooser picks only among objects they control.
     pub own: bool,
+    /// The resolving player chooses on every player's behalf.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub by_you: bool,
     /// Read for each chooser as "you"; the resolving player's bounds are
     /// already `Fixed`.
     pub min: crate::state::ability::EffectValue,
@@ -1938,7 +1949,11 @@ impl Game {
                     } else {
                         SelectionOrigin::Other
                     },
-                    player,
+                    player: if walk.by_you {
+                        frame.controller
+                    } else {
+                        player
+                    },
                     from: hand_filter.map(|predicate| {
                         SelectionDomain::Zone(Arc::new(ZoneSelection {
                             owner: player,
@@ -2541,6 +2556,7 @@ impl Game {
                                         ZoneType::Graveyard
                                     },
                                     crate::flow::proposed_event::ZoneEntry {
+                                        resolved_spell: true,
                                         resolving_adventure: (profile == SpellProfile::Adventure)
                                             .then_some(frame.controller),
                                         ..Default::default()
@@ -2676,6 +2692,7 @@ impl Game {
                     {
                         let object_id = departed.id();
                         self.emit(GameEvent::SpellCountered { object_id, by });
+                        frame.countered += 1;
                         if *to == ZoneType::Exile && exiled.contains(&object_id) {
                             frame.moved.extend(result.arrivals());
                         }
@@ -3547,6 +3564,56 @@ impl Game {
         Some(space)
     }
 
+    /// Run the instructions that read the color `mana` was added as.
+    fn run_color_suffix(
+        &mut self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        mana: &crate::state::mana::Mana,
+        then: Vec<Effect>,
+    ) {
+        let color = crate::state::mana::Color::COLORS
+            .into_iter()
+            .find(|&color| mana.mana[color as usize] > 0);
+        if let (Some(color), false) = (color, then.is_empty()) {
+            let mut child = EffectFrame::new(player, then);
+            child.bind_source(source, source);
+            child.chosen_value = Some(Box::new(ValueChoice::Color(color)));
+            child.completion = FrameCompletion::Continue;
+            self.run_frame(child);
+        }
+    }
+
+    /// The board a pending color choice would leave, when the choice also
+    /// changes it: a source that becomes the color it added can then be
+    /// convoked for that color. Payability is read from this board.
+    pub(super) fn after_color_suffix(&self, mana: &crate::state::mana::Mana) -> Option<Game> {
+        let Decision::ManaChoice {
+            player,
+            production: ManaProduction::Output { source, then, .. },
+            ..
+        } = &self.state.suspended_decision.as_ref()?.decision
+        else {
+            return None;
+        };
+        if then.is_empty() {
+            return None;
+        }
+        let (player, source, then) = (*player, *source, then.clone());
+        let mut probe = self.fork_unobserved();
+        let mut suspended = probe.state.suspended_decision_mut().take()?;
+        probe.run_color_suffix(player, source, mana, then);
+        if let Decision::ManaChoice {
+            production: ManaProduction::Output { then, .. },
+            ..
+        } = &mut suspended.decision
+        {
+            then.clear();
+        }
+        *probe.state.suspended_decision_mut() = Some(suspended);
+        Some(probe)
+    }
+
     /// Apply a mana mode and retain its next decision, before advancing the caller.
     pub(super) fn apply_mana_choice(&mut self, mut suspended: SuspendedResolution, mode: usize) {
         let Decision::ManaChoice {
@@ -3572,6 +3639,9 @@ impl Game {
         }
         .map(|source| self.mana_origin(source));
         self.state.mana_pool_mut(player).add(mana, origin);
+        if let ManaProduction::Output { source, then, .. } = production {
+            self.run_color_suffix(player, *source, mana, std::mem::take(then));
+        }
         if let Some(sink) = &mut self.ability_coverage {
             let key = match production {
                 ManaProduction::Output { source, .. } => {
@@ -3589,6 +3659,7 @@ impl Game {
             ManaProduction::Output {
                 source: Some(source),
                 tapped: Some(tapped),
+                ..
             } => {
                 let bonuses = self.production_bonuses(player, tapped);
                 self.resolve_mana_bonuses(player, *source, mana, bonuses, resume.take())
@@ -3944,6 +4015,9 @@ impl Game {
                             ValueChoiceKind::CreatureType => {
                                 ValueChoice::CreatureType(creature_type_names()[row].into())
                             }
+                            ValueChoiceKind::LorwynCreatureType => ValueChoice::CreatureType(
+                                crate::state::subtype::LORWYN_CREATURE_TYPES[row].into(),
+                            ),
                             ValueChoiceKind::Number { min, .. } => {
                                 ValueChoice::Number(u32::from(min) + row as u32)
                             }
@@ -4301,7 +4375,7 @@ impl Game {
                         suspended.frame.batch = Some(batch);
                     }
                     Some(Target::StackAbility(id)) => {
-                        self.counter_ability(id, suspended.frame.source())
+                        self.counter_ability(id, suspended.frame.source());
                     }
                     _ => {}
                 }

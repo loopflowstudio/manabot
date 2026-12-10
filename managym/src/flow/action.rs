@@ -20,7 +20,7 @@ use crate::{
         decision::Decision,
         game::{ActivationSource, CastChoices, Game, PendingChoice},
         mana::{fixed_output, scale_mana_choices},
-        payment::{CostComponent, LifePayment, Operation, Payment, TapPayment},
+        payment::{BeholdTypeOption, CostComponent, LifePayment, Operation, Payment, TapPayment},
         statics::{CastProhibition, LayerBoard, PlayerPlayRules},
     },
     state::{
@@ -187,7 +187,11 @@ impl Game {
                                 _ => "with disturb".into(),
                             },
                             (_, PlayScope::LibraryTop { .. }, _) => "from library".into(),
-                            (PlayRoute::Static { source, .. }, PlayScope::ExiledWithSource, _) => {
+                            (
+                                PlayRoute::Static { source, .. },
+                                PlayScope::ExiledWithSource { .. },
+                                _,
+                            ) => {
                                 format!(
                                     "from among the cards exiled with {}",
                                     self.state[source].name
@@ -413,6 +417,10 @@ impl Game {
                         "Casualty {}: sacrifice a creature with power {} or greater",
                         instance.power, instance.power
                     )),
+                    CastCostPrompt::Conspire => Some(
+                        "Conspire: tap two creatures that share a color with this spell to copy it"
+                            .into(),
+                    ),
                     CastCostPrompt::Additional(cost) => match cost {
                         AdditionalCost::Bargain => {
                             Some("Bargain: sacrifice an artifact, enchantment or token".into())
@@ -432,6 +440,9 @@ impl Game {
                         ) => Some(format!(
                             "Teamwork {power}: tap creatures with total power {power} or more"
                         )),
+                        AdditionalCost::Optional(
+                            crate::state::ability::PaymentCost::BeholdChosenType { count, .. },
+                        ) => Some(format!("Behold {count} creatures of a type you choose")),
                         AdditionalCost::Kicker(_)
                         | AdditionalCost::Optional(_)
                         | AdditionalCost::Pay(_)
@@ -468,7 +479,7 @@ impl Game {
                     }
                     CostComponent::Blight(_) => Some(format!("Blight {name}")),
                     CostComponent::Choose(_) => Some(format!("Choose {name}")),
-                    CostComponent::AnyOf(_) => None,
+                    CostComponent::AnyOf(_) | CostComponent::BeholdChosenType { .. } => None,
                     CostComponent::TapPower {
                         toward: Toward::Saddle,
                         ..
@@ -893,6 +904,12 @@ impl Game {
                     (ValueChoiceKind::CreatureType, NameOption::Name(row)) => {
                         format!("Choose {}", creature_type_names()[row])
                     }
+                    (ValueChoiceKind::LorwynCreatureType, NameOption::Name(row)) => {
+                        format!(
+                            "Choose {}",
+                            crate::state::subtype::LORWYN_CREATURE_TYPES[row]
+                        )
+                    }
                     (ValueChoiceKind::Number { min, .. }, NameOption::Name(row)) => {
                         format!("Choose {}", usize::from(min) + row)
                     }
@@ -1066,6 +1083,14 @@ impl Game {
                         symbol(options[if options[1].0 == Color::Generic { 1 } else { 0 }]),
                         symbol(options[if options[1].0 == Color::Generic { 0 } else { 1 }]),
                     ));
+                }
+                if let Some((_, _, CostComponent::BeholdChosenType { .. })) = self.paying() {
+                    return Some(match self.behold_type_option(mode)? {
+                        BeholdTypeOption::Type(name) => format!("Choose {name}"),
+                        BeholdTypeOption::Group(_, [first, last]) => {
+                            format!("Types {first} through {last}")
+                        }
+                    });
                 }
                 if let Some((_, _, CostComponent::AnyOf(branches))) = self.paying() {
                     return branches
@@ -1703,6 +1728,13 @@ impl Game {
                 select(self.announced_cost_objects(player, payment, component)),
                 source_focus(),
             ),
+            CostComponent::BeholdChosenType { .. } => (
+                ActionSpaceKind::Modal,
+                (0..self.behold_type_option_count())
+                    .map(|mode| Action::ChooseMode { player, mode })
+                    .collect(),
+                source_focus(),
+            ),
             CostComponent::AnyOf(branches) => {
                 let source = self.payment_source_object(&payment.operation);
                 let frame = self.cost_frame(player, source);
@@ -1985,6 +2017,14 @@ impl Game {
                     ) =>
             {
                 self.remove_counter_kind_action(*player, *mode)
+            }
+            Action::ChooseMode { player, mode }
+                if matches!(
+                    self.paying(),
+                    Some((_, _, CostComponent::BeholdChosenType { .. }))
+                ) && self.state.suspended_decision.is_none() =>
+            {
+                self.choose_behold_type(*player, *mode)
             }
             Action::ChooseMode { player, mode }
                 if matches!(self.paying(), Some((_, _, CostComponent::AnyOf(_))))
