@@ -10514,6 +10514,22 @@ fn composition_applied_geometry_ruling_triggers_copied_enters_abilities() {
         let view = s.game().characteristics(id);
         view.name.as_str() == "Forest" && (view.power, view.toughness) == (6, 6)
     }));
+
+    // "Enters with" works for the token too: its own counter joins the six.
+    let mut s = five_color_setup(&["Applied Geometry", "Dockworker Drone"]);
+    let drone = s.force_permanent_on_battlefield(0, "Dockworker Drone");
+    s.set_player_mana_pool(0, "2GU");
+    composition_cast(&mut s, "Applied Geometry");
+    assert!(s.choose_target(Target::Permanent(drone)));
+    settle(&mut s);
+    let token = composition_fractals(&s)
+        .into_iter()
+        .find(|&id| id != drone)
+        .expect("Fractal Drone");
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, token, CounterKind::PlusOnePlusOne),
+        7
+    );
 }
 
 /// Wizards ruling on Blech: a creature with several of the listed types still
