@@ -1,0 +1,14 @@
+{
+  "-1": {
+    "name": "Approach of the Second Sun",
+    "cost": "{6}{W}",
+    "colors": ["W"],
+    "type_line": "Sorcery",
+    "scryfall_id": "e0d18742-d661-4223-8880-9ed995379b2e"
+  },
+  "-2": {
+    "name": "Breeding Pool",
+    "type_line": "Land — Forest Island",
+    "scryfall_id": "63e4dc07-c742-41bd-8301-861637908fd1"
+  }
+}

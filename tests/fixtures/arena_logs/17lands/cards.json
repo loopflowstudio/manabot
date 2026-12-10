@@ -1,0 +1,349 @@
+{
+  "2": {
+    "name": "Unknown",
+    "type_line": ""
+  },
+  "5": {
+    "name": "Unknown",
+    "type_line": ""
+  },
+  "11867": {
+    "name": "Gaea's Cradle",
+    "type_line": "Legendary Land",
+    "scryfall_id": "25b0b816-0583-44aa-9dc5-f3ff48993a51"
+  },
+  "15267": {
+    "name": "Flametongue Kavu",
+    "type_line": "Creature - Kavu",
+    "scryfall_id": "e5056bca-bd90-4b50-8630-105558f8ef92"
+  },
+  "16154": {
+    "name": "Vindicate",
+    "type_line": "Sorcery",
+    "scryfall_id": "2a1bfefd-dae8-49e9-9d56-cc852e3dc93b"
+  },
+  "29970": {
+    "name": "Flickerwisp",
+    "type_line": "Creature - Elemental",
+    "scryfall_id": "5bb3cb5c-8d66-4f5e-a9a9-917e6045f024"
+  },
+  "34952": {
+    "name": "Snuff Out",
+    "type_line": "Instant",
+    "scryfall_id": "db8b3560-4940-40cc-9797-f909dcb1519b"
+  },
+  "47485": {
+    "name": "Thalia, Guardian of Thraben",
+    "type_line": "Legendary Creature - Human Soldier",
+    "scryfall_id": "824423ff-6441-4be6-b754-810adf9ca6a2"
+  },
+  "54163": {
+    "name": "Elvish Mystic",
+    "type_line": "Creature - Elf Druid",
+    "scryfall_id": "60d0e6a6-629a-45a7-bfcb-25ba7156788b"
+  },
+  "59913": {
+    "name": "Hymn to Tourach",
+    "type_line": "Sorcery",
+    "scryfall_id": "367c4fb5-2c53-4f5c-8de3-9f88933b64d4"
+  },
+  "60315": {
+    "name": "Underground Sea",
+    "type_line": "Land - Island Swamp",
+    "scryfall_id": "26cee543-6eab-494e-a803-33a5d48d7d74"
+  },
+  "60981": {
+    "name": "Kolaghan's Command",
+    "type_line": "Instant",
+    "scryfall_id": "7c884e1e-fecb-4330-b3de-5fc2a60f7173"
+  },
+  "68140": {
+    "name": "Crucible of Worlds",
+    "type_line": "Artifact",
+    "scryfall_id": "eb28b35c-28a5-4042-b21d-6d43658a16eb"
+  },
+  "68734": {
+    "name": "Overgrown Tomb",
+    "type_line": "Land - Swamp Forest",
+    "scryfall_id": "eff1f52c-5c43-4260-aaa0-6920846a191c"
+  },
+  "68735": {
+    "name": "Sacred Foundry",
+    "type_line": "Land - Mountain Plains",
+    "scryfall_id": "b7b598d0-535d-477d-a33d-d6a10ff5439a"
+  },
+  "69669": {
+    "name": "Tamiyo, Collector of Tales",
+    "type_line": "Legendary Planeswalker - Tamiyo",
+    "scryfall_id": "76776b24-a2e1-4590-88e7-8a421baf2fc4"
+  },
+  "70186": {
+    "name": "Brazen Borrower",
+    "type_line": "Creature - Faerie Rogue",
+    "scryfall_id": "c2089ec9-0665-448f-bfe9-d181de127814"
+  },
+  "70478": {
+    "name": "Petty Theft",
+    "type_line": "Instant - Adventure",
+    "scryfall_id": "c2089ec9-0665-448f-bfe9-d181de127814"
+  },
+  "71315": {
+    "name": "Indatha Triome",
+    "type_line": "Land - Plains Swamp Forest",
+    "scryfall_id": "2b74bb81-fb9a-40e5-a941-e517430b52f5"
+  },
+  "71320": {
+    "name": "Savai Triome",
+    "type_line": "Land - Mountain Plains Swamp",
+    "scryfall_id": "748e6a61-9c1f-4225-9f04-e54002f63ac3"
+  },
+  "72393": {
+    "name": "Grim Lavamancer",
+    "type_line": "Creature - Human Wizard",
+    "scryfall_id": "a359f4a8-3c06-441a-81bd-e3773b122e45"
+  },
+  "75662": {
+    "name": "Fatal Push",
+    "type_line": "Instant",
+    "scryfall_id": "dc187caf-3551-4d6a-8cdd-42c5d08bfaf2"
+  },
+  "76101": {
+    "name": "Unholy Heat",
+    "type_line": "Instant",
+    "scryfall_id": "2b73d294-6ab1-4051-9b0f-d8e335d37674"
+  },
+  "76955": {
+    "name": "Dauthi Voidwalker",
+    "type_line": "Creature - Dauthi Rogue",
+    "scryfall_id": "dce5db87-4a78-4b8d-b5c2-918ccd1ba4e3"
+  },
+  "76988": {
+    "name": "Dragon's Rage Channeler",
+    "type_line": "Creature - Human Shaman",
+    "scryfall_id": "4ced112a-e775-4f97-97b3-74877e9dce12"
+  },
+  "77004": {
+    "name": "Mine Collapse",
+    "type_line": "Instant",
+    "scryfall_id": "56e2e8b5-660d-4469-a4fe-2367dfadb709"
+  },
+  "77054": {
+    "name": "Arid Mesa",
+    "type_line": "Land",
+    "scryfall_id": "25ac5405-df7b-4097-914a-022cb18e20d4"
+  },
+  "77062": {
+    "name": "Scalding Tarn",
+    "type_line": "Land",
+    "scryfall_id": "71e491c5-8c07-449b-b2f1-ffa052e6d311"
+  },
+  "77529": {
+    "name": "Channel",
+    "type_line": "Sorcery",
+    "scryfall_id": "0e07a16f-d836-40f9-85e3-a78582a97109"
+  },
+  "77780": {
+    "name": "Emberwilde Captain",
+    "type_line": "Creature - Djinn Pirate",
+    "scryfall_id": "362850cd-d33c-4f61-9b3a-5de748adee7c"
+  },
+  "78895": {
+    "name": "Concealing Curtains",
+    "type_line": "Creature - Wall",
+    "scryfall_id": "612b2e6e-fe8d-49ad-b845-6fa7fa59ffd1"
+  },
+  "79253": {
+    "name": "Restoration Angel",
+    "type_line": "Creature - Angel",
+    "scryfall_id": "d5a654d1-d83d-4a48-8697-1dc75fabacab"
+  },
+  "80412": {
+    "name": "Ziatora's Proving Ground",
+    "type_line": "Land - Swamp Mountain Forest",
+    "scryfall_id": "75fdce80-e338-4a50-bdc6-786511feaeef"
+  },
+  "82141": {
+    "name": "Cut Down",
+    "type_line": "Instant",
+    "scryfall_id": "753db072-5d6a-4f37-8f7d-255572ecd3bd"
+  },
+  "82833": {
+    "name": "Mishra's Bauble",
+    "type_line": "Artifact",
+    "scryfall_id": "b02452bb-a049-4e86-ba2c-135803caa03d"
+  },
+  "83517": {
+    "name": "Oracle of the Alpha",
+    "type_line": "Creature - Bird Wizard",
+    "scryfall_id": "003cb181-7b1d-474a-ba26-84319791bc2b"
+  },
+  "83582": {
+    "name": "Timetwister",
+    "type_line": "Sorcery",
+    "scryfall_id": "b4249540-d391-4ed8-aa88-fa781d584683"
+  },
+  "83634": {
+    "name": "Mox Emerald",
+    "type_line": "Artifact",
+    "scryfall_id": "f730ea98-4270-4a85-b6f9-0ff926d14c8f"
+  },
+  "85539": {
+    "name": "Ragavan, Nimble Pilferer",
+    "type_line": "Legendary Creature - Monkey Pirate",
+    "scryfall_id": "fc898fec-4cc6-4587-b556-c5a8d38ccbd0"
+  },
+  "86146": {
+    "name": "Collective Brutality",
+    "type_line": "Sorcery",
+    "scryfall_id": "a4566f2e-ef46-40d1-9f5e-d7fad6590053"
+  },
+  "86378": {
+    "name": "Lingering Souls",
+    "type_line": "Sorcery",
+    "scryfall_id": "f11908e8-8c85-4eb7-b29d-b97712be42ee"
+  },
+  "86452": {
+    "name": "Spirit",
+    "type_line": "Creature - Spirit"
+  },
+  "87204": {
+    "name": "Malcolm, Alluring Scoundrel",
+    "type_line": "Legendary Creature - Siren Pirate",
+    "scryfall_id": "19d6834d-afa3-4747-a62d-0654f4d9729f"
+  },
+  "87246": {
+    "name": "Deep-Cavern Bat",
+    "type_line": "Creature - Bat",
+    "scryfall_id": "69c68c95-b788-43b1-9f22-1b22c5a00b25"
+  },
+  "87258": {
+    "name": "Preacher of the Schism",
+    "type_line": "Creature - Vampire Cleric",
+    "scryfall_id": "89345f55-2b32-4356-945a-d56dded39909"
+  },
+  "87308": {
+    "name": "Inti, Seneschal of the Sun",
+    "type_line": "Legendary Creature - Human Knight",
+    "scryfall_id": "fa7a55aa-ae61-4933-b7a4-dcc55dac6fcd"
+  },
+  "87662": {
+    "name": "Swamp",
+    "type_line": "Basic Land - Swamp",
+    "scryfall_id": "387ec72f-dd6b-4769-be3a-981d580715be"
+  },
+  "87663": {
+    "name": "Mountain",
+    "type_line": "Basic Land - Mountain",
+    "scryfall_id": "70099566-ba66-4d66-aafa-8232aa664a6d"
+  },
+  "89181": {
+    "name": "Commercial District",
+    "type_line": "Land - Mountain Forest",
+    "scryfall_id": "bf220c06-3cce-4bdd-aa58-83940c223e9c"
+  },
+  "90570": {
+    "name": "Pillage the Bog",
+    "type_line": "Sorcery",
+    "scryfall_id": "fa3b415f-7901-4ab4-84fe-60b90d40ac90"
+  },
+  "90952": {
+    "name": "Nethergoyf",
+    "type_line": "Creature - Lhurgoyf",
+    "scryfall_id": "3ee3945e-5089-4751-b7b3-5961c39d2a33"
+  },
+  "91050": {
+    "name": "Psychic Frog",
+    "type_line": "Creature - Frog",
+    "scryfall_id": "68924203-c3d9-41ce-8ca8-c6dd491eb3ca"
+  },
+  "91078": {
+    "name": "Sheltering Landscape",
+    "type_line": "Land",
+    "scryfall_id": "0fe070f4-8877-4280-b8fd-869f3ac34ab6"
+  },
+  "91513": {
+    "name": "Jet Collector",
+    "type_line": "Creature - Merfolk Scout",
+    "scryfall_id": "d30a0113-f791-4dee-82c7-6b1f0dbc5392"
+  },
+  "91888": {
+    "name": "Birds of Paradise",
+    "type_line": "Creature - Bird",
+    "scryfall_id": "4c72e177-d95d-41df-91b3-4e489175b6aa"
+  },
+  "91893": {
+    "name": "Baleful Strix",
+    "type_line": "Artifact Creature - Bird",
+    "scryfall_id": "7204e5b5-fdd1-4831-8dfa-d4d02ccaaf4d"
+  },
+  "95070": {
+    "name": "Wastewood Verge",
+    "type_line": "Land",
+    "scryfall_id": "5ceacc7d-d407-4f82-af58-9bdf8426924e"
+  },
+  "97444": {
+    "name": "Badgermole Cub",
+    "type_line": "Creature - Badger Mole",
+    "scryfall_id": "340c5799-4964-44dd-8c48-8f3f3aba5211"
+  },
+  "98430": {
+    "name": "Moonshadow",
+    "type_line": "Creature - Elemental",
+    "scryfall_id": "2573e694-eaa0-42ca-b470-2ab507cbcec1"
+  },
+  "99488": {
+    "name": "Chain Lightning",
+    "type_line": "Sorcery",
+    "scryfall_id": "2105a0d9-ea2e-4ffc-be08-424b5617205d"
+  },
+  "99689": {
+    "name": "Barrowgoyf",
+    "type_line": "Creature - Lhurgoyf",
+    "scryfall_id": "cea3b218-0e6e-443a-84f7-380f1021e8e1"
+  },
+  "100335": {
+    "name": "Fallen Shinobi",
+    "type_line": "Creature - Zombie Ninja",
+    "scryfall_id": "979076a7-313f-4227-a4c3-548e86997e0a"
+  },
+  "101030": {
+    "name": "Urza's Bauble",
+    "type_line": "Artifact",
+    "scryfall_id": "29175e6b-a2ab-4373-8093-cb372aa8c7d0"
+  },
+  "102572": {
+    "name": "Emeritus of Conflict",
+    "type_line": "Creature - Human Wizard",
+    "scryfall_id": "f58dba4f-1abb-47a3-a684-29c32bab95c0"
+  },
+  "102606": {
+    "name": "Environmental Scientist",
+    "type_line": "Creature - Human Druid",
+    "scryfall_id": "f2bf6b36-43e4-49d9-98b2-cbb4304c248b"
+  },
+  "106223": {
+    "name": "The Monarch",
+    "type_line": "",
+    "scryfall_id": "bf7f3fc9-35f1-4b8c-b02b-494c71f31107"
+  },
+  "106321": {
+    "name": "Pompous Battlemage",
+    "type_line": "Creature - Goblin Sorcerer",
+    "scryfall_id": "aa0f77ac-741a-444a-8bf0-a42c644726bf"
+  },
+  "106529": {
+    "name": "Island",
+    "type_line": "Basic Land - Island",
+    "scryfall_id": "1c1b233f-ade1-40c8-a91f-e9d8cc63179b"
+  },
+  "106531": {
+    "name": "Swamp",
+    "type_line": "Basic Land - Swamp",
+    "scryfall_id": "05465ed0-f511-4e6f-9561-49bf6608fb80"
+  },
+  "106535": {
+    "name": "Forest",
+    "type_line": "Basic Land - Forest",
+    "scryfall_id": "25e36841-3242-436b-8e82-9099063fa461"
+  }
+}

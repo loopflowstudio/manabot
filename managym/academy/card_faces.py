@@ -1,11 +1,10 @@
 """Printed card faces by name, for the table's card frames.
 
-`card_faces(names)` answers, for each requested name the engine defines, what a
+`card_faces(names)` answers, for each requested name, what a
 printed card shows besides its name, art and rules text: the mana cost in
 symbols, its colours, the type line, the printed keywords and printed
-power/toughness. Every
-value comes from the engine's own card definitions
-(`managym.card_definitions_json`); nothing here is game state. A permanent's
+power/toughness. The engine's definitions take precedence over faces imported
+from Arena card tables. A permanent's
 current power, toughness and continuous effects stay in the frame's projection,
 and the browser asks only for names a viewer already sees, as with card art.
 
@@ -15,8 +14,13 @@ means, shared by faces, art images and art credits (`card_art`).
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
+from contextlib import closing
 from functools import cache
 import json
+from pathlib import Path
+import re
+import sqlite3
 from typing import Any, Literal, NamedTuple, TypedDict
 
 import managym
@@ -173,6 +177,47 @@ class NameMatch(NamedTuple):
     printing: str | None
 
 
+def art_slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def save_imported_faces(db: sqlite3.Connection, faces: Mapping[str, NameMatch]) -> None:
+    db.executemany(
+        """INSERT INTO imported_card_faces (name, slug, face_json, printing) VALUES (?,?,?,?)
+        ON CONFLICT(name) DO UPDATE SET face_json=excluded.face_json, printing=excluded.printing""",
+        (
+            (name, art_slug(name), json.dumps(match.face), match.printing)
+            for name, match in faces.items()
+        ),
+    )
+
+
+def imported_matches(
+    catalog: Path | None, names: Iterable[str], *, by_slug: bool = False
+) -> dict[str, NameMatch]:
+    """Load only the requested faces. Old Academy databases have no imports."""
+    requested = tuple(dict.fromkeys(names))
+    if not requested or catalog is None or not catalog.is_file():
+        return {}
+    column = "slug" if by_slug else "name"
+    slots = ",".join("?" for _ in requested)
+    with closing(
+        sqlite3.connect(f"{catalog.resolve().as_uri()}?mode=ro", uri=True)
+    ) as db:
+        if not db.execute(
+            "SELECT 1 FROM sqlite_schema WHERE name='imported_card_faces'"
+        ).fetchone():
+            return {}
+        rows = db.execute(
+            f"SELECT {column}, face_json, printing FROM imported_card_faces WHERE {column} IN ({slots}) ORDER BY name",
+            requested,
+        )
+        return {
+            key: NameMatch(json.loads(face_json), printing)
+            for key, face_json, printing in rows
+        }
+
+
 class CatalogDefinition(NamedTuple):
     """One definition: its pool row's kind and deck eligibility joined to its face."""
 
@@ -228,7 +273,35 @@ def name_match(name: str, request: NameRequest) -> NameMatch | None:
     return NameMatch(shared_face([match.face for match in matches]), None)
 
 
+@cache
+def names_by_slug() -> dict[str, str]:
+    """The printed name each art slug stands for, retired token names included."""
+    return {art_slug(name): name for name in reversed(definitions_by_label())}
+
+
+def card_matches(
+    keys: Iterable[str],
+    request: NameRequest,
+    catalog: Path | None,
+    *,
+    by_slug: bool = False,
+) -> dict[str, NameMatch]:
+    """Resolve engine labels first, then load the remaining imported faces together."""
+    matches: dict[str, NameMatch] = {}
+    missing: list[str] = []
+    for key in dict.fromkeys(keys):
+        name = names_by_slug().get(key) if by_slug else key
+        if name is None or name not in definitions_by_label():
+            missing.append(key)
+        elif (match := name_match(name, request)) is not None:
+            matches[key] = match
+    return matches | imported_matches(catalog, missing, by_slug=by_slug)
+
+
 def card_faces(
-    names: list[str], request: NameRequest = "object"
+    names: list[str], request: NameRequest = "object", *, catalog: Path | None = None
 ) -> dict[str, CardFace]:
-    return {name: match.face for name in names if (match := name_match(name, request))}
+    return {
+        name: match.face
+        for name, match in card_matches(names, request, catalog).items()
+    }

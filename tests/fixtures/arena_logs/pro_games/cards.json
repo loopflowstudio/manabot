@@ -1,0 +1,538 @@
+{
+  "69827": {
+    "name": "Aether Gust",
+    "scryfall_id": "783da808-6698-4e55-9fac-430a6effe2b1",
+    "scryfall_uri": "https://scryfall.com/card/m20/42/aether-gust?utm_source=api",
+    "arena_id": 69827,
+    "type_line": "Instant",
+    "cost": "{1}{U}"
+  },
+  "77480": {
+    "name": "Approach of the Second Sun",
+    "scryfall_id": "e0d18742-d661-4223-8880-9ed995379b2e",
+    "scryfall_uri": "https://scryfall.com/card/sta/1/approach-of-the-second-sun?utm_source=api",
+    "arena_id": 77480,
+    "type_line": "Sorcery",
+    "cost": "{6}{W}"
+  },
+  "69600": {
+    "name": "Arboreal Grazer",
+    "scryfall_id": "c4a5f86f-44a8-4735-909a-770586d33a15",
+    "scryfall_uri": "https://scryfall.com/card/war/149/arboreal-grazer?utm_source=api",
+    "arena_id": 69600,
+    "type_line": "Creature — Sloth Beast",
+    "cost": "{G}",
+    "power": 0,
+    "toughness": 3
+  },
+  "73386": {
+    "name": "Bala Ged Recovery // Bala Ged Sanctuary",
+    "scryfall_id": "c5cb3052-358d-44a7-8cfd-cd31b236494a",
+    "scryfall_uri": "https://scryfall.com/card/znr/180/bala-ged-recovery-bala-ged-sanctuary?utm_source=api",
+    "arena_id": 73386,
+    "type_line": "Sorcery // Land"
+  },
+  "94314": {
+    "name": "Behold the Beyond",
+    "scryfall_id": "94953dc2-dd20-4ce1-91f7-3338b190dcec",
+    "scryfall_uri": "https://scryfall.com/card/pio/84/behold-the-beyond?utm_source=api",
+    "arena_id": 94314,
+    "type_line": "Sorcery",
+    "cost": "{5}{B}{B}"
+  },
+  "105812": {
+    "name": "Big Score",
+    "scryfall_id": "3383a939-4ab3-4546-9995-6c65cd3f4441",
+    "scryfall_uri": "https://scryfall.com/card/msc/802/big-score?utm_source=api",
+    "arena_id": 105812,
+    "type_line": "Instant",
+    "cost": "{3}{R}"
+  },
+  "79706": {
+    "name": "Boseiju, Who Endures",
+    "scryfall_id": "2135ac5a-187b-4dc9-8f82-34e8d1603416",
+    "scryfall_uri": "https://scryfall.com/card/neo/266/boseiju-who-endures?utm_source=api",
+    "arena_id": 79706,
+    "type_line": "Legendary Land"
+  },
+  "90614": {
+    "name": "Botanical Sanctum",
+    "scryfall_id": "cc18d5f4-a56a-4f7d-9f56-ccc92cbfb7f7",
+    "scryfall_uri": "https://scryfall.com/card/otj/267/botanical-sanctum?utm_source=api",
+    "arena_id": 90614,
+    "type_line": "Land"
+  },
+  "96825": {
+    "name": "Breeding Pool",
+    "scryfall_id": "3c750d5a-f743-41ff-b5ba-02025ca0bec2",
+    "scryfall_uri": "https://scryfall.com/card/eoe/251/breeding-pool?utm_source=api",
+    "arena_id": 96825,
+    "type_line": "Land — Forest Island"
+  },
+  "94610": {
+    "name": "Dark Petition",
+    "scryfall_id": "d64cb653-d563-4d39-bb69-ff6861c62884",
+    "scryfall_uri": "https://scryfall.com/card/pio/371/dark-petition?utm_source=api",
+    "arena_id": 94610,
+    "type_line": "Sorcery",
+    "cost": "{3}{B}{B}"
+  },
+  "80161": {
+    "name": "Depopulate",
+    "scryfall_id": "c53c1898-9107-4bf8-b249-d0502fb9596d",
+    "scryfall_uri": "https://scryfall.com/card/snc/10/depopulate?utm_source=api",
+    "arena_id": 80161,
+    "type_line": "Sorcery",
+    "cost": "{2}{W}{W}"
+  },
+  "58009": {
+    "name": "Dig Through Time",
+    "scryfall_id": "5c18c2d8-995c-4736-bdef-464abcd1d31a",
+    "scryfall_uri": "https://scryfall.com/card/ktk/36/dig-through-time?utm_source=api",
+    "arena_id": 58009,
+    "type_line": "Instant",
+    "cost": "{6}{U}{U}"
+  },
+  "86734": {
+    "name": "Disdainful Stroke",
+    "scryfall_id": "588c6217-c460-417e-98bf-de5475780baf",
+    "scryfall_uri": "https://scryfall.com/card/woe/47/disdainful-stroke?utm_source=api",
+    "arena_id": 86734,
+    "type_line": "Instant",
+    "cost": "{1}{U}"
+  },
+  "94456": {
+    "name": "Dragonlord Dromoka",
+    "scryfall_id": "abc586cc-0450-4532-b2e4-8b5a0626287c",
+    "scryfall_uri": "https://scryfall.com/card/pio/217/dragonlord-dromoka?utm_source=api",
+    "arena_id": 94456,
+    "type_line": "Legendary Creature — Elder Dragon",
+    "cost": "{4}{G}{W}",
+    "power": 5,
+    "toughness": 7
+  },
+  "71961": {
+    "name": "Elder Gargaroth",
+    "scryfall_id": "d51269cf-a333-4a64-94cd-245798d840d2",
+    "scryfall_uri": "https://scryfall.com/card/m21/179/elder-gargaroth?utm_source=api",
+    "arena_id": 71961,
+    "type_line": "Creature — Beast",
+    "cost": "{3}{G}{G}",
+    "power": 6,
+    "toughness": 6
+  },
+  "71252": {
+    "name": "Emergent Ultimatum",
+    "scryfall_id": "3a6a52ab-6d38-4429-9969-90064e615152",
+    "scryfall_uri": "https://scryfall.com/card/iko/185/emergent-ultimatum?utm_source=api",
+    "arena_id": 71252,
+    "type_line": "Sorcery",
+    "cost": "{B}{B}{G}{G}{G}{U}{U}"
+  },
+  "79570": {
+    "name": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+    "scryfall_id": "24c0d87b-0049-4beb-b9cb-6f813b7aa7dc",
+    "scryfall_uri": "https://scryfall.com/card/neo/141/fable-of-the-mirror-breaker-reflection-of-kiki-jiki?utm_source=api",
+    "arena_id": 79570,
+    "type_line": "Enchantment — Saga // Enchantment Creature — Goblin Shaman"
+  },
+  "93093": {
+    "name": "Fading Hope",
+    "scryfall_id": "502beb34-279f-4c75-bb95-6b9aba94ab6f",
+    "scryfall_uri": "https://scryfall.com/card/j25/310/fading-hope?utm_source=api",
+    "arena_id": 93093,
+    "type_line": "Instant",
+    "cost": "{U}"
+  },
+  "61359": {
+    "name": "Fiery Impulse",
+    "scryfall_id": "9b64f118-0346-42c2-b7e8-c8c339ee0c1f",
+    "scryfall_uri": "https://scryfall.com/card/ea2/13/fiery-impulse?utm_source=api",
+    "arena_id": 61359,
+    "type_line": "Instant",
+    "cost": "{R}"
+  },
+  "93373": {
+    "name": "Fire Prophecy",
+    "scryfall_id": "e308e3e4-9c14-4359-b510-79a3108de14f",
+    "scryfall_uri": "https://scryfall.com/card/j25/547/fire-prophecy?utm_source=api",
+    "arena_id": 93373,
+    "type_line": "Instant",
+    "cost": "{1}{R}"
+  },
+  "77362": {
+    "name": "Hall of Storm Giants",
+    "scryfall_id": "bf8f052d-8840-4905-a807-9a305f4fd8f7",
+    "scryfall_uri": "https://scryfall.com/card/afr/257/hall-of-storm-giants?utm_source=api",
+    "arena_id": 77362,
+    "type_line": "Land"
+  },
+  "94567": {
+    "name": "Hidden Strings",
+    "scryfall_id": "9cdec243-7802-4b77-8e6e-47f16eb4372a",
+    "scryfall_uri": "https://scryfall.com/card/pio/328/hidden-strings?utm_source=api",
+    "arena_id": 94567,
+    "type_line": "Sorcery",
+    "cost": "{1}{U}"
+  },
+  "73975": {
+    "name": "Hope Tender",
+    "scryfall_id": "8cb1391b-cfbe-4698-9891-9e1342d1916c",
+    "scryfall_uri": "https://scryfall.com/card/akr/195/hope-tender?utm_source=api",
+    "arena_id": 73975,
+    "type_line": "Creature — Human Druid",
+    "cost": "{1}{G}",
+    "power": 2,
+    "toughness": 2
+  },
+  "78850": {
+    "name": "Hullbreaker Horror",
+    "scryfall_id": "4b546bcf-2e86-42af-bf32-81c7fd36ef8c",
+    "scryfall_uri": "https://scryfall.com/card/vow/63/hullbreaker-horror?utm_source=api",
+    "arena_id": 78850,
+    "type_line": "Creature — Kraken Horror",
+    "cost": "{5}{U}{U}",
+    "power": 7,
+    "toughness": 8
+  },
+  "82107": {
+    "name": "Impulse",
+    "scryfall_id": "5aec2b2c-0764-4869-814d-aad921122af9",
+    "scryfall_uri": "https://scryfall.com/card/dmu/55/impulse?utm_source=api",
+    "arena_id": 82107,
+    "type_line": "Instant",
+    "cost": "{1}{U}"
+  },
+  "90723": {
+    "name": "Indomitable Creativity",
+    "scryfall_id": "18cb625b-a41f-4f3b-8f56-257a3795aa8f",
+    "scryfall_uri": "https://scryfall.com/card/otp/25/indomitable-creativity?utm_source=api",
+    "arena_id": 90723,
+    "type_line": "Sorcery",
+    "cost": "{X}{R}{R}{R}"
+  },
+  "103579": {
+    "name": "Island",
+    "scryfall_id": "c6aa89a8-3584-4906-b9a9-41ef2f021f8e",
+    "scryfall_uri": "https://scryfall.com/card/hob/190/island?utm_source=api",
+    "arena_id": 103579,
+    "type_line": "Basic Land — Island"
+  },
+  "77364": {
+    "name": "Lair of the Hydra",
+    "scryfall_id": "b670bb0f-680f-4036-bdb6-ac73e866a398",
+    "scryfall_uri": "https://scryfall.com/card/afr/259/lair-of-the-hydra?utm_source=api",
+    "arena_id": 77364,
+    "type_line": "Land"
+  },
+  "78392": {
+    "name": "Lier, Disciple of the Drowned",
+    "scryfall_id": "78fb8900-d28d-4e33-96a7-66fcbc117adf",
+    "scryfall_uri": "https://scryfall.com/card/mid/59/lier-disciple-of-the-drowned?utm_source=api",
+    "arena_id": 78392,
+    "type_line": "Legendary Creature — Human Wizard",
+    "cost": "{3}{U}{U}",
+    "power": 3,
+    "toughness": 4
+  },
+  "70034": {
+    "name": "Lotus Field",
+    "scryfall_id": "0e013033-3995-4ba8-b0c3-0614c79aaaab",
+    "scryfall_uri": "https://scryfall.com/card/m20/249/lotus-field?utm_source=api",
+    "arena_id": 70034,
+    "type_line": "Land"
+  },
+  "80200": {
+    "name": "Make Disappear",
+    "scryfall_id": "3f2d6a21-ea77-484b-9e3a-1bd49806f907",
+    "scryfall_uri": "https://scryfall.com/card/snc/49/make-disappear?utm_source=api",
+    "arena_id": 80200,
+    "type_line": "Instant",
+    "cost": "{1}{U}"
+  },
+  "66771": {
+    "name": "Mastermind's Acquisition",
+    "scryfall_id": "2f00f09b-a113-460e-ac2f-d3988a83179e",
+    "scryfall_uri": "https://scryfall.com/card/rix/77/masterminds-acquisition?utm_source=api",
+    "arena_id": 66771,
+    "type_line": "Sorcery",
+    "cost": "{2}{B}{B}"
+  },
+  "103581": {
+    "name": "Mountain",
+    "scryfall_id": "c49d378e-9549-4320-b3c6-1aeb216d1e98",
+    "scryfall_uri": "https://scryfall.com/card/hob/192/mountain?utm_source=api",
+    "arena_id": 103581,
+    "type_line": "Basic Land — Mountain"
+  },
+  "97127": {
+    "name": "Mutavault",
+    "scryfall_id": "b13486fe-e5c7-47bf-abe7-d252fd4db459",
+    "scryfall_uri": "https://scryfall.com/card/eos/28/mutavault?utm_source=api",
+    "arena_id": 97127,
+    "type_line": "Land"
+  },
+  "70205": {
+    "name": "Mystical Dispute",
+    "scryfall_id": "fbe04cb8-a8b9-4241-baae-b398a2509a3a",
+    "scryfall_uri": "https://scryfall.com/card/eld/58/mystical-dispute?utm_source=api",
+    "arena_id": 70205,
+    "type_line": "Instant",
+    "cost": "{2}{U}"
+  },
+  "69513": {
+    "name": "Narset's Reversal",
+    "scryfall_id": "63754036-d51e-47bb-925b-564d9dc922ff",
+    "scryfall_uri": "https://scryfall.com/card/war/62/narsets-reversal?utm_source=api",
+    "arena_id": 69513,
+    "type_line": "Instant",
+    "cost": "{U}{U}"
+  },
+  "94622": {
+    "name": "Natural State",
+    "scryfall_id": "88cf7c3e-3501-47e1-8995-4a69295c8364",
+    "scryfall_uri": "https://scryfall.com/card/pio/383/natural-state?utm_source=api",
+    "arena_id": 94622,
+    "type_line": "Instant",
+    "cost": "{G}"
+  },
+  "100504": {
+    "name": "Negate",
+    "scryfall_id": "52d58fe4-6070-4022-9cd7-c35a11b44525",
+    "scryfall_uri": "https://scryfall.com/card/tmt/47/negate?utm_source=api",
+    "arena_id": 100504,
+    "type_line": "Instant",
+    "cost": "{1}{U}"
+  },
+  "93874": {
+    "name": "Omniscience",
+    "scryfall_id": "d33d91d0-1506-45e4-9def-975bf901815e",
+    "scryfall_uri": "https://scryfall.com/card/fdn/161/omniscience?utm_source=api",
+    "arena_id": 93874,
+    "type_line": "Enchantment",
+    "cost": "{7}{U}{U}{U}"
+  },
+  "79711": {
+    "name": "Otawara, Soaring City",
+    "scryfall_id": "486d7edc-d983-41f0-8b78-c99aecd72996",
+    "scryfall_uri": "https://scryfall.com/card/neo/271/otawara-soaring-city?utm_source=api",
+    "arena_id": 79711,
+    "type_line": "Legendary Land"
+  },
+  "78626": {
+    "name": "Pithing Needle",
+    "scryfall_id": "556ec6ab-a19f-4caa-8bfa-145555402caf",
+    "scryfall_uri": "https://scryfall.com/card/mid/257/pithing-needle?utm_source=api",
+    "arena_id": 78626,
+    "type_line": "Artifact",
+    "cost": "{1}"
+  },
+  "86126": {
+    "name": "Pore Over the Pages",
+    "scryfall_id": "ae778131-3815-4e09-8067-465a008e3cc7",
+    "scryfall_uri": "https://scryfall.com/card/sir/86/pore-over-the-pages?utm_source=api",
+    "arena_id": 86126,
+    "type_line": "Sorcery",
+    "cost": "{3}{U}{U}"
+  },
+  "98649": {
+    "name": "Rending Volley",
+    "scryfall_id": "26f073a7-e4a7-4b2a-a768-f649fe337f2d",
+    "scryfall_uri": "https://scryfall.com/card/tle/34/rending-volley?utm_source=api",
+    "arena_id": 98649,
+    "type_line": "Instant",
+    "cost": "{R}"
+  },
+  "68545": {
+    "name": "Ritual of Soot",
+    "scryfall_id": "269af993-4894-4bf1-b55a-af4d736cb3cc",
+    "scryfall_uri": "https://scryfall.com/card/grn/84/ritual-of-soot?utm_source=api",
+    "arena_id": 68545,
+    "type_line": "Sorcery",
+    "cost": "{2}{B}{B}"
+  },
+  "73481": {
+    "name": "Riverglide Pathway // Lavaglide Pathway",
+    "scryfall_id": "2668ac91-6cda-4f81-a08d-4fc5f9cb35b2",
+    "scryfall_uri": "https://scryfall.com/card/znr/264/riverglide-pathway-lavaglide-pathway?utm_source=api",
+    "arena_id": 73481,
+    "type_line": "Land // Land"
+  },
+  "78410": {
+    "name": "Secrets of the Key",
+    "scryfall_id": "9b022ba8-07b6-4993-99c8-89c6dcb19e60",
+    "scryfall_uri": "https://scryfall.com/card/mid/73/secrets-of-the-key?utm_source=api",
+    "arena_id": 78410,
+    "type_line": "Instant",
+    "cost": "{U}"
+  },
+  "-1": {
+    "name": "Shark",
+    "scryfall_id": "f9424ef2-d271-4929-83e0-12775420bac3",
+    "scryfall_uri": "https://scryfall.com/card/tblc/16/shark?utm_source=api",
+    "type_line": "Token Creature — Shark",
+    "power": 3,
+    "toughness": 3
+  },
+  "71134": {
+    "name": "Shark Typhoon",
+    "scryfall_id": "1da4d4f3-b3cb-4b61-81b8-06ae441c41bf",
+    "scryfall_uri": "https://scryfall.com/card/iko/67/shark-typhoon?utm_source=api",
+    "arena_id": 71134,
+    "type_line": "Enchantment",
+    "cost": "{5}{U}"
+  },
+  "69179": {
+    "name": "Shimmer of Possibility",
+    "scryfall_id": "76e3092d-2422-438c-b5dd-bf8eca33a76e",
+    "scryfall_uri": "https://scryfall.com/card/rna/51/shimmer-of-possibility?utm_source=api",
+    "arena_id": 69179,
+    "type_line": "Sorcery",
+    "cost": "{1}{U}"
+  },
+  "82307": {
+    "name": "Shivan Reef",
+    "scryfall_id": "a338107b-0960-4496-a9a5-f7b672e7c043",
+    "scryfall_uri": "https://scryfall.com/card/dmu/255/shivan-reef?utm_source=api",
+    "arena_id": 82307,
+    "type_line": "Land"
+  },
+  "79716": {
+    "name": "Sokenzan, Crucible of Defiance",
+    "scryfall_id": "aa548dcd-c1dd-492d-a69f-c65dfeef0633",
+    "scryfall_uri": "https://scryfall.com/card/neo/276/sokenzan-crucible-of-defiance?utm_source=api",
+    "arena_id": 79716,
+    "type_line": "Legendary Land"
+  },
+  "94866": {
+    "name": "Spell Pierce",
+    "scryfall_id": "8dd4374f-0301-4b2e-bc99-2cd19568cb3b",
+    "scryfall_uri": "https://scryfall.com/card/dft/64/spell-pierce?utm_source=api",
+    "arena_id": 94866,
+    "type_line": "Instant",
+    "cost": "{U}"
+  },
+  "94025": {
+    "name": "Sphinx of the Final Word",
+    "scryfall_id": "a2cf2366-40d0-4f94-84a5-8aa42308e223",
+    "scryfall_uri": "https://scryfall.com/card/fdn/597/sphinx-of-the-final-word?utm_source=api",
+    "arena_id": 94025,
+    "type_line": "Creature — Sphinx",
+    "cost": "{5}{U}{U}",
+    "power": 5,
+    "toughness": 5
+  },
+  "73370": {
+    "name": "Spikefield Hazard // Spikefield Cave",
+    "scryfall_id": "a69541db-3f4e-412f-aa8e-dec1e74f74dc",
+    "scryfall_uri": "https://scryfall.com/card/znr/166/spikefield-hazard-spikefield-cave?utm_source=api",
+    "arena_id": 73370,
+    "type_line": "Instant // Land"
+  },
+  "90617": {
+    "name": "Spirebluff Canal",
+    "scryfall_id": "59a04e16-a767-4112-ab01-6ca1b09c286c",
+    "scryfall_uri": "https://scryfall.com/card/otj/270/spirebluff-canal?utm_source=api",
+    "arena_id": 90617,
+    "type_line": "Land"
+  },
+  "98589": {
+    "name": "Steam Vents",
+    "scryfall_id": "b66daa94-d367-4812-9f18-f35378c1febb",
+    "scryfall_uri": "https://scryfall.com/card/ecl/267/steam-vents?utm_source=api",
+    "arena_id": 98589,
+    "type_line": "Land — Island Mountain"
+  },
+  "102722": {
+    "name": "Stormcarved Coast",
+    "scryfall_id": "bd3ae4fa-4c97-410a-8c0a-bd203342595d",
+    "scryfall_uri": "https://scryfall.com/card/sos/263/stormcarved-coast?utm_source=api",
+    "arena_id": 102722,
+    "type_line": "Land"
+  },
+  "61999": {
+    "name": "Sylvan Scrying",
+    "scryfall_id": "37be0614-1433-429c-a3de-27b415470c5b",
+    "scryfall_uri": "https://scryfall.com/card/ea3/4/sylvan-scrying?utm_source=api",
+    "arena_id": 61999,
+    "type_line": "Sorcery",
+    "cost": "{1}{G}"
+  },
+  "94130": {
+    "name": "Temple of Mystery",
+    "scryfall_id": "bd581f1d-d8ba-47f9-b10b-b7b6d46239ce",
+    "scryfall_uri": "https://scryfall.com/card/fdn/702/temple-of-mystery?utm_source=api",
+    "arena_id": 94130,
+    "type_line": "Land"
+  },
+  "97143": {
+    "name": "Thespian's Stage",
+    "scryfall_id": "dc03cbbf-6157-48ee-9687-c91513a95f18",
+    "scryfall_uri": "https://scryfall.com/card/eos/44/thespians-stage?utm_source=api",
+    "arena_id": 97143,
+    "type_line": "Land"
+  },
+  "-2": {
+    "name": "Treasure",
+    "scryfall_id": "b8e8c3b4-3b8d-48a4-b427-a2b8ac3e2f8b",
+    "scryfall_uri": "https://scryfall.com/card/ttrk/26/treasure?utm_source=api",
+    "type_line": "Token Artifact — Treasure"
+  },
+  "73379": {
+    "name": "Valakut Awakening // Valakut Stoneforge",
+    "scryfall_id": "228e551e-023a-4c9a-8f32-58dae6ffdf7f",
+    "scryfall_uri": "https://scryfall.com/card/znr/174/valakut-awakening-valakut-stoneforge?utm_source=api",
+    "arena_id": 73379,
+    "type_line": "Instant // Land"
+  },
+  "73865": {
+    "name": "Vizier of Tumbling Sands",
+    "scryfall_id": "d88dd364-8c39-4064-95d4-a26e0784550d",
+    "scryfall_uri": "https://scryfall.com/card/akr/89/vizier-of-tumbling-sands?utm_source=api",
+    "arena_id": 73865,
+    "type_line": "Creature — Human Cleric",
+    "cost": "{2}{U}",
+    "power": 1,
+    "toughness": 3
+  },
+  "94438": {
+    "name": "Voyaging Satyr",
+    "scryfall_id": "fde9c0b4-f9df-4b9e-bf99-c0dbd1666b71",
+    "scryfall_uri": "https://scryfall.com/card/pio/199/voyaging-satyr?utm_source=api",
+    "arena_id": 94438,
+    "type_line": "Creature — Satyr Druid",
+    "cost": "{1}{G}",
+    "power": 1,
+    "toughness": 2
+  },
+  "51569": {
+    "name": "Worldspine Wurm",
+    "scryfall_id": "543d55cb-3a6b-4620-af25-10ae74ed32c4",
+    "scryfall_uri": "https://scryfall.com/card/rtr/140/worldspine-wurm?utm_source=api",
+    "arena_id": 51569,
+    "type_line": "Creature — Wurm",
+    "cost": "{8}{G}{G}{G}",
+    "power": 15,
+    "toughness": 15
+  },
+  "94557": {
+    "name": "Xenagos, God of Revels",
+    "scryfall_id": "4e905fb4-7b6b-4030-b991-905150f65400",
+    "scryfall_uri": "https://scryfall.com/card/pio/318/xenagos-god-of-revels?utm_source=api",
+    "arena_id": 94557,
+    "type_line": "Legendary Enchantment Creature — God",
+    "cost": "{3}{R}{G}",
+    "power": 6,
+    "toughness": 5
+  },
+  "66975": {
+    "name": "Zacama, Primal Calamity",
+    "scryfall_id": "5aa75f2b-53c5-47c5-96d2-ab796358a96f",
+    "scryfall_uri": "https://scryfall.com/card/rix/174/zacama-primal-calamity?utm_source=api",
+    "arena_id": 66975,
+    "type_line": "Legendary Creature — Elder Dinosaur",
+    "cost": "{6}{R}{G}{W}",
+    "power": 9,
+    "toughness": 9
+  }
+}
