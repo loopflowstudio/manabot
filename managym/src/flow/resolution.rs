@@ -842,13 +842,16 @@ impl ValueEnv for GameValueEnv<'_> {
     }
 
     fn attacked_creatures(&self, predicate: &CardPredicate) -> usize {
-        if self.game.state.turn.active_player != self.controller {
+        let turn = &self.game.state.turn;
+        if turn.active_player != self.controller {
             return 0;
         }
-        self.game
-            .state
-            .turn
-            .attacks_this_turn
+        // The default predicate counts every declared attacker, including one
+        // that has since left or phased out, without a history lookup.
+        if predicate.is_default() {
+            return turn.attacks_this_turn.len();
+        }
+        turn.attacks_this_turn
             .iter()
             .filter(|&&(object, _)| {
                 self.game
@@ -6339,10 +6342,10 @@ impl Game {
         let Some(permanent) = self.state.permanents[aura].as_ref() else {
             return;
         };
-        let controller = permanent.controller;
+        let source = self.targeting_source(permanent.controller, permanent.object);
         let legal = self.state[permanent.object]
             .enchant()
-            .is_some_and(|enchant| self.can_enchant_player(player, enchant, controller));
+            .is_some_and(|enchant| self.can_enchant_player(player, enchant, &source));
         if legal {
             self.attach(aura, AttachmentTarget::of_player(player));
         }
@@ -6457,10 +6460,10 @@ impl Game {
                             )
                     })
             }
-            // Protection from everything: no spell or ability can target
-            // the player, theirs included (CR 702.16b, 702.16j).
+            // A protected player can't be targeted by a matching source,
+            // their own included unless the quality is opponents (CR 702.16b).
             Target::Player(player)
-                if self.player_protected_from(player, Some(controller))
+                if self.player_protected_from(player, source)
                     || (player != controller
                         && self.player_has(player, &Modification::Hexproof)) =>
             {

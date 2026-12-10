@@ -1933,10 +1933,25 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     last known information after departure.
   - **Player and event reads.** `{"value": "Player", "who": ..., "quantity": ...}`
     (`EffectValue::Player`) sums a `PlayerQuantity` (`LifeTotal`,
-    `StartingLife`, `CardsInHand` or `CreaturesAttackedThisTurn`) over the
-    selected players. `EffectValue::TurnHistory` aggregates a `TurnCount`
-    (such as cards drawn, life gained, noncombat damage taken, or creatures
-    that died) over the selected players in the current or preceding turn.
+    `StartingLife`, `CardsInHand`, `CardsInLibrary`, `CardsInGraveyard`,
+    `TurnsTaken`, or `Speed`) over the selected players.
+    `EffectValue::TurnHistory` aggregates a `TurnCount` (such as cards drawn,
+    life gained, noncombat damage taken, or creatures that died) over the
+    selected players in the current or preceding turn. Two controller
+    turn-history counts read object records directly:
+    - `{"value": "AttackedThisTurn"}` (`EffectValue::AttackedThisTurn`, adding
+      `CardPredicate` fields such as `"subtype": "Merfolk"` to filter) counts
+      distinct creatures you declared as attackers this turn (CR 508.1a, 508.4),
+      including attackers that later left the battlefield or phased out. Omit
+      predicate fields for every declared attacker (as on Search Party Captain's
+      cost reduction and Wedding Announcement's end-step `Compare` check).
+    - `{"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Creature"}}`
+      (`EffectValue::PermanentsEnteredThisTurn`, with optional `"another": true`
+      to exclude the source appearance) counts matching permanents that entered
+      under your control this turn, including ones that later left. Pair it with
+      `Condition::Compare` (`"op": "Ge"`) for thresholds such as Spider-UK's
+      end-step trigger.
+
     Resolution-frame reads
     (`X`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
     `LifeLostThisWay`, `CardsDrawnThisWay`, `StationAmount`, `ManaSpentToCast`,
@@ -2334,9 +2349,9 @@ maps to `EntersUnder::Owner`. [Token renames](../managym/src/cards/token_renames
 | --- | --- |
 | `AttachedTo { attachment, host, predicate }` | At least one selected attachment is attached to a permanent matching both `host` and `predicate`. Set `"attachment": "This"` when the source itself is the attachment. |
 | `Compare` over `EffectValue::TurnHistory` | Compare a `TurnHistory` value against a threshold (`"op": "Ge"`) for player totals such as `NoncombatDamageTaken` (omitting `"turn"` for `ThisTurn` and `"aggregate"` for `Sum`). `SourceDealtCombatDamage` tracks the source's battlefield incarnation. `DealtCombatDamageBy` filters this turn's combat hits by their source at the time of damage. |
-| `PermanentEnteredThisTurn(predicate)` | The land-only predicate checks whether a permanent entered as a land. Other predicates use its current characteristics or its last known information after departure. |
+| `PermanentEnteredThisTurn(predicate)` | Checks whether at least one matching permanent entered under your control this turn. The land-only predicate checks whether it entered as a land; other predicates use its current characteristics or last known information after departure. For a count threshold (such as two or more creatures), use `Condition::Compare` over `EffectValue::PermanentsEnteredThisTurn`. |
 | `PermanentLeftThisTurn` and `WarpedThisTurn` | For Void, use `AnyPlayer` on both reads and require a nonland departure or a committed Warp cast. Use last battlefield characteristics for the departure. Phasing doesn't count, and countering a warped spell doesn't undo the cast. Use an intervening condition on end-step triggers a price-lock condition on cost reductions, and a resolution condition on spell effects. |
-| `AttackedThisTurn(predicate)` | Checks whether you declared a matching attacker this turn. Write `{"if": "AttackedThisTurn"}` (omitting default predicate fields) for unrestricted raid. |
+| `AttackedThisTurn(predicate)` | Checks whether you declared a matching attacker this turn. Write `{"if": "AttackedThisTurn"}` (omitting default predicate fields) for unrestricted raid. For a count threshold (such as two or more attackers), use `Condition::Compare` over `EffectValue::AttackedThisTurn`. |
 | `TargetMatches { whose, another, predicate }` | Checks the primary permanent target using its last known information after departure. `another` excludes the exact source object (CR 400.7). Omit `"whose"` or `"predicate"` when only one restriction applies. |
 
 [Condition definitions](../managym/state/src/ability.rs) · [Checkpoint token mappings](../managym/src/cards/token_renames.rs)
@@ -2904,6 +2919,7 @@ the player affected by the damage-doubling or skip record.
 | Player rule | `{"static": "PlayerHas", "who": ..., "modification": ..., "condition": ...}` (omit `"who"` for `"You"`) | `Effect::ApplyContinuous` on `ObjectSelector::Players(...)` ([Player selectors](#player-selectors-in-object-slots)) |
 | State-based action exemption (`LegendRule`, `ZeroLoyalty`) | `{"static": "Continuous", "scope": ..., "condition": ..., "modifications": [{"StateBasedActionDoesntApply": ...}]}` (Layer 6) | `Modification::StateBasedActionDoesntApply(action)` on a player or permanent |
 | Stack-only "can't be countered" (CR 113.6b) | `"CantBeCountered"` (`StaticAbility::CantBeCountered`) | `{"GrantStatic": "CantBeCountered"}` (`Modification::GrantStatic`) |
+| Protection (permanent or player, CR 702.16) | `{"Protection": <quality>}` on a permanent, or `PlayerHas` with `{"GrantStatic": {"Protection": <quality>}}` | `{"GrantStatic": {"Protection": <quality>}}` (`Modification::GrantStatic`) on a permanent or player |
 | Condition required to cast this spell | `StaticAbility::CastOnlyIf(condition)` | — |
 
 Put an “unless” clause directly in `StaticRestriction.unless`, as on Tiger-Dillo.
@@ -2924,11 +2940,37 @@ A temporary grant uses the same modification with `Effect::ApplyContinuous` on
 a player. Use `StaticAbility::Continuous` for modifications applied
 in a layer. [Drannith Magistrate](../managym/cards/data/iko.json) · [Yuriko](../managym/cards/data/fra.json) · [Avatar's Wrath](../managym/cards/data/tla.json) · [Herald of Eternal Dawn](../managym/cards/data/fdn.json)
 
+Player protection reuses `StaticAbility::Protection(SourceQuality)` through
+`Modification::GrantStatic` — the same modification that grants protection to a
+permanent (CR 702.16b, 702.16e, 702.16j–k):
+
+```jsonc
+// Absolute Virtue: "You have protection from each of your opponents."
+{"static": "PlayerHas", "modification": {"GrantStatic": {"Protection": "Opponents"}}}
+
+// Teferi's Protection: "Until your next turn, ... you gain protection from everything."
+{
+  "effect": "ApplyContinuous",
+  "affected": {"Players": "You"},
+  "modification": {"GrantStatic": {"Protection": "Everything"}},
+  "duration": "UntilYourNextTurn"
+}
+```
+
+Any `SourceQuality` tested against targeting sources (`Everything`, `Opponents`,
+`Color`, `CardType`, or `Subtype`) blocks matching targeting, enchanting, and
+damage to the protected player.
+
 Observations and Experience v1 use the inner rule's name as the record's
-`modification` key (for example, `CantBeBlocked` or `ModifyDamage`). Academy
-uses the optional `description` for display. The enum contract guards name
+`modification` key for `Modification::Restriction` and `Modification::Replacement`
+(for example, `CantBeBlocked` or `ModifyDamage`). `Modification::GrantStatic`
+records keep `"GrantStatic"` as their `modification` key and carry the granted
+static's tokens in `effect.program`, so player and permanent protection share
+one token sequence while `description` supplies the plain-text label for LLM
+observations and Academy (for example, `"You: protection from everything"` or
+`"You: protection from each opponent"`). The enum contract guards name
 collisions, and the checkpoint vocabulary records historical names.
-[Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs)
+[Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs) · [Absolute Virtue](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json)
 
 ### Play permissions
 

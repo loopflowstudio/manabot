@@ -1,11 +1,12 @@
 //! Tests for cards filed in `src/ody.rs`, in card order.
 
+use managym::state::card::SourceQuality;
 use managym::state::permission::LeaveStack;
 
 use crate::support::{
     game::{
         clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, move_to_hand,
-        Scenario,
+        protection, Scenario,
     },
     inspect::{
         card_of, has_action, library_card, now, offered_cards, stack_spell_card, top_spell, zone_of,
@@ -21,7 +22,7 @@ use managym::{
     state::{
         ability::{Effect, PaymentCost},
         card::ActivatedAbilityDefinition,
-        effect::{Affected, EffectDuration, Modification},
+        effect::{Affected, EffectDuration},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, Mana, ManaCost},
         zone::ZoneType,
@@ -141,7 +142,7 @@ fn tarnished_citadel_deals_three_damage_only_with_colored_mana() {
                 None,
                 PlayerId(0),
                 [Affected::Player(PlayerId(0))],
-                Modification::ProtectionFromEverything,
+                protection(SourceQuality::Everything),
                 EffectDuration::UntilYourNextTurn,
             );
         }
@@ -168,10 +169,9 @@ fn tarnished_citadel_damage_is_prevented_under_teferis_protection() {
     cast(&mut s, "Teferi's Protection");
     settle(&mut s);
     let citadel = s.force_permanent_on_battlefield(0, "Tarnished Citadel");
-    assert!(s.game().player_has(
-        PlayerId(0),
-        &managym::state::effect::Modification::ProtectionFromEverything
-    ));
+    assert!(s
+        .game()
+        .player_has(PlayerId(0), &protection(SourceQuality::Everything)));
     activate(&mut s, citadel, 0);
     choose_mode(&mut s, 0);
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("W"));
@@ -272,7 +272,7 @@ fn tarnished_citadel_can_gain_life_before_paying_canyon() {
                 None,
                 PlayerId(0),
                 [Affected::Player(PlayerId(0))],
-                Modification::ProtectionFromEverything,
+                protection(SourceQuality::Everything),
                 EffectDuration::UntilYourNextTurn,
             );
         }

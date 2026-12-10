@@ -2835,18 +2835,6 @@ impl Game {
                     entered_under == controller
                         && self.recorded_object_matches_predicate(object, predicate, asker)
                 }),
-            Condition::PermanentsEnteredThisTurnAtLeast { predicate, count } => {
-                self.state
-                    .turn
-                    .entered_this_turn
-                    .iter()
-                    .filter(|&&(object, entered_under)| {
-                        entered_under == controller
-                            && self.recorded_object_matches_predicate(object, predicate, asker)
-                    })
-                    .count()
-                    >= *count as usize
-            }
             Condition::AttackedThisTurn(predicate) => {
                 self.state.turn.active_player == controller
                     && self
