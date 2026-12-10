@@ -14,7 +14,7 @@ use std::{
 
 use crate::{
     agent::action::{Action, AgentError},
-    cards::names::{NameFilter, NameOption, NameScope},
+    cards::names::{NameOption, NameScope},
     flow::{
         decision::{
             Decision, EffectFrame, FrameCompletion, ResolutionRef, SpendCompletion,
@@ -1291,7 +1291,7 @@ impl Game {
         let scope = scope.unwrap_or(NameScope {
             start: 0,
             end: types.len(),
-            filter: NameFilter::Any,
+            filter: crate::state::card::NameFilter::Any,
         });
         Some((types, scope))
     }
