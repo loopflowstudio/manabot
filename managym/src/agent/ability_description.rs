@@ -3391,28 +3391,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Destroy { what } => format!("Destroy {}",selector_description(triggering, what)),
         Airbend { what: what @ ObjectSelector::Each { clause, .. } } if clause.accepts_zone(ZoneType::Battlefield) => format!("Airbend {}. Their owners may cast them from exile for {{2}}", selector_description(triggering, what)),
         Airbend { what } => format!("Airbend {}. Its owner may cast it from exile for {{2}}",selector_description(triggering, what)),
-        GrantPlay {
-            what,
-            until,
-            terms,
-            to_owner: true,
-        } => {
-            let verb = if terms.play_lands { "play" } else { "cast" };
+        GrantPlay { what, until, terms, to_owner } => {
             let window = match until {
                 PlayDuration::ThisTurn => "this turn",
-                PlayDuration::ThroughYourNextTurn => "until the end of their next turn",
-                _ => "while the permission lasts",
-            };
-            format!(
-                "For each of {}, its owner may {verb} it {window}",
-                selector_description(triggering, what)
-            )
-        }
-        GrantPlay {
-            what, until, terms, ..
-        } => {
-            let window = match until {
-                PlayDuration::ThisTurn => "this turn",
+                PlayDuration::ThroughYourNextTurn if *to_owner => "until the end of their next turn",
                 PlayDuration::ThroughYourNextTurn => "until the end of your next turn",
                 PlayDuration::UntilYourNextEndStep => "until your next end step",
                 PlayDuration::WhileInZone => "for as long as they remain exiled",
@@ -3446,6 +3428,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                     spending
                 };
                 match (!terms.predicate.is_default()).then_some(&terms.predicate) {
+                    None if *to_owner => format!("For each of {}, its owner may {verb} it {window}{condition}{spending}", selector_description(triggering, what)),
                     Some(spells) => format!(
                         "You may cast {} from among {} {window}{condition}{spending}",
                         predicate_description(spells, "spells"),

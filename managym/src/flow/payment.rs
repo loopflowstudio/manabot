@@ -1359,7 +1359,7 @@ impl Game {
         });
         // CR 701.21a: a permanent is sacrificed once, so two sacrifice costs
         // need different permanents.
-        each && (sacrifices.len() < 2 || distinct_choices(&sacrifices, &mut Vec::new()))
+        each && (sacrifices.len() < 2 || every_slot_fills(&sacrifices))
     }
 
     /// Record one legal object payment and return whether this completes
@@ -3740,17 +3740,17 @@ fn excluded_tap_source<A>(
 }
 
 /// Whether every slot can take its own candidate.
-fn distinct_choices<T: Copy + PartialEq>(slots: &[Vec<T>], taken: &mut Vec<T>) -> bool {
-    let Some((first, rest)) = slots.split_first() else {
-        return true;
-    };
-    first.iter().any(|&candidate| {
-        if taken.contains(&candidate) {
-            return false;
+fn every_slot_fills<T: Copy + PartialEq>(slots: &[Vec<T>]) -> bool {
+    let takes = |candidate| (0..slots.len()).filter(move |&slot| slots[slot].contains(&candidate));
+    let mut assigned = vec![None; slots.len()];
+    let mut seen = vec![false; slots.len()];
+    let mut tried = Vec::new();
+    for &candidate in slots.iter().flatten() {
+        if !tried.contains(&candidate) {
+            tried.push(candidate);
+            seen.fill(false);
+            super::matching::augment(candidate, &takes, &mut assigned, &mut seen);
         }
-        taken.push(candidate);
-        let fits = distinct_choices(rest, taken);
-        taken.pop();
-        fits
-    })
+    }
+    assigned.iter().all(Option::is_some)
 }

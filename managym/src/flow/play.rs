@@ -2032,20 +2032,23 @@ impl Game {
                 return self.settle_casualty(player, object, cast, start)
             }
         };
-        let Some(option) = self.tail_cast_cost(player, object, cast) else {
-            return self.settle_casualty(player, object, cast, 0);
-        };
-        let paid = cast.answer_additional(option, true);
-        if self.payable_cast_branch(player, object, paid).is_none() {
-            self.settle_casualty(player, object, cast, 0)
-        } else if self.payable_cast_branch(player, object, cast).is_some() {
-            SettledChoice::Ask {
-                cast,
-                step: CastChoiceStep::Additional,
+        let cast = match self.tail_cast_cost(player, object, cast) {
+            None => cast,
+            Some(option) => {
+                let paid = cast.answer_additional(option, true);
+                if self.payable_cast_branch(player, object, paid).is_none() {
+                    cast
+                } else if self.payable_cast_branch(player, object, cast).is_some() {
+                    return SettledChoice::Ask {
+                        cast,
+                        step: CastChoiceStep::Additional,
+                    };
+                } else {
+                    paid
+                }
             }
-        } else {
-            self.settle_casualty(player, object, paid, 0)
-        }
+        };
+        self.settle_casualty(player, object, cast, 0)
     }
 
     /// Ask about the first casualty instance from `start` on that can be paid
