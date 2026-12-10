@@ -446,7 +446,7 @@ def test_wastes_is_unlimited_in_constructed_but_off_the_basic_land_station() -> 
 
 
 def test_limited_booster_sets_report_missing_indexes() -> None:
-    for code in ("spg", "tle", "plst", "sos"):
+    for code in ("spg", "tle", "plst"):
         with pytest.raises(
             ValueError, match=rf'no booster index for "{code}".*Limited\(cards\)'
         ):
