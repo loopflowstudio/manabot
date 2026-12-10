@@ -442,6 +442,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::EachCreatureAttacksAndAvoidsController),
         permanent(Modification::replacement(
             ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 kind: CounterKind::PlusOnePlusOne,
                 count: 1.into(),
@@ -8199,4 +8200,27 @@ fn tiered_prices_reach_the_learning_tokens() {
         }
     }
     assert_ne!(tokens_of(&card), tokens_of(&stripped));
+}
+
+#[test]
+fn moment_of_reckoning_reoffers_the_same_mode_under_trivial_skipping() {
+    use crate::support::game::response_priority_setup;
+
+    let mut s = response_priority_setup(&["Moment of Reckoning", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "3WWBB");
+    cast(&mut s, "Moment of Reckoning");
+    choose_mode(&mut s, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    let observed = Observation::for_player(s.game(), PlayerId(0)).action_space;
+    assert_eq!(
+        observed
+            .actions
+            .iter()
+            .map(|a| a.mode_index)
+            .collect::<Vec<_>>(),
+        [Some(0), None],
+        "the viewer can repeat the selected mode or finish"
+    );
+    s.assert_exact_restore(|s| choose_mode(s, 0));
 }

@@ -39,7 +39,7 @@ use crate::{
         turn::{PhaseKind, StepKind},
     },
     state::{
-        ability::{Effect, Modes, TargetRequirement, TurnOccurrence},
+        ability::{Effect, EffectValue, Modes, PaymentCost, TargetRequirement, TurnOccurrence},
         card::{
             ActivatedAbilityDefinition, ActivationZone, AdditionalCost, AlternativeCost, CardType,
             Keyword, PrintedCharacteristics, SpellProfile, StaticAbility,
@@ -332,6 +332,21 @@ impl CastOffer {
             },
             ..cast
         })
+    }
+}
+
+pub(super) enum XAnnouncements {
+    Menu,
+    Scan(RangeInclusive<u8>),
+}
+
+fn life_cost_announces_x(cost: &PaymentCost) -> bool {
+    match cost {
+        PaymentCost::LifeValue(value) => matches!(**value, EffectValue::X),
+        PaymentCost::AnyOf(parts) | PaymentCost::All(parts) => {
+            parts.iter().any(life_cost_announces_x)
+        }
+        _ => false,
     }
 }
 
@@ -1005,7 +1020,7 @@ impl Game {
             .cast_nonmana(object, cast)
             .into_iter()
             .flat_map(|cost| CostComponent::resolving_toward(&cost, Toward::Alternative))
-            .chain(costs.flat_map(CostComponent::resolving))
+            .chain(costs.flat_map(|cost| CostComponent::for_cast(cost, cast.x)))
             .chain(bargain)
             .collect();
         if components.is_empty() {
@@ -1326,7 +1341,17 @@ impl Game {
         // CR 107.3a/b: additional X applies to a free cast when the printed
         // cost has no X; a replaced printed X is zero. Replicate announces
         // its count at the same boundary (CR 702.56a).
-        let additional_x = card.required_waterbend().is_some_and(|cost| cost.x > 0);
+        let additional_x = card.required_waterbend().is_some_and(|cost| cost.x > 0)
+            || card.payment_costs().any(life_cost_announces_x)
+            || self
+                .cast_play_permission(object, cast)
+                .is_some_and(|permission| {
+                    permission
+                        .terms()
+                        .additional_costs
+                        .iter()
+                        .any(life_cost_announces_x)
+                });
         selected_x || (!printed_x && additional_x) || card.replicate().is_some()
     }
 
@@ -1759,7 +1784,7 @@ impl Game {
     ) -> Result<(), AgentError> {
         if self.cast_needs_x_announcement(object, cast) {
             if self
-                .legal_x_values(player, object, cast, 0..=u8::MAX)
+                .legal_x_values(player, object, cast, XAnnouncements::Scan(0..=u8::MAX))
                 .next()
                 .is_none()
             {
@@ -1778,7 +1803,7 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
-        candidates: RangeInclusive<u8>,
+        request: XAnnouncements,
     ) -> impl Iterator<Item = u8> + '_ {
         // "X targets" (CR 601.2c): every exact-X clause must have X candidates.
         let spell = cast.spell(&self.state[object]);
@@ -1792,13 +1817,27 @@ impl Game {
             })
             .min()
             .unwrap_or(usize::MAX);
+        let payable = move |x| self.can_pay_cast(player, object, self.announced(object, cast, x));
+        let limit = u8::try_from(target_limit).unwrap_or(u8::MAX);
+        let (candidates, checked) = match request {
+            XAnnouncements::Menu if spell.payment_costs().any(life_cost_announces_x) => {
+                let (mut low, mut high) = (0, limit);
+                while low < high {
+                    let mid = low + (high - low).div_ceil(2);
+                    if payable(mid) {
+                        low = mid;
+                    } else {
+                        high = mid - 1;
+                    }
+                }
+                (0..=low, true)
+            }
+            XAnnouncements::Menu => (0..=limit, false),
+            XAnnouncements::Scan(range) => (*range.start()..=limit.min(*range.end()), false),
+        };
         let board = self.layer_board();
         candidates
-            .take_while(move |&x| {
-                usize::from(x) <= target_limit
-                    && (x == 0
-                        || self.can_pay_cast(player, object, self.announced(object, cast, x)))
-            })
+            .take_while(move |&x| checked || x == 0 || payable(x))
             .filter(move |&x| {
                 let prohibitions = &board.play_rules[player.0].cast_prohibitions;
                 prohibitions.is_empty()
@@ -1838,7 +1877,7 @@ impl Game {
         let x = u8::try_from(x).map_err(|_| AgentError("X is too large".into()))?;
         if chooser != player
             || self
-                .legal_x_values(player, object, cast, x..=x)
+                .legal_x_values(player, object, cast, XAnnouncements::Scan(x..=x))
                 .next()
                 .is_none()
         {
@@ -2193,7 +2232,7 @@ impl Game {
             if !self.cast_needs_x_announcement(object, cast) {
                 return None;
             }
-            self.legal_x_values(player, object, cast, 1..=u8::MAX)
+            self.legal_x_values(player, object, cast, XAnnouncements::Scan(1..=u8::MAX))
                 .find_map(|x| price(self.announced(object, cast, x)))
         })
     }
@@ -2941,6 +2980,7 @@ impl Game {
                 object,
                 player,
                 Modification::replacement(ReplacementEffect::EntersWithCounters {
+                    tapped_if: None,
                     on: EntryScope::This,
                     kind,
                     count: managym_state::ability::EffectValue::Fixed(1),

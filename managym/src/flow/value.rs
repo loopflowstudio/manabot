@@ -157,6 +157,8 @@ fn arithmetic(op: ArithmeticOp, left: i32, right: i32) -> i32 {
         ArithmeticOp::DivDown | ArithmeticOp::DivUp | ArithmeticOp::Rem => 0,
         ArithmeticOp::Min => left.min(right),
         ArithmeticOp::Max => left.max(right),
+        ArithmeticOp::Pow if right < 0 => 0,
+        ArithmeticOp::Pow => left.saturating_pow(right as u32),
     };
     amount.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
 }
@@ -299,6 +301,13 @@ mod tests {
             (DivUp, 5, -2, 0),
             (Min, 13, 10, 10),
             (Max, -5, 0, 0),
+            (Pow, 2, 0, 1),
+            (Pow, 2, -1, 0),
+            (Pow, 2, 5, 32),
+            (Pow, 2, 31, i32::MAX),
+            (Pow, -2, 63, i32::MIN),
+            (Pow, -2, 65, i32::MIN),
+            (Pow, -2, 64, i32::MAX),
         ] {
             assert_eq!(arithmetic(op, left, right), expected, "{op:?}");
         }

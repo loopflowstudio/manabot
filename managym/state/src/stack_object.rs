@@ -34,7 +34,7 @@ pub struct SpellOnStack {
     /// Whether the kicker cost was paid while casting (CR 702.33).
     pub kicked: bool,
     /// The value of X announced while casting (CR 107.3); its mana value
-    /// on the stack includes it (CR 202.3e).
+    /// on the stack includes it only for printed {X} symbols (CR 202.3e).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub x: u8,
     /// How many times the replicate cost was paid (CR 702.56a).
@@ -112,6 +112,8 @@ pub struct SpellLki {
     pub profile: SpellProfile,
     /// Including its announced X (CR 202.3e).
     pub mana_value: u8,
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub x: u8,
     /// Where it was cast from (CR 601.2a), for "cast from outside your hand".
     #[serde(skip_serializing_if = "super::zone::ZoneType::is_hand")]
     pub cast_from: super::zone::ZoneType,

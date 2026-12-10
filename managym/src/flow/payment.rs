@@ -24,7 +24,9 @@ use crate::{
         statics::Asker,
     },
     state::{
-        ability::{Effect, ObjectProperty, ObjectSelector, PaymentCost, PropertyValue},
+        ability::{
+            Effect, EffectValue, ObjectProperty, ObjectSelector, PaymentCost, PropertyValue,
+        },
         card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
         game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
         mana::{Color, ManaCost, SpendingContext},
@@ -325,6 +327,14 @@ impl CostComponent {
     /// made: the one place a definition's `PaymentCost` becomes components.
     /// A waterbend cost is its generic mana, all of which taps may pay.
     pub fn resolving(cost: &PaymentCost) -> Vec<Self> {
+        Self::from_cost(cost, None)
+    }
+
+    pub(super) fn for_cast(cost: &PaymentCost, x: u8) -> Vec<Self> {
+        Self::from_cost(cost, Some(x))
+    }
+
+    fn from_cost(cost: &PaymentCost, cast_x: Option<u8>) -> Vec<Self> {
         match cost {
             PaymentCost::Mana(cost) => vec![Self::mana(cost.clone())],
             // A spell's {X} is fixed and its help computed with the cast
@@ -339,7 +349,13 @@ impl CostComponent {
                     ..Help::default()
                 },
             }],
-            // Read into `Life` when the resolving ability starts paying.
+            // CR 601.2b, f: the cast's announced X fixes the life owed.
+            PaymentCost::LifeValue(value) if matches!(**value, EffectValue::X) => cast_x
+                .filter(|&x| x != 0)
+                .map(|x| Self::Life(u32::from(x)))
+                .into_iter()
+                .collect(),
+            // Other values are read when the resolving ability starts paying.
             PaymentCost::LifeValue(_) => Vec::new(),
             PaymentCost::GetCounters { kind, count } => vec![Self::GetCounters(*kind, *count)],
             PaymentCost::Discard => vec![Self::Discard],
@@ -365,7 +381,12 @@ impl CostComponent {
                 symbols: 0,
             }],
             PaymentCost::AnyOf(parts) => {
-                vec![Self::AnyOf(parts.iter().map(Self::resolving).collect())]
+                vec![Self::AnyOf(
+                    parts
+                        .iter()
+                        .map(|part| Self::from_cost(part, cast_x))
+                        .collect(),
+                )]
             }
             PaymentCost::Sacrifice(cost) => vec![Self::Sacrifice(cost.clone(), Toward::Printed)],
             PaymentCost::ReturnToHand(cost) => {
@@ -421,7 +442,10 @@ impl CostComponent {
             // with the grant (`Game::can_tap_grantor`).
             PaymentCost::Object { .. } => Vec::new(),
             PaymentCost::All(parts) => {
-                let components: Vec<_> = parts.iter().flat_map(Self::resolving).collect();
+                let components: Vec<_> = parts
+                    .iter()
+                    .flat_map(|part| Self::from_cost(part, cast_x))
+                    .collect();
                 if components.is_empty() {
                     vec![Self::mana(ManaCost::default())]
                 } else {

@@ -1500,7 +1500,7 @@ impl Game {
                 cast,
             } => Some(x_action_space(
                 *player,
-                self.legal_x_values(*player, *object, *cast, 0..=u8::MAX)
+                self.legal_x_values(*player, *object, *cast, super::play::XAnnouncements::Menu)
                     .map(i32::from),
                 vec![self.state[object].id],
             )),
