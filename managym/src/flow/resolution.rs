@@ -1897,14 +1897,22 @@ impl Game {
     /// A permanent target's creature types: current ones while it remains,
     /// else as it last existed on the battlefield (CR 608.2h).
     fn last_known_creature_types(&self, target: Target) -> Option<CreatureTypes> {
-        let Target::Permanent(id) = target else {
-            return None;
-        };
-        self.with_permanent_or_lki(
-            id,
-            |_| self.layer_view(id).creature_types.clone(),
-            |lki| lki.creature_types.clone(),
-        )
+        match target {
+            Target::Permanent(id) => self.with_permanent_or_lki(
+                id,
+                |_| self.layer_view(id).creature_types.clone(),
+                |lki| lki.creature_types.clone(),
+            ),
+            // The exact card appearance, so one that has left the graveyard
+            // reads as it last was there (CR 608.2h); changeling applies in
+            // every zone (CR 702.73a).
+            Target::GraveyardCard(object) | Target::ExiledCard(object) => self
+                .state
+                .object(object)
+                .ok()
+                .map(|card| card.creature_types()),
+            _ => None,
+        }
     }
 
     /// The nonempty names of a legal prefix, or None if two already coincide.
