@@ -1168,6 +1168,7 @@ fn observed_predicate_atoms(
         from_battlefield_this_turn,
         put_into_graveyard_this_turn,
         discarded_this_turn,
+        warped,
         subtypes_any,
         colors_any,
         min_colors,
@@ -1242,6 +1243,7 @@ fn observed_predicate_atoms(
             && !entered_this_turn
             && !from_battlefield_this_turn
             && !put_into_graveyard_this_turn
+            && !warped
             && supertype.is_none()
             && min_power.is_none()
             && max_power.is_none()
@@ -1277,6 +1279,7 @@ fn observed_predicate_atoms(
         || *from_battlefield_this_turn
         || *put_into_graveyard_this_turn
         || *discarded_this_turn
+        || *warped
         || !rule.accepts_name(&p.characteristics.name)
     {
         return Some(false);

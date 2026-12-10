@@ -97,6 +97,7 @@ impl Ability {
                 x: None,
                 cost,
                 exile_if: None,
+                if_paid: Vec::new(),
             }]
             .into(),
         }
@@ -2022,6 +2023,8 @@ pub enum TurnCount {
     /// Cards the player owns that were put into exile, from any zone
     /// (CR 406.1).
     CardsPutIntoExile,
+    /// Tokens created under the player's control (CR 111.2).
+    TokensCreated,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).
@@ -2977,6 +2980,13 @@ pub enum PaymentCost {
     },
     /// Blight N (CR 701.68a): put N -1/-1 counters on a creature you control.
     Blight(u16),
+    /// "Choose [object]" as a cost (CR 601.2b, h): nothing happens to it.
+    /// The resolving effect reads it as `Paid(How::Chosen)`, from last known
+    /// information if it has left (CR 608.2h).
+    Choose(Box<ObjectClause>),
+    /// "Discard a card at random" (CR 701.9b): the payer only decides
+    /// whether to pay. Only a resolving payment (ward) owes it.
+    DiscardAtRandom,
     /// Pay with one named object rather than a choice (CR 602.2b, 118.3):
     /// tap ({T}, CR 107.5), sacrifice, exile, return to hand or discard the
     /// source (`This`), or exile or tap the permanent that granted the
@@ -3051,6 +3061,8 @@ impl PaymentCost {
             | Self::ExileFromGraveyardX { .. }
             | Self::Behold { .. }
             | Self::Blight(_)
+            | Self::Choose(_)
+            | Self::DiscardAtRandom
             | Self::Tap(..)
             | Self::TapPower { .. }
             | Self::AddCounters { .. }
@@ -3255,6 +3267,8 @@ impl PaymentCost {
             | Self::Exile { .. }
             | Self::Behold { .. }
             | Self::Blight(_)
+            | Self::Choose(_)
+            | Self::DiscardAtRandom
             | Self::Object { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }
@@ -3482,6 +3496,10 @@ pub enum ObjectSelector {
     Matching {
         of: Box<ObjectSelector>,
         predicate: CardPredicate,
+        /// Only objects now in this zone: "put into a graveyard this way"
+        /// leaves out a card a replacement exiled instead (CR 614.6).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        in_zone: Option<ZoneType>,
     },
     /// Cards the resolving player owns in a zone. Hidden selection retains
     /// the zone provenance across sampled worlds.
@@ -3521,6 +3539,10 @@ pub enum ObjectSelector {
         max_mana_value: Option<Box<EffectValue>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         exact_mana_value: Option<Box<EffectValue>>,
+        /// "with toughness N or less", N read as the instruction resolves
+        /// (CR 608.2h), checked against effective toughness.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        max_toughness: Option<Box<EffectValue>>,
     },
     /// The object a continuous effect is modifying.
     Affected,
@@ -3615,6 +3637,7 @@ impl ObjectSelector {
         Self::Matching {
             of: Box::new(self),
             predicate,
+            in_zone: None,
         }
     }
 
@@ -3657,6 +3680,7 @@ impl ObjectSelector {
                 except: None,
                 max_mana_value: None,
                 exact_mana_value: None,
+                max_toughness: None,
             } => Some(clause),
             _ => None,
         }
@@ -3670,6 +3694,7 @@ impl ObjectSelector {
             except: None,
             max_mana_value: None,
             exact_mana_value: None,
+            max_toughness: None,
         }
     }
 
@@ -3680,6 +3705,7 @@ impl ObjectSelector {
             except: None,
             max_mana_value: None,
             exact_mana_value: None,
+            max_toughness: None,
         }
     }
 
@@ -3691,6 +3717,7 @@ impl ObjectSelector {
             except: Some(Except::This),
             max_mana_value: None,
             exact_mana_value: None,
+            max_toughness: None,
         }
     }
 
@@ -4343,6 +4370,15 @@ pub enum Effect {
     /// 119.7-119.8). `LifeLostThisWay` is what the controller lost.
     ExchangeLifeTotals {
         with: PlayerSelector,
+    },
+    /// The selected players' life totals become `amount`: each gains or
+    /// loses the difference as one event, and nothing happens to a player
+    /// who can't make that change (CR 119.5, 119.7-119.8).
+    SetLifeTotal {
+        #[author(default = PlayerSelector::You)]
+        #[serde(skip_serializing_if = "PlayerSelector::is_you")]
+        who: PlayerSelector,
+        amount: EffectValue,
     },
     /// Each named player reveals the top card of their library at once
     /// (CR 701.20a), then loses life equal to the mana value of the card the
@@ -5029,6 +5065,10 @@ pub enum Effect {
         /// putting it into its owner's graveyard." (Syncopate)
         #[serde(default, skip_serializing_if = "Option::is_none")]
         exile_if: Option<CardPredicate>,
+        /// "If they do, ...": run by the resolving spell's controller once
+        /// the cost is paid (CR 608.2c, 118.12).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        if_paid: Vec<Effect>,
     },
     /// Earthbend N: each land `what` names becomes a 0/0
     /// creature with haste that's still a land; put `count` +1/+1 counters
@@ -5185,6 +5225,11 @@ pub enum ExileStop {
 pub enum DelayedEvent {
     /// Watch each captured object's death during that exact battlefield stint.
     Dies,
+    /// A [`TriggerCondition`] matched only during the controller's next turn
+    /// ("at the beginning of the end step on your next turn", CR 603.7): the
+    /// current turn doesn't count, and a next turn without the event ends the
+    /// wait.
+    OnYourNextTurn(Box<TriggerCondition>),
     /// Any ordinary [`TriggerCondition`], matched by the shared trigger matcher.
     /// The event supplies context, separate from captured subjects.
     Whenever(Box<TriggerCondition>),
@@ -6018,7 +6063,7 @@ impl ObjectSelector {
             Self::Triggering | Self::TriggeringSpellTargets => Needs::TRIGGERING,
             Self::Players(who) => Needs::FRAME.union(who.needs()),
             Self::Zone(_) => Needs::default(),
-            Self::Matching { of, predicate } => of.needs().union(Needs::predicate(predicate)),
+            Self::Matching { of, predicate, .. } => of.needs().union(Needs::predicate(predicate)),
             Self::AttachedTo(of) => of.needs(),
             Self::Union(members) => members.iter().fold(Needs::default(), |needs, member| {
                 needs.union(member.needs())
@@ -6032,6 +6077,7 @@ impl ObjectSelector {
                 except,
                 exact_mana_value,
                 max_mana_value,
+                max_toughness,
             } => {
                 let binding = match controller {
                     None | Some(BoundController::ChosenPlayer) => Needs::default(),
@@ -6040,7 +6086,7 @@ impl ObjectSelector {
                         Needs::FRAME.union(Needs::SOURCE)
                     }
                 };
-                [exact_mana_value, max_mana_value]
+                [exact_mana_value, max_mana_value, max_toughness]
                     .into_iter()
                     .flatten()
                     .map(|value| value.needs())
@@ -6107,10 +6153,11 @@ impl ObjectSelector {
                 except,
                 exact_mana_value,
                 max_mana_value,
+                max_toughness,
             } => {
                 controller.is_some_and(|controller| controller.reads(read))
                     || except.as_ref().is_some_and(|except| except.reads(read))
-                    || [exact_mana_value, max_mana_value]
+                    || [exact_mana_value, max_mana_value, max_toughness]
                         .into_iter()
                         .flatten()
                         .any(|value| value.reads(read))
@@ -6167,6 +6214,7 @@ impl PaymentCost {
             Self::RemoveCounters { from: what, .. }
             | Self::Exile { what }
             | Self::Object { what, .. } => what.reads(read),
+            Self::Choose(clause) => ObjectSelector::each((**clause).clone()).reads(read),
             Self::Sacrifice(cost) | Self::SacrificeX(cost) | Self::ReturnToHand(cost) => {
                 (cost.another || cost.attached_to_source) && read == ContextRead::SourceObject
             }
@@ -6183,6 +6231,7 @@ impl PaymentCost {
             | Self::Life(_)
             | Self::GetCounters { .. }
             | Self::Discard
+            | Self::DiscardAtRandom
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
             | Self::ExileFromHand(_)
@@ -6219,6 +6268,8 @@ impl PaymentCost {
             | Self::ExileFromGraveyardX { .. }
             | Self::Behold { .. }
             | Self::Blight(_)
+            | Self::Choose(_)
+            | Self::DiscardAtRandom
             | Self::Object { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }
@@ -6561,6 +6612,7 @@ impl Effect {
             | Self::DrawCards { .. }
             | Self::Connive { .. }
             | Self::LoseLife { .. }
+            | Self::SetLifeTotal { .. }
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -6650,6 +6702,7 @@ impl Effect {
             Self::PutCounters { amount, .. }
             | Self::DealDamage { amount, .. }
             | Self::LoseLife { amount, .. }
+            | Self::SetLifeTotal { amount, .. }
             | Self::GainLife { amount }
             | Self::DrainLife { amount }
             | Self::AddMana { amount, .. }
@@ -6904,6 +6957,7 @@ impl Effect {
             | Self::DrawCards { .. }
             | Self::Connive { .. }
             | Self::LoseLife { .. }
+            | Self::SetLifeTotal { .. }
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -7064,6 +7118,7 @@ impl Effect {
             | Self::RepeatWhile { .. }
             | Self::DrawCards { .. }
             | Self::LoseLife { .. }
+            | Self::SetLifeTotal { .. }
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -7112,6 +7167,7 @@ impl Effect {
             | Self::MillUntil { player: who, .. }
             | Self::ExileUntil { player: who, .. }
             | Self::LoseLife { player: who, .. }
+            | Self::SetLifeTotal { who, .. }
             | Self::ChangeSpeed { player: who, .. }
             | Self::ForPlayer { player: who, .. }
             | Self::GainControl { player: who, .. }
@@ -7487,6 +7543,7 @@ impl Effect {
             | Self::DealDamage { .. }
             | Self::Counter { .. }
             | Self::LoseLife { .. }
+            | Self::SetLifeTotal { .. }
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -8914,12 +8971,14 @@ mod tests {
                 cost: PaymentCost::LifeValue(Box::new(x())),
                 x: None,
                 exile_if: None,
+                if_paid: Vec::new(),
             },
             Effect::CounterUnlessPays {
                 what: ObjectSelector::Triggering,
                 cost: PaymentCost::Life(1),
                 x: Some(Box::new(x())),
                 exile_if: None,
+                if_paid: Vec::new(),
             },
             Effect::OptionalPayment {
                 cost: PaymentCost::LifeValue(Box::new(x())),
@@ -8940,6 +8999,7 @@ mod tests {
                 ]),
                 x: None,
                 exile_if: None,
+                if_paid: Vec::new(),
             },
             Effect::TargetClause {
                 requirement: TargetRequirement {
@@ -9145,6 +9205,7 @@ mod tests {
             cost: PaymentCost::Life(1),
             x: None,
             exile_if: None,
+            if_paid: Vec::new(),
         };
         let ward = Ability::ward(PaymentCost::Life(1));
         let Ability::Triggered { program, .. } = &ward;
@@ -9178,6 +9239,7 @@ mod tests {
             except: Some(Except::This),
             max_mana_value: None,
             exact_mana_value: None,
+            max_toughness: None,
         };
         assert!(each.reads(R::SourceObject) && each.reads(R::SourceRecordedState));
         assert!(PlayerSelector::SourceOwner.reads(R::SourceObject));

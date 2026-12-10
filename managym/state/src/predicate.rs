@@ -295,6 +295,10 @@ pub struct CardPredicate {
     /// CR 702.187a): the exact graveyard appearance, from turn history.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub discarded_this_turn: bool,
+    /// "a warped card you own in exile" (CR 702.185b): a card in exile that
+    /// warp's delayed trigger exiled. The game answers from its play grant.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub warped: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub subtypes_any: Vec<String>,
     /// Has at least one of these colors ("white or blue"), as its
@@ -454,6 +458,7 @@ impl CardPredicate {
                 from_battlefield_this_turn: false,
                 put_into_graveyard_this_turn: false,
                 discarded_this_turn: false,
+                warped: false,
                 subtypes_any: _,
                 colors_any,
                 min_colors: None,
@@ -712,6 +717,11 @@ impl CardPredicate {
     }
 
     #[inline]
+    pub fn reads_warped(&self) -> bool {
+        self.warped || self.any_child(Self::reads_warped)
+    }
+
+    #[inline]
     fn source_available(&self, source: Option<&PredicateSource<'_>>) -> bool {
         source.is_some() || !self.reads_source()
     }
@@ -802,6 +812,7 @@ impl CardPredicate {
             spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value),
             spell.power.unwrap_or(0),
             None,
+            false,
             source,
         )
     }
@@ -815,6 +826,7 @@ impl CardPredicate {
         mana_value: u8,
         power: i32,
         arrival: Option<GraveyardArrival>,
+        warped: bool,
         source: Option<&PredicateSource<'_>>,
     ) -> bool {
         let has_type = |ty| object.types.types.contains(&ty);
@@ -836,6 +848,7 @@ impl CardPredicate {
                 && (!p.from_battlefield_this_turn || arrival == Some(GraveyardArrival::Battlefield))
                 && (!p.put_into_graveyard_this_turn || arrival.is_some())
                 && (!p.discarded_this_turn || arrival == Some(GraveyardArrival::Discarded))
+                && (!p.warped || warped)
                 && (!p.no_abilities || !object.has_abilities())
                 && p.play_keyword.is_none_or(|k| object.has_play_keyword(k))
                 && p.cast_with.is_none()
@@ -988,7 +1001,15 @@ mod tests {
         };
         let printing = PrintedCharacteristics::default();
         let matches = |arrival| {
-            predicate.matches_printing_with_source(&printing, ObjectKind::Card, 0, 0, arrival, None)
+            predicate.matches_printing_with_source(
+                &printing,
+                ObjectKind::Card,
+                0,
+                0,
+                arrival,
+                false,
+                None,
+            )
         };
         assert!(!matches(None));
         assert!(matches(Some(GraveyardArrival::Other)));

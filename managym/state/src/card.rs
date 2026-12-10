@@ -894,6 +894,11 @@ impl ReplacementEffect {
             if *skipped == what && who.includes(you, player))
     }
 
+    /// A "you may" replacement, which its affected player can decline.
+    pub fn is_optional(&self) -> bool {
+        matches!(self, Self::ReplaceTokenCreation { optional: true, .. })
+    }
+
     /// The variant's rules name, independent of its parameters.
     pub const fn name(&self) -> &'static str {
         self.into_str()
@@ -1329,6 +1334,27 @@ pub enum EntryUnless {
     Pay(PaymentCost),
 }
 
+/// What `ReplaceTokenCreation` creates in place of each replaced token.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
+pub enum TokenReplacement {
+    /// The token definition with this `token.*` key.
+    #[serde(rename = "token_name")]
+    Token(String),
+    /// A copy of the object this permanent is attached to (CR 707.2), read
+    /// as the replacement applies.
+    CopyOfAttached,
+}
+
 /// Declarative replacement/prevention effects supported by the curated
 /// proposed-event slice (CR 614-616).
 ///
@@ -1391,15 +1417,18 @@ pub enum ReplacementEffect {
         to: ZoneType,
     },
     EntersPrepared,
-    /// "As this enters, exile up to `max` [predicate] cards from your
-    /// graveyard" (CR 614.1c). The exiles are simultaneous with the entry and
-    /// linked to the permanent that arrives (CR 607.2a). It enters with
-    /// `counters_per_card` for each card exiled.
-    AsEntersExileFromGraveyard {
-        predicate: CardPredicate,
-        max: EffectValue,
+    /// "As this enters, [exile/sacrifice] any number of [what]" (CR 614.1c),
+    /// including devour (CR 702.82a-c). The moves are simultaneous with the
+    /// entry (CR 614.12a), and exiled cards are linked to the permanent that
+    /// arrives (CR 607.2a). It enters with `counters_per_object` for each
+    /// object moved.
+    AsEntersMove {
+        what: super::ability::ObjectClause,
+        how: super::payment::How,
         #[serde(skip_serializing_if = "Option::is_none")]
-        counters_per_card: Option<(CounterKind, u8)>,
+        max: Option<EffectValue>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        counters_per_object: Option<(CounterKind, u8)>,
     },
     /// "If [who] would draw a card, [effects] instead" (CR 614.1a, 614.6):
     /// each card drawn is its own event (CR 121.2), and a replaced draw is
@@ -1544,10 +1573,16 @@ pub enum ReplacementEffect {
         token: String,
         count: i32,
     },
+    /// "If one or more tokens matching `predicate` would be created under your
+    /// control, that many [`with`] are created instead" (CR 614.1a).
     ReplaceTokenCreation {
         predicate: CardPredicate,
-        #[serde(rename = "token_name")]
-        token: String,
+        with: TokenReplacement,
+        /// "You may": the creating player can decline it, which spends this
+        /// replacement for the event (CR 614.5).
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        optional: bool,
     },
     /// Apply a copy before other entry replacements (CR 614.12, 616.1c).
     /// `exceptions` become part
@@ -3181,8 +3216,13 @@ pub enum StaticAbility {
         cost: crate::mana::ManaCost,
     },
     /// "[Predicate] spells you cast have web-slinging {cost}": the spell may
-    /// be cast for `cost` as though it printed it.
+    /// be cast for `cost` as though it printed it. `who` casts them relative
+    /// to this source's controller ("each player casts"); the cost's own
+    /// "you" is the caster. It grants no zone (CR 118.9).
     SpellsHaveAlternative {
+        #[author(default = Actor::You)]
+        #[serde(skip_serializing_if = "Actor::is_you")]
+        who: Actor,
         predicate: crate::predicate::CardPredicate,
         cost: Box<AlternativeCost>,
     },

@@ -281,13 +281,14 @@ pub struct UnfundedMana {
     pub phyrexian_any: u8,
 }
 
-pub const MAX_DELAYED_EVENT_CODE: u8 = 9;
+pub const MAX_DELAYED_EVENT_CODE: u8 = 10;
 
 /// A waiting delayed trigger's event as its frame's `decision`: 1 the watched
 /// object dies, 2 it dies or is exiled, 3 any creature dies, 4 the end
 /// step, 5 its controller casts a matching spell, 6 upkeep,
 /// 7 its controller's end step, 8 a `TriggerCondition` watcher, 9 its controller
-/// taps a matching permanent for mana. Frequency is projected separately.
+/// taps a matching permanent for mana, 10 its controller's end step on their
+/// next turn. Frequency is projected separately.
 pub fn delayed_event_code(event: &DelayedTriggerEvent) -> u8 {
     match event {
         DelayedTriggerEvent::Leaves {
@@ -297,6 +298,10 @@ pub fn delayed_event_code(event: &DelayedTriggerEvent) -> u8 {
             or_exiled: true, ..
         } => 2,
         DelayedTriggerEvent::Whenever(condition) => whenever_event_code(condition),
+        DelayedTriggerEvent::OnTurn { condition, .. } => match whenever_event_code(condition) {
+            7 => 10,
+            code => code,
+        },
     }
 }
 
@@ -870,7 +875,7 @@ impl Game {
             DelayedTriggerEvent::Leaves { watched, .. } => {
                 Some(self.visible_reference(*watched, viewer))
             }
-            DelayedTriggerEvent::Whenever(_) => None,
+            DelayedTriggerEvent::Whenever(_) | DelayedTriggerEvent::OnTurn { .. } => None,
         };
         let mut frame = ContinuationFrame {
             remembered: self.remembered_references(&trigger.remembered, viewer),
@@ -1206,7 +1211,7 @@ impl Game {
                             frame.mode = Some(usize::from(*remaining));
                         }
                     }
-                    CostComponent::Blight(_) => {}
+                    CostComponent::Blight(_) | CostComponent::Choose(_) => {}
                     // A cost of several taps shows how many are still owed.
                     CostComponent::Tap(cost, _)
                         if cost.count

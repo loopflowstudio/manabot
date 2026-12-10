@@ -139,10 +139,9 @@ fn walk_values(
                     {
                         Needs::SOURCE.union(Needs::CAST_SPELL)
                     }
-                    (
-                        _,
-                        "EntersWithCounters" | "EntersTappedUnless" | "AsEntersExileFromGraveyard",
-                    ) => Needs::RESOLUTION,
+                    (_, "EntersWithCounters" | "EntersTappedUnless" | "AsEntersMove") => {
+                        Needs::RESOLUTION
+                    }
                     (_, "ModifyDamage") | ("CreatureRule", "condition") => Needs::SOURCE,
                     (_, "Continuous" | "KeywordGrant") => {
                         if field
@@ -1080,6 +1079,7 @@ impl TargetAudit {
                 | Effect::RemoveAllCounters { .. }
                 | Effect::CumulativeUpkeep { .. }
                 | Effect::ExchangeLifeTotals { .. }
+                | Effect::SetLifeTotal { .. }
                 | Effect::RevealTopCrossLoseLife { .. }
                 | Effect::DrainLife { .. }
                 | Effect::MillCards { .. }
@@ -1558,6 +1558,7 @@ fn rejects_invalid_target_provenance() {
             cost: PaymentCost::Mana(ManaCost::parse("{1}")),
             x: None,
             exile_if: None,
+            if_paid: Vec::new(),
         }],
         "/counter_ability_unless_pays",
     );
@@ -2252,6 +2253,7 @@ fn a_target_spec_is_declared_once_on_its_first_reader() {
             except: None,
             max_mana_value: None,
             exact_mana_value: None,
+            max_toughness: None,
         })
     };
     let lose_life = |player| Effect::LoseLife {
@@ -2348,6 +2350,7 @@ fn conditional_replacements_wrap_only_ambient_ones() {
                         ReplacementEffect::ModifyDamage { .. }
                             | ReplacementEffect::DrawInstead { .. }
                             | ReplacementEffect::ModifyDraw { .. }
+                            | ReplacementEffect::ReplaceTokenCreation { .. }
                     ),
                     "{}: no reader unwraps ActiveIf around {effect:?}",
                     card.name
@@ -2638,6 +2641,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Full Throttle",
             "Garruk, Curse Breaker",
             "Jace, Reality Sculptor",
+            "Kavaron Harrier",
             "Lyra, Tolarian Archangel",
             "Mana Sculpt",
             "Mysterio, Master of Illusion",

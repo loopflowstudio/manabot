@@ -1794,6 +1794,12 @@ pub struct PyCastPermission {
     pub one_of: bool,
     #[pyo3(get)]
     pub condition: Option<String>,
+    #[pyo3(get)]
+    pub cost_increase: Option<PyManaCost>,
+    #[pyo3(get)]
+    pub lands_enter_tapped: bool,
+    #[pyo3(get)]
+    pub warped: bool,
 }
 
 impl From<CastPermissionData> for PyCastPermission {
@@ -1821,6 +1827,9 @@ impl From<CastPermissionData> for PyCastPermission {
             until_your_next_end_step: value.until_your_next_end_step,
             one_of: value.one_of,
             condition: value.condition,
+            cost_increase: value.cost_increase.map(Into::into),
+            lands_enter_tapped: value.lands_enter_tapped,
+            warped: value.warped,
         }
     }
 }

@@ -241,7 +241,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         }
         ReplacementEffect::EntersPrepared
         | ReplacementEffect::AsEntersChoose { .. }
-        | ReplacementEffect::AsEntersExileFromGraveyard { .. }
+        | ReplacementEffect::AsEntersMove { .. }
         | ReplacementEffect::EntersTapped {
             on: EntryScope::This,
         }
