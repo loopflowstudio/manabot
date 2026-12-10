@@ -724,44 +724,12 @@ first `N` updates. Update 1 fills Adam's moments at zero learning rate. Update
 follows its usual schedule, and a resumed run keeps its place.
 
 `WsdSchedule` (`manabot.training.learning.WsdSchedule`) replaces only the
-learning rate on `DampedPolicyLearning` with a constant `peak_lr` plateau and
-an optional `"cosine"` (default) or `"linear"` decay to `final_lr`; τ still
-reads the usual schedule (`iteration_schedule`, `decision_schedule`, or the
-absolute update). Set `decay_start_update` and `decay_updates` together (with
-`decay_start_update > warmup_updates`), or leave both `None` for an open-ended
-plateau across curriculum expansion stages:
-
-```python
-from manabot.training.learning import DampedPolicyLearning, WsdSchedule
-
-wsd = DampedPolicyLearning(
-    gradient="damped_policy",
-    warmup_updates=20,
-    wsd_schedule=WsdSchedule(
-        peak_lr=1e-4,
-        final_lr=1e-5,
-        decay_start_update=501,
-        decay_updates=100,
-        decay_kind="cosine",
-    ),
-)
-for update in (1, 11, 21, 500, 550, 600, 650):
-    lr, _ = wsd.rates(update)
-    print(f"{update:>3} {lr:.2e}")
-#   1 0.00e+00
-#  11 5.00e-05
-#  21 1.00e-04
-# 500 1.00e-04
-# 550 5.50e-05
-# 600 1.00e-05
-# 650 1.00e-05
-```
-
-When `wsd_schedule` is set, `learning_rate_scale`, `learning_rate_power`,
-`learning_rate_min` and `learning_rate_max` do not affect the learning rate.
-`WsdSchedule` always reads the one-based update clock, even if
-`iteration_schedule` or `decision_schedule` is set for τ. Because resume
-refuses changed learning settings, move an open-ended plateau into decay by
+learning rate with a `peak_lr` plateau and an optional `"cosine"` (default) or
+`"linear"` decay to `final_lr` ([step sizes](learning.md#4-update)). Set
+`decay_start_update` and `decay_updates` together, after `warmup_updates`, or
+omit both for a plateau that never ends. The four `learning_rate_*` power-law
+fields are then unused, and τ keeps its schedule. Resume refuses changed
+learning settings, so move an open-ended plateau into decay by
 [forking from a learner milestone](#reuse-a-published-policy) with a new
 `WsdSchedule` (for example, `warmup_updates=0` and `decay_start_update=1`).
 
@@ -769,7 +737,7 @@ refuses changed learning settings, move an open-ended plateau into decay by
 | --- | --- | --- |
 | `DampedPolicyLearning` | The absolute iteration, or that iteration mapped onto `iteration_schedule.steps` when a schedule is declared ([step sizes](learning.md#4-update)) | The mapped iteration stays at its last value |
 | `DampedPolicyLearning` with `decision_schedule` | Learner decisions completed before the update, as a fraction of `transitions`, so arms whose games differ in length follow one curve per decision | The rates stay at their final values |
-| `DampedPolicyLearning` with `wsd_schedule` | Learning rate reads the one-based update clock (`peak_lr` on the plateau, then linear or cosine decay from `decay_start_update` over `decay_updates` to `final_lr`), scaled by `warmup_updates`; τ keeps its usual schedule | Learning rate holds `final_lr` (or `peak_lr` when decay is omitted) |
+| `DampedPolicyLearning` with `wsd_schedule` | The one-based update clock for the learning rate; τ as above | The rate stays at `final_lr`, or `peak_lr` without decay |
 | `Learning` (PPO) | `update / horizon`, the fraction of the declared horizon completed | The rates stay at their final values |
 
 `Learning.horizon` is required for self-play: `SelfPlay` refuses a PPO record
@@ -850,12 +818,9 @@ attempt counts toward the acting seat's `deck_schedule/decisions/<group>`,
 including recovered failures. Replay and snapshot branches are excluded.
 Group labels are URL-escaped.
 
-Active deck schedules also partition updates into `old` (groups seen with
-positive target weight in any earlier stage) and `new` (active groups unseen
-before the current stage) cohorts: each update logs
-[cohort-stratified training telemetry](experiment-metrics.md#cohort-stratified-training-telemetry)
-under `cohort/{old,new}/*`, and the optional
-[progress probe](#progress-probe) measures each active cohort separately.
+Updates under a deck schedule also report
+[losses split by old and new groups](experiment-metrics.md#cohort-stratified-training-telemetry),
+and the optional [progress probe](#progress-probe) scores each separately.
 
 The saved update clock determines the next weights. Saving deals any settled
 slots at the upcoming mix. Resume replays retained games with their original
@@ -1421,27 +1386,13 @@ uv run etude train manabot/recipes/local.py --experiment progress-probe-demo \
   --config '{"updates": 10, "progress_probe_every": 5, "progress_probe_deals": 16}'
 ```
 
-Every `progress_probe_every` updates, the loop evaluates the configured
-checkpoint weights (`ema` when `checkpoint_weights="ema"` and EMA is active,
-otherwise the raw learner) over `progress_probe_deals` (default 64) fixed
-four-leg crossed paired deals per active cohort (`old` and `new` under a
-`DeckSchedule`, or `all` when unscheduled) against two opponents:
-
-- **`stage_start`** — the policy milestone from the start of the active stage,
-  stored in `out/policies/` (`NNNNNNNN-{raw,ema}.safetensors`) without calling
-  `run.checkpoint` (so Etude registers and evaluates no extra checkpoint).
-- **`heuristic`** — native Rust `heuristic:{max_actions}` settled in
-  `managym.VectorEnv`.
-
-The probe plays `min(settings.streams, len(legs))` parallel slots with no
-replay recording or disk writes, keeps the `stage_start` weights on the device
-for the stage so their compiled forward is reused, and resets peak CUDA memory so
-`coordinates/vram_peak_bytes` on the next update is unpolluted. It uses its own
-`CollectionSession`, isolated host RNGs and `preserve_rng`, so toggling
-`progress_probe_every` produces bit-identical learner weights, sampling state,
-`continuation.json` and `training_seconds`. Hybrid ExIt search updates do not
-pass through `step()` and run no probe. For the scalar keys, `progress_probe`
-table schema, SE calculation and invalid-leg rules, see
+Every `progress_probe_every` updates, the loop plays the configured checkpoint
+weights over fixed paired deals against the policy that started the active
+stage (`stage_start`) and the native `heuristic`. The `stage_start` policy is a
+file in `out/policies/` that Etude neither registers nor evaluates. Probing
+writes no replays and leaves learner weights, sampling state,
+`continuation.json` and `training_seconds` unchanged. Hybrid ExIt search updates
+run no probe. For deals, metric keys and invalid games, see
 [Progress probe](experiment-metrics.md#progress-probe).
 
 ### Checkpoint cadence

@@ -963,6 +963,17 @@ def publish(
 # Observe-only progress probe
 
 
+def probe_weights(
+    settings: SelfPlay,
+    learner: Learner[ActorCritic | ScenePolicy],
+    ema: ActorCritic | ScenePolicy | None,
+) -> tuple[Literal["raw", "ema"], ActorCritic | ScenePolicy]:
+    """The checkpoint weights the probe scores, raw until an EMA exists."""
+    if settings.checkpoint_weights == "ema" and ema is not None:
+        return "ema", ema
+    return "raw", learner.agent
+
+
 def save_probe_baseline(
     settings: SelfPlay,
     run: RunLocation,
@@ -971,9 +982,7 @@ def save_probe_baseline(
     counts: Counts,
 ) -> Path:
     """Write the weights the probe scores as an unregistered policy milestone."""
-    weights = "ema" if settings.checkpoint_weights == "ema" and ema else "raw"
-    model = ema if weights == "ema" else learner.agent
-    assert model is not None
+    weights, model = probe_weights(settings, learner, ema)
     path = run.out / policy_path(counts.updates, weights)
     path.parent.mkdir(parents=True, exist_ok=True)
     return write_policy(model, settings, counts, path, weights, seed=run.seed)
@@ -1002,9 +1011,7 @@ def probe_progress(
     are left as they were.
     """
     started = perf_counter()
-    weights = "ema" if settings.checkpoint_weights == "ema" and ema else "raw"
-    candidate = ema if weights == "ema" else learner.agent
-    assert candidate is not None
+    weights, candidate = probe_weights(settings, learner, ema)
     stage, start = probe_stage(settings.deck_schedule, counts.updates)
     found = baseline_update(run.out, weights, start, counts.updates)
     if found is None:
@@ -1907,7 +1914,6 @@ def run_training(
             for update in run.steps("updates", to=updates, **save_options):
                 if (
                     probe_every
-                    and settings.deck_schedule is not None
                     and probe_stage(settings.deck_schedule, update)[1] == update
                 ):
                     # The stage's baseline is the weights it starts from.

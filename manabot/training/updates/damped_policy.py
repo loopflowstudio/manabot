@@ -469,8 +469,7 @@ def update_damped_iteration(
                         logs, log_partition = rl.policy_logs_and_partition(
                             logits, valid, check_numerics=False
                         )
-                        sums = cohort_sums if epoch == learning.epochs - 1 else None
-                        row_losses: list[tuple[Tensor, Tensor]] = []
+                        row_losses: list[Tensor] = []
                         loss, policy_loss, value_loss = minibatch_objective(
                             logits,
                             value_logits,
@@ -498,13 +497,7 @@ def update_damped_iteration(
                             logs=logs,
                             log_partition=log_partition,
                             check_numerics=False,
-                            observe_rows=(
-                                None
-                                if sums is None
-                                else lambda policy, value: row_losses.append(
-                                    (policy, value)
-                                )
-                            ),
+                            observe_rows=lambda *rows: row_losses.extend(rows),
                         )
 
                     with track("Minibatch diagnostics"), torch.no_grad():
@@ -574,10 +567,10 @@ def update_damped_iteration(
                         magnet_logs = rl.reference_logs(reference, valid)
                         row_entropy = rl.entropy(logs, valid)
                         row_collection_kl = rl.reverse_kl(logs, behavior_logs, valid)
-                        if sums is not None:
-                            ((policy_rows, value_rows),) = row_losses
+                        if cohort_sums is not None and epoch == learning.epochs - 1:
+                            policy_rows, value_rows = row_losses
                             add_cohort_rows(
-                                sums,
+                                cohort_sums,
                                 rows_host,
                                 actor_mask=actor_mask,
                                 policy=policy_rows,

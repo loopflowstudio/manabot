@@ -18,11 +18,10 @@ from dataclasses import dataclass
 from math import sqrt
 from pathlib import Path
 from statistics import fmean, stdev
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
-from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace, step_buffers
 from manabot.infra.config import MatchConfig
@@ -99,16 +98,14 @@ def probe_cohorts(
 
 
 def baseline_update(
-    out: Path, weights: str, stage_start_update: int, updates: int
+    out: Path, weights: Literal["raw", "ema"], stage_start_update: int, updates: int
 ) -> int | None:
     """The earliest saved policy of the stage, counting the weights it started from."""
     return next(
         (
             update
             for update in range(stage_start_update - 1, updates + 1)
-            if (
-                out / policy_path(update, "ema" if weights == "ema" else "raw")
-            ).exists()
+            if (out / policy_path(update, weights)).exists()
         ),
         None,
     )
@@ -206,8 +203,7 @@ def play_probe_legs(
     Without an `opponent` the native heuristic plays the other seat. Results do
     not depend on `slots`, up to the forwards' batch-size rounding.
     """
-    settings: DecisionSettings = decision_settings(space)
-    heuristic = f"heuristic:{settings.max_actions}"
+    heuristic = f"heuristic:{decision_settings(space).max_actions}"
 
     def policies(leg: ProbeLeg) -> tuple[str, str]:
         if opponent is not None:

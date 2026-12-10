@@ -417,30 +417,8 @@ of active wall time. [TLA trophies report](../experiments/reports/tla_trophies.m
 When `progress_probe_every > 0` on `RunSettings`
 ([progress probe](training.md#progress-probe)), `self_play` logs deal-level
 score and SE scalars on each probed update row and writes a `progress_probe`
-Etude row table (one row per active `(cohort, opponent)` cell, with all three
-run clocks). Read either surface directly through Etude:
-
-```python
-from etude.train.read import read
-from manabot.reports.update_metrics import updates_from_run
-
-history = read(runs_dir, experiment, run_id)
-updates = updates_from_run(history)
-for update, row in updates.items():
-    if "progress_probe/new/heuristic/score" in row:
-        print(
-            update,
-            round(row["progress_probe/new/stage_start/score"], 3),
-            round(row["progress_probe/new/heuristic/score"], 3),
-        )
-# 250 0.582 0.344
-# 300 0.625 0.418
-
-for table in history.read_table("progress_probe", "updates"):
-    print(table.x, len(table.rows))
-# 250.0 4
-# 300.0 4
-```
+Etude row table (one row per `(cohort, opponent)` cell, with all three run
+clocks).
 
 Each probed update writes these scalar keys:
 
@@ -488,11 +466,9 @@ deal enters `score` and `se` only when all four legs are valid. `score` is
 omitted when no complete deal is valid (`deals == 0`), and `se` is omitted when
 fewer than two complete deals are valid (`deals < 2`).
 
-The `ML` panels (`manabot.training.panels`) plot the progress probe's score
-and SE series alongside `PERF`'s `time/progress_probe`. This probe is
-observe-only: it does not change RNG state, weights or stage transitions, and
-its fixed-deal scores condition on one training seed and do not replace
-held-out [evaluation](#evaluation).
+The `ML` panels (`manabot.training.panels`) plot score and SE, and `PERF` plots
+`time/progress_probe`. Fixed-deal scores condition on one training seed and do
+not replace held-out [evaluation](#evaluation).
 
 ## Cast-timing telemetry
 
@@ -565,24 +541,7 @@ variance on fixed held-out roots.
 
 When `SelfPlay.deck_schedule` is active, each update stratifies training
 diagnostics into `old` and `new` curriculum cohorts alongside the pooled
-metrics so stage transitions stay visible without dilution. Read them from
-Etude update rows:
-
-```python
-from etude.train.read import read
-from manabot.reports.update_metrics import updates_from_run
-
-updates = updates_from_run(read(runs_dir, experiment, run_id))
-for update, row in updates.items():
-    if "cohort/new/value_loss" in row:
-        print(
-            update,
-            round(row.get("cohort/old/value_loss", float("nan")), 3),
-            round(row["cohort/new/value_loss"], 3),
-        )
-# 201 0.412 0.638
-# 220 0.419 0.495
-```
+metrics so stage transitions stay visible without dilution.
 
 Cohorts are derived automatically from the `DeckSchedule` with no extra
 configuration:

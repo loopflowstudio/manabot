@@ -47,11 +47,10 @@ def add_cohort_rows(
     def place(values: Tensor) -> Tensor:
         return values.to(dtype=dtype).to(device)
 
-    value, entropy, collection_kl, policy, actor = map(
+    value, entropy, collection_kl, policy, selected = map(
         place, (value, entropy, collection_kl, policy, actor_mask)
     )
-    selected = actor
-    critic = torch.ones_like(value)
+    actor, critic = selected, torch.ones_like(value)
     if sums.normalized is not None:
         coefficients = place(torch.from_numpy(sums.normalized[rows]))
         actor, critic = actor * coefficients[:, 0], coefficients[:, 1]
