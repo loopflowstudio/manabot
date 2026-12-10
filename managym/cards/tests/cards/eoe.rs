@@ -9375,3 +9375,251 @@ fn ruling_chorale_creature_picks_what_it_attacks() {
     assert_eq!(life(&s, 1), 18);
     assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 1);
 }
+
+/// CR 614.1a, 616.1: Quina's added Frog and Moonlit's copies apply in either
+/// order; only a Frog added first is replaced (Phase
+/// `appended_token_batch_replacement_order.rs`).
+#[test]
+fn tokens_moonlit_and_an_added_frog_follow_the_chosen_order() {
+    let position = || {
+        let mut s = cohort(&[
+            "Moonlit Meditation",
+            "Hill Giant",
+            "Dragon Fodder",
+            "Quina, Qu Gourmet",
+        ]);
+        let host = on_board(&mut s, "Hill Giant");
+        meditate(&mut s, host);
+        on_board(&mut s, "Quina, Qu Gourmet");
+        tokens_cast(&mut s, "Dragon Fodder");
+        assert!(replacement_offered(&s));
+        s
+    };
+    let tokens = |s: &Scenario| {
+        (
+            named(s, 0, "Hill Giant") - 1,
+            named(s, 0, "Goblin Token"),
+            named(s, 0, "Frog Token"),
+        )
+    };
+    let pick = |s: &mut Scenario, index: usize| {
+        choose(
+            s,
+            |action| matches!(action, Action::ChooseMode { mode, .. } if *mode == index),
+        )
+    };
+
+    // Moonlit first: two copies, then Quina adds her Frog.
+    let mut s = position();
+    pick(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(tokens(&s), (2, 0, 1));
+
+    // Quina first: the Frog joins the creation Moonlit is then asked about.
+    for (accept, expected) in [(true, (3, 0, 0)), (false, (0, 2, 1))] {
+        let mut s = position();
+        pick(&mut s, 1);
+        assert!(replacement_offered(&s));
+        if accept {
+            accept_replacement(&mut s);
+        } else {
+            decline_replacement(&mut s);
+        }
+        settle(&mut s);
+        assert_eq!(tokens(&s), expected, "accept={accept}");
+    }
+}
+
+/// "The first time you would create tokens" is the player's: a second Moonlit
+/// arriving after a creation has no window of its own.
+#[test]
+fn tokens_moonlit_window_is_per_player() {
+    let mut s = cohort(&[
+        "Moonlit Meditation",
+        "Hill Giant",
+        "Gray Ogre",
+        "Dragon Fodder",
+    ]);
+    let giant = on_board(&mut s, "Hill Giant");
+    let ogre = on_board(&mut s, "Gray Ogre");
+    meditate(&mut s, giant);
+    tokens_cast(&mut s, "Dragon Fodder");
+    accept_replacement(&mut s);
+    settle(&mut s);
+
+    meditate(&mut s, ogre);
+    tokens_cast(&mut s, "Dragon Fodder");
+    assert!(!replacement_offered(&s));
+    assert_eq!(named(&s, 0, "Goblin Token"), 2);
+    assert_eq!(named(&s, 0, "Gray Ogre"), 1);
+}
+
+/// Tezzeret's 0 untaps either type and counters only what is an artifact
+/// creature as it resolves (Phase `mid_ability_conditions.rs`).
+#[test]
+fn result_tezzeret_zero_counters_only_artifact_creatures() {
+    for (name, retyped, counters) in [
+        ("Edge Rover", false, 1),
+        ("Sol Ring", false, 0),
+        ("Gray Ogre", false, 0),
+        ("Edge Rover", true, 0),
+    ] {
+        let mut s = cohort(&["Tezzeret, Cruel Captain", name]);
+        let tezzeret = enter_and_settle(&mut s, "Tezzeret, Cruel Captain");
+        let tezzeret = s.game().state.permanent_of(tezzeret).unwrap();
+        let target = on_board(&mut s, name);
+        s.game_mut().state.permanents[target]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, tezzeret, 0);
+        cost_target(&mut s, target);
+        if retyped {
+            until_end_of_turn(
+                &mut s,
+                target,
+                Modification::SetTypes {
+                    types: vec![managym::state::card::CardType::Creature],
+                    subtypes: vec![],
+                },
+            );
+        }
+        settle(&mut s);
+        assert!(!tapped(&s, target), "{name} {retyped}");
+        assert_eq!(
+            counters_of(&s, target, CounterKind::PlusOnePlusOne),
+            counters,
+            "{name} {retyped}"
+        );
+    }
+}
+
+/// Sothera's edict is the opponent's choice, among their own creatures (Phase
+/// `issue_5983_sothera_dies_edict.rs`).
+#[test]
+fn result_sothera_lets_the_opponent_choose() {
+    let mut s = cohort(&[
+        "Sothera, the Supervoid",
+        "Gray Ogre",
+        "Hill Giant",
+        "Craw Wurm",
+        "Lightning Bolt",
+    ]);
+    on_board(&mut s, "Sothera, the Supervoid");
+    let mine = on_board(&mut s, "Gray Ogre");
+    on_board(&mut s, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let wurm = crate::support::inspect::card_of(&s, wurm);
+    result_cast(&mut s, "Lightning Bolt", "R");
+    cost_target(&mut s, mine);
+    for _ in 0..10 {
+        if !offered_cards(&s).is_empty() {
+            break;
+        }
+        s.step_action(0);
+    }
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(offered_cards(&s).len(), 2);
+    select_card(&mut s, wurm);
+    settle(&mut s);
+    assert_eq!(named(&s, 1, "Craw Wurm"), 0);
+    assert_eq!(named(&s, 1, "Hill Giant"), 1);
+    assert_eq!(named(&s, 0, "Gray Ogre"), 1);
+}
+
+/// "That creature" is nothing when no target was chosen (Phase
+/// `reflexive_if_rider.rs`).
+#[test]
+fn result_fallers_faithful_with_no_target_draws_nothing() {
+    let mut s = cohort(&["Faller's Faithful", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let held = [hand_size(&s, 0), hand_size(&s, 1)];
+    result_cast(&mut s, "Faller's Faithful", "BBB");
+    for _ in 0..20 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            break;
+        }
+        s.step_action(0);
+    }
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(named(&s, 1, "Gray Ogre"), 1);
+    assert_eq!([hand_size(&s, 0), hand_size(&s, 1)], held);
+}
+
+/// "That token" is the Lander this Landseeker made, no other (Phase
+/// `kav_landseeker_delayed_sacrifice.rs`).
+#[test]
+fn result_kav_landseeker_leaves_other_landers() {
+    let mut s = cohort(&["Kav Landseeker", "Bioengineered Future"]);
+    enter_and_settle(&mut s, "Bioengineered Future");
+    let other = s.battlefield_permanents_named(0, "Lander Token")[0];
+    enter_and_settle(&mut s, "Kav Landseeker");
+    assert_eq!(named(&s, 0, "Lander Token"), 2);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Lander Token"), [other]);
+}
+
+/// A controller who cannot pay loses the spell and gets no Lander (XMage
+/// `DivertDisasterTest.test_CantPay`).
+#[test]
+fn result_divert_disaster_counters_when_the_cost_cannot_be_paid() {
+    let mut s = cohort(&["Divert Disaster", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "RRR");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast_card(&mut s, ogre);
+    let spell = top_spell(&s).object;
+    choose(&mut s, |a| matches!(a, Action::PassPriority { .. }));
+    s.set_player_mana_pool(1, "UU");
+    let disaster = force_new_card_in_hand(&mut s, 1, "Divert Disaster");
+    cast_card(&mut s, disaster);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    settle(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(named(&s, 0, "Gray Ogre"), 0);
+    assert_eq!(named(&s, 1, "Lander Token"), 0);
+}
+
+/// "Entered this turn" is history, not the lands still there (Phase
+/// `bbfu10_entered_this_turn_snapshot.rs`).
+#[test]
+fn entry_bioengineered_future_counts_a_land_that_left() {
+    let mut s = cohort(&["Bioengineered Future", "Forest", "Gray Ogre"]);
+    let forest = enter_and_settle(&mut s, "Forest");
+    tokens_cast(&mut s, "Bioengineered Future");
+    settle(&mut s);
+    move_and_settle(&mut s, forest, ZoneType::Graveyard);
+    assert_eq!(named(&s, 0, "Forest"), 0);
+    tokens_cast(&mut s, "Gray Ogre");
+    settle(&mut s);
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// CR 614.12: a Worldsire returned with no abilities has no devour to offer
+/// (Phase `xu_ifit_with_entry_ability_removal.rs`).
+#[test]
+fn rulings_xu_ifit_returned_worldsire_offers_no_devour() {
+    let mut s = cohort(&["Xu-Ifit, Osteoharmonist", "Famished Worldsire", "Forest"]);
+    let xu = on_board(&mut s, "Xu-Ifit, Osteoharmonist");
+    clear_summoning_sickness(&mut s, xu);
+    on_board(&mut s, "Forest");
+    let worldsire = crate::support::inspect::library_card(&s, 0, "Famished Worldsire");
+    let worldsire = move_card(&mut s, worldsire, ZoneType::Graveyard);
+    activate(&mut s, xu, 0);
+    assert!(s.choose_target(Target::GraveyardCard(worldsire)));
+    for _ in 0..10 {
+        if s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        assert!(offered_cards(&s).is_empty(), "devour was offered");
+        s.step_action(0);
+    }
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Famished Worldsire"), 0);
+    assert_eq!(named(&s, 0, "Forest"), 1);
+}
