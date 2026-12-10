@@ -37,6 +37,9 @@ use crate::state::{
 struct TriggerText<'a> {
     noun: &'static str,
     amount: i32,
+    /// The event counted something other than damage or life lost, so an
+    /// unbound triggering amount reads "that many".
+    amount_counted: bool,
     x: Option<(&'static str, i32)>,
     /// Bit `n` set: target clause `n` may choose more than one player, so
     /// `PlayerSelector::TargetClause(n)` reads "each target player".
@@ -50,6 +53,7 @@ impl TriggerText<'_> {
         Self {
             noun,
             amount: 0,
+            amount_counted: false,
             x: None,
             multi_player_clauses: 0,
             active_target: None,
@@ -136,6 +140,13 @@ fn trigger_description(
                 TriggerText {
                     noun: triggering_noun(condition),
                     amount: triggering_amount,
+                    amount_counted: matches!(
+                        condition.leaf(),
+                        TriggerCondition::GainsLife { .. }
+                            | TriggerCondition::PutsCountersOn { .. }
+                            | TriggerCondition::NthCounter { .. }
+                            | TriggerCondition::Chapter { .. }
+                    ),
                     x: bound_x(condition).map(|label| (label, x)),
                     multi_player_clauses: 0,
                     active_target: None,
@@ -147,6 +158,7 @@ fn trigger_description(
             TriggerText {
                 noun: "permanent",
                 amount: triggering_amount,
+                amount_counted: false,
                 x: Some(("that many", x)),
                 multi_player_clauses: 0,
                 active_target: None,
@@ -278,17 +290,13 @@ fn triggering_noun(condition: &TriggerCondition) -> &'static str {
     }
 }
 
-/// An entering permanent reads its spell's X. Counter triggers retain their
-/// printed X binding for existing programs.
+/// An entering permanent reads its spell's X (CR 107.3m).
 fn bound_x(condition: &TriggerCondition) -> Option<&'static str> {
     match condition.leaf() {
         TriggerCondition::EntersTheBattlefield {
             subject: TriggerSubject::This,
             ..
         } => Some("X"),
-        TriggerCondition::PutsCountersOn { .. }
-        | TriggerCondition::NthCounter { .. }
-        | TriggerCondition::Chapter { .. } => Some("that many"),
         _ => None,
     }
 }
@@ -1254,6 +1262,26 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         {
             format!(
                 "{} has {count} or more {} counters",
+                selector_description(triggering, of),
+                counter_description(*kind)
+            )
+        }
+        Condition::Compare {
+            left,
+            op: CompareOp::Eq,
+            right,
+        } if let (
+            EffectValue::Property {
+                of,
+                property: ObjectProperty::Counters(kind),
+                aggregate: Aggregate::Sum,
+            },
+            EffectValue::Fixed(0),
+        ) = (left.as_ref(), right.as_ref())
+            && matches!(of.as_ref(), ObjectSelector::This | ObjectSelector::Attached) =>
+        {
+            format!(
+                "{} has no {} counters on it",
                 selector_description(triggering, of),
                 counter_description(*kind)
             )
@@ -2596,6 +2624,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         EffectValue::TriggeringAmount if triggering.amount > 0 => {
             format!("that many ({})", triggering.amount)
         }
+        EffectValue::TriggeringAmount if triggering.amount_counted => "that many".into(),
         EffectValue::TriggeringAmount => {
             "the amount of the triggering event (damage dealt or life lost)".into()
         }
@@ -4975,6 +5004,32 @@ mod tests {
             },
         ]);
         assert_eq!(description, "Choose 0–2 target creature you control for this clause: For each chosen target: Untap target creature you control. You may pay {1}{W}. If paid: Draw 2 cards. Otherwise: Deal 1 damage to you");
+    }
+
+    /// A counted or gained amount is not "damage dealt or life lost", and a
+    /// zero-counter state trigger reads as the card does.
+    #[test]
+    fn folded_triggers_and_amounts_read_as_their_events() {
+        let catalog = default_content_pack();
+        for (name, expected) in [
+            ("Heroic Feast", "Choose 0–that many target creature"),
+            ("Earth Kingdom General", "You gain life equal to that many."),
+            ("Dark Depths", "When this has no ice counters on it:"),
+        ] {
+            let face = &catalog
+                .definition(catalog.definition_id(name).unwrap())
+                .unwrap()
+                .printed;
+            let description = face
+                .abilities
+                .iter()
+                .map(|ability| {
+                    trigger_description(Some(face), "", ability.trigger_rule(), None, 0, 0)
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(description.contains(expected), "{name}: {description}");
+        }
     }
 
     #[test]

@@ -1559,14 +1559,15 @@ a strict JSON serialization of `managym-state`'s types:
 | `"spend"` | `SpendEffect` | [`mana.rs`](../managym/state/src/mana.rs) |
 | `"scope"` | `PlayScope` | [`permission.rs`](../managym/state/src/permission.rs) |
 
-Two authored-only field renames avoid key collisions with a parent tag or
-flattened struct:
+Authored renames avoid key collisions with a parent tag or flattened struct,
+or keep the card JSON name of a Rust field that was renamed:
 
 | JSON key | Rust field | Why |
 | --- | --- | --- |
 | `then` | `Effect::Repeat.effect` | Avoids colliding with the `"effect"` tag on `Effect`. |
 | `then` | `Effect::OnNthResolutionThisTurn.effect` | Avoids colliding with the `"effect"` tag on `Effect`. |
 | `any_clause_of` | `ObjectClause.any_of` | Avoids colliding with `CardPredicate.any_of` flattened into the same object. |
+| `SelectCards` | `Effect::SelectObjects.from` | Card JSON keeps `"SelectCards"` for the effect now named `SelectObjects`. |
 
 `PrintedCharacteristics` is what a card and a token share: name, cost, types,
 colors, keywords, abilities, text and power/toughness as printed. It is the

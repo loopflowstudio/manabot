@@ -45,7 +45,8 @@ use crate::{
     },
     state::{
         ability::{
-            AbilitySet, ContextRead, Effect, EffectiveTrigger, GrantKey, LinkedAbilitySource,
+            AbilitySet, AbilitySlot, ContextRead, Effect, EffectiveTrigger, GrantKey,
+            LinkedAbilitySource,
         },
         binding::ObjectBinding,
         card::{AbilityGrant, CardType, SpellProfile, StaticAbility, StaticScope},
@@ -547,10 +548,19 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_object(vehicle);
             }
         }
-        for &key in ability_uses_this_turn
-            .keys()
-            .chain(ability_resolutions_this_turn.keys())
-        {
+        // A permanent's own spent activations are state of that permanent:
+        // `same_permanent_state_cheap` compares them, so twins that used the
+        // same ability still fold.
+        for &key in ability_uses_this_turn.keys() {
+            if matches!(key.slot, AbilitySlot::Activated(_))
+                && self.game.state.permanent_of(key.source).is_some()
+            {
+                self.mark_ability_set(key.set);
+            } else {
+                self.mark_ability_key(key);
+            }
+        }
+        for &key in ability_resolutions_this_turn.keys() {
             self.mark_ability_key(key);
         }
     }
@@ -2235,6 +2245,19 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         && loyalty_activated_this_turn == r_loyalty_activated
 }
 
+/// This turn's once-each-turn activations of `object`, without the source.
+fn spent_activations(
+    turn: &TurnState,
+    object: ObjectId,
+) -> impl Iterator<Item = (AbilitySet, AbilitySlot, u32)> + '_ {
+    turn.ability_uses_this_turn
+        .iter()
+        .filter(move |(key, _)| {
+            key.source == object && matches!(key.slot, AbilitySlot::Activated(_))
+        })
+        .map(|(key, count)| (key.set, key.slot, count))
+}
+
 fn distinguishes_damage_history(
     reads: HistoryReads,
     left: PermanentHistory,
@@ -2917,6 +2940,9 @@ impl Game {
             return false;
         }
         let turn = &self.state.turn;
+        if !spent_activations(turn, left.object).eq(spent_activations(turn, right.object)) {
+            return false;
+        }
         if reads.reads(HistoryReads::ATTACKS) {
             if turn.attack_count(left.object) != turn.attack_count(right.object) {
                 return false;
