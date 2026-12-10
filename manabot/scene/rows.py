@@ -233,6 +233,16 @@ class SceneRow:
         bounds = self.bounds
         return int(bounds["action_end"] - bounds["action_start"])
 
+    @property
+    def node_count(self) -> int:
+        bounds = self.bounds
+        return int(bounds["node_end"] - bounds["node_start"])
+
+    @property
+    def edge_count(self) -> int:
+        bounds = self.bounds
+        return int(bounds["edge_end"] - bounds["edge_start"])
+
 
 @dataclass(frozen=True)
 class SceneRows:
@@ -261,6 +271,14 @@ class SceneRows:
         return np.fromiter(
             (row.action_count for row in self.scenes), np.int32, len(self)
         )
+
+    @cached_property
+    def node_counts(self) -> np.ndarray:
+        return np.fromiter((row.node_count for row in self.scenes), np.int64, len(self))
+
+    @cached_property
+    def edge_counts(self) -> np.ndarray:
+        return np.fromiter((row.edge_count for row in self.scenes), np.int64, len(self))
 
     def check_action_support(self) -> None:
         counts = self.action_counts

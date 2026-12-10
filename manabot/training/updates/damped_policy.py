@@ -8,7 +8,8 @@ see docs/learning.md#fidelity-to-the-sources for the fidelity boundary and unres
 
 The minibatch loss is `minibatch_objective`, equation (6) in `updates.objective.damped_policy_loss`
 plus the critic's loss. The learner backpropagates each execution chunk's
-contribution to the logical minibatch.
+contribution to the logical minibatch. Chunks are bounded by rows and, for
+Scene rows, by total graph nodes and edges.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.observation import ACTION_TYPE_DIM
 from manabot.policy.prepare import reference_distribution
 from manabot.policy.spans import ObservationSelection
+from manabot.scene.rows import SceneRows
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.rollout.collection import RolloutBatch
 from manabot.training.updates.decision_weights import (
@@ -151,6 +153,41 @@ def _teacher_targets(
             else:
                 teacher_value_targets = raw_values.squeeze(-1)
         return teacher_logs, teacher_value_targets
+
+
+def _execution_spans(
+    count: int,
+    *,
+    rows: int,
+    nodes: np.ndarray | None = None,
+    edges: np.ndarray | None = None,
+    max_nodes: int,
+    max_edges: int,
+) -> list[tuple[int, int]]:
+    """Greedy contiguous [start, stop) chunks of `count` rows within every limit.
+
+    `nodes` and `edges` are per-row graph sizes, both absent for rows without a
+    graph. A chunk always takes one row, so an oversized row runs alone.
+    """
+    if nodes is None or edges is None:
+        return [(start, min(start + rows, count)) for start in range(0, count, rows)]
+    spans: list[tuple[int, int]] = []
+    start, node_total, edge_total = 0, 0, 0
+    for index, (node_count, edge_count) in enumerate(
+        zip(nodes.tolist(), edges.tolist(), strict=True)
+    ):
+        if index > start and (
+            index - start >= rows
+            or node_total + node_count > max_nodes
+            or edge_total + edge_count > max_edges
+        ):
+            spans.append((start, index))
+            start, node_total, edge_total = index, 0, 0
+        node_total += node_count
+        edge_total += edge_count
+    if count:
+        spans.append((start, count))
+    return spans
 
 
 def update_damped_iteration(
@@ -323,6 +360,9 @@ def update_damped_iteration(
     teacher_targets: dict[int, tuple[Tensor | None, Tensor | None]] | None = (
         {} if teacher_admitted is not None and learning.epochs > 1 else None
     )
+    graphs = batch.observation_selection
+    if not isinstance(graphs, SceneRows):
+        graphs = None
     with track("Minibatches"):
         chunk_rows = min(width, learner.execution_rows or width)
         admitted.admit_rows(training_rows, chunk_rows)
@@ -343,25 +383,32 @@ def update_damped_iteration(
             )
         batches = [rows for rows in np.split(training_rows, boundaries) if rows.size]
         skipped_per_epoch = len(boundaries) + 1 - len(batches)
+        # Every epoch reuses these spans, so teacher targets keep their row groups.
+        batch_spans = [
+            _execution_spans(
+                len(rows),
+                rows=learner.execution_rows or len(rows),
+                nodes=None if graphs is None else graphs.node_counts[rows],
+                edges=None if graphs is None else graphs.edge_counts[rows],
+                max_nodes=learner.execution_nodes,
+                max_edges=learner.execution_edges,
+            )
+            for rows in batches
+        ]
         for epoch in range(learning.epochs):
             health["skipped_steps"] += skipped_per_epoch
-            for logical_rows in batches:
-                execution_rows = learner.execution_rows or len(logical_rows)
-                split = len(logical_rows) > execution_rows
+            for logical_rows, spans in zip(batches, batch_spans, strict=True):
+                split = len(spans) > 1
                 actor_count = int(actor_rows[logical_rows].sum())
                 track_behavior_ratio = (
                     used_learner_weights and health["optimizer_steps"] == 0
                 )
                 weights = logical_weights(normalized, logical_rows, actor_count, device)
                 readback = MinibatchReadback()
-                for offset in range(0, len(logical_rows), execution_rows):
-                    rows_host = logical_rows[offset : offset + execution_rows]
+                for chunk, (start, stop) in enumerate(spans):
+                    rows_host = logical_rows[start:stop]
                     with track("Forward and loss"):
-                        coefficients = (
-                            None
-                            if weights is None
-                            else weights[offset : offset + execution_rows]
-                        )
+                        coefficients = None if weights is None else weights[start:stop]
                         indexes = from_numpy(rows_host, device)
                         minibatch_actions = actions[indexes]
                         minibatch_advantages = advantages[indexes]
@@ -577,9 +624,9 @@ def update_damped_iteration(
                     with failure_tensors(evidence):
                         if split:
                             with observer.rejecting():
-                                learner.accumulate(loss, first=offset == 0)
+                                learner.accumulate(loss, first=chunk == 0)
                         # Clip and Adam stay at the logical boundary, after all contributions.
-                        if offset + execution_rows >= len(logical_rows):
+                        if chunk == len(spans) - 1:
                             norm = learner.step(
                                 loss,
                                 learning.max_grad_norm,
