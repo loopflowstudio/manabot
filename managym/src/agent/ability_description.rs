@@ -4179,7 +4179,7 @@ fn continuous_replacement_description(
     }
 }
 
-/// A chapter number as printed (CR 714.2a).
+/// A chapter number as printed (CR 715.2a).
 fn roman(chapter: u8) -> &'static str {
     match chapter {
         1 => "I",

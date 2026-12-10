@@ -147,7 +147,7 @@ pub struct PermanentData<D: Detail> {
     /// Designations it holds (CR 701.60 suspected, 701.64 harnessed, 723.3
     /// prepared), by lowercase name; an open vocabulary.
     pub designations: Vec<String>,
-    /// Class level (CR 716.2a); `0` means level 1 or not a Class.
+    /// Class level (CR 717.2d); `0` means level 1 or not a Class.
     pub class_level: u8,
     /// Indices of the modes a modal trigger already chose on this permanent
     /// and may not choose again.

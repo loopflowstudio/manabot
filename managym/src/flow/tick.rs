@@ -492,7 +492,7 @@ impl Game {
                 None
             }
             StepKind::Main => {
-                // CR 714.3c — As the precombat main phase begins, the active
+                // CR 715.3c — As the precombat main phase begins, the active
                 // player puts a lore counter on each Saga they control.
                 let active = self.active_player();
                 let events = self

@@ -558,7 +558,7 @@ impl ContentPack {
 
     /// Both faces of a double-faced card use their registered face rows. A
     /// back face is castable from the front of a modal card or a card with
-    /// disturb (CR 702.146a, 712.11); a spell already showing its back face
+    /// disturb (CR 702.146a, 712.8a, 712.8b); a spell already showing its back face
     /// on the stack is that face.
     pub fn spell_definition<'a>(
         &'a self,
@@ -724,7 +724,7 @@ impl ContentPack {
         token_noun(name)
     }
 
-    /// The raw faces `object` transforms between (CR 712.9, 712.10): a
+    /// The raw faces `object` transforms between (CR 712.7): a
     /// double-faced card's (including modal) or a transforming token's (CR 707.8a).
     /// Single-faced copies, melded permanents and face-down permanents have
     /// no accessible second face. Look at the physical object.

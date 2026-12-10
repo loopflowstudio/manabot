@@ -941,3 +941,66 @@ fn cr_601_3_permission_opens_an_opponents_exiled_graveyard_card() {
     assert_eq!(s.game().state[now(&s, bolt)].owner, PlayerId(1));
     s.assert_life(1, 17);
 }
+
+fn creature_chosen_by_an_opponent() -> managym::state::ability::Effect {
+    use managym::state::ability::{Effect, TargetRequirement, TargetSpec};
+    Effect::TargetClause {
+        requirement: TargetRequirement {
+            opponent_chooses: true,
+            ..TargetRequirement::one(TargetSpec::creature())
+        },
+        effects: vec![Effect::gain_life(1)],
+    }
+}
+
+/// CR 601.2c — a spell that says an opponent chooses a target offers that
+/// choice to the opponent.
+#[test]
+#[ignore = "be72cb: opponent_chooses is honored only for activated abilities"]
+fn cr_601_2c_an_opponent_chooses_a_spell_target() {
+    use crate::support::play::cast;
+    use managym::{agent::action::ActionSpaceKind, state::game_object::PlayerId};
+
+    let mut s = five_color_setup(&["Lightning Bolt", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.force_card_in_hand(0, "Lightning Bolt");
+    let spell = crate::support::inspect::owned_card(&s, 0, "Lightning Bolt");
+    s.game_mut().state[spell].spell_effects = vec![creature_chosen_by_an_opponent()];
+    cast(&mut s, "Lightning Bolt");
+
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+}
+
+/// CR 603.3d — the same instruction on a triggered ability.
+#[test]
+#[ignore = "be72cb: opponent_chooses is honored only for activated abilities"]
+fn cr_603_3d_an_opponent_chooses_a_trigger_target() {
+    use crate::support::inspect::card_of;
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            ability::{Ability, Actor, TriggerCondition, TurnStep},
+            game_object::PlayerId,
+        },
+    };
+
+    let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
+    let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    let object = card_of(&s, source);
+    inject_ability(
+        &mut s,
+        object,
+        Ability::Triggered {
+            condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+            intervening_if: None,
+            program: vec![creature_chosen_by_an_opponent()].into(),
+        },
+    );
+    s.advance_to_active_step(0, StepKind::End);
+
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+}

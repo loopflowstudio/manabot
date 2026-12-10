@@ -147,7 +147,12 @@ fn checked_in_schema_is_generated_from_the_rust_authority() {
     let schema = schema_for!(ProtocolV1ConformanceBundle);
     let mut generated = serde_json::to_string_pretty(&schema).expect("schema serializes");
     generated.push('\n');
-    assert_eq!(CHECKED_IN_SCHEMA, generated);
+    assert!(
+        CHECKED_IN_SCHEMA == generated,
+        "protocol/experience-v1.schema.json is stale (doc comments are its descriptions). From the \
+         repository root:\n  cargo run --manifest-path managym/Cargo.toml -p managym \
+         --example export_experience_protocol -- \"$PWD/protocol/experience-v1.schema.json\""
+    );
 }
 
 #[test]

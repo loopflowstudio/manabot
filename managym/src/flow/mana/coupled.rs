@@ -323,7 +323,7 @@ impl<'a> CoupledPayment<'a> {
                 && !object
                     .activated_abilities
                     .iter()
-                    .any(ActivatedAbilityDefinition::is_mana_ability)
+                    .any(ActivatedAbilityDefinition::pays_inline)
                 && object
                     .statics
                     .iter()

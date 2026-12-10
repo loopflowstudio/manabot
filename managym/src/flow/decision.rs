@@ -1282,7 +1282,7 @@ pub enum Decision {
         #[serde(skip_serializing_if = "Option::is_none")]
         walk: Option<Box<SelectionWalk>>,
     },
-    /// Choose cards in their desired top/bottom order (CR 701.26).
+    /// Choose cards in their desired top/bottom order (CR 701.22).
     Scry {
         player: PlayerId,
         /// All inspected cards stay pinned until the whole reorder commits.
@@ -2431,7 +2431,7 @@ impl Game {
                             crate::state::stack_object::StackObject::ActivatedAbility(ability);
                         self.presentation_activated(&ability);
                         self.push_to_stack(ability);
-                        // CR 602.2i: the ability is activated once on the stack and paid for.
+                        // CR 602.2b, 601.2i: the ability is activated once on the stack and paid for.
                         if let Some(event) = loyalty {
                             self.emit(event);
                         }

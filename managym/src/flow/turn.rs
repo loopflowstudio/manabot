@@ -257,7 +257,7 @@ pub struct PlayerTurnHistory {
     /// this player this turn (CR 120.3).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub combat_damage_taken: u32,
-    /// Equip abilities this player activated (CR 702.6a, 602.2i), counted
+    /// Equip abilities this player activated (CR 702.6a, 602.2b), counted
     /// as each is put on the stack.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
@@ -499,7 +499,7 @@ pub struct CombatHitSource {
 /// it was cast as. The profile outlives the appearance: once an Adventure,
 /// Omen or back face leaves the stack, the card shows its front again, but
 /// "if you've cast an instant or sorcery spell this turn" still asks what was
-/// cast (CR 715.3, 702.181, 712.11).
+/// cast (CR 716.3, 702.181, 712.8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RecordedCast {
     pub object: ObjectId,

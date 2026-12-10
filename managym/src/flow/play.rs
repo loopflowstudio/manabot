@@ -157,7 +157,7 @@ impl SpellTargeting {
 
 impl CastChoices {
     /// The printed spell being cast. Once announced, the card on the stack
-    /// already shows that face (CR 601.2a, 712.11b).
+    /// already shows that face (CR 601.2a, 712.8b).
     pub(crate) fn spell(self, object: &Object) -> &Arc<PrintedCharacteristics> {
         let profile = if self.origin.is_some() {
             SpellProfile::Front
@@ -168,7 +168,7 @@ impl CastChoices {
     }
 
     /// The chosen spell's mana value, including X. A transforming back face
-    /// cast with disturb uses its front face's cost (CR 712.8e).
+    /// cast with disturb uses its front face's cost (CR 712.6b).
     pub(crate) fn mana_value(self, card: &Object, face: &PrintedCharacteristics) -> u8 {
         match self.profile {
             SpellProfile::Front => card.mana_value_with_x(self.x),
@@ -207,7 +207,7 @@ impl CastChoices {
 
     /// Apply the answer to the alternative cost at `index`. Taking it
     /// settles alternatives (CR 118.9a); declining offers the next one
-    /// (CR 702.188b). A second alternative is an error, never a silent no-op.
+    /// (CR 601.2b). A second alternative is an error, never a silent no-op.
     pub(crate) fn answer_alternative(
         self,
         index: usize,
@@ -2237,7 +2237,7 @@ impl Game {
 
     /// The alternative costs a cast may take: the printed ones in printed
     /// order, then each functioning grant to the caster in announcement order
-    /// (CR 702.188b), deduplicated by value. Cleave is bound to its face and
+    /// (CR 118.9a, 601.2b), deduplicated by value. Cleave is bound to its face and
     /// never offered here.
     pub(crate) fn alternative_costs(
         &self,
@@ -3037,8 +3037,8 @@ impl Game {
             ));
         }
         if self.activations_prohibited(permanent_id)
-            || (!ability.is_mana_ability()
-                && self.nonmana_activation_prohibited(player, permanent.object))
+            || (self.nonmana_activation_prohibited(player, permanent.object)
+                && !ability.is_mana_ability())
         {
             return Err(AgentError(
                 "its activated abilities can't be activated".into(),
@@ -3484,8 +3484,8 @@ impl Game {
                 .state
                 .zones
                 .contains(self.state.object_of(card), ability.zone.zone(), player)
-            || (!ability.is_mana_ability()
-                && self.nonmana_activation_prohibited(player, self.state.object_of(card)))
+            || (self.nonmana_activation_prohibited(player, self.state.object_of(card))
+                && !ability.is_mana_ability())
         {
             return None;
         }

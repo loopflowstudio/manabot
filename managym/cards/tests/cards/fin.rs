@@ -1108,8 +1108,8 @@ fn ragnarok_restores_both_cards_and_its_owner_orders_them() {
 
 /// Day of Black Sun at X=0 reads each battlefield form's mana value: a
 /// manifested Gray Ogre is a face-down 2/2 with mana value 0 (CR 708.2);
-/// transformed Cecil keeps its front face's 1 (CR 712.8e) and Ragnarok its
-/// two cards' total (CR 712.8g).
+/// transformed Cecil keeps its front face's 1 (CR 712.6d) and Ragnarok its
+/// two cards' total (CR 713.5c).
 #[test]
 fn day_of_black_sun_at_zero_reads_manifest_transform_and_meld_mana_values() {
     use crate::support::{inspect::library_card, play::choose_mode};
@@ -1175,7 +1175,7 @@ fn clone_of_either_cecil_face_is_single_faced() {
         settle(s);
         permanent_of(s, clone).expect("entered")
     };
-    // CR 712.9: a single-faced card copying a front face can't transform.
+    // CR 712.7: a single-faced card copying a front face can't transform.
     let front = clone_cecil(&mut s);
     assert_eq!(shown(&s, front).name, "Cecil, Dark Knight");
     s.game_mut()
@@ -1188,7 +1188,7 @@ fn clone_of_either_cecil_face_is_single_faced() {
         .transform_permanent(cecil, TransformCause::Instruction);
     assert_eq!(shown(&s, cecil).name, "Cecil, Redeemed Paladin");
     assert_eq!(mana_value_seen(&s, cecil), 1);
-    // Copying the back face copies no front face: mana value 0 (CR 712.8e)
+    // Copying the back face copies no front face: mana value 0 (CR 712.6d)
     // and nothing to transform back to.
     let back = clone_cecil(&mut s);
     assert_eq!(shown(&s, back).name, "Cecil, Redeemed Paladin");
@@ -6336,7 +6336,7 @@ fn has_lore_grant_fact(s: &Scenario, label: &str) -> bool {
     })
 }
 
-/// The entry lore counter opens the exiled card (CR 714.3a), the link
+/// The entry lore counter opens the exiled card (CR 715.3a), the link
 /// outlives the Saga for that turn, and later turns need a new counter.
 #[test]
 fn brynhildr_card_is_playable_during_turns_you_put_a_lore_counter() {
@@ -6760,7 +6760,7 @@ fn crystal_fragments_returns_as_alexander_and_prevents_damage_to_your_creatures(
     );
 }
 
-// Release notes: fin/transforming-dfc #8 (CR 712.14a)
+// Release notes: fin/transforming-dfc #8 (CR 712.11a)
 #[test]
 fn single_faced_copy_of_crystal_fragments_stays_exiled() {
     let mut s = five_color_setup(&["Copy Artifact", "Crystal Fragments"]);
@@ -6843,7 +6843,7 @@ fn cast_clive(s: &mut Scenario, accept: bool) {
 }
 
 /// Devotion reads mana symbols: a hybrid symbol counts once (CR 700.5),
-/// while lands, back faces (CR 712.8d) and opponents add nothing.
+/// while lands, back faces (CR 712.6c) and opponents add nothing.
 #[test]
 fn clive_draws_his_controllers_devotion_to_red() {
     let names = [
@@ -7955,7 +7955,7 @@ fn summon_bahamut_mega_flare_counts_a_transformed_permanents_front_face_value() 
     assert_eq!(
         s.life(1),
         20 - (1 + 3),
-        "Cecil's front face keeps 1 (CR 712.8e)"
+        "Cecil's front face keeps 1 (CR 712.6d)"
     );
 }
 
@@ -10822,7 +10822,7 @@ fn town_subtype_has_no_intrinsic_mana_ability() {
     }
 }
 
-// Release notes: fin/transforming-dfc #1–4 (CR 712.8, 202.3b, 204.2)
+// Release notes: fin/transforming-dfc #1–4 (CR 712.6, 202.3b, 204.2)
 #[test]
 fn fin_double_faced_cards_use_the_shown_face_and_front_mana_value() {
     use managym::state::card::PrintedCharacteristics;
@@ -10929,7 +10929,7 @@ fn fin_double_faced_cards_use_the_shown_face_and_front_mana_value() {
     }
 }
 
-// Release notes: fin/transforming-dfc #5 and #7 (CR 712.14)
+// Release notes: fin/transforming-dfc #5 and #7 (CR 712.11a)
 #[test]
 fn double_faced_cards_enter_front_up_unless_instructed_otherwise() {
     let assert_face = |s: &Scenario, card, name, back_up| {
@@ -18510,7 +18510,7 @@ fn can_play_land_from(s: &mut Scenario, object: ObjectId) -> bool {
         .any(|a| matches!(a, Action::PlayLand { object: o, .. } if *o == object))
 }
 
-// Release notes: fin/adventure #1, #2, #4, #6, #8, #9 (CR 716.2a-d, 305.2)
+// Release notes: fin/adventure #1, #2, #4, #6, #8, #9 (CR 716.3a-d, 305.2)
 #[test]
 fn overture_mills_half_then_exiles_jidoor_to_be_played_as_a_land() {
     use managym::state::card::SpellProfile;

@@ -565,6 +565,10 @@ impl ZoneManager {
         &self.battlefield[player.0]
     }
 
+    /// One player's slice of `zone`. The zones players share (battlefield,
+    /// stack, exile, command) are also stored per player, so a slice says
+    /// nothing about order across players. Stack order (CR 405.2) lives in
+    /// `GameState::stack_objects`.
     #[inline]
     pub fn zone_objects(&self, zone: ZoneType, player: PlayerId) -> ZoneObjects<'_> {
         let idx = player.0;

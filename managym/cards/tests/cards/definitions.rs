@@ -1,25 +1,32 @@
 //! Audit the bindings and target slots authored card programs can read.
 
+use managym::flow::modification_has_layer;
 use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::{
     ability::{
         effect_target_requirements, Ability, Actor, Aggregate, CastWindow, Condition, Effect,
         EffectValue, EntryCounters, Modes, ObjectClause, ObjectProperty, ObjectSelector,
-        TargetRelation, TargetRequirement, TriggerCondition, TriggerProgram, TurnStep, ValueNeeds,
+        TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerProgram, TurnStep,
+        ValueNeeds,
     },
     card::{
         ActivatedAbilityDefinition, CardType, DamageTransform, EntryCopyScope,
-        PrintedCharacteristics, ReplacementEffect, Restriction, StaticAbility, StaticRestriction,
-        StaticScope, StaticTypeGrant,
+        MeldResultDefinition, PrintedCharacteristics, ReplacementEffect, Restriction,
+        StaticAbility, StaticContinuous, StaticRestriction, StaticScope, StaticTypeGrant,
     },
     effect::{CopyException, Modification},
+    mana::ManaCost,
     permanent::CounterKind,
     predicate::CardPredicate,
     subtype::subtype_category,
+    walk::{Visitor, Walk},
     zone::{ZoneSet, ZoneType},
 };
 use managym_cards::{catalog, emblem_catalog, managym_card_sets, token_catalog};
 use serde_json::Value;
+use std::any::Any;
+use std::collections::HashMap;
+use std::sync::LazyLock;
 
 /// The JSON walk reaches inset spells, nested grants and effect programs. Slots
 /// identify typed nodes so identical spellings such as Moved are unambiguous.
@@ -426,13 +433,63 @@ fn cost_reduction_can_read_its_source_but_retained_cda_cannot() {
     );
 }
 
-/// The printed characteristics of every card face, token and emblem.
+/// The printed characteristics of every card face, token, emblem and meld
+/// result.
 fn authored_definitions() -> impl Iterator<Item = &'static PrintedCharacteristics> {
+    static MELD_RESULTS: LazyLock<Vec<MeldResultDefinition>> =
+        LazyLock::new(|| (managym_card_sets().meld_results)());
     catalog()
         .iter()
         .flat_map(|card| std::iter::once(&card.printed).chain(card.back_face.as_deref()))
         .chain(token_catalog().iter().map(|token| &token.printed))
         .chain(emblem_catalog().iter().map(|emblem| &emblem.printed))
+        .map(|definition| definition as &PrintedCharacteristics)
+        .chain(MELD_RESULTS.iter().map(|meld| &meld.printed))
+}
+
+/// The rules read CR 605.1a (`is_mana_ability`); the payment engine reads what
+/// it can run inline (`pays_inline`). A card that separates them needs the
+/// engine to resolve that mana ability off the stack first (CR 605.3b).
+#[test]
+fn every_authored_mana_ability_pays_inline() {
+    struct Abilities<'a> {
+        card: &'a str,
+        seen: usize,
+        disagreeing: Vec<String>,
+    }
+    impl Visitor for Abilities<'_> {
+        fn node(&mut self, node: &dyn Any) {
+            let Some(ability) = node.downcast_ref::<ActivatedAbilityDefinition>() else {
+                return;
+            };
+            self.seen += 1;
+            if ability.is_mana_ability() != ability.pays_inline() {
+                self.disagreeing.push(format!(
+                    "{}: costs {:?}, effects {:?}",
+                    self.card, ability.costs, ability.effects
+                ));
+            }
+        }
+    }
+    let mut seen = 0;
+    let mut disagreeing = Vec::new();
+    for definition in authored_definitions() {
+        let mut abilities = Abilities {
+            card: &definition.name,
+            seen: 0,
+            disagreeing: Vec::new(),
+        };
+        definition.walk(&mut abilities);
+        seen += abilities.seen;
+        disagreeing.append(&mut abilities.disagreeing);
+    }
+    assert!(seen > 0);
+    assert!(
+        disagreeing.is_empty(),
+        "is_mana_ability (CR 605.1a) and pays_inline disagree. A mana ability the payment \
+         engine cannot run inline would use the stack, against CR 605.3b:\n{}",
+        disagreeing.join("\n")
+    );
 }
 
 fn unsupported_object_clause_zones(definition: &PrintedCharacteristics) -> Vec<String> {
@@ -2152,6 +2209,204 @@ fn a_target_spec_is_declared_once_on_its_first_reader() {
             audit.findings.iter().any(|f| f.ends_with(message)),
             "{message}: {:?}",
             audit.findings
+        );
+    }
+}
+
+/// Where the engine reads a `Modes` header, which decides the fields it honors.
+#[derive(Clone, Copy, PartialEq)]
+enum ModesReader {
+    /// A spell's first top-level `Modal` (`spell_mode_selection`).
+    Spell,
+    /// A modal trigger (`trigger_mode_selection`).
+    Trigger,
+}
+
+/// The kind of ability a target clause is announced by.
+#[derive(Clone, Copy, PartialEq)]
+enum Announcer {
+    Activation,
+    Trigger,
+}
+
+/// Authored fields the engine accepts and then ignores. A typed node is keyed
+/// by its address; the walk visits an owner before what it owns.
+#[derive(Default)]
+struct SilentFields {
+    modes: HashMap<*const Modes, ModesReader>,
+    announcers: HashMap<*const TargetRequirement, Announcer>,
+    findings: Vec<String>,
+}
+
+impl SilentFields {
+    fn announce(&mut self, ability: &dyn Walk, announcer: Announcer) {
+        struct Clauses<'a>(&'a mut SilentFields, Announcer);
+        impl Visitor for Clauses<'_> {
+            fn node(&mut self, node: &dyn Any) {
+                if let Some(clause) = node.downcast_ref::<TargetRequirement>() {
+                    self.0.announcers.insert(clause, self.1);
+                }
+            }
+        }
+        ability.walk(&mut Clauses(self, announcer));
+    }
+
+    fn modes(&mut self, rule: &Modes) {
+        let reader = self.modes.get(&std::ptr::from_ref(rule)).copied();
+        let spell = reader == Some(ModesReader::Spell);
+        let trigger = reader == Some(ModesReader::Trigger);
+        // Each field that is set, and whether this position's reader honors it.
+        let fields = [
+            ("min", rule.min != 0, spell || trigger),
+            ("up_to", rule.up_to.is_some(), spell || trigger),
+            ("unchosen", rule.unchosen, trigger),
+            ("unchosen_this_turn", rule.unchosen_this_turn, trigger),
+            ("when_kicked", rule.when_kicked.is_some(), spell),
+            ("costs", !rule.costs.is_empty(), spell),
+        ];
+        for (field, set, honored) in fields {
+            if set && !honored {
+                self.findings.push(format!("ignored Modes.{field}"));
+            }
+        }
+    }
+}
+
+impl Visitor for SilentFields {
+    fn node(&mut self, node: &dyn Any) {
+        if let Some(face) = node.downcast_ref::<PrintedCharacteristics>() {
+            if let Some(rule) = face.spell_modes() {
+                self.modes.insert(rule, ModesReader::Spell);
+            }
+        } else if let Some(program) = node.downcast_ref::<TriggerProgram>() {
+            if let TriggerProgram::Modes(rule) = program {
+                self.modes.insert(rule, ModesReader::Trigger);
+            }
+            self.announce(program, Announcer::Trigger);
+        } else if let Some(ability) = node.downcast_ref::<ActivatedAbilityDefinition>() {
+            self.announce(ability, Announcer::Activation);
+        } else if let Some(rule) = node.downcast_ref::<Modes>() {
+            self.modes(rule);
+        } else if let Some(clause) = node.downcast_ref::<TargetRequirement>() {
+            let announcer = self.announcers.get(&std::ptr::from_ref(clause));
+            if clause.opponent_chooses && announcer != Some(&Announcer::Activation) {
+                self.findings
+                    .push("only an activated ability honors opponent_chooses".into());
+            }
+        } else if let Some(printed) = node.downcast_ref::<StaticContinuous>() {
+            for modification in &printed.modifications {
+                if !modification_has_layer(modification) {
+                    self.findings
+                        .push(format!("no layer applies {modification:?}"));
+                }
+            }
+            // CR 604.3a(5).
+            if printed.characteristic_defining && printed.condition.is_some() {
+                self.findings
+                    .push("a characteristic-defining ability has no condition".into());
+            }
+        }
+    }
+}
+
+fn silent_fields(definition: &PrintedCharacteristics) -> Vec<String> {
+    let mut audit = SilentFields::default();
+    definition.walk(&mut audit);
+    audit.findings
+}
+
+#[test]
+fn authored_programs_set_only_fields_the_engine_reads() {
+    let findings: Vec<_> = authored_definitions()
+        .flat_map(|definition| {
+            silent_fields(definition)
+                .into_iter()
+                .map(|finding| format!("{}: {finding}", definition.name))
+        })
+        .collect();
+    assert!(findings.is_empty(), "{}", findings.join("\n"));
+}
+
+#[test]
+fn rejects_modification_without_a_layer_and_a_conditional_cda() {
+    let mut definition = PrintedCharacteristics::default();
+    definition.statics = vec![StaticAbility::Continuous(StaticContinuous {
+        scope: StaticScope::This,
+        condition: Some(Condition::YourTurn),
+        characteristic_defining: true,
+        modifications: vec![Modification::CantGainLife],
+    })];
+    assert_eq!(
+        silent_fields(&definition),
+        [
+            "no layer applies CantGainLife",
+            "a characteristic-defining ability has no condition"
+        ]
+    );
+}
+
+#[test]
+fn rejects_modes_headers_their_position_ignores() {
+    let rule = || Modes {
+        modes: vec![Vec::new()],
+        unchosen: true,
+        costs: vec![ManaCost::default()],
+        ..Modes::default()
+    };
+    let mut spell = PrintedCharacteristics::default();
+    spell.spell_effects = vec![Effect::Modal(rule())];
+    assert_eq!(silent_fields(&spell), ["ignored Modes.unchosen"]);
+
+    let mut trigger = PrintedCharacteristics::default();
+    trigger.abilities = vec![Ability::Triggered {
+        condition: TriggerCondition::Chapter { chapter: 1 },
+        intervening_if: None,
+        program: TriggerProgram::Modes(rule()),
+    }];
+    assert_eq!(silent_fields(&trigger), ["ignored Modes.costs"]);
+
+    // A second `Modal` reaches resolution, which reads the bullets alone.
+    let mut second = PrintedCharacteristics::default();
+    second.spell_effects = vec![
+        Effect::Modal(Modes {
+            modes: vec![Vec::new()],
+            ..Modes::default()
+        }),
+        Effect::Modal(rule()),
+    ];
+    assert_eq!(
+        silent_fields(&second),
+        ["ignored Modes.unchosen", "ignored Modes.costs"]
+    );
+}
+
+#[test]
+fn only_an_activation_may_give_an_opponent_the_target_choice() {
+    let effects = || {
+        vec![Effect::declare_target(TargetRequirement {
+            opponent_chooses: true,
+            ..TargetRequirement::one(TargetSpec::creature())
+        })]
+    };
+    let mut activation = PrintedCharacteristics::default();
+    activation.activated_abilities = vec![ActivatedAbilityDefinition {
+        effects: effects(),
+        ..ActivatedAbilityDefinition::default()
+    }];
+    assert_eq!(silent_fields(&activation), Vec::<String>::new());
+
+    let mut spell = PrintedCharacteristics::default();
+    spell.spell_effects = effects();
+    let mut trigger = PrintedCharacteristics::default();
+    trigger.abilities = vec![Ability::Triggered {
+        condition: TriggerCondition::Chapter { chapter: 1 },
+        intervening_if: None,
+        program: effects().into(),
+    }];
+    for definition in [spell, trigger] {
+        assert_eq!(
+            silent_fields(&definition),
+            ["only an activated ability honors opponent_chooses"]
         );
     }
 }
