@@ -508,7 +508,7 @@ pub fn clear_summoning_sickness(s: &mut Scenario, id: PermanentId) {
     s.game_mut().state.permanents[id]
         .as_mut()
         .expect("permanent")
-        .summoning_sick = false;
+        .without_continuous_control = false;
 }
 
 /// Clear summoning sickness on player 0's first permanent with this name and
@@ -518,7 +518,7 @@ pub fn ready(s: &mut Scenario, name: &str) {
     s.game_mut().state.permanents[source]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     s.game_mut().scenario_refresh_priority().unwrap();
 }
 

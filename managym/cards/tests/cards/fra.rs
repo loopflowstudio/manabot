@@ -78,7 +78,7 @@ fn croaking_counterpart_prepares_unwind_history_without_copy_exceptions() {
     assert_eq!(copies.len(), 2);
     let copy = copies.iter().copied().find(|&copy| copy != first).unwrap();
     let spell = &s.game().state[copy];
-    assert_eq!(spell.kind(), ObjectKind::SpellCopy);
+    assert_eq!(spell.kind(), ObjectKind::Copy);
     assert_eq!(spell.name, "Unwind History");
     assert_eq!(spell.types.types, [CardType::Sorcery].into());
     assert!(!spell.has_subtype("Frog"));
@@ -6008,7 +6008,7 @@ fn uldaros_matches_card_types_and_casts_copies_under_one_budget() {
         .copied()
         .find(|&id| s.game().state[id].name == "Ironheart, Clever Champion")
         .unwrap();
-    assert_eq!(s.game().state[ironheart_copy].kind(), ObjectKind::SpellCopy);
+    assert_eq!(s.game().state[ironheart_copy].kind(), ObjectKind::Copy);
     select_card(&mut s, ironheart_copy);
     assert_eq!(zone_of(&s, ironheart), Some(ZoneType::Exile));
     assert!(offered_cards(&s).is_empty(), "only one mana value remains");
@@ -8235,7 +8235,7 @@ fn winter_convokes_with_a_summoning_sick_creature() {
 
     let mut s = five_color_unfunded_setup(&["Winter, Team Player", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    assert!(permanent(&s, ogre).summoning_sick);
+    assert!(permanent(&s, ogre).without_continuous_control);
     let winter = move_to_hand(&mut s, "Winter, Team Player");
     s.set_player_mana_pool(0, "CCCC");
     cast_card(&mut s, winter);

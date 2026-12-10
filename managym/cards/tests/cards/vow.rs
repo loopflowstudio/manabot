@@ -4230,7 +4230,7 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
         },
         predicate::CardPredicate,
     };
-    let select = |from: ObjectSelector, effects: Vec<Effect>| Effect::SelectCards {
+    let select = |from: ObjectSelector, effects: Vec<Effect>| Effect::SelectObjects {
         distinct_names: false,
         random: false,
         may: false,
@@ -9531,7 +9531,7 @@ fn hiveheart_shaman_excludes_controlled_land_types_including_duals() {
     offered.dedup();
     assert_eq!(offered, ["Island", "Swamp"]);
     // Sampling reads the land types captured as the search began.
-    let Some(managym::flow::decision::Decision::SelectCards {
+    let Some(managym::flow::decision::Decision::SelectObjects {
         from: Some(managym::flow::decision::SelectionDomain::Zone(from)),
         ..
     }) = s

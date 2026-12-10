@@ -49,7 +49,7 @@ fn lightning_strike_any_target_deals_damage_to_creatures_players_planeswalkers_a
                 assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
             } else {
                 let permanent = s.game().state.permanents[victim].as_ref().unwrap();
-                assert!(permanent.damage_history.taken_this_turn());
+                assert!(permanent.history.taken_this_turn());
                 assert_eq!(
                     permanent.damage,
                     if card_type == CardType::Creature {

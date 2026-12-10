@@ -399,7 +399,7 @@ fn two_generations_copy_only_the_manifested_face() {
             !s.game().state.permanents[target]
                 .as_ref()
                 .unwrap()
-                .manifested
+                .entered_face_down
         );
         assert!(managym::cards::content_pack::default_content_pack()
             .object_row(object)

@@ -252,7 +252,7 @@ assert ogre.chosen_modes == []
 | `phased_out` | Phased-out status (CR 110.5, 702.26); card definitions phase permanents out with `Effect::PhaseOut { what }` | `false` | Phases in or leaves the battlefield |
 | `designations` | Open list of permanent designations: `"harnessed"` (CR 701.64a), `"suspected"` (CR 701.60a), `"prepared"` (CR 723.3); duration-bounded `"saddled"` stays a continuous effect until end of turn (CR 702.171b) | `[]` | Leaves the battlefield (or unprepared on cast/effect) |
 | `class_level` | Class enchantment level (`>= 2`; `0` means level 1 or not a Class, CR 717.2b, 717.2d) | `0` | Leaves the battlefield |
-| `chosen_modes` | Zero-based mode indices already chosen for `unchosen` / `unchosen_this_turn` triggers (CR 700.2) | `[]` | Leaves the battlefield (cleanup for `unchosen_this_turn`) |
+| `chosen_modes` | Zero-based mode indices already chosen for `unchosen` / `unchosen_this_turn` triggers (CR 700.2) | `[]` | Leaves the battlefield (next turn for `unchosen_this_turn`, CR 514.3a) |
 
 None of these values are copiable (a Clone copying a suspected or prepared
 permanent starts at defaults), and all reset on zone change (CR 400.7).
@@ -433,7 +433,12 @@ Version 35 stores pending announced mana activations, and version 36 stores
 announced non-mana activated ability definitions and their acquired grant keys
 across X selection, targeting and payment.
 Version 37 includes the preceding turn's cast records and committed
-transformation events.
+transformation events. Version 58 moves once-each-turn activated ability uses
+onto the shared per-turn `AbilityKey` ledger alongside triggered abilities,
+keys per-object spent activations by `(AbilitySet, AbilitySlot)`, drops
+`PermanentLki.from_zone`, and folds legacy delayed, source-damage, and
+zero-counter trigger shapes into `DelayedEvent::Whenever`,
+`DealsDamage { per: Batch }`, and `State(Compare)`.
 Destructuring the state without `..` makes every new field an explicit decision
 in the hash contract. The digest excludes pointers, capacities, timings and
 observation projections. It reads eight draws from a clone of the RNG.
@@ -1554,14 +1559,15 @@ a strict JSON serialization of `managym-state`'s types:
 | `"spend"` | `SpendEffect` | [`mana.rs`](../managym/state/src/mana.rs) |
 | `"scope"` | `PlayScope` | [`permission.rs`](../managym/state/src/permission.rs) |
 
-Two authored-only field renames avoid key collisions with a parent tag or
-flattened struct:
+Authored renames avoid key collisions with a parent tag or flattened struct,
+or keep the card JSON name of a Rust field that was renamed:
 
 | JSON key | Rust field | Why |
 | --- | --- | --- |
 | `then` | `Effect::Repeat.effect` | Avoids colliding with the `"effect"` tag on `Effect`. |
 | `then` | `Effect::OnNthResolutionThisTurn.effect` | Avoids colliding with the `"effect"` tag on `Effect`. |
 | `any_clause_of` | `ObjectClause.any_of` | Avoids colliding with `CardPredicate.any_of` flattened into the same object. |
+| `SelectCards` | `Effect::SelectObjects.from` | Card JSON keeps `"SelectCards"` for the effect now named `SelectObjects`. |
 
 `PrintedCharacteristics` is what a card and a token share: name, cost, types,
 colors, keywords, abilities, text and power/toughness as printed. It is the
@@ -1626,15 +1632,26 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`,
   `Blocks { subject, attacker }`, `BecomesBlocked { subject, by }`,
   `DealsCombatDamage { subject, to, per }` and
-  `DealsDamage { kind, source, to }`, where `per` says whether "one or
-  more" creatures trigger once per batch or once each, and `attackers` says
-  whether the attack is alone or with at least one other creature.
+  `DealsDamage { kind, source, to, per, min_amount }`, where `per` says whether
+  "one or more" creatures trigger once per batch or once each, and `attackers`
+  says whether the attack is alone or with at least one other creature.
   Tetsuko Umezawa, Pursuer checks each blocker's effective power and toughness
   after all blocks are declared. Ingris Stingerquill names each attacker as
   the source of its own damage, so the attacker's lifelink applies.
-  `DealsDamage` fires once per damage event of its `DamageKind` (any,
-  combat or noncombat) to a `DamageRecipientFilter` (a player actor, or
-  anything). Its source is any object, a spell included, matched as it is
+  `DealsDamage` fires once per committed damage event of its `DamageKind` (any,
+  combat or noncombat) to a `DamageRecipientFilter` (a player actor, permanent,
+  or `Any`) by default (`"per": "Object"`, omitted in JSON). Setting
+  `"per": "Batch"` sums all matching simultaneous damage events into a single
+  trigger whose `EffectValue::TriggeringAmount` (and optional `min_amount`
+  check) is the batch total — for example, Olivia's Attendants
+  ([`managym/cards/data/vow.json`](../managym/cards/data/vow.json)) creates
+  one batch of Blood tokens when combat damage splits across multiple blockers:
+
+  ```json
+  {"when": "DealsDamage", "kind": "Any", "source": "This", "to": "Any", "per": "Batch"}
+  ```
+
+  Its source is any object, a spell included, matched as it is
   or last was with its controller ("a source you control" is
   `{"Matching": {"whose": {"controlled_by": "You"}}}`), and the damage
   dealt is "that many". `BecomesTapped` and `BecomesUntapped` fire on a
@@ -1642,6 +1659,23 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   `Game::untap_permanent`, and a stun counter removed instead is no untapping.
   The ability description and learning tokens use the same template for
   each event.
+- Delayed triggers (`Effect::CreateDelayedTrigger`) reuse `TriggerCondition`
+  through `DelayedEvent::Whenever` for step, cast, death, and mana-tap events,
+  keeping `"Dies"` only for exact-object death watchers on the captured
+  permanent (such as Searing Blood). For example, Cityscape Leveler's unearth
+  ([`managym/cards/data/bro.json`](../managym/cards/data/bro.json)) watches
+  the next end step and exiles the captured object:
+
+  ```json
+  {
+    "effect": "CreateDelayedTrigger",
+    "event": {"Whenever": {"when": "BeginningOf", "step": "End", "whose": "AnyPlayer"}},
+    "frequency": "Once",
+    "expiry": "Never",
+    "remember": "Moved",
+    "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+  }
+  ```
 - Separate **possession gates** from **event-time trigger conditions**:
   - When a permanent only *has* a triggered ability while a condition holds ("as
     long as ..., this permanent has 'Whenever...'", Class levels 2/3, or an
@@ -1907,7 +1941,12 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     (`X`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
     `LifeLostThisWay`, `CardsDrawnThisWay`, `StationAmount`, `ManaSpentToCast`,
     `ColorsSpentToCast`, `SpellsCastBeforeTriggering(predicate)`) remain flat
-    variants. Morbid checks whether `TurnCount::CreaturesDied` summed over
+    variants. `TriggeringAmount` binds the amount from damage (including
+    `DealsDamage { per: Batch }` totals), life-gain, life-loss, and
+    counter-placement triggers (for example, Earth Kingdom General gains
+    `TriggeringAmount` life for the +1/+1 counters placed), leaving `X`
+    strictly for CR 107.3 X and explicit `CreateDelayedTrigger::x` captures.
+    Morbid checks whether `TurnCount::CreaturesDied` summed over
     `EachPlayer` this turn is at least 1.
   - **Arithmetic and clamping.** `{"value": "Arithmetic", "op": ..., "left": ..., "right": ...}`
     (`EffectValue::Arithmetic` with
@@ -1940,7 +1979,8 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     learning tokens derive compositionally from one template per piece, so
     new combinations need no new variant.
 - A state trigger (CR 603.8) tests a condition on its source at committed
-  event boundaries. It can fire again after its previous occurrence leaves
+  event boundaries (including zero-counter conditions such as Dark Depths via
+  `State(Compare)`). It can fire again after its previous occurrence leaves
   the stack. Emperor Crocodile triggers when its controller has no other
   creatures.
 
@@ -3719,8 +3759,8 @@ assert_ne!(returned, ogre);
 assert_eq!(game.state.object_of(card), returned);
 assert_eq!(game.state.cards[card].owner, PlayerId(0));
 
-// What the old object was is last known information (CR 608.2h).
-assert_eq!(game.object_lki(ogre).unwrap().from_zone, ZoneType::Battlefield);
+// What the old permanent was is last known information (CR 608.2h, PermanentLki).
+assert_eq!(game.object_lki(ogre).unwrap().controller, PlayerId(0));
 ```
 
 The returned Ogre has no damage, no counters, no Auras and no "until end of
@@ -3836,7 +3876,7 @@ it:
 | Card | CR 108 | `Card` in `GameState::cards`, named by `CardId` | the physical card: owner and definition, for the whole game |
 | Object | CR 109 | `Object` (`state::game_object`) in `GameState::objects`, named by `ObjectId` | one appearance in one zone: its characteristics as printed or copied, its copy effect and its `ObjectKind` |
 | Token | CR 111 | `Object` with `ObjectKind::Token`, from a `TokenDefinition` or a copy effect | no card |
-| Copy of a spell | CR 707.10 | `Object` with `ObjectKind::SpellCopy`, made on the stack | no card |
+| Copy of a spell or card | CR 707.10, 723.3c | `Object` with `ObjectKind::Copy`, made on the stack | no card |
 | Copy of a card | CR 707.12 | none yet; no defined card casts a copy of a card | no card |
 | Permanent | CR 110 | `Permanent`, named by `PermanentId`, beside the object it is | battlefield state: tapped, damage, attachment |
 | Spell | CR 112 | `StackObject::Spell`, beside the object it is | cast choices: targets, X, modes, kicker |
@@ -4201,8 +4241,8 @@ information (CR 608.2h) and the arrival for the next move (CR 400.7).
 ```rust
 let ogre = game.latest_appearance(ogre_id)?;
 let exiled = game.move_appearance(ogre, ZoneType::Exile)?;
-let lki = exiled.departed?.lki(&game)?;
-assert_eq!(lki.from_zone, ZoneType::Battlefield);
+let lki = exiled.departed?.lki(&game)?; // PermanentLki for the departed battlefield permanent
+assert_eq!(lki.object, ogre_id);
 let returned = game.move_appearance(exiled.arrival, ZoneType::Battlefield)?;
 ```
 
@@ -4406,7 +4446,8 @@ battlefield (CR 111.7, 704.5d), a copy of a spell in any zone but the stack, and
 a copy of a card in any zone but the stack or battlefield (CR 704.5e). It keeps
 its kind there; such a token can't return to the battlefield (CR 111.8), exile
 grants skip it, and `flow/sba.rs` removes it by its kind. A selection that
-reads a zone or the cards milled or discarded this way (`Effect::SelectCards`
+reads a zone or the cards milled or discarded this way (`Effect::SelectObjects`,
+authored in card JSON as `"SelectCards"`,
 over `Zone`, `ZoneOf`, `LibraryTop`, `LibraryTopOf`, or `CardsThisWay`) offers
 cards alone; a selection over other objects, such as the token an effect just
 created (`CreatedThisWay`), still offers that token.
@@ -4745,8 +4786,14 @@ engine drops earlier waiting triggers, exiles the stack, and checks state-based
 actions while still in the interrupted step. A required legend choice pauses
 the procedure there. New triggers wait until cleanup, after the active player
 discards and marked damage clears. If a player gets priority in cleanup,
-another cleanup step follows. Combat-only control ends when combat ends.
-Turn-long control applies to every cleanup discard that turn.
+another cleanup step follows (CR 514.3a). "Until end of turn" and "this turn"
+continuous effects end at cleanup (CR 514.2), while the turn itself does not
+roll over until cleanup finishes without priority — so per-permanent turn
+history (`PermanentHistory` flags, `loyalty_activated_this_turn`,
+`chosen_modes_this_turn`) and once-each-turn ability uses stay intact across
+cleanup priority and clear only when the next turn begins. Combat-only control
+ends when combat ends. Turn-long control applies to every cleanup discard that
+turn.
 
 When casting Biogenic Upgrade, choose one, two, or three creatures and announce
 how the three counters divide among them. Each target gets at least one.
@@ -4786,16 +4833,24 @@ the same context keep that snapshot. A resolving frame reads it from its
 stack entry. The last referring trigger releases it when it leaves, and
 `SpellLki` retains the original mana payment.
 
-**Triggered ability identity (CR 603).** An inherited trigger keeps the
-recipient as its source and carries the donor definition (`inherited_from`),
+**Ability identity and use limits (CR 602.5b, 603).** An inherited trigger keeps
+the recipient as its source and carries the donor definition (`inherited_from`),
 donor slot (`ability_index`) and event through placement, copying and
 resolution. Koh, the Face Stealer inheriting Olivia's Attendants shows
 Koh's name and controller and reads `trigger_damage` from Olivia's damage
 condition. Koh's printed triggers have no donor.
 
-- **Per-turn counts.** `AbilityKey` identifies a source incarnation, a printed
-  face or acquired grant, and an ability slot. A limited trigger spends its
-  use when it fires. An optional once-each-turn instruction spends its use
+- **Per-turn and per-object limits.** `AbilityKey` identifies a source
+  incarnation, an `AbilitySet` (`Printed(face)` or `Acquired(grant)`), and an
+  `AbilitySlot` (`Triggered(index)` or `Activated(index)`). Once-each-turn
+  triggered and activated abilities share one per-turn ledger on `TurnState`,
+  which clears only when the turn rolls over (CR 514.3a). Once-per-object
+  activated limits (`once_only`, `exhaust`, `power_up`) record
+  `(AbilitySet, AbilitySlot)` on the permanent. Because marks follow ability
+  identity instead of a position in the effective ability list, an earlier
+  grant expiring or ability loss stripping nonmana abilities never shifts a
+  spent mark onto another ability (CR 602.5b). A limited trigger spends its
+  use when it fires; an optional once-each-turn instruction spends its use
   when taken. Each recipient of a shared grant has its own allowance, and
   Koh gaining Earth Kingdom General's ability again gets a fresh allowance.
   Only a resolving ability advances its resolution count. Delayed and

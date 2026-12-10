@@ -1,8 +1,8 @@
 //! Derives for card-definition AST types: `Walk` (exhaustive child traversal),
 //! `Authoring` (strict JSON) and `CatalogBin` (the binary catalog).
 //!
-//! `Walk` field and variant names follow serde (`rename`, `flatten`, `skip`) so the
-//! names a walk reports match the names `Serialize` emits.
+//! `Walk` type, field and variant names follow serde (`rename`, `flatten`, `skip`)
+//! so the names a walk reports match the names `Serialize` emits.
 
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as Tokens;
@@ -176,7 +176,9 @@ pub fn derive_walk(input: TokenStream) -> TokenStream {
 
 fn expand(input: &DeriveInput) -> syn::Result<Tokens> {
     let name = &input.ident;
-    let owner = name.to_string();
+    let owner = attrs(&input.attrs)?
+        .rename
+        .unwrap_or_else(|| name.to_string());
     let mut generics = input.generics.clone();
     for param in &mut generics.params {
         if let GenericParam::Type(ty) = param {

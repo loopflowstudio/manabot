@@ -6,7 +6,7 @@ use super::{
 use managym::state::{
     effect::{EffectDuration, Modification},
     mana::Mana,
-    permanent::{CounterKind, EntryChoice, Parity},
+    permanent::{CounterKind, ValueChoice, Parity},
 };
 
 pub(super) const STATES: &[State] = &[
@@ -155,7 +155,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
             assert_eq!(game.state[id].name, "Gollum, Riddle Master");
             let gollum = game.state.permanent_of(id).unwrap();
             game.state.permanents[gollum].as_mut().unwrap().chosen =
-                Some(std::sync::Arc::new(EntryChoice::Parity(Parity::Even)));
+                Some(std::sync::Arc::new(ValueChoice::Parity(Parity::Even)));
             "1G"
         }
         _ => return,

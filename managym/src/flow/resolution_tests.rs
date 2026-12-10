@@ -1,6 +1,10 @@
 //! Bounded CR 608.2b witnesses. Synthetic programs isolate resolution semantics;
 //! they do not assert these combinations are reachable in an admitted deck.
 
+use crate::state::ability::Actor;
+use crate::state::ability::TriggerCondition;
+use crate::state::ability::TriggerSubject;
+use crate::state::ability::TurnStep;
 use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::state::permission::{PlayCost, PlayDuration, PlayFace, PlayKeyword, PlayTerms};
 
@@ -25,7 +29,7 @@ use crate::{
         ability::{
             AbilityKey, Aggregate, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
             EffectValue, InlineTrigger, LibraryEnd, ObjectClause, ObjectProperty, ObjectSelector,
-            Program, TargetRequirement, TargetSpec, TriggerEvent, ValueNeeds,
+            Program, TargetRequirement, TargetSpec, TriggerCarrier, ValueNeeds,
         },
         card::{ActivatedAbilityDefinition, CardType, EntryScope, Keyword, Keywords},
         effect::{CopyException, EffectDuration, Modification},
@@ -190,7 +194,10 @@ fn delayed_whenever_can_follow_departure_but_end_step_cannot() {
                     TriggerSubject::This,
                 )))
             } else {
-                DelayedTriggerEvent::EndStep { your_turn: false }
+                DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                    TurnStep::End,
+                    Actor::AnyPlayer,
+                )))
             },
             effects: DelayedEffects::new(vec![Effect::exile(ObjectSelector::This)]),
             remembered: vec![],
@@ -373,7 +380,7 @@ fn departed_spell_is_shared_through_placement_copy_and_reflexive_resolution() {
     let spell = game.state.stack_objects[0].source_object().unwrap();
     let context = Some(Target::StackSpell(spell));
     let copy_program =
-        || InlineTrigger::new(TriggerEvent::Delayed, vec![Effect::CopyTriggeringObject]);
+        || InlineTrigger::new(TriggerCarrier::Delayed, vec![Effect::CopyTriggeringObject]);
     for _ in 0..3 {
         game.enqueue_inline_trigger(source, player, copy_program(), context);
     }
@@ -563,7 +570,10 @@ fn stack(
             departed: None,
             player: None,
             chosen_modes: Vec::new(),
-            inline: Some(Box::new(InlineTrigger::new(TriggerEvent::Delayed, effects))),
+            inline: Some(Box::new(InlineTrigger::new(
+                TriggerCarrier::Delayed,
+                effects,
+            ))),
             acquired: None,
             x: 0,
             spent: Default::default(),
@@ -1159,7 +1169,7 @@ fn counter_spell_cannot_affect_an_ability() {
         player: None,
         chosen_modes: Vec::new(),
         inline: Some(Box::new(InlineTrigger::new(
-            TriggerEvent::Delayed,
+            TriggerCarrier::Delayed,
             vec![Effect::Counter {
                 what: ObjectSelector::target(TargetSpec::spell()),
                 exile_if: None,
@@ -1574,7 +1584,10 @@ fn delayed_capture_survives_placement_and_choice_forks_without_following_reentry
                 vec![Effect::CreateDelayedTrigger {
                     intervening_if: None,
                     x: None,
-                    event: DelayedEvent::EndStep { your_turn: false },
+                    event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                        TurnStep::End,
+                        Actor::AnyPlayer,
+                    ))),
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::Never,
                     remember: Some(ObjectSelector::target(TargetSpec::creature())),
@@ -1682,7 +1695,10 @@ fn delayed_capture_keeps_event_context_and_original_controller_after_source_chan
             vec![Effect::CreateDelayedTrigger {
                 intervening_if: None,
                 x: None,
-                event: DelayedEvent::YouCastSpell(Box::default()),
+                event: DelayedEvent::Whenever(Box::new(TriggerCondition::casts(
+                    Actor::You,
+                    Default::default(),
+                ))),
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::ThisTurn,
                 remember: Some(ObjectSelector::target(TargetSpec::creature())),
@@ -1691,6 +1707,8 @@ fn delayed_capture_keeps_event_context_and_original_controller_after_source_chan
                     Effect::Tap {
                         what: ObjectSelector::Remembered,
                     },
+                    // Reading the triggering spell binds it as context.
+                    Effect::tap(ObjectSelector::Triggering),
                     Effect::gain_life(3),
                 ]
                 .into(),
@@ -1766,7 +1784,10 @@ fn delayed_capture_projects_only_viewer_visible_incarnations() {
             Effect::CreateDelayedTrigger {
                 intervening_if: None,
                 x: None,
-                event: DelayedEvent::EndStep { your_turn: false },
+                event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                    TurnStep::End,
+                    Actor::AnyPlayer,
+                ))),
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::Never,
                 remember: Some(ObjectSelector::Moved),
@@ -1806,7 +1827,10 @@ fn completed_private_capture(player: PlayerId) -> Game {
     let capture = Effect::CreateDelayedTrigger {
         intervening_if: None,
         x: None,
-        event: DelayedEvent::EndStep { your_turn: false },
+        event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+            TurnStep::End,
+            Actor::AnyPlayer,
+        ))),
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::Never,
         remember: Some(ObjectSelector::Selected),
@@ -1816,7 +1840,7 @@ fn completed_private_capture(player: PlayerId) -> Game {
         &mut root,
         Entry::Triggered,
         player,
-        vec![Effect::SelectCards {
+        vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
             random: false,
@@ -1973,7 +1997,7 @@ fn hidden_selection_moved_capture_uses_its_new_zone() {
         &mut root,
         Entry::Triggered,
         player,
-        vec![Effect::SelectCards {
+        vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
             random: false,
@@ -1991,7 +2015,10 @@ fn hidden_selection_moved_capture_uses_its_new_zone() {
                 Effect::CreateDelayedTrigger {
                     intervening_if: None,
                     x: None,
-                    event: DelayedEvent::EndStep { your_turn: false },
+                    event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                        TurnStep::End,
+                        Actor::AnyPlayer,
+                    ))),
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::Never,
                     remember: Some(ObjectSelector::Moved),
@@ -2091,7 +2118,7 @@ fn hidden_selection_from_remembered_keeps_decision_and_child_aliases() {
     let viewer = PlayerId(0);
     let mut root = completed_private_capture(player);
     for trigger in &mut root.state.delayed_triggers {
-        trigger.effects = crate::flow::trigger::DelayedEffects::new(vec![Effect::SelectCards {
+        trigger.effects = crate::flow::trigger::DelayedEffects::new(vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
             random: false,
@@ -2164,7 +2191,7 @@ fn hidden_selection_from_remembered_keeps_decision_and_child_aliases() {
             if selected {
                 assert_eq!(frame.selected, vec![captured]);
             } else {
-                let super::Decision::SelectCards { candidates, .. } =
+                let super::Decision::SelectObjects { candidates, .. } =
                     &branch.state.suspended_decision.as_ref().unwrap().decision
                 else {
                     panic!("selection")
@@ -2240,7 +2267,11 @@ fn copied_island_death_uses_departure_type_for_morbid_and_delayed_watchers() {
     game.state[object].become_copy_of(&original, &[]);
     delay_life_gain(
         &mut game,
-        DelayedEvent::CreatureDies,
+        DelayedEvent::Whenever(Box::new(TriggerCondition::dies(TriggerSubject::matching(
+            Actor::AnyPlayer,
+            CardPredicate::creature(),
+            false,
+        )))),
         DelayedFrequency::Once,
         DelayedExpiry::ThisTurn,
     );
@@ -2262,7 +2293,17 @@ fn copied_island_death_uses_departure_type_for_morbid_and_delayed_watchers() {
 /// These bounded synthetic effects exercise the real resolver and occurrence queue.
 #[test]
 fn delayed_lifetime_composes_frequency_and_expiry_independently() {
-    for event in [DelayedEvent::Upkeep, DelayedEvent::CreatureDies] {
+    for event in [
+        DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+            TurnStep::Upkeep,
+            Actor::AnyPlayer,
+        ))),
+        DelayedEvent::Whenever(Box::new(TriggerCondition::dies(TriggerSubject::matching(
+            Actor::AnyPlayer,
+            CardPredicate::creature(),
+            false,
+        )))),
+    ] {
         for frequency in [DelayedFrequency::Once, DelayedFrequency::EachMatch] {
             for expiry in [DelayedExpiry::ThisTurn, DelayedExpiry::Never] {
                 let (mut game, first, second) = fixture(PlayerId(0));
@@ -2287,7 +2328,15 @@ fn delayed_lifetime_composes_frequency_and_expiry_independently() {
                 for current in [&mut game, &mut fork] {
                     let life = current.state.players[0].life;
                     for subject in [first, second] {
-                        if event == DelayedEvent::CreatureDies {
+                        if event
+                            == DelayedEvent::Whenever(Box::new(TriggerCondition::dies(
+                                TriggerSubject::matching(
+                                    Actor::AnyPlayer,
+                                    CardPredicate::creature(),
+                                    false,
+                                ),
+                            )))
+                        {
                             let object = current.state.permanents[subject].as_ref().unwrap().object;
                             current.move_object(object, ZoneType::Graveyard);
                         } else {
@@ -2330,7 +2379,10 @@ fn delayed_lifetime_no_match_expires_without_firing_next_turn() {
             let (mut game, _, _) = fixture(PlayerId(0));
             delay_life_gain(
                 &mut game,
-                DelayedEvent::EndStep { your_turn: false },
+                DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                    TurnStep::End,
+                    Actor::AnyPlayer,
+                ))),
                 frequency,
                 expiry,
             );
@@ -2352,7 +2404,10 @@ fn delayed_lifetime_countered_first_occurrence_does_not_rearm() {
     let (mut game, _, _) = fixture(PlayerId(0));
     delay_life_gain(
         &mut game,
-        DelayedEvent::Upkeep,
+        DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+            TurnStep::Upkeep,
+            Actor::AnyPlayer,
+        ))),
         DelayedFrequency::Once,
         DelayedExpiry::Never,
     );
@@ -2391,7 +2446,10 @@ fn delayed_lifetime_expiry_preserves_queued_and_stacked_occurrences() {
         let (mut game, _, _) = fixture(PlayerId(0));
         delay_life_gain(
             &mut game,
-            DelayedEvent::EndStep { your_turn: false },
+            DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::End,
+                Actor::AnyPlayer,
+            ))),
             DelayedFrequency::EachMatch,
             DelayedExpiry::ThisTurn,
         );
@@ -3514,7 +3572,7 @@ fn hypothesize_decklist_library_only_search_redraws_unseen_hand_and_manifest() {
             .unwrap();
         let mut search = EffectFrame::new(
             viewer,
-            vec![Effect::SelectCards {
+            vec![Effect::SelectObjects {
                 may: false,
                 distinct_names: false,
                 random: false,
@@ -4169,7 +4227,7 @@ fn destruction_count_survives_a_child_returning_one_of_the_destroyed_creatures()
         player,
         vec![
             Effect::destroy(ObjectSelector::each(ObjectClause::creature())),
-            Effect::SelectCards {
+            Effect::SelectObjects {
                 may: false,
                 distinct_names: false,
                 random: false,
@@ -4841,7 +4899,7 @@ fn selected_cards_bind_exact_objects_and_keep_the_callers_mill_result() {
     for player in [PlayerId(0), PlayerId(1)] {
         let (mut game, _, _) = fixture(player);
         let milled = game.library_top_objects(player, 3);
-        let select = |min, max, effects| Effect::SelectCards {
+        let select = |min, max, effects| Effect::SelectObjects {
             may: false,
             distinct_names: false,
             random: false,
@@ -5682,7 +5740,7 @@ fn hidden_selection_partial_discard_survives_both_samplers_and_divergent_command
         let mut sampled = root.clone();
         sampled.determinize(viewer, 91).unwrap();
         for branch in [&mut materialized, &mut sampled] {
-            let Decision::SelectCards {
+            let Decision::SelectObjects {
                 selected,
                 candidates,
                 pool,
@@ -5769,7 +5827,7 @@ fn hidden_selection_child_and_saved_caller_share_one_sampled_binding() {
     root.run_frame(EffectFrame::new(
         player,
         vec![
-            Effect::SelectCards {
+            Effect::SelectObjects {
                 may: false,
                 distinct_names: false,
                 random: false,
@@ -5972,7 +6030,7 @@ fn hidden_selection_library_commitments_survive_sampling_without_revealing_order
     let mut sampled = root.clone();
     sampled.determinize(viewer, 7).unwrap();
     for mut branch in [sampled, materialized] {
-        let Decision::SelectCards { selected, .. } =
+        let Decision::SelectObjects { selected, .. } =
             &branch.state.suspended_decision.as_ref().unwrap().decision
         else {
             panic!("search retained");
@@ -6136,7 +6194,7 @@ fn hidden_selection_public_entry_is_pinned_through_both_samplers() {
         let entering = root.move_object(entering, zone);
         root.run_frame(EffectFrame::new(
             player,
-            vec![Effect::SelectCards {
+            vec![Effect::SelectObjects {
                 may: false,
                 distinct_names: false,
                 random: false,
@@ -6325,7 +6383,7 @@ fn hidden_selection_foretold_measure_preserves_every_committed_slot() {
         let mut sampled = root.clone();
         sampled.determinize(viewer, seed).unwrap();
         for mut branch in [exact, sampled] {
-            let Decision::SelectCards { selected, .. } =
+            let Decision::SelectObjects { selected, .. } =
                 &branch.state.suspended_decision.as_ref().unwrap().decision
             else {
                 panic!("selection remains pending");
@@ -6580,7 +6638,7 @@ fn hidden_library_top_selection_rereads_candidates_in_a_resampled_prefix() {
     for seed in 0..64 {
         let mut branch = root.clone();
         branch.determinize(viewer, seed).unwrap();
-        let Decision::SelectCards {
+        let Decision::SelectObjects {
             from: Some(SelectionDomain::LibraryTop(_)),
             pool,
             candidates,
@@ -6634,7 +6692,7 @@ fn hidden_hand_slotted_selection_rereads_candidates_in_a_resampled_hand() {
     slots.push(CardPredicate::land());
     root.run_frame(EffectFrame::new(
         player,
-        vec![Effect::SelectCards {
+        vec![Effect::SelectObjects {
             may: true,
             distinct_names: false,
             random: false,
@@ -6655,7 +6713,7 @@ fn hidden_hand_slotted_selection_rereads_candidates_in_a_resampled_hand() {
     for seed in 0..32 {
         let mut branch = root.clone();
         branch.determinize(viewer, seed).unwrap();
-        let Decision::SelectCards { candidates, .. } =
+        let Decision::SelectObjects { candidates, .. } =
             &branch.state.suspended_decision.as_ref().unwrap().decision
         else {
             panic!("a pending hand selection");
@@ -6687,7 +6745,7 @@ fn selection_mana_value_bound_below_zero_admits_no_card() {
         let (mut game, _, _) = fixture(player);
         game.run_frame(EffectFrame::new(
             player,
-            vec![Effect::SelectCards {
+            vec![Effect::SelectObjects {
                 may: false,
                 distinct_names: false,
                 random: false,
@@ -6709,7 +6767,7 @@ fn selection_mana_value_bound_below_zero_admits_no_card() {
             .as_ref()
             .map(|suspended| &suspended.decision);
         assert_eq!(pending.is_some(), offered, "limit {limit}");
-        if let Some(Decision::SelectCards { candidates, .. }) = pending {
+        if let Some(Decision::SelectObjects { candidates, .. }) = pending {
             assert!(!candidates.is_empty());
             assert!(candidates
                 .iter()
@@ -7540,7 +7598,7 @@ fn delayed_trigger_does_not_report_its_sources_printed_slot_zero_count() {
     game.enqueue_inline_trigger(
         AbilitySource::exact(object),
         player,
-        InlineTrigger::new(TriggerEvent::Delayed, vec![Effect::gain_life(1)]),
+        InlineTrigger::new(TriggerCarrier::Delayed, vec![Effect::gain_life(1)]),
         None,
     );
     assert!(game.flush_triggers().is_none());
@@ -7870,7 +7928,7 @@ fn snapshot_constrained_determinize_retry_preserves_live_capture() {
         .unwrap();
     game.run_frame(EffectFrame::new(
         owner,
-        vec![Effect::SelectCards {
+        vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
             random: false,
@@ -8085,7 +8143,7 @@ fn hidden_selection_manifest_fill_leaves_the_committed_library_cards() {
     root.manifest(library, player);
     root.run_frame(EffectFrame::new(
         player,
-        vec![Effect::SelectCards {
+        vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
             random: false,
@@ -8126,7 +8184,7 @@ fn hidden_selection_manifest_fill_leaves_the_committed_library_cards() {
         sampled.determinize(viewer, seed).unwrap();
         for branch in [exact, sampled] {
             assert_eq!(manifest_printing(&branch, player), "Mountain");
-            let Decision::SelectCards { selected, .. } =
+            let Decision::SelectObjects { selected, .. } =
                 &branch.state.suspended_decision.as_ref().unwrap().decision
             else {
                 panic!("selection remains pending");
@@ -8188,7 +8246,7 @@ fn sole_forest_manifest_selecting(card_type: CardType, library: &[&str], picked:
     root.state.players[player.0].known_library.forget_order();
     root.run_frame(EffectFrame::new(
         player,
-        vec![Effect::SelectCards {
+        vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
             random: false,
@@ -8485,7 +8543,7 @@ fn constrained_foretold_deals_match_labeled_library_frequencies() {
     let mut root = foretold_deal_root(1, 2, 1, false);
     root.run_frame(EffectFrame::new(
         owner,
-        vec![Effect::SelectCards {
+        vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
             random: false,
@@ -10309,7 +10367,7 @@ fn full_board_with_four_of_each_emblem_per_seat() {
 
 #[test]
 fn effect_value_reads_chosen_type_before_entry() {
-    use crate::state::permanent::EntryChoice;
+    use crate::state::permanent::ValueChoice;
 
     let controller = PlayerId(0);
     let (mut game, ogre, _) = fixture(PlayerId(1));
@@ -10328,7 +10386,7 @@ fn effect_value_reads_chosen_type_before_entry() {
             &value,
             &frame,
             None,
-            Asker::Entering(object, &EntryChoice::CreatureType("Wizard".into()))
+            Asker::Entering(object, &ValueChoice::CreatureType("Wizard".into()))
         ),
         2
     );
@@ -10337,7 +10395,7 @@ fn effect_value_reads_chosen_type_before_entry() {
             &value,
             &frame,
             None,
-            Asker::Entering(object, &EntryChoice::CreatureType("Giant".into()))
+            Asker::Entering(object, &ValueChoice::CreatureType("Giant".into()))
         ),
         0
     );
@@ -10468,7 +10526,10 @@ fn effect_value_delayed_counter_binds_only_departed_source_properties() {
             vec![Effect::CreateDelayedTrigger {
                 intervening_if: None,
                 x: None,
-                event: DelayedEvent::EndStep { your_turn: false },
+                event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                    TurnStep::End,
+                    Actor::AnyPlayer,
+                ))),
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::Never,
                 remember: None,
@@ -11137,7 +11198,7 @@ fn zone_of_library_search_counts_only_the_controllers_own_library() {
     let search = |game: &mut Game, who: PlayerSelector, target: Option<PlayerId>| {
         let mut frame = EffectFrame::new(
             PlayerId(0),
-            vec![Effect::SelectCards {
+            vec![Effect::SelectObjects {
                 may: false,
                 distinct_names: false,
                 random: false,

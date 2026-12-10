@@ -6,7 +6,7 @@ use crate::{
     cards::content_pack::default_content_pack,
     state::{
         ability::{
-            Ability, ContextRead, Per, TargetRequirement, TriggerCondition, TriggerEvent,
+            Ability, ContextRead, Per, TargetRequirement, TriggerCarrier, TriggerCondition,
             TriggerRule, TurnStep,
         },
         card::{ActivatedAbilityDefinition, CardDefId, PrintedCharacteristics},
@@ -100,11 +100,9 @@ fn trigger_mode(condition: &TriggerCondition) -> Option<&'static str> {
         C::GainsLife { .. } => "LifeGained",
         C::LosesLife { .. } => "LifeLost",
         C::PutsCountersOn { .. } => "CounterAddedOnce",
-        C::SourceDealsDamage
-        | C::SourceDealsCombatDamage
-        | C::DealsCombatDamage { .. }
-        | C::DealsDamage { .. }
-        | C::IsDealtDamage { .. } => "DamageDone",
+        C::DealsCombatDamage { .. } | C::DealsDamage { .. } | C::IsDealtDamage { .. } => {
+            "DamageDone"
+        }
         C::Discards { .. } => "Discarded",
         C::Sacrificed { .. } => "Sacrificed",
         C::PlaysLand { .. } => "LandPlayed",
@@ -122,7 +120,7 @@ fn trigger_mode(condition: &TriggerCondition) -> Option<&'static str> {
 }
 
 pub(super) fn projected_trigger_mode(rule: TriggerRule<'_>) -> Option<&'static str> {
-    let TriggerEvent::Condition(condition) = rule.event else {
+    let TriggerCarrier::Condition(condition) = rule.event else {
         return None;
     };
     let mode = trigger_mode(condition)?;
@@ -183,7 +181,7 @@ impl AbilityRef {
             let event_agrees = if let Some(prowess) = &prowess {
                 rule == prowess.trigger_rule()
             } else {
-                matches!(rule.event, TriggerEvent::Condition(condition) if event_matches(condition, mode))
+                matches!(rule.event, TriggerCarrier::Condition(condition) if event_matches(condition, mode))
             };
             event_agrees && matches(rule)
         });

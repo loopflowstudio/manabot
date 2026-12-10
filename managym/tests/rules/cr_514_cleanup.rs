@@ -104,7 +104,6 @@ fn cr_514_3a_cleanup_grants_priority_after_a_legend_choice() {
 /// CR 514.3a — cleanup priority is still the same turn, so "this turn" facts
 /// about damage taken and abilities used still hold.
 #[test]
-#[ignore = "acf673: cleanup clears turn history before it grants priority"]
 fn cr_514_3a_turn_history_holds_during_cleanup_priority() {
     use crate::support::play::{activate, offers_ability, settle};
     use managym::state::{
@@ -125,7 +124,7 @@ fn cr_514_3a_turn_history_holds_during_cleanup_priority() {
     }];
     let permanent = s.game_mut().state.permanents[ogre].as_mut().unwrap();
     permanent.damage = 1;
-    permanent.damage_history.record_taken();
+    permanent.history.record_taken();
     activate(&mut s, ogre, 0);
     settle(&mut s);
 
@@ -135,10 +134,7 @@ fn cr_514_3a_turn_history_holds_during_cleanup_priority() {
     s.step_action(0);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
 
-    let history = s.game().state.permanents[ogre]
-        .as_ref()
-        .unwrap()
-        .damage_history;
+    let history = s.game().state.permanents[ogre].as_ref().unwrap().history;
     assert!(history.taken_this_turn());
     assert!(!offers_ability(&mut s, ogre, 0));
 }

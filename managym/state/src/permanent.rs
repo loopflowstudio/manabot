@@ -1,8 +1,9 @@
 use smallvec::SmallVec;
 
 use super::{
+    ability::{AbilitySet, AbilitySlot},
     card::{ActivatedAbilityDefinition, Keyword},
-    game_object::{AttachmentTarget, Object, ObjectId, PlayerId, PublicId},
+    game_object::{AttachmentTarget, Object, ObjectId, PlayerId, PublicId, Timestamp},
 };
 
 /// Counter kinds the engine knows (CR 122). A new kind is one variant here.
@@ -393,7 +394,8 @@ fn serialize_spell_entry<S: serde::Serializer>(
 
 /// The answer belonging to this battlefield incarnation (CR 614.12a).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, crate::walk::Walk)]
-pub enum EntryChoice {
+#[serde(rename = "EntryChoice")]
+pub enum ValueChoice {
     Color(crate::mana::Color),
     CreatureType(String),
     CardName(String),
@@ -439,7 +441,7 @@ impl Parity {
 
 /// History that survives removing marked damage or untapping.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct PermanentDamageHistory(u8);
+pub struct PermanentHistory(u8);
 
 #[derive(Clone, Copy, Debug, strum::EnumIter)]
 #[repr(u8)]
@@ -450,7 +452,7 @@ pub enum PermanentHistoryFlag {
     TappedThisTurn = 8,
 }
 
-impl PermanentDamageHistory {
+impl PermanentHistory {
     const THIS_TURN: u8 = PermanentHistoryFlag::TakenThisTurn as u8
         | PermanentHistoryFlag::DealtThisTurn as u8
         | PermanentHistoryFlag::TappedThisTurn as u8;
@@ -517,7 +519,7 @@ impl PermanentDamageHistory {
     }
 }
 
-impl serde::Serialize for PermanentDamageHistory {
+impl serde::Serialize for PermanentHistory {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
         let mut map = serializer.serialize_map(None)?;
@@ -618,15 +620,15 @@ impl crate::walk::Walk for PermanentDesignations {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct Permanent {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub chosen: Option<std::sync::Arc<EntryChoice>>,
+    pub chosen: Option<std::sync::Arc<ValueChoice>>,
     /// Number of transformations of this incarnation (CR 701.27g).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub transforms: u32,
     /// Entered by manifest: the permanent's public id stays its viewer id
     /// through reveal, never the deck-order id of the card it hid. Whether
     /// it is face down now is `Object::is_face_down`.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub manifested: bool,
+    #[serde(rename = "manifested", skip_serializing_if = "std::ops::Not::not")]
+    pub entered_face_down: bool,
     pub id: PublicId,
     #[serde(rename = "card")]
     pub object: ObjectId,
@@ -650,16 +652,17 @@ pub struct Permanent {
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub chosen_modes: u8,
     /// Mode indices chosen by "hasn't been chosen this turn" triggers; turn
-    /// history like `activated_this_turn`, cleared in cleanup.
+    /// history, cleared when the turn rolls over.
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub chosen_modes_this_turn: u8,
-    pub summoning_sick: bool,
+    #[serde(rename = "summoning_sick")]
+    pub without_continuous_control: bool,
     pub damage: i32,
     /// Whether a source with deathtouch dealt damage since the last SBA check
     /// (CR 704.5h). Unlike marked damage, this expires at that check.
     pub deathtouch_damage: bool,
     #[serde(flatten)]
-    pub damage_history: PermanentDamageHistory,
+    pub history: PermanentHistory,
     /// Turn of this battlefield entry. Zero denotes pregame entry.
     #[serde(default, skip_serializing_if = "crate::is_zero")]
     pub entry_turn: u32,
@@ -671,11 +674,11 @@ pub struct Permanent {
     /// Keyword-counter timestamps, renewed on additions (CR 613.7c).
     /// An unmapped counter entered with the permanent at timestamp `id`.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub keyword_counter_timestamps: std::collections::BTreeMap<CounterKind, PublicId>,
+    pub keyword_counter_timestamps: std::collections::BTreeMap<CounterKind, Timestamp>,
     /// Its timestamp (CR 613.7d/e): when it entered, renewed when an Aura or
     /// Equipment becomes attached. Static abilities apply in this order among
     /// continuous-effect records.
-    pub timestamp: PublicId,
+    pub timestamp: Timestamp,
     pub attacking: bool,
     /// Present only when a spell resolved into this permanent. Forks share it.
     #[serde(flatten, serialize_with = "serialize_spell_entry")]
@@ -685,16 +688,12 @@ pub struct Permanent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::game_object::exact")]
     pub attached_to: Option<AttachmentTarget>,
-    /// Once-per-object abilities (indices into the effective activated
-    /// abilities) this object has activated; a new object starts fresh
-    /// (CR 400.7). Power-up indices repeat once per activation so
+    /// Once-per-object abilities this object has activated; a new object
+    /// starts fresh (CR 400.7). The object is the source of each, so no source
+    /// is stored. Power-up entries repeat once per activation so
     /// extra-activation grants (e.g. Wonder Man) can count uses.
-    #[serde(rename = "exhausted", skip_serializing_if = "<[usize]>::is_empty")]
-    pub spent_abilities: Box<[usize]>,
-    /// "Once each turn" abilities this object has activated this turn,
-    /// cleared at cleanup.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub activated_this_turn: Vec<usize>,
+    #[serde(rename = "exhausted", skip_serializing_if = "<[_]>::is_empty")]
+    pub spent_abilities: Box<[(AbilitySet, AbilitySlot)]>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub loyalty_activated_this_turn: bool,
 }
@@ -736,14 +735,19 @@ impl Permanent {
 
     /// Whether this object has used up the ability: a once-per-object
     /// ability ever (CR 702.177a, 602.5b), "once each turn" already this
-    /// turn (CR 602.5b).
+    /// turn (CR 602.5b), which the turn ledger records.
     pub fn activation_used(
         &self,
-        index: usize,
+        identity: (AbilitySet, AbilitySlot),
         ability: &ActivatedAbilityDefinition,
         limits: ActivationLimits,
+        used_this_turn: bool,
     ) -> bool {
-        let spent = self.spent_abilities.iter().filter(|&&i| i == index).count();
+        let spent = self
+            .spent_abilities
+            .iter()
+            .filter(|&&used| used == identity)
+            .count();
         if ability.restrictions.power_up && limits.power_up_barred {
             return true;
         }
@@ -757,28 +761,29 @@ impl Permanent {
                 || ability.restrictions.power_up
                 || (ability.restrictions.exhaust && !limits.reuse_exhaust))
                 && spent >= allowed)
-            || (ability.restrictions.once_each_turn && self.activated_this_turn.contains(&index))
+            || (ability.restrictions.once_each_turn && used_this_turn)
     }
 
-    /// Record an activation against the ability's use limits.
-    pub fn record_activation(&mut self, index: usize, ability: &ActivatedAbilityDefinition) {
+    /// Record an activation against the ability's per-object use limits.
+    pub fn record_activation(
+        &mut self,
+        identity: (AbilitySet, AbilitySlot),
+        ability: &ActivatedAbilityDefinition,
+    ) {
         self.loyalty_activated_this_turn |= ability.loyalty_cost().is_some();
         if ability.restrictions.once_per_object()
-            && (ability.restrictions.power_up || !self.spent_abilities.contains(&index))
+            && (ability.restrictions.power_up || !self.spent_abilities.contains(&identity))
         {
             let mut spent = std::mem::take(&mut self.spent_abilities).into_vec();
-            spent.push(index);
+            spent.push(identity);
             spent.sort_unstable();
             self.spent_abilities = spent.into_boxed_slice();
-        }
-        if ability.restrictions.once_each_turn {
-            self.activated_this_turn.push(index);
         }
     }
 
     pub fn chosen_opponent(&self) -> Option<PlayerId> {
         match self.chosen.as_deref() {
-            Some(EntryChoice::Opponent(player)) => Some(*player),
+            Some(ValueChoice::Opponent(player)) => Some(*player),
             _ => None,
         }
     }
@@ -795,7 +800,7 @@ impl Permanent {
         Self {
             chosen: None,
             transforms: 0,
-            manifested: false,
+            entered_face_down: false,
             id,
             object: object_id,
             controller: object.owner,
@@ -809,19 +814,18 @@ impl Permanent {
             // CR 302.6: control since the turn began, whatever the
             // permanent is now; `permanent_can_tap` reads whether it is a
             // creature without haste when that matters.
-            summoning_sick: true,
+            without_continuous_control: true,
             damage: 0,
             deathtouch_damage: false,
-            damage_history: PermanentDamageHistory::default(),
+            history: PermanentHistory::default(),
             entry_turn: 0,
-            timestamp: id,
+            timestamp: Timestamp::entered_at(id),
             counters: Counters::default(),
             keyword_counter_timestamps: Default::default(),
             attacking: false,
             spell_entry: Default::default(),
             attached_to: None,
             spent_abilities: Default::default(),
-            activated_this_turn: Vec::new(),
             loyalty_activated_this_turn: false,
         }
     }
@@ -857,7 +861,7 @@ impl Permanent {
 
     pub fn tap(&mut self) {
         self.tapped = true;
-        self.damage_history.record_tapped();
+        self.history.record_tapped();
     }
 
     pub fn clear_damage(&mut self) {
@@ -868,15 +872,21 @@ impl Permanent {
     pub fn take_damage(&mut self, amount: i32) {
         self.damage += amount;
         if amount > 0 {
-            self.damage_history.record_taken();
+            self.history.record_taken();
         }
     }
 
-    /// "Once each turn" limits and "dealt damage this turn" reset in the
-    /// cleanup step.
+    /// Whether any of this permanent's "this turn" facts is set.
+    pub fn has_turn_history(&self) -> bool {
+        self.loyalty_activated_this_turn
+            || self.history.any_this_turn()
+            || self.chosen_modes_this_turn != 0
+    }
+
+    /// "This turn" facts end with the turn, not in the cleanup step: cleanup
+    /// can grant priority and repeat first (CR 514.3a).
     pub fn clear_turn_history(&mut self) {
-        self.damage_history.clear_turn();
-        self.activated_this_turn.clear();
+        self.history.clear_turn();
         self.loyalty_activated_this_turn = false;
         self.chosen_modes_this_turn = 0;
     }
@@ -944,7 +954,7 @@ pub struct ActivationLimits {
     pub power_up_barred: bool,
 }
 
-impl crate::walk::Walk for PermanentDamageHistory {
+impl crate::walk::Walk for PermanentHistory {
     fn walk(&self, v: &mut dyn crate::walk::Visitor) {
         v.node(self);
     }

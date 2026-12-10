@@ -24,7 +24,7 @@ use crate::{
             ReplacementZone, Restriction, Skipped, StaticAbility,
         },
         effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
-        game_object::{ObjectId, PermanentId, PlayerId},
+        game_object::{ObjectId, PermanentId, PlayerId, Timestamp},
         mana::Color,
         permanent::Permanent,
     },
@@ -99,7 +99,7 @@ impl Game {
         };
         let changes_control = modification == Modification::Control;
         let source = source.and_then(|object| self.observed_source_definition(object));
-        let timestamp = self.state.id_gen_mut().next_id();
+        let timestamp = self.state.id_gen_mut().next_timestamp();
         let pt_delta = self
             .presentation
             .is_some()
@@ -151,7 +151,7 @@ impl Game {
         controller: PlayerId,
         modification: Modification,
     ) {
-        let timestamp = self.state.id_gen_mut().next_id();
+        let timestamp = self.state.id_gen_mut().next_timestamp();
         self.push_effects([ContinuousEffect {
             timestamp,
             source: None,
@@ -175,7 +175,7 @@ impl Game {
         let Some(object) = self.permanent_object(permanent_id) else {
             return;
         };
-        let timestamp = self.state.id_gen_mut().next_id();
+        let timestamp = self.state.id_gen_mut().next_timestamp();
         let source = source.and_then(|object| self.observed_source_definition(object));
         let modifications = [
             Modification::BecomeCreature,
@@ -200,7 +200,7 @@ impl Game {
     /// untap step. Each exert is its own record; all end at that step
     /// (CR 701.43b).
     pub(super) fn exert_permanent(&mut self, object: ObjectId, player: PlayerId) {
-        let timestamp = self.state.id_gen_mut().next_id();
+        let timestamp = self.state.id_gen_mut().next_timestamp();
         let source = self.observed_source_definition(object);
         self.push_effects([ContinuousEffect {
             timestamp,
@@ -397,7 +397,7 @@ impl Game {
                 .permanent
                 .and_then(|id| self.state.permanents[id].as_ref())
                 .map_or_else(
-                    || self.state[source.object].id,
+                    || Timestamp::entered_at(self.state[source.object].id),
                     |permanent| permanent.timestamp,
                 );
             changes.push((timestamp, change));

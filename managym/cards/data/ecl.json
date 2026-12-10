@@ -5189,7 +5189,7 @@
           {"effect": "Move", "what": "Targets", "to": "Exile"},
           {
             "effect": "CreateDelayedTrigger",
-            "event": {"EndStep": {}},
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
             "frequency": "Once",
             "expiry": "Never",
             "remember": "Moved",

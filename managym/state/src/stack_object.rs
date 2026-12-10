@@ -1,6 +1,8 @@
 use super::ability::Effect;
 use super::card::{AbilityGrant, CardDefId};
-use super::game_object::{AbilitySource, Exact, ObjectId, ObjectLki, PlayerId, PublicId, Target};
+use super::game_object::{
+    AbilitySource, Exact, ObjectId, PermanentLki, PlayerId, PublicId, Target,
+};
 use crate::binding::ObjectBinding;
 use crate::card::SpellProfile;
 use crate::payment::PaymentReceipt;
@@ -221,7 +223,7 @@ pub struct TriggeredAbilityOnStack {
     pub controller: PlayerId,
     #[serde(flatten)]
     pub source_identity: Option<AbilitySource>,
-    pub source_lki: Option<std::sync::Arc<ObjectLki>>,
+    pub source_lki: Option<std::sync::Arc<PermanentLki>>,
     #[serde(
         rename = "source_card_registry_key",
         skip_serializing_if = "Option::is_none"
@@ -437,16 +439,16 @@ impl StackObject {
 
 impl TriggeredAbilityOnStack {
     pub fn ability_key(&self) -> Option<crate::ability::AbilityKey> {
-        use crate::ability::{AbilityKey, AbilitySet, TriggerEvent};
+        use crate::ability::{AbilityKey, AbilitySet, AbilitySlot, TriggerCarrier};
         let set = match self.inline.as_deref().map(|inline| &inline.event) {
             None => AbilitySet::Printed(self.source_definition_id?),
-            Some(TriggerEvent::Condition(_)) => AbilitySet::Acquired(self.acquired?),
-            Some(TriggerEvent::Delayed | TriggerEvent::Reflexive) => return None,
+            Some(TriggerCarrier::Condition(_)) => AbilitySet::Acquired(self.acquired?),
+            Some(TriggerCarrier::Delayed | TriggerCarrier::Reflexive) => return None,
         };
         Some(AbilityKey {
             source: self.source_object()?,
             set,
-            index: self.ability_index,
+            slot: AbilitySlot::Triggered(self.ability_index),
         })
     }
 

@@ -150,7 +150,7 @@ impl Projection<'_> {
         }
         let record = self.game.state.entry_object(object);
         let mut data = self.live_frame(object, record, record.keywords);
-        data.is_token = matches!(record.kind(), ObjectKind::Token | ObjectKind::SpellCopy).into();
+        data.is_token = matches!(record.kind(), ObjectKind::Token | ObjectKind::Copy).into();
         data.face_down =
             (zone == Some(ZoneType::Exile) && self.game.is_face_down_in_exile(object)).into();
         let node = self.zone_card(
@@ -263,7 +263,7 @@ impl Projection<'_> {
                         }
                     }
                 }
-                Decision::SelectCards {
+                Decision::SelectObjects {
                     origin: SelectionOrigin::OutsideGame,
                     selected,
                     player,

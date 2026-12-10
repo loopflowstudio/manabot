@@ -228,7 +228,7 @@ fn untap(mut env: Env) -> Env {
     let game = env.fixture_game_mut();
     for permanent in game.state.permanents.iter_mut().flatten() {
         permanent.tapped = false;
-        permanent.summoning_sick = false;
+        permanent.without_continuous_control = false;
     }
     env.scenario_refresh().unwrap();
     env

@@ -297,14 +297,14 @@ fn wildborn_preserver_pays_x_for_x_counters_when_a_non_human_creature_enters() {
             assert_eq!(counters_of(s, preserver, CounterKind::PlusOnePlusOne), 0);
             crate::support::play::stack_departures(s);
             assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
-            use managym::state::{ability::TriggerEvent, stack_object::StackObject};
+            use managym::state::{ability::TriggerCarrier, stack_object::StackObject};
             let [StackObject::TriggeredAbility(trigger)] = s.game().state.stack_objects.as_slice()
             else {
                 panic!("expected the separate payment trigger for auto={auto}");
             };
             assert!(matches!(
                 trigger.inline.as_ref().map(|rule| &rule.event),
-                Some(TriggerEvent::Reflexive)
+                Some(TriggerCarrier::Reflexive)
             ));
             settle(s);
         };

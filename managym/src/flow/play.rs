@@ -12,7 +12,7 @@
 // this card from your graveyard").
 
 use super::history_reads::PlayerHistoryFact;
-use crate::state::ability::AbilitySet;
+use crate::state::ability::{AbilityKey, AbilitySet};
 use crate::state::card::{EntryScope, ManaPaymentAssist, ReplacementEffect};
 use smallvec::SmallVec;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
@@ -46,11 +46,11 @@ use crate::{
         },
         effect::{CopyException, Modification},
         game_object::{
-            AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, PublicId, Target,
+            AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, Target, Timestamp,
         },
         mana::{Color, ManaCost, ManaSpending, SpellSnapshot, SpendingContext, SpendingObject},
         payment::{How, PaymentReceipt, Toward},
-        permanent::CounterKind,
+        permanent::{ActivationLimits, CounterKind, Permanent},
         permission::{
             LeaveStack, PlayCost, PlayFace, PlayKeyword, PlayLimit, PlayScope, PlayTerms,
         },
@@ -2174,7 +2174,7 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
-    ) -> impl Iterator<Item = PublicId> + '_ {
+    ) -> impl Iterator<Item = Timestamp> + '_ {
         self.player_effects(player)
             .filter_map(move |effect| match &effect.modification {
                 Modification::NextSpellFree(predicate)
@@ -3148,7 +3148,7 @@ impl Game {
         if !self.can_pay_ability_counters(player, permanent_id, ability) {
             return Err(AgentError("cannot pay counter cost".into()));
         }
-        if permanent.activation_used(ability_index, ability, self.activation_limits(player)) {
+        if self.activation_used(permanent, ability, self.activation_limits(player)) {
             return Err(AgentError("ability was already activated".into()));
         }
         if ability.taps_source() && !self.permanent_can_pay_tap_cost(permanent_id) {
@@ -3222,6 +3222,45 @@ impl Game {
                 0,
             )
         })
+    }
+
+    /// Whether `permanent` has used up `ability` (CR 602.5b).
+    pub(crate) fn activation_used(
+        &self,
+        permanent: &Permanent,
+        ability: &ActivatedAbilityDefinition,
+        limits: ActivationLimits,
+    ) -> bool {
+        let key = self.activation_key(permanent, ability);
+        let used_this_turn = ability.restrictions.once_each_turn && self.once_each_turn_spent(key);
+        permanent.activation_used((key.set, key.slot), ability, limits, used_this_turn)
+    }
+
+    pub(crate) fn activation_key(
+        &self,
+        permanent: &Permanent,
+        ability: &ActivatedAbilityDefinition,
+    ) -> AbilityKey {
+        let face = self.state[permanent.object].definition_id;
+        AbilityKey::for_activation(permanent.object, face, ability)
+    }
+
+    /// Record an activation against the ability's use limits. A source that
+    /// left as a cost is a new object afterwards and records nothing.
+    pub(crate) fn record_activation(
+        &mut self,
+        permanent_id: PermanentId,
+        ability: &ActivatedAbilityDefinition,
+    ) {
+        let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
+            return;
+        };
+        let key = self.activation_key(permanent, ability);
+        self.state
+            .record_activation(permanent_id, (key.set, key.slot), ability);
+        if ability.restrictions.once_each_turn {
+            self.spend_once_each_turn(key);
+        }
     }
 
     /// CR 702.177b checks the start of the announcement, before paying any costs.
@@ -3747,8 +3786,7 @@ impl Game {
             }
             self.tap_permanent(permanent_id, false);
         }
-        self.state
-            .record_activation(permanent_id, ability_index, &ability);
+        self.record_activation(permanent_id, &ability);
 
         let id = self.state.id_gen_mut().next_id();
         self.coverage_activated(id, source_object, ability_index, &ability);

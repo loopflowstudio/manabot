@@ -2228,7 +2228,7 @@ fn elven_passage_fetches_a_tapped_basic_and_untaps_it_when_an_elf_is_beheld() {
             // The printed ability has no response window after beholding.
             // Insert a type change before its untap to exercise CR 701.4b.
             let source = card_of(&s, passage);
-            let Effect::SelectCards { effects, .. } =
+            let Effect::SelectObjects { effects, .. } =
                 &mut s.game_mut().state[source].activated_abilities[0].effects[0]
             else {
                 panic!("expected the land search");
@@ -6720,7 +6720,7 @@ fn elrond_draws_once_for_creature_mana_abilities_and_returns_two_exiled_permanen
         s.game_mut().state.permanents[id]
             .as_mut()
             .unwrap()
-            .summoning_sick = false;
+            .without_continuous_control = false;
     };
     ready(&mut s, elves);
     // The Elves' mana ability pays for another Elves: Elrond draws once
@@ -6992,7 +6992,7 @@ fn gollum_parity_counts_x_on_the_stack_and_spends_each_mode_once() {
     use managym::agent::action::Action;
     use managym::cards::tokens::TokenKind::Variant;
     use managym::state::{
-        permanent::{EntryChoice, Parity},
+        permanent::{Parity, ValueChoice},
         player::ManaPayment,
     };
 
@@ -7025,7 +7025,7 @@ fn gollum_parity_counts_x_on_the_stack_and_spends_each_mode_once() {
             .unwrap()
             .chosen
             .as_deref(),
-        Some(&EntryChoice::Parity(Parity::Even))
+        Some(&ValueChoice::Parity(Parity::Even))
     );
 
     // The opponent's Gollum chose even; player 0 casts into it.
@@ -7033,7 +7033,7 @@ fn gollum_parity_counts_x_on_the_stack_and_spends_each_mode_once() {
     s.game_mut().state.permanents[gollum]
         .as_mut()
         .unwrap()
-        .chosen = Some(std::sync::Arc::new(EntryChoice::Parity(Parity::Even)));
+        .chosen = Some(std::sync::Arc::new(ValueChoice::Parity(Parity::Even)));
     s.game_mut().state.players[0].life = 20;
     s.game_mut().state.players[1].life = 20;
     let modes_offered = |s: &crate::support::game::Scenario| -> Vec<usize> {
@@ -12050,7 +12050,7 @@ fn a_copied_concerted_care_disappears_in_exile_without_another_bofur() {
         });
     }
     let copy = top_spell(&s).object;
-    assert_eq!(s.game().state[copy].kind(), ObjectKind::SpellCopy);
+    assert_eq!(s.game().state[copy].kind(), ObjectKind::Copy);
     assert_eq!(s.game().state[copy].name, "Concerted Care");
     resolve_top(&mut s);
     assert!(s.game().state.events.iter().any(|event| matches!(

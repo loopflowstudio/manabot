@@ -172,7 +172,7 @@
           {"effect": "CreateTokenCopy", "of": "This", "exceptions": [{"AddKeywords": ["haste"]}]},
           {
             "effect": "CreateDelayedTrigger",
-            "event": {"EndStep": {}},
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
             "frequency": "Once",
             "expiry": "Never",
             "remember": "CreatedThisWay",
