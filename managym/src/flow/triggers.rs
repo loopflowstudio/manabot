@@ -1050,9 +1050,6 @@ impl Game {
         events: &[GameEvent],
         departure_sources: &[TriggerSourceSnapshot],
     ) {
-        if !self.trigger_index().watches(EventKind::CardsExiled) && departure_sources.is_empty() {
-            return;
-        }
         let cards: Vec<_> = events
             .iter()
             .filter_map(|event| match event {

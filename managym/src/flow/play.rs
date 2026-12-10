@@ -3491,19 +3491,10 @@ impl Game {
         &self,
         object: ObjectId,
     ) -> impl Iterator<Item = &ActivatedAbilityDefinition> {
-        self.state[object].activated_abilities.iter().chain(
-            self.state
-                .effects
-                .on(object)
-                .filter_map(|record| match &record.modification {
-                    Modification::GrantActivated(ability)
-                        if ability.zone != ActivationZone::Battlefield =>
-                    {
-                        Some(ability.as_ref())
-                    }
-                    _ => None,
-                }),
-        )
+        self.state[object]
+            .activated_abilities
+            .iter()
+            .chain(self.state.effects.card_abilities_on(object))
     }
 
     /// The ability at `ability_index` of `card` when the card is in the

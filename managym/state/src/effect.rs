@@ -22,8 +22,8 @@ use std::{collections::BTreeMap, sync::Arc};
 use super::{
     ability::{Ability, EffectValue},
     card::{
-        ActivatedAbilityDefinition, CardDefId, CardType, Keywords, PrintedCharacteristics,
-        ReplacementEffect, Restriction, StaticAbility,
+        ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, Keywords,
+        PrintedCharacteristics, ReplacementEffect, Restriction, StaticAbility,
     },
     cost_modification::{CostChange, ManaAmount},
     game_object::{CopiableValues, ObjectId, PlayerId, PublicId},
@@ -1051,6 +1051,7 @@ struct EffectRecordsInner {
     /// Four SpellCostRecord bits per player.
     spell_cost_bits: u8,
     has_copy: bool,
+    has_card_ability: bool,
     has_replacement: bool,
 }
 
@@ -1080,6 +1081,11 @@ impl EffectRecordsInner {
         }
         match record.modification {
             Modification::Copy(_) => self.has_copy = true,
+            Modification::GrantActivated(ref ability)
+                if ability.zone != ActivationZone::Battlefield =>
+            {
+                self.has_card_ability = true;
+            }
             Modification::Restriction(kind) => self.restriction_bits |= kind.bit(),
             Modification::Replacement(_) => self.has_replacement = true,
             _ => {}
@@ -1153,6 +1159,29 @@ impl EffectRecords {
             .rev()
             .find_map(|record| match &record.modification {
                 Modification::Copy(values) => Some((values.as_ref(), record.timestamp)),
+                _ => None,
+            })
+    }
+
+    /// Activated abilities granted to this card that function outside the
+    /// battlefield, in timestamp order.
+    #[inline]
+    pub fn card_abilities_on(
+        &self,
+        object: ObjectId,
+    ) -> impl Iterator<Item = &ActivatedAbilityDefinition> {
+        self.inner
+            .as_deref()
+            .filter(|inner| inner.has_card_ability)
+            .and_then(|inner| Some((inner, inner.by_object.get(&object)?)))
+            .into_iter()
+            .flat_map(|(inner, indices)| indices.iter().map(|&index| &inner.records[index]))
+            .filter_map(|record| match &record.modification {
+                Modification::GrantActivated(ability)
+                    if ability.zone != ActivationZone::Battlefield =>
+                {
+                    Some(ability.as_ref())
+                }
                 _ => None,
             })
     }

@@ -1132,7 +1132,12 @@ impl Game {
                     }
                     if holder == player
                         && (!definition.activated_abilities.is_empty()
-                            || self.state.effects.on(object).next().is_some())
+                            || self
+                                .state
+                                .effects
+                                .card_abilities_on(object)
+                                .next()
+                                .is_some())
                     {
                         self.append_priority_card_abilities(
                             player,
