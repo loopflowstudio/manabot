@@ -1,5 +1,14 @@
 [
   {
+    "key": "dis.breeding_pool",
+    "scryfall_id": "b98b2a35-ec2b-47fe-903d-dd292e469a3c",
+    "name": "Breeding Pool",
+    "types": ["Land"],
+    "subtypes": ["Forest", "Island"],
+    "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 2}}}],
+    "text_box": "({T}: Add {G} or {U}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped."
+  },
+  {
     "key": "dis.condemn",
     "scryfall_id": "58d4f5a0-b2d0-4a60-b1e1-bb2140abfd6d",
     "name": "Condemn",

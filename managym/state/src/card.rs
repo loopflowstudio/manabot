@@ -1568,7 +1568,6 @@ pub enum ReplacementEffect {
     /// control, that many [`with`] are created instead" (CR 614.1a).
     ReplaceTokenCreation {
         predicate: CardPredicate,
-        #[serde(flatten)]
         with: TokenReplacement,
         /// "You may": the creating player can decline it, which spends this
         /// replacement for the event (CR 614.5).

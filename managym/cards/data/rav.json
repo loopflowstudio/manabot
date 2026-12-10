@@ -89,6 +89,15 @@
     "text_box": "Target creature gets -3/-3 until end of turn."
   },
   {
+    "key": "rav.sacred_foundry",
+    "scryfall_id": "168ef687-5797-4b45-b75b-393d8117cebd",
+    "name": "Sacred Foundry",
+    "types": ["Land"],
+    "subtypes": ["Mountain", "Plains"],
+    "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 2}}}],
+    "text_box": "({T}: Add {R} or {W}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped."
+  },
+  {
     "key": "rav.siege_wurm",
     "scryfall_id": "ae199825-563e-4837-a6d2-7b009b93cd4d",
     "name": "Siege Wurm",
@@ -172,5 +181,14 @@
     ],
     "mana_abilities": [{"mana": "{C}"}],
     "text_box": "{T}: Add {C}.\n{3}{B}{G}: Until end of turn, this land becomes a black and green Plant Zombie creature with \"This creature's power and toughness are each equal to the number of creature cards in your graveyard.\" It's still a land."
+  },
+  {
+    "key": "rav.watery_grave",
+    "scryfall_id": "139b90cd-8272-457a-be32-1298145345be",
+    "name": "Watery Grave",
+    "types": ["Land"],
+    "subtypes": ["Island", "Swamp"],
+    "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 2}}}],
+    "text_box": "({T}: Add {U} or {B}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped."
   }
 ]

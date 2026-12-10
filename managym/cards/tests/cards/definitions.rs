@@ -119,10 +119,9 @@ fn walk_values(
                     {
                         Needs::SOURCE.union(Needs::CAST_SPELL)
                     }
-                    (
-                        _,
-                        "EntersWithCounters" | "EntersTappedUnless" | "AsEntersMove",
-                    ) => Needs::RESOLUTION,
+                    (_, "EntersWithCounters" | "EntersTappedUnless" | "AsEntersMove") => {
+                        Needs::RESOLUTION
+                    }
                     (_, "ModifyDamage") | ("CreatureRule", "condition") => Needs::SOURCE,
                     (_, "Continuous" | "KeywordGrant") => {
                         if field
@@ -2271,6 +2270,7 @@ fn conditional_replacements_wrap_only_ambient_ones() {
                         ReplacementEffect::ModifyDamage { .. }
                             | ReplacementEffect::DrawInstead { .. }
                             | ReplacementEffect::ModifyDraw { .. }
+                            | ReplacementEffect::ReplaceTokenCreation { .. }
                     ),
                     "{}: no reader unwraps ActiveIf around {effect:?}",
                     card.name

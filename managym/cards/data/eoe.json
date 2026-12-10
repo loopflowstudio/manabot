@@ -313,6 +313,59 @@
     "text_box": "When this Spacecraft enters, put a +1/+1 counter on each creature you control.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 8+.)\n8+ | Flying, trample"
   },
   {
+    "key": "eoe.auxiliary_boosters",
+    "scryfall_id": "43706295-afd6-442c-8828-8cf978152701",
+    "name": "Auxiliary Boosters",
+    "mana_cost": "{4}{W}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.robot_2_2", "count": 1},
+            {
+              "effect": "SelectCards",
+              "from": "CreatedThisWay",
+              "predicate": {"card_type": "Creature"},
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "Attach", "attachment": "This", "what": "Selected"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{3}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 2}}, {"AddKeywords": ["flying"]}]
+      }
+    ],
+    "text_box": "When this Equipment enters, create a 2/2 colorless Robot artifact creature token and attach this Equipment to it.\nEquipped creature gets +1/+2 and has flying.\nEquip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
     "key": "eoe.beyond_the_quiet",
     "scryfall_id": "ce503869-8130-4afe-9691-4e90376b4bc4",
     "name": "Beyond the Quiet",
@@ -332,6 +385,32 @@
       }
     ],
     "text_box": "Exile all creatures and Spacecraft."
+  },
+  {
+    "key": "eoe.bioengineered_future",
+    "scryfall_id": "800ee479-c1dc-4dd0-9b98-436c78997958",
+    "name": "Bioengineered Future",
+    "mana_cost": "{1}{G}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.lander", "count": 1}]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "kind": "plus_one_plus_one",
+        "count": {"value": "PermanentsEnteredThisTurn", "card_type": "Land"}
+      }
+    ],
+    "text_box": "When this enchantment enters, create a Lander token. (It's an artifact with \"{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\")\nEach creature you control enters with an additional +1/+1 counter on it for each land that entered the battlefield under your control this turn."
   },
   {
     "key": "eoe.blade_of_the_swarm",
@@ -1080,6 +1159,32 @@
     "text_box": "Trample\nDyadrine enters with a number of +1/+1 counters on it equal to the amount of mana spent to cast it.\nWhenever you attack, you may remove a +1/+1 counter from each of two creatures you control. If you do, draw a card and create a 2/2 colorless Robot artifact creature token."
   },
   {
+    "key": "eoe.edge_rover",
+    "scryfall_id": "90741ec9-6893-42d4-b510-8664666094e3",
+    "name": "Edge Rover",
+    "mana_cost": "{G}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Robot", "Scout"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachPlayer",
+              "effects": [{"effect": "CreateToken", "token": "token.lander", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Reach\nWhen this creature dies, each player creates a Lander token. (It's an artifact with \"{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\")"
+  },
+  {
     "key": "eoe.entropic_battlecruiser",
     "scryfall_id": "c3cf23c5-cef9-4d78-9f09-a737e59b8d70",
     "name": "Entropic Battlecruiser",
@@ -1383,6 +1488,46 @@
       }
     ],
     "text_box": "When this Spacecraft enters, destroy target noncreature permanent. Then this Spacecraft deals 4 damage to each creature.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 5+.)\n5+ | Flying, trample"
+  },
+  {
+    "key": "eoe.famished_worldsire",
+    "scryfall_id": "2934c9c8-d23a-462b-83d5-94e88c8663ac",
+    "name": "Famished Worldsire",
+    "mana_cost": "{5}{G}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Leviathan"],
+    "power": 0,
+    "toughness": 0,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": {"value": "Property", "of": "This", "property": "Power"}},
+              "predicate": {"card_type": "Land"},
+              "max": {"value": "Property", "of": "This", "property": "Power"},
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{3}"}}],
+    "replacement_effects": [
+      {
+        "replace": "AsEntersMove",
+        "what": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "card_type": "Land"},
+        "how": "Sacrificed",
+        "counters_per_object": ["plus_one_plus_one", 3]
+      }
+    ],
+    "text_box": "Ward {3}\nDevour land 3 (As this creature enters, you may sacrifice any number of lands. It enters with three times that many +1/+1 counters on it.)\nWhen this creature enters, look at the top X cards of your library, where X is this creature's power. Put any number of land cards from among them onto the battlefield tapped, then shuffle."
   },
   {
     "key": "eoe.fell_gravship",
@@ -2276,6 +2421,35 @@
     "text_box": "Station (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 12+.)\n2+ | Other creatures you control get +1/+1.\n12+ | Flying, lifelink"
   },
   {
+    "key": "eoe.luxknight_breacher",
+    "scryfall_id": "c1236731-0d33-4705-8077-3cf58acf9a39",
+    "name": "Luxknight Breacher",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 2,
+    "toughness": 2,
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "plus_one_plus_one",
+        "count": {
+          "value": "Objects",
+          "of": {
+            "select": "Each",
+            "clause": {
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_types_any": ["Artifact", "Creature"]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "This creature enters with a +1/+1 counter on it for each other creature and/or artifact you control."
+  },
+  {
     "key": "eoe.mechan_navigator",
     "scryfall_id": "a1fe1d39-42c8-41d0-8bf0-46973e4b07d4",
     "name": "Mechan Navigator",
@@ -2489,6 +2663,39 @@
     "toughness": 1,
     "keywords": ["defender"],
     "text_box": "Defender"
+  },
+  {
+    "key": "eoe.moonlit_meditation",
+    "scryfall_id": "9763f489-6b2b-4a19-84a4-1fc602124890",
+    "name": "Moonlit Meditation",
+    "mana_cost": "{2}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_types_any": ["Artifact", "Creature"]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "ActiveIf",
+        "active_if": {
+          "if": "Compare",
+          "left": {"value": "TurnHistory", "who": "You", "count": "TokensCreated"},
+          "op": "Eq",
+          "right": 0
+        },
+        "effect": {"replace": "ReplaceTokenCreation", "with": "CopyOfAttached", "optional": true}
+      }
+    ],
+    "text_box": "Enchant artifact or creature you control\nThe first time you would create one or more tokens each turn, you may instead create that many tokens that are copies of enchanted permanent."
   },
   {
     "key": "eoe.mouth_of_the_storm",
@@ -4468,6 +4675,52 @@
     "text_box": "When The Seriema enters, search your library for a legendary creature card, reveal it, put it into your hand, then shuffle.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 7+.)\n7+ | Flying\nOther tapped legendary creatures you control have indestructible."
   },
   {
+    "key": "eoe.thrumming_hivepool",
+    "scryfall_id": "85caf659-7b43-462e-a342-34703d46eb57",
+    "name": "Thrumming Hivepool",
+    "mana_cost": "{6}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [{"effect": "CreateToken", "token": "token.sliver", "count": 2}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Sliver"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Sliver"}}
+        },
+        "modifications": [{"AddKeywords": ["haste", "double_strike"]}]
+      }
+    ],
+    "text_box": "Affinity for Slivers (This spell costs {1} less to cast for each Sliver you control.)\nSlivers you control have double strike and haste.\nAt the beginning of your upkeep, create two 1/1 colorless Sliver creature tokens."
+  },
+  {
     "key": "eoe.timeline_culler",
     "scryfall_id": "33410410-72f2-49c4-9e63-a72202cd075a",
     "name": "Timeline Culler",
@@ -4840,6 +5093,30 @@
       }
     ],
     "text_box": "When this Spacecraft enters, it deals damage equal to the number of artifacts you control to target creature an opponent controls.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 6+.)\n6+ | Flying"
+  },
+  {
+    "key": "eoe.weapons_manufacturing",
+    "scryfall_id": "a058f1a6-318c-4bba-981e-ace079ada806",
+    "name": "Weapons Manufacturing",
+    "mana_cost": "{1}{R}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"none_of": [{"token": true}], "card_type": "Artifact"}
+              }
+            }
+          },
+          "program": [{"effect": "CreateToken", "token": "token.munitions", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever a nontoken artifact you control enters, create a colorless artifact token named Munitions with \"When this token leaves the battlefield, it deals 2 damage to any target.\""
   },
   {
     "key": "eoe.wedgelight_rammer",

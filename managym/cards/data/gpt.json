@@ -1,5 +1,14 @@
 [
   {
+    "key": "gpt.godless_shrine",
+    "scryfall_id": "be010c2f-06db-47e3-80bd-df3f2a21ca34",
+    "name": "Godless Shrine",
+    "types": ["Land"],
+    "subtypes": ["Plains", "Swamp"],
+    "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 2}}}],
+    "text_box": "({T}: Add {W} or {B}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped."
+  },
+  {
     "key": "gpt.mortify",
     "scryfall_id": "3b2c5187-71c7-4801-8a76-339c67322d35",
     "name": "Mortify",
@@ -31,5 +40,14 @@
       }
     ],
     "text_box": "Replicate {R} (When you cast this spell, copy it for each time you paid its replicate cost. You may choose new targets for the copies.)\nDestroy target artifact."
+  },
+  {
+    "key": "gpt.stomping_ground",
+    "scryfall_id": "a2773d8f-f906-475d-aaff-b7ca3b01f188",
+    "name": "Stomping Ground",
+    "types": ["Land"],
+    "subtypes": ["Mountain", "Forest"],
+    "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 2}}}],
+    "text_box": "({T}: Add {R} or {G}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped."
   }
 ]

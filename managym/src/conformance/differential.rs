@@ -235,6 +235,13 @@ impl HistoryFold {
                     self.entered.push((object_id, controller));
                 }
                 history[controller.0].cards_discarded += u16::from(discarded);
+                if from.is_none()
+                    && to == ZoneType::Battlefield
+                    // Only a token has no physical card behind it.
+                    && game.state.card_of(object_id).is_none()
+                {
+                    history[controller.0].tokens_created += 1;
+                }
                 if to == ZoneType::Graveyard {
                     self.graveyard.push((
                         object_id,

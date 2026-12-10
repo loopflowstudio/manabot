@@ -6537,3 +6537,343 @@ fn station_evendo_funds_an_automatic_payment() {
     assert!(tapped(&s, forest) && tapped(&s, evendo));
     assert_eq!(named(&s, 0, "Murmuring Volume"), 1);
 }
+
+/// Cast `name` from hand and pass until it has resolved or a decision waits.
+fn tokens_cast(s: &mut Scenario, name: &str) {
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    let card = force_new_card_in_hand(s, 0, name);
+    cast_card(s, card);
+    tokens_resolve(s);
+}
+
+fn tokens_resolve(s: &mut Scenario) {
+    for _ in 0..40 {
+        if s.game().state.suspended_decision.is_some()
+            || (s.game().state.stack_objects.is_empty()
+                && s.action_space().kind == ActionSpaceKind::Priority)
+        {
+            return;
+        }
+        s.step_action(0);
+    }
+    panic!("did not resolve");
+}
+
+fn replacement_offered(s: &Scenario) -> bool {
+    matches!(
+        s.game().state.suspended_decision.as_ref(),
+        Some(suspended) if matches!(
+            suspended.decision,
+            managym::flow::decision::Decision::OrderReplacement { .. }
+        )
+    )
+}
+
+fn accept_replacement(s: &mut Scenario) {
+    choose(s, |action| {
+        matches!(action, Action::ChooseMode { mode: 0, .. })
+    });
+}
+
+fn decline_replacement(s: &mut Scenario) {
+    choose(s, |action| matches!(action, Action::Decline { .. }));
+}
+
+/// Enchant `host` with a resolved Moonlit Meditation.
+fn meditate(s: &mut Scenario, host: PermanentId) {
+    s.set_player_mana_pool(0, "UUU");
+    let aura = force_new_card_in_hand(s, 0, "Moonlit Meditation");
+    cast_card(s, aura);
+    assert!(s.choose_target(Target::Permanent(host)));
+    settle(s);
+}
+
+/// CR 614.1a, 707.2: that many copies of the enchanted permanent, and only the
+/// first time each turn.
+#[test]
+fn tokens_moonlit_copies_the_host_and_then_stops_asking() {
+    let mut s = cohort(&["Moonlit Meditation", "Hill Giant", "Dragon Fodder"]);
+    let host = on_board(&mut s, "Hill Giant");
+    meditate(&mut s, host);
+
+    tokens_cast(&mut s, "Dragon Fodder");
+    assert!(replacement_offered(&s));
+    accept_replacement(&mut s);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Hill Giant"), 3);
+    assert_eq!(named(&s, 0, "Goblin Token"), 0);
+
+    tokens_cast(&mut s, "Dragon Fodder");
+    assert!(!replacement_offered(&s));
+    assert_eq!(named(&s, 0, "Goblin Token"), 2);
+}
+
+/// Declining creates the printed tokens, which spends the turn's first time.
+#[test]
+fn tokens_moonlit_declined_creation_closes_the_turn() {
+    let mut s = cohort(&["Moonlit Meditation", "Hill Giant", "Dragon Fodder"]);
+    let host = on_board(&mut s, "Hill Giant");
+    meditate(&mut s, host);
+
+    tokens_cast(&mut s, "Dragon Fodder");
+    decline_replacement(&mut s);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Goblin Token"), 2);
+
+    tokens_cast(&mut s, "Dragon Fodder");
+    assert!(!replacement_offered(&s));
+    assert_eq!(named(&s, 0, "Goblin Token"), 4);
+    assert_eq!(named(&s, 0, "Hill Giant"), 1);
+}
+
+/// A token made before the Aura arrived already was the first time.
+#[test]
+fn tokens_moonlit_arriving_late_waits_for_the_next_turn() {
+    let mut s = cohort(&["Moonlit Meditation", "Hill Giant", "Dragon Fodder"]);
+    let host = on_board(&mut s, "Hill Giant");
+    tokens_cast(&mut s, "Dragon Fodder");
+    meditate(&mut s, host);
+
+    tokens_cast(&mut s, "Dragon Fodder");
+    assert!(!replacement_offered(&s));
+    assert_eq!(named(&s, 0, "Goblin Token"), 4);
+}
+
+/// CR 616.1: with a doubler, either order makes four copies, and the optional
+/// replacement is asked once.
+#[test]
+fn tokens_moonlit_and_doubling_season_make_four_copies_in_either_order() {
+    for first in [0, 1] {
+        let mut s = cohort(&[
+            "Moonlit Meditation",
+            "Hill Giant",
+            "Dragon Fodder",
+            "Doubling Season",
+        ]);
+        let host = on_board(&mut s, "Hill Giant");
+        meditate(&mut s, host);
+        on_board(&mut s, "Doubling Season");
+
+        tokens_cast(&mut s, "Dragon Fodder");
+        assert!(replacement_offered(&s));
+        choose(
+            &mut s,
+            |action| matches!(action, Action::ChooseMode { mode, .. } if *mode == first),
+        );
+        if replacement_offered(&s) {
+            // The doubler went first, so the copy is still offered.
+            accept_replacement(&mut s);
+        }
+        assert!(!replacement_offered(&s));
+        settle(&mut s);
+        assert_eq!(named(&s, 0, "Hill Giant"), 5, "first={first}");
+    }
+}
+
+/// CR 111.2: another player's tokens are not "you would create".
+#[test]
+fn tokens_moonlit_ignores_an_opponents_lander() {
+    let mut s = cohort(&["Moonlit Meditation", "Hill Giant", "Edge Rover"]);
+    let host = on_board(&mut s, "Hill Giant");
+    meditate(&mut s, host);
+    let rover = s.force_permanent_on_battlefield(1, "Edge Rover");
+    let card = crate::support::inspect::card_of(&s, rover);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    // Player 0's own Lander is the one that is offered.
+    assert!(replacement_offered(&s));
+    accept_replacement(&mut s);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Hill Giant"), 2);
+    assert_eq!(named(&s, 1, "Lander Token"), 1);
+    assert_eq!(named(&s, 0, "Lander Token"), 0);
+}
+
+/// Each player gets a Lander when Edge Rover dies.
+#[test]
+fn tokens_edge_rover_gives_every_player_a_lander() {
+    let mut s = cohort(&["Edge Rover"]);
+    let rover = on_board(&mut s, "Edge Rover");
+    let card = crate::support::inspect::card_of(&s, rover);
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    assert_eq!(named(&s, 0, "Lander Token"), 1);
+    assert_eq!(named(&s, 1, "Lander Token"), 1);
+}
+
+/// Only a nontoken artifact makes Munitions, and Munitions deals its damage on
+/// leaving by any route.
+#[test]
+fn tokens_weapons_manufacturing_munitions_fire_when_they_leave() {
+    let mut s = cohort(&["Weapons Manufacturing", "Sol Ring"]);
+    on_board(&mut s, "Weapons Manufacturing");
+    tokens_cast(&mut s, "Sol Ring");
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Munitions"), 1);
+
+    let munitions = crate::support::inspect::permanent_named(&s, "Munitions");
+    let card = crate::support::inspect::card_of(&s, munitions);
+    let life = s.game().state.players[1].life;
+    move_card(&mut s, card, ZoneType::Exile);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.game().state.players[1].life, life - 2);
+    assert_eq!(named(&s, 0, "Munitions"), 0);
+}
+
+/// Affinity counts Slivers; they gain double strike and haste; the upkeep
+/// makes two.
+#[test]
+fn tokens_thrumming_hivepool_feeds_its_own_slivers() {
+    let mut s = cost_board(&["Thrumming Hivepool"]);
+    on_board(&mut s, "Thrumming Hivepool");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Sliver Token"), 2);
+    let sliver = s.battlefield_permanents_named(0, "Sliver Token")[0];
+    assert!(keywords(&s, sliver).has(Keyword::DoubleStrike));
+    assert!(keywords(&s, sliver).has(Keyword::Haste));
+
+    let second = force_new_card_in_hand(&mut s, 0, "Thrumming Hivepool");
+    s.set_player_mana_pool(0, "CCCC");
+    assert!(castable(&mut s, second), "{{6}} less two Slivers");
+    s.set_player_mana_pool(0, "CCC");
+    assert!(!castable(&mut s, second));
+}
+
+/// The Robot is created and equipped by the same ability.
+#[test]
+fn tokens_auxiliary_boosters_equips_its_robot() {
+    let mut s = cohort(&["Auxiliary Boosters"]);
+    tokens_cast(&mut s, "Auxiliary Boosters");
+    settle(&mut s);
+    let robot = s.battlefield_permanents_named(0, "Robot Token")[0];
+    assert!(keywords(&s, robot).has(Keyword::Flying));
+    let view = s.game().characteristics(robot);
+    assert_eq!((view.power, view.toughness), (3, 4));
+}
+
+/// CR 702.82a: three lands make nine counters, and the entry trigger looks at
+/// that many cards.
+#[test]
+fn entry_famished_worldsire_devours_lands_for_three_counters_each() {
+    let mut s = cohort(&["Famished Worldsire", "Forest", "Sol Ring"]);
+    let lands: Vec<_> = (0..3).map(|_| on_board(&mut s, "Forest")).collect();
+    tokens_cast(&mut s, "Famished Worldsire");
+    let cards: Vec<_> = lands
+        .iter()
+        .map(|&land| crate::support::inspect::card_of(&s, land))
+        .collect();
+    for card in cards {
+        select_card(&mut s, card);
+    }
+    for _ in 0..40 {
+        if matches!(
+            s.game().state.suspended_decision.as_ref(),
+            Some(suspended) if matches!(
+                suspended.decision,
+                managym::flow::decision::Decision::SelectCards { .. }
+            )
+        ) {
+            break;
+        }
+        s.step_action(0);
+    }
+    let giant = s.battlefield_permanents_named(0, "Famished Worldsire")[0];
+    assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 9);
+    assert_eq!(named(&s, 0, "Forest"), 0);
+    let Some(suspended) = s.game().state.suspended_decision.as_ref() else {
+        panic!("the entry trigger asks for lands");
+    };
+    let managym::flow::decision::Decision::SelectCards { pool, .. } = &suspended.decision else {
+        panic!("land selection");
+    };
+    assert_eq!(pool.len(), 9);
+}
+
+/// No lands given up: a 0/0 that dies, and its trigger looks at nothing.
+#[test]
+fn entry_famished_worldsire_without_lands_dies() {
+    let mut s = cohort(&["Famished Worldsire"]);
+    tokens_cast(&mut s, "Famished Worldsire");
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Famished Worldsire"), 0);
+}
+
+/// Lands that entered before the enchantment still count.
+#[test]
+fn entry_bioengineered_future_counts_this_turns_lands() {
+    let mut s = cohort(&["Bioengineered Future", "Forest", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Forest");
+    tokens_cast(&mut s, "Bioengineered Future");
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Lander Token"), 1);
+    tokens_cast(&mut s, "Gray Ogre");
+    settle(&mut s);
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// An artifact creature counts once and the Knight does not count itself.
+#[test]
+fn entry_luxknight_breacher_counts_each_other_permanent_once() {
+    let mut s = cohort(&["Luxknight Breacher", "Edge Rover", "Gray Ogre", "Sol Ring"]);
+    for name in ["Edge Rover", "Gray Ogre", "Sol Ring"] {
+        on_board(&mut s, name);
+    }
+    tokens_cast(&mut s, "Luxknight Breacher");
+    settle(&mut s);
+    let knight = s.battlefield_permanents_named(0, "Luxknight Breacher")[0];
+    assert_eq!(counters_of(&s, knight, CounterKind::PlusOnePlusOne), 3);
+}
+
+/// CR 614.12a, 702.82a: token copies of a devourer devour too, and
+/// co-entering devourers never give up the same land.
+#[test]
+fn entry_co_entering_devourers_cannot_share_a_land() {
+    let mut s = cohort(&[
+        "Moonlit Meditation",
+        "Famished Worldsire",
+        "Dragon Fodder",
+        "Forest",
+    ]);
+    let host = on_board(&mut s, "Famished Worldsire");
+    until_end_of_turn(&mut s, host, Modification::pump(1, 1));
+    meditate(&mut s, host);
+    let lands: Vec<_> = (0..3).map(|_| on_board(&mut s, "Forest")).collect();
+    let cards: Vec<_> = lands
+        .iter()
+        .map(|&land| crate::support::inspect::card_of(&s, land))
+        .collect();
+
+    tokens_cast(&mut s, "Dragon Fodder");
+    accept_replacement(&mut s);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        // Which of the two entrants asks first.
+        s.step_action(0);
+    }
+    select_card(&mut s, cards[0]);
+    select_card(&mut s, cards[1]);
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    assert_eq!(offered_cards(&s), [cards[2]]);
+}
+
+/// A search fork taken at the optional offer resolves each branch on its own.
+#[test]
+fn tokens_moonlit_offer_survives_a_fork() {
+    let mut s = cohort(&["Moonlit Meditation", "Hill Giant", "Dragon Fodder"]);
+    let host = on_board(&mut s, "Hill Giant");
+    meditate(&mut s, host);
+    tokens_cast(&mut s, "Dragon Fodder");
+
+    let mut declined =
+        crate::support::play::fork_choosing(&s, |action| matches!(action, Action::Decline { .. }));
+    accept_replacement(&mut s);
+    settle(&mut s);
+    settle(&mut declined);
+    assert_eq!(named(&s, 0, "Hill Giant"), 3);
+    assert_eq!(named(&declined, 0, "Goblin Token"), 2);
+}

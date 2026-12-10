@@ -1082,10 +1082,7 @@ fn turn_history_at_least_text(
                 "lands or spells from anywhere other than a hand"
             )
         ),
-        TurnCount::TokensCreated => format!(
-            "{subject} created {}",
-            amount("a token", "tokens")
-        ),
+        TurnCount::TokensCreated => format!("{subject} created {}", amount("a token", "tokens")),
         TurnCount::EquipActivations => format!(
             "{subject} activated {}",
             amount("an equip ability", "equip abilities")

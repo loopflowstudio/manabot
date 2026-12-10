@@ -2788,6 +2788,7 @@ impl Game {
         }
 
         self.link_entry_exiles(batch, &results);
+        self.record_created_tokens(batch, &results);
         if let EventBinding::Moved {
             linked: Some((linked_source, returns)),
             ..
@@ -3090,6 +3091,34 @@ impl Game {
                             });
                     }
                 }
+            }
+        }
+    }
+
+    /// CR 111.2: count each token that arrived from nowhere for its creator.
+    /// Read at commit, so every member of one event is still "the first time".
+    fn record_created_tokens(&mut self, batch: &EventBatch, results: &[EventResult]) {
+        for (pending, result) in batch.events.iter().zip(results) {
+            let ProposedEvent::ZoneMove {
+                from: None, entry, ..
+            } = &pending.event
+            else {
+                continue;
+            };
+            for object in result.arrivals() {
+                if self.state.zones.zone_of(object) != Some(ZoneType::Battlefield)
+                    || self.state[object].kind() != ObjectKind::Token
+                {
+                    continue;
+                }
+                let controller = self.entry_controller(object, entry);
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(controller, PlayerHistoryFact::TokensCreated)
+                        .tokens_created,
+                    1,
+                );
             }
         }
     }
@@ -6428,11 +6457,18 @@ mod tests {
     }
 
     fn damage_choices(game: &mut Game, batch: &mut EventBatch) -> Vec<ReplacementCandidate> {
-        game.member_question(0, &mut batch.events[0], &batch.binding, None, &[], |_, _| true)
-            .map_or_else(Vec::new, |q| match q.decision {
-                Decision::OrderReplacement { candidates, .. } => candidates,
-                other => panic!("unexpected damage question: {other:?}"),
-            })
+        game.member_question(
+            0,
+            &mut batch.events[0],
+            &batch.binding,
+            None,
+            &[],
+            |_, _| true,
+        )
+        .map_or_else(Vec::new, |q| match q.decision {
+            Decision::OrderReplacement { candidates, .. } => candidates,
+            other => panic!("unexpected damage question: {other:?}"),
+        })
     }
 
     fn damage_outcomes(mut game: Game, mut batch: EventBatch) -> BTreeSet<i32> {
@@ -6512,9 +6548,14 @@ mod tests {
     ) -> (BTreeSet<i32>, usize) {
         let mut game = game.clone();
         let mut batch = batch.clone();
-        let Some(question) =
-            game.member_question(0, &mut batch.events[0], &batch.binding, None, &[], |_, _| true)
-        else {
+        let Some(question) = game.member_question(
+            0,
+            &mut batch.events[0],
+            &batch.binding,
+            None,
+            &[],
+            |_, _| true,
+        ) else {
             return (BTreeSet::from([read(&game, &batch.events[0].event)]), 0);
         };
         let Decision::OrderReplacement { candidates, .. } = question.decision else {
@@ -6919,7 +6960,8 @@ mod tests {
         let multiply = || ReplacementEffect::MultiplyTokens { multiplier: 2 };
         let replace = ReplacementEffect::ReplaceTokenCreation {
             predicate: CardPredicate::default(),
-            token: "token.soldier".into(),
+            with: crate::state::card::TokenReplacement::Token("token.soldier".into()),
+            optional: false,
         };
         assert_eq!(
             folded_len(&event, object, vec![multiply(), multiply(), replace]),
@@ -7510,7 +7552,8 @@ mod tests {
         let source_object = game.permanent_object(source).unwrap();
         game.state[source_object].replacement_effects =
             vec![ReplacementEffect::ReplaceTokenCreation {
-                token: "token.frog".into(),
+                with: crate::state::card::TokenReplacement::Token("token.frog".into()),
+                optional: false,
                 predicate: CardPredicate::card_type(CardType::Artifact),
             }];
         let registered = |key: &str| TokenSource::Registered {
