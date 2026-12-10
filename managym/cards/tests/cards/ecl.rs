@@ -5946,13 +5946,6 @@ fn ashling_rimebound_mana_alone_casts_an_x_spell() {
     s.game_mut().state.players[0].mana_pool = pool;
     let pedal = force_new_card_in_hand(&mut s, 0, "Pedal to the Metal");
     s.game_mut().scenario_refresh_priority().unwrap();
-    eprintln!(
-        "DBG pool {:?} kind {:?} step {:?} actions {:?}",
-        s.game().state.players[0].mana_pool,
-        s.action_space().kind,
-        s.game().state.turn.current_step_kind(),
-        s.action_space().actions
-    );
     assert!(can_cast(&s, pedal));
     cast_card(&mut s, pedal);
     if s.action_space().kind == ActionSpaceKind::Modal {
