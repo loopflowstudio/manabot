@@ -7,8 +7,8 @@ use crate::support::{
         Scenario,
     },
     inspect::{
-        assert_choice_contract, can_activate, can_cast, card_of, counters_of, has_action,
-        object_public_id, offer_labels, tap_pays_choice, tapped, top_spell,
+        assert_choice_contract, can_activate, can_cast, card_of, counters_of, has_action, library,
+        library_top, now, object_public_id, offer_labels, tap_pays_choice, tapped, top_spell,
     },
     play::{
         activate, attack_with, attack_with_group, cast_card, castable, choose, enter_and_settle,
@@ -28,7 +28,7 @@ use managym::{
         zone::ZoneType,
     },
     state::{
-        game_object::{PermanentId, PlayerId, Target},
+        game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::Color,
         payment::{How, Toward},
         permanent::CounterKind,
@@ -5608,4 +5608,128 @@ fn twinflame_travelers_doubles_other_elementals_triggers() {
     s.advance_to_step(StepKind::BeginningOfCombat);
     resolve_everything(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Kithkin Token").len(), 1);
+}
+
+/// Player 0 holds priority with `pool` and a new "Swat Away" in hand.
+fn swat_in_hand(s: &mut Scenario, pool: &str) -> ObjectId {
+    let swat = force_new_card_in_hand(s, 0, "Swat Away");
+    s.set_player_mana_pool(0, pool);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    swat
+}
+
+#[test]
+fn swat_away_leaves_the_end_of_the_library_to_the_creatures_owner() {
+    use crate::support::play::{choose_mode, resolve_top};
+    let mut s = five_color_unfunded_setup(&["Swat Away", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    let swat = swat_in_hand(&mut s, "UUUU");
+    cast_card(&mut s, swat);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let mut bottom = s.clone();
+    choose_mode(&mut s, 0);
+    choose_mode(&mut bottom, 1);
+    assert_eq!(library_top(&s, 1), now(&s, card));
+    assert_eq!(library(&bottom, 1)[0], now(&bottom, card));
+}
+
+/// Moving a spell off the stack is not countering it (CR 701.6a), so a spell
+/// that can't be countered is still put away and never resolves.
+#[test]
+fn swat_away_removes_a_spell_that_cannot_be_countered() {
+    use crate::support::play::{choose_mode, resolve_top};
+    let mut s = five_color_unfunded_setup(&["Swat Away", "Eject", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let eject = force_new_card_in_hand(&mut s, 0, "Eject");
+    s.set_player_mana_pool(0, "UUUU");
+    cast_card(&mut s, eject);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let spell = top_spell(&s).object;
+    let swat = swat_in_hand(&mut s, "UUUU");
+    cast_card(&mut s, swat);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    choose_mode(&mut s, 1);
+    assert_eq!(library(&s, 0)[0], now(&s, spell));
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre"), [ogre]);
+}
+
+#[test]
+fn swat_away_makes_a_spell_copy_cease_to_exist() {
+    use crate::support::play::{choose_mode, resolve_top};
+    let mut s = five_color_unfunded_setup(&["Swat Away", "Burst Lightning", "Fork"]);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Burst Lightning");
+    let fork = force_new_card_in_hand(&mut s, 0, "Fork");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let original = top_spell(&s).object;
+    s.set_player_mana_pool(0, "RR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, fork);
+    assert!(s.choose_target(Target::StackSpell(original)));
+    resolve_top(&mut s);
+    // Keep the copy's targets if the engine asks.
+    while s.action_space().kind != ActionSpaceKind::Priority {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    let copy = top_spell(&s).object;
+    assert_ne!(copy, original);
+    let swat = swat_in_hand(&mut s, "UUUU");
+    let size = library(&s, 0).len();
+    cast_card(&mut s, swat);
+    assert!(s.choose_target(Target::StackSpell(copy)));
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    assert_eq!(library(&s, 0).len(), size);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    resolve_everything(&mut s);
+    s.assert_life(1, 18);
+}
+
+/// Only a creature attacking you earns the discount: one attacking your
+/// planeswalker does not (CR 506.3).
+#[test]
+fn swat_away_is_cheaper_only_while_a_creature_is_attacking_you() {
+    use managym::flow::combat::AttackTarget;
+    let setup = || {
+        let mut s =
+            five_color_unfunded_setup(&["Swat Away", "Gray Ogre", "Ajani, Caller of the Pride"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        let ajani = s.force_permanent_on_battlefield(0, "Ajani, Caller of the Pride");
+        set_counters(&mut s, ajani, CounterKind::Loyalty, 4);
+        let swat = force_new_card_in_hand(&mut s, 0, "Swat Away");
+        (s, ogre, ajani, swat)
+    };
+
+    let (mut quiet, _, _, swat) = setup();
+    quiet.set_player_mana_pool(0, "UU");
+    assert!(!castable(&mut quiet, swat));
+
+    for at_player in [true, false] {
+        let (mut s, ogre, ajani, swat) = setup();
+        let defender = if at_player {
+            AttackTarget::Player(PlayerId(0))
+        } else {
+            AttackTarget::Permanent(s.game().permanent_object(ajani).unwrap())
+        };
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            choose(&mut s, |a| {
+                matches!(a, Action::DeclareAttacker { permanent, attack, .. }
+                    if *permanent == ogre && *attack == Some(defender))
+            });
+        }
+        s.pass_priority();
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        s.set_player_mana_pool(0, "UU");
+        assert_eq!(castable(&mut s, swat), at_player);
+    }
 }

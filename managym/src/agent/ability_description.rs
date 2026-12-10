@@ -1148,6 +1148,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::DayNight(DayNight::Night) => "it's night".into(),
         Condition::Always => "always".into(),
         Condition::DuringCombat => "during combat".into(),
+        Condition::AttackingYou(predicate) => format!(
+            "{} is attacking you",
+            with_indefinite_article(&predicate_description(predicate, "creature"))
+        ),
         Condition::DuringMainPhase => "during a main phase".into(),
         Condition::FirstOfTurn(TurnOccurrence::CombatPhase) => {
             "it's the first combat phase of the turn".into()

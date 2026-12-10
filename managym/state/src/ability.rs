@@ -1004,6 +1004,10 @@ pub enum Condition {
     /// attackers in the current combat phase count, even once removed from
     /// combat (CR 508.4). Reads last known information once they leave.
     AttackedThisCombat(CardPredicate),
+    /// "if a [quality] is attacking you": a matching creature's combat
+    /// defender is the controller. Attacking your planeswalker or battle is
+    /// not attacking you (CR 506.3, 508.1b).
+    AttackingYou(CardPredicate),
     /// "if a [nonland] permanent [who] controlled left the battlefield this
     /// turn" (disappear, void): read from each matching player's turn
     /// history, counted under the controller it last had.
@@ -1597,6 +1601,7 @@ impl Condition {
             | Self::PermanentsEnteredThisTurnAtLeast { .. }
             | Self::AttackedThisTurn(_)
             | Self::AttackedThisCombat(_)
+            | Self::AttackingYou(_)
             | Self::PermanentLeftThisTurn { .. }
             | Self::WarpedThisTurn { .. }
             | Self::CastThisTurn(_)
@@ -1672,6 +1677,7 @@ impl Condition {
             | Self::PermanentsEnteredThisTurnAtLeast { predicate, .. }
             | Self::AttackedThisTurn(predicate)
             | Self::AttackedThisCombat(predicate)
+            | Self::AttackingYou(predicate)
             | Self::DealtCombatDamageBy {
                 source: predicate, ..
             } => Needs::predicate(predicate),

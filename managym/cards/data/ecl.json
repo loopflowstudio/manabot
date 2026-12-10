@@ -4697,6 +4697,34 @@
     "text_box": "This spell costs {X} less to cast, where X is the greatest mana value among Elementals you control.\nFlying\nWhen this creature enters, if you cast it, return all non-Elemental creatures to their owners' hands."
   },
   {
+    "key": "ecl.swat_away",
+    "scryfall_id": "2fb0ea3f-2f6d-4b64-a9d7-e822c8854a03",
+    "name": "Swat Away",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "OwnerPutsIntoLibrary",
+        "target": {
+          "any_clause_of": [
+            {"zones": ["Battlefield"], "card_type": "Creature"},
+            {"zones": ["Stack"]}
+          ]
+        },
+        "top": true
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {"if": "AttackingYou", "card_type": "Creature"},
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      }
+    ],
+    "text_box": "This spell costs {2} less to cast if a creature is attacking you.\nThe owner of target spell or creature puts it on their choice of the top or bottom of their library."
+  },
+  {
     "key": "ecl.thoughtweft_charge",
     "scryfall_id": "19cfc015-b6d5-4918-99a7-990209e77441",
     "name": "Thoughtweft Charge",

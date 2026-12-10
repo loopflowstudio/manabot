@@ -3967,10 +3967,10 @@ impl Game {
                 top,
                 if_top,
             } => {
-                let Some(Target::Permanent(id)) = self.present_primary_target(frame) else {
-                    return None;
-                };
-                let object_id = self.state.permanents[id].as_ref()?.object;
+                // A permanent, or a spell on the stack: moving a spell there
+                // does not counter it (CR 701.6a).
+                let chosen = self.present_primary_target(frame)?;
+                let object_id = self.target_object(chosen)?;
                 let target = ObjectSelector::Target(target.clone());
                 let first_end = if *top {
                     LibraryEnd::Top
