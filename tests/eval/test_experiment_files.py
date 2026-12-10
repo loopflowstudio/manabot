@@ -192,7 +192,15 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         {"solo-timing": 1, "v3-parity-rerun": 1, "integrated-scale": 1},
     ),
     (tla_frontier, ("--revision", "HEAD"), FRONTIER_JOBS),
-    (tla_batch_closure, (), {"complete-games": 2, "exact-quota": 2}),
+    (
+        tla_batch_closure,
+        (),
+        {
+            "scene-complete-games": 2,
+            "scene-exact-quota": 2,
+            "scene-exact-quota-matched": 2,
+        },
+    ),
     (tla_scene_parity, (), {"scene-smoke": 1, "scene-medium": 2}),
     (
         tla_scene_program_compile,

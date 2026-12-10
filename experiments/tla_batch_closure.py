@@ -1,233 +1,480 @@
-"""Test the standing 64-transition floor as an exact two-seat collection quota."""
+"""Validate `batch_closure="exact-quota"` against `complete-games` on Scene `w256l12-p6`.
 
-from dataclasses import replace
+Three arms × two independent seeds (40901, 40902) = 6 packed runs on one shared
+RTX PRO 6000 / Colab G4, all stopping at matched active training time (5.0 h):
+
+- `complete-games` (control): `batch_closure="complete-games"`, `transitions=64`
+- `exact-quota`: `batch_closure="exact-quota"`, `transitions=64`
+- `exact-quota-matched`: `batch_closure="exact-quota"`, `transitions=160`
+  (matches `complete-games`'s ~41k learner decisions per update)
+
+All arms use Scene `w256l12-p6` (`rmsnorm_swiglu`, 19.25M parameters),
+`ema=0.99` with `ema_warmup=True`, EMA milestone checkpoints aligned on a
+~4.1M-decision / ~0.5h cadence, and Scene combat-saturation probes. Held-out
+TLA trophy evaluations (32-deal learning curves + 160-deal endpoints vs
+`native-v4` and direct paired H2H at matched active time and equal learner
+decisions) run locally on M4 Max MLX at $0.
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from decimal import Decimal
 from typing import Literal
 
-from etude.checkpoints import CheckpointRef
-from etude.eval.records import checkpoint_player
-from etude.jobs import EvalJob, ExperimentState, TrainingJob
-from etude.report import Report, Score, Series
+from etude.checkpoints import CheckpointRecord
+from etude.eval.records import Benchmark, Seating, checkpoint_player
+from etude.jobs import Checkpoints, EvalJob, ExperimentState, TrainingJob
+from etude.report import Curve, Matches, Report, Score, Series, markdown_file
+from etude.train.tracking import track
+from pydantic import Field
 
-from experiments import fdn_vs_fdn_tla as joint
+from manabot.eval.card_metrics import CARD_ROLLUPS
 from manabot.eval.tla_control import comparable_time
+from manabot.eval.tla_trophy_deals import (
+    Deal,
+    held_out_deal,
+    play_batch,
+    trophy_environment,
+    trophy_heuristic,
+)
+from manabot.experiment.setup import machine_setup
+from manabot.infra.config import validate_training_head_width
 from manabot.recipes import tla_trophy
-from manabot.recipes.tla_trophy_cohort import MEDIUM
-from manabot.recipes.tla_trophy_pools import deck
-from manabot.training.decks import UniformDecks
+from manabot.recipes.tla_trophy_cohort import LARGE, MEDIUM
+from manabot.recipes.tla_trophy_pools import corpus_input
+from manabot.scene.config import SceneConfig
+from manabot.sim.heuristic import HEURISTIC_VERSION
+from manabot.sim.registration import EvalPrecision
 from manabot.training.learning import BatchClosure
-from manabot.training.loops.self_play import SelfPlay
+from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
 from manabot.training.panels import ML, PERF
-from manabot.training.report import head_to_head
+from manabot.training.report import behaviour_curves
 
-ARMS: tuple[BatchClosure, BatchClosure] = ("complete-games", "exact-quota")
+
+@dataclass(frozen=True)
+class Arm:
+    name: str
+    batch_closure: BatchClosure
+    transitions: int
+    checkpoint_every: int
+
+
+SCENE = SceneConfig(
+    width=256,
+    heads=4,
+    depth=12,
+    encoder="transformer",
+    program_depth=6,
+    mlp_mult=4,
+    backbone="rmsnorm_swiglu",
+)
+ARMS: tuple[Arm, ...] = (
+    Arm("scene-complete-games", "complete-games", transitions=64, checkpoint_every=100),
+    Arm("scene-exact-quota", "exact-quota", transitions=64, checkpoint_every=250),
+    Arm(
+        "scene-exact-quota-matched",
+        "exact-quota",
+        transitions=160,
+        checkpoint_every=100,
+    ),
+)
+ARMS_BY_NAME: dict[str, Arm] = {arm.name: arm for arm in ARMS}
+PAIRS: tuple[tuple[str, str], ...] = (
+    ("scene-exact-quota", "scene-complete-games"),
+    ("scene-exact-quota-matched", "scene-complete-games"),
+    ("scene-exact-quota", "scene-exact-quota-matched"),
+)
+SEEDS: tuple[int, ...] = MEDIUM.seeds  # (40901, 40902)
+ACTIVE_HOURS = 5.0
+MAX_UPDATES = 8_000
+EXPERIMENT_USD = Decimal("24.00")
+RUN_USD = EXPERIMENT_USD / (len(ARMS) * len(SEEDS))  # $4.00 / run across 6 packed slots
+CURVE_DEALS = 32
 ENDPOINT_DEALS = 160
+NATIVE = HEURISTIC_VERSION
+DECISION_TOLERANCE = 0.15
 
 
 class Config(tla_trophy.Config):
     batch_closure: BatchClosure
+    transitions: int = Field(default=64, ge=1)
+    max_training_seconds: float | None = Field(default=ACTIVE_HOURS * 3600.0, gt=0)
 
 
 def settings(config: Config) -> SelfPlay:
-    base = tla_trophy.settings(config)
-    tla = base.deck_source
-    assert tla is not None and tla.entry_ids is not None
-    fdn = joint.playable("fdn", "train")
-    decks = UniformDecks(
-        decks=(*tla.decks, *(deck(pool) for pool in fdn)),
-        entry_ids=(
-            *(f"tla:{name}" for name in tla.entry_ids),
-            *(f"fdn:{pool.id}" for pool in fdn),
-        ),
-        group_sizes=(len(tla.decks), len(fdn)),
-        sampling="uniform-independent-v1",
-        decklists="closed",
-    )
-    return SelfPlay(
-        **{**dict(base), "deck_source": decks, "batch_closure": config.batch_closure}
+    validate_training_head_width(SCENE.width, SCENE.heads)
+    base = tla_trophy.settings(config, scene=SCENE, schedule_steps=LARGE.updates)
+    local = config.device == "cpu"
+    learning = base.learning.model_copy(update={"ema": 0.99, "ema_warmup": True})
+    return base.model_copy(
+        update={
+            "learning": learning,
+            "batch_closure": config.batch_closure,
+            "transitions": min(config.transitions, 4) if local else config.transitions,
+            "checkpoint_weights": "ema",
+            "checkpoint_learner": False,
+        }
     )
 
 
 def train(config: Config) -> None:
-    tla_trophy.train_settings(settings(config), config)
+    from manabot.backends.torch.runtime import admit_execution
+
+    resolved = settings(config)
+    admit_execution(resolved.device)
+    with track(clocks=CLOCKS, config=config) as run:
+        self_play(
+            resolved,
+            run,
+            updates=config.updates,
+            max_training_seconds=config.max_training_seconds,
+        )
 
 
 def training_jobs(
     revision: str | None = None,
     stage: Literal["train", "evaluate"] = "train",
-    hours: float = MEDIUM.max_hours,
+    active_hours: float = ACTIVE_HOURS,
 ) -> list[TrainingJob[Config]]:
     if stage == "evaluate":
         return []
-    window = replace(MEDIUM, max_hours=min(hours, MEDIUM.max_hours))
-    return [
-        tla_trophy.training_job(
-            arm,
-            preset=window,
-            train=train,
-            config=tla_trophy.preset_config(MEDIUM, Config, batch_closure=arm),
-            smoke=tla_trophy.smoke_config(Config, batch_closure=arm),
-            inputs=(joint.corpus_input("fdn"),),
-            revision=revision,
+    validate_training_head_width(SCENE.width, SCENE.heads)
+    jobs: list[TrainingJob[Config]] = []
+    for arm in ARMS:
+        preset = replace(
+            MEDIUM,
+            updates=MAX_UPDATES,
+            checkpoint_every=arm.checkpoint_every,
+            seeds=SEEDS,
+            # Dollar-only caps let Etude pack all 6 runs on one shared PRO 6000 / G4.
+            max_hours=None,
+            max_usd=RUN_USD,
+            max_attempts=2,
         )
-        for arm in ARMS
-    ]
-
-
-def time_pair(
-    exact: dict[float, CheckpointRef], complete: dict[float, CheckpointRef]
-) -> tuple[CheckpointRef, CheckpointRef] | None:
-    """Anchor the shorter u800 clock and take the other arm's nearest saved policy."""
-    ends = [
-        grid[MEDIUM.updates].at.get("training_seconds", 0)
-        for grid in (exact, complete)
-        if MEDIUM.updates in grid
-    ]
-    if not ends or min(ends) <= 0:
-        return None
-    target = min(ends)
-    pair = []
-    for grid in (exact, complete):
-        if MEDIUM.updates not in grid:
-            # Every scheduled save through the first one past the target must be present.
-            for update in MEDIUM.checkpoint_updates:
-                saved = grid.get(update)
-                if saved is None or saved.at.get("training_seconds", 0) <= 0:
-                    return None
-                if saved.at["training_seconds"] >= target:
-                    break
-            else:
-                return None
-        timed = [c for c in grid.values() if c.at.get("training_seconds", 0) > 0]
-        pair.append(
-            min(
-                timed,
-                key=lambda c: (abs(c.at["training_seconds"] - target), c.at["updates"]),
+        jobs.append(
+            tla_trophy.training_job(
+                arm.name,
+                preset=preset,
+                train=train,
+                config=tla_trophy.preset_config(
+                    preset,
+                    Config,
+                    batch_closure=arm.batch_closure,
+                    transitions=arm.transitions,
+                    max_training_seconds=active_hours * 3600.0,
+                ),
+                smoke=tla_trophy.smoke_config(
+                    Config,
+                    updates=2,
+                    checkpoint_every=1,
+                    batch_closure=arm.batch_closure,
+                    transitions=2,
+                    max_training_seconds=None,
+                    combat_probe_every=1,
+                ),
+                revision=revision,
             )
         )
-    candidate, control = pair
-    if comparable_time(
-        candidate.at["training_seconds"], control.at["training_seconds"]
-    ):
-        return candidate, control
+    return jobs
+
+
+def policy_checkpoints(state: ExperimentState, arm: str, seed: int) -> Checkpoints:
+    runs = [run for run in state.runs if run.launch == arm and run.seed == seed]
+    if len({run.line for run in runs}) > 1:
+        raise ValueError(f"{arm} has multiple training lines for seed {seed}")
+    return Checkpoints(
+        c
+        for run in runs
+        for c in run.checkpoints
+        if c.role == "policy" and c.at.get("updates", 0) > 0
+    )
+
+
+def arm_finished(state: ExperimentState, arm: str, seed: int) -> bool:
+    runs = [run for run in state.runs if run.launch == arm and run.seed == seed]
+    return bool(runs) and not any(
+        run.state in ("queued", "running") or run.allocation_phase == "stopped"
+        for run in runs
+    )
+
+
+def nearest_on_clock(
+    checkpoints: Checkpoints,
+    clock: Literal["training_seconds", "learner_transitions"],
+    target: float,
+    *,
+    tolerance: float,
+) -> CheckpointRecord | None:
+    positive = [c for c in checkpoints if c.at.get(clock, 0) > 0]
+    if not positive or target <= 0:
+        return None
+    chosen = min(
+        positive,
+        key=lambda c: (abs(c.at[clock] - target), c.at.get("updates", 0)),
+    )
+    if comparable_time(chosen.at[clock], target, tolerance=tolerance):
+        return chosen
     return None
 
 
-def matchup(
-    pop: joint.Population,
-    seed: int,
-    arm: BatchClosure,
-    family: str,
-    first: CheckpointRef,
-    second: CheckpointRef | None,
-    deals: int,
-) -> EvalJob:
-    label = f"{pop.upper()} {family}"
-    name = f"closure-{pop}-{family}-{arm}-{seed}-u{first.at['updates']:.0f}"
-    seats = joint._seatings(
-        pop,
-        range(deals),
-        label,
-        checkpoint_player(second) if second else None,
-        first_seat=checkpoint_player(first),
+def matched_endpoints(
+    by_arm: dict[str, Checkpoints],
+    clock: Literal["training_seconds", "learner_transitions"],
+    *,
+    tolerance: float = 0.15,
+) -> dict[str, CheckpointRecord]:
+    finals = {
+        arm: max(ckpts, key=lambda c: c.at.get("updates", 0))
+        for arm, ckpts in by_arm.items()
+        if ckpts
+    }
+    if len(finals) != len(ARMS):
+        return {}
+    values = [c.at.get(clock, 0) for c in finals.values()]
+    if min(values) <= 0:
+        return {}
+    target = min(values)
+    selected: dict[str, CheckpointRecord] = {}
+    for arm, ckpts in by_arm.items():
+        match = nearest_on_clock(ckpts, clock, target, tolerance=tolerance)
+        if match is None:
+            return {}
+        selected[arm] = match
+    return selected
+
+
+def _seating_precision(checkpoints: Sequence[CheckpointRecord]) -> EvalPrecision:
+    # Full GPU checkpoints score in fast MLX/CUDA bf16; tiny CPU smoke stays float32.
+    return (
+        "bf16" if all(c.at.get("updates", 0) >= 50 for c in checkpoints) else "float32"
     )
-    return joint._eval_job(name, pop, (), seats, max_hours=12)
+
+
+def _eval_job(
+    name: str,
+    seats: tuple[Seating[Deal], ...],
+) -> EvalJob:
+    pools = corpus_input()
+    return EvalJob(
+        play_batch=play_batch,
+        tournament=Benchmark(
+            name=name,
+            environment=trophy_environment(pools.sha256),
+            seatings=seats,
+            rollups=CARD_ROLLUPS,
+        ),
+        inputs=(pools,),
+        setup=machine_setup(" --extra artifacts --extra evaluation"),
+        extras=("artifacts", "evaluation"),
+        max_hours=12.0,
+        max_usd=Decimal("1.30"),
+        max_attempts=1,
+    )
+
+
+def _native_seatings(
+    arm: str,
+    seed: int,
+    checkpoint: CheckpointRecord,
+    deals: range,
+    *,
+    tags: tuple[str, ...],
+) -> tuple[Seating[Deal], ...]:
+    precision = _seating_precision((checkpoint,))
+    candidate = checkpoint_player(checkpoint.ref)
+    heuristic = trophy_heuristic(NATIVE)
+    update = int(checkpoint.at["updates"])
+    return tuple(
+        Seating(
+            name=f"scene-closure-{arm}-{seed}-u{update}-vs-native-deal-{i + 1}",
+            players=(candidate, heuristic),
+            config=held_out_deal(i, precision=precision),
+            games=1,
+            seeds="one",
+            tags=tags,
+        )
+        for i in deals
+    )
+
+
+def _h2h_seatings(
+    seed: int,
+    panel: Literal["equal-time", "equal-decisions"],
+    first_arm: str,
+    second_arm: str,
+    first: CheckpointRecord,
+    second: CheckpointRecord,
+    deals: range,
+) -> tuple[Seating[Deal], ...]:
+    precision = _seating_precision((first, second))
+    p1 = checkpoint_player(first.ref)
+    p2 = checkpoint_player(second.ref)
+    tags = (
+        f"scene-h2h-{panel}",
+        f"scene-h2h-{panel}-{first_arm}-vs-{second_arm}",
+        f"scene-h2h-{panel}-{first_arm}-vs-{second_arm}-s{seed}",
+    )
+    return tuple(
+        Seating(
+            name=f"scene-closure-{panel}-{first_arm}-vs-{second_arm}-s{seed}-deal-{i + 1}",
+            players=(p1, p2),
+            config=held_out_deal(i, precision=precision),
+            games=1,
+            seeds="one",
+            tags=tags,
+        )
+        for i in deals
+    )
 
 
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
-    grids: dict[tuple[str, int], dict[float, CheckpointRef]] = {}
-    for line in state.lines:
-        if (
-            line.launch not in ARMS
-            or line.role != "policy"
-            or line.seed not in MEDIUM.seeds
-        ):
-            continue
-        key = (line.launch, line.seed)
-        if key in grids:
-            raise ValueError(f"Ambiguous batch closure learner for {key}")
-        grids[key] = {
-            c.at["updates"]: c
-            for c in line.checkpoints
-            if c.at.get("updates") in MEDIUM.checkpoint_updates
-        }
-
-    jobs = []
-    for seed in MEDIUM.seeds:
-        complete = grids.get(("complete-games", seed), {})
-        exact = grids.get(("exact-quota", seed), {})
-        for pop in joint.POPULATIONS:
-            for arm, grid in zip(ARMS, (complete, exact), strict=True):
-                if early := grid.get(MEDIUM.checkpoint_every):
-                    jobs.append(
-                        matchup(pop, seed, arm, "early-native-v4", early, None, 32)
-                    )
-                if final := grid.get(MEDIUM.updates):
-                    jobs.append(
-                        matchup(
-                            pop, seed, arm, "native-v4", final, None, ENDPOINT_DEALS
-                        )
-                    )
-            if pair := time_pair(exact, complete):
-                jobs.append(
-                    matchup(
-                        pop, seed, "exact-quota", "equal-time", *pair, ENDPOINT_DEALS
+    jobs: list[EvalJob] = []
+    for seed in SEEDS:
+        by_arm = {arm.name: policy_checkpoints(state, arm.name, seed) for arm in ARMS}
+        # 1. Learning curves vs native-v4 (32 deals per saved checkpoint; 1 deal for smoke).
+        for arm in ARMS:
+            ckpts = sorted(by_arm[arm.name], key=lambda c: c.at.get("updates", 0))
+            if not ckpts:
+                continue
+            smoke_only = all(c.at.get("updates", 0) < 50 for c in ckpts)
+            curve_deals = range(1) if smoke_only else range(CURVE_DEALS)
+            seats: list[Seating[Deal]] = []
+            for ckpt in ckpts:
+                seats.extend(
+                    _native_seatings(
+                        arm.name,
+                        seed,
+                        ckpt,
+                        curve_deals,
+                        tags=(
+                            "scene-native-v4-curve",
+                            f"scene-native-v4-curve-{arm.name}",
+                        ),
                     )
                 )
-                for arm, checkpoint in zip(reversed(ARMS), pair, strict=True):
-                    if checkpoint.at["updates"] != MEDIUM.updates:
-                        jobs.append(
-                            matchup(
-                                pop,
-                                seed,
-                                arm,
-                                "native-v4",
-                                checkpoint,
-                                None,
-                                ENDPOINT_DEALS,
-                            )
-                        )
-            if MEDIUM.updates not in complete or MEDIUM.updates not in exact:
-                continue
             jobs.append(
-                matchup(
-                    pop,
-                    seed,
-                    "exact-quota",
-                    "equal-updates",
-                    exact[MEDIUM.updates],
-                    complete[MEDIUM.updates],
-                    ENDPOINT_DEALS,
+                _eval_job(
+                    f"scene-closure-native-curve-{arm.name}-s{seed}-agents-v1",
+                    tuple(seats),
                 )
             )
+
+        if not all(arm_finished(state, arm.name, seed) for arm in ARMS):
+            continue
+        if any(
+            all(c.at.get("updates", 0) < 50 for c in by_arm[arm.name]) for arm in ARMS
+        ):
+            continue
+
+        # 2. Matched active-time and equal-decision endpoints (160 deals vs native-v4 + H2H).
+        time_pins = matched_endpoints(by_arm, "training_seconds", tolerance=0.15)
+        decision_pins = matched_endpoints(
+            by_arm, "learner_transitions", tolerance=DECISION_TOLERANCE
+        )
+
+        # Top up each endpoint checkpoint (deals 32..159) against native-v4 once per unique save.
+        seen_topups: set[tuple[str, int]] = set()
+        for panel, pins in (
+            ("equal-time", time_pins),
+            ("equal-decisions", decision_pins),
+        ):
+            for arm_name, ckpt in pins.items():
+                key = (arm_name, int(ckpt.at["updates"]))
+                if key in seen_topups:
+                    continue
+                seen_topups.add(key)
+                jobs.append(
+                    _eval_job(
+                        f"scene-closure-native-topup-{arm_name}-s{seed}-u{key[1]}-agents-v1",
+                        _native_seatings(
+                            arm_name,
+                            seed,
+                            ckpt,
+                            range(CURVE_DEALS, ENDPOINT_DEALS),
+                            tags=(
+                                "scene-native-v4-endpoint",
+                                f"scene-native-v4-endpoint-{panel}",
+                                f"scene-native-v4-endpoint-{arm_name}",
+                            ),
+                        ),
+                    )
+                )
+
+        # Direct paired H2H across all three arm pairs on deals 0..159.
+        seen_pairs: set[tuple[str, str, int, int]] = set()
+        for panel, pins in (
+            ("equal-time", time_pins),
+            ("equal-decisions", decision_pins),
+        ):
+            if not pins:
+                continue
+            for first_arm, second_arm in PAIRS:
+                first, second = pins[first_arm], pins[second_arm]
+                pair_key = (
+                    first_arm,
+                    second_arm,
+                    int(first.at["updates"]),
+                    int(second.at["updates"]),
+                )
+                if pair_key in seen_pairs:
+                    continue
+                seen_pairs.add(pair_key)
+                jobs.append(
+                    _eval_job(
+                        f"scene-closure-h2h-{panel}-{first_arm}-vs-{second_arm}-s{seed}-agents-v1",
+                        _h2h_seatings(
+                            seed,
+                            panel,
+                            first_arm,
+                            second_arm,
+                            first,
+                            second,
+                            range(ENDPOINT_DEALS),
+                        ),
+                    )
+                )
     return jobs
 
 
 def report() -> Report:
     return Report(
-        clock="updates",
-        score=Score(table="plays", value="score", reference=0.5, range=(0, 1)),
-        evals=tuple(
-            head_to_head(
-                f"{pop.upper()} held out · {title}",
-                tuple(f"{pop.upper()} {family} deal {i + 1}" for i in range(deals)),
-            )
-            for pop in joint.POPULATIONS
-            for family, title, deals in (
-                (
-                    "equal-time",
-                    "Exact quota vs complete games at matched active time",
-                    ENDPOINT_DEALS,
-                ),
-                (
-                    "equal-updates",
-                    "Exact quota vs complete games at u800",
-                    ENDPOINT_DEALS,
-                ),
-                ("native-v4", "Endpoint score against native-v4", ENDPOINT_DEALS),
-                ("early-native-v4", "u100 score against native-v4", 32),
-            )
+        title="Scene w256l12-p6 batch closure: exact-quota vs complete-games",
+        summary=(
+            "Matched active-time (5.0 h) and equal-decision comparison of "
+            "exact-quota (transitions=64 and matched transitions=160) against "
+            "complete-games on Scene w256l12-p6 SwiGLU+RMSNorm with EMA 0.99."
         ),
-        perf=PERF,
+        tier="experiment",
+        tags=("scene", "training", "tla", "batch-closure"),
+        body=markdown_file("reports/tla_batch_closure.md"),
+        clock="training_seconds",
+        baseline="scene-complete-games",
+        score=Score(
+            table="plays", value="score", unit="games", reference=0.5, range=(0, 1)
+        ),
+        evals=(
+            Curve(
+                title="TLA held out vs native-v4 (active training time)",
+                matches=Matches(tag="scene-native-v4-curve"),
+            ),
+            *(
+                Curve(
+                    title=f"TLA held out · {first} vs {second} ({panel})",
+                    matches=Matches(tag=f"scene-h2h-{panel}-{first}-vs-{second}"),
+                )
+                for panel in ("equal-time", "equal-decisions")
+                for first, second in PAIRS
+            ),
+            *behaviour_curves(matches=Matches(tag="scene-native-v4-curve")),
+        ),
+        perf=(
+            *PERF,
+            Series(
+                title="Active training pace",
+                keys=("updates_per_hour",),
+                unit="updates/hour",
+            ),
+        ),
         ml=(
             Series(
                 title="Seat trajectories ending in a bootstrap",

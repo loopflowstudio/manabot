@@ -1,6 +1,60 @@
-# Does exact-quota self-play learn more in the same training time?
+# Does exact-quota self-play learn more in the same training time on Scene?
 
-## Question
+## Scene finding design (2026-12-10)
+
+**Finding design.** Should the standing Scene self-play recipe switch its default batch closure from `complete-games` to `exact-quota` ahead of the 0.4.0 Scene-only cutover? Train fresh Scene `w256l12-p6` (`rmsnorm_swiglu`, 19.25M parameters, `ema=0.99` with `ema_warmup=True`, EMA milestone checkpoints, compiled Transformer `ProgramBlock` and board scorer, Scene micro-batch VRAM cap) on closed-decklist TLA trophy training pools (7,859 train pools) across two independent seeds (`40901`, `40902`) and three arms packed onto one shared 6-slot RTX PRO 6000 / Colab G4 (`colab-g4-s8` preferred, else `rp-pro6000-s8`, never Colab L4): control `complete-games` (`transitions=64`, ~41k decisions/update), primary candidate `exact-quota` (`transitions=64`, exact 16,384 decisions/update), and mechanism control `exact-quota-matched` (`transitions=160`, exact 40,960 decisions/update). Every run trains to a matched **5.0 active hours** (`max_training_seconds=18_000`, `updates=8_000` safety ceiling) so all six processes share constant GPU occupancy from start to finish and deliver full wall-time and equal-decision EMA learning curves (~4.1M-decision / ~0.5h save cadence). Evaluate policy-only EMA checkpoints locally at `$0.00` on M4 Max MLX `bf16` (`ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=mlx`, never on `mini-r2`) on held-out TLA trophy deals with both decks and seats crossed (32 deals per curve checkpoint vs `native-v4`, topped up to 160 deals / 640 games at matched active time and equal learner decisions, plus 160-deal direct head-to-head across all three arm pairs at both clocks), alongside Scene combat-saturation probes (`combat/attack/saturated`, `combat/block/saturated`, `|gap| > 9.2`), `bootstrapped_tail_fraction`, held-out attack/block rates, peak RSS/VRAM, and numerical health. The strongest confound is that keeping `transitions=64` couples eliminating straggler idle stream steps with 2.5× smaller, fresher batches and faster progression along the update-indexed `IterationSchedule(steps=4000)` LR/`tau` and EMA-age clocks; `exact-quota-matched` (`transitions=160`) isolates straggler elimination and mid-game cut bootstrapping at equal batch size and update-indexed rates. Open decision: promote `batch_closure="exact-quota"` into the standing default (keeping `transitions=64` or raising `transitions` if `exact-quota-matched` leads) if it wins cleanly on both seeds at matched active wall time without numerical, memory, or combat-saturation regressions; keep opt-in or retain `complete-games` if gains fail to replicate across seeds, regress playing strength, or trigger reproducible combat saturation or critic instability. Total experiment rental ceiling: **≤ $25.00** (`$24.00` declared = `$4.00` per run × 6 runs on one shared GPU; `$0.00` evaluation). [Experiment module](../tla_batch_closure.py)
+
+**Expectation.** At 5.0 active hours on shared Blackwell, I expect `exact-quota` (`transitions=64`) to deliver ~1.35–1.50× more learner decisions and ~3.4–3.9× more outer updates than `complete-games`, beat `complete-games` head to head at matched active time on both seeds (around 55–60% H2H and +4–8 pp vs `native-v4`), and for `exact-quota-matched` (`transitions=160`) to recover most of the decision-throughput gain (~1.35–1.45× decisions/s) with ~30–40% bootstrapped tails (versus ~70–75% for `transitions=64`) and cleaner late combat saturation. A matched-time head-to-head score near or below 50% on either seed, or reproducible combat-saturation blowup above paired `complete-games` controls under EMA, would argue against promoting `transitions=64` exact quota as the default. Verdict reserved until both seeds and all evaluations finish.
+
+### Scene study design and recorded assumptions
+
+| Arm | `batch_closure` | `transitions` | Decisions / update | Checkpoint stride | Active horizon | Seeds | Per-run cap |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: |
+| `scene-complete-games` *(control)* | `complete-games` | 64 | ~41,000 | 100 u (~4.1M dec) | 5.0 h (18,000 s) | 40901, 40902 | $4.00 |
+| `scene-exact-quota` *(primary)* | `exact-quota` | 64 | 16,384 | 250 u (4.10M dec) | 5.0 h (18,000 s) | 40901, 40902 | $4.00 |
+| `scene-exact-quota-matched` *(mechanism)* | `exact-quota` | 160 | 40,960 | 100 u (4.10M dec) | 5.0 h (18,000 s) | 40901, 40902 | $4.00 |
+
+- **Prerequisite software landed on this branch:** Scene two-seat `exact-quota` required viewer-safe non-acting Scene cut bootstraps (`project_for_player` / `_scene_rows_for_players` in `managym` and `SceneCollection` support in `_freeze_cut_bootstraps`), and Scene combat saturation monitoring required extending `manabot/training/combat_probe.py` to score two-offer declare/decline log-odds gaps and `|gap| > 9.2` saturation on `SceneRows` without v11 permanent-table edits.
+- **Assumptions recorded before launch:**
+  1. **TLA-only training and evaluation:** Trains on standing TLA trophy pools (`tla_trophy.settings`) and evaluates on held-out TLA trophy deals (`0..31` curve, `0..159` endpoint/H2H), matching the steer and keeping M4 Max MLX eval runtime bounded.
+  2. **5.0 h active target with 8,000-update safety ceiling:** Sits in the middle of the 4–6 h target, keeps all 6 runs under `$24.00` on one shared RTX PRO 6000 (~$16 estimated at ~$2.69/h × 6 h wall), and ensures `exact-quota` never stops early on the update ceiling.
+  3. **`checkpoint_learner=False` on milestone publishes:** Saves ~76 MB EMA policies at every milestone while Etude's rolling `out/state` (`save_every=1` for time-bounded runs) preserves full Adam/EMA/collector recovery state on preemption.
+  4. **Local MLX device pinning:** `ETUDE_EVAL_DEVICE` accepts `metal`/`cuda`/`cpu` while `MANABOT_EVAL_DEVICE=mlx` pins MLX directly; run local evals with `ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=mlx` (one process, peak RSS checked against M4 Max headroom).
+  5. **Update-indexed schedule kept as shipped:** All three arms keep `IterationSchedule(steps=4000, reference_steps=10_000)` so the primary arm measures dropping `batch_closure="exact-quota"` into the standing recipe as shipped, while `exact-quota-matched` isolates straggler removal at matched update-indexed rates.
+
+### Run commands
+
+```sh
+# 1. Verify declarations offline
+uv run --no-sync etude check experiments/tla_batch_closure.py
+
+# 2. Quote and launch all 6 packed runs on one shared Colab G4 (else RunPod PRO 6000)
+#    Use `--experiment tla_batch_closure_scene` so this study gets a clean $25 ceiling
+#    separate from the historical Dec 4 v11 spend in `tla_batch_closure`.
+doppler run -p manabot -c prd -- doppler run -p etude -c prd -- \
+  uv run --no-sync etude limit set tla_batch_closure_scene --max-usd 25
+doppler run -p manabot -c prd -- doppler run -p etude -c prd -- \
+  uv run --no-sync etude launch experiments/tla_batch_closure.py \
+  --experiment tla_batch_closure_scene --revision COMMIT \
+  --rent colab-g4-s8 --quote
+# Fallback if colab-g4-s8 is out of stock: --rent rp-pro6000-s8 (never Colab L4)
+
+# 3. Evaluate locally at $0 on M4 Max MLX (NEVER on mini-r2)
+ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=mlx \
+  doppler run -p manabot -c prd -- doppler run -p etude -c prd -- \
+  uv run --extra artifacts --extra evaluation --extra mlx \
+  etude eval experiments/tla_batch_closure.py \
+  --experiment tla_batch_closure_scene \
+  --source r2://manabot/jobs/tla_batch_closure_scene
+```
+
+---
+
+## Background: December 4–5 v11 interim findings (deprecated v11/L4)
+
+*Preserved intact as historical context prior to the 2026-12-10 pivot onto Scene `w256l12-p6`.*
+
+### Question (Dec 4 v11 screen)
 
 **Finding design.** Should the standing stabilized `tla-v3` recipe switch from `complete-games` to `exact-quota` at its current 64 transitions? Train fresh policies with each closure on independent seeds 40901 and 40902, pairing arms within seed. Measure policy-only game outcomes head to head at matched active training time and at update 800, and against `native-v4` on the same 160 held-out deals per set with both seats and decks crossed. The main confound is exposure. At 256 streams, exact quota always collects 16,384 learner decisions per update, whereas the control finishes its games after reaching the floor. This also changes Adam steps per update and the number of terminal rewards available to the critic. The whole experiment has a $25 ceiling including retries, with evaluation on owned `mini-r2`.
 
