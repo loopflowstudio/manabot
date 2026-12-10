@@ -2330,6 +2330,17 @@ impl Game {
                 .map(|_| Affected::Object(spell))
                 .into_iter()
                 .collect(),
+            // A copy of a permanent spell is still on the stack (CR 608.3f).
+            (ObjectSelector::CreatedThisWay, _) => frame
+                .created
+                .iter()
+                .copied()
+                .filter(|&object| {
+                    self.spell_on_stack(object).is_some()
+                        || self.lookup_current_permanent(object).is_ok()
+                })
+                .map(Affected::Object)
+                .collect(),
             (ObjectSelector::Union(members), _) => {
                 select_union(members, |member| self.continuous_affected(member, frame))
             }
@@ -3488,6 +3499,18 @@ impl Game {
                         );
                     }
                     CopyTargets::Each(selector) | CopyTargets::Set(selector) => selector,
+                    CopyTargets::Keep => {
+                        frame.created.clear();
+                        if let Some(Target::StackSpell(copy)) = self.copy_stack_object(
+                            original,
+                            frame.controller,
+                            &resolved,
+                            departed.as_deref(),
+                        ) {
+                            frame.created.push(copy);
+                        }
+                        return None;
+                    }
                 };
                 let candidates = self
                     .selected_permanents(selector, frame)

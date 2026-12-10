@@ -2998,6 +2998,9 @@ pub enum StaticAbility {
     /// counter it does nothing to it; it may still be targeted, and still
     /// leaves the stack when all its targets are illegal (CR 608.2b).
     CantBeCountered,
+    /// "This spell can't be copied" (CR 707.10, 101.2): it stays a legal
+    /// target, and an effect copying it makes nothing.
+    CantBeCopied,
     /// "If [condition], you may cast this spell as though it had flash";
     /// functions from hand (see `Game::has_instant_timing`).
     FlashIf(Condition),

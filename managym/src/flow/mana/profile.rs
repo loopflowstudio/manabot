@@ -178,6 +178,7 @@ impl BoardArithmeticProfile {
             | CastSpellsAsThoughFlash { .. }
             | BlockRestriction(_)
             | CantBeCountered
+            | CantBeCopied
             | FlashIf(_)
             | CastOnlyIf(_)
             | Foretell(_)

@@ -2194,6 +2194,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "dtk",
             "rending_volley_targets_white_or_blue_creatures_and_cannot_be_countered",
         ),
+        StaticAbility::CantBeCopied => witnessed(
+            "StaticAbility::CantBeCopied",
+            Seen::Via("the spell's learning tokens; a copy effect adds nothing to the stack"),
+            "Choreographed Sparks",
+            "sos",
+            "spell_copy_sparks_cannot_be_copied",
+        ),
         StaticAbility::FlashIf(_) => witnessed(
             "StaticAbility::FlashIf",
             Seen::Actions("the cast is offered at instant timing"),
@@ -2518,6 +2525,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::controller_has(Modification::Hexproof),
         StaticAbility::SpellsCantBeCountered(CardPredicate::instant_or_sorcery()),
         StaticAbility::CantBeCountered,
+        StaticAbility::CantBeCopied,
         StaticAbility::FlashIf(Condition::YourTurn),
         StaticAbility::Foretell(ManaCost::parse("{2}")),
         StaticAbility::SkipStep(TurnStep::Draw),

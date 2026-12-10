@@ -222,6 +222,36 @@
     "text_box": "Choose one —\n• Artistic Process deals 6 damage to target creature.\n• Artistic Process deals 2 damage to each creature you don't control.\n• Create a 3/3 blue and red Elemental creature token with flying. It gains haste until end of turn."
   },
   {
+    "key": "sos.aziza_mage_tower_captain",
+    "scryfall_id": "6261e89a-dbf1-481a-823e-6bb00be57195",
+    "name": "Aziza, Mage Tower Captain",
+    "mana_cost": "{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Djinn", "Sorcerer"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Tap": [{"predicate": {"card_type": "Creature"}, "count": 3}, "Printed"]},
+              "if_paid": ["CopyTriggeringObject"]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast an instant or sorcery spell, you may tap three untapped creatures you control. If you do, copy that spell. You may choose new targets for the copy."
+  },
+  {
     "key": "sos.berta_wise_extrapolator",
     "scryfall_id": "75f89c36-c81d-4580-9a5c-218fed0c5c9a",
     "name": "Berta, Wise Extrapolator",
@@ -462,6 +492,67 @@
       }
     },
     "text_box": "This creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)"
+  },
+  {
+    "key": "sos.choreographed_sparks",
+    "scryfall_id": "0cda4235-4dce-48fe-a8a5-2a952dedbe25",
+    "name": "Choreographed Sparks",
+    "mana_cost": "{R}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Modal",
+        "modes": [
+          [
+            {
+              "effect": "CopySpell",
+              "what": {
+                "select": "Target",
+                "zones": ["Stack"],
+                "whose": {"controlled_by": "You"},
+                "card_types_any": ["Instant", "Sorcery"]
+              },
+              "targets": "MayChooseNew"
+            }
+          ],
+          [
+            {
+              "effect": "CopySpell",
+              "what": {
+                "select": "Target",
+                "zones": ["Stack"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "targets": "Keep"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "CreatedThisWay",
+              "modification": {"AddKeywords": ["haste"]},
+              "duration": "Indefinite"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "CreatedThisWay",
+              "modification": {
+                "GrantTriggered": {
+                  "Triggered": {
+                    "condition": {"when": "BeginningOf", "step": "End"},
+                    "program": [{"effect": "Sacrifice", "what": "This"}]
+                  }
+                }
+              },
+              "duration": "Indefinite"
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": 2
+      }
+    ],
+    "statics": ["CantBeCopied"],
+    "text_box": "This spell can't be copied.\nChoose one or both —\n• Copy target instant or sorcery spell you control. You may choose new targets for the copy.\n• Copy target creature spell you control. The copy gains haste and \"At the beginning of the end step, sacrifice this token.\""
   },
   {
     "key": "sos.colorstorm_stallion",
@@ -2935,6 +3026,37 @@
     "text_box": "Repartee — Whenever you cast an instant or sorcery spell that targets a creature, each opponent loses 1 life and you gain 1 life."
   },
   {
+    "key": "sos.mica_reader_of_ruins",
+    "scryfall_id": "949ad3ff-9e80-493c-a3ae-146b919bfcd7",
+    "name": "Mica, Reader of Ruins",
+    "mana_cost": "{3}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"cost": "Sacrifice", "predicate": {"card_type": "Artifact"}},
+              "if_paid": ["CopyTriggeringObject"]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Life": 3}}],
+    "text_box": "Ward—Pay 3 life.\nWhenever you cast an instant or sorcery spell, you may sacrifice an artifact. If you do, copy that spell and you may choose new targets for the copy."
+  },
+  {
     "key": "sos.mind_into_matter",
     "scryfall_id": "0a7f0fdf-1d4b-4458-a19c-274611e8a59a",
     "name": "Mind into Matter",
@@ -4460,6 +4582,60 @@
       {"Pay": {"AnyOf": [{"cost": "ExileFromGraveyard", "count": 2}, {"Mana": "{1}{W}"}]}}
     ],
     "text_box": "As an additional cost to cast this spell, exile two cards from your graveyard or pay {1}{W}.\nFlying, vigilance"
+  },
+  {
+    "key": "sos.social_snub",
+    "scryfall_id": "a04b6900-0436-4920-a0d4-c0186d605ae3",
+    "name": "Social Snub",
+    "mana_cost": "{1}{W}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "EachPlayerChooses",
+        "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "own": true,
+        "chooser": "EachPlayer",
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Selected"}]
+      },
+      {"effect": "LoseLife", "player": "EachOpponent", "amount": 1},
+      {"effect": "GainLife", "amount": 1}
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "ActiveIf",
+            "active_if": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              },
+              "op": "Ge",
+              "right": 1
+            },
+            "condition": "YouCastThis"
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{0}"},
+              "if_paid": ["CopyTriggeringObject"]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When you cast this spell while you control a creature, you may copy this spell.\nEach player sacrifices a creature of their choice. Each opponent loses 1 life and you gain 1 life."
   },
   {
     "key": "sos.spectacular_skywhale",

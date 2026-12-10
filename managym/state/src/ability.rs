@@ -4023,6 +4023,10 @@ pub enum CopyTargets {
     Each(ObjectSelector),
     /// One copy targeting one legal permanent named, chosen by its controller.
     Set(ObjectSelector),
+    /// One copy with the original's targets (CR 707.10). It is made as the
+    /// instruction resolves, so a following instruction names it with
+    /// `CreatedThisWay` ("the copy gains haste").
+    Keep,
 }
 
 #[derive(
@@ -6827,7 +6831,7 @@ impl Effect {
             Effect::DealDamage { what, by, .. } => f(what).or_else(|| by.as_ref().and_then(f)),
             Effect::CopySpell { what, targets, .. } => f(what).or_else(|| match targets {
                 CopyTargets::Each(selector) | CopyTargets::Set(selector) => f(selector),
-                CopyTargets::MayChooseNew => None,
+                CopyTargets::MayChooseNew | CopyTargets::Keep => None,
             }),
             Effect::SelectCards { from: selector, .. }
             | Effect::PutCounters { on: selector, .. }

@@ -3489,7 +3489,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         CopySpell { what, exceptions, targets } => {
             let spell = selector_description(triggering, what);
             let mut text = match targets {
-                CopyTargets::MayChooseNew | CopyTargets::Set(_) => format!("Copy {spell}"),
+                CopyTargets::MayChooseNew | CopyTargets::Set(_) | CopyTargets::Keep => {
+                    format!("Copy {spell}")
+                }
                 CopyTargets::Each(each) => format!(
                     "Copy {spell} for {} it could target",
                     selector_description(triggering, each),
@@ -3500,6 +3502,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 CopyTargets::MayChooseNew => format!("{text}. You may choose new targets for the copy"),
                 CopyTargets::Each(_) => format!("{text}. Each copy targets a different one of them"),
                 CopyTargets::Set(set) => format!("{text}. The copy targets {}", selector_description(triggering, set)),
+                CopyTargets::Keep => text,
             }
         }
         ChangeTarget { what, may_keep } => {

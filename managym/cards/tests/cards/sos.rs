@@ -9064,3 +9064,219 @@ fn quandrix_granted_spell_cascade_never_casts_a_face_that_costs_as_much() {
         .count();
     assert_eq!((offered_cards(&s).len(), casts), (1, 1));
 }
+
+const SPARKS: &str = "Choreographed Sparks";
+
+/// Stop after the modes chosen so far, if "one or both" still asks.
+fn finish_modes(s: &mut Scenario) {
+    use crate::support::play::choose;
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal {
+        choose(s, |action| matches!(action, Action::Decline { .. }));
+    }
+}
+
+/// Cast `name` from player 0's hand and return its spell as it stands.
+fn cast_spell_now(s: &mut Scenario, name: &str) -> ObjectId {
+    use crate::support::{inspect::now, play::cast_owned};
+    let card = cast_owned(s, name);
+    now(s, card)
+}
+
+fn spells_on_stack(s: &Scenario) -> usize {
+    use managym::state::stack_object::StackObject;
+    (s.game().state.stack_objects.iter())
+        .filter(|object| matches!(object, StackObject::Spell(_)))
+        .count()
+}
+
+#[test]
+fn spell_copy_sparks_copies_an_instant_with_a_new_target() {
+    use crate::support::play::{choose_mode, resolve_top, settle};
+    let mut s = granted_spell_setup(&[SPARKS, "Lightning Bolt"]);
+    s.set_player_mana_pool(0, "RRR");
+    let bolt = cast_bolt(&mut s, 0);
+    s.set_player_mana_pool(0, "RR");
+    cast_spell_now(&mut s, SPARKS);
+    choose_mode(&mut s, 0);
+    finish_modes(&mut s);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::StackSpell(bolt)));
+    }
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (97, 97));
+}
+
+#[test]
+fn spell_copy_sparks_cannot_be_copied() {
+    use crate::support::play::{choose_mode, resolve_top};
+    let mut s = granted_spell_setup(&[SPARKS, "Lightning Bolt"]);
+    cast_bolt(&mut s, 0);
+    let mut sparks = Vec::new();
+    for target in 0..2 {
+        s.set_player_mana_pool(0, "RR");
+        let spell = cast_spell_now(&mut s, SPARKS);
+        choose_mode(&mut s, 0);
+        finish_modes(&mut s);
+        if target == 1 {
+            assert!(
+                s.choose_target(Target::StackSpell(sparks[0])),
+                "it stays a legal target"
+            );
+        }
+        sparks.push(spell);
+    }
+    let before = spells_on_stack(&s);
+    resolve_top(&mut s);
+    assert_eq!(spells_on_stack(&s), before - 1, "no copy of Sparks");
+}
+
+#[test]
+fn spell_copy_sparks_creature_token_has_haste_and_is_sacrificed_at_the_end_step() {
+    use crate::support::play::{choose_mode, resolve_top, settle};
+    let mut s = granted_spell_setup(&[SPARKS, "Gray Ogre"]);
+    s.set_player_mana_pool(0, "RRRRR");
+    let ogre = cast_spell_now(&mut s, "Gray Ogre");
+    cast_spell_now(&mut s, SPARKS);
+    choose_mode(&mut s, 1);
+    finish_modes(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(spells_on_stack(&s), 2, "the Ogre and its copy");
+    settle(&mut s);
+
+    let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(ogres.len(), 2);
+    let original = permanent_of(&s, ogre).unwrap();
+    let token = ogres.into_iter().find(|&id| id != original).unwrap();
+    let hasty = |s: &Scenario, id| s.game().characteristics(id).keywords.has(Keyword::Haste);
+    assert!(hasty(&s, token));
+    assert!(!hasty(&s, original));
+
+    // The gained abilities are not copiable values (CR 707.2).
+    let token_card = card_of(&s, token);
+    let mut copied = s.clone();
+    copy_permanent(&mut copied, [token_card]);
+    for id in copied.battlefield_permanents_named(0, "Gray Ogre") {
+        assert_eq!(hasty(&copied, id), id == token);
+    }
+
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), [original]);
+}
+
+#[test]
+fn spell_copy_sparks_does_both_modes() {
+    use crate::support::play::{choose_mode, settle};
+    let mut s = granted_spell_setup(&[SPARKS, "Gray Ogre", "Lightning Bolt"]);
+    s.set_player_mana_pool(0, "RRRRR");
+    let ogre = cast_spell_now(&mut s, "Gray Ogre");
+    let bolt = cast_bolt(&mut s, 0);
+    s.set_player_mana_pool(0, "RR");
+    cast_spell_now(&mut s, SPARKS);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 1);
+    for target in [bolt, ogre] {
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::StackSpell(target)));
+        }
+    }
+    crate::support::play::resolve_top(&mut s);
+    settle_new_targets(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 100 - 2 * 3);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+}
+
+#[test]
+fn spell_copy_aziza_and_mica_copy_resolves_even_if_the_spell_is_countered() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::card_of,
+        play::{cast_card, resolve_top, select_card, settle},
+    };
+    for copier in ["Aziza, Mage Tower Captain", "Mica, Reader of Ruins"] {
+        for pay in [true, false] {
+            let mut s = granted_spell_setup(&[
+                copier,
+                "Lightning Bolt",
+                "Counterspell",
+                "Gray Ogre",
+                "Ornithopter",
+            ]);
+            let source = s.force_permanent_on_battlefield(0, copier);
+            let helpers =
+                [0, 1].map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"));
+            let artifact = s.force_permanent_on_battlefield(0, "Ornithopter");
+            let bolt = cast_bolt(&mut s, 0);
+            assert_eq!(triggers_on_stack(&s), 1);
+            let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+            s.set_player_mana_pool(1, "UU");
+            s.pass_priority();
+            cast_card(&mut s, counter);
+            assert!(s.choose_target(Target::StackSpell(bolt)));
+            resolve_top(&mut s);
+            resolve_top(&mut s);
+            pay_cost(&mut s, pay);
+            if pay {
+                let aziza = copier.starts_with("Aziza");
+                while s.action_space().kind
+                    != managym::agent::action::ActionSpaceKind::ChooseTarget
+                {
+                    let chosen = if aziza {
+                        [source, helpers[0], helpers[1], artifact]
+                            .into_iter()
+                            .find(|&id| !s.game().state.permanents[id].as_ref().unwrap().tapped)
+                            .unwrap()
+                    } else {
+                        artifact
+                    };
+                    let object = card_of(&s, chosen);
+                    select_card(&mut s, object);
+                }
+                assert!(s.choose_target(Target::Player(PlayerId(1))));
+            }
+            settle(&mut s);
+            assert_eq!(s.life(1), if pay { 97 } else { 100 }, "{copier}");
+        }
+    }
+}
+
+#[test]
+fn spell_copy_social_snub_copies_only_while_you_control_a_creature() {
+    use crate::support::{
+        inspect::card_of,
+        play::{select_card, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = granted_spell_setup(&["Social Snub", "Gray Ogre", "Hill Giant"]);
+    s.set_player_mana_pool(0, "WBB");
+    let mut bare = s.clone();
+    cast_spell_now(&mut bare, "Social Snub");
+    assert_eq!(triggers_on_stack(&bare), 0);
+
+    let mine = [0, 1].map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"));
+    for name in ["Gray Ogre", "Hill Giant", "Hill Giant"] {
+        s.force_permanent_on_battlefield(1, name);
+    }
+    cast_spell_now(&mut s, "Social Snub");
+    assert_eq!(triggers_on_stack(&s), 1);
+    crate::support::play::resolve_top(&mut s);
+    pay_cost(&mut s, true);
+    crate::support::play::resolve_top(&mut s);
+    // The turn's player chooses first, then each other player (CR 101.4);
+    // nothing leaves until both have chosen.
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    let victim = card_of(&s, mine[0]);
+    select_card(&mut s, victim);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert!(s.game().state.permanents[mine[0]].is_some());
+    while s.action_space().kind != ActionSpaceKind::Priority {
+        let theirs = s.battlefield_permanents_named(1, "Hill Giant")[0];
+        let object = card_of(&s, theirs);
+        select_card(&mut s, object);
+    }
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (102, 98));
+}

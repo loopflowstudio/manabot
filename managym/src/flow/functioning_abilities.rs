@@ -106,7 +106,9 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
             PlayScope::ThisCard(zone) => FunctionZones::InZone(zone),
             _ => FunctionZones::Default,
         },
-        StaticAbility::CantBeCountered => FunctionZones::InZone(ZoneType::Stack),
+        StaticAbility::CantBeCountered | StaticAbility::CantBeCopied => {
+            FunctionZones::InZone(ZoneType::Stack)
+        }
         StaticAbility::AnyNumberInDeck => FunctionZones::DeckConstruction,
         StaticAbility::BeginOnBattlefield | StaticAbility::Foretell(_) => {
             FunctionZones::InZone(ZoneType::Hand)

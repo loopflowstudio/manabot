@@ -437,7 +437,7 @@ fn departed_spell_is_shared_through_placement_copy_and_reflexive_resolution() {
     assert_eq!(copy.strong_count(), 2, "placement moves the snapshot");
 
     let Target::StackAbility(duplicate) = game
-        .copy_stack_object(Target::StackAbility(parent_id), player)
+        .copy_stack_object(Target::StackAbility(parent_id), player, &[], None)
         .unwrap()
     else {
         unreachable!();
@@ -7623,7 +7623,7 @@ fn end_turn_resumes_its_state_based_check_before_cleanup() {
             .0
     };
     let bolt = spell(&mut game, "Lightning Bolt");
-    let Some(Target::StackSpell(copy)) = game.copy_stack_object(Target::StackSpell(bolt), player)
+    let Some(Target::StackSpell(copy)) = game.copy_stack_object(Target::StackSpell(bolt), player, &[], None)
     else {
         panic!("expected a spell copy");
     };
