@@ -109,6 +109,19 @@ positive integers that bound Scene graph activations per forward pass; passing
 any limit below `1` raises `ValueError`. None of these execution limits change
 `learner_digest` or checkpoint compatibility.
 
+Peak CUDA allocation under the default graph caps, replaying 256-row minibatches
+of about 266k nodes and 800k edges with SwiGLU and BF16 (RTX PRO 6000,
+2026-12-10):
+
+| model | default caps | run whole |
+| --- | --- | --- |
+| `w256l12` | 8.5 GiB | 67 GiB |
+| `w384l8` | 10.0 GiB | 78 GiB |
+| `w384l12` | 14.4 GiB | out of memory at 95 GiB |
+
+The caps bound each learner separately, so learners packed on one GPU can each
+reach these peaks.
+
 In `update_damped_iteration`, each logical minibatch is partitioned greedily
 into contiguous micro-batch spans: a span closes before the next row would
 exceed `execution_rows`, `execution_nodes`, or `execution_edges`, and always
