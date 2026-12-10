@@ -1256,6 +1256,48 @@ impl DamageRecipient {
     }
 }
 
+/// Which catalog names a naming prompt may offer (CR 201.4).
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+#[author(default)]
+pub enum NameFilter {
+    #[default]
+    Any,
+    /// Artifact card names.
+    ArtifactOnly,
+    /// Names of cards that are not lands.
+    Nonland,
+    /// Land card names.
+    Land,
+}
+
+impl NameFilter {
+    pub fn is_any(&self) -> bool {
+        *self == Self::Any
+    }
+
+    /// The words that narrow "a card name", with their article.
+    pub fn qualifier(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Self::Any => None,
+            Self::ArtifactOnly => Some(("an", "artifact")),
+            Self::Nonland => Some(("a", "nonland")),
+            Self::Land => Some(("a", "land")),
+        }
+    }
+}
+
 #[derive(
     managym_state_derive::Authoring,
     managym_state_derive::CatalogBin,
@@ -1271,11 +1313,12 @@ impl DamageRecipient {
 pub enum ValueChoiceKind {
     Color,
     CreatureType,
-    CardName,
-    /// "Choose a nonland card name" (CR 201.4).
-    NonlandCardName,
-    /// "Choose a land card name" (CR 201.4).
-    LandCardName,
+    /// "Choose a [filter] card name" (CR 201.4).
+    CardName {
+        #[author(default)]
+        #[serde(skip_serializing_if = "NameFilter::is_any")]
+        filter: NameFilter,
+    },
     /// "Choose a card type other than creature" (CR 205.2a).
     NoncreatureCardType,
     /// "Choose a basic land type" (CR 305.6).

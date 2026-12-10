@@ -6,6 +6,7 @@
 //! their digest, so witness generation never copies the whole vocabulary.
 
 use crate::state::card::CardDefId;
+use crate::state::card::NameFilter;
 use std::{collections::BTreeSet, sync::Arc};
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -133,25 +134,6 @@ impl NameVocabulary {
 /// Most options a naming prompt offers. Larger scopes publish groups first.
 pub const NAME_BRANCHING: usize = 64;
 
-/// Which catalog names a naming prompt may offer.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
-pub enum NameFilter {
-    #[default]
-    Any,
-    /// Artifact card names.
-    ArtifactOnly,
-    /// Names of cards that are not lands (CR 201.4).
-    Nonland,
-    /// Land card names (CR 201.4).
-    Land,
-}
-
-impl NameFilter {
-    fn is_any(&self) -> bool {
-        *self == Self::Any
-    }
-}
-
 /// A span of eligible names in sorted order. Filtered scopes index the
 /// catalog's matching subset while published offers use global catalog rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
@@ -172,14 +154,6 @@ pub enum NameOption {
 impl NameScope {
     pub fn artifact_only(&self) -> bool {
         self.filter == NameFilter::ArtifactOnly
-    }
-
-    pub fn nonland_only(&self) -> bool {
-        self.filter == NameFilter::Nonland
-    }
-
-    pub fn land_only(&self) -> bool {
-        self.filter == NameFilter::Land
     }
 
     pub fn len(&self) -> usize {
@@ -245,34 +219,20 @@ impl NameScope {
 impl NameVocabulary {
     /// The whole vocabulary, the root naming prompt.
     pub fn root(&self) -> NameScope {
-        NameScope {
-            start: 0,
-            end: self.len(),
-            filter: NameFilter::Any,
-        }
+        self.scope(NameFilter::Any)
     }
 
-    pub(crate) fn artifact_scope(&self) -> NameScope {
+    /// The root naming prompt over the names `filter` admits.
+    pub(crate) fn scope(&self, filter: NameFilter) -> NameScope {
         NameScope {
             start: 0,
-            end: self.artifacts.len(),
-            filter: NameFilter::ArtifactOnly,
-        }
-    }
-
-    pub(crate) fn nonland_scope(&self) -> NameScope {
-        NameScope {
-            start: 0,
-            end: self.nonlands.len(),
-            filter: NameFilter::Nonland,
-        }
-    }
-
-    pub(crate) fn land_scope(&self) -> NameScope {
-        NameScope {
-            start: 0,
-            end: self.lands.len(),
-            filter: NameFilter::Land,
+            end: match filter {
+                NameFilter::Any => self.len(),
+                NameFilter::ArtifactOnly => self.artifacts.len(),
+                NameFilter::Nonland => self.nonlands.len(),
+                NameFilter::Land => self.lands.len(),
+            },
+            filter,
         }
     }
 

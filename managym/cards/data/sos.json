@@ -5484,7 +5484,7 @@
           "program": [
             {
               "effect": "ChooseValue",
-              "kind": "LandCardName",
+              "kind": {"CardName": {"filter": "Land"}},
               "effects": [{"effect": "RememberChoice", "on": "This"}]
             }
           ]

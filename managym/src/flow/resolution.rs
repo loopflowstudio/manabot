@@ -4867,7 +4867,7 @@ impl Game {
                 let names = default_content_pack().name_candidates();
                 Some(Decision::NameCard {
                     scope: if *artifact_only {
-                        names.artifact_scope()
+                        names.scope(crate::state::card::NameFilter::ArtifactOnly)
                     } else {
                         names.root()
                     },

@@ -1974,7 +1974,7 @@ mod tests {
                 scope: crate::cards::names::NameScope {
                     start: 0,
                     end: 5,
-                    filter: crate::cards::names::NameFilter::Any,
+                    filter: crate::state::card::NameFilter::Any,
                 },
                 bid: None,
             },

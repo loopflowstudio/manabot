@@ -1199,29 +1199,11 @@ impl EntryQuestion {
         };
 
         let end = match self.kind {
-            ValueChoiceKind::CardName => {
+            ValueChoiceKind::CardName { filter } => {
                 let names = default_content_pack().name_candidates();
                 return Decision::NameCard {
                     player,
-                    scope: names.root(),
-                    names,
-                    after: super::decision::AfterNaming::Entry { question: self },
-                };
-            }
-            ValueChoiceKind::NonlandCardName => {
-                let names = default_content_pack().name_candidates();
-                return Decision::NameCard {
-                    player,
-                    scope: names.nonland_scope(),
-                    names,
-                    after: super::decision::AfterNaming::Entry { question: self },
-                };
-            }
-            ValueChoiceKind::LandCardName => {
-                let names = default_content_pack().name_candidates();
-                return Decision::NameCard {
-                    player,
-                    scope: names.land_scope(),
+                    scope: names.scope(filter),
                     names,
                     after: super::decision::AfterNaming::Entry { question: self },
                 };
@@ -1242,7 +1224,7 @@ impl EntryQuestion {
             scope: NameScope {
                 start: 0,
                 end,
-                filter: crate::cards::names::NameFilter::Any,
+                filter: crate::state::card::NameFilter::Any,
             },
             bid: None,
         }

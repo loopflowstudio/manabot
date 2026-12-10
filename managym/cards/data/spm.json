@@ -6578,7 +6578,7 @@
           "program": [
             {
               "effect": "ChooseValue",
-              "kind": "CardName",
+              "kind": {"CardName": {}},
               "effects": [
                 {
                   "effect": "CreateDelayedTrigger",

@@ -952,6 +952,7 @@ impl Game {
         view.stage = stage.into();
         view.instruction = instruction.into();
         if let Some(suspended) = &self.state.suspended_decision {
+            let name_instruction;
             let (stage, instruction) = match &suspended.decision {
                 Decision::EnterAttacking { .. } => (
                     "resolution_choice",
@@ -1136,26 +1137,14 @@ impl Game {
                     "resolution_payment",
                     "Choose a legal payment for the resolving effect, or decline when offered. Submitted costs remain committed.",
                 ),
-                Decision::NameCard { scope, .. } if scope.artifact_only() && !scope.is_leaf() => (
-                    "name_card",
-                    "Choose the group containing the artifact card name you want. Choosing a group only narrows the prompt.",
-                ),
-                Decision::NameCard { scope, .. } if scope.artifact_only() => {
-                    ("name_card", "Choose an artifact card name.")
-                }
-                Decision::NameCard { scope, .. } if scope.nonland_only() && !scope.is_leaf() => (
-                    "name_card",
-                    "Choose the group containing the nonland card name you want. Choosing a group only narrows the prompt.",
-                ),
-                Decision::NameCard { scope, .. } if scope.nonland_only() => {
-                    ("name_card", "Choose a nonland card name.")
-                }
-                Decision::NameCard { scope, .. } if scope.land_only() && !scope.is_leaf() => (
-                    "name_card",
-                    "Choose the group containing the land card name you want. Choosing a group only narrows the prompt.",
-                ),
-                Decision::NameCard { scope, .. } if scope.land_only() => {
-                    ("name_card", "Choose a land card name.")
+                Decision::NameCard { scope, .. } if !scope.filter.is_any() => {
+                    let (article, noun) = scope.filter.qualifier().expect("a narrowed filter");
+                    name_instruction = if scope.is_leaf() {
+                        format!("Choose {article} {noun} card name.")
+                    } else {
+                        format!("Choose the group containing the {noun} card name you want. Choosing a group only narrows the prompt.")
+                    };
+                    ("name_card", name_instruction.as_str())
                 }
                 Decision::NameCard { scope, .. } if !scope.is_leaf() => (
                     "name_card",

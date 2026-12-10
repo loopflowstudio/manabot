@@ -7,6 +7,7 @@
 //! including those aliases. Together with printed [`catalog_tokens`] they
 //! form the policy's program vocabulary.
 
+use crate::state::card::NameFilter;
 use std::{
     collections::{BTreeSet, HashSet},
     sync::LazyLock,
@@ -427,9 +428,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, ValueChoiceKind;
         Color,
         CreatureType,
-        CardName,
-        NonlandCardName,
-        LandCardName,
+        CardName {
+            filter: NameFilter::Nonland
+        },
         NoncreatureCardType,
         BasicLandType,
         Opponent,

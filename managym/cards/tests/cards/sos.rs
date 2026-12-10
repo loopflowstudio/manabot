@@ -11642,7 +11642,7 @@ fn petrified_hamlet_names_a_land_which_taps_for_colorless_and_loses_other_abilit
         else {
             panic!("Hamlet asks for a name");
         };
-        assert!(scope.land_only());
+        assert_eq!(scope.filter, managym::state::card::NameFilter::Land);
         choose_entry_value(&mut s, named);
         let wilds_named = named == "Evolving Wilds";
         // Cycling is an ability of the named card in its hand too.

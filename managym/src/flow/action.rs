@@ -1,3 +1,4 @@
+use crate::state::card::NameFilter;
 use crate::state::permission::{LeaveStack, PlayCost, PlayKeyword, PlayScope};
 // action.rs
 // Player action computation and action space construction.
@@ -944,14 +945,11 @@ impl Game {
             Some(Decision::NameCard { names, scope, .. }) => match names.option(*scope, mode)? {
                 NameOption::Group(group) => {
                     let [first, last] = names.bounds(group);
-                    let label = if group.artifact_only() {
-                        "Artifact names"
-                    } else if group.nonland_only() {
-                        "Nonland names"
-                    } else if group.land_only() {
-                        "Land names"
-                    } else {
-                        "Names"
+                    let label = match group.filter {
+                        NameFilter::Any => "Names",
+                        NameFilter::ArtifactOnly => "Artifact names",
+                        NameFilter::Nonland => "Nonland names",
+                        NameFilter::Land => "Land names",
                     };
                     Some(format!(
                         "{label} {} through {}",
