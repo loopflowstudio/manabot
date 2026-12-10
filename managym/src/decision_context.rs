@@ -1174,7 +1174,17 @@ impl Game {
                     "Inspect the permitted library candidates. Choose a card, then finish searching when offered.",
                 ),
                 Decision::SelectCards {
-                    origin: crate::flow::decision::SelectionOrigin::AsEnters,
+                    origin:
+                        crate::flow::decision::SelectionOrigin::AsEnters(
+                            crate::state::payment::How::Sacrificed,
+                        ),
+                    ..
+                } => (
+                    "as_enters_sacrifice",
+                    "Choose permanents to sacrifice as this enters, then finish selection.",
+                ),
+                Decision::SelectCards {
+                    origin: crate::flow::decision::SelectionOrigin::AsEnters(_),
                     ..
                 } => (
                     "as_enters_exile",

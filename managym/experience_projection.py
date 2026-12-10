@@ -76,6 +76,8 @@ def _serialize_cast_permission(permission: managym.CastPermission) -> dict[str, 
     terms: dict[str, Any] = {"player_id": int(permission.player_id)}
     if permission.cost is not None:
         terms["cost"] = _mana_symbols(permission.cost)
+    if permission.cost_increase is not None:
+        terms["cost_increase"] = _mana_symbols(permission.cost_increase)
     for key in (
         "this_turn",
         "through_next_turn",
@@ -94,6 +96,8 @@ def _serialize_cast_permission(permission: managym.CastPermission) -> dict[str, 
         "put_lore_counter_on_source",
         "until_your_next_end_step",
         "one_of",
+        "lands_enter_tapped",
+        "warped",
     ):
         if getattr(permission, key):
             terms[key] = True

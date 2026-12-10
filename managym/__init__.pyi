@@ -1242,6 +1242,12 @@ class CastPermission:
     # Playing a card through this grant ends the rest of its group.
     one_of: bool
     condition: Optional[str]
+    # Added to the cost of a spell cast with it; `cost` does not include it.
+    cost_increase: Optional[ManaCost]
+    # A land played with it enters tapped.
+    lands_enter_tapped: bool
+    # Its card was exiled by warp.
+    warped: bool
 
 class ObservationCharacteristics:
     """Viewer-safe characteristics. P/T and keywords are effective on the battlefield.

@@ -1013,8 +1013,9 @@ impl SelectionDomain {
 pub enum SelectionOrigin {
     OutsideGame,
     /// A choice made as a permanent enters; it answers the entry in the
-    /// retained event batch.
-    AsEnters,
+    /// retained event batch. `How` says what happens to the chosen objects:
+    /// exiled, or sacrificed (CR 702.82a, devour).
+    AsEnters(crate::state::payment::How),
     Milled,
     Library,
     Hand,
@@ -5617,7 +5618,7 @@ impl Game {
             .into_iter()
             .filter(|object| !selected.contains(object) && self.selection_present(origin, *object))
             .collect();
-        if origin == SelectionOrigin::AsEnters {
+        if matches!(origin, SelectionOrigin::AsEnters(_)) {
             let mut frame = suspended.frame;
             let mut batch = frame.batch.take().expect("retained entry");
             self.choose_entry_move(&mut batch, selected);

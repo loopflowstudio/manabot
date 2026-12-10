@@ -3451,14 +3451,19 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                     PlayCost::PayLifeManaValue => format!("{spending}. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost"),
                     _ => spending.into(),
                 };
-                let spending = if let Some(entry) = &terms.enters_with {
-                    format!(
+                let mut spending = spending;
+                if let Some(entry) = &terms.enters_with {
+                    spending = format!(
                         "{spending}. A permanent cast this way enters with a {} counter on it",
                         counter_description(*entry)
-                    )
-                } else {
-                    spending
-                };
+                    );
+                }
+                if let Some(increase) = &terms.cost_increase {
+                    spending = format!("{spending}. A spell cast this way costs {} more", cost_description(increase));
+                }
+                if terms.lands_enter_tapped {
+                    spending = format!("{spending}. A land played this way enters tapped");
+                }
                 match (!terms.predicate.is_default()).then_some(&terms.predicate) {
                     Some(spells) => format!(
                         "You may cast {} from among {} {window}{condition}{spending}",

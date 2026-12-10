@@ -762,6 +762,10 @@ A play permission linked to a Saga (Summon: Brynhildr) keeps answering after
 the Saga leaves. Its `put_lore_counter_on_source` term says whether the
 permitted player put a lore counter on that exact source this turn.
 
+A play permission's `cost` excludes `cost_increase`, the extra mana a spell
+cast with it costs. `lands_enter_tapped` covers a land played with it, and
+`warped` marks a card exiled by warp.
+
 Triggered ability continuation frames (`WAITING_TRIGGER`, `PLACING_TRIGGER`,
 `TRIGGERED_ABILITY` and `RESOLUTION`) populate `inherited_from` from the
 trigger or frame's own donor definition (never from `source_lki`, so a source's

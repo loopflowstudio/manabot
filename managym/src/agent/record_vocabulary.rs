@@ -926,6 +926,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             put_lore_counter_on_source: true,
             until_your_next_end_step: true,
             one_of: true,
+            cost_increase: Some(&ManaCost::parse("{1}")),
+            lands_enter_tapped: true,
+            warped: true,
         },
     );
     register_rules(

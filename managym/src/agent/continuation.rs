@@ -285,7 +285,8 @@ pub const MAX_DELAYED_EVENT_CODE: u8 = 9;
 /// object dies, 2 it dies or is exiled, 3 any creature dies, 4 the end
 /// step, 5 its controller casts a matching spell, 6 upkeep,
 /// 7 its controller's end step, 8 a `TriggerCondition` watcher, 9 its controller
-/// taps a matching permanent for mana. Frequency is projected separately.
+/// taps a matching permanent for mana, 10 its controller's end step on their
+/// next turn. Frequency is projected separately.
 pub fn delayed_event_code(event: &DelayedTriggerEvent) -> u8 {
     match event {
         DelayedTriggerEvent::Leaves {
@@ -299,8 +300,13 @@ pub fn delayed_event_code(event: &DelayedTriggerEvent) -> u8 {
             your_turn: false, ..
         } => 4,
         DelayedTriggerEvent::EndStep {
-            your_turn: true, ..
+            your_turn: true,
+            on_turn: None,
         } => 7,
+        DelayedTriggerEvent::EndStep {
+            your_turn: true,
+            on_turn: Some(_),
+        } => 10,
         DelayedTriggerEvent::YouCastSpell(_) => 5,
         DelayedTriggerEvent::Upkeep => 6,
         DelayedTriggerEvent::Whenever(_) => 8,

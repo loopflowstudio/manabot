@@ -1554,6 +1554,9 @@
           "cost": {
             "kind": "attribute"
           },
+          "cost_increase": {
+            "kind": "attribute"
+          },
           "face_down": {
             "kind": "attribute"
           },
@@ -1567,6 +1570,9 @@
             "kind": "attribute"
           },
           "foretold": {
+            "kind": "attribute"
+          },
+          "lands_enter_tapped": {
             "kind": "attribute"
           },
           "on_adventure": {
@@ -1603,6 +1609,9 @@
             "kind": "attribute"
           },
           "until_your_next_end_step": {
+            "kind": "attribute"
+          },
+          "warped": {
             "kind": "attribute"
           },
           "waterbend": {

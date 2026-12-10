@@ -4434,6 +4434,9 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         condition => [FactOccurrence(FactKind::EffectProgram)],
         foretold => [column(Card, card::PERMISSION_FORETOLD)],
         through_next_turn => [column(Card, card::PERMISSION_THROUGH_NEXT_TURN)],
+        cost_increase => [FactOccurrence(FactKind::EffectProgram)],
+        lands_enter_tapped => [FactOccurrence(FactKind::EffectProgram)],
+        warped => [FactOccurrence(FactKind::EffectProgram)],
     }));
     fields.extend(encoding!(PooledManaClassData {
         combat => [FactOccurrence(FactKind::EffectProgram)],

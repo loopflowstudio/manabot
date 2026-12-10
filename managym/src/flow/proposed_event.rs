@@ -2995,7 +2995,7 @@ impl Game {
         taken: &[ObjectId],
     ) -> Option<Decision> {
         let (object, entry) = (entering.object, entering.entry);
-        let (what, _, max, _) = self.entry_move_replacement(entering)?;
+        let (what, how, max, _) = self.entry_move_replacement(entering)?;
         let player = self.entry_controller(object, entry);
         let frame = entry.replacement_frame(player, object);
         let max = max.map(|max| {
@@ -3010,7 +3010,7 @@ impl Game {
             .collect();
         let max = max.map_or(candidates.len(), |max| max.min(candidates.len()));
         (max > 0).then(|| Decision::SelectCards {
-            origin: super::decision::SelectionOrigin::AsEnters,
+            origin: super::decision::SelectionOrigin::AsEnters(how),
             player,
             from: None,
             pool: candidates.clone(),

@@ -13,6 +13,7 @@ use managym::{
         card::Keyword,
         effect::Modification,
         game_object::PlayerId,
+        mana::ManaCost,
         payment::{How, Toward},
         permanent::CounterKind,
         player::{ManaFloats, ManaPayment},
@@ -6765,6 +6766,9 @@ fn entry_famished_worldsire_devours_lands_for_three_counters_each() {
     let mut s = cohort(&["Famished Worldsire", "Forest", "Sol Ring"]);
     let lands: Vec<_> = (0..3).map(|_| on_board(&mut s, "Forest")).collect();
     tokens_cast(&mut s, "Famished Worldsire");
+    let context = s.game().decision_context(PlayerId(0)).unwrap();
+    assert_eq!(context.stage, "as_enters_sacrifice");
+    assert!(context.instruction.contains("to sacrifice"));
     let cards: Vec<_> = lands
         .iter()
         .map(|&land| crate::support::inspect::card_of(&s, land))
@@ -6988,6 +6992,20 @@ fn cast_lightstall_inquisitor_taxes_and_taps_what_it_exiles() {
         settle(&mut s);
         let exiled = s.game().state.zones.successor(held).unwrap();
         assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile), "{name}");
+        // Both terms are public, whichever kind of card was exiled.
+        let id = s.game().state[exiled].id.0 as i32;
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let observation = Observation::for_player(s.game(), viewer);
+            let row = observation
+                .agent_cards
+                .iter()
+                .chain(&observation.opponent_cards)
+                .find(|row| row.id == id)
+                .unwrap();
+            let grant = &row.cast_permissions[0];
+            assert_eq!(grant.cost_increase, Some(ManaCost::parse("{1}")), "{name}");
+            assert!(grant.lands_enter_tapped, "{name}");
+        }
         // The card stays playable after the Inquisitor leaves.
         let angel = s.battlefield_permanents_named(0, "Lightstall Inquisitor")[0];
         let angel = card_of(&s, angel);
@@ -7497,6 +7515,11 @@ fn result_kav_landseeker_sacrifices_its_lander_on_your_next_turn() {
     let mut s = cohort(&["Kav Landseeker", "Forest"]);
     enter_and_settle(&mut s, "Kav Landseeker");
     assert_eq!(named(&s, 0, "Lander Token"), 1);
+    // The wait says "next turn", not this turn's end step.
+    assert!(Observation::for_player(s.game(), PlayerId(1))
+        .continuation
+        .iter()
+        .any(|frame| frame.kind == 10 && frame.decision == 10));
     let forests = named(&s, 0, "Forest");
     s.advance_to_step(StepKind::End);
     settle(&mut s);

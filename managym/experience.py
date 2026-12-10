@@ -396,6 +396,11 @@ class LegacyCastPermissionView(ProtocolModel):
     )
     one_of: bool = Field(default=False, exclude_if=lambda value: not value)
     condition: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    cost_increase: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    lands_enter_tapped: bool = Field(default=False, exclude_if=lambda value: not value)
+    warped: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 class LegacyRestrictedManaView(ProtocolModel):

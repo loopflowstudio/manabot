@@ -3294,6 +3294,32 @@ fn scene_folds_graveyard_history_when_the_roster_cannot_read_it() {
     }
 }
 
+/// CR 702.82a: devour is a choice made as the creature enters.
+#[test]
+fn scene_admits_a_devour_choice() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Famished Worldsire", "Forest"]);
+    game.scenario_force_battlefield(player, "Forest", true)
+        .unwrap();
+    hand_card(&mut game, player, "Famished Worldsire");
+    *game.state.mana_pool_mut(player) = Mana::parse("GGGGGGGG").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    for _ in 0..4 {
+        if game.state.suspended_decision.is_some() {
+            break;
+        }
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    assert_eq!(
+        game.decision_context(player).unwrap().stage,
+        "as_enters_sacrifice"
+    );
+    for card_frames in [false, true] {
+        admitted_scene(&game, card_frames);
+    }
+}
+
 #[test]
 fn scene_binds_each_graveyard_grant_to_its_own_program() {
     use crate::state::permission::{PlayCost, PlayDuration, PlayTerms};
