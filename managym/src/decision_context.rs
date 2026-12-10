@@ -10,7 +10,9 @@ use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::flow::play::CastCostPrompt;
 use crate::{
     agent::{
-        ability_description::{cost_description, predicate_description},
+        ability_description::{
+            cost_description, flash_surcharge_description, predicate_description,
+        },
         action::AgentError,
         continuation::ContinuationFrame,
         effect_execution::{contribution_phrase, spent_mana_phrase},
@@ -725,7 +727,7 @@ impl Game {
                 Some(CastCostPrompt::Alternative(AlternativeCost::Cleave(_))) | None => String::new(),
                 Some(CastCostPrompt::Casualty(instance)) => format!("Choose whether to pay casualty {} from {}: sacrifice a creature with power {} or greater to copy this spell.", instance.power, self.observed_object_name(instance.source), instance.power),
                 Some(CastCostPrompt::Conspire) => "Choose whether to conspire: tap two untapped creatures you control that share a color with this spell. If you do, it is copied.".into(),
-                Some(CastCostPrompt::Additional(AdditionalCost::FlashSurcharge(cost))) => format!("Choose whether to pay {} more to cast as though it had flash.", cost_description(cost)),
+                Some(CastCostPrompt::Additional(AdditionalCost::FlashSurcharge(cost))) => format!("Choose whether to {} to cast as though it had flash.", flash_surcharge_description(cost)),
                 Some(CastCostPrompt::Additional(AdditionalCost::Bargain)) => "Choose whether to bargain: sacrifice an artifact, enchantment or token as you cast this spell.".into(),
                 Some(CastCostPrompt::Additional(AdditionalCost::Gift(gift))) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
                 Some(CastCostPrompt::Additional(AdditionalCost::Optional(crate::state::ability::PaymentCost::TapPower { power, toward: Toward::Teamwork }))) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),

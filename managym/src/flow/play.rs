@@ -430,12 +430,18 @@ impl Game {
         {
             price.mana = self.fixed_cast_price(player, object, cast);
         } else if cast.flash_surcharge {
-            let surcharge = spell.flash_surcharge()?;
-            price.mana = price.mana.map(|cost| cost.plus(surcharge));
+            if let PaymentCost::Mana(surcharge) = spell.flash_surcharge()? {
+                price.mana = price.mana.map(|cost| cost.plus(surcharge));
+            }
         }
+        let surcharge = cast
+            .flash_surcharge
+            .then(|| spell.flash_surcharge())
+            .flatten()
+            .filter(|cost| !matches!(cost, PaymentCost::Mana(_)));
         price
             .additional
-            .splice(0..0, spell.payment_costs().cloned());
+            .splice(0..0, spell.payment_costs().chain(surcharge).cloned());
         Some(price)
     }
 
@@ -1076,6 +1082,9 @@ impl Game {
         if cast.kicked {
             spell.optional_payment().into_iter().for_each(&mut owe);
         }
+        if cast.flash_surcharge {
+            spell.flash_surcharge().into_iter().for_each(&mut owe);
+        }
         if let Some(permission) = &permission {
             permission
                 .terms()
@@ -1206,9 +1215,6 @@ impl Game {
             from: self.casting_zone(object),
             x: cast.x,
         };
-        if cast.flash_surcharge {
-            cost = cost.plus(card_ref.flash_surcharge()?);
-        }
         for component in extra {
             if let CostComponent::Mana { cost: extra, .. } = component {
                 cost = cost.plus(&extra.with_x(cast.x));
@@ -4349,7 +4355,7 @@ mod alternative_cost_tests {
             AdditionalCost::Optional(PaymentCost::teamwork(4)),
             AdditionalCost::Bargain,
             AdditionalCost::Gift(crate::state::card::GiftKind::Treasure),
-            AdditionalCost::FlashSurcharge(mana()),
+            AdditionalCost::FlashSurcharge(PaymentCost::Mana(mana())),
             AdditionalCost::Replicate(mana()),
         ]
     }
@@ -4375,7 +4381,7 @@ mod alternative_cost_tests {
         use crate::state::ability::PaymentCost;
         let kicker = AdditionalCost::Kicker(PaymentCost::Mana(ManaCost::default()));
         for shadow in [
-            AdditionalCost::FlashSurcharge(ManaCost::default()),
+            AdditionalCost::FlashSurcharge(PaymentCost::Mana(ManaCost::default())),
             AdditionalCost::Replicate(ManaCost::default()),
         ] {
             let card = PrintedCharacteristics {

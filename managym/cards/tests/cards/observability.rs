@@ -2695,7 +2695,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
             attached_to_source: false,
         })),
         AdditionalCost::kicker(ManaCost::parse("{4}")),
-        AdditionalCost::FlashSurcharge(ManaCost::parse("{2}")),
+        AdditionalCost::FlashSurcharge(PaymentCost::Mana(ManaCost::parse("{2}"))),
         AdditionalCost::Optional(PaymentCost::waterbend(6)),
         AdditionalCost::Optional(PaymentCost::Blight(1)),
         AdditionalCost::Pay(PaymentCost::Waterbend { generic: 0, x: 1 }),

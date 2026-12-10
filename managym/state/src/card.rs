@@ -3503,7 +3503,10 @@ pub enum BlockRestriction {
     CantBeBlockedBy(CardPredicate),
 }
 
-fn serialize_kicker<S: serde::Serializer>(cost: &PaymentCost, out: S) -> Result<S::Ok, S::Error> {
+fn serialize_mana_bare<S: serde::Serializer>(
+    cost: &PaymentCost,
+    out: S,
+) -> Result<S::Ok, S::Error> {
     match cost {
         PaymentCost::Mana(mana) => serde::Serialize::serialize(mana, out),
         other => serde::Serialize::serialize(other, out),
@@ -3539,15 +3542,18 @@ pub enum AdditionalCost {
     Pay(PaymentCost),
     /// Kicker (CR 702.33): an optional cost chosen while casting. Mana
     /// kickers serialize as the bare mana cost.
-    #[serde(serialize_with = "serialize_kicker")]
+    #[serde(serialize_with = "serialize_mana_bare")]
     Kicker(PaymentCost),
     /// "As an additional cost to cast this spell, you may [cost]" that is not
     /// kicker (e.g. "you may blight 1", "you may waterbend {4}", teamwork's
     /// `PaymentCost::teamwork`): chosen like kicker, which marks the spell
     /// kicked.
     Optional(PaymentCost),
-    /// Optional additional cost to cast as though the spell had flash.
-    FlashSurcharge(ManaCost),
+    /// "You may cast this spell as though it had flash if you [pay cost] as
+    /// an additional cost to cast it" (CR 601.2b, 118.8): mana or not
+    /// (behold). Mana serializes as the bare mana cost.
+    #[serde(serialize_with = "serialize_mana_bare")]
+    FlashSurcharge(PaymentCost),
     /// Replicate (CR 702.56): an optional cost paid any number of times,
     /// announced like X (stored on `CastChoices.replicate` / `SpellOnStack.replicate`,
     /// independent of announced X). When the
@@ -4294,8 +4300,11 @@ impl AdditionalCost {
     pub fn may_spend_mana(&self) -> bool {
         let spends = |cost: &ManaCost| cost.mana_value > 0 || cost.x > 0;
         match self {
-            Self::Pay(cost) | Self::Kicker(cost) | Self::Optional(cost) => cost.may_spend_mana(),
-            Self::FlashSurcharge(cost) | Self::Replicate(cost) => spends(cost),
+            Self::Pay(cost)
+            | Self::Kicker(cost)
+            | Self::Optional(cost)
+            | Self::FlashSurcharge(cost) => cost.may_spend_mana(),
+            Self::Replicate(cost) => spends(cost),
             Self::Bargain | Self::Gift(_) => false,
         }
     }
@@ -4419,7 +4428,7 @@ impl PrintedCharacteristics {
             .min_by_key(|cost| cost.tail_choice_rank())
     }
 
-    pub fn flash_surcharge(&self) -> Option<&ManaCost> {
+    pub fn flash_surcharge(&self) -> Option<&PaymentCost> {
         self.additional_costs.iter().find_map(|cost| match cost {
             AdditionalCost::FlashSurcharge(cost) => Some(cost),
             _ => None,

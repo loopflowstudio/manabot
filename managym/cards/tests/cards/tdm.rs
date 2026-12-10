@@ -19,7 +19,8 @@ use crate::support::{
         pay_rest, resolve_top, select_card, settle, target_opponent,
     },
 };
-use managym::agent::action::{Action, ActionSpaceKind};
+use managym::agent::action::{Action, ActionSpaceKind, ActionType};
+use managym::agent::observation::Observation;
 use managym::flow::combat::AttackTarget;
 use managym::flow::turn::StepKind;
 use managym::flow::{cast_permission::PlayRoute, game::PendingChoice};
@@ -2269,4 +2270,206 @@ fn a_warrior_that_loses_all_abilities_after_zurgo_is_sacrificed() {
     resolve_top(&mut s);
     resolve_top(&mut s);
     assert_eq!(warriors(&s, 0).len(), 1);
+}
+
+// Behold (CR 701.4).
+
+/// Choose what to behold: the first offer that isn't a decline.
+fn behold_first(s: &mut Scenario) {
+    choose(s, |a| !matches!(a, Action::Decline { .. }));
+}
+
+/// A five-color board at player 1's upkeep with a spell in player 0's hand.
+fn exhale_off_turn(spell: &str, extra: &[&str]) -> (Scenario, ObjectId) {
+    let mut names = vec![spell, "Hill Giant", "Shivan Dragon"];
+    names.extend(extra);
+    let mut s = five_color_unfunded_setup(&names);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    let card = force_new_card_in_hand(&mut s, 0, spell);
+    (s, card)
+}
+
+fn pass_to_player_zero(s: &mut Scenario) {
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if s.action_space().player != Some(PlayerId(0)) {
+        s.take_action_by_type(ActionType::PriorityPassPriority);
+    }
+}
+
+#[test]
+fn molten_exhale_has_flash_only_by_beholding_a_dragon() {
+    let (mut s, exhale) = exhale_off_turn("Molten Exhale", &[]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "RR");
+    pass_to_player_zero(&mut s);
+    assert!(!can_cast(&s, exhale), "no Dragon to behold");
+
+    let dragon = force_new_card_in_hand(&mut s, 0, "Shivan Dragon");
+    let definition = s.game().state[dragon].definition_id.0;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, exhale));
+    cast_card(&mut s, exhale);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    select_card(&mut s, dragon);
+    assert_eq!(
+        Observation::for_player(s.game(), PlayerId(1))
+            .opponent
+            .known_hand
+            .get(&definition),
+        Some(&1),
+        "the beheld Dragon is revealed"
+    );
+    resolve_top(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+}
+
+#[test]
+fn molten_exhale_needs_no_dragon_at_sorcery_timing() {
+    let mut s = five_color_unfunded_setup(&["Molten Exhale", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.advance_to_active_step(0, StepKind::Main);
+    let exhale = force_new_card_in_hand(&mut s, 0, "Molten Exhale");
+    s.set_player_mana_pool(0, "RR");
+    cast_card(&mut s, exhale);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    resolve_top(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+}
+
+/// Ruling: "a Dragon was beheld" stays true if the Dragon leaves.
+#[test]
+fn osseous_exhale_remembers_the_beheld_dragon() {
+    let mut s = five_color_unfunded_setup(&["Osseous Exhale", "Hill Giant", "Shivan Dragon"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let dragon = s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    clear_summoning_sickness(&mut s, giant);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::DeclareAttacker {
+                attack: Some(_),
+                ..
+            }
+        )
+    });
+    let exhale = force_new_card_in_hand(&mut s, 0, "Osseous Exhale");
+    s.set_player_mana_pool(0, "WW");
+    pass_to_player_zero(&mut s);
+    let life = s.game().state.players[0].life;
+    cast_card(&mut s, exhale);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    behold_first(&mut s);
+    let dragon = card_of(&s, dragon);
+    move_card(&mut s, dragon, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+    assert_eq!(s.game().state.players[0].life, life + 2);
+}
+
+#[test]
+fn dispelling_exhale_asks_four_when_a_dragon_was_beheld() {
+    for (behold, price) in [(false, 2), (true, 4)] {
+        let (mut s, exhale) = exhale_off_turn("Dispelling Exhale", &[]);
+        s.force_permanent_on_battlefield(0, "Shivan Dragon");
+        let giant = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "RRRRRRRR");
+        s.set_player_mana_pool(0, "UU");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, giant);
+        s.take_action_by_type(ActionType::PriorityPassPriority);
+        let spell = top_spell(&s).object;
+        cast_card(&mut s, exhale);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }) == behold);
+        // The only spell is the only target.
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::StackSpell(spell)));
+        }
+        if behold {
+            behold_first(&mut s);
+        }
+        let held = s.game().state.players[1].mana_pool.total();
+        resolve_top(&mut s);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        pay_rest(&mut s);
+        assert_eq!(held - s.game().state.players[1].mana_pool.total(), price);
+    }
+}
+
+/// Behold a Dragon or pay {1}.
+#[test]
+fn caustic_exhale_pays_one_without_a_dragon() {
+    for dragon in [false, true] {
+        let (mut s, exhale) = exhale_off_turn("Caustic Exhale", &[]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        if dragon {
+            s.force_permanent_on_battlefield(0, "Shivan Dragon");
+        }
+        s.set_player_mana_pool(0, "BB");
+        pass_to_player_zero(&mut s);
+        cast_card(&mut s, exhale);
+        if dragon {
+            // Behold a Dragon (mode 0) or pay {1}.
+            choose_mode(&mut s, 0);
+        }
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert!(s.game().state.permanents[giant].is_none());
+        let left = s.game().state.players[0].mana_pool.total();
+        assert_eq!(left, u16::from(dragon), "dragon {dragon}");
+    }
+}
+
+#[test]
+fn piercing_exhale_bites_and_surveils_when_a_dragon_was_beheld() {
+    let mut s = five_color_unfunded_setup(&["Piercing Exhale", "Hill Giant", "Shivan Dragon"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let dragon = s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.advance_to_active_step(0, StepKind::Main);
+    let exhale = force_new_card_in_hand(&mut s, 0, "Piercing Exhale");
+    s.set_player_mana_pool(0, "GG");
+    cast_card(&mut s, exhale);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert!(s.choose_target(Target::Permanent(dragon)));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    behold_first(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.action_space().kind,
+        ActionSpaceKind::LookAndSelect,
+        "surveil"
+    );
+    settle(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+}
+
+#[test]
+fn sarkhan_beholds_for_treasure_and_becomes_a_dragon() {
+    let mut s = five_color_unfunded_setup(&["Sarkhan, Dragon Ascendant", "Shivan Dragon"]);
+    let dragon = force_new_card_in_hand(&mut s, 0, "Shivan Dragon");
+    s.advance_to_active_step(0, StepKind::Main);
+    enter_with_triggers_stacked(&mut s, "Sarkhan, Dragon Ascendant");
+    resolve_top(&mut s);
+    select_card(&mut s, dragon);
+    settle(&mut s);
+    let sarkhan = s.battlefield_permanents_named(0, "Sarkhan, Dragon Ascendant")[0];
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Treasure Token").len(),
+        1,
+        "{:?}",
+        s.action_space()
+    );
+    enter_and_settle(&mut s, "Shivan Dragon");
+    assert_eq!(counters_of(&s, sarkhan, CounterKind::PlusOnePlusOne), 1);
+    assert!(keywords(&s, sarkhan).has(Keyword::Flying));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!keywords(&s, sarkhan).has(Keyword::Flying));
+    assert_eq!(counters_of(&s, sarkhan, CounterKind::PlusOnePlusOne), 1);
 }

@@ -3,9 +3,9 @@ use crate::state::permission::{LeaveStack, PlayCost, PlayKeyword, PlayScope};
 // Player action computation and action space construction.
 
 use crate::agent::ability_description::{
-    cost_description, counter_description, effects_description, effects_description_for,
-    mana_choices_description, mana_description, payment_description, pending_trigger_description,
-    token_creation_description,
+    capitalized, cost_description, counter_description, effects_description,
+    effects_description_for, flash_surcharge_description, mana_choices_description,
+    mana_description, payment_description, pending_trigger_description, token_creation_description,
 };
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::flow::play::CastCostPrompt;
@@ -436,10 +436,10 @@ impl Game {
                         AdditionalCost::Gift(gift) => {
                             Some(format!("Promise an opponent a gift: {}", gift.name()))
                         }
-                        AdditionalCost::FlashSurcharge(cost) => Some(format!(
-                            "Pay {} more to cast as though it had flash",
-                            cost_description(cost)
-                        )),
+                        AdditionalCost::FlashSurcharge(cost) => Some(capitalized(format!(
+                            "{} to cast as though it had flash",
+                            flash_surcharge_description(cost)
+                        ))),
                         AdditionalCost::Optional(
                             crate::state::ability::PaymentCost::TapPower {
                                 power,

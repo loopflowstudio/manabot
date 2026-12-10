@@ -180,6 +180,32 @@
     "text_box": "Mobilize 2 (Whenever this creature attacks, create two tapped and attacking 1/1 red Warrior creature tokens. Sacrifice them at the beginning of the next end step.)\nAttacking tokens you control have deathtouch."
   },
   {
+    "key": "tdm.caustic_exhale",
+    "scryfall_id": "488152ce-2048-4ccb-b2d6-b9628958286f",
+    "name": "Caustic Exhale",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "additional_costs": [
+      {
+        "Pay": {
+          "AnyOf": [
+            {"cost": "Behold", "predicate": {"subtype": "Dragon"}, "count": 1},
+            {"Mana": "{1}"}
+          ]
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": -3, "toughness": -3}},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, behold a Dragon or pay {1}. (To behold a Dragon, choose a Dragon you control or reveal a Dragon card from your hand.)\nTarget creature gets -3/-3 until end of turn."
+  },
+  {
     "key": "tdm.channeled_dragonfire",
     "scryfall_id": "24204881-690c-4043-8771-20cb93385072",
     "name": "Channeled Dragonfire",
@@ -299,6 +325,31 @@
       }
     },
     "text_box": "Flying\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)"
+  },
+  {
+    "key": "tdm.dispelling_exhale",
+    "scryfall_id": "1c9af3f1-711e-42ae-803a-1100eba3fb13",
+    "name": "Dispelling Exhale",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "additional_costs": [
+      {"Optional": {"cost": "Behold", "predicate": {"subtype": "Dragon"}, "count": 1}}
+    ],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": "Kicked",
+        "then": [
+          {
+            "effect": "CounterUnlessPays",
+            "what": {"select": "Target", "zones": ["Stack"]},
+            "cost": {"Mana": "{4}"}
+          }
+        ],
+        "otherwise": [{"effect": "CounterUnlessPays", "what": "Target", "cost": {"Mana": "{2}"}}]
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, you may behold a Dragon. (You may choose a Dragon you control or reveal a Dragon card from your hand.)\nCounter target spell unless its controller pays {2}. If a Dragon was beheld, counter that spell unless its controller pays {4} instead."
   },
   {
     "key": "tdm.disruptive_stormbrood",
@@ -648,6 +699,28 @@
     "text_box": "Flying\nWhen this creature enters, return up to two other target nonland permanents to their owners' hands."
   },
   {
+    "key": "tdm.molten_exhale",
+    "scryfall_id": "0ab95aab-a4bf-4131-83a0-2c138b6f20c3",
+    "name": "Molten Exhale",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "additional_costs": [
+      {"FlashSurcharge": {"cost": "Behold", "predicate": {"subtype": "Dragon"}, "count": 1}}
+    ],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 4,
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker"]
+        }
+      }
+    ],
+    "text_box": "You may cast this spell as though it had flash if you behold a Dragon as an additional cost to cast it. (To behold a Dragon, choose a Dragon you control or reveal a Dragon card from your hand.)\nMolten Exhale deals 4 damage to target creature or planeswalker."
+  },
+  {
     "key": "tdm.natures_rhythm",
     "scryfall_id": "1397d904-c51d-451e-8505-7f3118acc1f6",
     "name": "Nature's Rhythm",
@@ -715,6 +788,70 @@
       }
     ],
     "text_box": "Deathtouch\nMobilize 1 (Whenever this creature attacks, create a tapped and attacking 1/1 red Warrior creature token. Sacrifice it at the beginning of the next end step.)\nWhen this creature enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "tdm.osseous_exhale",
+    "scryfall_id": "2300da2f-2297-4c2f-90c1-11ce2b42d91f",
+    "name": "Osseous Exhale",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "additional_costs": [
+      {"Optional": {"cost": "Behold", "predicate": {"subtype": "Dragon"}, "count": 1}}
+    ],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 5,
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "in_combat": true,
+          "card_type": "Creature"
+        }
+      },
+      {"effect": "If", "condition": "Kicked", "then": [{"effect": "GainLife", "amount": 2}]}
+    ],
+    "text_box": "As an additional cost to cast this spell, you may behold a Dragon. (You may choose a Dragon you control or reveal a Dragon card from your hand.)\nOsseous Exhale deals 5 damage to target attacking or blocking creature. If a Dragon was beheld, you gain 2 life."
+  },
+  {
+    "key": "tdm.piercing_exhale",
+    "scryfall_id": "b2a0deb9-5bc3-42d5-9e1e-5f463d176aef",
+    "name": "Piercing Exhale",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "additional_costs": [
+      {"Optional": {"cost": "Behold", "predicate": {"subtype": "Dragon"}, "count": 1}}
+    ],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_types_any": ["Creature", "Planeswalker"]},
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "DealDamage",
+        "amount": {"value": "Property", "of": "Affected", "property": "Power"},
+        "what": {"ClauseTarget": 1},
+        "by": {"ClauseTarget": 0}
+      },
+      {"effect": "If", "condition": "Kicked", "then": [{"effect": "Surveil", "count": 2}]}
+    ],
+    "text_box": "As an additional cost to cast this spell, you may behold a Dragon. (You may choose a Dragon you control or reveal a Dragon card from your hand.)\nTarget creature you control deals damage equal to its power to target creature or planeswalker. If a Dragon was beheld, surveil 2."
   },
   {
     "key": "tdm.purging_stormbrood",
@@ -1032,6 +1169,57 @@
       }
     ],
     "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, it endures 2. (Put two +1/+1 counters on it or create a 2/2 white Spirit creature token.)"
+  },
+  {
+    "key": "tdm.sarkhan_dragon_ascendant",
+    "scryfall_id": "57c03255-e3dc-44c2-982b-7efa188280df",
+    "name": "Sarkhan, Dragon Ascendant",
+    "mana_cost": "{1}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Druid"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"cost": "Behold", "predicate": {"subtype": "Dragon"}, "count": 1},
+              "if_paid": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Dragon"}}
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddSubtypes": ["Dragon"]},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddKeywords": ["flying"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When Sarkhan enters, you may behold a Dragon. If you do, create a Treasure token. (To behold a Dragon, choose a Dragon you control or reveal a Dragon card from your hand.)\nWhenever a Dragon you control enters, put a +1/+1 counter on Sarkhan. Until end of turn, Sarkhan becomes a Dragon in addition to his other types and gains flying."
   },
   {
     "key": "tdm.scavenger_regent",

@@ -2378,7 +2378,7 @@ fn selector_subject(triggering: TriggerText, selector: &ObjectSelector) -> Strin
     })
 }
 
-fn capitalized(mut text: String) -> String {
+pub(crate) fn capitalized(mut text: String) -> String {
     if let Some(first) = text.get(..1) {
         text.replace_range(..1, &first.to_uppercase());
     }
@@ -2941,6 +2941,14 @@ fn describe_mana_classes(mana: &Mana, text: &mut String) {
         if let Some(effect) = &class.effect {
             text.push_str(&format!(" (puts {})", spend_effect_description(effect)));
         }
+    }
+}
+
+/// What a flash surcharge asks: "pay {2} more", "behold a dragon".
+pub(crate) fn flash_surcharge_description(cost: &PaymentCost) -> String {
+    match cost {
+        PaymentCost::Mana(cost) => format!("pay {} more", cost_description(cost)),
+        other => payment_description(other),
     }
 }
 
