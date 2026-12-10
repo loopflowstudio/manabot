@@ -31,6 +31,7 @@ use crate::{
     state::{
         card::{AdditionalCost, AlternativeCost, SpellProfile},
         game_object::{ObjectId, PlayerId, Target},
+        mana::ManaCost,
         payment::{PaidWith, PaymentReceipt, Toward},
         stack_object::StackObject,
     },
@@ -123,6 +124,14 @@ impl Game {
             Target::GraveyardCard(object) | Target::ExiledCard(object) => {
                 self.decision_object(object)
             }
+            _ => None,
+        }
+    }
+
+    /// The miracle cost of the card the pending decision asks to reveal.
+    pub(crate) fn pending_miracle_cost(&self) -> Option<&ManaCost> {
+        match &self.state.suspended_decision.as_ref()?.decision {
+            Decision::Payment(progress) => progress.miracle_cost(),
             _ => None,
         }
     }
@@ -521,6 +530,7 @@ impl Game {
             );
             return Some(view);
         }
+        use crate::agent::continuation::kind;
         for frame in frames.iter().filter(|frame| frame.triggering_amount > 0) {
             let name = frame
                 .source
@@ -535,20 +545,29 @@ impl Game {
                 frame.triggering_amount
             ));
         }
+        // A miracle reveal's instruction says it all; its own frame would
+        // word it as a payment.
+        let miracle = self.pending_miracle_cost();
         view.pending.extend(
             frames
                 .iter()
+                .filter(|frame| miracle.is_none() || frame.kind != kind::OBLIGATION)
                 .flat_map(|frame| frame.effect_execution_summary.iter().cloned()),
         );
         // Presentation consumes the same typed current facts as the native
         // observation and policy tensors. Only labels and instructions live here.
         // A mana ability being paid for names itself and its own cost (CR
         // 605.3a); the spell or ability it pays toward stays its parent frame.
-        use crate::agent::continuation::{kind, obligation};
+        use crate::agent::continuation::obligation;
         let mana_activation = frames.iter().rev().find(|frame| {
             frame.kind == kind::OBLIGATION && frame.decision == obligation::MANA_UPFRONT
         });
+        // CR 702.94a: a miracle reveal happens as its card is drawn, inside
+        // whatever is drawing it, so the drawn card is the innermost frame.
         let subject = mana_activation
+            .or_else(|| {
+                miracle.and_then(|_| frames.iter().rfind(|frame| frame.kind == kind::RESOLUTION))
+            })
             .or_else(|| {
                 frames
                     .iter()
@@ -1278,6 +1297,22 @@ impl Game {
             };
             view.stage = stage.into();
             view.instruction = instruction.into();
+            // The reveal is not a payment: it has no cost to show, and the
+            // card it names is the one just drawn.
+            if let Some(cost) = miracle {
+                let card = view
+                    .source
+                    .0
+                    .as_ref()
+                    .map_or("the drawn card", |source| &source.label);
+                view.stage = "miracle".into();
+                view.instruction = format!(
+                    "Reveal {card} for miracle, or don't. If you reveal it, you may cast it for {} when the miracle ability resolves.",
+                    cost_description(cost)
+                );
+                view.mana_cost = RequiredNullable(None);
+                view.mana_progress = None;
+            }
             // A payment asked outside any frame (a land's "pay 2 life" as it
             // enters) still names its price and the entering card.
             if let Decision::Payment(progress) = &suspended.decision {

@@ -3315,7 +3315,7 @@ fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> Stri
     let free = match (&window.cost, window.any_number) {
         (PlayCost::WithoutPayingManaCost, false) => " without paying its mana cost".into(),
         (PlayCost::WithoutPayingManaCost, true) => " without paying their mana costs".into(),
-        (PlayCost::Mana(cost), false) => {
+        (PlayCost::Mana(cost) | PlayCost::Miracle(cost), false) => {
             format!(
                 " by paying {} rather than its mana cost",
                 cost_description(cost)

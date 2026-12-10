@@ -381,6 +381,14 @@ impl Game {
                 object: object_id, ..
             } => Some(format!("Foretell {}", self.state[*object_id].name)),
             Action::ChooseMode { mode, .. } => self.mode_description(*mode),
+            // CR 702.94a. Neither offer names the card: a declined reveal
+            // leaves no label an opponent could read it from.
+            Action::PayCost { .. } if self.pending_miracle_cost().is_some() => {
+                Some("Reveal for miracle".into())
+            }
+            Action::Decline { .. } if self.pending_miracle_cost().is_some() => {
+                Some("Don't reveal".into())
+            }
             Action::PayCost { .. } => match &self.pending_choice {
                 Some(PendingChoice::FreeCastChoice { .. }) => {
                     Some("Cast without paying its mana cost".into())

@@ -209,7 +209,8 @@ def test_every_native_continuation_stage_is_admitted() -> None:
         Path(__file__).parents[2] / "managym" / "src" / "decision_context.rs"
     ).read_text()
     native = set(re.findall(r'\(\s*"([a-z_]+)",\s*(?:"|cast_option)', source))
-    assert {"behold", "proliferate", "attach_on_entry", "each_player_may"} <= native
+    native |= set(re.findall(r'view\.stage = "([a-z_]+)"', source))
+    assert {"behold", "miracle", "proliferate", "attach_on_entry"} <= native
     assert native <= _STAGES, sorted(native - _STAGES)
 
 

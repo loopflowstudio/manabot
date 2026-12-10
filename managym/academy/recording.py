@@ -83,6 +83,7 @@ RESOLVING_STAGES = frozenset(
         "each_player_chooses",
         "each_player_may",
         "behold",
+        "miracle",
         "proliferate",
         "attach_on_entry",
         "linked_exile",

@@ -605,10 +605,18 @@ impl<'game> Projection<'game> {
         {
             return self.component_offers(component, actions);
         }
-        self.ask_term = Some(AskTerm::MayPay);
-        self.ask_text = resolution_costs(payment)?;
-        if let Some(CostComponent::Mana { cost, .. }) = payment.current() {
-            self.mana_balance(payment.player, cost)?;
+        // CR 702.94a: a miracle reveal asks about the miracle cost; nothing
+        // is owed, and accepting reveals rather than pays.
+        let miracle = payment.miracle_cost();
+        if let Some(cost) = miracle {
+            self.ask_term = Some(AskTerm::Miracle);
+            self.ask_text = pips(cost)?;
+        } else {
+            self.ask_term = Some(AskTerm::MayPay);
+            self.ask_text = resolution_costs(payment)?;
+            if let Some(CostComponent::Mana { cost, .. }) = payment.current() {
+                self.mana_balance(payment.player, cost)?;
+            }
         }
         let paid = effect_program(&payment.if_paid)?;
         let declined = effect_program(&payment.if_declined)?;
@@ -629,7 +637,9 @@ impl<'game> Projection<'game> {
                     }
                     return Ok((operands, None));
                 }
-                Action::PayCost { .. } => (Some(TextTerm::PayCost.word()), None),
+                Action::PayCost { .. } => {
+                    (miracle.is_none().then(|| TextTerm::PayCost.word()), None)
+                }
                 Action::ChooseMode { .. } => {
                     let Some(CostComponent::Mana { cost, .. }) = payment.current() else {
                         return Err(unsupported(action));

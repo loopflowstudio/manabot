@@ -323,6 +323,9 @@ pub enum PlayCost {
     OwnManaCost,
     WithoutPayingManaCost,
     Mana(ManaCost),
+    /// A miracle cost (CR 702.94a): paid like `Mana`, and the fact that the
+    /// optional step revealing the card is a miracle reveal.
+    Miracle(ManaCost),
     /// Sneak (CR 702.190a) granted to a card: this mana and an unblocked
     /// attacker returned, in place of its mana cost. `None` is the card's own
     /// printed sneak cost, so a card with its own sneak ability and a granted

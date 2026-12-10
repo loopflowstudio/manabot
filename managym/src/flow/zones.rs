@@ -546,7 +546,7 @@ impl Game {
             if let StaticAbility::CardsInHandHaveMiracle { predicate, cost } = ability {
                 if self.object_matches_predicate(card, predicate, Asker::Source(source.object)) {
                     let cast = CastWindow {
-                        cost: PlayCost::Mana(cost.clone()),
+                        cost: PlayCost::Miracle(cost.clone()),
                         ..CastWindow::new(CastFrom::Objects(ObjectSelector::This))
                     };
                     reveals.push(Effect::OptionalPayment {

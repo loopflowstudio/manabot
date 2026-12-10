@@ -11356,6 +11356,45 @@ fn lorehold_miracle_reveals_before_the_second_draw_and_casts_for_two() {
     s.assert_life(1, 17);
 }
 
+/// CR 702.94a: the prompt names the card being drawn, whether a spell or the
+/// turn draws it, and the opponent learns no name unless it is revealed.
+#[test]
+fn lorehold_miracle_prompt_names_the_drawn_card_to_its_owner_only() {
+    use crate::support::game::{five_color_unfunded_setup, pin_top};
+    let from_spell = miracle_draw(&["Lightning Bolt", "Gray Ogre"]);
+    let mut from_turn =
+        five_color_unfunded_setup(&["Lorehold, the Historian", "Lightning Bolt", "Gray Ogre"]);
+    from_turn.force_permanent_on_battlefield(0, "Lorehold, the Historian");
+    pin_top(&mut from_turn, &["Lightning Bolt"]);
+    from_turn.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::PayOrNot,
+        "no miracle prompt on a turn-based draw".into(),
+    );
+    for mut s in [from_spell, from_turn] {
+        let chooser = s.game().decision_context(PlayerId(0)).unwrap();
+        assert_eq!(chooser.stage, "miracle");
+        assert_eq!(chooser.source.0.as_ref().unwrap().label, "Lightning Bolt");
+        assert_eq!(
+            chooser.instruction,
+            "Reveal Lightning Bolt for miracle, or don't. If you reveal it, you may cast it \
+             for {2} when the miracle ability resolves."
+        );
+        assert_eq!(chooser.mana_cost.0, None);
+        assert!(chooser.mana_progress.is_none());
+        assert!(!chooser.pending.iter().any(|line| line.contains("if paid")));
+        let labels = crate::support::inspect::offer_labels(&s);
+        assert_eq!(labels, ["Reveal for miracle", "Don't reveal"]);
+
+        let hidden = |s: &Scenario| {
+            let view = s.game().decision_context(PlayerId(1));
+            assert!(!format!("{view:?}").contains("Lightning Bolt"), "{view:?}");
+        };
+        hidden(&s);
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        hidden(&s);
+    }
+}
+
 #[test]
 fn lorehold_miracle_asks_nothing_for_a_later_draw_or_an_unmatched_card() {
     use crate::support::inspect::hand;

@@ -352,7 +352,7 @@ impl CastOffer {
         let cast = match &self.cost {
             PlayCost::Normal | PlayCost::OwnManaCost => cast,
             PlayCost::WithoutPayingManaCost => cast.choose_alternative(CastAlternative::Free)?,
-            PlayCost::Mana(cost) => {
+            PlayCost::Mana(cost) | PlayCost::Miracle(cost) => {
                 cast.choose_alternative(CastAlternative::Mana(OfferedMana::new(cost)?))?
             }
             // These price a play permission; no resolving instruction states them.

@@ -25,14 +25,15 @@ use crate::{
     },
     state::{
         ability::{
-            Effect, EffectValue, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost,
-            PropertyValue,
+            CastWindow, Effect, EffectValue, ObjectClause, ObjectProperty, ObjectSelector,
+            PaymentCost, Program, PropertyValue,
         },
         card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
         game_object::{ObjectId, PermanentId, PlayerId, Target, Timestamp},
         mana::{Color, ManaCost, SpendingContext},
         payment::{How, PaymentReceipt, Toward},
         permanent::CounterKind,
+        permission::PlayCost,
         predicate::CardPredicate,
         zone::ZoneType,
     },
@@ -1123,6 +1124,27 @@ impl PaymentProgress {
         } else {
             Decision::Payment(self)
         }
+    }
+
+    /// CR 702.94a: the miracle cost, when this optional step owes nothing and
+    /// accepting it reveals a card just drawn so it may be cast for that cost.
+    pub(crate) fn miracle_cost(&self) -> Option<&ManaCost> {
+        self.if_paid.iter().find_map(|effect| {
+            let Effect::WhenYouDo {
+                program: Program::Effects(effects),
+                ..
+            } = effect
+            else {
+                return None;
+            };
+            match effects.as_slice() {
+                [Effect::MayCast(CastWindow {
+                    cost: PlayCost::Miracle(cost),
+                    ..
+                })] => Some(cost),
+                _ => None,
+            }
+        })
     }
 
     pub fn current(&self) -> Option<&CostComponent> {
