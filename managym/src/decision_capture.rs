@@ -346,48 +346,31 @@ mod tests {
     /// source card is hidden.
     #[test]
     fn a_stack_spell_effect_binds_its_hidden_source_definition() {
-        use crate::{
-            agent::action::Action,
-            state::{
-                effect::{Affected, EffectDuration, Modification},
-                player::{DecklistDisclosure, GameSetup},
-                stack_object::StackObject,
-                zone::ZoneType,
-            },
+        use crate::state::{
+            effect::{Affected, EffectDuration, Modification},
+            player::{DecklistDisclosure, GameSetup},
+            zone::ZoneType,
         };
         // Closed decklists keep the opponent's library out of the definitions.
-        let deck = |land: &str| BTreeMap::from([(land.into(), 36), ("Lightning Bolt".into(), 4)]);
-        let mut setup = GameSetup::from(vec![
-            PlayerConfig::new("a", deck("Mountain")),
-            PlayerConfig::new("b", [("Island".into(), 40)].into()),
-        ]);
+        let mut setup = GameSetup::from(
+            [("Lightning Bolt", "a"), ("Island", "b")]
+                .map(|(card, name)| PlayerConfig::new(name, [(card.into(), 40)].into()))
+                .to_vec(),
+        );
         setup.decklists = DecklistDisclosure::Closed.into();
         let mut game = Game::new(setup, 23, false);
         game.keep_opening_hands();
         let caster = PlayerId(0);
-        game.scenario_force_card_in_hand(caster, "Lightning Bolt")
+        let bolt = *game
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, caster)
+            .iter()
+            .next()
             .unwrap();
-        game.scenario_force_battlefield(caster, "Mountain", true)
+        let (spell, _) = game
+            .announce_spell_on_stack(caster, bolt, Default::default())
             .unwrap();
-        game.scenario_refresh_priority().unwrap();
-        let cast = (0..32)
-            .find_map(|_| {
-                let actions = &game.action_space().unwrap().actions;
-                if let Some(index) = actions
-                    .iter()
-                    .position(|action| matches!(action, Action::CastSpell { .. }))
-                {
-                    return Some(index);
-                }
-                game.step(0).unwrap();
-                None
-            })
-            .expect("a cast offer");
-        game.step(cast).unwrap();
-        let Some(StackObject::Spell(spell)) = game.state.stack_objects.last() else {
-            panic!("expected an announced Bolt");
-        };
-        let spell = spell.object;
         let hidden = *game
             .state
             .zones

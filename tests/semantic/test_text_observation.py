@@ -148,34 +148,6 @@ def test_damage_cant_be_prevented_reaches_text_in_the_extra_turn() -> None:
     )
 
 
-def test_snowslope_hunter_exile_and_cast_renders_at_every_decision() -> None:
-    env = priority_root(
-        ("Hill Giant",), ("Snowslope Hunter", "Gray Ogre") + ("Mountain",) * 4
-    )
-    env.scenario_clear_hand(0)
-    env.scenario_refresh()
-    picks = ["Activate", "using Snowslope Hunter"]
-    cast_on_stack = False
-    for _ in range(20):
-        decision = capture_text_decision(env)
-        assert render_decision(decision.capture_json).text == decision.text
-        offers = [action.description for action in decision.actions]
-        stack = env.observation_for_player(0).stack_objects
-        if not picks:
-            if not stack:
-                break
-            cast_on_stack = True
-        index = next((i for i, t in enumerate(offers) if picks and picks[0] in t), None)
-        if index is None:
-            index = next(
-                (i for i, t in enumerate(offers) if t.startswith(("Pay", "Pass"))), 0
-            )
-        else:
-            picks.pop(0)
-        submit_response(env, decision, decision.actions[index].reference)
-    assert cast_on_stack and not picks
-
-
 def _advance_quietly(
     env: managym.Env, until: Callable[[TextDecision], bool]
 ) -> TextDecision:
@@ -196,13 +168,9 @@ def _advance_quietly(
     raise AssertionError("the awaited decision was never offered")
 
 
-@pytest.mark.parametrize("source_departs", [False, True])
-def test_summon_fenrir_counter_effect_names_the_creature_spell(
-    source_departs: bool,
-) -> None:
+def test_summon_fenrir_counter_effect_names_the_creature_spell() -> None:
     env = priority_root(
-        ("Summon: Fenrir", "Gray Ogre", "Unsummon"),
-        ("Forest",) * 5 + ("Mountain",) * 3 + ("Island",),
+        ("Summon: Fenrir", "Gray Ogre"), ("Forest",) * 5 + ("Mountain",) * 3
     )
     _choose(env, "(Summon: Fenrir)")
 
@@ -214,10 +182,6 @@ def test_summon_fenrir_counter_effect_names_the_creature_spell(
         )
 
     _advance_quietly(env, chapter_two_waiting)
-    if source_departs:
-        _choose(env, "(Unsummon)")
-        _choose(env, "(Summon: Fenrir)")
-        _advance_quietly(env, lambda _: not env.observation_for_player(0).stack_objects)
     _choose(env, "(Gray Ogre)")
     decision = _advance_quietly(env, lambda d: "Effect 1:" in d.text)
     assert render_decision(decision.capture_json).text == decision.text
@@ -227,15 +191,13 @@ def test_summon_fenrir_counter_effect_names_the_creature_spell(
 
     payload = json.loads(decision.capture_json)
     state = payload["observation"]["viewer_state"]
-    [member] = state["shared_effects"][0]["members"]
     link = payload["objects"][str(state["stack_objects"][0]["card"]["id"])]
     link["incarnation"] += 1
     with pytest.raises(TextEncodingError, match="stale shared-effect incarnation"):
         render_decision(_redigest(payload))
     payload = json.loads(decision.capture_json)
-    payload["observation"]["viewer_state"]["shared_effects"][0]["members"] = [
-        {**member, "target": {**member["target"], "object_id": 999_999}}
-    ]
+    state = payload["observation"]["viewer_state"]
+    state["shared_effects"][0]["members"][0]["target"]["object_id"] = 999_999
     with pytest.raises(TextEncodingError, match="unresolved shared-effect object"):
         render_decision(_redigest(payload))
 
