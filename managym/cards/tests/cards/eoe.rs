@@ -10974,3 +10974,390 @@ fn vaultguard_trooper_declines_and_rechecks_on_resolution() {
         assert!(s.game().state.stack_objects.is_empty());
     }
 }
+
+// The remaining creatures and artifacts.
+
+use crate::support::inspect::library_card;
+
+fn entered(s: &Scenario, id: managym::state::game_object::ObjectId) -> Id {
+    s.game().state.permanent_of(now(s, id)).unwrap()
+}
+
+fn plus_ones(s: &Scenario, id: Id) -> i32 {
+    counters_of(s, id, CounterKind::PlusOnePlusOne)
+}
+
+#[test]
+fn nebula_dragon_blooming_stinger_and_molecular_modifier_pick_a_target() {
+    let mut s = cohort(&["Nebula Dragon", "Blooming Stinger", "Gray Ogre"]);
+    let ogre = on_board(&mut s, "Gray Ogre");
+    enter_until_target(&mut s, "Nebula Dragon");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 17);
+    let stinger = enter_until_target(&mut s, "Blooming Stinger");
+    let itself = entered(&s, stinger);
+    assert!(!offered_targets(&s).contains(&Target::Permanent(itself)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(keywords(&s, ogre).has(Keyword::Deathtouch));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!keywords(&s, ogre).has(Keyword::Deathtouch));
+
+    let mut s = cohort(&["Molecular Modifier", "Gray Ogre"]);
+    on_board(&mut s, "Molecular Modifier");
+    let ogre = on_board(&mut s, "Gray Ogre");
+    pass_until(&mut s, Space::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(pt(&s, ogre), (3, 2));
+    assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+}
+
+#[test]
+fn thawbringer_surveils_entering_and_dying() {
+    let mut s = cohort(&["Thawbringer", "Sol Ring"]);
+    let bringer = enter_and_surveil(&mut s, "Thawbringer");
+    let card = card_of(&s, bringer);
+    let top = pin_top(&mut s, &["Sol Ring"])[0];
+    move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    pass_until_cards(&mut s);
+    select_card(&mut s, top);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top)), Some(ZoneType::Graveyard));
+}
+
+fn pass_until_cards(s: &mut Scenario) {
+    for _ in 0..4 {
+        if !offered_cards(s).is_empty() {
+            return;
+        }
+        s.pass_priority();
+    }
+    panic!("no card choice");
+}
+
+fn enter_and_surveil(s: &mut Scenario, name: &str) -> Id {
+    let top = pin_top(s, &["Sol Ring"])[0];
+    let card = library_card(s, 0, name);
+    move_card(s, card, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until_cards(s);
+    select_card(s, top);
+    settle(s);
+    assert_eq!(zone_of(s, now(s, top)), Some(ZoneType::Graveyard));
+    entered(s, card)
+}
+
+#[test]
+fn honored_knight_captain_fetches_an_equipment() {
+    let mut s = cohort(&["Honored Knight-Captain", "Hylderblade"]);
+    let id = enter_and_settle(&mut s, "Honored Knight-Captain");
+    let captain = entered(&s, id);
+    assert_eq!(named(&s, 0, "Human Soldier Token"), 1);
+    let blade = library_card(&s, 0, "Hylderblade");
+    s.set_player_mana_pool(0, "WWWWWW");
+    activate(&mut s, captain, 0);
+    pass_until_cards(&mut s);
+    select_card(&mut s, blade);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Hylderblade"), 1);
+    assert_eq!(named(&s, 0, "Honored Knight-Captain"), 0);
+}
+
+/// "If you do": no card discarded, nothing drawn.
+#[test]
+fn melded_moxite_loots_and_becomes_a_robot() {
+    for accept in [false, true] {
+        let mut s = cohort(&["Melded Moxite", "Gray Ogre"]);
+        clear_hand(&mut s, 0);
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let card = library_card(&s, 0, "Melded Moxite");
+        move_card(&mut s, card, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        s.pass_priority();
+        s.pass_priority();
+        if accept {
+            let fodder = hand(&s, 0)[0];
+            select_card(&mut s, fodder);
+        }
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), if accept { 2 } else { 1 });
+        let moxite = entered(&s, card);
+        s.set_player_mana_pool(0, "RRR");
+        activate(&mut s, moxite, 0);
+        settle(&mut s);
+        let robot = s.battlefield_permanents_named(0, "Robot Token")[0];
+        assert!(tapped(&s, robot));
+        assert_eq!(named(&s, 0, "Melded Moxite"), 0);
+    }
+}
+
+/// Entering and every exit draw; the sacrifice needs no target.
+#[test]
+fn cryogen_relic_draws_both_ways_and_stuns() {
+    for stun in [false, true] {
+        let mut s = cohort(&["Cryogen Relic", "Gray Ogre"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        if stun {
+            s.game_mut().state.permanents[theirs]
+                .as_mut()
+                .unwrap()
+                .tap();
+        }
+        let cards = hand(&s, 0).len();
+        let id = enter_and_settle(&mut s, "Cryogen Relic");
+        assert_eq!(hand(&s, 0).len(), cards + 1);
+        let relic = entered(&s, id);
+        s.set_player_mana_pool(0, "UU");
+        activate(&mut s, relic, 0);
+        if stun {
+            assert!(s.choose_target(Target::Permanent(theirs)));
+        }
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), cards + 2);
+        assert_eq!(counters_of(&s, theirs, CounterKind::Stun), i32::from(stun));
+    }
+}
+
+/// Two artifacts are a legal "two cards"; one artifact covers both.
+#[test]
+fn alpharael_discards_an_artifact_or_two_cards() {
+    for artifact in [false, true] {
+        let mut s = cohort(&["Alpharael, Dreaming Acolyte", "Sol Ring", "Gray Ogre"]);
+        clear_hand(&mut s, 0);
+        let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        pin_top(&mut s, &["Gray Ogre", "Gray Ogre"]);
+        let card = library_card(&s, 0, "Alpharael, Dreaming Acolyte");
+        move_card(&mut s, card, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        s.pass_priority();
+        s.pass_priority();
+        if artifact {
+            select_card(&mut s, ring);
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), if artifact { 3 } else { 2 });
+        let alpharael = entered(&s, card);
+        assert!(keywords(&s, alpharael).has(Keyword::Deathtouch));
+        s.advance_to_active_step(1, StepKind::Main);
+        assert!(!keywords(&s, alpharael).has(Keyword::Deathtouch));
+    }
+}
+
+#[test]
+fn syr_vondam_pumps_the_others_on_entry_and_attack() {
+    let mut s = cohort(&["Syr Vondam, the Lucent", "Gray Ogre"]);
+    let ogre = on_board(&mut s, "Gray Ogre");
+    let id = enter_and_settle(&mut s, "Syr Vondam, the Lucent");
+    let syr = entered(&s, id);
+    assert_eq!((pt(&s, ogre), pt(&s, syr)), ((3, 2), (4, 4)));
+    assert!(keywords(&s, ogre).has(Keyword::Deathtouch));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(pt(&s, ogre), (2, 2));
+    attack(&mut s, syr);
+    settle(&mut s);
+    assert_eq!(pt(&s, ogre), (3, 2));
+}
+
+#[test]
+fn tenderfoot_turbodrone_mechan_and_scrapper_activate() {
+    let mut s = cohort(&[
+        "Intrepid Tenderfoot",
+        "Kavaron Turbodrone",
+        "Zookeeper Mechan",
+        "Slagdrill Scrapper",
+        "Sol Ring",
+    ]);
+    let foot = on_board(&mut s, "Intrepid Tenderfoot");
+    let drone = on_board(&mut s, "Kavaron Turbodrone");
+    let mechan = on_board(&mut s, "Zookeeper Mechan");
+    let scrapper = on_board(&mut s, "Slagdrill Scrapper");
+    for id in [drone, mechan, scrapper] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    s.set_player_mana_pool(0, "GGG");
+    activate(&mut s, foot, 0);
+    settle(&mut s);
+    assert_eq!(plus_ones(&s, foot), 1);
+    activate(&mut s, drone, 0);
+    assert!(s.choose_target(Target::Permanent(foot)));
+    settle(&mut s);
+    assert_eq!(pt(&s, foot), (4, 4));
+    assert!(keywords(&s, foot).has(Keyword::Haste));
+    s.set_player_mana_pool(0, "RRRRRRR");
+    activate(&mut s, mechan, 1);
+    assert!(s.choose_target(Target::Permanent(foot)));
+    settle(&mut s);
+    assert_eq!(pt(&s, foot), (8, 4));
+    let ring = on_board(&mut s, "Sol Ring");
+    let cards = hand(&s, 0).len();
+    s.set_player_mana_pool(0, "CC");
+    activate(&mut s, scrapper, 0);
+    if s.action_space().kind != Space::Priority {
+        let ring = card_of(&s, ring);
+        select_card(&mut s, ring);
+    }
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), cards + 1);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(0, "GGG");
+    assert!(!offers_ability(&mut s, foot, 0), "sorcery timing");
+}
+
+/// X is read once, so the Ouroboroid's own counter feeds nothing this time.
+#[test]
+fn ouroboroid_counts_its_power_once() {
+    let mut s = cohort(&["Ouroboroid", "Gray Ogre"]);
+    let boa = on_board(&mut s, "Ouroboroid");
+    let ogre = on_board(&mut s, "Gray Ogre");
+    pass_until(&mut s, Space::Priority);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    assert_eq!((plus_ones(&s, boa), plus_ones(&s, ogre)), (1, 1));
+}
+
+/// CR 608.2h and 107.1b: gone, it uses its last power; negative adds nothing.
+#[test]
+fn ouroboroid_gone_or_shrunk() {
+    for power in [3, -1] {
+        let mut s = cohort(&["Ouroboroid", "Gray Ogre"]);
+        let boa = on_board(&mut s, "Ouroboroid");
+        let ogre = on_board(&mut s, "Gray Ogre");
+        until_end_of_turn(&mut s, boa, Modification::pump(power - 1, 0));
+        s.advance_to_step(StepKind::BeginningOfCombat);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        if power > 0 {
+            remove_in_response(&mut s, boa);
+        }
+        settle(&mut s);
+        assert_eq!(plus_ones(&s, ogre), power.max(0));
+    }
+}
+
+#[test]
+fn skystinger_grows_only_against_a_flier() {
+    for (attacker, power) in [("Wind Drake", 8), ("Gray Ogre", 3)] {
+        let mut s = cohort(&["Skystinger", "Wind Drake", "Gray Ogre"]);
+        let stinger = s.force_permanent_on_battlefield(1, "Skystinger");
+        let attacking = on_board(&mut s, attacker);
+        attack(&mut s, attacking);
+        pass_until(&mut s, Space::DeclareBlocker);
+        while s.action_space().kind == Space::DeclareBlocker {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::DeclareBlocker { blocker, attacker: Some(_), .. } if *blocker == stinger),
+            );
+        }
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(pt(&s, stinger), (power, 3), "{attacker}");
+    }
+}
+
+#[test]
+fn sunset_saboteur_must_grow_an_opposing_creature() {
+    let mut s = cohort(&["Sunset Saboteur", "Gray Ogre"]);
+    let saboteur = on_board(&mut s, "Sunset Saboteur");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    attack(&mut s, saboteur);
+    if s.action_space().kind == Space::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(theirs)));
+    }
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(plus_ones(&s, theirs), 1);
+}
+
+/// The counter comes from the attack, and a batch of two draws one card.
+#[test]
+fn haliya_draws_once_for_the_countered_attackers() {
+    let mut s = cohort(&["Haliya, Ascendant Cadet", "Gray Ogre"]);
+    let haliya = on_board(&mut s, "Haliya, Ascendant Cadet");
+    let ogre = on_board(&mut s, "Gray Ogre");
+    set_counters(&mut s, haliya, CounterKind::PlusOnePlusOne, 1);
+    for id in [haliya, ogre] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[haliya, ogre]);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(plus_ones(&s, ogre), 1);
+    let cards = hand(&s, 0).len();
+    s.advance_to_step(StepKind::CombatDamage);
+    settle(&mut s);
+    s.assert_life(1, 13);
+    assert_eq!(hand(&s, 0).len(), cards + 1);
+}
+
+/// "With a +1/+1 counter" is read as it dealt damage, though it died there.
+#[test]
+fn haliya_sees_a_trampler_that_dies() {
+    let mut s = cohort(&["Haliya, Ascendant Cadet", "War Mammoth", "Hill Giant"]);
+    on_board(&mut s, "Haliya, Ascendant Cadet");
+    let maw = on_board(&mut s, "War Mammoth");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    set_counters(&mut s, maw, CounterKind::PlusOnePlusOne, 1);
+    s.game_mut().state.permanents[maw].as_mut().unwrap().damage = 1;
+    let cards = hand(&s, 0).len();
+    attack(&mut s, maw);
+    pass_until(&mut s, Space::DeclareBlocker);
+    while s.action_space().kind == Space::DeclareBlocker {
+        choose(
+            &mut s,
+            |a| matches!(a, Action::DeclareBlocker { blocker, attacker: Some(_), .. } if *blocker == giant),
+        );
+    }
+    s.advance_to_step(StepKind::CombatDamage);
+    settle(&mut s);
+    assert!(s.life(1) < 20, "trample");
+    assert_eq!(named(&s, 0, "War Mammoth"), 0);
+    assert_eq!(hand(&s, 0).len(), cards + 1);
+}
+
+/// It counts its own death and every one beside it.
+#[test]
+fn meltstrider_eulogist_sees_simultaneous_deaths() {
+    let mut s = cohort(&["Meltstrider Eulogist", "Gray Ogre", "Day of Judgment"]);
+    let eulogist = on_board(&mut s, "Meltstrider Eulogist");
+    let ogres: Vec<_> = (0..2).map(|_| on_board(&mut s, "Gray Ogre")).collect();
+    for id in [eulogist, ogres[0]] {
+        set_counters(&mut s, id, CounterKind::PlusOnePlusOne, 1);
+    }
+    let wrath = force_new_card_in_hand(&mut s, 0, "Day of Judgment");
+    let cards = hand(&s, 0).len() - 1;
+    cast_card(&mut s, wrath);
+    for _ in 0..4 {
+        settle(&mut s);
+    }
+    assert_eq!(hand(&s, 0).len(), cards + 2);
+}
+
+/// The Scrapper is an artifact, but not "another" one.
+#[test]
+fn slagdrill_scrapper_cannot_sacrifice_itself() {
+    let mut s = cohort(&["Slagdrill Scrapper", "Sol Ring"]);
+    let scrapper = on_board(&mut s, "Slagdrill Scrapper");
+    clear_summoning_sickness(&mut s, scrapper);
+    s.set_player_mana_pool(0, "CC");
+    assert!(!offers_ability(&mut s, scrapper, 0));
+    on_board(&mut s, "Sol Ring");
+    assert!(offers_ability(&mut s, scrapper, 0));
+}
+
+#[test]
+fn haliya_counters_a_creature_on_entry() {
+    let mut s = cohort(&["Haliya, Ascendant Cadet", "Gray Ogre"]);
+    let ogre = on_board(&mut s, "Gray Ogre");
+    enter_until_target(&mut s, "Haliya, Ascendant Cadet");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(plus_ones(&s, ogre), 1);
+}

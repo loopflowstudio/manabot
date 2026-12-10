@@ -144,6 +144,41 @@
     "text_box": "When this creature enters, exile up to one target non-Assassin creature until this creature leaves the battlefield.\nWarp {1}{W} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
   },
   {
+    "key": "eoe.alpharael_dreaming_acolyte",
+    "scryfall_id": "349a2211-2b23-418d-a1ef-1c72ad2e171d",
+    "name": "Alpharael, Dreaming Acolyte",
+    "mana_cost": "{1}{U}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "DrawCards", "count": 2},
+            {
+              "effect": "OptionalPayment",
+              "cost": {"cost": "DiscardMatching", "card_type": "Artifact"},
+              "if_declined": [{"effect": "Discard", "count": 2}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": "YourTurn",
+        "modifications": [{"AddKeywords": ["deathtouch"]}]
+      }
+    ],
+    "text_box": "When Alpharael enters, draw two cards. Then discard two cards unless you discard an artifact card.\nDuring your turn, Alpharael has deathtouch."
+  },
+  {
     "key": "eoe.alpharael_stonechosen",
     "scryfall_id": "33063d26-37f7-4e35-8da2-5770dfabdc41",
     "name": "Alpharael, Stonechosen",
@@ -730,6 +765,48 @@
       }
     ],
     "text_box": "When this creature enters, choose one —\n• Put two +1/+1 counters on this creature.\n• Put target exiled card with warp on the bottom of its owner's library."
+  },
+  {
+    "key": "eoe.blooming_stinger",
+    "scryfall_id": "2ee859bd-d99c-4b1d-9372-7ff4fc1e8c6a",
+    "name": "Blooming Stinger",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Plant", "Scorpion"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["deathtouch"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nWhen this creature enters, another target creature you control gains deathtouch until end of turn."
   },
   {
     "key": "eoe.brightspear_zealot",
@@ -1323,6 +1400,43 @@
       }
     ],
     "text_box": "Whenever you cast your second spell each turn, choose one —\n• Create two 1/1 white Human Soldier creature tokens.\n• Put a +1/+1 counter on each creature you control."
+  },
+  {
+    "key": "eoe.cryogen_relic",
+    "scryfall_id": "7bfb33b6-e2bf-498f-8c58-ae21a840cf75",
+    "name": "Cryogen Relic",
+    "mana_cost": "{1}{U}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "LeavesTheBattlefield", "subject": "This"}
+            ]
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{1}{U}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "tapped": true, "card_type": "Creature"},
+              "max": 1
+            },
+            "effects": [{"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 1}]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this artifact enters or leaves the battlefield, draw a card.\n{1}{U}, Sacrifice this artifact: Put a stun counter on up to one target tapped creature. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
   },
   {
     "key": "eoe.cryoshatter",
@@ -3354,6 +3468,63 @@
     "text_box": "Flying\nWhen this creature dies, create a tapped 2/2 colorless Robot artifact creature token."
   },
   {
+    "key": "eoe.haliya_ascendant_cadet",
+    "scryfall_id": "683d6eba-7f98-4105-b318-7f2290012f32",
+    "name": "Haliya, Ascendant Cadet",
+    "mana_cost": "{2}{W}{W}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"with_counter": "plus_one_plus_one", "card_type": "Creature"}
+              }
+            },
+            "to": "AnyPlayer",
+            "per": "Batch"
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever Haliya enters or attacks, put a +1/+1 counter on target creature you control.\nWhenever one or more creatures you control with +1/+1 counters on them deal combat damage to a player, draw a card."
+  },
+  {
     "key": "eoe.haliya_guided_by_light",
     "scryfall_id": "6f7c63ae-5df3-410f-8643-b8c69133ca9d",
     "name": "Haliya, Guided by Light",
@@ -3580,6 +3751,44 @@
       {"effect": "DrawCards", "count": 1}
     ],
     "text_box": "Put a +1/+1 counter on target creature.\nDraw a card."
+  },
+  {
+    "key": "eoe.honored_knight_captain",
+    "scryfall_id": "05a6ab03-f0b9-4738-a5f9-5d95bb22de75",
+    "name": "Honored Knight-Captain",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Advisor", "Knight"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.human_soldier", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{4}{W}{W}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtype": "Equipment"},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, create a 1/1 white Human Soldier creature token.\n{4}{W}{W}, Sacrifice this creature: Search your library for an Equipment card, put it onto the battlefield, then shuffle."
   },
   {
     "key": "eoe.hullcarver",
@@ -4033,6 +4242,26 @@
     "text_box": "Flying\nWhen this creature enters, return target artifact or creature card from your graveyard to your hand.\nVoid — At the beginning of your end step, if a nonland permanent left the battlefield this turn or a spell was warped this turn, put a +1/+1 counter on this creature."
   },
   {
+    "key": "eoe.intrepid_tenderfoot",
+    "scryfall_id": "809df0ea-deff-47b9-83df-cc1f360d377e",
+    "name": "Intrepid Tenderfoot",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Insect", "Citizen"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "{3}: Put a +1/+1 counter on this creature. Activate only as a sorcery."
+  },
+  {
     "key": "eoe.invasive_maneuvers",
     "scryfall_id": "b68010e2-7810-43cb-a52e-e73b1834e54e",
     "name": "Invasive Maneuvers",
@@ -4243,6 +4472,52 @@
       }
     ],
     "text_box": "Reach\nVoid — At the beginning of your end step, if a nonland permanent left the battlefield this turn or a spell was warped this turn, put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "eoe.kavaron_turbodrone",
+    "scryfall_id": "f5e92cdd-75df-499e-94f7-22287f1000b3",
+    "name": "Kavaron Turbodrone",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Robot", "Scout"],
+    "power": 2,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+                "duration": "EndOfTurn"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddKeywords": ["haste"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Target creature you control gets +1/+1 and gains haste until end of turn. Activate only as a sorcery."
   },
   {
     "key": "eoe.knight_luminary",
@@ -4739,6 +5014,64 @@
     "text_box": "When this creature enters, tap target artifact or creature an opponent controls and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nWarp {2}{U} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
   },
   {
+    "key": "eoe.melded_moxite",
+    "scryfall_id": "474c067f-eb24-4ae8-b4c0-f6f8e24cdb2a",
+    "name": "Melded Moxite",
+    "mana_cost": "{1}{R}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": "Discard",
+              "if_paid": [{"effect": "DrawCards", "count": 2}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{3}",
+        "effects": [
+          {"effect": "CreateToken", "token": "token.robot_2_2", "count": 1, "tapped": true}
+        ]
+      }
+    ],
+    "text_box": "When this artifact enters, you may discard a card. If you do, draw two cards.\n{3}, Sacrifice this artifact: Create a tapped 2/2 colorless Robot artifact creature token."
+  },
+  {
+    "key": "eoe.meltstrider_eulogist",
+    "scryfall_id": "df61aa0c-effc-4d57-be19-876a82c41d33",
+    "name": "Meltstrider Eulogist",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Insect", "Soldier"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"with_counter": "plus_one_plus_one", "card_type": "Creature"}
+              }
+            }
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever a creature you control with a +1/+1 counter on it dies, draw a card."
+  },
+  {
     "key": "eoe.meltstriders_gear",
     "scryfall_id": "d75629cb-91e2-46fa-9c80-6feb29e1ceb8",
     "name": "Meltstrider's Gear",
@@ -5088,6 +5421,52 @@
     "text_box": "Flying\nWhenever an artifact you control enters, put a +1/+1 counter on target creature."
   },
   {
+    "key": "eoe.molecular_modifier",
+    "scryfall_id": "7b80b9c9-a871-4c04-b8be-feb81a900591",
+    "name": "Molecular Modifier",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Kavu", "Artificer"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["first_strike"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, target creature you control gets +1/+0 and gains first strike until end of turn."
+  },
+  {
     "key": "eoe.monoist_circuit_feeder",
     "scryfall_id": "957ae7aa-98d6-402a-9b20-e3e5b7e8dfe3",
     "name": "Monoist Circuit-Feeder",
@@ -5335,6 +5714,37 @@
     "text_box": "Whenever this creature becomes tapped, untap another target permanent. This ability triggers only once each turn."
   },
   {
+    "key": "eoe.nebula_dragon",
+    "scryfall_id": "0ee509dd-9fba-4b6d-a9d4-cc8bf5822ddd",
+    "name": "Nebula Dragon",
+    "mana_cost": "{6}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 3,
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, it deals 3 damage to any target."
+  },
+  {
     "key": "eoe.nova_hellkite",
     "scryfall_id": "424af0d0-398c-4d78-9ad5-2171bf1bcbd1",
     "name": "Nova Hellkite",
@@ -5457,6 +5867,39 @@
       }
     ],
     "text_box": "Whenever another artifact you control enters, you may pay {1}. If you do, put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "eoe.ouroboroid",
+    "scryfall_id": "209c591a-4ab2-4e89-9523-a7b766cf4e51",
+    "name": "Ouroboroid",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Plant", "Wurm"],
+    "power": 1,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "kind": "plus_one_plus_one",
+              "amount": {"value": "Property", "of": "This", "property": "Power"}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, put X +1/+1 counters on each creature you control, where X is this creature's power."
   },
   {
     "key": "eoe.pain_for_all",
@@ -6906,6 +7349,58 @@
     "text_box": "When this creature enters, target creature an opponent controls gets -3/-0 until end of turn.\nWarp {U} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
   },
   {
+    "key": "eoe.skystinger",
+    "scryfall_id": "dfea9941-3675-4c0f-bc4d-981c28deed36",
+    "name": "Skystinger",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Insect", "Warrior"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Blocks", "subject": "This", "attacker": {"keyword": "flying"}},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 5, "toughness": 0}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Reach\nWhenever this creature blocks a creature with flying, this creature gets +5/+0 until end of turn."
+  },
+  {
+    "key": "eoe.slagdrill_scrapper",
+    "scryfall_id": "155dcf54-8fdb-4715-97dc-4eb5d3d80d78",
+    "name": "Slagdrill Scrapper",
+    "mana_cost": "{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Robot", "Scout"],
+    "power": 1,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {
+            "cost": "Sacrifice",
+            "predicate": {"card_types_any": ["Artifact", "Land"]},
+            "another": true
+          }
+        ],
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "{2}, {T}, Sacrifice another artifact or land: Draw a card."
+  },
+  {
     "key": "eoe.sledge_class_seedship",
     "scryfall_id": "4d0c21a9-033c-42af-acbe-84284e0849f7",
     "name": "Sledge-Class Seedship",
@@ -7500,6 +7995,43 @@
     "text_box": "Flying\n{T}: Add {U}. Spend this mana only to cast an artifact spell.\n{T}: Add {U}{U}. Spend this mana only to activate abilities of artifact sources."
   },
   {
+    "key": "eoe.sunset_saboteur",
+    "scryfall_id": "2e75cf29-a084-4ff7-ae58-eb267befa293",
+    "name": "Sunset Saboteur",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 4,
+    "toughness": 1,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": "Discard"}],
+    "text_box": "Menace\nWard—Discard a card.\nWhenever this creature attacks, put a +1/+1 counter on target creature an opponent controls."
+  },
+  {
     "key": "eoe.sunstar_chaplain",
     "scryfall_id": "83719626-3ff8-4566-9911-88212e753c69",
     "name": "Sunstar Chaplain",
@@ -8073,6 +8605,61 @@
     "text_box": "Vigilance, menace\nWhenever another creature you control dies or is put into exile, put a +1/+1 counter on Syr Vondam and you gain 1 life.\nWhen Syr Vondam dies or is put into exile while its power is 4 or greater, destroy up to one target nonland permanent."
   },
   {
+    "key": "eoe.syr_vondam_the_lucent",
+    "scryfall_id": "ea954205-5ff5-493b-bf30-6212042c2bc9",
+    "name": "Syr Vondam, the Lucent",
+    "mana_cost": "{2}{W}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["deathtouch", "lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "except": "This"
+              },
+              "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "except": "This"
+              },
+              "modification": {"AddKeywords": ["deathtouch"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Deathtouch, lifelink\nWhenever Syr Vondam enters or attacks, other creatures you control get +1/+0 and gain deathtouch until end of turn."
+  },
+  {
     "key": "eoe.systems_override",
     "scryfall_id": "2a34c71b-8d3c-435b-9cf8-4902f997d10d",
     "name": "Systems Override",
@@ -8545,6 +9132,30 @@
       }
     ],
     "text_box": "{6}, {T}, Sacrifice this artifact: Destroy target nonland permanent. This ability costs {3} less to activate if you attacked with a Spacecraft this turn."
+  },
+  {
+    "key": "eoe.thawbringer",
+    "scryfall_id": "0b7f934f-8eb4-408b-a55f-245ec5cc4a8a",
+    "name": "Thawbringer",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Insect", "Scout"],
+    "power": 4,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Dies", "subject": "This"}
+            ]
+          },
+          "program": [{"effect": "Surveil", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters or dies, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
     "key": "eoe.the_dominion_bracelet",
@@ -9629,5 +10240,49 @@
       }
     ],
     "text_box": "Destroy all creatures with toughness X or less. You lose X life. If X is 6 or more, return a creature card put into a graveyard this way to the battlefield under your control."
+  },
+  {
+    "key": "eoe.zookeeper_mechan",
+    "scryfall_id": "8d5cd0be-4337-4aba-a4f6-5adab7735a73",
+    "name": "Zookeeper Mechan",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Robot"],
+    "power": 1,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{R}"}]
+      },
+      {
+        "mana_cost": "{6}{R}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"ModifyPt": {"power": 4, "toughness": 0}},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {R}.\n{6}{R}: Target creature you control gets +4/+0 until end of turn. Activate only as a sorcery."
   }
 ]
