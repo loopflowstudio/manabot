@@ -312,7 +312,9 @@ def main() -> None:
     parser.add_argument("--refresh", action="store_true")
     parser.add_argument("--table", action="store_true")
     parser.add_argument("--packs", type=int, default=OPENED_PACKS)
-    parser.add_argument("--set", type=str.lower, action="append", dest="sets")
+    parser.add_argument(
+        "--set", type=str.lower, choices=SETS, action="append", dest="sets"
+    )
     args = parser.parse_args()
     if args.refresh:
         refresh(args.sets)

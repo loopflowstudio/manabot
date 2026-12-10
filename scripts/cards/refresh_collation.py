@@ -475,7 +475,9 @@ def build_booster(code, label, booster, printings, index) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--set", action="append", dest="sets")
+    parser.add_argument(
+        "--set", type=str.lower, choices=sorted(BOOSTERS), action="append", dest="sets"
+    )
     args = parser.parse_args()
     if unmatched := sorted(key for key in OVERRIDES if key[0] not in BOOSTERS):
         raise SystemExit(f"OVERRIDES entries match no set: {unmatched}")
