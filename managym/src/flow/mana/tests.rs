@@ -2208,26 +2208,9 @@ fn payment_color_bound_matches_the_search_without_it() {
 #[test]
 fn registered_mana_activations_consume_finite_payment_resources() {
     use crate::state::{
-        ability::Effect,
         card::{ActivatedAbilityDefinition, StaticAbility},
         effect::Modification,
     };
-
-    // Identify the CR 605.1a candidates independently of the payment engine's
-    // supported effect order, costs and suffixes.
-    fn adds_mana(effect: &Effect) -> bool {
-        match effect {
-            Effect::AddMana { .. }
-            | Effect::AddOneColorManaValue { .. }
-            | Effect::AddManaPerColor { .. }
-            | Effect::AddManaCombination { .. } => true,
-            Effect::If {
-                then, otherwise, ..
-            } => then.iter().chain(otherwise).any(adds_mana),
-            Effect::Modal(Modes { modes, .. }) => modes.iter().flatten().any(adds_mana),
-            _ => false,
-        }
-    }
 
     let mut suffixes = Vec::new();
     for definition in ContentPack::default().definitions() {
@@ -2248,10 +2231,6 @@ fn registered_mana_activations_consume_finite_payment_resources() {
             }
         }
         for ability in abilities {
-            let expected = ability.loyalty_cost().is_none()
-                && ability.target_requirements().is_empty()
-                && ability.effects.iter().any(adds_mana);
-            assert_eq!(ability.is_mana_ability(), expected, "{}", definition.name);
             if !ability.mana_suffix().is_empty() {
                 suffixes.push(definition.name.clone());
             }

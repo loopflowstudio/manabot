@@ -1372,7 +1372,7 @@ pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Opt
             _ => {}
         }
     }
-    if !ability.is_mana_ability() {
+    if !ability.pays_inline() {
         return None;
     }
     let mut reads = ReadSet::default();

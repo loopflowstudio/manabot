@@ -2895,6 +2895,39 @@ pub enum PaymentCost {
 }
 
 impl PaymentCost {
+    /// Whether paying this could move a card to or from a library (CR 605.1a).
+    /// Exhaustive so a new cost must be classified.
+    pub(crate) fn moves_library_card(&self) -> bool {
+        match self {
+            Self::All(parts) | Self::AnyOf(parts) => parts.iter().any(Self::moves_library_card),
+            Self::Exile { what } | Self::Object { what, .. } => what.names_library(false),
+            Self::Mana(_)
+            | Self::Waterbend { .. }
+            | Self::Life(_)
+            | Self::GetCounters { .. }
+            | Self::LifeValue(_)
+            | Self::Discard
+            | Self::DiscardMatching(_)
+            | Self::Reveal(_)
+            | Self::ExileFromHand(_)
+            | Self::Forage
+            | Self::Sacrifice(_)
+            | Self::ReturnToHand(_)
+            | Self::RemoveCounters { .. }
+            | Self::RemoveCountersX { .. }
+            | Self::SacrificeX(_)
+            | Self::ExileFromGraveyardX { .. }
+            | Self::Behold { .. }
+            | Self::Blight(_)
+            | Self::Tap(..)
+            | Self::TapPower { .. }
+            | Self::AddCounters { .. }
+            | Self::Loyalty(_)
+            | Self::ExileFromGraveyard { .. }
+            | Self::ExileFromGraveyardSymbols { .. } => false,
+        }
+    }
+
     /// What bargain sacrifices: an artifact, enchantment or token (CR 702.166a).
     pub fn bargain() -> Self {
         Self::Sacrifice(crate::card::SacrificeCost {
@@ -3551,6 +3584,29 @@ impl ObjectSelector {
     /// A declaration of the implicit targeting clause on its chosen object.
     pub fn target(spec: TargetSpec) -> Self {
         Self::Target(Some(Box::new(spec)))
+    }
+
+    /// Whether this names cards in a library; `selected_in_library` answers
+    /// for `Selected` and `Unselected`.
+    fn names_library(&self, selected_in_library: bool) -> bool {
+        match self {
+            Self::LibraryExceptBottom
+            | Self::LibraryTop(_)
+            | Self::LibraryTopOf { .. }
+            | Self::Zone(ZoneType::Library)
+            | Self::ZoneOf {
+                zone: ZoneType::Library,
+                ..
+            } => true,
+            Self::Selected | Self::Unselected => selected_in_library,
+            Self::Matching { of, .. } | Self::AttachedTo(of) => {
+                of.names_library(selected_in_library)
+            }
+            Self::Union(members) => members
+                .iter()
+                .any(|member| member.names_library(selected_in_library)),
+            _ => false,
+        }
     }
 
     /// Whether this names a chosen target, declared here or elsewhere.
@@ -7092,6 +7148,173 @@ impl Effect {
             modification,
             duration: EffectDuration::Indefinite,
         }
+    }
+
+    /// Whether this instruction could add mana as it resolves (CR 605.1a).
+    /// Delayed and reflexive programs are their own abilities.
+    pub(crate) fn could_add_mana(&self) -> bool {
+        matches!(
+            self,
+            Self::AddMana { .. }
+                | Self::AddOneColorManaValue { .. }
+                | Self::AddManaCombination { .. }
+                | Self::AddManaPerColor { .. }
+        ) || self
+            .find_child_effect(|effect| effect.could_add_mana().then_some(()))
+            .is_some()
+    }
+
+    /// Whether this instruction or a child could move a card to or from a
+    /// library (CR 605.1a). `selected_in_library` says what `Selected` and
+    /// `Unselected` name here. Exhaustive so a new variant must be classified.
+    pub(crate) fn moves_library_card(&self, selected_in_library: bool) -> bool {
+        let in_library = |what: &ObjectSelector| what.names_library(selected_in_library);
+        let (moves, selected_in_library) = match self {
+            Self::MillCards { .. }
+            | Self::MillUntil { .. }
+            | Self::DrawCards { .. }
+            | Self::Connive { .. }
+            | Self::Learn
+            | Self::ManifestDread
+            | Self::SeparatePiles { .. }
+            | Self::Surveil { .. }
+            | Self::PutTopCardsInHand { .. }
+            | Self::NameAndExileFromTargetPlayer { .. }
+            | Self::ExileNamed { .. }
+            | Self::SearchAndExileNamed { .. }
+            | Self::ShuffleGraveyardIntoLibrary
+            | Self::OwnerPutsIntoLibrary { .. }
+            | Self::ShuffleAndPlace { .. }
+            | Self::ShuffleIntoLibrary { .. }
+            | Self::ExileUntil { .. } => (true, selected_in_library),
+            Self::Move { what, to, .. } => (
+                *to == ZoneType::Library || in_library(what),
+                selected_in_library,
+            ),
+            Self::ExileLinked { zone, .. } => (*zone == ZoneType::Library, selected_in_library),
+            Self::MayCast(CastWindow { from, .. }) => (
+                match from {
+                    CastFrom::LibraryTop
+                    | CastFrom::LookLibraryTop(_)
+                    | CastFrom::EachLibraryTop
+                    | CastFrom::UntilNonland
+                    | CastFrom::Cascade => true,
+                    CastFrom::Objects(what) | CastFrom::CopiesOf(what) => in_library(what),
+                    CastFrom::Hand | CastFrom::Graveyard | CastFrom::ExiledWithSource { .. } => {
+                        false
+                    }
+                },
+                selected_in_library,
+            ),
+            Self::SelectCards { from, .. } => (false, in_library(from)),
+            // Revealed cards stay in the library until a child moves them.
+            Self::RevealUntil { .. } => (false, true),
+            Self::OptionalPayment { cost, .. } => (cost.moves_library_card(), selected_in_library),
+            Self::CounterUnlessPays { cost, .. } => {
+                (cost.moves_library_card(), selected_in_library)
+            }
+            Self::ApplyContinuous { .. }
+            | Self::PutCounters { .. }
+            | Self::Train
+            | Self::PutCountersFrom { .. }
+            | Self::Sacrifice { .. }
+            | Self::Tap { .. }
+            | Self::Prepare { .. }
+            | Self::Unprepare { .. }
+            | Self::Unattach { .. }
+            | Self::SetClassLevel(_)
+            | Self::Harness { .. }
+            | Self::Suspect { .. }
+            | Self::PhaseOut { .. }
+            | Self::Untap { .. }
+            | Self::RemoveAllCounters { .. }
+            | Self::CreateTokenCopy { .. }
+            | Self::BecomeCopy { .. }
+            | Self::CumulativeUpkeep { .. }
+            | Self::ExchangeLifeTotals { .. }
+            | Self::RevealTopCrossLoseLife { .. }
+            | Self::DrainLife { .. }
+            | Self::TargetClause { .. }
+            | Self::SelectTargetRequirement { .. }
+            | Self::Discard { .. }
+            | Self::DiscardHand { .. }
+            | Self::Destroy { .. }
+            | Self::Airbend { .. }
+            | Self::AdditionalCombatPhase { .. }
+            | Self::AdditionalEndStep
+            | Self::EachPlayerMay { .. }
+            | Self::PayLifeBid { .. }
+            | Self::ChooseValue { .. }
+            | Self::OpponentChoosesRevealed { .. }
+            | Self::EachPlayerChooses { .. }
+            | Self::OptionalManaPaymentX { .. }
+            | Self::MayExileTriggeringWithSource
+            | Self::ChooseExiledWithSource { .. }
+            | Self::HaveAbilitiesOf { .. }
+            | Self::TakeExtraTurn { .. }
+            | Self::EndTheTurn
+            | Self::LoseGame
+            | Self::WinGame
+            | Self::ControlPlayer { .. }
+            | Self::Transform { .. }
+            | Self::SetDayNight(_)
+            | Self::ExileMeldPair { .. }
+            | Self::MeldExiled { .. }
+            | Self::GainControl { .. }
+            | Self::ExchangeControl { .. }
+            | Self::GrantPlay { .. }
+            | Self::MayLookAtWhileExiled { .. }
+            | Self::Remember { .. }
+            | Self::RecordSourceChoice { .. }
+            | Self::Reveal { .. }
+            | Self::RevealHandDiscardChosen { .. }
+            | Self::MayOnceEachTurn { .. }
+            | Self::WhenYouDo { .. }
+            | Self::If { .. }
+            | Self::RepeatWhile { .. }
+            | Self::DealDamage { .. }
+            | Self::Counter { .. }
+            | Self::LoseLife { .. }
+            | Self::CreateEmblem { .. }
+            | Self::CreateToken { .. }
+            | Self::Amass { .. }
+            | Self::Attach { .. }
+            | Self::DistributeCountersToTappedOpponentCreatures { .. }
+            | Self::ForPlayer { .. }
+            | Self::RestoreController(_)
+            | Self::CreateDelayedTrigger { .. }
+            | Self::GainLife { .. }
+            | Self::ChangeSpeed { .. }
+            | Self::Repeat { .. }
+            | Self::OnNthResolutionThisTurn { .. }
+            | Self::Scry { .. }
+            | Self::Proliferate
+            | Self::AddCounterOfEachKind { .. }
+            | Self::FlipCoin
+            | Self::RevealLibraryTop
+            | Self::CopyTriggeringObject
+            | Self::CopySpell { .. }
+            | Self::ChangeTarget { .. }
+            | Self::Modal(_)
+            | Self::Earthbend { .. }
+            | Self::AddMana { .. }
+            | Self::AddOneColorManaValue { .. }
+            | Self::AddManaCombination { .. }
+            | Self::Fight { .. }
+            | Self::ShuffleLibrary
+            | Self::RemoveCounters { .. }
+            | Self::ForEachTarget { .. }
+            | Self::Simultaneously { .. }
+            | Self::AddManaPerColor { .. }
+            | Self::AddSpellEntryCounters { .. }
+            | Self::MoveCounters { .. } => (false, selected_in_library),
+        };
+        moves
+            || self
+                .find_child_effect(|effect| {
+                    effect.moves_library_card(selected_in_library).then_some(())
+                })
+                .is_some()
     }
 
     /// The spec of this instruction's targeting clause: its own, or the one

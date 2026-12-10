@@ -1535,7 +1535,98 @@ fn only_untargeted_player_damage_can_follow_mana_output() {
             effects: vec![mana.clone(), Effect::deal_damage(1, recipient)],
             ..Default::default()
         };
-        assert_eq!(ability.is_mana_ability(), expected);
+        assert_eq!(ability.pays_inline(), expected);
+        assert_eq!(
+            ability.is_mana_ability(),
+            !ability.has_target_requirements()
+        );
+    }
+}
+
+#[test]
+fn mana_ability_follows_cr_605_1a_not_what_the_payment_engine_runs() {
+    use crate::ability::{DelayedEvent, DelayedExpiry, DelayedFrequency};
+    let mana = Effect::add_mana(Mana::parse("G"));
+    let with = |costs: Vec<PaymentCost>, effects: Vec<Effect>| ActivatedAbilityDefinition {
+        costs,
+        effects,
+        ..Default::default()
+    };
+    let tap = || vec![PaymentCost::source(How::Tapped)];
+
+    // Outside what the payment engine runs, still a mana ability.
+    let discard = with(
+        vec![PaymentCost::source(How::Tapped), PaymentCost::Discard],
+        vec![mana.clone()],
+    );
+    assert!(discard.is_mana_ability() && !discard.pays_inline());
+    // Mana added by a nested instruction counts.
+    let nested = with(
+        tap(),
+        vec![Effect::ForEachTarget {
+            effects: vec![mana.clone()],
+        }],
+    );
+    assert!(nested.is_mana_ability());
+
+    let loyalty = with(
+        vec![PaymentCost::Loyalty(LoyaltyCost::Fixed(1))],
+        vec![mana.clone()],
+    );
+    let targeted = with(
+        tap(),
+        vec![
+            mana.clone(),
+            Effect::deal_damage(1, ObjectSelector::target(TargetSpec::player())),
+        ],
+    );
+    let no_mana = with(
+        tap(),
+        vec![Effect::GainLife {
+            amount: EffectValue::Fixed(1),
+        }],
+    );
+    let delayed = with(
+        tap(),
+        vec![Effect::CreateDelayedTrigger {
+            intervening_if: None,
+            event: DelayedEvent::Upkeep,
+            frequency: DelayedFrequency::Once,
+            expiry: DelayedExpiry::Never,
+            remember: None,
+            x: None,
+            program: vec![mana.clone()].into(),
+        }],
+    );
+    let draws = with(
+        tap(),
+        vec![mana.clone(), Effect::draw_cards(EffectValue::Fixed(1))],
+    );
+    let nested_mill = with(
+        tap(),
+        vec![
+            mana.clone(),
+            Effect::ForEachTarget {
+                effects: vec![Effect::mill(1)],
+            },
+        ],
+    );
+    let library_cost = with(
+        vec![PaymentCost::Exile {
+            what: ObjectSelector::Zone(ZoneType::Library),
+        }],
+        vec![mana],
+    );
+    for ability in [
+        loyalty,
+        targeted,
+        no_mana,
+        delayed,
+        draws,
+        nested_mill,
+        library_cost,
+    ] {
+        assert!(!ability.is_mana_ability(), "{ability:?}");
     }
 }
 
@@ -1937,9 +2028,25 @@ impl ActivatedAbilityDefinition {
         .then_some(count)
     }
 
-    /// Whether this activation produces mana without using the stack.
-    pub fn is_mana_ability(&self) -> bool {
+    /// Whether the payment engine runs this activation inline, adding its
+    /// mana without using the stack ([`Self::mana_parts`]).
+    pub fn pays_inline(&self) -> bool {
         self.mana_parts().is_some()
+    }
+
+    /// CR 605.1a: not a loyalty ability, no target, could add mana as it
+    /// resolves, and neither cost nor effect moves a card to or from a
+    /// library. Rules that name mana abilities read this; what the payment
+    /// engine can execute is [`Self::pays_inline`].
+    pub fn is_mana_ability(&self) -> bool {
+        self.loyalty_cost().is_none()
+            && !self.has_target_requirements()
+            && self.effects.iter().any(Effect::could_add_mana)
+            && !self.costs.iter().any(PaymentCost::moves_library_card)
+            && !self
+                .effects
+                .iter()
+                .any(|effect| effect.moves_library_card(false))
     }
 
     /// A mana ability whose output reads the game ("Add {G} for each Elf you
@@ -1986,7 +2093,7 @@ impl ActivatedAbilityDefinition {
 
     /// Tapping this permanent is the entire cost and producing mana its only effect.
     pub fn is_simple_mana_tap(&self) -> bool {
-        self.is_mana_ability() && self.taps_source() && !self.mana_tap_needs_decision()
+        self.pays_inline() && self.taps_source() && !self.mana_tap_needs_decision()
     }
 
     /// For a mana ability with {T}, an extra cost, limited use or side
@@ -3532,6 +3639,8 @@ pub struct PrintedCharacteristics {
     pub spell_effects: Vec<Effect>,
     pub abilities: Vec<Ability>,
     pub activated_abilities: Vec<ActivatedAbilityDefinition>,
+    /// Outputs of the permanent's one bare-tap mana ability. Entries add
+    /// together; they are not separate abilities.
     pub mana_abilities: Vec<ManaAbility>,
     pub triggered_mana_abilities: Vec<TriggeredManaAbility>,
     /// Static abilities (CR 604), in printed order.

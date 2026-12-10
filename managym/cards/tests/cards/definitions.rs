@@ -16,10 +16,12 @@ use managym::state::{
     permanent::CounterKind,
     predicate::CardPredicate,
     subtype::subtype_category,
+    walk::{Visitor, Walk},
     zone::{ZoneSet, ZoneType},
 };
 use managym_cards::{catalog, emblem_catalog, managym_card_sets, token_catalog};
 use serde_json::Value;
+use std::any::Any;
 
 /// The JSON walk reaches inset spells, nested grants and effect programs. Slots
 /// identify typed nodes so identical spellings such as Moved are unambiguous.
@@ -433,6 +435,47 @@ fn authored_definitions() -> impl Iterator<Item = &'static PrintedCharacteristic
         .flat_map(|card| std::iter::once(&card.printed).chain(card.back_face.as_deref()))
         .chain(token_catalog().iter().map(|token| &token.printed))
         .chain(emblem_catalog().iter().map(|emblem| &emblem.printed))
+}
+
+/// The rules read CR 605.1a (`is_mana_ability`); the payment engine reads what
+/// it can run inline (`pays_inline`). A card that separates them needs the
+/// engine to resolve that mana ability off the stack first (CR 605.3b).
+#[test]
+fn every_authored_mana_ability_pays_inline() {
+    struct Abilities<'a> {
+        card: &'a str,
+        seen: usize,
+        disagreeing: Vec<String>,
+    }
+    impl Visitor for Abilities<'_> {
+        fn node(&mut self, node: &dyn Any) {
+            let Some(ability) = node.downcast_ref::<ActivatedAbilityDefinition>() else {
+                return;
+            };
+            self.seen += 1;
+            if ability.is_mana_ability() != ability.pays_inline() {
+                self.disagreeing.push(format!("{}: {ability:?}", self.card));
+            }
+        }
+    }
+    let mut seen = 0;
+    let mut disagreeing = Vec::new();
+    let meld_results = (managym_card_sets().meld_results)();
+    let printed = authored_definitions()
+        .map(|definition| definition as &PrintedCharacteristics)
+        .chain(meld_results.iter().map(|meld| &meld.printed));
+    for definition in printed {
+        let mut abilities = Abilities {
+            card: &definition.name,
+            seen: 0,
+            disagreeing: Vec::new(),
+        };
+        definition.walk(&mut abilities);
+        seen += abilities.seen;
+        disagreeing.append(&mut abilities.disagreeing);
+    }
+    assert!(seen > 0);
+    assert!(disagreeing.is_empty(), "{}", disagreeing.join("\n"));
 }
 
 fn unsupported_object_clause_zones(definition: &PrintedCharacteristics) -> Vec<String> {
