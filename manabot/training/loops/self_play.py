@@ -99,6 +99,7 @@ from manabot.training.deck_schedule import (
     DeckSchedule,
     active_group_weights,
     active_stage,
+    classify_cohort_rows,
 )
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
@@ -123,6 +124,7 @@ from manabot.training.rollout.collection import (
     no_operation,
     open_weighted_collector,
     set_group_weights,
+    take_batch_deck_groups,
     take_deck_exposure,
 )
 from manabot.training.rollout.matchups import Curriculum, elemental_roster
@@ -1049,6 +1051,7 @@ def learn(
     *,
     targets: BatchTargets | None = None,
     teacher: ActorCritic | None = None,
+    row_cohorts: np.ndarray | None = None,
 ) -> UpdateDiagnostics:
     """Learn from one batch in place: the update its learning record selects, then EMA.
 
@@ -1066,6 +1069,7 @@ def learn(
             teacher=teacher,
             targets=targets,
             learner_transitions=counts.learner_transitions,
+            row_cohorts=row_cohorts,
         )
     else:
         assert settings.learning.horizon is not None
@@ -1078,6 +1082,7 @@ def learn(
             iteration=counts.updates + 1,
             bootstrap_agent=behavior(settings, learner, ema),
             targets=targets,
+            row_cohorts=row_cohorts,
         )
     if ema is not None and metrics.get("skipped") != "zero sample weight":
         update_ema(
@@ -1130,6 +1135,13 @@ def step(
                 )
                 collection.progress(stats.micro_steps - decisions)
             runtime.synchronize(device)
+            row_cohorts = None
+            if settings.deck_schedule is not None:
+                deck_groups = take_batch_deck_groups(collector)
+                assert deck_groups is not None
+                row_cohorts = classify_cohort_rows(
+                    settings.deck_schedule, counts.updates + 1, deck_groups.ravel()
+                )
             with collector.operation("learning"), learner.profiler.track("Learning"):
                 targets = None
                 if plan is not None:
@@ -1149,6 +1161,7 @@ def step(
                     batch,
                     rng,
                     targets=targets,
+                    row_cohorts=row_cohorts,
                     **({"teacher": teacher} if teacher is not None else {}),
                 )
                 if (

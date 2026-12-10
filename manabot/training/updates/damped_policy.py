@@ -32,6 +32,11 @@ from manabot.policy.spans import ObservationSelection
 from manabot.scene.rows import SceneRows
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.rollout.collection import RolloutBatch
+from manabot.training.updates.cohort_telemetry import (
+    CohortSums,
+    add_cohort_rows,
+    cohort_diagnostics,
+)
 from manabot.training.updates.decision_weights import (
     actor_term,
     batch_weights,
@@ -187,6 +192,7 @@ def update_damped_iteration(
     teacher: ActorCritic | None = None,
     learner_transitions: int | None = None,
     targets: BatchTargets | None = None,
+    row_cohorts: np.ndarray | None = None,
 ) -> UpdateDiagnostics:
     """`learning.epochs` passes (default 1) grouped by native stream count, with frozen targets.
 
@@ -336,6 +342,7 @@ def update_damped_iteration(
     normalized = batch_weights(
         batch, training_rows, actor_rows, learning.root_actor_weight
     )
+    cohort_sums = None if row_cohorts is None else CohortSums(row_cohorts, normalized)
     teacher_admitted = (
         AdmittedRollout(teacher, batch)
         if teacher_active and teacher is not None
@@ -462,6 +469,8 @@ def update_damped_iteration(
                         logs, log_partition = rl.policy_logs_and_partition(
                             logits, valid, check_numerics=False
                         )
+                        sums = cohort_sums if epoch == learning.epochs - 1 else None
+                        row_losses: list[tuple[Tensor, Tensor]] = []
                         loss, policy_loss, value_loss = minibatch_objective(
                             logits,
                             value_logits,
@@ -489,6 +498,13 @@ def update_damped_iteration(
                             logs=logs,
                             log_partition=log_partition,
                             check_numerics=False,
+                            observe_rows=(
+                                None
+                                if sums is None
+                                else lambda policy, value: row_losses.append(
+                                    (policy, value)
+                                )
+                            ),
                         )
 
                     with track("Minibatch diagnostics"), torch.no_grad():
@@ -556,6 +572,19 @@ def update_damped_iteration(
 
                             checks.append(check_log_ratio)
                         magnet_logs = rl.reference_logs(reference, valid)
+                        row_entropy = rl.entropy(logs, valid)
+                        row_collection_kl = rl.reverse_kl(logs, behavior_logs, valid)
+                        if sums is not None:
+                            ((policy_rows, value_rows),) = row_losses
+                            add_cohort_rows(
+                                sums,
+                                rows_host,
+                                actor_mask=actor_mask,
+                                policy=policy_rows,
+                                value=value_rows,
+                                entropy=row_entropy,
+                                collection_kl=row_collection_kl,
+                            )
                         metrics = dict(
                             loss=loss,
                             value_loss=value_loss,
@@ -598,10 +627,8 @@ def update_damped_iteration(
                             evidence,
                             metrics,
                             row_metrics=dict(
-                                entropy=rl.entropy(logs, valid).mean(),
-                                collection_kl=rl.reverse_kl(
-                                    logs, behavior_logs, valid
-                                ).mean(),
+                                entropy=row_entropy.mean(),
+                                collection_kl=row_collection_kl.mean(),
                                 reference_kl=rl.reverse_kl(
                                     logs, magnet_logs, valid
                                 ).mean(),
@@ -651,4 +678,6 @@ def update_damped_iteration(
                 diagnostics["optimizer_exposures"] += len(logical_rows)
                 diagnostics["actor_exposures"] += actor_count
                 diagnostics["critic_exposures"] += len(logical_rows)
+    if cohort_sums is not None:
+        diagnostics["cohort"] = cohort_diagnostics(cohort_sums)
     return diagnostics

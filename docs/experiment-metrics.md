@@ -614,8 +614,11 @@ For each populated cohort (`old` or `new`), the update logs:
 Per-row losses use the same arithmetic as the pooled update objective,
 accumulated across every execution chunk and minibatch of the final epoch
 (whereas pooled `value_loss`, `entropy` and `collection_kl` report the last
-optimized minibatch; on single-minibatch updates the row-weighted cohort means
-reconstruct the pooled values exactly). When `deck_schedule` is unset, no
+optimized minibatch). On single-minibatch damped-policy updates without row
+weights, the row-weighted cohort means reconstruct the pooled values. PPO's
+pooled `collection_kl` and `policy_loss` cover actor rows after advantage
+standardization, so compare its cohort `collection_kl` with the other cohort,
+not with the pooled series. When `deck_schedule` is unset, no
 `cohort/*` keys are logged. A cohort with zero trained rows is omitted, and
 `policy_loss` is omitted when `actor_rows == 0` (never `NaN` or `0.0`). The
 `ML` panels (`manabot.training.panels`) plot the stratified series beside the

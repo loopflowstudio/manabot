@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from math import isfinite
 from typing import Annotated
 
+import numpy as np
 from pydantic import Field, model_validator
 
 from manabot.infra.identity import StrictModel
@@ -67,6 +68,10 @@ def active_stage(schedule: DeckSchedule, update: int) -> int:
     return _stage_at(schedule, update)[0]
 
 
+# Metric names use these strings; per-row cohort codes index them (-1 is none).
+COHORTS = ("old", "new")
+
+
 @dataclass(frozen=True)
 class StageCohorts:
     """Groups an update's stage inherited (`old`) and introduced (`new`)."""
@@ -95,6 +100,15 @@ def stage_cohorts(schedule: DeckSchedule, update: int) -> StageCohorts:
             if w > 0 and g not in seen
         ),
     )
+
+
+def classify_cohort_rows(
+    schedule: DeckSchedule, update: int, deck_groups: np.ndarray
+) -> np.ndarray:
+    """Each row's `COHORTS` index from its acting seat's deck group."""
+    old = stage_cohorts(schedule, update).old_groups
+    codes = np.where(np.isin(deck_groups, old), 0, 1)
+    return np.where(deck_groups < 0, -1, codes).astype(np.int8)
 
 
 def _normalized(weights: tuple[float, ...]) -> tuple[float, ...]:
