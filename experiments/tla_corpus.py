@@ -175,10 +175,11 @@ def _decklist(row: dict[str, str], event_id: str) -> Decklist:
         lines.append(section)
         for field, value in row.items():
             if field.startswith(prefix):
-                count = int(value)
-                if count < 0:
-                    raise ValueError(f"negative source count: {event_id} {field}")
-                if count:
+                # EOE's game file writes copies as "0.0".
+                copies = float(value)
+                if copies < 0 or not copies.is_integer():
+                    raise ValueError(f"bad source count: {event_id} {field}={value}")
+                if count := int(copies):
                     name = field.removeprefix(prefix)
                     lines.append(f"{count} {CARD_NAMES.get(name, name)}")
     return Decklist("\n".join(lines) + "\n", f"{event_id}.txt")

@@ -13,6 +13,7 @@ import pytest
 
 from experiments import tla_corpus
 from experiments.tla_corpus import Corpus, Source, build_corpus, main, prefetch
+from experiments.tla_pools import derive_pools
 from manabot import data
 from manabot.infra.identity import file_sha256
 from manabot.pools import PoolCorpus
@@ -264,6 +265,33 @@ def test_mangled_source_names_are_repaired(tmp_path: Path) -> None:
     [trophy] = build_corpus(path, source, target=1).trophies
     assert "1 Bespoke Bō" in trophy.decklist.source
     assert "Bespoke B?" not in trophy.decklist.source
+
+
+def test_a_name_that_only_a_token_prints_stays_in_its_pool(tmp_path: Path) -> None:
+    # 17Lands names real cards, so this is an unbuilt card, not a bad list.
+    path, source = _source(tmp_path, _event("a", "sideboard") + _event("b"))
+    source_path = tmp_path / "source.json"
+    corpus = build_corpus(path, source, target=2)
+    source_path.write_text(corpus.model_dump_json())
+    pools = {pool.id: pool for pool in derive_pools(source_path, held_out=1).pools}
+    assert pools["a"].cards["Ally Token"] == 1
+
+
+@pytest.mark.parametrize(("copies", "admitted"), [("2.0", True), ("1.5", False)])
+def test_source_counts_may_be_written_as_whole_floats(
+    tmp_path: Path, copies: str, admitted: bool
+) -> None:
+    rows = _event("a")
+    for row in rows:
+        row["deck_Plains"] = copies
+    path, source = _source(tmp_path, rows)
+    if not admitted:
+        with pytest.raises(ValueError, match="bad source count"):
+            build_corpus(path, source, target=1)
+        return
+    [trophy] = build_corpus(path, source, target=1).trophies
+    assert trophy.deck is not None
+    assert trophy.deck.main["Plains"] == 2
 
 
 def _fake_curl(monkeypatch, body: bytes, declared: int) -> None:
