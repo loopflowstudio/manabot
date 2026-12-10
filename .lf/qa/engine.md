@@ -38,3 +38,12 @@
 
 - Add `--test rules_tests -E 'test(decklist_disclosure)'` to the debug command above. London mulligan redraws and bottoming must retain the move but omit the slot for an opponent who doesn't control that seat.
 - For a parity sweep, compare seeded games on branch and base release wheels. Check `state_digest()`, observation JSON with `recent_events` removed, and then the event rows for each seat. The waiting seat's event view is available through `managym._managym._observation_for_player_with_events`.
+
+## Card authoring reference (`docs/engine.md`)
+
+- The snippet test checks JSON shape only. Put changed examples that exist on no
+  card into a temporary card at the end of `managym/cards/data/lea.json` and run
+  `cargo build -p managym-cards` from `managym/`; the build also validates rows.
+  `--test catalog` should then fail only
+  `every_admitted_card_is_named_in_its_definition_set_tests`. Restore the file.
+- Compare examples that name a card with that card's data: no test does.
