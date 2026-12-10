@@ -32,8 +32,8 @@ def _entries(event_id: str, decklist: managym.Decklist) -> list[managym.DeckEntr
 def derive_pools(source_path: Path, held_out: int = 100) -> PoolCorpus:
     source = Corpus.model_validate_json(source_path.read_bytes())
     complete = (
-        source.target is None and source.exhausted
-        if source.selection == "complete-premier-trophies-v1"
+        source.exhausted
+        if source.target is None
         else len(source.trophies) == source.target
     )
     if not complete:

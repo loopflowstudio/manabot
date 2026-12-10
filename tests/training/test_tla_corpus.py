@@ -9,7 +9,13 @@ import tarfile
 
 import pytest
 
-from experiments.tla_corpus import Corpus, Source, build_corpus, main
+from experiments.tla_corpus import (
+    Corpus,
+    Source,
+    build_corpus,
+    build_reskin_name_map,
+    main,
+)
 from manabot.infra.identity import file_sha256
 
 
@@ -127,7 +133,7 @@ def test_seven_wins_after_three_losses_is_not_a_trophy(tmp_path: Path) -> None:
     for row in rows:
         row["match_number"] = str(int(row["match_number"]) + 3)
     path, source = _source(tmp_path, losses + rows)
-    with pytest.raises(ValueError, match="three recorded losses"):
+    with pytest.raises(ValueError, match="after 3 recorded losses"):
         build_corpus(path, source)
 
 
@@ -248,3 +254,94 @@ def test_build_corpus_accepts_tar_gz_without_match_number(tmp_path: Path) -> Non
     assert trophy.deck.sideboard == {"Mountain": 1}
     assert [game.match_number for game in trophy.games] == list(range(1, 9))
     assert all(game.game_time == "" for game in trophy.games)
+
+
+def test_pick_two_trophy_is_four_wins_within_five_matches(tmp_path: Path) -> None:
+    def event(name: str, results: str) -> list[dict[str, str]]:
+        return [
+            dict(
+                _event(name)[0],
+                event_type="PickTwoDraft",
+                match_number=str(n),
+                won=str(result == "W"),
+            )
+            for n, result in enumerate(results, 1)
+        ]
+
+    rows = event("clean", "WLWWW") + event("late", "LLWWWW") + event("short", "WWW")
+    path, source = _source(tmp_path, rows)
+    corpus = build_corpus(path, source, target=None, event_type="PickTwoDraft")
+    assert corpus.selection == "complete-pick-two-trophies-v1"
+    assert [t.event_id for t in corpus.trophies] == ["clean"]
+    with pytest.raises(ValueError, match="unexpected population"):
+        build_corpus(path, source, target=None)
+
+
+@pytest.mark.parametrize("order", [(1, 2), (2, 1)])
+def test_rematched_match_counts_its_highest_game(
+    tmp_path: Path, order: tuple[int, int]
+) -> None:
+    rows = _event("a")
+    games = {
+        1: dict(rows[6], won="False", deck_Plains="18"),
+        2: dict(rows[6], game_number="2"),
+    }
+    rows[6:] = [games[n] for n in order]
+    path, source = _source(tmp_path, rows)
+    [trophy] = build_corpus(path, source, target=None).trophies
+    assert [g.match_number for g in trophy.games] == list(range(1, 8))
+    assert trophy.games[-1].row == 7 + order.index(2)
+    assert trophy.deck is not None and trophy.deck.main["Plains"] == 19
+    path, source = _source(tmp_path, rows + [games[2]])
+    with pytest.raises(ValueError, match="duplicate match"):
+        build_corpus(path, source, target=None)
+
+
+def test_cli_applies_the_retained_name_map(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rows = [dict(row, **{"deck_Not A Card": "1"}) for row in _event("a")]
+    path, source = _source(tmp_path, rows)
+    path.with_name("source.json").write_text(source.model_dump_json())
+    path.with_name("name_map.json").write_text('{"Not A Card": "Llanowar Elves"}')
+    output = tmp_path / "derived"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["tla_corpus", str(output), "--source-dir", str(tmp_path), "--all-trophies"],
+    )
+    main()
+    corpus = Corpus.model_validate_json((output / "corpus.json").read_bytes())
+    [trophy] = corpus.eligible
+    assert trophy.deck is not None and trophy.deck.main["Llanowar Elves"] == 1
+
+
+@pytest.mark.parametrize(
+    ("name_map", "error"),
+    [({"Not A Card": "Plains"}, "merges"), ({"Absent": "Plains"}, "not source")],
+)
+def test_name_map_must_match_the_source_header(
+    tmp_path: Path, name_map: dict[str, str], error: str
+) -> None:
+    path, source = _source(tmp_path, _event("a"))
+    with pytest.raises(ValueError, match=error):
+        build_corpus(path, source, name_map=name_map)
+
+
+def test_reskin_name_map_uses_front_faces_and_rejects_unknown_cards() -> None:
+    cards = [
+        {"name": "Agent Venom", "printed_name": "Rhilex", "oracle_id": "a"},
+        {
+            "name": "Eddie Brock // Venom",
+            "card_faces": [{"printed_name": "Viggo"}, {"printed_name": "End"}],
+            "oracle_id": "b",
+        },
+        {"name": "City Pigeon", "oracle_id": "c"},
+    ]
+    names = {"a": "Agent Venom", "b": "Eddie Brock", "c": "City Pigeon"}
+    assert build_reskin_name_map(cards, names) == {
+        "Rhilex": "Agent Venom",
+        "Viggo": "Eddie Brock",
+    }
+    with pytest.raises(ValueError, match="not in the catalog"):
+        build_reskin_name_map(cards, {})
