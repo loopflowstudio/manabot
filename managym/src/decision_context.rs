@@ -1,28 +1,28 @@
 //! Viewer-safe explanation of the existing one-action decision seam.
 //!
-//! `Game::decision_context` reads pending native continuations; it never stores
+//! `Game::decision_context` reads the engine's pending holders; it never stores
 //! a second payment transaction or changes legality. These facts summarize the
-//! acting player's already-observed actions and current legal decision. The
-//! typed continuation projection is shared with tensor and text inputs; the
-//! frozen semantic observation/digest contract stays intact.
+//! acting player's already-observed actions and current legal decision, read
+//! from the same [`crate::decision_view`] holder the built-in heuristic uses;
+//! the frozen semantic observation/digest contract stays intact.
 
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::flow::play::CastCostPrompt;
 use crate::{
     agent::{
-        ability_description::{cost_description, predicate_description},
+        ability_description::{cost_description, effects_description, predicate_description},
         action::AgentError,
-        continuation::ContinuationFrame,
         effect_execution::{contribution_phrase, spent_mana_phrase},
         observation::spell_profile_code,
     },
+    decision_view::{DecisionHolder, ProgramHolder, VisibleReference},
     experience::{
         DecisionContextView, DecisionObjectView, DecisionTargetView, KeepTargetView,
         ManaProgressView, OfferSubjectView, PaidView, RequiredNullable, RetargetSubjectView,
         RetargetView, StackRenderId, SubjectRef,
     },
     flow::{
-        decision::Decision,
+        decision::{Decision, ResolutionRef},
         game::{Game, PendingChoice},
         payment::{CostComponent, Help},
         retarget::Retargeted,
@@ -30,10 +30,30 @@ use crate::{
     state::{
         card::{AdditionalCost, AlternativeCost, SpellProfile},
         game_object::{ObjectId, PlayerId, Target},
+        mana::{Color, ManaCost},
         payment::{PaidWith, PaymentReceipt, Toward},
         stack_object::StackObject,
     },
 };
+
+fn cost_symbols(cost: &ManaCost) -> String {
+    let mut hybrid: Vec<[u8; 2]> = cost
+        .hybrid
+        .iter()
+        .map(|pair| pair.map(|color| color as u8))
+        .collect();
+    hybrid.extend(
+        cost.monocolored_hybrid()
+            .iter()
+            .map(|&color| [Color::Generic as u8, color as u8]),
+    );
+    mana_symbols(
+        cost.cost.map(u32::from),
+        &hybrid,
+        cost.phyrexian,
+        cost.phyrexian_any,
+    )
+}
 
 fn mana_symbols(
     amounts: [u32; 7],
@@ -245,7 +265,7 @@ impl Game {
                     )
                 } else {
                     if observation.is_none() {
-                        observation = Some(Observation::try_for_player(self, viewer)?);
+                        observation = Some(Observation::try_board(self, viewer)?);
                     }
                     observation
                         .as_ref()
@@ -418,8 +438,8 @@ impl Game {
         &self,
         viewer: PlayerId,
     ) -> Result<Option<DecisionContextView>, AgentError> {
-        let frames = self.try_build_continuation_frames(viewer, true)?;
-        let Some(mut view) = self.decision_context_from_frames(viewer, &frames) else {
+        let (holder, _) = self.try_decision_holder(viewer)?;
+        let Some(mut view) = self.decision_context_from_holder(viewer, &holder)? else {
             return Ok(None);
         };
         view.recent_facts = self
@@ -471,19 +491,27 @@ impl Game {
         Ok(Some(view))
     }
 
-    /// Project current facts without the presentation-only event suffix. Capture
-    /// supplies its observation's frames and separately admits policy history.
-    pub(crate) fn decision_context_from_frames(
+    /// Project current facts without the presentation-only event suffix.
+    /// Capture separately admits policy history.
+    pub(crate) fn decision_context_from_holder(
         &self,
         viewer: PlayerId,
-        frames: &[ContinuationFrame],
-    ) -> Option<DecisionContextView> {
-        let space = self.action_space()?;
+        holder: &DecisionHolder,
+    ) -> Result<Option<DecisionContextView>, AgentError> {
+        let Some(space) = self.action_space() else {
+            return Ok(None);
+        };
         if self.is_game_over() {
-            return None;
+            return Ok(None);
         }
-        let player = space.actions.first().map(|action| action.player())?;
-        let actor = space.player?;
+        let Some((player, actor)) = space
+            .actions
+            .first()
+            .map(|action| action.player())
+            .zip(space.player)
+        else {
+            return Ok(None);
+        };
         let mut view = DecisionContextView {
             pending: Vec::new(),
             actor: actor.0 as u8,
@@ -510,7 +538,7 @@ impl Game {
             } else {
                 format!("Waiting for Seat {}.", actor.0 + 1)
             };
-            return Some(view);
+            return Ok(Some(view));
         }
         if actor != viewer {
             view.stage = format!("{:?}", space.kind).to_lowercase();
@@ -518,66 +546,70 @@ impl Game {
                 "Waiting for Seat {}. Private continuation details are available only to that player.",
                 actor.0 + 1
             );
-            return Some(view);
+            return Ok(Some(view));
         }
-        for frame in frames.iter().filter(|frame| frame.triggering_amount > 0) {
-            let name = frame
-                .source
-                .definition
-                .and_then(|id| {
-                    crate::cards::content_pack::default_content_pack()
-                        .definition(crate::state::card::CardDefId(id))
-                })
-                .map_or("This ability", |card| card.name.as_str());
-            view.pending.push(format!(
-                "{name} triggered on an event amount of {}.",
-                frame.triggering_amount
-            ));
-        }
-        view.pending.extend(
-            frames
-                .iter()
-                .flat_map(|frame| frame.effect_execution_summary.iter().cloned()),
-        );
-        // Presentation consumes the same typed current facts as the native
-        // observation and policy tensors. Only labels and instructions live here.
+        view.pending = self.pending_lines(viewer)?;
         // A mana ability being paid for names itself and its own cost (CR
-        // 605.3a); the spell or ability it pays toward stays its parent frame.
-        use crate::agent::continuation::{kind, obligation};
-        let mana_activation = frames.iter().rev().find(|frame| {
-            frame.kind == kind::OBLIGATION && frame.decision == obligation::MANA_UPFRONT
-        });
-        let subject = mana_activation
-            .or_else(|| {
-                frames
-                    .iter()
-                    .find(|frame| frame.kind == kind::PLACING_TRIGGER)
-            })
-            .or_else(|| frames.iter().find(|frame| frame.kind == kind::ANNOUNCEMENT))
-            .or_else(|| frames.iter().find(|frame| frame.kind == kind::RESOLUTION));
-        if let Some(frame) = subject {
-            let live = |reference: crate::agent::continuation::VisibleReference| {
-                let display_id = reference.object? as u32;
-                self.state.latest_objects().find_map(|(object, _)| {
-                    self.decision_object(object)
-                        .filter(|view| view.display_id == display_id)
-                        .map(|view| (object, view))
-                })
-            };
-            let object = |reference: crate::agent::continuation::VisibleReference| {
-                if let Some(player) = reference.player {
-                    return Some(self.decision_player(PlayerId(player)));
+        // 605.3a); the spell or ability it pays toward waits underneath.
+        let mana_activation = self
+            .resolution_continuation()
+            .into_iter()
+            .rev()
+            .find_map(|part| match part {
+                ResolutionRef::Decision(Decision::ManaUpfront {
+                    permanent,
+                    tap_remaining,
+                    sacrifice_remaining,
+                    ..
+                }) => {
+                    // Taps are chosen before sacrifices; the count is the current one.
+                    let remaining = if *tap_remaining > 0 {
+                        *tap_remaining
+                    } else {
+                        *sacrifice_remaining
+                    };
+                    Some((
+                        self.target_reference(Target::Permanent(*permanent), viewer),
+                        (remaining > 0).then_some(remaining),
+                    ))
                 }
-                let id = reference.object? as u32;
-                self.state
-                    .stack_objects
-                    .iter()
-                    .find(|entry| entry.id().0 == id)
-                    .map(|entry| self.decision_stack_entry(entry))
-                    .or_else(|| live(reference).map(|(_, view)| view))
-            };
+                _ => None,
+            });
+        let program = [
+            ProgramHolder::PlacingTrigger,
+            ProgramHolder::Announcement,
+            ProgramHolder::Resolution,
+        ]
+        .into_iter()
+        .find_map(|kind| holder.programs.iter().find(|p| p.holder == kind))
+        .filter(|_| mana_activation.is_none());
+        let live = |reference: VisibleReference| {
+            let display_id = reference.object? as u32;
+            self.state.latest_objects().find_map(|(object, _)| {
+                self.decision_object(object)
+                    .filter(|view| view.display_id == display_id)
+                    .map(|view| (object, view))
+            })
+        };
+        let object = |reference: VisibleReference| {
+            if let Some(player) = reference.player {
+                return Some(self.decision_player(PlayerId(player)));
+            }
+            let id = reference.object? as u32;
+            self.state
+                .stack_objects
+                .iter()
+                .find(|entry| entry.id().0 == id)
+                .map(|entry| self.decision_stack_entry(entry))
+                .or_else(|| live(reference).map(|(_, view)| view))
+        };
+        let source = mana_activation
+            .map(|(source, _)| source)
+            .or_else(|| program.map(|program| program.source));
+        if let Some(reference) = source {
+            let profile = program.map_or(0, |program| program.spell_profile);
             view.source = RequiredNullable(
-                live(frame.source)
+                live(reference)
                     .map(|(source, mut view)| {
                         // An announced inset spell is named for itself, not its
                         // card: on the stack it already shows that face (CR
@@ -587,9 +619,9 @@ impl Game {
                         } else {
                             self.state[source]
                                 .spell_profiles()
-                                .find(|profile| {
-                                    !profile.is_front()
-                                        && spell_profile_code(*profile) == frame.spell_profile
+                                .find(|candidate| {
+                                    !candidate.is_front()
+                                        && spell_profile_code(*candidate) == profile
                                 })
                                 .and_then(|profile| {
                                     crate::cards::content_pack::default_content_pack()
@@ -601,9 +633,17 @@ impl Game {
                         }
                         view
                     })
-                    .or_else(|| object(frame.source)),
+                    .or_else(|| object(reference)),
             );
-            view.targets = frame
+        }
+        view.chosen_mode = RequiredNullable(
+            mana_activation
+                .and_then(|(_, remaining)| remaining)
+                .or_else(|| program.and_then(|p| p.picks_owed.or(p.mode)))
+                .map(|mode| mode as u32),
+        );
+        if let Some(program) = program {
+            view.targets = program
                 .targets
                 .iter()
                 .filter_map(|target| {
@@ -613,32 +653,41 @@ impl Game {
                     })
                 })
                 .collect();
-            view.reserved_sacrifice = RequiredNullable(frame.sacrifice.and_then(object));
-            view.chosen_mode = RequiredNullable(frame.mode.map(|mode| mode as u32));
-            if frame.kind == 4 && frame.ability.is_none() {
-                if let Some(program) = &frame.program_description {
-                    view.pending.push(format!("Chosen modes: {program}"));
-                }
-            }
-            // An announcement frame names the spell or ability being put on the stack.
-            if frame.kind == kind::ANNOUNCEMENT && view.source.0.is_some() {
-                view.announcing = Some(
-                    if frame.ability.is_some() {
-                        "activated_ability"
-                    } else {
-                        "spell"
+            view.reserved_sacrifice = RequiredNullable(program.sacrifice.and_then(object));
+            if program.holder == ProgramHolder::Announcement {
+                // Several chosen modes have no single index to show.
+                if program.ability.is_none() && program.chosen_modes.len() > 1 {
+                    if let Some((spell, _)) = live(program.source) {
+                        let effects =
+                            self.state[spell].spell_effects_for_modes(&program.chosen_modes);
+                        if !effects.is_empty() {
+                            view.pending
+                                .push(format!("Chosen modes: {}", effects_description(&effects)));
+                        }
                     }
-                    .into(),
-                );
+                }
+                if view.source.0.is_some() {
+                    view.announcing = Some(
+                        if program.ability.is_some() {
+                            "activated_ability"
+                        } else {
+                            "spell"
+                        }
+                        .into(),
+                    );
+                }
             }
         }
         // A nested fee or spend has its own cost and payer.
-        let payment = frames
-            .iter()
-            .rev()
-            .find_map(|frame| Some((frame, frame.mana_remaining.as_ref()?)));
-        let cost_frame = if let Some((frame, remaining)) = payment {
-            let pool = self.state.players[frame.controller].mana_pool.mana();
+        let announced = program.and_then(|program| program.mana.as_ref());
+        let payment = holder
+            .owed
+            .as_ref()
+            .map(|owed| (owed.payer, &owed.cost))
+            .or_else(|| announced.and_then(|mana| Some((mana.payer?, &mana.cost))));
+        if let Some((payer, cost)) = payment {
+            let remaining = self.unfunded_mana(payer, cost);
+            let pool = self.state.players[payer.0].mana_pool.mana();
             let mut floating = [0_u32; 7];
             for amounts in
                 std::iter::once(&pool.mana).chain(pool.classes().iter().map(|(_, amounts)| amounts))
@@ -647,29 +696,27 @@ impl Game {
                     *total += u32::from(count);
                 }
             }
+            let hybrid: Vec<[u8; 2]> = remaining
+                .hybrid
+                .iter()
+                .map(|pair| pair.map(|color| color as u8))
+                .collect();
             view.mana_progress = Some(ManaProgressView {
                 remaining: mana_symbols(
                     remaining.cost.map(u32::from),
-                    &remaining.hybrid,
+                    &hybrid,
                     remaining.phyrexian,
                     remaining.phyrexian_any,
                 ),
                 floating: mana_symbols(floating, &[], [0; 5], 0),
             });
-            Some(frame)
-        } else {
-            subject
-        };
-        if let Some(frame) = cost_frame {
-            view.mana_cost = RequiredNullable(frame.cost.map(|cost| {
-                mana_symbols(
-                    cost.map(u32::from),
-                    &frame.hybrid,
-                    frame.phyrexian,
-                    frame.phyrexian_any,
-                )
-            }));
         }
+        view.mana_cost = RequiredNullable(
+            payment
+                .map(|(_, cost)| cost)
+                .or_else(|| announced.map(|mana| &mana.cost))
+                .map(cost_symbols),
+        );
         // Chosen objects and actually spent mana, in receipt order. Floating
         // mana is not part of this receipt.
         let visible = self.visible_objects(viewer);
@@ -1314,8 +1361,11 @@ impl Game {
             }
             .into();
             view.instruction = if let Some(trigger) = &placement.placing {
-                let description =
-                    crate::agent::ability_description::pending_trigger_description(self, trigger)?;
+                let Some(description) =
+                    crate::agent::ability_description::pending_trigger_description(self, trigger)
+                else {
+                    return Ok(None);
+                };
                 if choosing_mode {
                     format!(
                         "{description}. Choose this ability's mode, then its targets, before placing the next one."
@@ -1337,6 +1387,6 @@ impl Game {
                 view.instruction
             );
         }
-        Some(view)
+        Ok(Some(view))
     }
 }

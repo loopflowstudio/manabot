@@ -13,7 +13,7 @@ use crate::{
         shared_effects::SharedEffectData,
     },
     flow::{
-        decision::{Decision, DecisionBranch, ResolutionRef},
+        decision::{Decision, DecisionBranch, EffectFrame, ResolutionRef},
         game::{ActivationSource, DivisionParent, Game, PendingChoice},
         payment::{CostComponent, Operation},
     },
@@ -22,6 +22,7 @@ use crate::{
         card::CardDefId,
         game_object::{ObjectId, PlayerId, Target},
         mana::ManaCost,
+        payment::{How, Toward},
         stack_object::{StackObject, TargetAnswers},
     },
 };
@@ -103,12 +104,24 @@ pub struct DecisionBoard {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DecisionHolder {
     pub step: HolderStep,
-    /// The innermost spell or ability program the chooser is deciding inside.
-    pub program: Option<DecisionProgram>,
+    /// The spell and ability programs the chooser is deciding inside,
+    /// outermost first, in resolution, announcement, placement order.
+    pub programs: Vec<DecisionProgram>,
     /// The innermost suspended payment's cost (CR 601.2g).
     pub owed: Option<OwedMana>,
     /// Damage or counters still to divide (CR 601.2d, 602.2b).
     pub division: Option<Division>,
+}
+
+impl DecisionHolder {
+    /// The innermost program the viewer controls; a viewer controlling
+    /// another player's turn also decides inside that player's programs.
+    pub fn program(&self) -> Option<&DecisionProgram> {
+        self.programs
+            .iter()
+            .rev()
+            .find(|program| program.controlled)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -177,6 +190,8 @@ pub enum ProgramHolder {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DecisionProgram {
     pub holder: ProgramHolder,
+    /// The viewer is the program's controller.
+    pub controlled: bool,
     pub source: VisibleReference,
     pub ability: Option<usize>,
     /// The definition that lent the ability.
@@ -190,14 +205,26 @@ pub struct DecisionProgram {
     pub active_clause: Option<usize>,
     /// Targets already chosen, or still held by the resolving instructions.
     pub targets: Vec<ClauseTarget>,
-    /// The announcement shows a mana cost being paid.
-    pub paying_mana: bool,
+    /// The mana cost an announcement shows.
+    pub mana: Option<AnnouncedMana>,
+    /// The permanent an unfinished mana payment has reserved to sacrifice.
+    pub sacrifice: Option<VisibleReference>,
+    /// How many objects a cost of several beholds or taps still names.
+    pub picks_owed: Option<usize>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AnnouncedMana {
+    pub cost: ManaCost,
+    /// Who is paying it; absent while the cost is only being chosen.
+    pub payer: Option<PlayerId>,
 }
 
 impl DecisionProgram {
     pub(crate) fn new(holder: ProgramHolder) -> Self {
         Self {
             holder,
+            controlled: false,
             source: VisibleReference::default(),
             ability: None,
             inherited_from: None,
@@ -208,7 +235,9 @@ impl DecisionProgram {
             x: 0,
             active_clause: None,
             targets: Vec::new(),
-            paying_mana: false,
+            mana: None,
+            sacrifice: None,
+            picks_owed: None,
         }
     }
 
@@ -222,6 +251,7 @@ impl DecisionProgram {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OwedMana {
+    pub payer: PlayerId,
     pub cost: ManaCost,
     pub waterbend: bool,
     /// The spell or permanent being paid for, which is no follow-up play.
@@ -355,9 +385,7 @@ impl Game {
             holder.step = HolderStep::Announcement;
             let program = self.announced_program(choice, viewer)?;
             parent_source = program.source.object;
-            if program.controller == viewer {
-                holder.program = Some(program.program);
-            }
+            holder.programs.push(program);
             holder.division = self.division(choice, viewer);
         }
 
@@ -380,8 +408,9 @@ impl Game {
             });
             if let Some(trigger) = placing {
                 holder.step = HolderStep::TriggerPlacing;
-                if trigger.controller == viewer {
+                {
                     let mut program = DecisionProgram::new(ProgramHolder::PlacingTrigger);
+                    program.controlled = trigger.controller == viewer;
                     program.source = trigger
                         .source_ref()
                         .map(|r| self.visible_reference(r, viewer))
@@ -402,7 +431,7 @@ impl Game {
                         &[],
                         viewer,
                     );
-                    holder.program = Some(program);
+                    holder.programs.push(program);
                 }
             }
         }
@@ -420,38 +449,29 @@ impl Game {
     ) -> Option<i32> {
         match part {
             ResolutionRef::Frame(effect) => {
-                let source = effect
-                    .source_ref()
-                    .map(|r| self.visible_reference(r, viewer))
-                    .unwrap_or_else(|| {
-                        effect
-                            .source()
-                            .map(|object| self.object_reference(object, viewer))
-                            .unwrap_or_default()
-                    });
-                if effect.controller == viewer {
-                    let mut program = DecisionProgram::new(ProgramHolder::Resolution);
-                    program.source = source;
-                    program.ability = effect
-                        .inherited_from
-                        .and(effect.ability_key)
-                        .map(|key| key.slot.index());
-                    program.inherited_from = effect.inherited_from.map(|id| id.0);
-                    program.kicked = effect.kicked;
-                    program.x = effect.x;
-                    program.active_clause = Some(effect.active_requirement);
-                    program.targets = effect
-                        .targets
-                        .iter()
-                        .map(|slot| ClauseTarget {
-                            reference: self.target_reference(slot.target, viewer),
-                            clause: slot.requirement,
-                            legal_at_resolution_start: Some(slot.legal),
-                            division: slot.division,
-                        })
-                        .collect();
-                    holder.program = Some(program);
-                }
+                let source = self.effect_source_reference(effect, viewer);
+                let mut program = DecisionProgram::new(ProgramHolder::Resolution);
+                program.controlled = effect.controller == viewer;
+                program.source = source;
+                program.ability = effect
+                    .inherited_from
+                    .and(effect.ability_key)
+                    .map(|key| key.slot.index());
+                program.inherited_from = effect.inherited_from.map(|id| id.0);
+                program.kicked = effect.kicked;
+                program.x = effect.x;
+                program.active_clause = Some(effect.active_requirement);
+                program.targets = effect
+                    .targets
+                    .iter()
+                    .map(|slot| ClauseTarget {
+                        reference: self.target_reference(slot.target, viewer),
+                        clause: slot.requirement,
+                        legal_at_resolution_start: Some(slot.legal),
+                        division: slot.division,
+                    })
+                    .collect();
+                holder.programs.push(program);
                 source.object
             }
             ResolutionRef::Decision(decision) => {
@@ -485,6 +505,7 @@ impl Game {
                 };
                 if let Some(cost) = cost {
                     holder.owed = Some(OwedMana {
+                        payer: decision.player(),
                         cost: cost.clone(),
                         waterbend,
                         paying_object: source.or(parent_source),
@@ -532,15 +553,16 @@ impl Game {
         &self,
         choice: &PendingChoice,
         viewer: PlayerId,
-    ) -> Result<Announced, AgentError> {
+    ) -> Result<DecisionProgram, AgentError> {
         let controller = self
             .action_space()
             .and_then(|space| space.actions.first())
             .ok_or_else(|| AgentError("announcement has no offers".into()))?
             .player();
         let mut program = DecisionProgram::new(ProgramHolder::Announcement);
+        program.controlled = controller == viewer;
         match choice {
-            PendingChoice::Pay { payment, .. } => {
+            PendingChoice::Pay { player, payment } => {
                 match &payment.operation {
                     Operation::Spell { object, .. } => {
                         self.read_spell(*object, viewer, &mut program)?;
@@ -558,10 +580,34 @@ impl Game {
                         program.x = *x;
                     }
                 }
-                program.paying_mana = matches!(
-                    payment.owed.first(),
-                    Some(CostComponent::Mana { .. } | CostComponent::TapPays { .. })
-                );
+                match payment.owed.first() {
+                    Some(CostComponent::Mana { .. } | CostComponent::TapPays { .. }) => {
+                        program.mana = Some(AnnouncedMana {
+                            cost: payment.mana().0.clone(),
+                            payer: Some(*player),
+                        });
+                        program.sacrifice = payment
+                            .receipt
+                            .paid_as(How::Sacrificed)
+                            .find_map(|object| self.state.permanent_of(object))
+                            .map(|id| self.target_reference(Target::Permanent(id), viewer));
+                    }
+                    // Several beholds or taps show how many picks are owed.
+                    Some(CostComponent::Behold { remaining, .. }) if *remaining > 1 => {
+                        program.picks_owed = Some(usize::from(*remaining));
+                    }
+                    Some(CostComponent::Tap(cost, _))
+                        if cost.count
+                            + payment
+                                .receipt
+                                .contributed(How::Tapped, Toward::Printed)
+                                .count()
+                            > 1 =>
+                    {
+                        program.picks_owed = Some(cost.count);
+                    }
+                    _ => {}
+                }
             }
             PendingChoice::ChooseTargets { targeting, .. } => {
                 program.active_clause = Some(targeting.targets.clause);
@@ -595,9 +641,9 @@ impl Game {
                 program.spell_profile = spell_profile_code(cast.profile);
                 program.x = i32::from(cast.x);
                 program.mode = Some(cast.hybrid.unwrap_or_default().count());
-                program.paying_mana = self
+                program.mana = self
                     .spell_cost_after_hybrid_choices(*player, *object, *cast)
-                    .is_some();
+                    .map(|(cost, _)| AnnouncedMana { cost, payer: None });
             }
             PendingChoice::AdditionalCost { object, cast, .. }
             | PendingChoice::FreeCastChoice { object, cast, .. }
@@ -618,11 +664,23 @@ impl Game {
                 program.ability = Some(*ability_index);
             }
         }
-        Ok(Announced {
-            controller,
-            source: program.source,
-            program,
-        })
+        Ok(program)
+    }
+
+    pub(crate) fn effect_source_reference(
+        &self,
+        effect: &EffectFrame,
+        viewer: PlayerId,
+    ) -> VisibleReference {
+        effect
+            .source_ref()
+            .map(|r| self.visible_reference(r, viewer))
+            .unwrap_or_else(|| {
+                effect
+                    .source()
+                    .map(|object| self.object_reference(object, viewer))
+                    .unwrap_or_default()
+            })
     }
 
     fn read_spell(
@@ -821,12 +879,6 @@ impl Game {
     }
 }
 
-struct Announced {
-    controller: PlayerId,
-    source: VisibleReference,
-    program: DecisionProgram,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -847,9 +899,9 @@ mod tests {
             let own = env.decision_view(chooser).unwrap();
             let other = env.decision_view(1 - chooser).unwrap();
             assert!(!own.offers.is_empty());
-            programs += usize::from(own.holder.program.is_some());
+            programs += usize::from(own.holder.program().is_some());
             assert!(other.offers.is_empty() && other.focus.is_empty());
-            assert_eq!(other.holder.program, None);
+            assert_eq!(other.holder.programs, []);
             assert_eq!(other.holder.owed, None);
             assert_eq!(other.holder.division, None);
             assert!(other.pending.offered_triggers.is_empty());

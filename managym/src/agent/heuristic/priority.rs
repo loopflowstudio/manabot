@@ -291,7 +291,7 @@ fn prompt_context<'a, 'b>(
     &'a Effects,
     Option<&'a DecisionProgram>,
 )> {
-    let frame = board.holder.program.as_ref();
+    let frame = board.holder.program();
     let source_id = frame
         .and_then(|f| f.source.object)
         .or_else(|| board.focus.first().copied());
@@ -348,7 +348,7 @@ pub(super) fn pay(board: &Board<'_>) -> Option<usize> {
     let source = board.focus.first().and_then(|&id| board.object(id));
     if let Some((ctx, _, Some(frame))) = prompt_context(board) {
         if frame.holder == ProgramHolder::Announcement
-            && !frame.paying_mana
+            && frame.mana.is_none()
             && frame.ability.is_none()
             && source
                 .is_some_and(|c| c.zone != ZoneType::Battlefield && c.owner_id == board.agent.id)

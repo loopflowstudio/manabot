@@ -1817,25 +1817,7 @@ impl Game {
                     let object = stack.next().expect("stack frame has an object");
                     project_stack_object(&mut out, object);
                 }
-                kind::ANNOUNCEMENT => match &self.pending_choice {
-                    Some(PendingChoice::ChooseTargets { targeting, .. })
-                        if targeting.chosen_modes.len() > 1 =>
-                    {
-                        out.spell_modes(&targeting.chosen_modes);
-                    }
-                    Some(PendingChoice::DivideAmount { parent, .. }) => {
-                        if let DivisionParent::Spell(targeting) = parent.as_ref() {
-                            if targeting.chosen_modes.len() > 1 {
-                                out.spell_modes(&targeting.chosen_modes);
-                            }
-                        }
-                        out.division(parent.chosen(), parent.divisions());
-                    }
-                    Some(PendingChoice::Pay { payment, .. }) => {
-                        project_pending_payment(&mut out, payment)?;
-                    }
-                    _ => {}
-                },
+                kind::ANNOUNCEMENT => self.project_announcement(&mut out)?,
                 kind::RESOLUTION | kind::OBLIGATION => {
                     match parts.next().expect("suspended frame has retained work") {
                         ResolutionRef::Frame(effect) => {
@@ -1857,6 +1839,104 @@ impl Game {
                 _ => continue,
             }
             out.finish(frame);
+        }
+        Ok(())
+    }
+
+    /// The pending work the chooser's decision context reads out: each damage
+    /// amount a trigger fired on, then each retained effect's plain-language
+    /// summary, both in stack, caller, announcement, suspension and trigger
+    /// placement order.
+    pub(crate) fn pending_lines(&self, viewer: PlayerId) -> Result<Vec<String>, AgentError> {
+        let visible = self.visible_objects(viewer);
+        let mut amounts = Vec::new();
+        let mut summaries = Vec::new();
+        let mut triggered = |definition: Option<u32>, amount: i32| {
+            if amount > 0 {
+                let name = definition
+                    .and_then(|id| default_content_pack().definition(CardDefId(id)))
+                    .map_or("This ability", |card| card.name.as_str());
+                amounts.push(format!("{name} triggered on an event amount of {amount}."));
+            }
+        };
+        let mut retain = |out: Projection<'_>| {
+            summaries.extend(out.text.into_iter().flat_map(|text| text.summary));
+        };
+        for object in self.state.stack_objects.iter().rev() {
+            if let StackObject::TriggeredAbility(ability) = object {
+                let definition = object
+                    .source_definition_id()
+                    .and_then(|id| id.catalog_id())
+                    .map(|id| id.0)
+                    .or_else(|| visible.reference(ability.source_ref()?).definition);
+                triggered(definition, ability.triggering_amount);
+            }
+            let mut out = Projection::new(&visible, true);
+            project_stack_object(&mut out, object);
+            retain(out);
+        }
+        let parts = self.resolution_continuation();
+        let announced_at = self
+            .state
+            .cast_caller
+            .as_ref()
+            .map_or(0, |caller| caller.continuation().len());
+        for index in 0..=parts.len() {
+            if index == announced_at {
+                let mut out = Projection::new(&visible, true);
+                self.project_announcement(&mut out)?;
+                retain(out);
+            }
+            let Some(&part) = parts.get(index) else {
+                continue;
+            };
+            let mut out = Projection::new(&visible, true);
+            match part {
+                ResolutionRef::Frame(effect) => {
+                    triggered(
+                        self.effect_source_reference(effect, viewer).definition,
+                        effect.triggering_amount,
+                    );
+                    project_frame(&mut out, effect, &parts[index + 1..])?;
+                }
+                ResolutionRef::Decision(decision) => project_decision(&mut out, decision)?,
+            }
+            retain(out);
+        }
+        for trigger in self.viewer_pending_triggers(viewer) {
+            triggered(
+                self.pending_trigger_definition(trigger)
+                    .catalog_id()
+                    .map(|id| id.0),
+                trigger.triggering_amount,
+            );
+            let mut out = Projection::new(&visible, true);
+            project_pending_trigger(&mut out, trigger);
+            retain(out);
+        }
+        amounts.append(&mut summaries);
+        Ok(amounts)
+    }
+
+    fn project_announcement(&self, out: &mut Projection<'_>) -> Result<(), AgentError> {
+        match &self.pending_choice {
+            Some(PendingChoice::ChooseTargets { targeting, .. })
+                if targeting.chosen_modes.len() > 1 =>
+            {
+                out.spell_modes(&targeting.chosen_modes);
+            }
+            Some(PendingChoice::DivideAmount { parent, .. }) => {
+                if let DivisionParent::Spell(targeting) = parent.as_ref() {
+                    if targeting.chosen_modes.len() > 1 {
+                        out.spell_modes(&targeting.chosen_modes);
+                    }
+                }
+                out.division(parent.chosen(), parent.divisions());
+            }
+            Some(PendingChoice::Pay { payment, .. }) => {
+                project_pending_payment(out, payment)?;
+            }
+            _ => {}
         }
         Ok(())
     }

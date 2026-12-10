@@ -65,7 +65,10 @@ impl Game {
         self.project_effect_execution(viewer, &mut agent.continuation, true)
             .map_err(|error| SemanticError::IllegalCommand(error.0))?;
         // Capture admits only policy history, not the presentation's prose suffix.
-        let continuation = self.decision_context_from_frames(viewer, &agent.continuation);
+        let continuation = self
+            .try_decision_holder(viewer)
+            .and_then(|(holder, _)| self.decision_context_from_holder(viewer, &holder))
+            .map_err(|error| SemanticError::IllegalCommand(error.0))?;
         let mut objects = BTreeMap::new();
         let live_by_alias: BTreeMap<_, _> = self
             .state

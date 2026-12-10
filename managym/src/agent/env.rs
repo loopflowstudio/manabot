@@ -984,6 +984,21 @@ impl Env {
             .try_decision_view(PlayerId(viewer))
     }
 
+    /// [`Env::decision_view`]'s board and offers in the `Observation` shape the
+    /// Academy projection renders: no continuation frames or history.
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn decision_board(&self, viewer: usize) -> Result<Observation, AgentError> {
+        let game = self
+            .game
+            .as_ref()
+            .ok_or_else(|| AgentError("env._decision_board called before reset".to_string()))?;
+        if viewer >= game.state.players.len() {
+            return Err(AgentError("viewer must name a player".into()));
+        }
+        Observation::try_board(game, PlayerId(viewer))
+    }
+
     /// Current chooser view preserving the last step's emitted events, matching
     /// what scalar `Env::reset` / `Env::step` returns to external callers.
     pub fn decision_observation(&self) -> Result<Observation, AgentError> {

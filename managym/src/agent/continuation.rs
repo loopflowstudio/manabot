@@ -1283,15 +1283,7 @@ impl Game {
         ContinuationFrame {
             kind: kind::RESOLUTION,
             controller: effect.controller.0,
-            source: effect
-                .source_ref()
-                .map(|r| self.visible_reference(r, viewer))
-                .unwrap_or_else(|| {
-                    effect
-                        .source()
-                        .map(|object| self.object_reference(object, viewer))
-                        .unwrap_or_default()
-                }),
+            source: self.effect_source_reference(effect, viewer),
             kicked: effect.kicked,
             ability: effect
                 .inherited_from

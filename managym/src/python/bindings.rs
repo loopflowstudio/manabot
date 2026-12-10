@@ -4178,6 +4178,18 @@ impl PyEnv {
             .map_err(map_agent_err)
     }
 
+    /// The decision view's board for the Academy surface projection.
+    #[pyo3(name = "_decision_board")]
+    fn decision_board(&self, viewer: usize) -> PyResult<PyObservation> {
+        let env = self
+            .inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+        Ok(PyObservation::from(
+            env.decision_board(viewer).map_err(map_agent_err)?,
+        ))
+    }
+
     /// Return a fixed-viewer projection even when another player now acts.
     fn observation_for_player(&self, player_index: usize) -> PyResult<PyObservation> {
         let env = self

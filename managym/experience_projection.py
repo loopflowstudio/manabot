@@ -628,11 +628,11 @@ def _definitions_known_to_viewer(observation: managym.Observation) -> set[int]:
 def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
     """Current viewer projection for play and recorded decisions.
 
-    The native fixed-viewer observation owns inspection visibility; the native
-    continuation owns explanatory context. Default historical serialization is
-    deliberately separate and unchanged.
+    The native decision view owns inspection visibility and explanatory
+    context. Its board carries no continuation frames or history. Default
+    historical serialization is deliberately separate and unchanged.
     """
-    observation = env.observation_for_player(viewer)
+    observation = env._decision_board(viewer)
     data = serialize_observation(observation, include_details=True)
     details = json.loads(env.permanent_details_json(viewer))
     for side in ("agent", "opponent"):

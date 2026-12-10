@@ -187,10 +187,10 @@ skipping keep their recorded forced **Auto** steps. Training defaults,
 world identities, tensor inputs and frozen evidence are unchanged.
 
 `decision_surface_view(env, viewer)` projects Academy's viewer-safe board,
-`decision_context`, stack entries, schedule, and effective battlefield details
-in one native pass directly from `DecisionView` (without constructing v11
-`Observation` or `ContinuationFrame` rows), validated against
-`LegacyHeroObservation` (`protocol/experience-v1.schema.json`):
+`decision_context`, stack entries, schedule, and effective battlefield details.
+The board and context come from the native decision view, with no v11
+`ContinuationFrame` rows, validated against `LegacyHeroObservation`
+(`protocol/experience-v1.schema.json`):
 
 ```python
 import managym
@@ -215,16 +215,13 @@ print(
 # PRECOMBAT_MAIN_STEP priority []
 ```
 
-Native `decision_context_json` and `decision_offer_subjects_json` read the same
-`DecisionView` directly: `decision_context_json` summarizes already-observed
-choices and the typed current decision holder/pending programs;
+`decision_context_json` summarizes already-observed choices and the engine's
+current decision holder and pending programs.
 `decision_offer_subjects_json` binds the exact rule entity, incarnation and
 board display ID; `Env.decision` carries any viewer-visible folded copies on
 `Offer.aliases` (copied to `InteractionOffer.aliases` on the experience wire)
 so every copy on the board or in hand stays interactive and sends the canonical
-Command. Academy's server prompt and turn helpers read `DecisionView` rather
-than v11 `Observation`, while `PolicyView(obs, ...)` remains intact on `0.3.x`
-for installed bot plugins. Stack-target offers name the exact spell or
+Command. Stack-target offers name the exact spell or
 ability entry by its stack ID, including when one permanent has several
 abilities on the stack. Keep names
 the inherited target by its exact reference or marks it unavailable when
@@ -245,7 +242,7 @@ prevents from blocking shows a Can't block badge with Void Winnower as its
 source. Inspect combines these sources with recorded effects.
 Firebending X keeps its printed X because its trigger
 determines the amount on resolution. `decision_surface_view` includes these
-details in its single native `DecisionView` pass without altering
+details without altering
 `Observation` or default `serialize_observation()`. These read-only projections
 introduce no legal actions or editable payment transaction. Other viewers
 receive only public ownership/kind and committed facts. Earlier recordings

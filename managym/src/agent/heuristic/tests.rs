@@ -44,13 +44,14 @@ fn holder(obs: &mut Observation) -> &mut DecisionHolder {
     &mut obs.decision.as_mut().expect("live holder").0
 }
 fn program(obs: &mut Observation) -> &mut DecisionProgram {
-    holder(obs).program.as_mut().expect("deciding program")
+    holder(obs).programs.last_mut().expect("deciding program")
 }
 fn announce(obs: &mut Observation, source: VisibleReference) {
     let mut announcement = DecisionProgram::new(ProgramHolder::Announcement);
+    announcement.controlled = true;
     announcement.source = source;
     holder(obs).step = HolderStep::Announcement;
-    holder(obs).program = Some(announcement);
+    holder(obs).programs = vec![announcement];
 }
 fn obliged(obs: &mut Observation, obligation: Obligation) {
     holder(obs).step = HolderStep::Obligation(obligation);
@@ -1106,6 +1107,7 @@ fn heuristic_manual_mana_tap_shares_autotapper_followup_and_reluctance() {
     let generic_one = ManaCost::parse("{1}");
     obliged(&mut obs, Obligation::Payment);
     holder(&mut obs).owed = Some(OwedMana {
+        payer: PlayerId(0),
         cost: generic_one,
         waterbend: false,
         paying_object: None,
