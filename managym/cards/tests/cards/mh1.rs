@@ -629,3 +629,19 @@ fn goatnap_may_target_your_own_untapped_creature() {
         PlayerId(0)
     );
 }
+
+/// Whether it's a Goat is read once, as Goatnap resolves.
+#[test]
+fn goatnap_checks_for_a_goat_only_as_it_resolves() {
+    let mut s = five_color_setup(&["Goatnap", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Goatnap");
+    s.choose_target(Target::Permanent(ogre));
+    settle(&mut s);
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        ogre,
+        managym::state::effect::Modification::AllCreatureTypes,
+    );
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+}
