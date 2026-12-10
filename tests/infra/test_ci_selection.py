@@ -50,6 +50,7 @@ def selected(
     ("path", "expected"),
     [
         ("docs/design.md", set()),
+        ("docs/engine.md", {"rust", "python_unit"}),
         ("AGENTS.md", {"python_unit"}),
         ("CLAUDE.md", {"python_unit"}),
         ("managym/academy/AGENTS.md", {"python_unit"}),

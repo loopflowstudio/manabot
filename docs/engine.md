@@ -1492,11 +1492,20 @@ a strict JSON serialization of `managym-state`'s types:
 - **Defaults are omitted.** `None`, `false`, empty collections/strings, and
   type defaults (including `CardPredicate`, `Keywords`, `ZoneSet`, `Whose`, and
   default enum variants) are left out.
-- **Tagged enums and flattened structs.** Struct-heavy enums carry an explicit
-  tag (`"effect"`, `"select"`, etc.), with unit variants as bare strings.
-  `PrintedCharacteristics` flattens into each top-level card, token, emblem, or
-  meld object; `TargetSpec.objects` (`ObjectClause`) and `ObjectClause.predicate`
-  (`CardPredicate`) flatten into their parent.
+- **Tagged enums.** Struct-heavy enums name the variant under a tag key (table
+  below). Named-field variants and single-field struct variants merge their
+  fields beside the tag (`{"select": "Target", "zones": ["Stack"]}`,
+  `{"static": "Restriction", "scope": "This", "kind": "CantBlock"}`,
+  `{"cost": "ExileFromHand", "colors_any": ["Blue"]}`). Unit variants and
+  variants wrapping an empty `Option` write as bare strings (`"This"`,
+  `"YourTurn"`). Non-struct single-field and multi-field tuple variants write
+  `{"Variant": payload}` even inside a tagged enum (`{"BlockRestriction": ...}`,
+  `{"Not": "YourTurn"}`, `{"Players": "You"}`, `{"Mana": "{2}"}`). `Keyword` and
+  `CounterKind` variants use `snake_case` (`"first_strike"`,
+  `"plus_one_plus_one"`).
+- **Flattened structs.** `PrintedCharacteristics` flattens into each top-level
+  card, token, emblem, or meld object; `TargetSpec.objects` (`ObjectClause`) and
+  `ObjectClause.predicate` (`CardPredicate`) flatten into their parent.
 - **Compact leaves.** `ManaCost` is a string (`"{1}{U}{U}"`, `"{X}{R}"`,
   `"{2/W}"`, `"{W/U}"`, `"{G/P}"`); unrestricted `Mana` is a string (`"{R}{R}"`,
   or `{"mana": "...", "classes": [...]}` when restricted or expiring);
@@ -1511,8 +1520,28 @@ a strict JSON serialization of `managym-state`'s types:
   with the file, card key, and JSON path. Run `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`
   from `managym/` to rewrite edited data files in canonical key and card order.
 
-The Rust snippets below name engine types and constructors. A data file writes
-the same variants and fields as JSON.
+| Tag key | Rust enum | Source |
+| --- | --- | --- |
+| `"effect"` | `Effect` | [`ability.rs`](../managym/state/src/ability.rs) |
+| `"select"` | `ObjectSelector` | [`ability.rs`](../managym/state/src/ability.rs) |
+| `"when"` | `TriggerCondition` | [`ability.rs`](../managym/state/src/ability.rs) |
+| `"if"` | `Condition` | [`ability.rs`](../managym/state/src/ability.rs) |
+| `"value"` | `EffectValue` | [`ability.rs`](../managym/state/src/ability.rs) |
+| `"cost"` | `PaymentCost` | [`ability.rs`](../managym/state/src/ability.rs) |
+| `"replace"` | `ReplacementEffect` | [`card.rs`](../managym/state/src/card.rs) |
+| `"static"` | `StaticAbility` | [`card.rs`](../managym/state/src/card.rs) |
+| `"subject"` | `CostSubject` | [`cost_modification.rs`](../managym/state/src/cost_modification.rs) |
+| `"spend"` | `SpendEffect` | [`mana.rs`](../managym/state/src/mana.rs) |
+| `"scope"` | `PlayScope` | [`permission.rs`](../managym/state/src/permission.rs) |
+
+Two authored-only field renames avoid key collisions with a parent tag or
+flattened struct:
+
+| JSON key | Rust field | Why |
+| --- | --- | --- |
+| `then` | `Effect::Repeat.effect` | Avoids colliding with the `"effect"` tag on `Effect`. |
+| `then` | `Effect::OnNthResolutionThisTurn.effect` | Avoids colliding with the `"effect"` tag on `Effect`. |
+| `any_clause_of` | `ObjectClause.any_of` | Avoids colliding with `CardPredicate.any_of` flattened into the same object. |
 
 `PrintedCharacteristics` is what a card and a token share: name, cost, types,
 colors, keywords, abilities, text and power/toughness as printed. It is the
@@ -1558,9 +1587,8 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   {"when": "Casts", "who": "You", "predicate": {"none_of": [{"card_type": "Creature"}]}}
   ```
 
-  Changing `who` to
-  `Actor::Opponent` or `Actor::AnyPlayer` gives "whenever an opponent casts" or
-  "whenever a player casts"; `nth: Some(2)` gives "your second spell each
+  Changing `"who"` to `"Opponent"` or `"AnyPlayer"` gives "whenever an opponent
+  casts" or "whenever a player casts"; `"nth": 2` gives "your second spell each
   turn". `SpellTargetFilter::TargetsMatching` reads every announced target on
   the cast event and accepts a matching player or permanent. Danitha, Sword
   of Hope uses `AnyOf` for its Equipment and creature-targeting conditions.
@@ -1570,7 +1598,7 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   or bending (`Performs { who, any_of }`), cards reaching a graveyard
   (`PutIntoGraveyard { whose, predicate }`) and putting counters
   (`PutsCounters { who, kind, on }`). Object events name a `TriggerSubject`
-  instead. `TriggerSubject::matching(Actor::Opponent, CardPredicate::creature(), false)`
+  instead. `{"Matching": {"whose": {"controlled_by": "Opponent"}, "predicate": {"card_type": "Creature"}}}`
   matches a creature an opponent controls. The subject uses the same
   `Whose` restriction as `ObjectClause`, static and entry scopes, and
   damage, graveyard and connive replacements.
@@ -1588,7 +1616,7 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   combat or noncombat) to a `DamageRecipientFilter` (a player actor, or
   anything). Its source is any object, a spell included, matched as it is
   or last was with its controller ("a source you control" is
-  `TriggerSubject::you_control(CardPredicate::default())`), and the damage
+  `{"Matching": {"whose": {"controlled_by": "You"}}}`), and the damage
   dealt is "that many". `BecomesTapped` and `BecomesUntapped` fire on a
   transition only: every untap, the untap step's included, goes through
   `Game::untap_permanent`, and a stun counter removed instead is no untapping.
@@ -1639,7 +1667,7 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   effect sequence when `intervening_if` is absent and the program is non-modal.
 - A numeric quantity is an `EffectValue` composed from reads, arithmetic and
   aggregates — shared across resolving effects, number comparisons
-  (`Condition::Compare` / `Condition::at_least`), cost modifications
+  (`Condition::Compare`), cost modifications
   (`CostModification`) and continuous effects (`StaticContinuous`).
   For example, The Great Henge
   ([`managym/cards/data/eld.json`](../managym/cards/data/eld.json)), Diligent
@@ -1698,18 +1726,20 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   }
   ```
 
-  - **Object reads.** `selector.count()` (`EffectValue::Objects`) counts the
-    objects an `ObjectSelector` names (`Each`, `Zone`, `Matching`, etc.).
-    To count permanents you own that an opponent controls, give the battlefield
-    clause `Whose { owned_by: Actor::You, controlled_by: Actor::Opponent }`.
-    [Object clauses](#object-clauses)
-    `Moved.count()` counts committed moves. A filtered `Moved` count and a `Moved` property read both consider
-    battlefield departures using last known information and other live
+  - **Object reads.** `{"value": "Objects", "of": <selector>}`
+    (`EffectValue::Objects`) counts the objects an `ObjectSelector` names
+    (`Each`, `Zone`, `Matching`, etc.). To count permanents you own that an
+    opponent controls, give the battlefield clause
+    `"whose": {"owned_by": "You", "controlled_by": "Opponent"}`
+    ([Object clauses](#object-clauses)). Setting `"of": "Moved"` counts
+    committed moves. A filtered `Moved` count and a `Moved` property read both
+    consider battlefield departures using last known information and other live
     arrivals using their current characteristics. A sacrificed token can
     count even after it ceases to exist, and a departing card and its successor
     count once. A count qualified by `in_zone` checks arrivals still in that
-    zone. `selector.property(property, aggregate)`
-    (`EffectValue::Property`) reads a scalar property (`Power`, `Toughness`,
+    zone. `{"value": "Property", "of": <selector>, "property": ..., "aggregate": ...}`
+    (`EffectValue::Property`, omitting `"aggregate"` for the default `"Sum"`)
+    reads a scalar property (`Power`, `Toughness`,
     `ManaValue`, `ManaSpent`, `Counters(kind)`) or set property (`Colors`,
     `BasicLandTypes`, `CardTypes`, `Subtypes(category)`, `Keywords`) and folds
     the selected objects with `Aggregate::{Sum, Max, Min, Distinct, MostCommon}`.
@@ -1717,11 +1747,12 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     `Distinct` counts different members and `MostCommon` counts the objects
     that share the most common member. Both count Changeling toward every
     creature type per CR 205.3m. An empty selection gives `0`.
-    Single-object reads (`This`, `Target`, `Triggering`,
-    `Attached`, `Paid`) use the same `.property(..., Aggregate::Sum)` path.
+    Single-object reads (`"This"`, `{"select": "Target", ...}`, `"Triggering"`,
+    `"Attached"`, `{"Paid": ...}`) use the same `EffectValue::Property` path
+    with the default `Sum` aggregate.
     Exact source, target, triggering object and payment properties can read
     last known information after departure.
-  - **Player and event reads.** `EffectValue::player(who, quantity)`
+  - **Player and event reads.** `{"value": "Player", "who": ..., "quantity": ...}`
     (`EffectValue::Player`) sums a `PlayerQuantity` (`LifeTotal`,
     `StartingLife`, `CardsInHand` or `CreaturesAttackedThisTurn`) over the
     selected players. `EffectValue::TurnHistory` aggregates a `TurnCount`
@@ -1733,16 +1764,16 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     `ColorsSpentToCast`, `SpellsCastBeforeTriggering(predicate)`) remain flat
     variants. Morbid checks whether `TurnCount::CreaturesDied` summed over
     `EachPlayer` this turn is at least 1.
-  - **Arithmetic and clamping.** `EffectValue::Arithmetic { op, left, right }`
-    (`ArithmeticOp::{Add, Sub, Mul, DivDown, DivUp, Min, Max}`) builds through
-    `.plus`, `.minus`, `.times`, `.negated()`, `.div_down`, `.div_up`,
-    `.floor_at`, `.non_negative()` and `.at_most` (each taking
-    `impl Into<EffectValue>`, so integer literals work directly). Evaluation
+  - **Arithmetic and clamping.** `{"value": "Arithmetic", "op": ..., "left": ..., "right": ...}`
+    (`EffectValue::Arithmetic` with
+    `ArithmeticOp::{Add, Sub, Mul, DivDown, DivUp, Min, Max}`) composes values
+    and bare integers (`EffectValue::Fixed`). Evaluation
     uses 64-bit signed arithmetic clamped to `i32`; `DivDown` floors toward
     negative infinity (CR 107.1a), `DivUp` rounds up, and both return `0` when
     the divisor is zero or negative. Negative intermediate values stay signed
-    through arithmetic and comparisons (CR 107.1b); clamp explicitly with
-    `.non_negative()` where the card or rule floors at zero.
+    through arithmetic and comparisons (CR 107.1b); floor at zero explicitly
+    with `{"value": "Arithmetic", "op": "Max", "left": ..., "right": 0}` where
+    the card or rule requires it.
   - **Evaluation contexts.** One evaluator (`managym/src/flow/value.rs`) serves
     resolution, continuous-effect layers and static/cost checks, while each
     context answers only the reads meaningful there: resolution-only reads
@@ -1829,30 +1860,32 @@ zone queries. All populated fields must match. A nonempty `any_of` requires at
 least one matching child. Each child of `none_of` must fail.
 [CardPredicate](../managym/state/src/predicate.rs)
 
-```rust
+```jsonc
 // Valkyrie's Call: "nontoken, non-Angel creature"
-let predicate = CardPredicate::creature()
-    .and_not(CardPredicate::token())
-    .and_not(CardPredicate::subtype("Angel"));
+{
+  "none_of": [{"token": true}, {"subtype": "Angel"}],
+  "card_type": "Creature"
+}
 
 // Compound exclusion: "not a flying creature" -> !(creature && flying)
-let not_flying_creature = CardPredicate::excluding(CardPredicate {
-    keyword: Some(Keyword::Flying),
-    ..CardPredicate::creature()
-});
+{
+  "none_of": [{"keyword": "flying", "card_type": "Creature"}]
+}
 ```
 
-Common exclusions include `nonland()`, `noncreature()`, `nontoken()`,
-`nonbasic()` and `nonlegendary()`. Use `nonbasic_land()` to require a land
-as well. Academy describes simple exclusions using phrases such as
-“nontoken” and “without flying” and renders compound exclusions as “not (…)”.
+Common exclusions write `"none_of"` with a single child — `{"card_type": "Land"}`,
+`{"card_type": "Creature"}`, `{"token": true}`, `{"supertype": "Basic"}`, or
+`{"supertype": "Legendary"}` — and combine with positive fields such as
+`"card_type": "Land"` for a nonbasic land. Academy describes simple exclusions
+using phrases such as “nontoken” and “without flying” and renders compound
+exclusions as “not (…)”.
 
 Namor the Sub-Mariner uses this mana-symbol predicate on noncreature spells.
 
-```rust
-CardPredicate {
-    has_mana_symbol: Some(Color::Blue),
-    ..CardPredicate::noncreature()
+```json
+{
+  "has_mana_symbol": "Blue",
+  "none_of": [{"card_type": "Creature"}]
 }
 ```
 
@@ -1863,12 +1896,12 @@ permanent all have a count of zero for this predicate.
 
 Use `SourceRelation` to compare a candidate with the asking ability's source.
 
-```rust
+```jsonc
 // Banner of Kinship: "creatures you control of the chosen type"
-let chosen = CardPredicate::creature().with_source(SourceRelation::ChosenSubtype);
+{"source_relation": "ChosenSubtype", "card_type": "Creature"}
 
 // Phoenix Fleet Airship: "permanents named Phoenix Fleet Airship"
-let same_name = CardPredicate::namesake();
+{"source_relation": "Namesake"}
 ```
 
 Every engine matching verb takes an `Asker` that identifies the source context.
@@ -1901,20 +1934,49 @@ An [`ObjectClause`](../managym/state/src/ability.rs) selects card objects by
 zone, owner, controller, and `CardPredicate`. An empty clause matches nothing.
 The same clause can describe four instructions.
 
-In [authoring JSON](../managym/cards/data/), `ObjectClause.any_of` is written
-`any_clause_of`, so it cannot collide with the predicate's `any_of` in the same
-object. `Repeat` and `OnNthResolutionThisTurn` write their nested effect as
-`then`.
+In authoring JSON, `ObjectClause.any_of` is written `any_clause_of`, so it
+cannot collide with `CardPredicate.any_of` flattened into the same object.
 
-```rust
-let creature = ObjectClause::creature_opponent_controls();
-let target = ObjectSelector::Target(Some(Box::new(creature.clone().into())));
-let chosen = ObjectSelector::chosen_matching(creature.clone());
-let each = ObjectSelector::each(creature.clone());
-let copy_model = EntryCopyScope::This(creature);
+```jsonc
+// Target: ObjectClause flattens beside "select": "Target"
+{
+  "select": "Target",
+  "zones": ["Battlefield"],
+  "whose": {"controlled_by": "Opponent"},
+  "card_type": "Creature"
+}
+
+// Chosen: nested under "clause"
+{
+  "select": "Chosen",
+  "clause": {
+    "zones": ["Battlefield"],
+    "whose": {"controlled_by": "Opponent"},
+    "card_type": "Creature"
+  }
+}
+
+// Each: nested under "clause"
+{
+  "select": "Each",
+  "clause": {
+    "zones": ["Battlefield"],
+    "whose": {"controlled_by": "Opponent"},
+    "card_type": "Creature"
+  }
+}
+
+// EntryCopyScope::This: wrapped under "This"
+{
+  "This": {
+    "zones": ["Battlefield"],
+    "whose": {"controlled_by": "Opponent"},
+    "card_type": "Creature"
+  }
+}
 ```
 
-Only `target` checks hexproof, shroud, and protection from targeting. Choosing
+Only `Target` checks hexproof, shroud, and protection from targeting. Choosing
 a creature, affecting each creature, or choosing a copy model can include an
 opponent's hexproof creature. Only targeting can trigger ward.
 
@@ -1925,18 +1987,21 @@ permanent's controller for copy models. A single branch can admit several
 zones. Use flat alternatives when the restrictions differ, as when a
 graveyard card has an owner but no controller (CR 109.4).
 
-```rust
-let controlled_or_graveyard = ObjectClause::any_of(vec![
-    ObjectClause::creature_you_control(),
-    ObjectClause::graveyard_card_you_own(CardPredicate::creature()),
-]);
+```json
+{
+  "any_clause_of": [
+    {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "card_type": "Creature"},
+    {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Creature"}
+  ]
+}
 ```
 
-`Chosen` and `EntryCopyScope::This` use battlefield clauses. The
-`chosen(predicate)` and `another_chosen(predicate)` constructors select among
-permanents you control. `Each` can also visit graveyards and exile.
-`ObjectSelector::graveyard(owner, predicate)` selects each matching card in
-those graveyards. A `BoundController` narrows the battlefield matches to
+`Chosen` and `EntryCopyScope::This` use battlefield clauses (for "choose a
+permanent you control", set `"zones": ["Battlefield"]` and
+`"whose": {"controlled_by": "You"}`, adding `"except": "This"` for "another").
+`Each` can also visit graveyards and exile (for matching cards in a player's
+graveyard, set `"zones": ["Graveyard"]` and `"whose": {"owned_by": ...}`).
+A `BoundController` narrows the battlefield matches to
 permanents controlled by the target player, the chosen player, or a player
 dealt combat damage by the source this turn. Cards in graveyards and exile
 have no controller and cannot match that restriction.
@@ -1946,7 +2011,7 @@ have no controller and cannot match that restriction.
 
 Use `ObjectSelector::Players(who)` for non-targeted players in
 `AddCounterOfEachKind`, `ApplyContinuous`, `DealDamage`, `Discard`, and
-`PutCounters`. Painlands use `ObjectSelector::you()` in their mana abilities.
+`PutCounters`. Painlands use `{"Players": "You"}` in their mana abilities.
 Lightning, Army of One uses `Players(TriggeringPlayer)` for its damage
 replacement. Fynn, the Fangbearer uses the same selector to put two poison
 counters on the player dealt combat damage by a deathtouch creature. An empty
@@ -1958,18 +2023,24 @@ targeted players so divided damage and counters read each chosen slot.
 A union includes each recipient once. `Condition::CountersPut` records whether
 `PutCounters` placed any counters on a permanent or player.
 
-```rust
-Effect::deal_damage(
-    2,
-    ObjectSelector::Union(vec![
-        ObjectSelector::each(ObjectClause::creature()),
-        ObjectSelector::Players(PlayerSelector::EachPlayer),
-    ]),
-)
+```json
+{
+  "effect": "DealDamage",
+  "amount": 2,
+  "what": {
+    "Union": [
+      {
+        "select": "Each",
+        "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {"Players": "EachPlayer"}
+    ]
+  }
+}
 ```
 
-`Effect::deal_damage` leaves `by` unset. The resolving source deals the
-damage even if it has left the battlefield (CR 608.2h, 113.7a). Set `by` when
+Omitting `"by"` on `Effect::DealDamage` lets the resolving source deal the
+damage even if it has left the battlefield (CR 608.2h, 113.7a). Set `"by"` when
 another object deals the damage, such as the creature that triggered an
 Equipment's ability. [Catalog checks](../managym/cards/tests/cards/definitions.rs)
 
@@ -1980,13 +2051,13 @@ rather than `ObjectSelector` or a bare `TargetSpec` — including `ControlPlayer
 selectors infer their `TargetRequirement` automatically, so cards need no
 `Effect::TargetClause` wrapper for a single plain player target.
 
-```rust
+```jsonc
 // Dispossess: infers one opponent target from `player`; if that target is
 // absent on resolution, no card-naming prompt opens and nothing happens.
-Effect::NameAndExileFromTargetPlayer {
-    player: PlayerSelector::Target(Some(Box::new(TargetSpec::opponent()))),
-    count: None,
-    artifact_only: true,
+{
+  "effect": "NameAndExileFromTargetPlayer",
+  "player": {"Target": {"players": "Opponent"}},
+  "artifact_only": true
 }
 ```
 
@@ -1996,7 +2067,8 @@ Single-player verbs (`RevealHandDiscardChosen`, `ExileLinked`,
 one player; an empty or multi-player selection does nothing. Multi-player verbs
 act in APNAP order: `EachPlayerChooses` takes `PlayerSelector::EachPlayer` for
 every player (omitted in serialized tokens) and rotates the controller first
-when `starting_with_you` is set. Use `Effect::mill(count)` for self-mill. For
+when `starting_with_you` is set. Omit `"player"` on `Effect::MillCards` for
+self-mill (`"You"` is the default). For
 Overture, the same opponent selector identifies both who mills and whose
 library determines the count.
 [Dispossess definition](../managym/cards/data/akh.json) · [Overture definition](../managym/cards/data/fin.json)
@@ -2011,14 +2083,19 @@ against an earlier clause's player target. Keep `ObjectSelector::Zone(zone)`
 and `ObjectSelector::LibraryTop(count)` for the controller's own zones; catalog
 checks reject `PlayerSelector::You` inside `ZoneOf` and `LibraryTopOf`.
 
-```rust
+```jsonc
 // Angel of Finality: infers one player target from `player`; on resolution,
 // exiles every card in that player's graveyard, or selects nothing if the
 // target is absent.
-Effect::exile(ObjectSelector::ZoneOf {
-    player: PlayerSelector::Target(Some(Box::new(TargetSpec::player()))),
-    zone: ZoneType::Graveyard,
-})
+{
+  "effect": "Move",
+  "what": {
+    "select": "ZoneOf",
+    "player": {"Target": {"players": "AnyPlayer"}},
+    "zone": "Graveyard"
+  },
+  "to": "Exile"
+}
 ```
 
 [Angel of Finality definition](../managym/cards/data/c13.json) · [Cloak and Dagger, Entwined definition](../managym/cards/data/msh.json)
@@ -2036,12 +2113,12 @@ row. [Token renames](../managym/src/cards/token_renames.rs)
 
 | Condition | Rules meaning |
 | --- | --- |
-| `AttachedTo { attachment, host, predicate }` | At least one selected attachment is attached to a permanent matching both `host` and `predicate`. Use `attached_matches(predicate)` when the source itself is the attachment. |
-| `Compare` over `EffectValue::TurnHistory` | Use `this_turn_at_least` or `turn_history_at_least` for player totals such as `NoncombatDamageTaken`. `SourceDealtCombatDamage` tracks the source's battlefield incarnation. `DealtCombatDamageBy` filters this turn's combat hits by their source at the time of damage. |
+| `AttachedTo { attachment, host, predicate }` | At least one selected attachment is attached to a permanent matching both `host` and `predicate`. Set `"attachment": "This"` when the source itself is the attachment. |
+| `Compare` over `EffectValue::TurnHistory` | Compare a `TurnHistory` value against a threshold (`"op": "Ge"`) for player totals such as `NoncombatDamageTaken` (omitting `"turn"` for `ThisTurn` and `"aggregate"` for `Sum`). `SourceDealtCombatDamage` tracks the source's battlefield incarnation. `DealtCombatDamageBy` filters this turn's combat hits by their source at the time of damage. |
 | `PermanentEnteredThisTurn(predicate)` | The land-only predicate checks whether a permanent entered as a land. Other predicates use its current characteristics or its last known information after departure. |
 | `PermanentLeftThisTurn` and `WarpedThisTurn` | For Void, use `AnyPlayer` on both reads and require a nonland departure or a committed Warp cast. Use last battlefield characteristics for the departure. Phasing doesn't count, and countering a warped spell doesn't undo the cast. Use an intervening condition on end-step triggers a price-lock condition on cost reductions, and a resolution condition on spell effects. |
-| `AttackedThisTurn(predicate)` | Checks whether you declared a matching attacker this turn. Use `attacked_this_turn()` for unrestricted raid. |
-| `TargetMatches { whose, another, predicate }` | Checks the primary permanent target using its last known information after departure. `another` excludes the exact source object (CR 400.7). Use `target_matches(predicate)` or `target_controlled_by(who)` for a single restriction. |
+| `AttackedThisTurn(predicate)` | Checks whether you declared a matching attacker this turn. Write `{"if": "AttackedThisTurn"}` (omitting default predicate fields) for unrestricted raid. |
+| `TargetMatches { whose, another, predicate }` | Checks the primary permanent target using its last known information after departure. `another` excludes the exact source object (CR 400.7). Omit `"whose"` or `"predicate"` when only one restriction applies. |
 
 [Condition definitions](../managym/state/src/ability.rs) · [Checkpoint token mappings](../managym/src/cards/token_renames.rs)
 
@@ -2098,43 +2175,52 @@ first clause with bare `"Target"` and the others with `ClauseTarget(i)`
 // Sure Strike (implicit single target): the first selector declares the
 // TargetSpec, and the second writes bare "Target". `target_requirements()`
 // infers one mandatory creature target; both effects act on that target.
-"spell_effects": [
-  {
-    "effect": "ApplyContinuous",
-    "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
-    "modification": {"ModifyPt": {"power": 3, "toughness": 0}},
-    "duration": "EndOfTurn"
-  },
-  {
-    "effect": "ApplyContinuous",
-    "affected": "Target",
-    "modification": {"AddKeywords": ["first_strike"]},
-    "duration": "EndOfTurn"
-  }
-]
-
-// Biogenic Upgrade (explicit TargetClause): the clause holds the sole
-// TargetSpec; its body reads the chosen slots with bare "Targets" and "Target".
-"spell_effects": [
-  {
-    "effect": "TargetClause",
-    "requirement": {
-      "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
-      "min": 1,
-      "max": 3,
-      "division": 3
+{
+  "name": "Sure Strike",
+  "mana_cost": "{1}{R}",
+  "types": ["Instant"],
+  "spell_effects": [
+    {
+      "effect": "ApplyContinuous",
+      "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+      "modification": {"ModifyPt": {"power": 3, "toughness": 0}},
+      "duration": "EndOfTurn"
     },
-    "effects": [
-      {"effect": "PutCounters", "on": "Targets", "kind": "plus_one_plus_one", "amount": "TargetDivision"},
-      {
-        "effect": "PutCounters",
-        "on": "Targets",
-        "kind": "plus_one_plus_one",
-        "amount": {"value": "Property", "of": "Target", "property": {"Counters": "plus_one_plus_one"}}
+    {
+      "effect": "ApplyContinuous",
+      "affected": "Target",
+      "modification": {"AddKeywords": ["first_strike"]},
+      "duration": "EndOfTurn"
+    }
+  ]
+}
+
+// Biogenic Upgrade (explicit TargetClause): the leading empty clause holds the
+// sole TargetSpec; the effects after it read the chosen slots with bare
+// "Targets" and "Target".
+{
+  "name": "Biogenic Upgrade",
+  "mana_cost": "{4}{G}{G}",
+  "types": ["Sorcery"],
+  "spell_effects": [
+    {
+      "effect": "TargetClause",
+      "requirement": {
+        "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+        "min": 1,
+        "max": 3,
+        "division": 3
       }
-    ]
-  }
-]
+    },
+    {"effect": "PutCounters", "on": "Targets", "kind": "plus_one_plus_one", "amount": "TargetDivision"},
+    {
+      "effect": "PutCounters",
+      "on": "Targets",
+      "kind": "plus_one_plus_one",
+      "amount": {"value": "Property", "of": "Target", "property": {"Counters": "plus_one_plus_one"}}
+    }
+  ]
+}
 ```
 
 A `TargetSpec` can admit players, card
@@ -2143,11 +2229,12 @@ optional ability kind. `single_target` admits only spells or abilities with
 exactly one target. For example, Consign to Memory can counter either a
 triggered ability or a colorless spell.
 
-```rust
-let consign = TargetSpec {
-    objects: ObjectClause::spell_matching(CardPredicate::colorless()),
-    ..TargetSpec::ability_matching(StackAbilityKind::Triggered)
-};
+```json
+{
+  "zones": ["Stack"],
+  "none_of": [{"colors_any": ["White", "Blue", "Black", "Red", "Green"]}],
+  "abilities": {"kind": "Triggered"}
+}
 ```
 
 Offers visit players and graveyards in seat order, then the stack newest first,
@@ -2172,47 +2259,58 @@ recalculated at resolution. For a single target moved directly from a graveyard
 to the battlefield, the ability description includes the bound in the move
 instruction.
 
-```rust
-let clause = Effect::TargetClause {
-    requirement: TargetRequirement {
-        max_mana_value: Some(Box::new(
-            ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
-        )),
-        ..TargetRequirement::one(TargetSpec::graveyard_card_you_own(
-            CardPredicate::creature(),
-        ))
+```json
+{
+  "effect": "TargetClause",
+  "requirement": {
+    "spec": {
+      "zones": ["Graveyard"],
+      "whose": {"owned_by": "You"},
+      "card_type": "Creature"
     },
-    effects: vec![Effect::put_onto_battlefield(
-        ObjectSelector::Target(None),
-        false,
-    )],
-};
+    "min": 1,
+    "max": 1,
+    "max_mana_value": {"value": "Property", "of": "This", "property": "Power"}
+  },
+  "effects": [
+    {"effect": "Move", "what": "Target", "to": "Battlefield"}
+  ]
+}
 ```
 
 An ability's target clause admits its own source whenever the source matches
 `TargetSpec` and `TargetRequirement.another` is `false` (the default; CR 115,
-602.2b). Use `TargetRequirement::another(spec)` or `Effect::another_target`
-(setting `another: true`) when the rules text says "another target" or "other
-target". The flag excludes the source permanent or card—and, when a
-departure-following trigger's source left the battlefield (CR 400.7e, f), its
-immediate graveyard arrival—from priority availability, target offers,
-retargeting (CR 115.7), and resolution re-validation (CR 608.2b).
+602.2b). Set `"another": true` on `TargetRequirement` when the rules text says
+"another target" or "other target". The flag excludes the source permanent or
+card—and, when a departure-following trigger's source left the battlefield
+(CR 400.7e, f), its immediate graveyard arrival—from priority availability,
+target offers, retargeting (CR 115.7), and resolution re-validation (CR 608.2b).
 
-```rust
+```jsonc
 // Deserter's Disciple: "Another target creature you control with power 2 or
 // less can't be blocked this turn."
-let target = TargetSpec::permanent_you_control(CardPredicate {
-    card_type: Some(CardType::Creature),
-    max_power: Some(2),
-    ..Default::default()
-});
-let clause = Effect::another_target(
-    target,
-    vec![Effect::until_end_of_turn(
-        ObjectSelector::Target(None),
-        Modification::Restriction(Restriction::CantBeBlocked),
-    )],
-);
+{
+  "effect": "TargetClause",
+  "requirement": {
+    "spec": {
+      "zones": ["Battlefield"],
+      "whose": {"controlled_by": "You"},
+      "card_type": "Creature",
+      "max_power": 2
+    },
+    "min": 1,
+    "max": 1,
+    "another": true
+  },
+  "effects": [
+    {
+      "effect": "ApplyContinuous",
+      "affected": "Target",
+      "modification": {"Restriction": "CantBeBlocked"},
+      "duration": "EndOfTurn"
+    }
+  ]
+}
 ```
 
 Set `TargetRequirement.division` to the amount a player divides among the
@@ -2257,17 +2355,18 @@ Stack-object verbs select their spell or ability through an explicit
 `ObjectSelector::Target` so cards need no single-mode `Effect::TargetClause`
 wrapper.
 
-```rust
+```jsonc
 // Spell Pierce: infers one noncreature spell target from `what`; on resolution,
 // prompts its controller to pay {2} or counters the spell, and does nothing if
 // the target is absent or has left the stack.
-Effect::CounterUnlessPays {
-    what: ObjectSelector::Target(Some(Box::new(TargetSpec::spell_matching(
-        CardPredicate::noncreature(),
-    )))),
-    cost: PaymentCost::Mana(ManaCost::parse("{2}")),
-    x: None,
-    exile_if: None,
+{
+  "effect": "CounterUnlessPays",
+  "what": {
+    "select": "Target",
+    "zones": ["Stack"],
+    "none_of": [{"card_type": "Creature"}]
+  },
+  "cost": {"Mana": "{2}"}
 }
 ```
 
@@ -2277,10 +2376,11 @@ Effect::CounterUnlessPays {
 act only when `what` selects a single stack object; an absent, departed, or
 multi-target selection does nothing (with `CopySpell` keeping last known
 information when a triggering spell leaves the stack before copying). Ward
-(`Ability::ward`) uses `Effect::CounterUnlessPays` with
-`what: ObjectSelector::Triggering` rather than falling back from empty targets,
-so its triggering-object read is visible to `Effect::reads()` and a declined
-optional spell target never falls back to trigger context.
+(`{"Ward": <cost>}` in `statics`, expanded at registration) uses
+`Effect::CounterUnlessPays` with `"what": "Triggering"` rather than falling
+back from empty targets, so its triggering-object read is visible to
+`Effect::reads()` and a declined optional spell target never falls back to
+trigger context.
 [Spell Pierce definition](../managym/cards/data/zen.json) · [It'll Quench Ya! definition](../managym/cards/data/tla.json)
 
 The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests/cards/definitions.rs)
@@ -2320,10 +2420,10 @@ for saved checkpoints.
 
 A static ability's `StaticScope::Matching` selects battlefield permanents
 by `CardPredicate` and `Whose`. The `another` flag excludes the source.
-Use `StaticScope::other_you_control(CardPredicate::subtype("Elf"))` for
-“other Elves you control”. To include creatures you own even when an opponent
-controls them, use
-`StaticScope::matching(Whose::owned_by(Actor::You), CardPredicate::creature(), false)`.
+For “other Elves you control”, write
+`{"Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Elf"}, "another": true}}`.
+To include creatures you own even when an opponent controls them, write
+`{"Matching": {"whose": {"owned_by": "You"}, "predicate": {"card_type": "Creature"}}}`.
 Attachment, spell and combat relations have their own variants.
 [Scope types](../managym/state/src/card.rs)
 
@@ -2333,45 +2433,60 @@ uses `ReplacementEffect::EntersTapped { on: EntryScope }` or
 `ReplacementEffect::EntersUntapped { on: EntryScope }` rather than a static
 ability:
 
-```rust
+```jsonc
 // Unhallowed Phalanx: modifies its own entry (EntryScope::This).
-ReplacementEffect::enters_tapped()
+{"replace": "EntersTapped", "on": "This"}
 
 // Authority of the Consuls: opponents' creatures enter tapped.
-ReplacementEffect::EntersTapped {
-    on: EntryScope::opponents_control(CardPredicate::creature()),
+{
+  "replace": "EntersTapped",
+  "on": {
+    "Matching": {
+      "whose": {"controlled_by": "Opponent"},
+      "predicate": {"card_type": "Creature"}
+    }
+  }
 }
 
 // Radiant Restraints: creatures entering under the enchanted player enter tapped (CR 303.4).
-ReplacementEffect::EntersTapped {
-    on: EntryScope::enchanted_player(CardPredicate::creature()),
+{
+  "replace": "EntersTapped",
+  "on": {"EnchantedPlayer": {"card_type": "Creature"}}
 }
 
 // The Wandering Minstrel: lands you control enter untapped.
-ReplacementEffect::EntersUntapped {
-    on: EntryScope::other_you_control(CardPredicate::card_type(CardType::Land)),
+{
+  "replace": "EntersUntapped",
+  "on": {
+    "Matching": {
+      "whose": {"controlled_by": "You"},
+      "predicate": {"card_type": "Land"}
+    }
+  }
 }
 ```
 
-With `EntryScope::This` the source modifies its own entry; with
-`EntryCopyScope::This(clause)` it chooses a battlefield model matching that
-[`ObjectClause`](#object-clauses) without targeting (for example, Copy Artifact
-uses
-`EntryCopyScope::This(ObjectClause::permanent(CardPredicate::card_type(CardType::Artifact)))`).
-With `EntryScope::Matching` (`all`, `other_you_control`, `opponents_control`,
-`matching`), `EntryScope::EnchantedPlayer`, or `EntryCopyScope::Matching`, the
-source functions only while already on the battlefield. Orb of Dreams
-(`EntryScope::all(CardPredicate::default())`) therefore enters untapped itself
+With `"on": "This"` (`EntryScope::This`) the source modifies its own entry.
+`ReplacementEffect::EntersAsCopy` takes its `EntryCopyScope` in `"on"` too:
+`{"This": <clause>}` chooses a battlefield model matching that
+[`ObjectClause`](#object-clauses) without targeting. For example, Copy
+Artifact's replacement starts
+`{"replace": "EntersAsCopy", "on": {"This": {"zones": ["Battlefield"], "card_type": "Artifact"}}}`.
+With `EntryScope::Matching`, `EntryScope::EnchantedPlayer`, or
+`EntryCopyScope::Matching`, the source functions only while already on the
+battlefield. Orb of Dreams (`{"Matching": {}}`) therefore enters untapped itself
 and taps every permanent entering after it, and Radiant Restraints taps only
 creatures entering under the player it currently enchants (matching nothing if
 unattached). Conditions and counts read “you” as the replacement source's
 controller.
 
-Giada, Font of Hope uses `EntryScope::other_you_control` to put counters
-on each entering Angel. Giada enters alone with zero counters, and the next
-Angel you control enters with one. Essence of the Wild uses
-`EntryCopyScope::other_you_control(CardPredicate::creature())` to make each
-creature entering under your control a copy of Essence.
+Giada, Font of Hope uses
+`{"Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Angel"}}}`
+to put counters on each entering Angel. Giada enters alone with zero counters,
+and the next Angel you control enters with one. Essence of the Wild uses
+`{"Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}}`
+in `EntersAsCopy` to make each creature entering under your control a copy of
+Essence.
 [Orb of Dreams](../managym/cards/data/bok.json) ·
 [Authority of the Consuls](../managym/cards/data/kld.json) ·
 [Radiant Restraints](../managym/cards/data/vow.json) ·
@@ -2384,22 +2499,27 @@ creature entering under your control a copy of Essence.
 `ReplacementEffect::GraveyardInstead { what: GraveyardMover, to: Redirect }`
 redirects objects that would be put into a graveyard (CR 400.6). Use
 `GraveyardMover::Matching { whose, predicate, include_tokens }` for
-battlefield permanents that redirect other objects — `cards` / `all_cards`
-default to cards only (`include_tokens: false`), and `cards_or_tokens` /
-`cards_or_tokens_owned_by` opt tokens in (`include_tokens: true`) only when
-the card's Oracle text says "card or token":
+battlefield permanents that redirect other objects — omitting `"include_tokens"`
+matches cards only (`false` by default), and setting `"include_tokens": true`
+opts tokens in only when the card's Oracle text says "card or token":
 
-```rust
+```jsonc
 // Necrodominance: "If a card or token would be put into your graveyard from anywhere, exile it instead."
-ReplacementEffect::GraveyardInstead {
-    what: GraveyardMover::cards_or_tokens_owned_by(Actor::You),
-    to: Redirect::Exile,
+{
+  "replace": "GraveyardInstead",
+  "what": {
+    "Matching": {"whose": {"owned_by": "You"}, "include_tokens": true}
+  },
+  "to": "Exile"
 }
 
 // Dryad Militant: "If an instant or sorcery card would be put into a graveyard from anywhere, exile it instead."
-ReplacementEffect::GraveyardInstead {
-    what: GraveyardMover::all_cards(CardPredicate::instant_or_sorcery()),
-    to: Redirect::Exile,
+{
+  "replace": "GraveyardInstead",
+  "what": {
+    "Matching": {"predicate": {"card_types_any": ["Instant", "Sorcery"]}}
+  },
+  "to": "Exile"
 }
 ```
 
@@ -2425,15 +2545,14 @@ normally and spell copies still cease to exist rather than being exiled
 Use `ReplacementEffect::ExileIfWouldDie` for a permanent's printed “would die,
 exile it instead” watcher over other permanents (CR 700.4). While the source is
 on the battlefield, `whose` checks the dying permanent's owner and controller.
-Head of the Hunt uses `CardPredicate::creature()` to include opposing creature
-tokens. Its `then` creates a reflexive trigger only when the creature reaches
-exile (CR 603.12). The Darkness Crystal excludes tokens with
-`CardPredicate::nontoken()`, links the exiled card to itself (CR 607.2a), and
+Head of the Hunt uses `"predicate": {"card_type": "Creature"}` to include
+opposing creature tokens. Its `then` creates a reflexive trigger only when the
+creature reaches exile (CR 603.12). The Darkness Crystal excludes tokens with
+`"none_of": [{"token": true}]`, links the exiled card to itself (CR 607.2a), and
 grants life during the move (CR 614.6). For a duration-limited “if that
 creature would die this turn, exile it instead” effect on the affected
-permanent, wrap `ReplacementEffect::GraveyardInstead { what:
-GraveyardMover::ThisPermanent, to: Redirect::Exile }` in
-`Modification::Replacement` (`Modification::ExileIfWouldLeave` remains on
+permanent, wrap `{"replace": "GraveyardInstead", "what": "ThisPermanent", "to": "Exile"}`
+in `Modification::Replacement` (`Modification::ExileIfWouldLeave` remains on
 `Modification` for unearth's leave-to-any-zone replacement, CR 702.84a).
 
 [Necrodominance](../managym/cards/data/mh3.json) · [Dryad Militant](../managym/cards/data/prtr.json) · [The Darkness Crystal](../managym/cards/data/fin.json) · [Head of the Hunt](../managym/cards/data/hob.json)
@@ -2445,27 +2564,36 @@ recipient and combat status before applying its transform (CR 614.1, 615.1).
 For example, Twinflame Tyrant doubles damage from sources you control to an
 opponent or a permanent they control.
 
-```rust
-ReplacementEffect::ModifyDamage {
-    source: DamageSource::controlled_by(Actor::You),
-    recipient: DamageRecipient::player_or_their_permanents(Actor::Opponent),
-    combat: None,
-    transform: DamageTransform::Double,
+```json
+{
+  "replace": "ModifyDamage",
+  "source": {
+    "Matching": {"whose": {"controlled_by": "You"}}
+  },
+  "recipient": {
+    "Matching": {
+      "players": "Opponent",
+      "whose": {"controlled_by": "Opponent"},
+      "permanents": {}
+    }
+  },
+  "transform": "Double"
 }
 ```
 
-`DamageSource::This` matches the replacement source. `Attached` matches its
-current host. `matching(whose, predicate)` reads ownership, control and card
-characteristics the same way as a damage trigger, including last known
+`"This"` (`DamageSource::This`) matches the replacement source. `"Attached"`
+matches its current host. `DamageSource::Matching`
+(`{"Matching": {"whose": ..., "predicate": ...}}`) reads ownership, control and
+card characteristics the same way as a damage trigger, including last known
 information for a departed permanent and the face a spell was cast as.
 
 For damage recipients, `Actor` selects players and `Whose` independently
 selects permanents by owner and controller. `another` excludes the replacement
 source from the permanents. Crystal Barricade uses
-`DamageRecipient::permanents(Whose::controlled_by(Actor::You), CardPredicate::creature(), true)`
-for other creatures you control. Ancient Adamantoise uses
-`player_or_permanents` to include its controller alongside other permanents
-they control. [Crystal Barricade and Twinflame Tyrant](../managym/cards/data/fdn.json) · [Ancient Adamantoise](../managym/cards/data/fin.json)
+`{"Matching": {"whose": {"controlled_by": "You"}, "permanents": {"card_type": "Creature"}, "another": true}}`
+for other creatures you control. Ancient Adamantoise adds `"players": "You"`
+alongside `"permanents": {}` and `"another": true` to include its controller and
+other permanents they control. [Crystal Barricade and Twinflame Tyrant](../managym/cards/data/fdn.json) · [Ancient Adamantoise](../managym/cards/data/fin.json)
 
 Player and creature protection both supply a `DamageTransform::PreventAll`
 candidate (CR 702.16e). The affected player orders it with other damage
@@ -2523,16 +2651,16 @@ by its damage-doubling record. [Fleeting Flight](../managym/cards/data/fdn.json)
 
 | Rule kind | Printed / static form | Duration-limited continuous form |
 | --- | --- | --- |
-| Permanent restriction | `StaticAbility::restriction(scope, kind)` or `StaticRestriction { scope, kind, unless }` inside `StaticAbility::Restriction` | `Modification::Restriction(kind)` |
+| Permanent restriction | `{"static": "Restriction", "scope": ..., "kind": ..., "unless": ...}` (`StaticAbility::Restriction`) | `Modification::Restriction(kind)` |
 | Replacement or prevention | Damage, graveyard, tokens, and battlefield entry through `PrintedCharacteristics.replacement_effects` | Damage, graveyard, tokens, and own-entry counters through `Modification::Replacement(Box<ReplacementEffect>)` |
-| Player rule | `StaticAbility::PlayerHas { who, modification, condition }` (`StaticAbility::controller_has` for `Actor::You`) | `Effect::ApplyContinuous` on `ObjectSelector::Players(...)` ([Player selectors](#player-selectors-in-object-slots)) |
-| State-based action exemption (`LegendRule`, `ZeroLoyalty`) | `StaticAbility::continuous(scope, condition, vec![Modification::StateBasedActionDoesntApply(action)])` (Layer 6) | `Modification::StateBasedActionDoesntApply(action)` on a player or permanent |
-| Stack-only "can't be countered" (CR 113.6b) | `StaticAbility::CantBeCountered` | `Modification::GrantStatic(Box::new(StaticAbility::CantBeCountered))` |
+| Player rule | `{"static": "PlayerHas", "who": ..., "modification": ..., "condition": ...}` (omit `"who"` for `"You"`) | `Effect::ApplyContinuous` on `ObjectSelector::Players(...)` ([Player selectors](#player-selectors-in-object-slots)) |
+| State-based action exemption (`LegendRule`, `ZeroLoyalty`) | `{"static": "Continuous", "scope": ..., "condition": ..., "modifications": [{"StateBasedActionDoesntApply": ...}]}` (Layer 6) | `Modification::StateBasedActionDoesntApply(action)` on a player or permanent |
+| Stack-only "can't be countered" (CR 113.6b) | `"CantBeCountered"` (`StaticAbility::CantBeCountered`) | `{"GrantStatic": "CantBeCountered"}` (`Modification::GrantStatic`) |
 | Condition required to cast this spell | `StaticAbility::CastOnlyIf(condition)` | — |
 
 Put an “unless” clause directly in `StaticRestriction.unless`, as on Tiger-Dillo.
 For “as long as,” negate the condition. Gutter Skulker's exception is
-`Condition::not(Condition::SourceAttackingAlone)`. A spell's own `CastOnlyIf`
+`"unless": {"Not": "SourceAttackingAlone"}`. A spell's own `CastOnlyIf`
 takes a positive condition. Proft counts seven graveyard cards, excluding
 itself with `Except::This` when cast from the graveyard. [Gutter Skulker](../managym/cards/data/vow.json) · [Tiger-Dillo](../managym/cards/data/tla.json) · [Proft](../managym/cards/data/fra.json)
 
@@ -2542,7 +2670,8 @@ Drannith Magistrate and Avatar's Wrath both use `Modification::CastOnlyFromHand`
 The Wrath applies it to `Players(PlayerSelector::EachOpponent)` for
 `UntilYourNextTurn`. The player observation's `hand_only_until` names the
 controller whose next turn ends that effect. Herald of Eternal Dawn grants
-`Modification::CantLoseAndOpponentsCantWin` with `StaticAbility::controller_has`.
+`Modification::CantLoseAndOpponentsCantWin` with
+`{"static": "PlayerHas", "modification": "CantLoseAndOpponentsCantWin"}`.
 A temporary grant uses the same modification with `Effect::ApplyContinuous` on
 a player. Use `StaticAbility::Continuous` for modifications applied
 in a layer. [Drannith Magistrate](../managym/cards/data/iko.json) · [Yuriko](../managym/cards/data/fra.json) · [Avatar's Wrath](../managym/cards/data/tla.json) · [Herald of Eternal Dawn](../managym/cards/data/fdn.json)
@@ -2563,31 +2692,27 @@ Cemetery Illuminator lets its controller cast one spell each turn from the
 top of their library if it shares a card type with a card exiled with the
 Illuminator (CR 607.2a).
 
-```rust
-StaticAbility::PlayPermission(Arc::new(StaticPlay {
-    from: PlayScope::LibraryTop { owner: Actor::You },
-    who: Actor::You,
-    limit: PlayLimit::OnceEachTurn,
-    keyword: None,
-    terms: PlayTerms {
-        predicate: CardPredicate::default()
-            .with_source(SourceRelation::SharesCardTypeWithExiledWithSource),
-        ..Default::default()
-    },
-}))
+```json
+{
+  "static": "PlayPermission",
+  "from": {"scope": "LibraryTop", "owner": "You"},
+  "who": "You",
+  "limit": "OnceEachTurn",
+  "terms": {
+    "predicate": {"source_relation": "SharesCardTypeWithExiledWithSource"}
+  }
+}
 ```
 
 For “you may play that card this turn”, grant permission to the moved object.
 The predicate filters spells. Setting `play_lands` also admits land faces.
 
-```rust
-Effect::GrantPlay {
-    what: ObjectSelector::Moved,
-    until: PlayDuration::ThisTurn,
-    terms: Box::new(PlayTerms {
-        play_lands: true,
-        ..Default::default()
-    }),
+```json
+{
+  "effect": "GrantPlay",
+  "what": "Moved",
+  "until": "ThisTurn",
+  "terms": {"play_lands": true}
 }
 ```
 
@@ -2623,9 +2748,11 @@ Effect::GrantPlay {
   its controller cast the exiled card during their turn with flash and mana
   of any type. Prepared follows the source's current controller.
   `WhileSourceFunctions` also requires a phased-in source with its abilities.
-  `FaceDownExile` records who may look at an exiled card. Use
-  `Effect::exile_face_down_to_look_at` with `ExileViewer::You` for Jacob
-  Hauken or `ExileViewer::SourceController` for Hideaway. Hideaway grants
+  `FaceDownExile` records who may look at an exiled card. Pair
+  `{"effect": "Move", "face_down": true, "to": "Exile", "linked": "WithSource", ...}`
+  with `{"effect": "MayLookAtWhileExiled", "what": "Moved", "viewer": ...}` —
+  omitting `"viewer"` (default `"You"`) for Jacob Hauken or setting
+  `"viewer": "SourceController"` for Hideaway. Hideaway grants
   access to the resolving player and each controller of that source while
   the card is exiled. Each viewer retains access if control changes or the
   source leaves (CR 702.75a, 406.3).
@@ -2643,18 +2770,25 @@ Effect::GrantPlay {
   `PlayTerms { play_lands: true, flash: true }` also allow land plays at instant
   timing. `StaticAbility::CastSpellsAsThoughFlash` applies only to spells
   (CR 305.9). [Scout's Warning and Dryad Arbor](../managym/cards/data/fut.json)
-- **Printed keywords.** Use `StaticAbility::flashback(mana)`,
-  `flashback_with_extra(mana, costs)`, `disturb(mana)`, or `mayhem(cost)`.
-  Use `mayhem(Some(mana))` for spells and `mayhem(None)` for lands. Each
-  constructor stores the keyword and its complete graveyard play terms in
-  the card definition. This exposes conditions such as `discarded_this_turn`
-  to both the history reader and card-program tokens. [Twinned Vision](../managym/cards/data/fra.json) ·
+- **Printed keywords.** Write printed flashback, disturb, and mayhem as a
+  `StaticAbility::PlayPermission` entry with `"from": {"ThisCard": "Graveyard"}`,
+  `"who": "You"`, `"keyword"` (`"Flashback"`, `"Disturb"`, or `"Mayhem"`), and
+  the full graveyard `PlayTerms` directly in `"terms"`: Flashback sets
+  `"face": "FrontOnly"`, `"cost": {"Mana": ...}` (plus optional
+  `"additional_costs"`), and `"leave_stack": "Exile"`; Disturb sets
+  `"face": "TransformedBack"` and `"cost": {"Mana": ...}`; Mayhem sets
+  `"predicate": {"discarded_this_turn": true}` with `"cost": {"Mana": ...}` for
+  spells or `"play_lands": true` for lands. Storing the complete play terms in
+  the definition exposes conditions such as `discarded_this_turn` to both the
+  history reader and card-program tokens; authors supply all fields explicitly,
+  as row validation does not enforce keyword-specific terms. [Twinned Vision](../managym/cards/data/fra.json) ·
   [Drogskol Infantry](../managym/cards/data/vow.json) ·
   [Spider-Islanders and Oscorp Industries](../managym/cards/data/spm.json)
-- **Granted flashback.** Use
-  `PlayTerms::flashback(PlayCost::OwnManaCost)` to grant flashback at the
-  spell's mana cost. The public `flashback` flag on a grant or stack spell
-  records exile on leaving the stack.
+- **Granted flashback.** Set
+  `"terms": {"face": "FrontOnly", "cost": "OwnManaCost", "leave_stack": "Exile"}`
+  on `Effect::GrantPlay` to grant flashback at the spell's mana cost. The
+  public `flashback` flag on a grant or stack spell records exile on leaving
+  the stack.
 - **Foretell.** `StaticAbility::Foretell` is a hand special action that grants
   a later cast from exile.
 - **Resolution casting.** Casting during resolution uses
@@ -2679,15 +2813,18 @@ turn; casting it with that alternative never marks the spell kicked, still
 composes with taxes or additional costs (CR 118.9d), and excludes Force of
 Negation itself from the exile candidates during pre-announcement payability.
 
-```rust
+```jsonc
 // Force of Negation (alternative cost, CR 118.9)
-alternative_costs: vec![AlternativeCost::Pay {
-    cost: PaymentCost::ExileFromHand(Box::new(CardPredicate {
-        colors_any: vec![Color::Blue],
-        ..Default::default()
-    })),
-    condition: Some(Condition::not(Condition::YourTurn)),
-}],
+{
+  "alternative_costs": [
+    {
+      "Pay": {
+        "cost": {"cost": "ExileFromHand", "colors_any": ["Blue"]},
+        "condition": {"Not": "YourTurn"}
+      }
+    }
+  ]
+}
 ```
 
 Leonardo, Leader in Blue uses `AlternativeCost::Sneak` and checks
@@ -2697,17 +2834,34 @@ returns an unblocked attacker, puts Leonardo onto the stack with
 `cast_with = Sneak` and `kicked = 0`, and resolves it tapped and attacking with
 its trigger active — including on stack copies.
 
-```rust
+```jsonc
 // Leonardo, Leader in Blue (keyword alternative + CastWithKeyword)
-alternative_costs: vec![AlternativeCost::Sneak(ManaCost::parse("{3}{W}{W}"))],
-abilities: vec![Ability::Triggered {
-    condition: TriggerCondition::EntersTheBattlefield {
-        subject: TriggerSubject::This,
-        per: Per::Object,
-    },
-    intervening_if: Some(Condition::CastWithKeyword(PlayKeyword::Sneak)),
-    program: /* creatures you control get +2/+0 until end of turn */,
-}],
+{
+  "alternative_costs": [{"Sneak": "{3}{W}{W}"}],
+  "abilities": [
+    {
+      "Triggered": {
+        "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+        "intervening_if": {"CastWithKeyword": "Sneak"},
+        "program": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    }
+  ]
+}
 ```
 
 - **Alternative costs (`alternative_costs: Vec<AlternativeCost>`, CR 118.9).**
@@ -2742,9 +2896,9 @@ abilities: vec![Ability::Triggered {
 A cost modification is one `CostModification` value covering what it applies
 to (`subject`), whose cast or activation it affects (`who`), an optional
 target requirement (`target`), an optional `condition`, and the `change` to
-apply. Use `.into()` to put a modifier in a card's `statics` list. An activated
-ability's own "this ability costs less" text lives in
-`ActivatedAbilityDefinition::cost_modifications`.
+apply. Wrap a modifier with `"static": "CostModification"` to put it in a card's
+`statics` list. An activated ability's own "this ability costs less" text lives
+in `ActivatedAbilityDefinition::cost_modifications`.
 [Cost modification types](../managym/state/src/cost_modification.rs)
 
 Fungal Colossus and All-Fates Scroll both use
@@ -2756,13 +2910,17 @@ cost locks the value before mana abilities can change the battlefield
 
 Thalia, the Survivor adds `{1}` to noncreature spells cast by opponents.
 
-```rust
-CostModification::increase(
-    CostSubject::spells(CardPredicate::noncreature()),
-    ManaCost::parse("{1}"),
-)
-.who(Actor::Opponent)
-.into()
+```json
+{
+  "static": "CostModification",
+  "subject": {
+    "subject": "Spells",
+    "predicate": {"none_of": [{"card_type": "Creature"}]},
+    "origin": "Any"
+  },
+  "who": "Opponent",
+  "change": {"Increase": {"Mana": "{1}"}}
+}
 ```
 
 Training Grounds reduces the cost of activated abilities of creatures you
@@ -2773,72 +2931,105 @@ a pool of `{3}{B}{B}` offers X from 0 through 5. Choosing 5 spends all five
 mana and the ability resolves with X = 5. For `{X}` alone, X = 0 costs
 nothing and X from 1 through 3 costs one mana.
 
-```rust
-CostModification::reduce_with_floor(CostSubject::activated(CardPredicate::creature()), 2, 1)
-    .into()
+```json
+{
+  "static": "CostModification",
+  "subject": {"subject": "Activated", "source": {"card_type": "Creature"}},
+  "change": {"Reduce": {"amount": {"Generic": 2}, "minimum_mana": 1}}
+}
 ```
 
 Warrior's Blades has `Equip {3}` and costs `{1}` less to equip for each
 `+1/+1` counter on the targeted creature. It costs `{1}` with two counters
 and `{0}` with three or more.
 
-```rust
-ActivatedAbilityDefinition {
-    cost_modifications: vec![
-        CostModification::reduce(CostSubject::This, 1).if_targets(CostTarget::Matching {
-            predicate: CardPredicate::creature(),
-            per_counter: Some(CounterKind::PlusOnePlusOne),
-        }),
-    ],
-    ..ActivatedAbilityDefinition::equip(ManaCost::parse("{3}"))
+```json
+{
+  "cost_modifications": [
+    {
+      "subject": "This",
+      "target": {
+        "Matching": {
+          "predicate": {"card_type": "Creature"},
+          "per_counter": "plus_one_plus_one"
+        }
+      },
+      "change": {"Reduce": {"amount": {"Generic": 1}}}
+    }
+  ],
+  "equip": true,
+  "mana_cost": "{3}",
+  "restrictions": {"sorcery_timing": true},
+  "effects": [
+    {
+      "effect": "Attach",
+      "attachment": "This",
+      "what": {
+        "select": "Target",
+        "zones": ["Battlefield"],
+        "whose": {"controlled_by": "You"},
+        "card_type": "Creature"
+      }
+    }
+  ]
 }
 ```
 
-- **Subjects and zones.** `CostSubject::This` names the spell or ability
-  carrying the text. A static on the spell functions in casting zones
-  (CR 113.6f). Use `CostModification::reduce(CostSubject::This, amount).into()`
-  for a spell's own reduction. In an activated ability's `cost_modifications`
-  list, `This` modifies that ability itself. Use `EffectValue` for per-permanent
-  counts (`Objects`) or source power (`Property`).
-  `CostSubject::spells(predicate)`,
-  `CostSubject::activated(source)` and `CostSubject::equip()` function on the
-  battlefield. The actor defaults to `Actor::You`, bound to the static's
-  controller. Set a different actor with `.who(actor)`. `CastOrigin` restricts
-  a spell modifier by casting zone: `Any`, `OutsideHand` (Bilbo, Thief in the
-  Night), or `Graveyard`.
+- **Subjects and zones.** `"subject": "This"` (`CostSubject::This`) names the
+  spell or ability carrying the text. A static on the spell functions in casting
+  zones (CR 113.6f); in an activated ability's `cost_modifications` list,
+  `"This"` modifies that ability itself. Use `EffectValue` for per-permanent
+  counts (`Objects`) or source power (`Property`). `CostSubject::Spells`
+  (`{"subject": "Spells", "predicate": ..., "origin": ...}`) and
+  `CostSubject::Activated` (`{"subject": "Activated", "source": ...}`, or
+  `"ability": "Equip"` for equip abilities) function on the battlefield. `"who"`
+  defaults to `"You"` (omitted in JSON), bound to the static's controller; set
+  `"who": "Opponent"` or `"AnyPlayer"` for other actors. `CastOrigin` restricts
+  a spell modifier by casting zone: `"Any"`, `"OutsideHand"` (Bilbo, Thief in
+  the Night), or `"Graveyard"`.
 - **Duration-limited spell modifiers.** Temporary player effects wrap a
   `CostModification` in `Modification::SpellCost` (all matching spells until
   expiry) or `Modification::NextSpellCost` (one-shot). Armor Wars chapter II
   discounts the controller's artifact spells by `{1}` for the turn:
 
-  ```rust
-  Effect::until_end_of_turn(
-      ObjectSelector::you(),
-      Modification::SpellCost(Arc::new(CostModification::reduce(
-          CostSubject::spells(CardPredicate::card_type(CardType::Artifact)),
-          1,
-      ))),
-  )
+  ```json
+  {
+    "effect": "ApplyContinuous",
+    "affected": {"Players": "You"},
+    "modification": {
+      "SpellCost": {
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"card_type": "Artifact"},
+          "origin": "Any"
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    },
+    "duration": "EndOfTurn"
+  }
   ```
 
   Both statics and records check the casting zone, spell predicate, and
-  `.when(condition)`. Conditions and dynamic amounts use the effect's
+  `"condition"`. Conditions and dynamic amounts use the effect's
   controller. The engine locks matching one-shot modifiers when it fixes the
   price (CR 601.2f) and spends them when casting completes. Live records
   expose the filter, origin, price change, floor, and condition through
   `ContinuousEffectData.description` and `.program`.
-- **Changes.** `CostModification::increase` and `reduce` accept a number or
-  `EffectValue` for generic mana and a `ManaCost` for colored and generic
-  pips. Negative values clamp to 0. Excess colored reduction spills over to
-  generic mana (CR 118.7c). Use `reduce_with_floor` to cap what that single
-  reduction removes. A cost already at or below the floor stays as is.
-  `CostModification::alternative` offers the payer a replacement cost on
-  matching equip abilities (CR 118.9). Kíli the Resourceful passes
-  `CostSubject::equip()` and `ManaCost::default()` for a `{0}` alternative.
-  Its `.when(condition)` checks for an enduring story and zero
-  `TurnCount::EquipActivations`. `CostModification::loyalty` adjusts
-  loyalty-ability costs (CR 606.5, Carth the Lion).
-- **Targets.** Use `.if_targets(target)` for a target-dependent reduction.
+- **Changes.** `CostChange::Increase` and `CostChange::Reduce` take a
+  `ManaAmount` — `{"Generic": <value>}` for a number or `EffectValue`, or
+  `{"Mana": "{...}"}` for colored and generic pips. Negative values clamp to 0.
+  Excess colored reduction spills over to generic mana (CR 118.7c). Set
+  `"minimum_mana"` on `Reduce` to cap what that single reduction removes; a cost
+  already at or below the floor stays as is. `{"Alternative": "{...}"}`
+  (`CostChange::Alternative`) offers the payer a replacement cost on matching
+  equip abilities (CR 118.9): Kíli the Resourceful pairs
+  `{"subject": "Activated", "ability": "Equip"}` with `{"Alternative": "{0}"}`,
+  and its `"condition"` checks for an enduring story and zero
+  `TurnCount::EquipActivations`. `{"Loyalty": <delta>}` (`CostChange::Loyalty`)
+  adjusts loyalty-ability costs (CR 606.5, Carth the Lion).
+- **Targets.** Set `"target"` on `CostModification` for a target-dependent
+  reduction.
   `CostTarget::This` matches abilities targeting the static's own permanent
   (Dwarven Mauler's `{2}` equip discount). `CostTarget::Matching { predicate,
   per_counter }` matches a chosen target of the spell or ability, scaling by
@@ -2879,39 +3070,44 @@ A `ManaRestriction::Only` admits a payment if any of its spending predicates
 matches (CR 106.6). Freya Crescent's mana pays for an Equipment spell or an
 equip ability (CR 702.6a).
 
-```rust
-ManaRestriction::only_predicates(
-    [
-        SpendPredicate::Spell(CardPredicate::subtype("Equipment")),
-        SpendPredicate::equip(),
-    ]
-    .into(),
-)
+```json
+{
+  "Only": [
+    {"Spell": {"subtype": "Equipment"}},
+    {"Activated": {"equip": true}}
+  ]
+}
 ```
 
-Use `SpendPredicate::activated(source)` for abilities of matching sources.
-The constructor checks that the predicate reads only the card types and
-subtypes captured at activation. Cargo Ship uses the same artifact predicate
-for spells and activation sources. [Card definitions](../managym/cards/data/fin.json)
+Use `{"Activated": {"source": <predicate>}}` for abilities of matching sources.
+Row validation
+([`rows.rs`](../managym/state/src/authoring/rows.rs)) rejects any
+`SpendPredicate::Activated` source predicate that reads fields beyond the card
+types and subtypes captured at activation, and rejects an empty
+`ManaRestriction::Only` list. Cargo Ship uses `{"card_type": "Artifact"}` for
+both `Spell` and `Activated` spending. [Card definitions](../managym/cards/data/fin.json)
 
-For simple subtype restrictions use `ManaRestriction::spell(["Angel"])`
-or `ManaRestriction::only(["Ally"], ["Ally"])` for both spells and abilities.
-These construct the canonical `CardPredicate::subtype(name)`. The policy's
-player columns represent four classes exactly (Lesson spells, Lesson or Shrine
-spells, Ally spells or abilities, and Powerstone mana). Other restrictions
-appear in `pooled_mana_classes` facts.
+For subtype restrictions, list `{"Spell": {"subtype": "Angel"}}` or both
+`{"Spell": {"subtype": "Ally"}}` and `{"Activated": {"source": {"subtype": "Ally"}}}`
+inside `Only`. The policy's player columns represent four classes exactly
+(Lesson spells, Lesson or Shrine spells, Ally spells or abilities, and
+Powerstone mana). Other restrictions appear in `pooled_mana_classes` facts.
 
 ### Phyrexian mana and life-for-mana substitution
 
-`ManaCost::parse` accepts monocolored Phyrexian mana symbols (`{W/P}`, `{U/P}`,
+`ManaCost` strings accept monocolored Phyrexian mana symbols (`{W/P}`, `{U/P}`,
 `{B/P}`, `{R/P}`, `{G/P}`, CR 107.4f), and `Modification::PayLifeForMana(color)`
 (carried by `StaticAbility::PlayerHas`) lets its controller pay 2 life for each mana symbol of that color in
 any cost. K'rrik, Son of Yawgmoth ([`managym/cards/data/c19.json`](../managym/cards/data/c19.json))
 uses both:
 
-```rust
-mana_cost: Some(ManaCost::parse("{4}{B/P}{B/P}{B/P}")),
-statics: vec![StaticAbility::controller_has(Modification::PayLifeForMana(Color::Black))],
+```json
+{
+  "mana_cost": "{4}{B/P}{B/P}{B/P}",
+  "statics": [
+    {"static": "PlayerHas", "modification": {"PayLifeForMana": "Black"}}
+  ]
+}
 ```
 
 K'rrik has mana value 7, is black, and contributes 3 to devotion to black even
@@ -2956,9 +3152,8 @@ up) and attack taxes; generic `{1}` and colorless `{C}` pips still require mana.
 
 ### Maximum hand size
 
-Use `Modification::MaxHandSize` in `StaticAbility::PlayerHas` (via
-`StaticAbility::controller_has` for `Actor::You`) on a permanent, or in a
-continuous effect on a player. The engine applies both in timestamp order
+Use `Modification::MaxHandSize` in `StaticAbility::PlayerHas` (omitting `"who"`
+for `"You"`) on a permanent, or in `Effect::ApplyContinuous` on a player. The engine applies both in timestamp order
 starting at seven. Necrodominance sets the limit to five, Inspired Idea adjusts
 a finite limit by −3, and Proft's Eidetic Memory makes it unlimited. A later
 setting establishes a new finite limit. The engine clamps the final finite
@@ -3132,23 +3327,31 @@ After entry, the token's attack link points to the chosen defender.
 Three types separate unconditional static prohibitions, duration-limited
 effects, and attacker-specific restrictions (CR 509.1b).
 
-```rust
+```jsonc
 // Falkenrath Forebear: "This creature can't block."
-StaticAbility::restriction(StaticScope::This, Restriction::CantBlock)
+{"static": "Restriction", "scope": "This", "kind": "CantBlock"}
 
 // Blood Hypnotist's trigger: "Target creature can't block this turn."
-Effect::until_end_of_turn(
-    ObjectSelector::Target(Some(Box::new(TargetSpec::creature()))),
-    Modification::Restriction(Restriction::CantBlock),
-)
+{
+  "effect": "ApplyContinuous",
+  "affected": {
+    "select": "Target",
+    "zones": ["Battlefield"],
+    "card_type": "Creature"
+  },
+  "modification": {"Restriction": "CantBlock"},
+  "duration": "EndOfTurn"
+}
 
 // Wanderlight Spirit: "This creature can block only creatures with flying."
-StaticAbility::BlockRestriction(BlockRestriction::CantBlock(
-    CardPredicate::excluding(CardPredicate::keyword(Keyword::Flying)),
-))
+{
+  "BlockRestriction": {
+    "CantBlock": {"none_of": [{"keyword": "flying"}]}
+  }
+}
 
 // Relentless X-ATM092: "This creature can't be blocked except by three or more creatures."
-StaticAbility::restriction(StaticScope::This, Restriction::MinBlockers(3))
+{"static": "Restriction", "scope": "This", "kind": {"MinBlockers": 3}}
 ```
 
 In this setup, Falkenrath Forebear is excluded from `eligible_blockers` and
@@ -3163,10 +3366,10 @@ X-ATM092 requires at least three blockers. Academy shows its threshold as
 
 | Meaning | Authoring form | Eligibility & permanent details |
 | --- | --- | --- |
-| Unconditional static "can't block" | `StaticAbility::restriction(scope, Restriction::CantBlock)` (or `StaticRestriction { ..., unless: Some(...) }`) | Evaluated through the shared restriction evaluator alongside effect records; excludes from `eligible_blockers` and reports `PermanentRestriction::CantBlock` (`source: None` for own static, source name for external statics such as Void Winnower). |
-| Duration-limited "can't block [duration]" | `Effect::ApplyContinuous` with `Modification::Restriction(Restriction::CantBlock)` | Shares the same `Restriction` type and evaluator until its `EffectDuration` expires; deduplicated per permanent in `permanent_details` so an own static plus a `Modification::Restriction(Restriction::CantBlock)` record emits one own `CantBlock` entry without hiding external sources. |
-| Minimum blocker count ("can't be blocked except by N or more creatures") | `StaticAbility::restriction(scope, Restriction::MinBlockers(n))` or `Modification::Restriction(Restriction::MinBlockers(n))` | `min_blockers_on` enforces the threshold in combat. `permanent_details` reports `PermanentRestriction::MinBlockers` with `amount: Some(n)` and names external static sources. Own statics and continuous restrictions have `source: None`. The continuous effect record carries its source and duration. Observation, `text_observation`, and Scene expose the printed definition and the active effect record. |
-| Attacker-specific "can't block [predicate]" | `StaticAbility::BlockRestriction(BlockRestriction::CantBlock(predicate))` with a nonempty `CardPredicate` | Checked per attacker–blocker pair only; leaves `eligible_blockers` and `PermanentRestriction::CantBlock` unchanged. |
+| Unconditional static "can't block" | `{"static": "Restriction", "scope": ..., "kind": "CantBlock"}` (with optional `"unless"`) | Evaluated through the shared restriction evaluator alongside effect records; excludes from `eligible_blockers` and reports `PermanentRestriction::CantBlock` (`source: None` for own static, source name for external statics such as Void Winnower). |
+| Duration-limited "can't block [duration]" | `Effect::ApplyContinuous` with `"modification": {"Restriction": "CantBlock"}` | Shares the same `Restriction` type and evaluator until its `EffectDuration` expires; deduplicated per permanent in `permanent_details` so an own static plus a `Modification::Restriction(Restriction::CantBlock)` record emits one own `CantBlock` entry without hiding external sources. |
+| Minimum blocker count ("can't be blocked except by N or more creatures") | `{"static": "Restriction", "scope": ..., "kind": {"MinBlockers": n}}` or `"modification": {"Restriction": {"MinBlockers": n}}` | `min_blockers_on` enforces the threshold in combat. `permanent_details` reports `PermanentRestriction::MinBlockers` with `amount: Some(n)` and names external static sources. Own statics and continuous restrictions have `source: None`. The continuous effect record carries its source and duration. Observation, `text_observation`, and Scene expose the printed definition and the active effect record. |
+| Attacker-specific "can't block [predicate]" | `{"BlockRestriction": {"CantBlock": <predicate>}}` with a nonempty `CardPredicate` | Checked per attacker–blocker pair only; leaves `eligible_blockers` and `PermanentRestriction::CantBlock` unchanged. |
 
 The catalog test rejects an empty `CardPredicate` in both
 `BlockRestriction::CantBlock` and `BlockRestriction::CantBeBlockedBy`.
