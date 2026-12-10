@@ -2933,6 +2933,12 @@ impl Game {
                         player: *player,
                         mode,
                     })
+                    .chain(
+                        candidates
+                            .iter()
+                            .any(|candidate| candidate.is_optional())
+                            .then_some(Action::Decline { player: *player }),
+                    )
                     .collect(),
                 focus: source_focus(),
             },
@@ -3971,6 +3977,21 @@ impl Game {
             }
             (Decision::OrderReplacement { .. }, Action::ChooseMode { mode, .. }) => {
                 self.apply_replacement_order(suspended, *mode)
+            }
+            (Decision::OrderReplacement { candidates, .. }, Action::Decline { .. })
+                if candidates.iter().any(|candidate| candidate.is_optional()) =>
+            {
+                let candidates = candidates.clone();
+                let mut suspended = suspended;
+                self.decline_optional_replacements(
+                    suspended
+                        .frame
+                        .batch
+                        .as_mut()
+                        .expect("retained event batch"),
+                    &candidates,
+                );
+                self.run_payment_frame(suspended.frame)
             }
             (
                 Decision::ChoosePaymentX {

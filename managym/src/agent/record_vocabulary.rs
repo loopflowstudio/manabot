@@ -302,6 +302,7 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     combat_phases: 1,
     end_steps: 1,
     flipped_coin: true,
+    created_tokens: true,
     plays_outside_hand: 1,
 };
 
@@ -837,7 +838,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         MultiplyTokens { multiplier: 2 },
         AddTokens { predicate: creature(), token: "token.spirit".into(), count: 1 },
-        ReplaceTokenCreation { predicate: creature(), token: "token.spirit".into() },
+        ReplaceTokenCreation {
+            predicate: creature(),
+            token: "token.spirit".into(),
+            copy_attached: true,
+            optional: true,
+            first_each_turn: true
+        },
         EntersAsCopy {
             on: EntryCopyScope::This(ObjectClause::creature()),
             exceptions: vec![CopyException::Nonlegendary],

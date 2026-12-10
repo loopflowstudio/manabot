@@ -64,6 +64,7 @@ player_history_facts! {
     FlippedCoin,
     SpellsCast,
     PlaysOutsideHand,
+    CreatedTokens,
 }
 
 impl PlayerHistoryFact {
@@ -503,6 +504,7 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
                 }
             }
             "entered_this_turn" if set => HistoryReads::ENTRY,
+            "first_each_turn" if set => PlayerHistoryFact::CreatedTokens.bit(HistoryTurn::ThisTurn),
             "from_battlefield_this_turn" | "put_into_graveyard_this_turn" if set => {
                 HistoryReads::GRAVEYARD_ARRIVAL
             }

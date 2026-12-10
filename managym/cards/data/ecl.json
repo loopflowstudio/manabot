@@ -5482,6 +5482,42 @@
     "text_box": "Each nonland permanent you control becomes a copy of target non-Aura permanent."
   },
   {
+    "key": "ecl.mirrormind_crown",
+    "scryfall_id": "00b44e41-828b-4da4-b625-92943b8989ac",
+    "name": "Mirrormind Crown",
+    "mana_cost": "{4}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "ReplaceTokenCreation",
+        "copy_attached": true,
+        "optional": true,
+        "first_each_turn": true
+      }
+    ],
+    "text_box": "As long as this Equipment is attached to a creature, the first time you would create one or more tokens each turn, you may instead create that many tokens that are copies of equipped creature.\nEquip {2}"
+  },
+  {
     "key": "ecl.mischievous_sneakling",
     "scryfall_id": "3b66fa00-2fa6-4060-9e7f-8e3fde6deb73",
     "name": "Mischievous Sneakling",

@@ -8754,3 +8754,145 @@ fn wanderbrine_preacher_gains_two_and_distracter_shrinks_when_tapped() {
     s.assert_life(0, 22);
     assert_eq!(pt_of(&s, giant), (0, 3));
 }
+
+/// Activate Mirrormind Crown's equip onto `host` and let it resolve.
+fn equip_crown(s: &mut Scenario, crown: PermanentId, host: PermanentId) {
+    activate(s, crown, 0);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(host)));
+    }
+    spend_colorless(s);
+    resolve_everything(s);
+}
+
+/// Cast a Dragon Fodder (two 1/1 Goblins) and resolve until it asks about a
+/// replacement, or until it is done.
+fn cast_fodder(s: &mut Scenario) {
+    let fodder = force_new_card_in_hand(s, 0, "Dragon Fodder");
+    cast_card(s, fodder);
+    spend_colorless(s);
+    pass_until(s, ActionSpaceKind::Priority);
+    resolve_top(s);
+}
+
+fn offers_decline(s: &Scenario) -> bool {
+    has_action(s, |a| matches!(a, Action::Decline { .. }))
+}
+
+fn apply_replacement(s: &mut Scenario, mode: usize) {
+    choose(
+        s,
+        |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode),
+    );
+}
+
+fn crown_scene(extra: &[&str]) -> (Scenario, PermanentId, PermanentId) {
+    let mut names = vec!["Mirrormind Crown", "Hill Giant", "Dragon Fodder"];
+    names.extend(extra);
+    let mut s = five_color_setup(&names);
+    let crown = s.force_permanent_on_battlefield(0, "Mirrormind Crown");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    (s, crown, giant)
+}
+
+#[test]
+fn mirrormind_crown_copies_the_equipped_creature_the_first_time_each_turn() {
+    let (mut s, crown, giant) = crown_scene(&[]);
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 2);
+    equip_crown(&mut s, crown, giant);
+
+    cast_fodder(&mut s);
+    assert!(offers_decline(&s));
+    apply_replacement(&mut s, 0);
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Goblin Token"), 0);
+    let giants = s.battlefield_permanents_named(0, "Hill Giant");
+    assert_eq!(giants.len(), 3);
+    // Copiable values only: the counters stay on the original.
+    for copy in giants.into_iter().filter(|&id| id != giant) {
+        assert_eq!(pt_of(&s, copy), (3, 3));
+    }
+
+    cast_fodder(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Goblin Token"), 2);
+    assert_eq!(battlefield_count(&s, 0, "Hill Giant"), 3);
+}
+
+#[test]
+fn mirrormind_crown_declined_creation_was_still_the_first_one() {
+    let (mut s, crown, giant) = crown_scene(&[]);
+    equip_crown(&mut s, crown, giant);
+
+    cast_fodder(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Goblin Token"), 2);
+
+    cast_fodder(&mut s);
+    assert!(!offers_decline(&s));
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Goblin Token"), 4);
+    assert_eq!(battlefield_count(&s, 0, "Hill Giant"), 1);
+}
+
+#[test]
+fn mirrormind_crown_ignores_tokens_made_before_it_was_attached() {
+    let (mut s, crown, giant) = crown_scene(&[]);
+    // Unattached, it replaces nothing.
+    cast_fodder(&mut s);
+    assert!(!offers_decline(&s));
+    resolve_everything(&mut s);
+
+    equip_crown(&mut s, crown, giant);
+    cast_fodder(&mut s);
+    assert!(!offers_decline(&s));
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Goblin Token"), 4);
+}
+
+#[test]
+fn mirrormind_crown_and_doubling_season_apply_in_either_order() {
+    for crown_first in [true, false] {
+        let (mut s, crown, giant) = crown_scene(&["Doubling Season"]);
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        equip_crown(&mut s, crown, giant);
+
+        cast_fodder(&mut s);
+        let labels = mode_labels(&s);
+        let copy = labels
+            .iter()
+            .position(|label| label.contains("equipped creature"))
+            .unwrap();
+        apply_replacement(&mut s, if crown_first { copy } else { 1 - copy });
+        if !crown_first {
+            // Doubled first; the Crown is then the only one left, and optional.
+            assert!(offers_decline(&s));
+            apply_replacement(&mut s, 0);
+        }
+        resolve_everything(&mut s);
+        assert_eq!(battlefield_count(&s, 0, "Hill Giant"), 5);
+        assert_eq!(battlefield_count(&s, 0, "Goblin Token"), 0);
+    }
+}
+
+#[test]
+fn mirrormind_crown_copies_have_the_creatures_enters_ability() {
+    let mut s = five_color_setup(&["Mirrormind Crown", "Elder Auntie", "Dragon Fodder"]);
+    let crown = s.force_permanent_on_battlefield(0, "Mirrormind Crown");
+    let auntie = s.force_permanent_on_battlefield(0, "Elder Auntie");
+    equip_crown(&mut s, crown, auntie);
+
+    cast_fodder(&mut s);
+    apply_replacement(&mut s, 0);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::OrderTriggers {
+            break;
+        }
+        s.step_action(0);
+    }
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Elder Auntie"), 3);
+    // Each copy's own entry trigger made one Goblin.
+    assert_eq!(battlefield_count(&s, 0, "Goblin Token"), 2);
+}

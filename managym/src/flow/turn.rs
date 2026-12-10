@@ -300,6 +300,9 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub plays_outside_hand: u16,
+    /// This player has created one or more tokens this turn (CR 111.1).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub created_tokens: bool,
 }
 
 impl PlayerTurnHistory {

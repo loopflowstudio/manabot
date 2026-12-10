@@ -423,6 +423,8 @@ def _turn_history(player: managym.Player) -> str:
         parts.append("proliferated")
     if history.flipped_coin:
         parts.append("flipped a coin")
+    if history.created_tokens:
+        parts.append("created a token")
     if count := history.plays_outside_hand:
         parts.append(
             f"played {count} land{'' if count == 1 else 's'} or spell{'' if count == 1 else 's'} from outside their hand"

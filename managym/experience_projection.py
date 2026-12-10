@@ -296,6 +296,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "surveilled": history.surveilled,
         "proliferated": history.proliferated,
         "flipped_coin": history.flipped_coin,
+        "created_tokens": history.created_tokens,
         "plays_outside_hand": history.plays_outside_hand,
         "plus_one_counters_put_on_creatures": history.plus_one_counters_put_on_creatures,
         "counters_put_on_creatures": history.counters_put_on_creatures,

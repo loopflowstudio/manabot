@@ -1538,10 +1538,31 @@ pub enum ReplacementEffect {
         token: String,
         count: i32,
     },
+    /// "If you would create one or more tokens, instead create that many"
+    /// of something else (CR 614.1a): the named `token`, or copies of the
+    /// creature this is attached to (CR 707.2).
     ReplaceTokenCreation {
         predicate: CardPredicate,
-        #[serde(rename = "token_name")]
+        #[author(default)]
+        #[serde(
+            rename = "token_name",
+            default,
+            skip_serializing_if = "String::is_empty"
+        )]
         token: String,
+        /// Copy the attached creature instead of creating `token`; with no
+        /// attached creature the replacement does not apply.
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        copy_attached: bool,
+        /// "You may instead": the affected player can decline (CR 616.1).
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        optional: bool,
+        /// "The first time you would create one or more tokens each turn."
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        first_each_turn: bool,
     },
     /// Apply a copy before other entry replacements (CR 614.12, 616.1c).
     /// `exceptions` become part

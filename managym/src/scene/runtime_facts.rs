@@ -297,6 +297,9 @@ fn player_history(
     if history.flipped_coin && reads.reads_player(FlippedCoin, when) {
         emit(vec![field("flipped_coin")], None);
     }
+    if history.created_tokens && reads.reads_player(CreatedTokens, when) {
+        emit(vec![field("created_tokens")], None);
+    }
     if history.bent != 0 && reads.reads_player(Bent, when) {
         for kind in Bending::ALL {
             if history.bent & kind as u8 != 0 {

@@ -1184,6 +1184,7 @@ class PlayerTurnHistory:
     surveilled: bool
     proliferated: bool
     flipped_coin: bool
+    created_tokens: bool
     plays_outside_hand: int
     plus_one_counters_put_on_creatures: int
     counters_put_on_creatures: int

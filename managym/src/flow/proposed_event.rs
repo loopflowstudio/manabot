@@ -900,6 +900,18 @@ impl ReplacementCandidate {
         }
     }
 
+    /// "You may instead": offered with a decline even when it is the only
+    /// replacement.
+    pub(crate) fn is_optional(&self) -> bool {
+        matches!(
+            self.effect,
+            CandidateEffect::Declared(ReplacementEffect::ReplaceTokenCreation {
+                optional: true,
+                ..
+            })
+        )
+    }
+
     pub(crate) fn description(&self) -> String {
         let effect = match &self.effect {
             CandidateEffect::Declared(effect) => effect,
@@ -1011,6 +1023,10 @@ impl ReplacementCandidate {
             ReplacementEffect::MultiplyTappedMana { multiplier, .. } => {
                 format!("Mana from tapped permanents is multiplied by {multiplier}")
             }
+            ReplacementEffect::ReplaceTokenCreation {
+                copy_attached: true,
+                ..
+            } => "Create copies of the equipped creature instead".into(),
             ReplacementEffect::ReplaceTokenCreation { token, .. } => {
                 let pack = default_content_pack();
                 let name = pack
@@ -1987,6 +2003,12 @@ impl Game {
                     for (source, extra) in added.as_deref().into_iter().flatten() {
                         entries.extend(self.allocate_tokens(source, *controller, *extra, entry));
                     }
+                    if !entries.is_empty() && !self.state.turn.history[controller.0].created_tokens
+                    {
+                        self.state
+                            .record_player(*controller, PlayerHistoryFact::CreatedTokens)
+                            .created_tokens = true;
+                    }
                     batch.events.splice(
                         member..=member,
                         entries
@@ -2204,7 +2226,7 @@ impl Game {
                     }
                     choice?
                 }
-                [candidate] => {
+                [candidate] if !candidate.is_optional() => {
                     self.apply_replacement(pending, candidate);
                     continue;
                 }
@@ -3416,6 +3438,21 @@ impl Game {
         &face.replacement_effects
     }
 
+    /// Decline every "you may instead" replacement of the proposal awaiting
+    /// an order; the others still apply.
+    pub(crate) fn decline_optional_replacements(
+        &mut self,
+        batch: &mut EventBatch,
+        candidates: &[ReplacementCandidate],
+    ) {
+        batch.events[batch.cursor].applied.extend(
+            candidates
+                .iter()
+                .filter(|candidate| candidate.is_optional())
+                .map(|candidate| candidate.identity),
+        );
+    }
+
     pub(crate) fn choose_replacement(
         &mut self,
         batch: &mut EventBatch,
@@ -3507,6 +3544,11 @@ impl Game {
                     Decision::EnterAsCopy {
                         replacement_index, ..
                     } => self.choose_entry_copy(batch, replacement_index, None),
+                    Decision::OrderReplacement { candidates, .. }
+                        if candidates.iter().all(ReplacementCandidate::is_optional) =>
+                    {
+                        self.decline_optional_replacements(batch, &candidates);
+                    }
                     _ => panic!("event requiring a choice needs a retained caller"),
                 },
             }
@@ -3907,6 +3949,16 @@ impl Game {
             } if *count > 0 => {
                 let applies = |source, _, effect: &ReplacementEffect| match effect {
                     ReplacementEffect::MultiplyTokens { .. } => true,
+                    ReplacementEffect::ReplaceTokenCreation {
+                        copy_attached,
+                        first_each_turn,
+                        ..
+                    } if (*copy_attached && self.attached_host(source).is_none())
+                        || (*first_each_turn
+                            && self.state.turn.history[controller.0].created_tokens) =>
+                    {
+                        false
+                    }
                     ReplacementEffect::AddTokens { predicate, .. }
                     | ReplacementEffect::ReplaceTokenCreation { predicate, .. } => self
                         .with_predicate_source(Asker::Source(source), predicate, |source| {
@@ -4766,11 +4818,27 @@ impl Game {
                 ProposedEvent::CreateTokens {
                     definition, added, ..
                 },
-                ReplacementEffect::ReplaceTokenCreation { token, predicate },
+                ReplacementEffect::ReplaceTokenCreation {
+                    token,
+                    predicate,
+                    copy_attached,
+                    ..
+                },
             ) => {
-                let replacement = TokenSource::Registered {
-                    key: token.clone(),
-                    base_pt: None,
+                let replacement = if *copy_attached {
+                    // Applicability required a host when this was collected.
+                    let Some(host) = self.attached_host(candidate.identity.source) else {
+                        return;
+                    };
+                    TokenSource::Copy {
+                        values: self.copiable_values(host),
+                        exceptions: Vec::new(),
+                    }
+                } else {
+                    TokenSource::Registered {
+                        key: token.clone(),
+                        base_pt: None,
+                    }
                 };
                 let asker = Asker::Source(candidate.identity.source);
                 for (source, _) in added.as_deref_mut().into_iter().flatten() {
@@ -6849,6 +6917,9 @@ mod tests {
         let event = batch.events[0].event.clone();
         let multiply = || ReplacementEffect::MultiplyTokens { multiplier: 2 };
         let replace = ReplacementEffect::ReplaceTokenCreation {
+            copy_attached: false,
+            optional: false,
+            first_each_turn: false,
             predicate: CardPredicate::default(),
             token: "token.soldier".into(),
         };
@@ -7441,6 +7512,9 @@ mod tests {
         let source_object = game.permanent_object(source).unwrap();
         game.state[source_object].replacement_effects =
             vec![ReplacementEffect::ReplaceTokenCreation {
+                copy_attached: false,
+                optional: false,
+                first_each_turn: false,
                 token: "token.frog".into(),
                 predicate: CardPredicate::card_type(CardType::Artifact),
             }];

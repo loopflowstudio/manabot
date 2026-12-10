@@ -516,6 +516,7 @@ impl TurnHistory {
                 warped_this_turn: _,
                 exhaust_abilities_activated: _,
                 equip_abilities_activated: _,
+                created_tokens: _,
             } = actual;
             if land_entered && !self.entry_seen[seat] {
                 return Err(format!(
@@ -538,6 +539,7 @@ impl TurnHistory {
             actual.warped_this_turn = false;
             actual.exhaust_abilities_activated = 0;
             actual.equip_abilities_activated = 0;
+            actual.created_tokens = false;
             equal(&format!("history[{seat}]"), &self.players[seat], &actual)?;
         }
         equal("casts", &self.casts, casts)

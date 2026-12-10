@@ -935,6 +935,9 @@ mod tests {
             ReplacementEffect::ReplaceTokenCreation {
                 predicate: CardPredicate::default(),
                 token: "token.goblin_1_1_r".into(),
+                copy_attached: false,
+                optional: false,
+                first_each_turn: false,
             },
             modify_counters(),
         ]);
