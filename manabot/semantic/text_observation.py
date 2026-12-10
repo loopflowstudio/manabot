@@ -630,6 +630,10 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "ProtectionFromEverything": "protection from everything",
         "ProtectionFromOpponents": "protection from opponents",
         "DoubleDamageReceived": "damage it would be dealt is doubled",
+        "CantAttackYou": "can't attack the effect's controller",
+        "CantBlockYourCreatures": (
+            "can't block creatures the effect's controller controls"
+        ),
         "LoseLandTypes": "loses all land types",
         "PhasedOut": "phased out (treated as though it doesn't exist)",
         "Control": "controlled by the effect’s controller",
@@ -696,7 +700,8 @@ class _Renderer:
             )
             self.names[item.stack_object_id] = label
             if item.object_id is not None:
-                self._alias(label, item.object_id)
+                # A spell's effects name it by stack id, as permanents do theirs.
+                self._alias(label, item.object_id, item.stack_object_id)
         for index, card in enumerate(self.state.agent_sideboard):
             self.names[card.candidate_id] = f"O{index + 1} ({card.name})"
 
@@ -1489,7 +1494,11 @@ class _Renderer:
         try:
             return self.objects[reference.object_id, reference.incarnation]
         except KeyError as error:
-            raise TextEncodingError("stale shared-effect incarnation") from error
+            if any(named == reference.object_id for named, _ in self.objects):
+                reason = "stale shared-effect incarnation"
+            else:
+                reason = "unresolved shared-effect object"
+            raise TextEncodingError(reason) from error
 
     def _shared_effect_lines(self) -> list[str]:
         lines: list[str] = []

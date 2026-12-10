@@ -1,6 +1,7 @@
 """Native representation proofs: visibility, complete choices and safe execution."""
 
 import ast
+from collections.abc import Callable
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -92,6 +93,11 @@ def test_every_native_decision_code_has_a_label() -> None:
             "CantLoseAndOpponentsCantWin",
             "can't lose the game and their opponents can't win the game",
         ),
+        ("CantAttackYou", "can't attack the effect's controller"),
+        (
+            "CantBlockYourCreatures",
+            "can't block creatures the effect's controller controls",
+        ),
     ],
 )
 def test_player_rule_effect_text_without_native_description(
@@ -100,6 +106,100 @@ def test_player_rule_effect_text_without_native_description(
     effect = managym.ContinuousEffect()
     effect.modification = modification
     assert effect_phrase(effect) == phrase
+
+
+# Modifications whose records always arrive with a native description.
+NATIVELY_DESCRIBED = frozenset(
+    """AddChosenCreatureType AddColors AddTypes CantCast Copy EntersWithCounters
+    GrantActivated GrantEmbalm GrantStatic GrantTriggered GraveyardInstead
+    LoyaltyAtInstantSpeed MaxHandSize ModifyDamage MultiplyTokens SetChosenColor
+    SetColors SetName SetTypes StateBasedActionDoesntApply""".split()
+)
+
+
+def test_every_modification_without_description_is_phrased() -> None:
+    """A new engine modification fails here until it is phrased or described."""
+    names = {
+        name.removeprefix("Modification::")
+        for _, name, *_ in managym.record_vocabulary()
+        if name.startswith("Modification::")
+    }
+    assert NATIVELY_DESCRIBED <= names
+    unphrased = set()
+    for name in names:
+        effect = managym.ContinuousEffect()
+        effect.modification = name
+        effect.power = effect.toughness = effect.amount = 0
+        try:
+            effect_phrase(effect)
+        except TextEncodingError:
+            unphrased.add(name)
+    assert unphrased == NATIVELY_DESCRIBED
+
+
+def test_damage_cant_be_prevented_reaches_text_in_the_extra_turn() -> None:
+    env = priority_root(("Alchemist's Gambit",), ("Mountain",) * 3)
+    # The card's own rules text says "can't be prevented", so wait for the effect.
+    decision = _play_until(env, ("(Alchemist's Gambit)",), "SHARED CONTINUOUS EFFECTS")
+    assert re.search(
+        r"^Effect 1: until end of turn: damage can't be prevented",
+        render_decision(decision.capture_json).text,
+        re.MULTILINE,
+    )
+
+
+def _advance_quietly(
+    env: managym.Env, until: Callable[[TextDecision], bool]
+) -> TextDecision:
+    """Pay, pass and decline until `until` holds for the offered decision."""
+    for _ in range(80):
+        decision = capture_text_decision(env)
+        if until(decision):
+            return decision
+        index = next(
+            (
+                i
+                for i, action in enumerate(decision.actions)
+                if action.description.startswith(("Pay", "Pass", "Do not", "Decline"))
+            ),
+            0,
+        )
+        submit_response(env, decision, decision.actions[index].reference)
+    raise AssertionError("the awaited decision was never offered")
+
+
+def test_summon_fenrir_counter_effect_names_the_creature_spell() -> None:
+    env = priority_root(
+        ("Summon: Fenrir", "Gray Ogre"), ("Forest",) * 5 + ("Mountain",) * 3
+    )
+    _choose(env, "(Summon: Fenrir)")
+
+    def chapter_two_waiting(decision: TextDecision) -> bool:
+        return (
+            "lore counters 2" in decision.text
+            and not env.observation_for_player(0).stack_objects
+            and any("(Gray Ogre)" in a.description for a in decision.actions)
+        )
+
+    _advance_quietly(env, chapter_two_waiting)
+    _choose(env, "(Gray Ogre)")
+    decision = _advance_quietly(env, lambda d: "Effect 1:" in d.text)
+    assert render_decision(decision.capture_json).text == decision.text
+    [line] = [x for x in decision.text.splitlines() if x.startswith("Effect 1:")]
+    assert "plus_one_plus_one counters: 1" in line
+    assert "affects S1 (Gray Ogre)" in line
+
+    payload = json.loads(decision.capture_json)
+    state = payload["observation"]["viewer_state"]
+    link = payload["objects"][str(state["stack_objects"][0]["card"]["id"])]
+    link["incarnation"] += 1
+    with pytest.raises(TextEncodingError, match="stale shared-effect incarnation"):
+        render_decision(_redigest(payload))
+    payload = json.loads(decision.capture_json)
+    state = payload["observation"]["viewer_state"]
+    state["shared_effects"][0]["members"][0]["target"]["object_id"] = 999_999
+    with pytest.raises(TextEncodingError, match="unresolved shared-effect object"):
+        render_decision(_redigest(payload))
 
 
 def test_every_native_continuation_stage_is_admitted() -> None:

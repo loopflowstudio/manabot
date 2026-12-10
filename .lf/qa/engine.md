@@ -15,6 +15,9 @@
   `ManaPayment` modes, with at most 60-card decks, and render
   `manabot.semantic.text_observation.capture_text_decision` every few steps:
   card tests never render it, and the renderer fails closed on unread wording.
+  For a renderer change, also render each capture with
+  `git show <base>:manabot/semantic/text_observation.py` loaded as a module:
+  the base must fail where fixed and match byte for byte elsewhere.
 - Check Python bindings quickly without linking: `cargo check --manifest-path managym/Cargo.toml -p managym --features python`.
 - Rebuild the release Python extension from `managym/` and install the matching `.so` atomically (`mv`) to avoid macOS codesign `SIGKILL`:
   ```sh
