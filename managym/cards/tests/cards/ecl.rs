@@ -30,7 +30,7 @@ use managym::{
         zone::ZoneType,
     },
     state::{
-        game_object::{ObjectId, ObjectKind, PermanentId, PlayerId, Target},
+        game_object::{AttachmentTarget, ObjectId, ObjectKind, PermanentId, PlayerId, Target},
         mana::{Color, Mana},
         payment::{How, Toward},
         permanent::CounterKind,
@@ -9736,4 +9736,879 @@ fn foraging_wickermaw_filters_mana_for_a_spell() {
         s.game().characteristics(wickermaw).colors,
         [Color::Red].into()
     );
+}
+
+// ── Oracle rulings ────────────────────────────────────────────────────────────
+
+fn cast_new(s: &mut Scenario, player: usize, name: &str) -> ObjectId {
+    let card = force_new_card_in_hand(s, player, name);
+    cast_card(s, card);
+    card
+}
+
+fn spells_and_abilities(s: &Scenario) -> usize {
+    s.game().state.stack_objects.len()
+}
+
+/// Move `name` onto player 0's battlefield and stop at its first card choice.
+fn enter_until_selection(s: &mut Scenario, name: &str) {
+    let card = library_card(s, 0, name);
+    move_card(s, card, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    pass_until(s, ActionSpaceKind::LookAndSelect);
+}
+
+/// A card in a library with {X} in its cost has X = 0 for its mana value.
+#[test]
+fn x_is_zero_in_a_library_cards_mana_value() {
+    let mut s = five_color_setup(&["Ajani, Outland Chaperone", "Triceraton Commander"]);
+    let ajani = s.force_permanent_on_battlefield(0, "Ajani, Outland Chaperone");
+    set_counters(&mut s, ajani, CounterKind::Loyalty, 8);
+    let top = pin_top(&mut s, &["Triceraton Commander"])[0];
+    activate(&mut s, ajani, 2);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    // {X}{X}{W}{W} is mana value 2.
+    assert!(offered_cards(&s).contains(&top));
+}
+
+/// An Aura entering this way chooses its host without targeting, so hexproof
+/// doesn't protect, and nothing entering beside it can be chosen.
+#[test]
+fn aurora_auras_enchant_only_what_is_already_there() {
+    let mut s = five_color_setup(&["Aurora Awakener", "Pacifism", "Gray Ogre", "Savannah Lions"]);
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        theirs,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+    );
+    s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let top = pin_top(&mut s, &["Pacifism", "Gray Ogre"]);
+    enter_until_selection(&mut s, "Aurora Awakener");
+    select_card(&mut s, top[0]);
+    select_card(&mut s, top[1]);
+    // Their hexproof Ogre, the Lions and Aurora; not the entering Ogre.
+    assert_eq!(offered_targets(&s).len(), 3);
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    resolve_everything(&mut s);
+    let aura = s.battlefield_permanents_named(0, "Pacifism")[0];
+    let host = s.game().state.permanents[aura]
+        .as_ref()
+        .unwrap()
+        .attached_to;
+    let ogre = card_of(&s, theirs);
+    assert!(matches!(host, Some(AttachmentTarget::Permanent(id)) if id == ogre));
+}
+
+/// X is read once, as Aurora's trigger resolves: a new color arriving with a
+/// revealed permanent reveals nothing more.
+#[test]
+fn aurora_reads_its_color_count_once() {
+    let mut s = five_color_setup(&["Aurora Awakener", "Savannah Lions", "Gray Ogre"]);
+    let top = pin_top(&mut s, &["Savannah Lions", "Gray Ogre"]);
+    enter_until_selection(&mut s, "Aurora Awakener");
+    assert_eq!(offered_cards(&s), [top[0]], "green alone reveals one");
+    select_card(&mut s, top[0]);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Library));
+}
+
+/// A free cast through a dream counter can still pay a kicker.
+#[test]
+fn a_free_cast_may_still_pay_additional_costs() {
+    let mut s = five_color_unfunded_setup(&["Goliath Daydreamer", "Burst Lightning"]);
+    let giant = s.force_permanent_on_battlefield(0, "Goliath Daydreamer");
+    clear_summoning_sickness(&mut s, giant);
+    let burst = force_new_card_in_hand(&mut s, 0, "Burst Lightning");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, burst);
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.game().state.players[1].life, 18);
+
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, giant);
+    s.set_player_mana_pool(0, "RRRR");
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.game().state.players[1].life, 14, "kicked for four");
+}
+
+/// An {X} spell cast without paying its mana cost has X = 0.
+#[test]
+fn a_free_cast_chooses_zero_for_x() {
+    let mut s = five_color_setup(&[
+        "Maralen, Fae Ascendant",
+        "Goblin Negotiation",
+        "Gray Ogre",
+        "Llanowar Elves",
+    ]);
+    let top = pin_library_top(&mut s, 1, &["Goblin Negotiation", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_until_target(&mut s, "Maralen, Fae Ascendant");
+    target_opponent(&mut s);
+    resolve_everything(&mut s);
+    // {X}{R}{R} is mana value 2 in exile; Maralen alone allows only 1.
+    let spell = now(&s, top[0]);
+    assert!(!castable(&mut s, spell));
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let spell = now(&s, top[0]);
+    assert!(castable(&mut s, spell));
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(
+        !offer_labels(&s)
+            .iter()
+            .any(|label| label.starts_with("X =")),
+        "no X to choose"
+    );
+    resolve_everything(&mut s);
+    assert_eq!(s.game().state.permanents[ogre].as_ref().unwrap().damage, 0);
+}
+
+/// Bre's intervening "if": without life gained as the end step starts, nothing
+/// triggers.
+#[test]
+fn bre_does_not_trigger_without_life_gained() {
+    let mut s = five_color_setup(&["Bre of Clan Stoutarm", "Savannah Lions"]);
+    s.force_permanent_on_battlefield(0, "Bre of Clan Stoutarm");
+    let size = library(&s, 0).len();
+    s.advance_to_step(StepKind::End);
+    assert_eq!(spells_and_abilities(&s), 0);
+    assert!(s.game().state.pending_triggers.is_empty());
+    assert_eq!(library(&s, 0).len(), size);
+}
+
+/// Behold two works with one creature chosen and one card revealed, or two
+/// revealed cards.
+#[test]
+fn celestial_reunion_beholds_from_hand_and_battlefield() {
+    for in_play in [0, 1] {
+        let mut s = five_color_setup(&["Celestial Reunion", "Llanowar Elves"]);
+        if in_play == 1 {
+            s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        }
+        for _ in in_play..2 {
+            force_new_card_in_hand(&mut s, 0, "Llanowar Elves");
+        }
+        cast_new(&mut s, 0, "Celestial Reunion");
+        choose_mode(&mut s, 0);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        let elf = offer_labels(&s)
+            .iter()
+            .position(|label| label.contains("Elf"))
+            .unwrap();
+        choose_mode(&mut s, elf);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        pay_rest(&mut s);
+        assert_eq!(top_spell(&s).spent.creature_type(), Some("Elf"));
+    }
+}
+
+/// Celestial Reunion beholds creatures only: Kindred cards don't count.
+#[test]
+fn celestial_reunion_cannot_behold_kindred() {
+    let mut s = five_color_setup(&["Celestial Reunion", "Clachan Festival", "Boggart Mischief"]);
+    force_new_card_in_hand(&mut s, 0, "Boggart Mischief");
+    force_new_card_in_hand(&mut s, 0, "Boggart Mischief");
+    s.force_permanent_on_battlefield(0, "Clachan Festival");
+    s.force_permanent_on_battlefield(0, "Clachan Festival");
+    cast_new(&mut s, 0, "Celestial Reunion");
+    choose_mode(&mut s, 0);
+    assert!(!has_action(&s, |a| matches!(a, Action::PayCost { .. })));
+}
+
+/// The creature spell resolves even if Dawnhand Dissident leaves after the
+/// casting starts, and it keeps creature timing.
+#[test]
+fn dawnhand_dissident_spells_keep_their_timing_and_survive_it_leaving() {
+    let mut s = five_color_setup(&["Dawnhand Dissident", "Wall of Stone", "Savannah Lions"]);
+    let dissident = s.force_permanent_on_battlefield(0, "Dawnhand Dissident");
+    let wall = s.force_permanent_on_battlefield(0, "Wall of Stone");
+    clear_summoning_sickness(&mut s, dissident);
+    let mine = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    activate(&mut s, dissident, 1);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(mine)));
+    let holder = card_of(&s, wall);
+    select_card(&mut s, holder);
+    resolve_everything(&mut s);
+    set_counters(&mut s, wall, CounterKind::Charge, 3);
+    let mine = now(&s, mine);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(0, "W");
+    assert!(!castable(&mut s, mine), "not on an opponent's turn");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, mine);
+    spend_colorless(&mut s);
+    let dissident_card = card_of(&s, dissident);
+    move_card(&mut s, dissident_card, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Savannah Lions"), 1);
+}
+
+/// Cost reductions never change a spell's mana value, and generic reductions
+/// leave colored mana to be paid.
+#[test]
+fn doran_reduces_only_generic_and_keeps_the_mana_value() {
+    let mut s = five_color_unfunded_setup(&["Doran, Besieged by Time", "Wall of Stone"]);
+    s.force_permanent_on_battlefield(0, "Doran, Besieged by Time");
+    let wall = force_new_card_in_hand(&mut s, 0, "Wall of Stone");
+    s.set_player_mana_pool(0, "R");
+    assert!(!castable(&mut s, wall), "{{R}}{{R}} is still owed");
+    s.set_player_mana_pool(0, "RR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, wall);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    let wall = s.battlefield_permanents_named(0, "Wall of Stone")[0];
+    assert_eq!(crate::support::inspect::observed(&s, wall).mana_value(), 3);
+}
+
+/// Doran's X is fixed as the ability resolves.
+#[test]
+fn doran_reads_the_difference_once() {
+    let mut s = five_color_setup(&["Doran, Besieged by Time", "Reckless Ransacking"]);
+    let doran = s.force_permanent_on_battlefield(0, "Doran, Besieged by Time");
+    clear_summoning_sickness(&mut s, doran);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, doran);
+    resolve_everything(&mut s);
+    assert_eq!(pt_of(&s, doran), (5, 10));
+    // A later change to the difference leaves the bonus alone.
+    s.set_player_mana_pool(0, "RR");
+    cast_at_and_resolve(&mut s, "Reckless Ransacking", Target::Permanent(doran));
+    assert_eq!(pt_of(&s, doran), (8, 12));
+}
+
+/// Dream Harvest's free casts may still pay a kicker.
+#[test]
+fn dream_harvest_casts_may_pay_additional_costs() {
+    let mut s = five_color_unfunded_setup(&["Dream Harvest", "Burst Lightning", "Hill Giant"]);
+    let top = pin_library_top(&mut s, 1, &["Burst Lightning", "Hill Giant", "Hill Giant"]);
+    let harvest = force_new_card_in_hand(&mut s, 0, "Dream Harvest");
+    s.set_player_mana_pool(0, "UUUUUUU");
+    cast_card(&mut s, harvest);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    s.set_player_mana_pool(0, "RRRR");
+    let burst = now(&s, top[0]);
+    assert!(castable(&mut s, burst));
+    cast_card(&mut s, burst);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.game().state.players[1].life, 16);
+}
+
+/// Eclipsed Realms' mana activates abilities of chosen-type cards in the
+/// graveyard.
+#[test]
+fn eclipsed_realms_mana_activates_a_kinsmans_graveyard_ability() {
+    let mut s = five_color_unfunded_setup(&["Eclipsed Realms", "Stoic Grove-Guide"]);
+    let guide = plant_in_graveyard(&mut s, 0, "Stoic Grove-Guide");
+    let realms = force_new_card_in_hand(&mut s, 0, "Eclipsed Realms");
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == realms),
+    );
+    choose_entry_value(&mut s, "Elf");
+    settle(&mut s);
+    // {1}{B/G}: the Realms must supply one of them.
+    activate_card(&mut s, guide, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Elf Token"), 1);
+}
+
+/// A land exiled by End-Blaze Epiphany is played only with ordinary land
+/// timing.
+#[test]
+fn end_blaze_epiphany_cards_keep_their_timing() {
+    let mut s = five_color_setup(&["End-Blaze Epiphany", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let top = pin_top(&mut s, &["Forest", "Forest", "Forest"]);
+    cast_new(&mut s, 0, "End-Blaze Epiphany");
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, top[0]);
+    resolve_everything(&mut s);
+    let land = now(&s, top[0]);
+    assert!(crate::support::inspect::can_play_land(&s, land));
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    assert!(!crate::support::inspect::can_play_land(&s, land));
+}
+
+/// Gathering Stone's reveal is optional even for a chosen-type card, and the
+/// card may then go to the graveyard.
+#[test]
+fn gathering_stone_may_bin_a_chosen_type_card_unrevealed() {
+    let mut s = five_color_setup(&["Gathering Stone", "Llanowar Elves"]);
+    let top = pin_top(&mut s, &["Llanowar Elves"])[0];
+    cast_new(&mut s, 0, "Gathering Stone");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Elf");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    select_card(&mut s, top);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Graveyard));
+}
+
+/// Gathering Stone discounts only generic mana.
+#[test]
+fn gathering_stone_discounts_only_generic_mana() {
+    let mut s = five_color_unfunded_setup(&["Gathering Stone", "Llanowar Elves", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "CCCC");
+    cast_new(&mut s, 0, "Gathering Stone");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Elf");
+    settle(&mut s);
+    let elf = force_new_card_in_hand(&mut s, 0, "Llanowar Elves");
+    s.set_player_mana_pool(0, "");
+    assert!(!castable(&mut s, elf), "{{G}} is still owed");
+}
+
+/// Glen Elendra's Answer leaves mana abilities and later spells alone.
+#[test]
+fn glen_elendras_answer_stops_nothing_that_comes_later() {
+    let mut s = five_color_setup(&["Glen Elendra's Answer", "Lightning Bolt", "Llanowar Elves"]);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    clear_summoning_sickness(&mut s, elves);
+    // A mana ability never reaches the stack, so there is nothing to target.
+    s.allow_priority_floats();
+    tap_for_mana(&mut s, elves);
+    assert!(tapped(&s, elves));
+    assert_eq!(spells_and_abilities(&s), 0);
+    cast_new(&mut s, 0, "Glen Elendra's Answer");
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Faerie Token"), 0);
+    cast_new(&mut s, 0, "Lightning Bolt");
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.game().state.players[1].life, 17);
+}
+
+/// An opponent's triggered ability is countered.
+#[test]
+fn glen_elendras_answer_counters_a_triggered_ability() {
+    let mut s = five_color_setup(&["Glen Elendra's Answer", "Wall of Omens"]);
+    cast_new(&mut s, 0, "Wall of Omens");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(spells_and_abilities(&s), 1, "the entry trigger");
+    let cards = hand(&s, 0).len();
+    let answer = force_new_card_in_hand(&mut s, 1, "Glen Elendra's Answer");
+    s.pass_priority();
+    cast_card(&mut s, answer);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(hand(&s, 0).len(), cards);
+}
+
+/// A counterspell may target Glen Elendra's Answer: it isn't countered, and
+/// the counterspell's other effects happen.
+#[test]
+fn countering_glen_elendras_answer_still_does_the_rest() {
+    let mut s = five_color_setup(&["Glen Elendra's Answer", "Refute"]);
+    cast_new(&mut s, 0, "Glen Elendra's Answer");
+    pay_rest(&mut s);
+    let answer = top_spell(&s).object;
+    let refute = force_new_card_in_hand(&mut s, 0, "Refute");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, refute);
+    assert!(s.choose_target(Target::StackSpell(answer)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(
+        s.game().state.suspended_decision.is_some(),
+        "Refute still draws and discards"
+    );
+    s.step_action(0);
+    assert_eq!(spells_and_abilities(&s), 1, "the Answer is still there");
+}
+
+/// The dream-counter cast happens during the attack trigger, ignoring sorcery
+/// timing.
+#[test]
+fn goliath_daydreamer_casts_a_sorcery_while_attacking() {
+    let mut s = five_color_setup(&["Goliath Daydreamer", "Divination"]);
+    let giant = s.force_permanent_on_battlefield(0, "Goliath Daydreamer");
+    clear_summoning_sickness(&mut s, giant);
+    cast_new(&mut s, 0, "Divination");
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, giant);
+    let size = library(&s, 0).len();
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    resolve_everything(&mut s);
+    assert_eq!(library(&s, 0).len(), size - 2);
+    assert_eq!(s.current_step(), StepKind::DeclareAttackers);
+}
+
+/// A spell that exiles itself gets no dream counter.
+#[test]
+fn goliath_daydreamer_ignores_a_self_exiling_spell() {
+    let mut s = five_color_setup(&["Goliath Daydreamer", "Retrieve"]);
+    s.force_permanent_on_battlefield(0, "Goliath Daydreamer");
+    let retrieve = cast_new(&mut s, 0, "Retrieve");
+    for _ in 0..2 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+    }
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    let exiled = now(&s, retrieve);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    assert!(s
+        .game()
+        .state
+        .object_counters
+        .get(&exiled)
+        .is_none_or(|counters| counters.get(CounterKind::Dream) == 0));
+}
+
+/// Tap Kirol's two helpers and copy the one triggered ability on the stack.
+fn kirol_scene(extra: &[&str]) -> (Scenario, PermanentId) {
+    let mut names = vec!["Kirol, Attentive First-Year", "Gray Ogre"];
+    names.extend(extra);
+    let mut s = five_color_setup(&names);
+    let kirol = s.force_permanent_on_battlefield(0, "Kirol, Attentive First-Year");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    (s, kirol)
+}
+
+/// A trigger placed as player 0 passed leaves the opponent with priority.
+fn give_back_priority(s: &mut Scenario) {
+    if s.action_space().player == Some(PlayerId(1)) {
+        s.pass_priority();
+    }
+}
+
+/// Activate Kirol, tapping whichever two creatures are offered first.
+fn copy_with_kirol(s: &mut Scenario, kirol: PermanentId) {
+    activate(s, kirol, 0);
+    // The one triggered ability on the stack.
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        s.step_action(0);
+    }
+    for _ in 0..4 {
+        if s.game().pending_choice.is_none() {
+            break;
+        }
+        choose(s, |a| matches!(a, Action::SelectCard { .. }));
+    }
+}
+
+/// Both a triggered ability and Kirol's copy of it are linked to the leaves
+/// ability: every exiled card returns.
+#[test]
+fn kirol_copies_stay_linked() {
+    let (mut s, kirol) = kirol_scene(&["Liminal Hold", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let hold = enter_until_target(&mut s, "Liminal Hold");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    give_back_priority(&mut s);
+    copy_with_kirol(&mut s, kirol);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(giant)), "new target");
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 1, "Gray Ogre"), 0);
+    assert_eq!(battlefield_count(&s, 1, "Hill Giant"), 0);
+    move_and_settle(&mut s, hold, ZoneType::Graveyard);
+    assert_eq!(battlefield_count(&s, 1, "Gray Ogre"), 1);
+    assert_eq!(battlefield_count(&s, 1, "Hill Giant"), 1);
+}
+
+/// A copy of a modal trigger keeps the mode.
+#[test]
+fn kirol_copies_keep_the_mode() {
+    let (mut s, kirol) = kirol_scene(&["Glamermite", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = library_card(&s, 0, "Glamermite");
+    move_card(&mut s, card, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    give_back_priority(&mut s);
+    copy_with_kirol(&mut s, kirol);
+    resolve_top(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert!(tapped(&s, giant) && tapped(&s, ogre), "both tap");
+}
+
+/// A copy makes its own resolution-time choices.
+#[test]
+fn kirol_copies_choose_again_as_they_resolve() {
+    let (mut s, kirol) = kirol_scene(&["Silvergill Peddler"]);
+    let peddler = s.force_permanent_on_battlefield(0, "Silvergill Peddler");
+    clear_hand(&mut s, 0);
+    tap_by_attacking(&mut s, peddler);
+    copy_with_kirol(&mut s, kirol);
+    resolve_top(&mut s);
+    let hand_before = hand(&s, 0).len();
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(hand(&s, 0).len(), hand_before);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 2);
+}
+
+/// A copied divided-damage trigger keeps its division and number of targets.
+#[test]
+fn kirol_copies_keep_the_division() {
+    let (mut s, kirol) = kirol_scene(&["Gandalf, Spark Starter"]);
+    enter_until_target(&mut s, "Gandalf, Spark Starter");
+    target_opponent(&mut s);
+    while s.action_space().kind != ActionSpaceKind::Priority {
+        if has_action(&s, |a| matches!(a, Action::Decline { .. })) {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        } else {
+            s.step_action(s.action_space().actions.len() - 1);
+        }
+    }
+    give_back_priority(&mut s);
+    copy_with_kirol(&mut s, kirol);
+    resolve_top(&mut s);
+    resolve_everything_keeping_targets(&mut s);
+    assert_eq!(s.game().state.players[1].life, 14);
+}
+
+/// The copy of a triggered ability has the same source.
+#[test]
+fn kirol_copies_keep_the_source() {
+    let (mut s, kirol) = kirol_scene(&["Wall of Omens"]);
+    cast_new(&mut s, 0, "Wall of Omens");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    let source = |s: &Scenario, index: usize| match &s.game().state.stack_objects[index] {
+        managym::state::stack_object::StackObject::TriggeredAbility(ability) => {
+            ability.source_object()
+        }
+        other => panic!("expected a triggered ability, got {other:?}"),
+    };
+    let original = source(&s, 0);
+    copy_with_kirol(&mut s, kirol);
+    resolve_top(&mut s);
+    assert_eq!(spells_and_abilities(&s), 2);
+    assert_eq!(source(&s, 1), original);
+}
+
+/// Maralen entering beside other Elves and Faeries triggers for each.
+#[test]
+fn maralen_triggers_for_each_kinsman_entering_with_her() {
+    let mut s = five_color_setup(&[
+        "Rise of the Dark Realms",
+        "Maralen, Fae Ascendant",
+        "Llanowar Elves",
+    ]);
+    plant_in_graveyard(&mut s, 0, "Maralen, Fae Ascendant");
+    plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    let size = library(&s, 1).len();
+    cast_new(&mut s, 0, "Rise of the Dark Realms");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    for _ in 0..8 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => target_opponent(&mut s),
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            _ if !s.game().state.stack_objects.is_empty() => s.pass_priority(),
+            _ if !s.game().state.pending_triggers.is_empty() => s.pass_priority(),
+            _ => break,
+        }
+    }
+    assert_eq!(library(&s, 1).len(), size - 4);
+}
+
+/// Meek Attack's delayed sacrifice ignores a creature that left and came back.
+#[test]
+fn meek_attack_does_not_sacrifice_a_returned_creature() {
+    let mut s = five_color_setup(&["Meek Attack", "Savannah Lions"]);
+    let meek = s.force_permanent_on_battlefield(0, "Meek Attack");
+    let lions = force_new_card_in_hand(&mut s, 0, "Savannah Lions");
+    activate(&mut s, meek, 0);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    resolve_top(&mut s);
+    select_card(&mut s, lions);
+    resolve_everything(&mut s);
+    let lions = now(&s, lions);
+    let graveyard = move_card(&mut s, lions, ZoneType::Graveyard);
+    move_and_settle(&mut s, graveyard, ZoneType::Battlefield);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(battlefield_count(&s, 0, "Savannah Lions"), 1);
+}
+
+/// Copying a creature token copies what the token was created with.
+#[test]
+fn mirrormind_crown_copies_a_token() {
+    let (mut s, crown, _) = crown_scene(&[]);
+    cast_fodder(&mut s);
+    resolve_everything(&mut s);
+    let goblin = s.battlefield_permanents_named(0, "Goblin Token")[0];
+    set_counters(&mut s, goblin, CounterKind::PlusOnePlusOne, 2);
+    equip_crown(&mut s, crown, goblin);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "RR");
+    cast_fodder(&mut s);
+    apply_replacement(&mut s, 0);
+    resolve_everything(&mut s);
+    let goblins = s.battlefield_permanents_named(0, "Goblin Token");
+    assert_eq!(goblins.len(), 4);
+    for copy in goblins.into_iter().filter(|&id| id != goblin) {
+        assert_eq!(pt_of(&s, copy), (1, 1));
+    }
+}
+
+/// Copying a creature that is itself a copy makes what it copied.
+#[test]
+fn mirrormind_crown_copies_what_a_clone_copied() {
+    let (mut s, crown, giant) = crown_scene(&["Clone"]);
+    let clone = crate::support::play::cast_clone_as(&mut s, giant);
+    let clone = now(&s, clone);
+    let clone = s.game().state.permanent_of(clone).unwrap();
+    equip_crown(&mut s, crown, clone);
+    cast_fodder(&mut s);
+    apply_replacement(&mut s, 0);
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Hill Giant"), 4);
+}
+
+/// Oko's grant outlasts Oko.
+#[test]
+fn oko_grant_outlasts_oko() {
+    let mut s = five_color_setup(&["Oko, Lorwyn Liege", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let oko = s.force_permanent_on_battlefield(0, "Oko, Lorwyn Liege");
+    activate(&mut s, oko, 0);
+    choose_and_pay(&mut s, Target::Permanent(ogre));
+    resolve_everything(&mut s);
+    let card = card_of(&s, oko);
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(s
+        .game()
+        .characteristics(ogre)
+        .creature_types
+        .contains("Elf"));
+}
+
+/// Personify drops Auras into the graveyard, leaves Equipment behind, and
+/// removes counters.
+#[test]
+fn personify_sheds_auras_equipment_and_counters() {
+    let mut s = five_color_setup(&["Personify", "Gray Ogre", "Mirrormind Crown", "Pacifism"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let crown = s.force_permanent_on_battlefield(0, "Mirrormind Crown");
+    equip_crown(&mut s, crown, ogre);
+    cast_new(&mut s, 0, "Pacifism");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    cast_new(&mut s, 0, "Personify");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Pacifism"), 0);
+    assert_eq!(battlefield_count(&s, 0, "Mirrormind Crown"), 1);
+    assert_eq!(
+        s.game().state.permanents[crown]
+            .as_ref()
+            .unwrap()
+            .attached_to,
+        None
+    );
+    let returned = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert_eq!(pt_of(&s, returned), (2, 2));
+}
+
+/// A spell copy isn't cast: Guttersnipe sees only the original.
+#[test]
+fn a_spell_copy_is_not_cast() {
+    let (mut s, _) = conspire_a_bolt(&["Guttersnipe", "Gray Ogre"], 1, 1);
+    resolve_everything_keeping_targets(&mut s);
+    // Two from Guttersnipe once, three from each Bolt.
+    assert_eq!(s.game().state.players[1].life, 12);
+}
+
+/// Sanar's exiled sorcery keeps sorcery timing.
+#[test]
+fn sanar_exiled_cards_keep_their_timing() {
+    let mut s = five_color_setup(&["Sanar, Innovative First-Year", "Divination"]);
+    s.force_permanent_on_battlefield(0, "Sanar, Innovative First-Year");
+    next_first_main(&mut s);
+    let top = pin_top(&mut s, &["Divination"])[0];
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "UUU");
+    let card = now(&s, top);
+    assert!(castable(&mut s, card));
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "UUU");
+    assert!(!castable(&mut s, card));
+}
+
+/// Sanar counts colors once: casting an exiled card of a new color reveals
+/// nothing more.
+#[test]
+fn sanar_reads_its_color_count_once() {
+    let mut s = five_color_setup(&[
+        "Sanar, Innovative First-Year",
+        "Lightning Bolt",
+        "Savannah Lions",
+    ]);
+    s.force_permanent_on_battlefield(0, "Sanar, Innovative First-Year");
+    next_first_main(&mut s);
+    let top = pin_top(
+        &mut s,
+        &["Lightning Bolt", "Savannah Lions", "Lightning Bolt"],
+    );
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Library));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Library));
+}
+
+/// A Spinerock copy keeps the original target unless a new one is chosen.
+#[test]
+fn spinerock_tyrant_copy_may_keep_the_target() {
+    let mut s = five_color_setup(&["Spinerock Tyrant", "Lightning Bolt"]);
+    let mine = s.force_permanent_on_battlefield(0, "Spinerock Tyrant");
+    cast_new(&mut s, 0, "Lightning Bolt");
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    resolve_everything(&mut s);
+    assert_eq!(s.game().state.players[1].life, 14);
+    assert!(s.game().state.permanents[mine].is_some());
+}
+
+/// Taster's X is fixed as the trigger resolves: losing a Goblin mid-resolution
+/// doesn't change how many cards are revealed.
+#[test]
+fn taster_of_wares_reads_x_once() {
+    let mut s = five_color_setup(&["Taster of Wares", "Raging Goblin", "Gray Ogre"]);
+    clear_hand(&mut s, 1);
+    let cards: Vec<_> = (0..3)
+        .map(|_| force_new_card_in_hand(&mut s, 1, "Gray Ogre"))
+        .collect();
+    let goblin = s.force_permanent_on_battlefield(0, "Raging Goblin");
+    enter_until_target(&mut s, "Taster of Wares");
+    target_opponent(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, cards[0]);
+    let goblin = card_of(&s, goblin);
+    move_card(&mut s, goblin, ZoneType::Graveyard);
+    select_card(&mut s, cards[1]);
+    assert_eq!(offered_cards(&s).len(), 2);
+}
+
+/// A sorcery exiled by Taster of Wares keeps sorcery timing.
+#[test]
+fn taster_of_wares_cards_keep_their_timing() {
+    let mut s = five_color_setup(&["Taster of Wares", "Divination"]);
+    clear_hand(&mut s, 1);
+    let card = force_new_card_in_hand(&mut s, 1, "Divination");
+    enter_until_target(&mut s, "Taster of Wares");
+    target_opponent(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, card);
+    select_card(&mut s, card);
+    resolve_everything(&mut s);
+    let card = now(&s, card);
+    s.set_player_mana_pool(0, "UUU");
+    assert!(castable(&mut s, card));
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "UUU");
+    assert!(!castable(&mut s, card));
+}
+
+/// Colorless is not a color: a colorless creature gets no hexproof.
+#[test]
+fn tam_gives_colorless_creatures_nothing() {
+    let mut s = five_color_setup(&[
+        "Tam, Mindful First-Year",
+        "Foraging Wickermaw",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(1, "Tam, Mindful First-Year");
+    let wickermaw = s.force_permanent_on_battlefield(1, "Foraging Wickermaw");
+    cast_new(&mut s, 0, "Lightning Bolt");
+    assert!(offered_targets(&s).contains(&Target::Permanent(wickermaw)));
+}
+
+/// Twilight Diviner's token copies the card, not the counters it had gained.
+#[test]
+fn twilight_diviner_copies_printed_values_only() {
+    let mut s = five_color_setup(&["Twilight Diviner", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Twilight Diviner");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let giant = move_card(&mut s, giant, ZoneType::Battlefield);
+    let original = s.game().state.permanent_of(giant).unwrap();
+    set_counters(&mut s, original, CounterKind::PlusOnePlusOne, 2);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    resolve_everything(&mut s);
+    let giants = s.battlefield_permanents_named(0, "Hill Giant");
+    assert_eq!(giants.len(), 2);
+    for copy in giants.into_iter().filter(|&id| id != original) {
+        assert_eq!(pt_of(&s, copy), (3, 3));
+    }
+}
+
+/// The token's own enters ability triggers.
+#[test]
+fn twilight_diviner_token_has_the_enters_ability() {
+    let mut s = five_color_setup(&["Twilight Diviner", "Elder Auntie"]);
+    s.force_permanent_on_battlefield(0, "Twilight Diviner");
+    let auntie = plant_in_graveyard(&mut s, 0, "Elder Auntie");
+    move_card(&mut s, auntie, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        }
+    }
+    s.pass_priority();
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Elder Auntie"), 2);
+    assert_eq!(battlefield_count(&s, 0, "Goblin Token"), 2);
 }
