@@ -460,6 +460,11 @@ fn countered_omen_keeps_its_cast_profile_for_the_waiting_trigger() {
         text.contains("Last known spell Charring Bite: mana value 2, 1 color(s), 2 mana spent"),
         "{text}"
     );
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, card),
+        Some(ZoneType::Graveyard),
+        "a countered Omen is not shuffled"
+    );
     settle(&mut s);
     s.assert_life(1, 21);
 }
