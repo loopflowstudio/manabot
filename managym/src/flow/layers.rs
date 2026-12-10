@@ -3,6 +3,7 @@
 //! private derived data; it never calls `Game::characteristics`.
 
 use crate::state::cost_modification::{CostChange, CostModification, CostTarget, ManaAmount};
+use crate::state::permission::PlayKeyword;
 use crate::{
     cards::content_pack::default_content_pack,
     flow::{
@@ -957,7 +958,7 @@ impl ReadSet {
         if p.modified {
             fields |= CONTROL;
         }
-        if !p.colors_any.is_empty() {
+        if !p.colors_any.is_empty() || p.min_colors.is_some() {
             fields |= COLORS;
         }
         if p.no_abilities {
@@ -5133,6 +5134,17 @@ impl DerivedStatus<'_> {
         }
     }
 
+    /// The keyword whose cost paid for the cast that made this permanent.
+    fn cast_with(&self) -> Option<PlayKeyword> {
+        let spell = match self {
+            Self::Live { game, id, .. } => game.live_permanent(*id).spell_entry.as_ref(),
+            Self::Entering { entry, .. } => entry.permanent.spell_entry.as_ref(),
+            // A departure does not record it; no card asks yet.
+            Self::Departed { .. } => return None,
+        };
+        spell?.payment.as_ref()?.cast_keyword()
+    }
+
     fn entered_this_turn(&self) -> bool {
         match self {
             Self::Live { game, id, .. } => game
@@ -5190,7 +5202,9 @@ impl CharacteristicView<'_> {
                 && !p.discarded_this_turn
                 && p.accepts_name(self.name)
                 && p.keyword.is_none_or(|k| self.keywords.has(k))
-                && !p.has_flashback
+                && p.play_keyword.is_none()
+                && p.cast_with
+                    .is_none_or(|k| self.derived.cast_with() == Some(k))
                 && (!p.no_abilities || !self.derived.has_abilities(self.statics_present))
                 && match p.counters {
                     crate::state::predicate::CounterPresence::Unconstrained => true,
@@ -5235,12 +5249,15 @@ impl CharacteristicView<'_> {
                 && p.subtype.as_ref().is_none_or(|s| self.has_subtype(s))
                 && (p.subtypes_any.is_empty() || p.subtypes_any.iter().any(|s| self.has_subtype(s)))
                 && (p.colors_any.is_empty() || p.colors_any.iter().any(|c| self.colors.contains(c)))
+                && p.min_colors
+                    .is_none_or(|min| self.colors.len() >= usize::from(min))
                 && p.matches_mana_symbols(|| self.derived.mana_cost())
                 && p.min_power.is_none_or(|min| self.power >= min)
                 && p.min_toughness
                     .is_none_or(|min| self.toughness >= i32::from(min))
                 && p.max_power.is_none_or(|max| self.power <= max)
-                && p.max_toughness.is_none_or(|max| self.toughness <= max)
+                && p.max_toughness
+                    .is_none_or(|max| self.toughness <= i32::from(max))
                 && (!p.toughness_greater_than_power || self.toughness > self.power)
                 && (!p.even_mana_value && p.min_mana_value.is_none() && p.max_mana_value.is_none()
                     || {

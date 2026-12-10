@@ -120,7 +120,13 @@ fn catalog_naming_is_a_complete_bounded_hierarchy_beyond_512() {
         .iter()
         .map(|action| action.name_group.expect("root offers groups"))
         .collect();
-    assert_eq!(groups.len(), names.len().div_ceil(NAME_BRANCHING));
+    // The widest span one root group covers, and the prompts it takes to reach a name.
+    let (mut span, mut levels) = (NAME_BRANCHING, 2);
+    while span * NAME_BRANCHING < names.len() {
+        span *= NAME_BRANCHING;
+        levels += 1;
+    }
+    assert_eq!(groups.len(), names.len().div_ceil(span));
     assert_eq!(groups[0][0], 0);
     assert_eq!(groups.last().unwrap()[1], names.len() - 1);
     for pair in groups.windows(2) {
@@ -128,7 +134,7 @@ fn catalog_naming_is_a_complete_bounded_hierarchy_beyond_512() {
     }
     let sizes: Vec<usize> = groups.iter().map(|[a, b]| b - a + 1).collect();
     assert!(sizes.iter().max().unwrap() - sizes.iter().min().unwrap() <= 1);
-    assert!(sizes.iter().all(|size| *size <= NAME_BRANCHING));
+    assert!(sizes.iter().all(|size| *size <= span));
     assert_eq!(
         obs.action_space.actions[0].description.as_deref(),
         Some(
@@ -195,7 +201,7 @@ fn catalog_naming_is_a_complete_bounded_hierarchy_beyond_512() {
             // The earlier prompt's Command is stale once the scope narrows.
             assert!(branch.execute_semantic_command(&choose).is_err());
         }
-        assert_eq!(path.len(), 2, "this catalog needs one group level");
+        assert_eq!(path.len(), levels);
         let Decision::NameCard { names: cloned, .. } =
             &game.state.suspended_decision.as_ref().unwrap().decision
         else {

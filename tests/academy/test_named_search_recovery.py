@@ -26,6 +26,7 @@ from managym.academy import server, trace as trace_store
 from managym.experience import ExperienceFrame, InteractionOffer
 from managym.experience_projection import decision_surface_view
 from tests.academy.socket_messages import settled_message
+from tests.fixtures.naming import root_span
 from tests.fixtures.observation_rows import observation_arrays, vector_arrays
 from tests.model.prepared_routes import device_input
 
@@ -106,6 +107,7 @@ def test_sozin_search_reconnect_retains_selection_visibility_and_stale_rejection
                 frame = ExperienceFrame.model_validate(result["update"]["frame"])
             else:
                 pytest.fail("Sozin's naming decision was not reached")
+            prompts = root_span(len(managym.naming_catalog()))[1]
 
             if case != "installed":
                 # Inject a scenario root in native authority only. Rebuild the
@@ -117,7 +119,8 @@ def test_sozin_search_reconnect_retains_selection_visibility_and_stale_rejection
                 game.published_prompt = None
                 frame = ExperienceFrame.model_validate(game._experience_frame())
                 assert len(catalog) > 512
-                assert len(frame.offers) == -(-len(catalog) // managym.NAME_BRANCHING)
+                span, prompts = root_span(len(catalog))
+                assert len(frame.offers) == -(-len(catalog) // span)
                 assert frame.offers[0].label.startswith(f"Names {catalog[0].name} ")
                 assert frame.offers[-1].label.endswith(f" through {catalog[-1].name}")
                 assert (
@@ -212,7 +215,7 @@ def test_sozin_search_reconnect_retains_selection_visibility_and_stale_rejection
                 assert stale_name["rejection"]["code"] == "stale_revision"
                 if name_offer.label.startswith("Name "):
                     break
-        assert len(selections) == 2
+        assert len(selections) == prompts
         with client.websocket_connect("/ws/play") as socket:
             socket.send_json(
                 {

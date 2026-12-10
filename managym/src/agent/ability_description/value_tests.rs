@@ -75,7 +75,7 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
         TurnHistory { .. } => EffectValue::this_turn_count(PlayerSelector::EachPlayer, TurnCount::CreaturesDied),
             "the number of creatures that died this turn";
         ColorsSpentToCast => ColorsSpentToCast, "the number of colors of mana spent to cast it";
-        SpellsCastBeforeTriggering(..) => SpellsCastBeforeTriggering(CardPredicate::default()),
+        SpellsCastBeforeTriggering(..) => SpellsCastBeforeTriggering(Box::default()),
             "the number of spells you cast before the triggering spell this turn";
         Objects { .. } => Objects { of: Box::new(Moved), in_zone: Some(ZoneType::Graveyard) },
             "the number of cards put into a graveyard this way";
