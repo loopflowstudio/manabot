@@ -1335,9 +1335,9 @@ reserved memory and keep the allocated key for per-update peaks.
 
 #### Combat probe
 
-`self_play` probes combat decisions every 5 updates (updates 5, 10, 15, …) by
-default and logs the results in the update row; `etude report` draws them in the
-`ML` and `PERF` panels with no extra games. Adjust the cadence or cap — or turn
+On v11 runs, `self_play` probes combat decisions every 5 updates (updates 5,
+10, 15, …) by default and logs the results in the update row; `etude report`
+draws them in the `ML` and `PERF` panels with no extra games. Scene runs skip it. Adjust the cadence or cap — or turn
 it off with `0` — through `RunSettings`:
 
 ```bash

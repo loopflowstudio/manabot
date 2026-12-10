@@ -124,6 +124,8 @@ def test_scene_publishes_and_forks_from_learner_milestones(
         "workers": 1,
         "transitions": 4,
         "checkpoint_every": 1,
+        # Scene has no combat probe, so a due cadence is skipped.
+        "run_settings": base.run_settings.model_copy(update={"combat_probe_every": 1}),
     }
     settings = SelfPlay.model_validate(values)
     dumped = settings.model_dump()
