@@ -4168,12 +4168,8 @@ impl Game {
         if candidates.is_empty() {
             return;
         }
-        let waterbend = payment
-            .help()
-            .for_remaining_cost(payment.mana().0)
-            .waterbend
-            > 0;
-        let model = self.payment_model(player, None);
+        let help = payment.help().for_remaining_cost(payment.mana().0);
+        let model = self.pending_payment_model(player, None, payment, help);
         let pool = self.pooled_mana(player);
         let obligations = self.announced_obligations(player, payment, false, 0);
         let independent = model.coupled.is_none()
@@ -4212,8 +4208,14 @@ impl Game {
                 );
                 payable
             };
-            let payable =
-                self.any_teamwork_taps(&model, waterbend, player, owed - power, &taps, &mut test);
+            let payable = self.any_teamwork_taps(
+                &model,
+                help.waterbend > 0,
+                player,
+                owed - power,
+                &taps,
+                &mut test,
+            );
             taps.pop();
             payable
         };

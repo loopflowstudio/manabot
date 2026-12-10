@@ -12531,7 +12531,7 @@ fn check_teamwork_payment(
 
 fn ready_creature(s: &mut Table, name: &str) -> PermanentId {
     let id = s.force_permanent_on_battlefield(0, name);
-    crate::support::game::clear_summoning_sickness(s, id);
+    ready(s, id);
     id
 }
 
