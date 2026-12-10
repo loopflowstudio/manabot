@@ -96,6 +96,8 @@ EVAL_PRECISION: EvalPrecision = "bf16"
 class Config(tla_trophy.Config):
     arm: Arm
     fixture: bool = False
+    workers: int = 1
+    threads: int = 1
 
 
 def settings(config: Config, *, pretrained: Path | None = None) -> SelfPlay:
@@ -228,9 +230,9 @@ def training_jobs(
                 revision=revision,
                 setup=machine_setup(" --extra artifacts"),
                 extras=("artifacts",),
-                max_hours=8 if is_parent else 4,
+                max_hours=5 if is_parent else 4,
                 max_usd=Decimal("1.50") if is_parent else Decimal("1.25"),
-                max_attempts=1,
+                max_attempts=6,
             )
         )
     return jobs
@@ -312,31 +314,34 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             if control is None:
                 continue
             # Play the A/A comparison once, with B in the first seat.
+            # Keep one checkpoint per EvalJob so owned mini-r2 workers stay lean.
             arms = (*FILTERS, "control-b") if label == "control-a" else tuple(FILTERS)
-            candidates = [raw[arm, update] for arm in arms if (arm, update) in raw]
-            if candidates:
-                jobs.append(
-                    _evaluation(
-                        f"against-{label}-u{update}",
-                        environment,
-                        corpora,
-                        candidates,
-                        checkpoint_player(control.ref),
-                        label,
-                        H2H_DEALS,
+            for arm in arms:
+                candidate = raw.get((arm, update))
+                if candidate is not None:
+                    jobs.append(
+                        _evaluation(
+                            f"{arm}-against-{label}-u{update}",
+                            environment,
+                            corpora,
+                            (candidate,),
+                            checkpoint_player(control.ref),
+                            label,
+                            H2H_DEALS,
+                        )
                     )
-                )
-    jobs.append(
-        _evaluation(
-            HEURISTIC,
-            environment,
-            corpora,
-            tuple(raw.values()),
-            trophy_heuristic(HEURISTIC),
-            HEURISTIC,
-            HEURISTIC_DEALS,
+    for (arm, update), candidate in raw.items():
+        jobs.append(
+            _evaluation(
+                f"{HEURISTIC}-{arm}-u{update}",
+                environment,
+                corpora,
+                (candidate,),
+                trophy_heuristic(HEURISTIC),
+                HEURISTIC,
+                HEURISTIC_DEALS,
+            )
         )
-    )
     return jobs
 
 
