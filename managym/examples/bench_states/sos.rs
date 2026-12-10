@@ -4,7 +4,7 @@ use super::{
     hob::{distinct_cards, vanilla_creatures},
     msh::choose,
     msh_connive::cast,
-    settle, until, Action, ActionSpaceKind, Env, PlayerId, Recipe, Seat, State, Target,
+    reach, settle, until, Action, ActionSpaceKind, Env, PlayerId, Recipe, Seat, State, Target,
 };
 use managym::state::{mana::Mana, permanent::CounterKind};
 
@@ -39,6 +39,23 @@ pub(super) const STATES: &[State] = &[
     State::new("mathemagics-draw-triggers", "X=6 with N draw triggers on a 64-card library"),
     State::new("witherbloom-affinity-board", "Witherbloom and Orysa priced over N creatures and N spells in hand"),
     State::sized("pay-x-life-announcement", "Vicious Rivalry announcing X across N life and N permanents", &[40, 64, 100]),
+    State::new("prismari-storm", "Prismari after N creature casts; Lightning Bolt storms N copies, each retargeting over N creatures and both players"),
+    State::sized("paradigm-first-main", "N differently named Paradigm triggers at one first main phase; order them, then take each free copy; the catalog prints five", &[2, 3, 5]),
+    State::new("capstone-free-casts", "Improvisation Capstone digs past N lands to four Lightning Bolts; any-number free casts targeting N creatures"),
+    State::new("quandrix-cascade", "Quandrix with N Lightning Bolts in hand over a library holding nothing cheaper; cascade exiles all of it"),
+    State::new("silverquill-casualty", "Silverquill with N other creatures and N Lightning Bolts; each cast offers every casualty sacrifice"),
+    State::new("sparks-copy", "Choreographed Sparks, both modes, over N Lightning Bolts and one creature spell on the stack"),
+    State::new("graveyard-exit-triggers", "N Spirit Mascots and Ark of Hunger watch one Rubble Rouser exile; order the batch"),
+    State::new("rouser-graveyard-payment", "Rubble Rouser pays Lightning Bolt from a graveyard of N distinct cards"),
+    State::new("lute-restricted-mana", "Resonating Lute with N Islands and N Lightning Bolts; granted two-mana abilities against payment plans"),
+];
+
+const PARADIGM: &[&str] = &[
+    "Germination Practicum",
+    "Decorum Dissertation",
+    "Echocasting Symposium",
+    "Restoration Seminar",
+    "Improvisation Capstone",
 ];
 
 pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
@@ -139,6 +156,56 @@ pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
             seat.add("Starting Town", 1);
             seat.hand.push("Vicious Rivalry".into());
         }
+        "prismari-storm" => {
+            seat.add("Prismari, the Inspiration", 1);
+            seat.hand = vec!["Llanowar Elves".into(); size];
+            seat.hand.push("Lightning Bolt".into());
+        }
+        "paradigm-first-main" => {
+            seat.add("Gray Ogre", 1);
+            seat.graveyard = vec!["Gray Ogre".into(); size];
+            seat.hand = PARADIGM[..size].iter().map(|&n| n.into()).collect();
+            // Each Capstone resolution stops at the first four-drop.
+            seat.library_top = vec!["Hill Giant".into(); 8];
+        }
+        "capstone-free-casts" => {
+            opponent.battlefield = vanilla_creatures(size);
+            seat.hand.push("Improvisation Capstone".into());
+            seat.library_top = vec!["Lightning Bolt".into(); 4];
+            seat.library_top.extend(vec!["Island".into(); size]);
+        }
+        "quandrix-cascade" => {
+            seat.add("Quandrix, the Proof", 1);
+            seat.hand = vec!["Lightning Bolt".into(); size];
+            seat.library_top = vec!["Gray Ogre".into(); size];
+        }
+        "silverquill-casualty" => {
+            seat.battlefield = vanilla_creatures(size);
+            seat.add("Silverquill, the Disputant", 1);
+            seat.hand = vec!["Lightning Bolt".into(); size];
+        }
+        "sparks-copy" => {
+            seat.hand = vec!["Lightning Bolt".into(); size];
+            seat.hand.push("Llanowar Elves".into());
+            seat.hand.push("Choreographed Sparks".into());
+        }
+        "graveyard-exit-triggers" => {
+            seat.add("Spirit Mascot", size);
+            seat.add("Ark of Hunger", 1);
+            seat.add("Rubble Rouser", 1);
+            seat.graveyard = vec!["Gray Ogre".into()];
+            seat.hand.push("Lightning Bolt".into());
+        }
+        "rouser-graveyard-payment" => {
+            seat.add("Rubble Rouser", 1);
+            seat.graveyard = distinct_cards(size, |c| !c.types.is_land());
+            seat.hand.push("Lightning Bolt".into());
+        }
+        "lute-restricted-mana" => {
+            seat.add("Resonating Lute", 1);
+            seat.add("Island", size);
+            seat.hand = vec!["Lightning Bolt".into(); size];
+        }
         _ => unreachable!(),
     }
     // Keep priority visible for main-phase, resolution, and stack checkpoints.
@@ -196,8 +263,57 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                 .mana_pool
                 .add(&Mana::parse("2G"), None);
         }
+        "prismari-storm" => {
+            let green = format!("{}R", "G".repeat(recipe.size));
+            game.state.players[0]
+                .mana_pool
+                .add(&Mana::parse(&green), None);
+        }
+        "paradigm-first-main" => game.state.players[0]
+            .mana_pool
+            .add(&Mana::parse(&format!("{}UUUUUUUUUUBBBBBBBBBBRRRRRRRRRRGGGGGGGGGG", "W".repeat(30))), None),
+        "capstone-free-casts" => game.state.players[0]
+            .mana_pool
+            .add(&Mana::parse("5RR"), None),
+        "quandrix-cascade" | "silverquill-casualty" => {
+            let red = "R".repeat(recipe.size);
+            game.state.players[0]
+                .mana_pool
+                .add(&Mana::parse(&red), None);
+        }
+        "sparks-copy" => {
+            let mana = format!("G{}", "R".repeat(recipe.size + 2));
+            game.state.players[0]
+                .mana_pool
+                .add(&Mana::parse(&mana), None);
+        }
         _ => {}
     }
+}
+
+/// Cast `name`, answering every announcement with its first offer.
+fn announce(env: &mut Env, name: &str) {
+    cast(env, name);
+    while env.action_space_kind() != Some(ActionSpaceKind::Priority) {
+        env.step(0).unwrap();
+    }
+}
+
+/// Cast `name` and record each announcement it asks before priority returns.
+fn announcements(env: &mut Env, name: &str, points: &mut Vec<(String, Env)>) {
+    cast(env, name);
+    let mut step = 0;
+    while env.action_space_kind() != Some(ActionSpaceKind::Priority) {
+        points.push((format!("announce-{step}"), env.fork().unwrap()));
+        env.step(0).unwrap();
+        step += 1;
+    }
+}
+
+fn offers_card(env: &mut Env) -> bool {
+    actions(env)
+        .iter()
+        .any(|a| matches!(a, Action::SelectCard { .. }))
 }
 
 pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
@@ -464,6 +580,82 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
                 |(x, action)| matches!(action, Action::ChooseMode { mode, .. } if *mode == x)
             ));
             points.push(("announce-x".into(), env));
+        }
+        "prismari-storm" => {
+            let mut env = root.fork().unwrap();
+            for _ in 0..size {
+                cast(&mut env, "Llanowar Elves");
+                env = settle(env);
+            }
+            announce(&mut env, "Lightning Bolt");
+            let mut copy = reach(&env, "retarget");
+            for ordinal in 1..=size {
+                assert_eq!(
+                    copy.action_space_kind(),
+                    Some(ActionSpaceKind::ChooseTarget)
+                );
+                points.push((format!("retarget-{ordinal}"), copy.fork().unwrap()));
+                choose(&mut copy, |a| matches!(a, Action::Decline { .. }));
+            }
+        }
+        "paradigm-first-main" => {
+            let mut env = root.fork().unwrap();
+            for &name in &PARADIGM[..size] {
+                cast(&mut env, name);
+                env = settle(env);
+            }
+            let ordering = until(env, "paradigm triggers", |e| {
+                e.action_space_kind() == Some(ActionSpaceKind::OrderTriggers)
+            });
+            assert_eq!(actions(&mut ordering.fork().unwrap()).len(), size);
+            points.push(("order-triggers".into(), ordering.fork().unwrap()));
+            let window = until(ordering, "free copy", offers_card);
+            points.push(("cast-window".into(), window));
+        }
+        "capstone-free-casts" => {
+            let mut env = root.fork().unwrap();
+            cast(&mut env, "Improvisation Capstone");
+            let window = until(env, "free casts", offers_card);
+            points.push(("first-cast".into(), window.fork().unwrap()));
+            let mut env = window;
+            choose(&mut env, |a| matches!(a, Action::SelectCard { .. }));
+            assert_eq!(
+                env.action_space_kind(),
+                Some(ActionSpaceKind::ChooseTarget)
+            );
+            points.push(("target".into(), env));
+        }
+        "quandrix-cascade" => {
+            let mut env = root.fork().unwrap();
+            announcements(&mut env, "Lightning Bolt", &mut points);
+            points.push(("cascade-trigger".into(), env));
+        }
+        "silverquill-casualty" => {
+            let mut env = root.fork().unwrap();
+            announcements(&mut env, "Lightning Bolt", &mut points);
+            points.push(("on-stack".into(), env));
+        }
+        "sparks-copy" => {
+            let mut env = root.fork().unwrap();
+            announce(&mut env, "Llanowar Elves");
+            for _ in 0..size {
+                announce(&mut env, "Lightning Bolt");
+            }
+            points.push(("stack".into(), env.fork().unwrap()));
+            announcements(&mut env, "Choreographed Sparks", &mut points);
+        }
+        "graveyard-exit-triggers" => {
+            let mut env = root.fork().unwrap();
+            cast(&mut env, "Lightning Bolt");
+            let ordering = advance_to(env, ActionSpaceKind::OrderTriggers);
+            // N Mascots, the Ark and the Rouser's own reflexive trigger.
+            assert_eq!(actions(&mut ordering.fork().unwrap()).len(), size + 2);
+            points.push(("order-triggers".into(), ordering));
+        }
+        "rouser-graveyard-payment" | "lute-restricted-mana" => {
+            let mut env = root.fork().unwrap();
+            announcements(&mut env, "Lightning Bolt", &mut points);
+            points.push(("on-stack".into(), env));
         }
         _ => unreachable!(),
     }

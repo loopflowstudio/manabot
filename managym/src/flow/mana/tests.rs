@@ -2243,6 +2243,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
         [
             "Ether",
             "Foreboding Statue",
+            "Rubble Rouser",
             "Tarnished Citadel",
             "The Great Henge"
         ]

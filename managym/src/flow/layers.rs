@@ -1247,7 +1247,8 @@ impl ReadSet {
             | Condition::PermanentsEnteredThisTurnAtLeast { predicate, .. }
             | Condition::AttackedThisTurn(predicate)
             | Condition::AttackedThisCombat(predicate)
-            | Condition::CastThisTurn(predicate) => {
+            | Condition::CastThisTurn(predicate)
+            | Condition::CastAnotherThisTurn(predicate) => {
                 self.condition_history(condition);
                 self.predicate(predicate);
             }
@@ -4715,6 +4716,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::BlockRestriction(_)
         | StaticAbility::CostModification(_)
         | StaticAbility::CantBeCountered
+        | StaticAbility::CantBeCopied
         | StaticAbility::FlashIf(_)
         | StaticAbility::CastOnlyIf(_)
         | StaticAbility::Foretell(_)
@@ -4732,6 +4734,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::SpellsHaveAssist { .. }
+        | StaticAbility::SpellsHaveCasualty { .. }
         | StaticAbility::SpellsHaveAlternative { .. } => false,
     }
 }

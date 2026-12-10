@@ -115,6 +115,11 @@ pub struct DelayedTrigger {
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub remembered: Vec<ObjectBinding>,
+    /// A spell that has left the stack, kept as the thing the fired ability
+    /// reads as its triggering spell (CR 608.2h): paradigm's copies are made
+    /// from it.
+    #[serde(rename = "departed_spell", skip_serializing_if = "Option::is_none")]
+    pub departed: Option<std::sync::Arc<crate::state::stack_object::Departed>>,
     pub event: DelayedTriggerEvent,
     pub controller: PlayerId,
     #[serde(flatten)]

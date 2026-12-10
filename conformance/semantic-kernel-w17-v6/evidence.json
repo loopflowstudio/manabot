@@ -11,112 +11,112 @@
       "orientation": "ur_lessons_vs_gw_allies",
       "commands": 123,
       "outcome": "terminal",
-      "final_state_hash": "v58:7563725acea6e9abaa914f4a32a051ea3a53df68d8ffa7db1b6928648fd5314e",
-      "trace_sha256": "95bb3916a987334e9e243906e849711253f3325ea96234519e85e7ce500357d9"
+      "final_state_hash": "v59:547804e67ceccd001b78da01b6f98bd1fcd31621c57436e4b41a1327c04c611b",
+      "trace_sha256": "e151707e055371269a72b4e9de552a05344d379f48ac0699c6b324c7caecf2c1"
     },
     {
       "case_id": "gw-vs-ur-5eee",
       "orientation": "gw_allies_vs_ur_lessons",
       "commands": 360,
       "outcome": "terminal",
-      "final_state_hash": "v58:2d8e2d312cce2062856f2fffb9e61fccd16cb4624c9cdc190ff57a6ddc82185d",
-      "trace_sha256": "3ecbc248868b90fb97cb2342d186b9be5e805d797f8de04880d36ca087db5483"
+      "final_state_hash": "v59:969210b27e45e19dea5c73036dec8501b3919480207bc498496ee458892f4898",
+      "trace_sha256": "9a9b4f96e9097631d97a5b188cc134d41b86165ad3e1a4b98d062bce79278f1d"
     },
     {
       "case_id": "ur-vs-gw-5eef",
       "orientation": "ur_lessons_vs_gw_allies",
       "commands": 97,
       "outcome": "terminal",
-      "final_state_hash": "v58:f3cd59e9f22fc5232fc8196ed844ee918d6b4103fe4134206aa320dfbfc55295",
-      "trace_sha256": "ebead09a5ed998ae47f5e0c0f6a445835d39af8a9fba3b99cae5b712fb6d72ba"
+      "final_state_hash": "v59:54a6862917fab687ea53a425ce0cd9577501eac15039bf0e50347558a77a8cb0",
+      "trace_sha256": "e8c26ef8c2317c76cbb99ca369d7c24d7ccd9a6fce926fbb94b5b991e04a2bad"
     },
     {
       "case_id": "gw-vs-ur-5ef0",
       "orientation": "gw_allies_vs_ur_lessons",
       "commands": 95,
       "outcome": "terminal",
-      "final_state_hash": "v58:5a3b4173dc1567d40e6c51240edf82afe7025b1c5ce678591992eea7aa001c8e",
-      "trace_sha256": "22d517f06a9eaa684b625ea8eb1c53c0aa6ee2eab831a3ffc98cfc5b76b1ed79"
+      "final_state_hash": "v59:e277f37c7967876f2d982e67017092ce3aa92026c360dac724e5e56598f52dfd",
+      "trace_sha256": "f76eb3fcb83f62d24353e5e1d0c5b31030324519eda0ba3c891c73c3a3790db9"
     },
     {
       "case_id": "elemental-161",
       "orientation": "elemental_left_vs_right",
       "commands": 297,
       "outcome": "terminal",
-      "final_state_hash": "v58:43dceb6078ffe5c0bb9e86cdcb44c69e7870351085ced54ee0b9539a2dde36b7",
-      "trace_sha256": "aeee379218bf42b4347a402990fcca8a51bc8e3038769c26304c414615f43d1b"
+      "final_state_hash": "v59:cc45ca9010d9f0ca450d3e826eb7696913c211a985aca35ae030e17762ad32d9",
+      "trace_sha256": "dfa91f2cb2dc10ee6ef09a7672ec8f2f3d4806f2fa2cc79a94dfc3f425bfe5f7"
     },
     {
       "case_id": "elemental-162",
       "orientation": "elemental_right_vs_left",
       "commands": 114,
       "outcome": "terminal",
-      "final_state_hash": "v58:fa972e45c2c18b2a46ba570c0679c117e740826dc9274f00ef88f0689f2beebd",
-      "trace_sha256": "c3881ef1e7e0f14022312ae8d833ffb892083cdd82cec15868dbc6335728a411"
+      "final_state_hash": "v59:8b5515d07b0930a667714f14c964d72af3ff4bed48aa2892699bf0cb78cde3b0",
+      "trace_sha256": "81aee26ed289fd2987d01d605038a30dd103b9ec93c7fe2492f5ea06dc168a96"
     },
     {
       "case_id": "elemental-163",
       "orientation": "elemental_left_vs_right",
       "commands": 223,
       "outcome": "terminal",
-      "final_state_hash": "v58:a4eb9b04ba6c8e4bede175c26e476e9b644f1e4d440eaf4d53075b2176e7438f",
-      "trace_sha256": "d515e0e504ad4e68ca5f308363b03b4a7d468528e608e5ed9517363119caa620"
+      "final_state_hash": "v59:013cdcbbd9dabed033b16e88e55766e4ba0f54ca65044656e961d003a820b3dd",
+      "trace_sha256": "abd6a657b5128ed47da1bc994b799374889767bbb513c5e68a3e14212a2a26e3"
     },
     {
       "case_id": "elemental-164",
       "orientation": "elemental_right_vs_left",
       "commands": 293,
       "outcome": "terminal",
-      "final_state_hash": "v58:f1def4b3bde1c00ab3add4a2f4113180928169b1411ebf8e4efcf6cc1d63252c",
-      "trace_sha256": "9830bd4050324cb0d69e0173fc2b7807a103aab54ccc687b6f5f5945f7ebe6b9"
+      "final_state_hash": "v59:f0d4928227bb1f77ae6f8b2e88971a54e0349d393c4325c21daf871390a25996",
+      "trace_sha256": "414a676e892f7872c6c3f9fa2915425dd4a58a5073574398989bb6222c03f45c"
     },
     {
       "case_id": "sacrifice-162",
       "orientation": "sacrifice_left_vs_right",
       "commands": 153,
       "outcome": "terminal",
-      "final_state_hash": "v58:bd26cd6befefcb1008983e70e3e6562ec75e82ed6e412576fd9fbd4d3cae28b4",
-      "trace_sha256": "11a9e46daf7362556ac51f2e28b5540da9cc0f16fc4ccefd9dd0ae732229b1e8"
+      "final_state_hash": "v59:c2f16d1c8a1f9b744e366cd9b3c97f343e1c52c645b29056c84886e214be0fbc",
+      "trace_sha256": "434d5f6239f5b60ef1a711c01c316e3bc30cc7d4571970d572f9c3683fe6af17"
     },
     {
       "case_id": "sacrifice-163",
       "orientation": "sacrifice_right_vs_left",
       "commands": 327,
       "outcome": "terminal",
-      "final_state_hash": "v58:e6be61a893a8604dddca2dbaf6acfdd6ce0b362643ff273ccca89d95ae884960",
-      "trace_sha256": "0cf02f825a1287c424985574d182fbc8cd2878f19e5155e231cedb4e376d8a3c"
+      "final_state_hash": "v59:e55d9598321a90758f5f5e080b3cd0a9fab6b1689cfce152c0c162a861da4207",
+      "trace_sha256": "47035d30f9817d17aeb96e534fdcbd99d54f6ca42e0dc4adca4077e014f7a0dd"
     },
     {
       "case_id": "temur-163",
       "orientation": "temur_left_vs_right",
       "commands": 109,
       "outcome": "terminal",
-      "final_state_hash": "v58:68ad2a957cd6d75eded49d92a52bce8e4a72126ffa6f93214004bb3a63bff7b4",
-      "trace_sha256": "fed90d04d63b626e413b5c2a17c1a905262813802a3e0565532c18b0a1643345"
+      "final_state_hash": "v59:103c613427c376c1cb8b99a72fd6e24aa356dac9b6219531b58b5cad6f3fa079",
+      "trace_sha256": "e9b5f3fe92910a7ff8b96856db69a38ef5d7cec0b1d81917d590bfbbe683abd8"
     },
     {
       "case_id": "temur-164",
       "orientation": "temur_right_vs_left",
       "commands": 147,
       "outcome": "terminal",
-      "final_state_hash": "v58:caf808d78da59fddb88cf7ef1ee2bf5c9bb6c4270ce7ab2757a2c4db8a9aa5cf",
-      "trace_sha256": "3fe29cf32c4b35dad45ef9754b105ff869199d5850f25ee075e7ac9141cb8f6d"
+      "final_state_hash": "v59:1df9b4fdbee2e2687ee8794953d63c3078e21fb8973721aafb58ce5ced68ad64",
+      "trace_sha256": "c9d978f54813eebf35bf2c515ec9edf8dfcda76bc2e8d5ccd07063903dedfbdb"
     },
     {
       "case_id": "elemental-world-gr_vs_ug",
       "orientation": "elemental_world_gr_vs_ug",
       "commands": 112,
       "outcome": "terminal",
-      "final_state_hash": "v58:8a1ea1702c1f4928d25d461a07eff5263085a8f7c3e6249e28b1546a063dda1b",
-      "trace_sha256": "e32da228276eb560c1dd1e51917a88dbd1ecb71a2fa196c8cd692b5a57742a12"
+      "final_state_hash": "v59:26a539e2ff55f4809f42fe7e16d2ca5965d220257dd16ff88e4dc9b84128cac5",
+      "trace_sha256": "d26e0cf4308609dd37d0abdb91e42921d2909073aae5a35dcf96587cdb683a01"
     },
     {
       "case_id": "elemental-world-ug_vs_gr",
       "orientation": "elemental_world_ug_vs_gr",
       "commands": 200,
       "outcome": "terminal",
-      "final_state_hash": "v58:2ac8855e96de6a2d7b185cea8ca7dbb588c1565a52d8420b9fa3b84778b15321",
-      "trace_sha256": "173f6d0e43fa4b48eb3e19a6f71600719df69c23b567d1a5cf9c7fa8c4c0628b"
+      "final_state_hash": "v59:1bd49295310846e87fe13cc37fcca17af68fb269cc61e98889c2401254fdd71e",
+      "trace_sha256": "64545d7ce1499407797976644b5ba5bde0fb2dc23792716906919a320b304e52"
     }
   ],
   "exercised_prompt_kinds": [

@@ -2964,6 +2964,9 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
 }
 ```
 
+- **Owner grants.** `"to_owner": true` on `GrantPlay` permits each card's
+  owner instead of the resolving player, and turn-based durations count that
+  owner's turns. [Suspend Aggression](../managym/cards/data/sos.json)
 - **Selecting cards.** A static can select a zone by owner, the top card,
   cards exiled with a source or counter, or the card itself in a specific
   zone. Quilled Greatwurm uses `ThisCard(Graveyard)` and an additional cost
@@ -3132,6 +3135,14 @@ its trigger active — including on stack copies.
   `Bargain`, `Gift`) set `kicked`; `FlashSurcharge` grants timing without
   setting `kicked`, and `Replicate` counts replications independently of
   announced `{X}` (CR 702.56a).
+  `StaticAbility::SpellsHaveCasualty { predicate, power }` grants casualty to
+  your spells (Silverquill, the Disputant): each instance is its own optional
+  sacrifice, never sets `kicked`, and its copy trigger fires only while the
+  granting static still functions (CR 702.153a).
+- **Abilities on your spells (CR 604.1, 113.6).** A
+  `StaticAbility::TriggeredGrant` scoped to `SpellsYouControl` gives matching
+  spells a "when you cast this spell" ability, one trigger per instance
+  (cascade from Quandrix, storm from Prismari).
 - **Mana payment assists (`mana_assists: ManaPaymentAssists`, CR 601.2h).**
   Zero-allocation bitset over `ManaPaymentAssist::{Convoke, Improvise, Delve}`.
   Battlefield statics grant assists with

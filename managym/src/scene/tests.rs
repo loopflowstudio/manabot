@@ -497,7 +497,9 @@ fn scene_prices_both_flashback_routes_and_shows_the_stack_exit() {
         assert_eq!(bounce.state.zones.zone_of(arrival), Some(ZoneType::Exile));
 
         let mut copied = branch.clone();
-        copied.copy_stack_object(spell, PlayerId(0)).unwrap();
+        copied
+            .copy_stack_object(spell, PlayerId(0), &[], None)
+            .unwrap();
         let stack = project(&copied).unwrap().admit().unwrap();
         assert_eq!(flashback_nodes(&stack).count(), 1);
         assert!(matches!(
@@ -3416,7 +3418,7 @@ fn scene_projects_stack_spell_origin_keywords_and_mana() {
         let mana = program(&ManaSpent::of(&spell.spent)).unwrap();
         let target = Target::StackSpell(spell.object);
         let cast_from = fact(TextTerm::CastFrom, program(&ZoneType::Graveyard).unwrap());
-        game.copy_stack_object(target, player).unwrap();
+        game.copy_stack_object(target, player, &[], None).unwrap();
         for card_frames in [false, true] {
             let scene = admitted_scene(&game, card_frames);
             let mut spells = 0;

@@ -1158,6 +1158,7 @@ impl Game {
             kicked: cast.kicked,
             x: cast.x,
             replicate: cast.replicate,
+            casualty: Vec::new(),
             chosen_modes: Vec::new(),
             spent: Default::default(),
             extra_entry_counters: None,
@@ -1534,6 +1535,7 @@ impl Game {
         let object = self.state.entry_object(prior_object);
         let owner = object.owner;
         let definition = object.definition_id;
+        let is_card = object.is_card();
         let public_source = old_zone.is_some_and(|zone| {
             zone.is_public()
                 && !(zone == ZoneType::Exile && self.is_face_down_in_exile(prior_object))
@@ -1547,6 +1549,26 @@ impl Game {
                     .cards_from_library_to_graveyard,
                 1,
             );
+        }
+        if is_card && old_zone.is_some_and(|zone| zone != to_zone) {
+            if old_zone == Some(ZoneType::Graveyard) {
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(owner, PlayerHistoryFact::CardsLeftGraveyard)
+                        .cards_left_graveyard,
+                    1,
+                );
+            }
+            if to_zone == ZoneType::Exile {
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(owner, PlayerHistoryFact::CardsPutIntoExile)
+                        .cards_put_into_exile,
+                    1,
+                );
+            }
         }
         let known_top = self.forget_zone_departure(prior_object, old_zone, to_zone, &entry);
         let holder = match (to_zone, entry.controller) {
@@ -1693,13 +1715,18 @@ impl Game {
             entry.show_battlefield_face(&mut self.state[object_id]);
             let prepared = entry.prepared;
             let entry_modifications = entry.entry_modifications.take();
-            // CR 400.7a: keywords an effect gave a permanent spell stay on
+            // CR 400.7a: abilities an effect gave a permanent spell stay on
             // the permanent it becomes.
             let carried: Vec<ContinuousEffect> = if old_zone == Some(ZoneType::Stack) {
                 self.state
                     .effects
                     .on(prior_object)
-                    .filter(|record| matches!(record.modification, Modification::AddKeywords(_)))
+                    .filter(|record| {
+                        matches!(
+                            record.modification,
+                            Modification::AddKeywords(_) | Modification::GrantTriggered(_)
+                        )
+                    })
                     .map(|record| ContinuousEffect {
                         affected: Affected::Object(object_id),
                         ..record.clone()

@@ -12,9 +12,9 @@
   count) per decision. Equal (index, count) sequences mean only wording moved;
   anything else is a play change to explain, including twins that stop folding.
 - For a card batch, play seeded random games with the new cards in both
-  `ManaPayment` modes and render
-  `manabot.semantic.text_observation.capture_text_decision` at every decision:
-  card tests never render it, so a capture or renderer gap only shows here.
+  `ManaPayment` modes, with at most 60-card decks, and render
+  `manabot.semantic.text_observation.capture_text_decision` every few steps:
+  card tests never render it, and the renderer fails closed on unread wording.
   For a renderer change, also render each capture with
   `git show <base>:manabot/semantic/text_observation.py` loaded as a module:
   the base must fail where fixed and match byte for byte elsewhere.
@@ -31,6 +31,8 @@
   1. Rebuild the native extension.
   2. Run `uv run --extra dev python scripts/refresh_academy_fixtures.py`.
   3. Inspect any drifted case first, then run `./scripts/record-conformance` to re-record the three canonical receipts in place (never add suffixed copies or new `-vN` directories).
+     The refresh script skips `trigger-order-w17-token-cards.json`: after a
+     hash-version bump, update its `root_digest` and run `test_trigger_order.py`.
   4. Verify with `cargo test --manifest-path managym/Cargo.toml --test conformance_tests --test semantic_conformance_tests`, `uv run --extra dev python scripts/generate_authored_match_receipt.py --check`, and `uv run --extra dev python -m conformance.authored_match_parity verify`.
 - Use the [semantic conformance runbook](semantic-conformance.md) for release rules and wire surfaces. Check pending-ability focus, recorded target provenance, and Command replay in directed fixtures before re-recording receipts.
 - Always verify recorded `Command` sequences reach the expected decisions before re-recording digests.

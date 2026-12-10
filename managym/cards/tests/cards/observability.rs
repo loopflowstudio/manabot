@@ -37,7 +37,7 @@ use managym::agent::observation_layout::{
     action, card, fact, permanent, player, relation, stack, turn_state,
 };
 use managym::flow::zones::TransformCause;
-use managym::state::ability::{AbilitySet, AbilitySlot, EntersUnder, Modes, Program};
+use managym::state::ability::{AbilitySet, AbilitySlot, EntersUnder, ExileStop, Modes, Program};
 use managym::state::game_object::ObjectKind;
 use managym::{
     agent::{
@@ -708,6 +708,8 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         proliferated: _,
         flipped_coin: _,
         plays_outside_hand: _,
+        cards_left_graveyard: _,
+        cards_put_into_exile: _,
         plus_one_counters_put_on_creatures: _,
         counters_put_on_creatures: _,
         searched_library: _,
@@ -751,6 +753,8 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ("history.end_steps", Seen::Via("player turn state")),
         ("history.flipped_coin", Seen::Via("player turn state")),
         ("history.plays_outside_hand", Seen::Via("player turn state")),
+        ("history.cards_left_graveyard", Seen::Via("PlayerData.turn_history")),
+        ("history.cards_put_into_exile", Seen::Via("PlayerData.turn_history")),
         ("casts.previous.casts", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.unidentified", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.active_player", Seen::Via("TurnData.last_turn_player_id")),
@@ -939,6 +943,7 @@ effect_variants! {
     EndTheTurn,
     AdditionalCombatPhase,
     AdditionalEndStep,
+    Paradigm,
     PayLifeBid,
     EachPlayerChooses,
     NameAndExileFromTargetPlayer,
@@ -1197,7 +1202,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::reveal_until_to(CardPredicate::creature(), ZoneType::Hand),
         Effect::ExileUntil {
             player: PlayerSelector::You,
-            predicate: CardPredicate::creature(),
+            until: ExileStop::Card(CardPredicate::creature()),
             linked: false,
             effects: vec![],
         },
@@ -1338,6 +1343,7 @@ fn effect_witnesses() -> Vec<Effect> {
                 )),
                 ..PlayTerms::default()
             }),
+            to_owner: false,
         },
         Effect::Remember {
             what: ObjectSelector::chosen(CardPredicate::creature()),
@@ -1483,6 +1489,7 @@ fn effect_witnesses() -> Vec<Effect> {
             after_main: true,
         },
         Effect::AdditionalEndStep,
+        Effect::Paradigm,
         Effect::PayLifeBid {
             token: "token.black_rat".to_string(),
         },
@@ -1949,6 +1956,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::PermanentLeftThisTurn { .. } => "Condition::PermanentLeftThisTurn",
         Condition::WarpedThisTurn { .. } => "Condition::WarpedThisTurn",
         Condition::CastThisTurn(_) => "Condition::CastThisTurn",
+        Condition::CastAnotherThisTurn(_) => "Condition::CastAnotherThisTurn",
         Condition::AllOf(_) => "Condition::AllOf",
         Condition::Compare { .. } => "Condition::Compare",
         Condition::PerformedThisTurn { .. } => "Condition::PerformedThisTurn",
@@ -2024,6 +2032,7 @@ fn condition_witnesses() -> Vec<Condition> {
             card_types_any: vec![CardType::Instant, CardType::Sorcery],
             ..Default::default()
         }),
+        Condition::CastAnotherThisTurn(CardPredicate::default()),
         Condition::BentAllFourThisTurn,
         Condition::AllOf(vec![Condition::YourTurn]),
         Condition::Compare {
@@ -2202,6 +2211,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "dtk",
             "rending_volley_targets_white_or_blue_creatures_and_cannot_be_countered",
         ),
+        StaticAbility::CantBeCopied => witnessed(
+            "StaticAbility::CantBeCopied",
+            Seen::Via("the spell's learning tokens; a copy effect adds nothing to the stack"),
+            "Choreographed Sparks",
+            "sos",
+            "spell_copy_sparks_cannot_be_copied",
+        ),
         StaticAbility::FlashIf(_) => witnessed(
             "StaticAbility::FlashIf",
             Seen::Actions("the cast is offered at instant timing"),
@@ -2281,6 +2297,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         ),
         StaticAbility::CastOnlyIf(_) => witnessed(
             "StaticAbility::CastOnlyIf", Seen::Actions("threshold opens the cast"), "Proft, Sinister Mastermind", "fra", "proft_needs_threshold_to_cast_but_not_to_activate",
+        ),
+        StaticAbility::SpellsHaveCasualty { .. } => witnessed(
+            "StaticAbility::SpellsHaveCasualty",
+            Seen::Actions("the casualty choice, its labelled sacrifice and the copy trigger on the stack"),
+            "Silverquill, the Disputant",
+            "sos",
+            "silverquill_granted_spell_casualty_copies_only_when_paid",
         ),
         StaticAbility::SpellsHaveAssist { .. } => witnessed(
             "StaticAbility::SpellsHaveAssist",
@@ -2512,6 +2535,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::controller_has(Modification::Hexproof),
         StaticAbility::SpellsCantBeCountered(CardPredicate::instant_or_sorcery()),
         StaticAbility::CantBeCountered,
+        StaticAbility::CantBeCopied,
         StaticAbility::FlashIf(Condition::YourTurn),
         StaticAbility::Foretell(ManaCost::parse("{2}")),
         StaticAbility::Ward(PaymentCost::waterbend(4)),
@@ -2542,6 +2566,10 @@ fn static_witnesses() -> Vec<StaticAbility> {
             unless: None,
         }),
         StaticAbility::UntapsDuringOtherUntapSteps,
+        StaticAbility::SpellsHaveCasualty {
+            predicate: CardPredicate::default(),
+            power: 1,
+        },
         StaticAbility::SpellsHaveAssist {
             predicate: CardPredicate::default(),
             assist: ManaPaymentAssist::Delve,
@@ -4333,6 +4361,8 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         proliferated => [column(PlayerTurnState, turn_state::PROLIFERATED)],
         flipped_coin => [column(PlayerTurnState, turn_state::FLIPPED_COIN)],
         plays_outside_hand => [column(PlayerTurnState, turn_state::PLAYS_OUTSIDE_HAND)],
+        cards_left_graveyard => [Encoded::Excluded("v11 policy inputs are frozen")],
+        cards_put_into_exile => [Encoded::Excluded("v11 policy inputs are frozen")],
         plus_one_counters_put_on_creatures => [column(PlayerTurnState, turn_state::PLUS_ONE_COUNTERS_PUT_ON_CREATURES)],
         counters_put_on_creatures => [Excluded("v11 columns are frozen; the Scene turn-history fact carries it")],
         searched_library => [column(PlayerTurnState, turn_state::SEARCHED_LIBRARY)],
