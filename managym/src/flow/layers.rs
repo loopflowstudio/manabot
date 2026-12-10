@@ -1286,9 +1286,9 @@ impl ReadSet {
                 }
                 self.fields |= COLORS;
             }
-            Condition::DuringCombat { .. }
-            | Condition::DuringMainPhase { .. }
-            | Condition::DuringEndStep => self.state.step = true,
+            Condition::DuringCombat | Condition::DuringMainPhase | Condition::DuringEndStep => {
+                self.state.step = true
+            }
             // Global and resolution-context conditions: no layer
             // board reads them, so none is a `StateReads` flag.
             Condition::DayNight { .. }
