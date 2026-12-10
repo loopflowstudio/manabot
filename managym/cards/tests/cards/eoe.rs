@@ -9691,6 +9691,49 @@ fn pain_for_all_departed_aura_leaves_its_creature_dealing_damage() {
     s.assert_life(0, 21);
 }
 
+/// CR 400.7: a creature that leaves and returns while the reflect trigger waits
+/// is a new one; the damage the old one was dealt still lands, as its damage
+/// (Phase's blink scenario).
+#[test]
+fn pain_for_all_reflects_after_its_creature_blinks() {
+    let mut s = cohort(&[
+        "Pain for All",
+        "Healer's Hawk",
+        "Lightning Bolt",
+        "Unsummon",
+    ]);
+    let hawk = on_board(&mut s, "Healer's Hawk");
+    set_counters(&mut s, hawk, CounterKind::PlusOnePlusOne, 4);
+    enchant(&mut s, "Pain for All", hawk);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 15);
+    s.assert_life(0, 25);
+    bolt(&mut s, hawk);
+    crate::support::play::flicker_permanent(&mut s, hawk);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Healer's Hawk"), 1);
+    assert_eq!(named(&s, 0, "Pain for All"), 0);
+    s.assert_life(1, 12);
+    s.assert_life(0, 28);
+}
+
+/// CR 608.2h: the enters trigger reads the power and lifelink the creature last
+/// had, not those of the one that came back.
+#[test]
+fn pain_for_all_blinked_host_deals_its_last_power() {
+    let mut s = cohort(&["Pain for All", "Healer's Hawk", "Unsummon"]);
+    let hawk = on_board(&mut s, "Healer's Hawk");
+    set_counters(&mut s, hawk, CounterKind::PlusOnePlusOne, 4);
+    enchant(&mut s, "Pain for All", hawk);
+    target_opponent(&mut s);
+    crate::support::play::flicker_permanent(&mut s, hawk);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Healer's Hawk"), 1);
+    s.assert_life(1, 15);
+    s.assert_life(0, 25);
+}
+
 /// "Any other target": players and other creatures, never the host. A fork at
 /// the choice resolves alike.
 #[test]
