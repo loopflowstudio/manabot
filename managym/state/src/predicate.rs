@@ -343,7 +343,7 @@ pub struct CardPredicate {
     pub min_toughness: Option<u8>,
     /// Card's toughness must be this value or less.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub max_toughness: Option<i32>,
+    pub max_toughness: Option<u8>,
     /// "with toughness greater than its power" (CR 208.1), compared on
     /// effective power and toughness on the battlefield.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -394,6 +394,11 @@ pub struct CardPredicate {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_mana_value: Option<u8>,
 }
+
+// Every selector, target, trigger and effect frame embeds predicates, so a
+// wider one slows search. Box a rare field, or pack a narrow one, instead.
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(std::mem::size_of::<CardPredicate>() <= 240);
 
 impl CardPredicate {
     pub fn is_default(&self) -> bool {
@@ -839,7 +844,7 @@ impl CardPredicate {
                 && p.min_toughness
                     .is_none_or(|min| object.toughness.unwrap_or(0) >= i32::from(min))
                 && p.max_toughness
-                    .is_none_or(|max| object.toughness.unwrap_or(0) <= max)
+                    .is_none_or(|max| object.toughness.unwrap_or(0) <= i32::from(max))
                 && (!p.toughness_greater_than_power || object.toughness.unwrap_or(0) > power)
                 && p.accepts_name(&object.name)
                 && (!p.token || kind == ObjectKind::Token)

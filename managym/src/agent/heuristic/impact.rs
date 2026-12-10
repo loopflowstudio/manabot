@@ -1264,7 +1264,7 @@ fn observed_predicate_atoms(
     if !min_power.is_none_or(|n| p.power >= n)
         || !max_power.is_none_or(|n| p.power <= n)
         || !min_toughness.is_none_or(|n| p.toughness >= i32::from(n))
-        || !max_toughness.is_none_or(|n| p.toughness <= n)
+        || !max_toughness.is_none_or(|n| p.toughness <= i32::from(n))
         || (*toughness_greater_than_power && p.toughness <= p.power)
         || (*entered_this_turn && !p.entered_this_turn)
         || (*tapped && !p.tapped)

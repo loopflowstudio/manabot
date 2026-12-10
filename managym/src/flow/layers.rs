@@ -5203,7 +5203,8 @@ impl CharacteristicView<'_> {
                 && p.min_toughness
                     .is_none_or(|min| self.toughness >= i32::from(min))
                 && p.max_power.is_none_or(|max| self.power <= max)
-                && p.max_toughness.is_none_or(|max| self.toughness <= max)
+                && p.max_toughness
+                    .is_none_or(|max| self.toughness <= i32::from(max))
                 && (!p.toughness_greater_than_power || self.toughness > self.power)
                 && (!p.even_mana_value && p.min_mana_value.is_none() && p.max_mana_value.is_none()
                     || {
