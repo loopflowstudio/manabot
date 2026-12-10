@@ -3593,7 +3593,7 @@ impl Game {
         &self,
         instruction: impl IntoIterator<Item = (PlayerId, usize)>,
         already: &[ReplacementId],
-    ) -> (VecDeque<PlayerId>, Vec<(PlayerId, ReplacementId)>) {
+    ) -> (VecDeque<(PlayerId, usize)>, Vec<(PlayerId, ReplacementId)>) {
         let mut owed = VecDeque::new();
         let mut applied = Vec::new();
         for (player, mut count) in instruction {
@@ -3621,7 +3621,7 @@ impl Game {
                     }
                 }
             }
-            owed.extend(std::iter::repeat_n(player, count));
+            owed.push_back((player, count));
         }
         (owed, applied)
     }
