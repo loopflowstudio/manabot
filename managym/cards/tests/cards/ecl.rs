@@ -6071,3 +6071,388 @@ fn twinflame_travelers_leaves_entering_replacements_alone() {
     let shadow = s.game().state.permanent_of(shadow).unwrap();
     assert_eq!(counters_of(&s, shadow, CounterKind::MinusOneMinusOne), 6);
 }
+
+// Kindred Commands and Mirrorform.
+
+/// Cast a "choose two" Command: both bullets, then each target in printed
+/// order, then its payment. Nothing resolves yet.
+fn command(s: &mut Scenario, name: &str, modes: [usize; 2], targets: &[Target]) {
+    let card = force_new_card_in_hand(s, 0, name);
+    cast_card(s, card);
+    for mode in modes {
+        choose_mode(s, mode);
+    }
+    for &target in targets {
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        if !s.choose_target(target) {
+            // The next clause follows an unused "one or two" target.
+            choose(s, |a| matches!(a, Action::Decline { .. }));
+            assert!(s.choose_target(target), "{name}: {target:?} is not offered");
+        }
+    }
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        // An unused "one or two" target.
+        choose(s, |a| matches!(a, Action::Decline { .. }));
+    }
+    spend_colorless(s);
+}
+
+fn you() -> Target {
+    Target::Player(PlayerId(0))
+}
+
+fn opponent() -> Target {
+    Target::Player(PlayerId(1))
+}
+
+fn has(s: &Scenario, id: PermanentId, keyword: Keyword) -> bool {
+    crate::support::inspect::keywords(s, id).has(keyword)
+}
+
+fn hand_size(s: &Scenario, player: usize) -> usize {
+    s.zone_size(player, ZoneType::Hand)
+}
+
+/// Each Command, a creature of its type, and a second bullet aimed at the
+/// opponent that leaves that creature's side alone.
+const COPYING_COMMANDS: [(&str, &str, usize); 5] = [
+    ("Ashling's Command", "Flamebraider", 1),
+    ("Brigid's Command", "Mistmeadow Council", 1),
+    ("Grub's Command", "Gristle Glutton", 1),
+    ("Sygg's Command", "Silvergill Adept", 2),
+    ("Trystan's Command", "Llanowar Elves", 3),
+];
+
+/// CR 707.2: the first bullet's token copies printed values, not counters or
+/// tapped state.
+#[test]
+fn every_command_copies_printed_values_only() {
+    for (name, creature, other) in COPYING_COMMANDS {
+        let mut s = five_color_setup(&[name, creature]);
+        let original = s.force_permanent_on_battlefield(0, creature);
+        let printed = pt(&s, original);
+        set_counters(&mut s, original, CounterKind::PlusOnePlusOne, 2);
+        command(
+            &mut s,
+            name,
+            [0, other],
+            &[Target::Permanent(original), opponent()],
+        );
+        resolve_everything(&mut s);
+        let copies: Vec<_> = s
+            .battlefield_permanents_named(0, creature)
+            .into_iter()
+            .filter(|&id| id != original)
+            .collect();
+        assert_eq!(copies.len(), 1, "{name}");
+        assert_eq!(pt(&s, copies[0]), printed, "{name}");
+        assert_eq!(counters_of(&s, copies[0], CounterKind::PlusOnePlusOne), 0);
+        assert!(!tapped(&s, copies[0]));
+    }
+}
+
+/// CR 608.2b: with every target illegal a Command does nothing. Ashling's
+/// Command aims its other bullets at players, who can't leave.
+#[test]
+fn every_command_does_nothing_when_all_targets_are_illegal() {
+    // Both bullets aim at the one creature, which leaves in response.
+    for (name, creature, modes) in [
+        ("Brigid's Command", "Mistmeadow Council", [0, 2]),
+        ("Grub's Command", "Gristle Glutton", [0, 2]),
+        ("Sygg's Command", "Silvergill Adept", [0, 3]),
+        ("Trystan's Command", "Llanowar Elves", [0, 2]),
+    ] {
+        let mut s = five_color_setup(&[name, creature, "Lightning Bolt"]);
+        let original = s.force_permanent_on_battlefield(0, creature);
+        let targets = [Target::Permanent(original), Target::Permanent(original)];
+        command(&mut s, name, modes, &targets);
+        bolt(&mut s, original);
+        resolve_everything(&mut s);
+        assert!(
+            s.battlefield_permanents_named(0, creature).is_empty(),
+            "{name}"
+        );
+    }
+}
+
+/// CR 608.2b: one illegal target leaves the other bullet to resolve.
+#[test]
+fn every_command_resolves_what_it_can_with_one_illegal_target() {
+    for (name, creature, other) in COPYING_COMMANDS {
+        let mut s = five_color_setup(&[name, creature, "Lightning Bolt"]);
+        let original = s.force_permanent_on_battlefield(0, creature);
+        let bear = s.force_permanent_on_battlefield(1, creature);
+        let hand = hand_size(&s, 1);
+        command(
+            &mut s,
+            name,
+            [0, other],
+            &[Target::Permanent(original), opponent()],
+        );
+        bolt(&mut s, original);
+        resolve_everything(&mut s);
+        assert!(
+            s.battlefield_permanents_named(0, creature).is_empty(),
+            "{name}"
+        );
+        match name {
+            "Ashling's Command" => assert_eq!(hand_size(&s, 1), hand + 2),
+            "Sygg's Command" => assert_eq!(hand_size(&s, 1), hand + 1),
+            "Brigid's Command" => {
+                assert_eq!(s.battlefield_permanents_named(1, "Kithkin Token").len(), 1)
+            }
+            "Grub's Command" => assert!(has(&s, bear, Keyword::Haste)),
+            _ => assert_eq!(pt(&s, bear), (4, 4)),
+        }
+    }
+}
+
+#[test]
+fn ashlings_command_damages_one_players_creatures_and_gives_treasures() {
+    let mut s = five_color_setup(&["Ashling's Command", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    command(&mut s, "Ashling's Command", [2, 3], &[opponent(), you()]);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[theirs].is_none());
+    assert!(s.game().state.permanents[mine].is_some());
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
+    assert!(s
+        .battlefield_permanents_named(1, "Treasure Token")
+        .is_empty());
+}
+
+/// CR 608.2c: the pump applies before the fight, in printed order.
+#[test]
+fn brigids_command_pumps_then_fights() {
+    let mut s = five_color_setup(&["Brigid's Command", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    command(
+        &mut s,
+        "Brigid's Command",
+        [2, 3],
+        &[
+            Target::Permanent(ogre),
+            Target::Permanent(ogre),
+            Target::Permanent(giant),
+        ],
+    );
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+    assert_eq!(pt(&s, ogre), (5, 5));
+}
+
+#[test]
+fn brigids_command_gives_the_target_player_a_kithkin() {
+    let mut s = five_color_setup(&["Brigid's Command", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    command(
+        &mut s,
+        "Brigid's Command",
+        [1, 2],
+        &[opponent(), Target::Permanent(ogre)],
+    );
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Kithkin Token").len(), 1);
+    assert_eq!(pt(&s, ogre), (5, 5));
+}
+
+/// "Milled this way" is the mill alone: a Goblin the same spell destroyed
+/// first stays in the graveyard.
+#[test]
+fn grubs_command_returns_only_the_goblins_it_milled() {
+    let mut s = five_color_setup(&["Grub's Command", "Gristle Glutton", "Boldwyr Aggressor"]);
+    let goblin = s.force_permanent_on_battlefield(0, "Gristle Glutton");
+    s.force_permanent_on_battlefield(1, "Gristle Glutton");
+    let goblin_cards = |s: &Scenario, zone: ZoneType| {
+        s.game()
+            .state
+            .zones
+            .zone_objects(zone, PlayerId(0))
+            .iter()
+            .filter(|&&card| s.game().state[card].name == "Gristle Glutton")
+            .count()
+    };
+    let milled = library(&s, 0)
+        .iter()
+        .rev()
+        .take(5)
+        .filter(|&&card| s.game().state[card].name == "Gristle Glutton")
+        .count();
+    let in_hand = goblin_cards(&s, ZoneType::Hand);
+    command(
+        &mut s,
+        "Grub's Command",
+        [2, 3],
+        &[Target::Permanent(goblin), you()],
+    );
+    resolve_everything(&mut s);
+    assert_eq!(goblin_cards(&s, ZoneType::Hand), in_hand + milled);
+    assert_eq!(goblin_cards(&s, ZoneType::Graveyard), 1);
+}
+
+/// The token is copied first, so the team bonus includes it.
+#[test]
+fn grubs_command_pumps_the_token_it_just_made() {
+    let mut s = five_color_setup(&["Grub's Command", "Gristle Glutton"]);
+    let goblin = s.force_permanent_on_battlefield(0, "Gristle Glutton");
+    let (power, toughness) = pt(&s, goblin);
+    command(
+        &mut s,
+        "Grub's Command",
+        [0, 1],
+        &[Target::Permanent(goblin), you()],
+    );
+    resolve_everything(&mut s);
+    let goblins = s.battlefield_permanents_named(0, "Gristle Glutton");
+    assert_eq!(goblins.len(), 2);
+    for id in goblins {
+        assert_eq!(pt(&s, id), (power + 1, toughness + 1));
+        assert!(has(&s, id, Keyword::Haste));
+    }
+}
+
+#[test]
+fn syggs_command_grants_lifelink_and_draws() {
+    let mut s = five_color_setup(&["Sygg's Command", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let hand = hand_size(&s, 1);
+    command(&mut s, "Sygg's Command", [1, 2], &[you(), opponent()]);
+    resolve_everything(&mut s);
+    assert!(has(&s, mine, Keyword::Lifelink));
+    assert!(!has(&s, theirs, Keyword::Lifelink));
+    assert_eq!(hand_size(&s, 1), hand + 1);
+}
+
+/// CR 122.1d: the stun counter is spent instead of the next untap.
+#[test]
+fn syggs_command_taps_and_stuns() {
+    let mut s = five_color_setup(&["Sygg's Command", "Gray Ogre"]);
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    command(
+        &mut s,
+        "Sygg's Command",
+        [2, 3],
+        &[you(), Target::Permanent(theirs)],
+    );
+    resolve_everything(&mut s);
+    assert!(tapped(&s, theirs));
+    assert_eq!(counters_of(&s, theirs, CounterKind::Stun), 1);
+    next_first_main(&mut s);
+    assert!(tapped(&s, theirs));
+    assert_eq!(counters_of(&s, theirs, CounterKind::Stun), 0);
+}
+
+#[test]
+fn trystans_command_returns_two_cards_and_destroys_an_enchantment() {
+    let mut s = five_color_setup(&["Trystan's Command", "Gray Ogre", "Hill Giant", "Kinbinding"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let anthem = s.force_permanent_on_battlefield(1, "Kinbinding");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let hand = hand_size(&s, 0);
+    command(
+        &mut s,
+        "Trystan's Command",
+        [1, 2],
+        &[
+            Target::GraveyardCard(ogre),
+            Target::GraveyardCard(giant),
+            Target::Permanent(anthem),
+        ],
+    );
+    resolve_everything(&mut s);
+    assert_eq!(hand_size(&s, 0), hand + 2);
+    assert!(s.game().state.permanents[anthem].is_none());
+}
+
+#[test]
+fn trystans_command_pumps_and_untaps_one_players_creatures() {
+    let mut s = five_color_setup(&["Trystan's Command", "Gray Ogre", "Hill Giant"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let giant = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    for id in [mine, theirs] {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+    command(
+        &mut s,
+        "Trystan's Command",
+        [1, 3],
+        &[Target::GraveyardCard(giant), you()],
+    );
+    resolve_everything(&mut s);
+    assert_eq!(pt(&s, mine), (5, 5));
+    assert!(!tapped(&s, mine));
+    assert_eq!(pt(&s, theirs), (2, 2));
+    assert!(tapped(&s, theirs));
+}
+
+/// Cast Mirrorform at `target` and resolve it.
+fn mirrorform(s: &mut Scenario, target: PermanentId) {
+    let card = force_new_card_in_hand(s, 0, "Mirrorform");
+    cast_card(s, card);
+    assert!(s.choose_target(Target::Permanent(target)));
+    spend_colorless(s);
+    resolve_everything(s);
+}
+
+/// CR 707.2, 707.4: each nonland permanent takes the target's copiable values
+/// without entering, keeps its own counters and tapped state, and stays a
+/// copy after the turn ends.
+#[test]
+fn mirrorform_turns_your_nonland_permanents_into_the_target() {
+    let mut s = five_color_setup(&[
+        "Mirrorform",
+        "Mistmeadow Council",
+        "Gray Ogre",
+        "Sol Ring",
+        "Forest",
+    ]);
+    let council = s.force_permanent_on_battlefield(1, "Mistmeadow Council");
+    set_counters(&mut s, council, CounterKind::PlusOnePlusOne, 3);
+    let printed = {
+        let (power, toughness) = pt(&s, council);
+        (power - 3, toughness - 3)
+    };
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    s.game_mut().state.permanents[ring].as_mut().unwrap().tapped = true;
+    let hand = hand_size(&s, 0);
+    mirrorform(&mut s, council);
+    // Nothing entered, so the Council's draw never triggered.
+    assert_eq!(hand_size(&s, 0), hand);
+    assert_eq!(name_of(&s, ogre), "Mistmeadow Council");
+    assert_eq!(name_of(&s, ring), "Mistmeadow Council");
+    assert_eq!(name_of(&s, forest), "Forest");
+    assert_eq!(name_of(&s, theirs), "Gray Ogre");
+    assert_eq!(pt(&s, ogre), (printed.0 + 1, printed.1 + 1));
+    assert_eq!(pt(&s, ring), printed);
+    assert!(tapped(&s, ring));
+    next_first_main(&mut s);
+    assert_eq!(name_of(&s, ring), "Mistmeadow Council");
+}
+
+/// CR 707.2: copying a copy takes what that permanent is copying.
+#[test]
+fn mirrorform_copies_what_the_target_is_copying() {
+    let mut s = five_color_setup(&["Mirrorform", "Gray Ogre", "Sol Ring"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let first = s.force_permanent_on_battlefield(0, "Sol Ring");
+    mirrorform(&mut s, ogre);
+    assert_eq!(name_of(&s, first), "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(0, "Sol Ring");
+    mirrorform(&mut s, first);
+    assert_eq!(name_of(&s, second), "Gray Ogre");
+    assert_eq!(pt(&s, second), (2, 2));
+}

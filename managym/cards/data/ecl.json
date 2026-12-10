@@ -179,6 +179,82 @@
     }
   },
   {
+    "key": "ecl.ashlings_command",
+    "scryfall_id": "fe3a421d-07b6-4b94-b177-aec44c7fe689",
+    "name": "Ashling's Command",
+    "mana_cost": "{3}{U}{R}",
+    "types": ["Instant", "Kindred"],
+    "subtypes": ["Elemental"],
+    "spell_effects": [
+      {
+        "effect": "Modal",
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Elemental"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "CreateTokenCopy", "of": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [{"effect": "DrawCards", "count": 2}]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "DealDamage",
+                  "amount": 2,
+                  "what": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "controller": "TargetPlayer"
+                  }
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [{"effect": "CreateToken", "token": "token.treasure", "count": 2}]
+                }
+              ]
+            }
+          ]
+        ],
+        "min": 2,
+        "up_to": 2
+      }
+    ],
+    "text_box": "Choose two —\n• Create a token that's a copy of target Elemental you control.\n• Target player draws two cards.\n• Ashling's Command deals 2 damage to each creature target player controls.\n• Target player creates two Treasure tokens."
+  },
+  {
     "key": "ecl.barbed_bloodletter",
     "scryfall_id": "8ff1a13c-e338-42e9-8eb3-b303fabd67de",
     "name": "Barbed Bloodletter",
@@ -664,6 +740,115 @@
       ],
       "text_box": "{T}: Add X {G} or X {W}, where X is the number of other creatures you control.\nAt the beginning of your first main phase, you may pay {W}. If you do, transform Brigid."
     }
+  },
+  {
+    "key": "ecl.brigids_command",
+    "scryfall_id": "cf034777-3da7-4d5c-9213-5e9d235c315a",
+    "name": "Brigid's Command",
+    "mana_cost": "{1}{W}{G}",
+    "types": ["Sorcery", "Kindred"],
+    "subtypes": ["Kithkin"],
+    "spell_effects": [
+      {
+        "effect": "Modal",
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Kithkin"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "CreateTokenCopy", "of": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [
+                    {"effect": "CreateToken", "token": "token.kithkin_1_1_gw", "count": 1}
+                  ]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": 3, "toughness": 3}},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Remember", "what": "Target"}]
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": {"value": "Objects", "of": "Remembered"},
+                    "op": "Ge",
+                    "right": 1
+                  },
+                  "then": [{"effect": "Fight", "first": "Remembered", "second": "Target"}]
+                }
+              ]
+            }
+          ]
+        ],
+        "min": 2,
+        "up_to": 2
+      }
+    ],
+    "text_box": "Choose two —\n• Create a token that's a copy of target Kithkin you control.\n• Target player creates a 1/1 green and white Kithkin creature token.\n• Target creature you control gets +3/+3 until end of turn.\n• Target creature you control fights target creature an opponent controls."
   },
   {
     "key": "ecl.bristlebane_battler",
@@ -2833,6 +3018,102 @@
     }
   },
   {
+    "key": "ecl.grubs_command",
+    "scryfall_id": "73013908-feff-495a-a62e-1e19548ffe6f",
+    "name": "Grub's Command",
+    "mana_cost": "{3}{B}{R}",
+    "types": ["Sorcery", "Kindred"],
+    "subtypes": ["Goblin"],
+    "spell_effects": [
+      {
+        "effect": "Modal",
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Goblin"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "CreateTokenCopy", "of": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "controller": "TargetPlayer"
+                  },
+                  "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "controller": "TargetPlayer"
+                  },
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Creature"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [
+                    {"effect": "MillCards", "count": 5},
+                    {
+                      "effect": "Move",
+                      "what": {
+                        "select": "Matching",
+                        "of": "CardsThisWay",
+                        "predicate": {"subtype": "Goblin"}
+                      },
+                      "to": "Hand"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        ],
+        "min": 2,
+        "up_to": 2
+      }
+    ],
+    "text_box": "Choose two —\n• Create a token that's a copy of target Goblin you control.\n• Creatures target player controls get +1/+1 and gain haste until end of turn.\n• Destroy target artifact or creature.\n• Target player mills five cards, then puts each Goblin card milled this way into their hand."
+  },
+  {
     "key": "ecl.gutsplitter_gang",
     "scryfall_id": "9ff74349-693d-4373-a194-9796316dd1f1",
     "name": "Gutsplitter Gang",
@@ -3523,6 +3804,28 @@
       }
     ],
     "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nFlying, vigilance\nWhen this creature enters, create a 1/1 white and blue Merfolk creature token."
+  },
+  {
+    "key": "ecl.mirrorform",
+    "scryfall_id": "55d30256-f5d8-4f61-a3f5-878970ced6d1",
+    "name": "Mirrorform",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "BecomeCopy",
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "none_of": [{"card_type": "Land"}]
+          }
+        },
+        "of": {"select": "Target", "zones": ["Battlefield"], "none_of": [{"subtype": "Aura"}]}
+      }
+    ],
+    "text_box": "Each nonland permanent you control becomes a copy of target non-Aura permanent."
   },
   {
     "key": "ecl.mischievous_sneakling",
@@ -5276,6 +5579,84 @@
     }
   },
   {
+    "key": "ecl.syggs_command",
+    "scryfall_id": "8bc13fc2-e254-4db5-ad4d-f92711a1a6ca",
+    "name": "Sygg's Command",
+    "mana_cost": "{1}{W}{U}",
+    "types": ["Sorcery", "Kindred"],
+    "subtypes": ["Merfolk"],
+    "spell_effects": [
+      {
+        "effect": "Modal",
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Merfolk"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "CreateTokenCopy", "of": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "controller": "TargetPlayer"
+                  },
+                  "modification": {"AddKeywords": ["lifelink"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [{"effect": "DrawCards", "count": 1}]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Tap", "what": "Target"},
+                {"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 1}
+              ]
+            }
+          ]
+        ],
+        "min": 2,
+        "up_to": 2
+      }
+    ],
+    "text_box": "Choose two —\n• Create a token that's a copy of target Merfolk you control.\n• Creatures target player controls gain lifelink until end of turn.\n• Target player draws a card.\n• Tap target creature. Put a stun counter on it."
+  },
+  {
     "key": "ecl.thoughtweft_charge",
     "scryfall_id": "19cfc015-b6d5-4918-99a7-990209e77441",
     "name": "Thoughtweft Charge",
@@ -5528,6 +5909,98 @@
       ],
       "text_box": "Deathtouch\nWhenever this creature transforms into Trystan, Penitent Culler, mill three cards, then you may exile an Elf card from your graveyard. If you do, each opponent loses 2 life.\nAt the beginning of your first main phase, you may pay {G}. If you do, transform Trystan."
     }
+  },
+  {
+    "key": "ecl.trystans_command",
+    "scryfall_id": "ba1d99ca-740a-481a-be89-615e40d56d06",
+    "name": "Trystan's Command",
+    "mana_cost": "{4}{B}{G}",
+    "types": ["Sorcery", "Kindred"],
+    "subtypes": ["Elf"],
+    "spell_effects": [
+      {
+        "effect": "Modal",
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Elf"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "CreateTokenCopy", "of": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": [
+                    "Artifact",
+                    "Battle",
+                    "Creature",
+                    "Enchantment",
+                    "Land",
+                    "Planeswalker"
+                  ]
+                },
+                "min": 1,
+                "max": 2
+              },
+              "effects": [{"effect": "Move", "what": "Targets", "to": "Hand"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Creature", "Enchantment"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "controller": "TargetPlayer"
+                  },
+                  "modification": {"ModifyPt": {"power": 3, "toughness": 3}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "Untap",
+                  "what": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "controller": "TargetPlayer"
+                  }
+                }
+              ]
+            }
+          ]
+        ],
+        "min": 2,
+        "up_to": 2
+      }
+    ],
+    "text_box": "Choose two —\n• Create a token that's a copy of target Elf you control.\n• Return one or two target permanent cards from your graveyard to your hand.\n• Destroy target creature or enchantment.\n• Creatures target player controls get +3/+3 until end of turn. Untap them."
   },
   {
     "key": "ecl.twinflame_travelers",

@@ -4917,7 +4917,12 @@
                 "max": 2
               },
               "effects": [
-                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+                {
+                  "effect": "PutCounters",
+                  "on": "Targets",
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                }
               ]
             }
           ]

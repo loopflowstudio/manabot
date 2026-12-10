@@ -28,6 +28,22 @@ use std::any::Any;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
+fn names_a_clause_index(effect: &Effect) -> bool {
+    #[derive(Default)]
+    struct Indexes(bool);
+    impl Visitor for Indexes {
+        fn variant(&mut self, ty: &'static str, name: &'static str) {
+            self.0 |= matches!(
+                (ty, name),
+                ("ObjectSelector", "ClauseTarget") | ("PlayerSelector", "TargetClause")
+            );
+        }
+    }
+    let mut indexes = Indexes::default();
+    effect.walk(&mut indexes);
+    indexes.0
+}
+
 /// The JSON walk reaches inset spells, nested grants and effect programs. Slots
 /// identify typed nodes so identical spellings such as Moved are unambiguous.
 fn misplaced_value_reads(definition: &PrintedCharacteristics) -> Vec<String> {
@@ -467,6 +483,52 @@ fn authored_definitions() -> impl Iterator<Item = &'static PrintedCharacteristic
         .chain(MELD_RESULTS.iter().map(|meld| &meld.printed))
 }
 
+/// `Target` reads one chosen target and `Targets` every one, so an
+/// instruction under a clause that takes several says `Targets` (CR 601.2c).
+#[test]
+fn every_multi_target_instruction_reads_all_its_targets() {
+    #[derive(Default)]
+    struct Singular(bool);
+    impl Visitor for Singular {
+        fn field(&mut self, _owner: &'static str, field: &'static str, value: &dyn Any) {
+            self.0 |= matches!(field, "what" | "on" | "affected")
+                && matches!(
+                    value.downcast_ref::<ObjectSelector>(),
+                    Some(ObjectSelector::Target(_))
+                );
+        }
+    }
+    #[derive(Default)]
+    struct Clauses(bool);
+    impl Visitor for Clauses {
+        fn node(&mut self, node: &dyn Any) {
+            let Some(Effect::TargetClause {
+                requirement,
+                effects,
+            }) = node.downcast_ref::<Effect>()
+            else {
+                return;
+            };
+            for effect in effects {
+                if requirement.max > 1 && !matches!(effect, Effect::ForEachTarget { .. }) {
+                    let mut singular = Singular::default();
+                    effect.walk(&mut singular);
+                    self.0 |= singular.0;
+                }
+            }
+        }
+    }
+    let one_slot: Vec<_> = authored_definitions()
+        .filter(|definition| {
+            let mut clauses = Clauses::default();
+            definition.walk(&mut clauses);
+            clauses.0
+        })
+        .map(|definition| &definition.name)
+        .collect();
+    assert!(one_slot.is_empty(), "{one_slot:?}");
+}
+
 /// The rules read CR 605.1a (`is_mana_ability`); the payment engine reads what
 /// it can run inline (`pays_inline`). A card that separates them needs the
 /// engine to resolve that mana ability off the stack first (CR 605.3b).
@@ -768,6 +830,12 @@ impl TargetAudit {
             Some(EffectValue::Fixed(n)) => (*min, (*n).max(0) as usize),
             Some(_) => (*min, bullets.len()),
         };
+        // A clause index counts across every chosen bullet, so only the first
+        // printed bullet knows where its own clauses fall (CR 700.2d).
+        if max > 1 && bullets.iter().skip(1).flatten().any(names_a_clause_index) {
+            self.reject(path, "a later bullet names a target clause by index");
+        }
+
         // Clauses declared outside the bullets are shared by every mode.
         let shared = before
             .iter()
@@ -1436,6 +1504,25 @@ fn rejects_invalid_target_provenance() {
             vec![],
             Placement::Spell,
             "multi-mode program mixes inferred targets across bullets",
+        ),
+        (
+            vec![Effect::Modal(Modes {
+                min: 1,
+                up_to: Some(2.into()),
+                modes: vec![
+                    vec![Effect::declare_target(TargetRequirement::one(
+                        creature.clone(),
+                    ))],
+                    vec![
+                        Effect::declare_target(TargetRequirement::one(creature.clone())),
+                        damage(ObjectSelector::ClauseTarget(0)),
+                    ],
+                ],
+                ..Default::default()
+            })],
+            vec![],
+            Placement::Spell,
+            "a later bullet names a target clause by index",
         ),
         (
             vec![Effect::If {
