@@ -1444,6 +1444,9 @@
           "characteristics": {
             "kind": "attribute"
           },
+          "chosen_creature_type": {
+            "kind": "attribute"
+          },
           "counters": {
             "kind": "attribute"
           },
@@ -3572,9 +3575,6 @@
           "cards_drawn": {
             "kind": "attribute"
           },
-          "counters_put_on_creatures": {
-            "kind": "attribute"
-          },
           "cards_from_library_to_graveyard": {
             "kind": "attribute"
           },
@@ -3582,6 +3582,12 @@
             "kind": "attribute"
           },
           "combat_phases": {
+            "kind": "attribute"
+          },
+          "counters_put_on_creatures": {
+            "kind": "attribute"
+          },
+          "created_tokens": {
             "kind": "attribute"
           },
           "creatures_died": {
@@ -4014,6 +4020,9 @@
           },
           "characteristics": {
             "kind": "attribute"
+          },
+          "chosen_creature_type": {
+            "kind": "property"
           },
           "chosen_mode": {
             "kind": "attribute"

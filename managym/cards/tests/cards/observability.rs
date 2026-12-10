@@ -4636,6 +4636,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         sneak_defender => [Join(Stack, stack::SNEAK_DEFENDER)],
         from_prepared => [column(Stack, stack::FROM_PREPARED)],
         flashback => [column(Stack, stack::FLASHBACK)],
+        chosen_creature_type => [FactOccurrence(FactKind::ChosenSubtype)],
         spell => [Identity, Rows("SpellData below")],
     }));
     fields.extend(encoding!(SpellData {

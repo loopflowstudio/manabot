@@ -492,6 +492,7 @@ class LegacyCardView(ProtocolModel):
         default=None, exclude_if=lambda value: value is None
     )
 
+
 class ContinuousEffectView(ProtocolModel):
     """One continuous-effect record on a permanent or player (CR 611, 613)."""
 

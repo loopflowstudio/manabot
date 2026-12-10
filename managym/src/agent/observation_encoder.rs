@@ -1284,6 +1284,10 @@ fn facts<'a>(
         for name in names {
             push(item.stack_object_id, FactKind::Keyword, name_value(name), 1);
         }
+        if let Some(name) = &item.chosen_creature_type {
+            let value = name_value(name);
+            push(item.stack_object_id, FactKind::ChosenSubtype, value, 1);
+        }
     }
     // Counters and open keywords on a visible card off the battlefield.
     for card in cards.clone() {

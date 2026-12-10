@@ -1753,6 +1753,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "sneak_defender": "enters attacking",
         "from_prepared": "prepare spell",
         "flashback": "cast with flashback",
+        "chosen_creature_type": "chosen <creature type>",
     },
     managym.PlayerTurnHistory: {
         "attacked": "This turn: attacked",
@@ -2730,8 +2731,7 @@ def test_joo_dee_surveil_and_copy_play_through_the_text_decision() -> None:
     assert (
         "This turn: sacrificed 1 permanent; had 1 creature they controlled die; "
         "had 1 permanent they controlled leave the battlefield (1 nonland); surveilled; "
-        "created a token."
-        in text
+        "created a token." in text
     )
 
 
@@ -5014,3 +5014,26 @@ def test_plague_of_vermin_bid_text_tracks_totals_and_passes() -> None:
     answered = capture_text_decision(env).text
     assert "life bid totals: [2, 0]" in answered
     assert "life bid passes: 0" in answered
+
+
+def test_a_chosen_behold_type_is_public_on_the_stack() -> None:
+    """Celestial Reunion's chosen type reaches text, Observation and Scene."""
+    env = priority_root(
+        ("Celestial Reunion",), ("Llanowar Elves", "Llanowar Elves", "Forest", "Forest")
+    )
+    caster = env.current_agent_index()
+    _choose(env, "Cast")
+    _choose(env, "X = 1")
+    _choose(env, "Behold 2 creatures of a type you choose")
+    _choose(env, "Choose Elf")
+    _choose(env, "Behold Llanowar Elves")
+    _choose(env, "Behold Llanowar Elves")
+    _choose(env, "Pay the offered cost")
+    for viewer in (caster, 1 - caster):
+        observation = env.observation_for_player(viewer)
+        assert [item.chosen_creature_type for item in observation.stack_objects] == [
+            "Elf"
+        ]
+    stack, _ = _stack_and_continuation(env)
+    assert stack.startswith("S1") and "chosen Elf" in stack
+    assert _scene(env)
