@@ -1,3 +1,4 @@
+import com.google.common.eventbus.Subscribe;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import forge.GuiDesktop;
@@ -6,8 +7,12 @@ import forge.ai.LobbyPlayerAi;
 import forge.deck.Deck;
 import forge.game.Game;
 import forge.game.GameRules;
+import forge.game.GameStage;
 import forge.game.GameType;
 import forge.game.Match;
+import forge.game.event.EventValueChangeType;
+import forge.game.event.GameEventGameStarted;
+import forge.game.event.GameEventZone;
 import forge.game.player.Player;
 import forge.game.player.RegisteredPlayer;
 import forge.game.zone.ZoneType;
@@ -27,8 +32,11 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.TimeUnit;
@@ -39,12 +47,12 @@ public final class BridgeRunner {
     private static final int VERSION = 1;
     private static final int MAX_LINE = 4 * 1024 * 1024;
     private static final int DECISION_TIMEOUT_MS = 30_000;
-    private static final int GAME_TIMEOUT_SECONDS = 120;
     private static final Gson JSON = new GsonBuilder().serializeNulls().create();
 
     record Hello(String type, int version, String token) {}
     record DeckCard(String name, int count) {}
-    record Request(String type, long seed, int seat, List<List<DeckCard>> decks, String forge_mc) {}
+    record Request(String type, long seed, int seat, List<List<DeckCard>> decks,
+                   String forge_mc, int game_timeout_seconds) {}
     record Prompt(String type, String method, PositionSerializer.Position position,
                   List<PositionSerializer.Option> options, int min, int max,
                   TriggerConfirmation trigger_confirmation) {}
@@ -55,12 +63,49 @@ public final class BridgeRunner {
     record Fallback(String method, String card, String phase, String reason) {}
     record Result(String type, String outcome, int turns, int bridged_decisions, int auto_pass_no_options,
                   List<Fallback> fallbacks, int translation_errors, int delegated_payments,
-                  Boolean opening_deal_mirrored) {}
+                  Boolean opening_deal_mirrored, String opening) {}
     record OpeningDeal(long seed, int seat, int first, List<List<String>> hands, List<List<String>> libraries) {
         boolean mirrors(OpeningDeal other) {
             return other != null && seed == other.seed && seat != other.seat && first != other.first
                 && hands.get(0).equals(other.hands.get(1)) && hands.get(1).equals(other.hands.get(0))
                 && libraries.get(0).equals(other.libraries.get(1)) && libraries.get(1).equals(other.libraries.get(0));
+        }
+
+        String digest() {
+            byte[] deal = JSON.toJson(List.of(first, hands, libraries)).getBytes(StandardCharsets.UTF_8);
+            try {
+                return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(deal));
+            } catch (NoSuchAlgorithmException e) {
+                throw new AssertionError(e);
+            }
+        }
+    }
+
+    private static final class InitialDeal {
+        private final Request request;
+        private final Game game;
+        private Integer first;
+        private OpeningDeal dealt;
+
+        InitialDeal(Request request, Game game) {
+            this.request = request;
+            this.game = game;
+        }
+
+        @Subscribe
+        public void started(GameEventGameStarted event) {
+            first = event.firstTurn().getId();
+        }
+
+        @Subscribe
+        public void drew(GameEventZone event) {
+            if (dealt == null && first != null && game.getAge() == GameStage.Mulligan
+                    && event.zoneType() == ZoneType.Hand && event.mode() == EventValueChangeType.Added
+                    && game.getRegisteredPlayers().stream().allMatch(
+                        player -> player.getCardsIn(ZoneType.Hand).size() == player.getStartingHandSize())) {
+                // Forge draws both hands before asking either player whether to keep.
+                dealt = openingDeal(request, game, first);
+            }
         }
     }
 
@@ -163,9 +208,9 @@ public final class BridgeRunner {
             delegatedPayments++;
         }
 
-        synchronized Result result(String outcome, int turns, Boolean mirrored) {
+        synchronized Result result(String outcome, int turns, Boolean mirrored, String opening) {
             return new Result("result", outcome, turns, bridged, autoPasses, List.copyOf(fallbacks),
-                errors, delegatedPayments, mirrored);
+                errors, delegatedPayments, mirrored, opening);
         }
     }
 
@@ -181,14 +226,14 @@ public final class BridgeRunner {
         return deck;
     }
 
-    private static OpeningDeal openingDeal(Request request, Game game) {
+    private static OpeningDeal openingDeal(Request request, Game game, int first) {
         var hands = new ArrayList<List<String>>();
         var libraries = new ArrayList<List<String>>();
         for (var player : game.getRegisteredPlayers()) {
             hands.add(player.getCardsIn(ZoneType.Hand).stream().map(c -> c.getPaperCard().getName()).toList());
             libraries.add(player.getCardsIn(ZoneType.Library).stream().map(c -> c.getPaperCard().getName()).toList());
         }
-        return new OpeningDeal(request.seed(), request.seat(), game.getStartingPlayer().getId(), hands, libraries);
+        return new OpeningDeal(request.seed(), request.seat(), first, hands, libraries);
     }
 
     private void run() throws Exception {
@@ -200,7 +245,8 @@ public final class BridgeRunner {
                 return;
             }
             if (!"game".equals(request.type()) || request.seat() < 0 || request.seat() > 1
-                    || request.decks().size() != 2 || !List.of("off", "on", "max").contains(request.forge_mc())) {
+                    || request.decks().size() != 2 || !List.of("off", "on", "max").contains(request.forge_mc())
+                    || request.game_timeout_seconds() < 1 || request.game_timeout_seconds() > 3600) {
                 throw new IOException("Invalid Forge game request");
             }
 
@@ -222,15 +268,18 @@ public final class BridgeRunner {
             game.AI_FLAT_MONTE_CARLO = !"off".equals(request.forge_mc());
             game.AI_FLAT_MONTE_CARLO_MAX = "max".equals(request.forge_mc());
 
+            var initial = new InitialDeal(request, game);
+            game.subscribeToEvents(initial);
             var opening = new AtomicReference<OpeningDeal>();
             try {
                 TimeLimitedCodeBlock.runWithTimeout(
-                    () -> match.startGame(game, () -> opening.set(openingDeal(request, game))),
-                    GAME_TIMEOUT_SECONDS, TimeUnit.SECONDS
+                    () -> match.startGame(game, () ->
+                        opening.set(openingDeal(request, game, game.getStartingPlayer().getId()))),
+                    request.game_timeout_seconds(), TimeUnit.SECONDS
                 );
             } catch (TimeoutException timeout) {
                 // Forge's interrupted thread need not have stopped. Do not reuse this worker.
-                send(decisions.result("timeout_draw", 0, null));
+                send(decisions.result("timeout_draw", 0, null, null));
                 return;
             }
             if (!game.isGameOver()) {
@@ -242,7 +291,8 @@ public final class BridgeRunner {
             var current = opening.get();
             Boolean mirrored = current == null || previous == null || previous.seed() != current.seed()
                 || previous.seat() == current.seat() ? null : current.mirrors(previous);
-            send(decisions.result(outcome, result.getLastTurnNumber(), mirrored));
+            send(decisions.result(outcome, result.getLastTurnNumber(), mirrored,
+                initial.dealt == null ? null : initial.dealt.digest()));
             previous = mirrored == null ? current : null;
         }
     }

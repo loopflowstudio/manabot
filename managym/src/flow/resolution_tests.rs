@@ -2922,6 +2922,7 @@ fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
         let own = game.permanent_object(own).unwrap();
         let enemy = game.permanent_object(enemy).unwrap();
         game.state[own].replacement_effects = vec![ReplacementEffect::EntersWithCounters {
+            tapped_if: None,
             on: EntryScope::other_you_control(CardPredicate::creature()),
             kind: CounterKind::PlusOnePlusOne,
             count: 1.into(),
@@ -5070,6 +5071,34 @@ fn replaced_draws_finish_in_player_order_and_count_toward_the_same_instruction()
     assert_eq!(game.state.players[other.0].life, life + 6);
 }
 
+#[test]
+fn empty_draw_run_keeps_the_other_players_draws_owed() {
+    use crate::{flow::decision::EffectFrame, state::ability::PlayerSelector};
+
+    let (mut game, _, _) = fixture(PlayerId(0));
+    let active = game.active_player();
+    let other = PlayerId(1 - active.0);
+    for object in game
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, active)
+        .to_vec()
+    {
+        game.move_object(object, ZoneType::Graveyard);
+    }
+    let before = game.state.turn.history[other.0].cards_drawn;
+    game.run_frame(EffectFrame::new(
+        active,
+        vec![Effect::DrawCards {
+            who: PlayerSelector::EachPlayer,
+            count: 2.into(),
+        }],
+    ));
+    assert!(game.state.players[active.0].drew_when_empty);
+    assert!(!game.state.players[other.0].drew_when_empty);
+    assert_eq!(game.state.turn.history[other.0].cards_drawn, before + 2);
+}
+
 fn counter_replacement_drivers(game: &mut Game, player: PlayerId) {
     use crate::state::card::ReplacementEffect;
     for (multiplier, additional) in [(1, 1), (2, 0)] {
@@ -5078,6 +5107,7 @@ fn counter_replacement_drivers(game: &mut Game, player: PlayerId) {
             .unwrap();
         let object = game.state.permanents[id].as_ref().unwrap().object;
         game.state[object].replacement_effects = vec![ReplacementEffect::ModifyCounters {
+            controlled_by: managym_state::ability::Actor::You,
             effects_only: false,
             kind: Some(CounterKind::PlusOnePlusOne),
             predicate: CardPredicate::default(),
@@ -5189,6 +5219,7 @@ fn exiled_counter_entry(game: &mut Game, player: PlayerId) -> ObjectId {
         .0;
     let object = game.move_object(object, ZoneType::Exile);
     game.state[object].replacement_effects = vec![ReplacementEffect::EntersWithCounters {
+        tapped_if: None,
         on: EntryScope::This,
         count: 1.into(),
         condition: None,
@@ -6329,6 +6360,7 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
         .unwrap();
     let object = game.state.permanents[source].as_ref().unwrap().object;
     game.state[object].replacement_effects = vec![ReplacementEffect::EntersWithCounters {
+        tapped_if: None,
         on: EntryScope::This,
         count: 1.into(),
         condition: None,

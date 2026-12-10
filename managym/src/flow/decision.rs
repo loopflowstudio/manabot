@@ -2775,16 +2775,31 @@ impl Game {
                     })
                     .collect();
             }
-            EventBinding::Draw { owed, start } => {
+            EventBinding::Draw { mut owed, start } => {
                 let drawn = self.cards_drawn_by_seat();
                 frame.cards_drawn = (0..2)
                     .map(|seat| drawn[seat].saturating_sub(start[seat]))
                     .sum::<u32>() as i32;
-                let instead = batch
-                    .events
-                    .into_iter()
-                    .next()
-                    .and_then(|draw| draw.instead);
+                let instead = batch.events.into_iter().next().and_then(|draw| {
+                    if let (None, ProposedEvent::Draw { player, .. }, Some(&(next, _))) =
+                        (&draw.instead, draw.event, owed.front())
+                    {
+                        if next == player
+                            && self.state.players[player.0].drew_when_empty
+                            && self.state.zones.size(ZoneType::Library, player) == 0
+                            && !self.draw_replacements(player).any(|candidate| {
+                                !frame
+                                    .applied_replacements
+                                    .as_ref()
+                                    .is_some_and(|applied| applied.contains(&candidate.identity))
+                            })
+                        {
+                            // Further failed draws of this run cannot change state (CR 121.4).
+                            owed.pop_front();
+                        }
+                    }
+                    draw.instead
+                });
                 // A replaced draw runs its replacement's instructions first
                 // (CR 614.6), then the draws still owed; the batch after them
                 // recounts the cards drawn this way, those instructions' included.

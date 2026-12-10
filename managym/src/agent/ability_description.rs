@@ -203,6 +203,7 @@ fn modes_description(triggering: TriggerText, rule: &Modes) -> String {
         up_to,
         unchosen,
         unchosen_this_turn,
+        allow_repeat,
         when_kicked,
         costs,
     } = rule;
@@ -223,8 +224,13 @@ fn modes_description(triggering: TriggerText, rule: &Modes) -> String {
         }
         None => "",
     };
+    let repeat = if *allow_repeat {
+        ". You may choose the same mode more than once."
+    } else {
+        ""
+    };
     format!(
-        "Choose {} — {}{kicked_rider}",
+        "Choose {}{repeat} — {}{kicked_rider}",
         match (min, up_to, &unchosen) {
             (min, Some(EffectValue::Fixed(max)), _) if *min > 0 && *min == *max as usize => {
                 format!("{min}")
@@ -1458,6 +1464,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         subtypes_any,
         colors_any,
         has_mana_symbol,
+        has_x_in_mana_cost,
         no_abilities,
         has_flashback,
         even_mana_value,
@@ -1631,6 +1638,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *even_mana_value {
         terms.push("with even mana value".into());
+    }
+    if *has_x_in_mana_cost {
+        terms.push("with {X} in its mana cost".into());
     }
     if let Some(color) = has_mana_symbol {
         terms.push(format!(
@@ -2356,6 +2366,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ArithmeticOp::Sub if **left == EffectValue::Fixed(0) => format!("minus {r}"),
                 ArithmeticOp::Sub => format!("{l} minus {r}"),
                 ArithmeticOp::Mul => format!("{l} times {r}"),
+                ArithmeticOp::Pow => format!("{l} to the power of {r}"),
                 ArithmeticOp::DivDown if **right == EffectValue::Fixed(2) => {
                     format!("half of {l}, rounded down")
                 }
@@ -2393,6 +2404,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ObjectProperty::Power => "power".into(),
                 ObjectProperty::Toughness => "toughness".into(),
                 ObjectProperty::ManaValue => "mana value".into(),
+                ObjectProperty::AnnouncedX => "announced X".into(),
                 ObjectProperty::ManaSpent => "mana spent to cast".into(),
                 ObjectProperty::ColorsSpent => "colors of mana spent to cast".into(),
                 ObjectProperty::ManaSymbols(color) => {
@@ -4134,10 +4146,13 @@ fn continuous_replacement_description(
         ReplacementEffect::ModifyDamage { transform: DamageTransform::Double, .. } => format!(
             "Damage that would be dealt to {player} or a permanent {control} would be doubled{until}"
         ),
-        ReplacementEffect::EntersWithCounters { kind, count, .. } => format!(
-            "{subject} enters with additional {} counters: {}",
+        ReplacementEffect::EntersWithCounters { kind, count, tapped_if, .. } => format!(
+            "{subject} enters with additional {} counters: {}{}",
             kind.name(),
-            value_description(triggering, count)
+            value_description(triggering, count),
+            tapped_if.as_deref().map_or_else(String::new, |condition| {
+                format!(" and enters tapped if {}", condition_text_in(triggering, condition))
+            })
         ),
         ReplacementEffect::Riot { .. } => format!(
             "{subject} enters with your choice of a +1/+1 counter or haste"

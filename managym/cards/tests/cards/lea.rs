@@ -442,6 +442,7 @@ fn clone_copy_survives_suspended_entry_and_keeps_its_printed_base() {
     s.game_mut().state[source].replacement_effects = vec![
         ReplacementEffect::enters_tapped(),
         ReplacementEffect::EntersWithCounters {
+            tapped_if: None,
             on: EntryScope::This,
             condition: None,
             kind: CounterKind::PlusOnePlusOne,

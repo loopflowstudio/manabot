@@ -5839,7 +5839,7 @@ fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
                 Effect::TargetClause {
                     requirement: TargetRequirement {
                         max: 2,
-                        division: Some(EffectValue::X),
+                        division: Some(Box::new(EffectValue::X)),
                         ..TargetRequirement::one(targets)
                     },
                     effects: vec![divided],
@@ -5987,6 +5987,7 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
                     up_to: Some(1.into()),
                     unchosen: false,
                     unchosen_this_turn: false,
+                    allow_repeat: false,
                     when_kicked: None,
                     costs: Vec::new(),
                     modes: [1, 2]
@@ -10575,6 +10576,7 @@ fn fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state()
         fixture
             .replacement_effects
             .push(ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 kind: CounterKind::Charge,
                 count: 2.into(),

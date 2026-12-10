@@ -1894,6 +1894,7 @@ fn an_entry_counter_that_grants_daybound_enters_transformed_at_night() {
     s.game_mut().state[forest]
         .replacement_effects
         .push(ReplacementEffect::EntersWithCounters {
+            tapped_if: None,
             on: EntryScope::other_you_control(CardPredicate::creature()),
             kind: CounterKind::PlusOnePlusOne,
             count: 1.into(),

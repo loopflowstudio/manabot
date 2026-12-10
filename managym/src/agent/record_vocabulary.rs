@@ -647,7 +647,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             }),
         },
         Milled,
-        Draw { owed: [player].into(), start: [0, 1] },
+        Draw { owed: [(player, 1)].into(), start: [0, 1] },
         // Projection writes these bindings as labels and visible joins.
         ; omit Moved, Exploit,
     );
@@ -806,12 +806,14 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Riot { on: EntryScope::This },
         EntersTappedUnless(EntryUnless::Condition(Condition::YourTurn)),
         EntersWithCounters {
+            tapped_if: None,
             on: EntryScope::This, kind: counter, count: EffectValue::Fixed(1), condition: Some(Condition::YourTurn),
         },
         UnspentManaBecomesRed,
         MultiplyTappedMana { who: Actor::You, predicate: creature(), multiplier: 3 },
         AsTransforms(TransformAction::CreateEmblem { emblem: "emblem.sephiroth".into() }),
         ModifyCounters {
+            controlled_by: managym_state::ability::Actor::You,
             effects_only: true, kind: Some(counter), predicate: creature(), multiplier: 2, additional: 1, who: Actor::AnyPlayer
         },
         MultiplyTokens { multiplier: 2 },

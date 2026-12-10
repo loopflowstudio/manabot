@@ -163,6 +163,23 @@ fn walk_values(
                     "Generic" if parent == "amount" || parent == "Increase" => {
                         (value_needs(field), "")
                     }
+                    "LifeValue"
+                        if path.rsplit_once("/additional_costs/").is_some_and(
+                            |(_, cost_path)| {
+                                cost_path.split('/').all(|part| {
+                                    matches!(part, "Pay" | "Kicker" | "All" | "AnyOf")
+                                        || part.parse::<usize>().is_ok()
+                                })
+                            },
+                        ) =>
+                    {
+                        // CostComponent::for_cast reads only the announced X,
+                        // not arbitrary expressions that happen to depend on it.
+                        if field != "X" {
+                            found.push(child);
+                        }
+                        continue;
+                    }
                     "amount" | "count" | "power" | "toughness" | "generic" | "division"
                     | "look" | "min" | "max" | "max_mana_value" | "exact_mana_value" | "x"
                     | "up_to" | "LifeValue" | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => {
@@ -1657,6 +1674,31 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
 }
 
 #[test]
+fn additional_life_payments_read_only_announced_x_but_ward_reads_at_resolution() {
+    use managym::state::{ability::PaymentCost, card::AdditionalCost};
+
+    let source_power = ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum);
+    let life = |value| PaymentCost::LifeValue(Box::new(value));
+    let mut definition = PrintedCharacteristics {
+        additional_costs: vec![AdditionalCost::Pay(PaymentCost::AnyOf(vec![
+            life(EffectValue::X),
+            PaymentCost::Life(3),
+        ]))],
+        statics: vec![StaticAbility::Ward(life(source_power.clone()))],
+        ..Default::default()
+    };
+    assert!(misplaced_value_reads(&definition).is_empty());
+
+    for unsupported in [EffectValue::X.plus(1), source_power, 3.into()] {
+        definition.additional_costs = vec![AdditionalCost::Pay(life(unsupported))];
+        assert_eq!(
+            misplaced_value_reads(&definition),
+            ["/additional_costs/0/Pay/LifeValue"]
+        );
+    }
+}
+
+#[test]
 fn value_slots_report_unavailable_bindings_and_unknown_slots_at_their_json_pointers() {
     let affected = ObjectSelector::Affected.property(ObjectProperty::Power, Aggregate::Sum);
     let definition = PrintedCharacteristics {
@@ -1935,7 +1977,7 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
             return match (own, spells, activated.is_some(), target) {
                 (true, _, _, None) | (false, false, true, None) => generic || !floor,
                 (false, true, _, None) => !floor,
-                (true, _, _, Some(_)) => matching && generic && (own_ability || !floor),
+                (true, _, _, Some(_)) => matching && if own_ability { generic } else { !floor },
                 (false, false, true, Some(target)) => equip && target == "This" && generic,
                 _ => false,
             };

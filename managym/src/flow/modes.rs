@@ -1,4 +1,4 @@
-//! Announce distinct printed modes before choosing their targets (CR 700.2).
+//! Announce printed modes before choosing their targets (CR 700.2).
 use super::decision::EffectFrame;
 use crate::{
     agent::action::Action,
@@ -34,20 +34,24 @@ impl Game {
         if chosen.len() >= max {
             return ModeSelection::Complete;
         }
-        let first = chosen.last().map_or(0, |last| last + 1);
+        let first = chosen
+            .last()
+            .map_or(0, |last| last + usize::from(!rule.allow_repeat));
         let mut actions: Vec<_> = (first..rule.modes.len())
             .filter(|&index| legal(index))
             .map(|mode| Action::ChooseMode { player, mode })
             .collect();
         let needed = min.saturating_sub(chosen.len());
-        if actions.len() < needed {
+        if needed != 0 && (actions.is_empty() || (!rule.allow_repeat && actions.len() < needed)) {
             return ModeSelection::Impossible;
         }
         if actions.is_empty() {
             return ModeSelection::Complete;
         }
         // A pick must leave enough later legal bullets to reach the minimum.
-        actions.truncate(actions.len() - needed.saturating_sub(1));
+        if !rule.allow_repeat {
+            actions.truncate(actions.len() - needed.saturating_sub(1));
+        }
         if needed == 0 {
             actions.push(Action::Decline { player });
         }

@@ -1639,6 +1639,12 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   `Game::untap_permanent`, and a stun counter removed instead is no untapping.
   The ability description and learning tokens use the same template for
   each event.
+- Spell modes are announced in printed order before targets. When
+  `Modes::allow_repeat` permits the same bullet more than once (CR 700.2d),
+  each occurrence stays in the ordered list of chosen modes. Use an explicit
+  `Effect::TargetClause` in each targeted bullet so repeated occurrences get
+  independent targets, even if the caster chooses the same object twice.
+  Copies keep the chosen modes and retarget the existing clauses.
 - Every triggered, delayed (`Effect::CreateDelayedTrigger`) and reflexive
   (`Effect::WhenYouDo`) ability holds a `TriggerProgram` — either
   `TriggerProgram::Effects(Vec<Effect>)` or `TriggerProgram::Modes(Modes)` —
@@ -1783,11 +1789,12 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     `EachPlayer` this turn is at least 1.
   - **Arithmetic and clamping.** `{"value": "Arithmetic", "op": ..., "left": ..., "right": ...}`
     (`EffectValue::Arithmetic` with
-    `ArithmeticOp::{Add, Sub, Mul, DivDown, DivUp, Min, Max}`) composes values
+    `ArithmeticOp::{Add, Sub, Mul, DivDown, DivUp, Min, Max, Pow}`) composes values
     and bare integers (`EffectValue::Fixed`). Evaluation
     uses 64-bit signed arithmetic clamped to `i32`; `DivDown` floors toward
     negative infinity (CR 107.1a), `DivUp` rounds up, and both return `0` when
-    the divisor is zero or negative. Negative intermediate values stay signed
+    the divisor is zero or negative. `Pow` returns `0` for a negative exponent
+    and saturates on overflow. Negative intermediate values stay signed
     through arithmetic and comparisons (CR 107.1b); floor at zero explicitly
     with `{"value": "Arithmetic", "op": "Max", "left": ..., "right": 0}` where
     the card or rule requires it.
@@ -1910,6 +1917,13 @@ Like `ObjectProperty::ManaSymbols`, this counts blue symbols in the mana cost,
 including hybrid and Phyrexian symbols. A colorless spell costing `{1}{U}`
 qualifies. A blue spell costing `{1}`, a card without a cost, and a departed
 permanent all have a count of zero for this predicate.
+
+`CardPredicate.has_x_in_mana_cost` tests the object's applicable mana cost,
+not what was paid or the value chosen for X. A spell cast for X = 0 still
+matches, and X in an additional cost does not count. To read the chosen
+number from a cast trigger, use `ObjectSelector::Triggering` with
+`ObjectProperty::AnnouncedX`. It reads the live spell or, if the spell has
+left the stack, its last known X (CR 608.2h).
 
 Use `SourceRelation` to compare a candidate with the asking ability's source.
 
@@ -2377,8 +2391,8 @@ Attachment, spell and combat relations have their own variants.
 [Scope types](../managym/state/src/card.rs)
 
 Entry replacements check the entering object's prospective controller and
-characteristics (CR 614.12). Every “enters tapped” or “enters untapped” rule
-uses `ReplacementEffect::EntersTapped { on: EntryScope }` or
+characteristics (CR 614.12). Standalone “enters tapped” or “enters untapped” rules
+use `ReplacementEffect::EntersTapped { on: EntryScope }` or
 `ReplacementEffect::EntersUntapped { on: EntryScope }` rather than a static
 ability:
 
@@ -2436,6 +2450,11 @@ and the next Angel you control enters with one. Essence of the Wild uses
 `{"Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}}`
 in `EntersAsCopy` to make each creature entering under your control a copy of
 Essence.
+
+Slumbering Trudge uses `EntersWithCounters.tapped_if` to set tap state in the
+same replacement, before any later counter modifier. A counter modifier checks
+who controls the recipient (`controlled_by`, default `You`) separately from who
+places the counters.
 [Orb of Dreams](../managym/cards/data/bok.json) ·
 [Authority of the Consuls](../managym/cards/data/kld.json) ·
 [Radiant Restraints](../managym/cards/data/vow.json) ·
@@ -3072,10 +3091,11 @@ and `{0}` with three or more.
   `CostTarget::This` matches abilities targeting the static's own permanent
   (Dwarven Mauler's `{2}` equip discount). `CostTarget::Matching { predicate,
   per_counter }` matches a chosen target of the spell or ability, scaling by
-  that counter kind when present. Before targets are announced, cost previews
-  report that a choice is required and castability checks affordability
-  against legal targets. Once targets lock, the reduction applies to the
-  chosen target.
+  that counter kind when present. Without counter scaling, it also matches
+  spells on the stack and card targets in graveyards or exile. Before targets
+  are announced, cost previews report that a choice is required and
+  castability checks affordability against legal targets. Once targets lock,
+  the reduction applies to the chosen target.
 - **Pricing order (CR 601.2f / 602.2b).** Castability, target filtering,
   payment preview, characteristic finalization and payment all read one fold:
   every applicable `Increase` first, then reductions — the object's own
@@ -3091,6 +3111,13 @@ and `{0}` with three or more.
   spill over to `{1}`. On a creature with 14 power, the ability granted by
   The Dominion Bracelet reduces its own `{15}` cost to `{1}`. Training
   Grounds leaves that cost at `{1}`.
+- **Spell cost lock.** Read board-dependent spell modifiers after moving
+  the spell to the stack, then lock the total before mana abilities
+  (CR 601.2a, f–g). A smaller hand can shrink Maro and turn off Orysa's
+  discount. Sacrificing a creature for mana after the discount locks
+  cannot take it away. Each Witherbloom contributes its own creature-count
+  reduction to a matching spell, without reducing colored mana or changing
+  the spell's mana value.
 - **Boundaries and validation.** Rules outside CR 601.2f / 602.2b / 606.5
   stay outside `CostModification`: mana-spending permissions
   (`Modification::SpendAnyManaToCast` and `PlayTerms.spending`, CR 601.2h),

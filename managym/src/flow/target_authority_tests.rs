@@ -611,7 +611,7 @@ fn trigger_divides_each_clause_before_offering_the_next_targets() {
             clause(TargetRequirement {
                 min: 2,
                 max: 2,
-                division: Some(EffectValue::Fixed(3)),
+                division: Some(Box::new(EffectValue::Fixed(3))),
                 ..TargetRequirement::one(TargetSpec::player())
             }),
             clause(TargetRequirement::up_to(
@@ -619,7 +619,7 @@ fn trigger_divides_each_clause_before_offering_the_next_targets() {
                 TargetSpec::permanent(CardPredicate::subtype("Dragon")),
             )),
             clause(TargetRequirement {
-                division: Some(EffectValue::Fixed(4)),
+                division: Some(Box::new(EffectValue::Fixed(4))),
                 ..TargetRequirement::one(TargetSpec::opponent())
             }),
         ],
@@ -697,6 +697,7 @@ fn modal_trigger_excludes_impossible_mode_and_drops_impossible_announcement_in_a
             up_to: None,
             unchosen: false,
             unchosen_this_turn: false,
+            allow_repeat: false,
             when_kicked: None,
             costs: Vec::new(),
         }),
@@ -1864,6 +1865,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         up_to: None,
         unchosen: false,
         unchosen_this_turn: false,
+        allow_repeat: false,
         when_kicked: None,
         costs: Vec::new(),
     });
@@ -2596,7 +2598,7 @@ fn divided_spell_finishes_shares_then_skips_an_empty_optional_clause() {
         panic!("the printed program opens with its target clauses");
     };
     requirement.max = 3;
-    requirement.division = Some(EffectValue::Fixed(3));
+    requirement.division = Some(Box::new(EffectValue::Fixed(3)));
     game.mana_payment = [ManaPayment::Auto; 2];
     game.scenario_refresh_priority().unwrap();
     step_action(
@@ -3246,7 +3248,7 @@ fn minus_x_divided_ability_filters_uncompletable_x_and_separates_division_from_x
             requirement: TargetRequirement {
                 min: 1,
                 max: TargetRequirement::ANY_NUMBER,
-                division: Some(EffectValue::X),
+                division: Some(Box::new(EffectValue::X)),
                 ..TargetRequirement::one(TargetSpec::creature())
             },
             effects: vec![Effect::deal_damage(
@@ -3400,7 +3402,7 @@ fn fixed_deal_damage_in_divided_clause_does_not_redeal_divided_shares() {
         costs: vec![PaymentCost::Loyalty(LoyaltyCost::Fixed(-2))],
         effects: vec![Effect::TargetClause {
             requirement: TargetRequirement {
-                division: Some(EffectValue::Fixed(4)),
+                division: Some(Box::new(EffectValue::Fixed(4))),
                 ..TargetRequirement::up_to(2, TargetSpec::creature())
             },
             effects: vec![

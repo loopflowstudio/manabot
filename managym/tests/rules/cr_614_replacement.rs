@@ -201,6 +201,7 @@ fn cr_614_1c_enters_tapped_and_with_counters_before_card_moved_commits() {
     s.game_mut().state[object].replacement_effects = vec![
         ReplacementEffect::enters_tapped(),
         ReplacementEffect::EntersWithCounters {
+            tapped_if: None,
             on: EntryScope::This,
             count: 2.into(),
             condition: None,
@@ -254,6 +255,7 @@ fn entry_replacements_do_not_modify_other_objects_or_nonbattlefield_moves() {
     s.game_mut().state[driver].replacement_effects = vec![
         ReplacementEffect::enters_tapped(),
         ReplacementEffect::EntersWithCounters {
+            tapped_if: None,
             on: EntryScope::This,
             count: 2.into(),
             condition: None,

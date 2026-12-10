@@ -502,7 +502,7 @@ catalog and Oracle text checks.
 
 `Env.state_digest()`, `GameSnapshot.state_digest`, and
 `VectorEnv.state_digests()` all emit canonical match state hashes
-(`MATCH_STATE_HASH_VERSION = 55`), which serialize stable card keys and bind
+(`MATCH_STATE_HASH_VERSION = 56`), which serialize stable card keys and bind
 only the definitions referenced by the state (including runtime-created
 tokens). Adding unrelated cards leaves unaffected state digests, digest-bearing
 recordings, new Academy played games, Academy fixtures, conformance receipts,
@@ -1359,6 +1359,8 @@ creature" is `Sacrifice`, "exile a blue card from your hand" is
 `ExileFromHand` (excluding the spell being cast), "discard a
 card" is `Discard` (every card in hand but the spell being cast), "waterbend
 {X}" is `Waterbend { x: 1, .. }` with its {X} announced with the spell's,
+"pay X life" is `LifeValue(Box::new(EffectValue::X))`, owed and announced
+even under a mana waiver and sharing one budget with life spent on mana,
 optional waterbend is `PaymentCost::waterbend(n)`, teamwork is
 `PaymentCost::teamwork(power)`, and an "or" ("sacrifice a creature or pay {3}",
 "pay 5 life or pay {2}", "forage or pay {B}") is an `AnyOf` whose way of paying

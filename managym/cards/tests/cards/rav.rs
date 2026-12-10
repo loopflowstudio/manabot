@@ -217,6 +217,7 @@ fn cast_chandra_with_additive_counter_replacement(season: bool) -> (Scenario, Ob
     s.game_mut().state[card]
         .replacement_effects
         .push(ReplacementEffect::ModifyCounters {
+            controlled_by: managym::state::ability::Actor::You,
             effects_only: false,
             kind: None,
             predicate: CardPredicate::default(),
