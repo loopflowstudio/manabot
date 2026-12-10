@@ -1,6 +1,7 @@
 //! Constructed positions for manual mana activations, their callers and their costs.
 mod coupled_boards;
 
+use crate::state::ability::DamageKind;
 use crate::state::card::{ManaPaymentAssist, ManaPaymentAssists};
 use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::state::{ability::PaymentCost, payment::How};
@@ -918,7 +919,7 @@ fn fixed_mana_suffix_reads_life_through_damage_replacement() {
     game.state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
         source: DamageSource::controlled_by(Actor::You),
         recipient: DamageRecipient::player_or_their_permanents(Actor::You),
-        combat: Some(false),
+        kind: DamageKind::Noncombat,
         transform: DamageTransform::add(EffectValue::this_turn_count(
             PlayerSelector::You,
             TurnCount::LifeGained,
@@ -1769,7 +1770,7 @@ fn mana_counter_cost_preserves_enclosing_payment() {
                 .map(|transform| ReplacementEffect::ModifyDamage {
                     source: DamageSource::This,
                     recipient: DamageRecipient::player_or_their_permanents(Actor::You),
-                    combat: Some(false),
+                    kind: DamageKind::Noncombat,
                     transform,
                 })
                 .collect();

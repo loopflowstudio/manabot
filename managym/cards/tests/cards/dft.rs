@@ -7031,7 +7031,7 @@ use crate::support::{
 use managym::{
     agent::action::Action,
     state::{
-        ability::Effect,
+        ability::{DamageKind, Effect},
         card::{
             DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords, ReplacementEffect,
         },
@@ -7142,7 +7142,7 @@ fn far_fortune_and_prevention_apply_in_the_chosen_order() {
         s.game_mut().state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
             source: DamageSource::any(),
             recipient: DamageRecipient::This,
-            combat: None,
+            kind: DamageKind::Any,
             transform: DamageTransform::Prevent(3),
         }];
         bolt_at(&mut s, Target::Permanent(theirs));
@@ -9001,7 +9001,7 @@ fn pyrewood_gearhulk_buffs_others_and_stops_prevention() {
     s.game_mut().state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
         source: DamageSource::any(),
         recipient: DamageRecipient::This,
-        combat: None,
+        kind: DamageKind::Any,
         transform: DamageTransform::Prevent(3),
     }];
     crate::support::play::bolt(&mut s, wurm);

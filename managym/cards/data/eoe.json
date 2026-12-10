@@ -1460,14 +1460,14 @@
     "keywords": ["vigilance"],
     "statics": [
       {
-        "static": "CombatRule",
+        "static": "CreatureRule",
         "scope": {
           "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
         },
         "rule": "AssignDamageWithToughnessWhenGreater"
       },
       {
-        "static": "CombatRule",
+        "static": "CreatureRule",
         "scope": {
           "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
         },

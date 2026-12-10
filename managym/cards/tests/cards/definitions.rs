@@ -123,7 +123,7 @@ fn walk_values(
                         _,
                         "EntersWithCounters" | "EntersTappedUnless" | "AsEntersExileFromGraveyard",
                     ) => Needs::RESOLUTION,
-                    (_, "ModifyDamage") | ("CombatRule", "condition") => Needs::SOURCE,
+                    (_, "ModifyDamage") | ("CreatureRule", "condition") => Needs::SOURCE,
                     (_, "Continuous" | "KeywordGrant") => {
                         if field
                             .get("scope")

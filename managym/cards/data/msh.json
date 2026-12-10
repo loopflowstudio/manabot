@@ -1593,7 +1593,7 @@
       "abilities": [
         {
           "Triggered": {
-            "condition": {"when": "IsDealtDamage", "subject": "This", "kind": "Any"},
+            "condition": {"when": "IsDealtDamage", "subject": "This"},
             "program": [
               {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
               {
@@ -3895,7 +3895,7 @@
             "permanents": {}
           }
         },
-        "combat": false,
+        "kind": "Noncombat",
         "transform": {"Add": {"value": "Property", "of": "This", "property": "Power"}}
       }
     ],
@@ -5048,8 +5048,7 @@
                   "whose": {"controlled_by": "You"},
                   "predicate": {"card_type": "Creature"}
                 }
-              },
-              "kind": "Any"
+              }
             },
             "program": [
               {
@@ -7296,7 +7295,7 @@
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "IsDealtDamage", "subject": "This", "kind": "Any"},
+          "condition": {"when": "IsDealtDamage", "subject": "This"},
           "program": [
             {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
             {
@@ -8179,7 +8178,11 @@
                         {
                           "effect": "ApplyContinuous",
                           "affected": "Target",
-                          "modification": {"CantBeBlockedBy": {"none_of": [{"keyword": "haste"}]}},
+                          "modification": {
+                            "BlockRestriction": {
+                              "CantBeBlockedBy": {"none_of": [{"keyword": "haste"}]}
+                            }
+                          },
                           "duration": "EndOfTurn"
                         }
                       ]
@@ -9410,7 +9413,7 @@
                 {
                   "effect": "ApplyContinuous",
                   "affected": {"Players": "You"},
-                  "modification": {"CombatRule": "AssignDamageWithToughnessWhenGreater"},
+                  "modification": {"CreatureRule": "AssignDamageWithToughnessWhenGreater"},
                   "duration": "EndOfTurn"
                 }
               ]
@@ -9896,7 +9899,6 @@
         "Triggered": {
           "condition": {
             "when": "DealsDamage",
-            "kind": "Any",
             "source": {
               "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Hero"}}
             },
