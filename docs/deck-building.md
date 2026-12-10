@@ -217,19 +217,20 @@ eligible world definition. An invalid name raises `ValueError` identifying
 the card. Pass card names in a sequence, even for a single card.
 
 Pass the host set code to `Limited.of_boosters` to include its indexed bonus
-sheets. For collated sets (`fdn`, `tla`, `fra`, `vow`, `hob`, `fin`),
-`Limited.of_boosters` reads booster membership from the set's checked-in
-collation and returns the admitted cards in it. For example, `["fra"]` includes
-all 285 Reality Fracture cards and 10 Special Guests (295 total), `["fdn"]`
-includes 276 Foundations Play Booster cards and 10 Special Guests (286 total),
-`["tla"]` includes the 61 TLE Source Material cards (347 total), and `["hob"]`
-includes all 193 Hobbit Play Booster cards. Uncollated sets use booster
-membership from the printing records. For example, `["stx"]` includes supported
-Mystical Archive cards. [Printing records](../managym/cards/src/printings/)
+sheets. For collated sets (`fdn`, `fin`, `fra`, `hob`, `msh`, `spm`, `tla`,
+`tmt`, `vow`), `Limited.of_boosters` reads booster membership from the set's
+checked-in collation and returns the admitted cards in it. For example, `["fra"]`
+includes all 285 Reality Fracture cards and 10 Special Guests (295 total),
+`["fdn"]` includes 276 Foundations Play Booster cards and 10 Special Guests
+(286 total), `["tla"]` includes the 61 TLE Source Material cards (347 total),
+and `["hob"]` includes all 193 Hobbit Play Booster cards. Uncollated sets use
+booster membership from the printing records. For example, `["stx"]` includes
+supported Mystical Archive cards. [Printing records](../managym/cards/src/printings/)
 
-Standalone `spg` and unindexed sets such as `sos`, `msh`, `tmt`, and `trk`
-raise `ValueError`. Use `Limited(cards)` with a verified card list for those
-environments. See the [booster membership rules](../scripts/cards/limited_sheets.py).
+Standalone `spg`, Arena Universes Within aliases such as `om1` (pass `"spm"`
+instead), and unindexed sets such as `sos` and `trk` raise `ValueError`. Use
+`Limited(cards)` with a verified card list for unindexed environments. See the
+[booster membership rules](../scripts/cards/limited_sheets.py).
 
 `Constructed.of_sets` uses all supported printings in the listed sets,
 including reprints such as *Lightning Strike* in TLA. It takes the same
@@ -354,7 +355,10 @@ True
   differ in pack size (`vow` is 15 cards on paper vs. 14 on Arena), bonus-sheet
   membership, wildcard and foil-replacement rarity weights, or common color
   balance. Sets whose paper and Arena tables collapse identically (`fra`, `hob`)
-  produce identical packs for either flag.
+  produce identical packs for either flag. When Arena releases a set under a
+  Universes Within code and alternate names (such as *Through the Omenpaths*
+  `om1` for `spm`), pass the paper set code (`"spm"`); opened packs always use
+  canonical Oracle card names.
 - **Weights, bonus sheets, and foils:** Each pack samples a booster variant by
   weight, then samples each sheet by card weight (handling `fixed` paired sheets
   such as `fra`'s character pairs and five-color common balance where active).
@@ -381,11 +385,11 @@ Pass a lowercase set code and a non-negative 64-bit integer `seed`.
 
 - An unknown set code raises `ValueError`.
 - A checked-in set whose collation still includes unadmitted cards (such as
-  `fin` before its remaining cards are authored) is absent from
-  `BoosterCollation.sets()`, and `BoosterCollation.of_set("fin")` raises
+  `fin`, `msh`, or `spm` before their remaining cards are authored) is absent
+  from `BoosterCollation.sets()`, and `BoosterCollation.of_set` raises
   `ValueError` naming the missing count and sample card names rather than
-  dropping cards silently. `Limited.of_boosters(["fin"])` still accepts the
-  set's admitted cards.
+  dropping cards silently. `Limited.of_boosters` still accepts each set's
+  admitted cards.
 - `open_packs` accepts `count` from 0 to 100,000 (`ValueError` above that; a
   negative `seed` or `count` raises `OverflowError`). `open_sealed` requires `packs >= 1` and
   `packs * pack_size <= 1_000` (the setup card limit), raising `ValueError`
