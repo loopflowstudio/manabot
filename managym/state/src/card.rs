@@ -1380,6 +1380,16 @@ pub enum ReplacementEffect {
         multiplier: i32,
         additional: i32,
     },
+    /// "If [who] would draw one or more cards, they draw that many plus
+    /// `additional` instead", while `condition` holds for this permanent's
+    /// controller. It replaces the whole instruction before any card moves,
+    /// not each draw (CR 121.2a, 616.1g).
+    ModifyDraw {
+        who: super::ability::Actor,
+        additional: usize,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
+    },
     /// "If [who] would begin an extra turn, that player skips that turn
     /// instead" (CR 614.10). The extra turn stays queued until it would
     /// begin, so the replacement only matters while this permanent remains.

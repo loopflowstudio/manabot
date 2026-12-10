@@ -3506,3 +3506,93 @@ fn composition_shattered_wings_illegal_target_stops_surveil() {
     assert!(s.game().state.suspended_decision.is_none());
     assert_eq!(library_top(&s, 0), top);
 }
+
+/// Quantum Riddler on the battlefield, with `held` cards in its controller's
+/// hand and its enter trigger resolved.
+fn riddler_position(riddlers: usize, held: usize) -> crate::support::game::Scenario {
+    use crate::support::game::force_new_card_in_hand;
+    let mut s = five_color_unfunded_setup(&["Quantum Riddler", "Gray Ogre", "Bard, King of Dale"]);
+    for _ in 0..riddlers {
+        s.force_permanent_on_battlefield(0, "Quantum Riddler");
+    }
+    while let Some(card) = crate::support::inspect::hand(&s, 0).first().copied() {
+        move_card(&mut s, card, ZoneType::Exile);
+    }
+    for _ in 0..held {
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    }
+    s
+}
+
+/// CR 121.2a: Quantum Riddler replaces the whole instruction, so drawing two
+/// draws three, not four. The hand is read as the instruction is carried out.
+#[test]
+fn draw_instruction_riddler_adds_one_card_to_the_whole_draw() {
+    use crate::support::inspect::hand;
+    for (riddlers, held, drawn, expected) in [
+        (1, 0, 1, 2),
+        (1, 1, 2, 3),
+        (1, 2, 2, 2),
+        (1, 0, 0, 0),
+        (2, 1, 1, 3),
+    ] {
+        let mut s = riddler_position(riddlers, held);
+        s.game_mut().draw_cards(PlayerId(0), drawn);
+        assert_eq!(
+            hand(&s, 0).len(),
+            held + expected,
+            "riddlers={riddlers} held={held} drawn={drawn}"
+        );
+    }
+}
+
+/// Only its controller's draws are replaced.
+#[test]
+fn draw_instruction_riddler_ignores_the_opponents_draws() {
+    use crate::support::inspect::hand;
+    let mut s = riddler_position(1, 0);
+    while let Some(card) = hand(&s, 1).first().copied() {
+        move_card(&mut s, card, ZoneType::Exile);
+    }
+    s.game_mut().draw_cards(PlayerId(1), 2);
+    assert_eq!(hand(&s, 1).len(), 2);
+}
+
+/// CR 616.1g, 614.5: Riddler modifies the instruction, then Bard replaces
+/// each of those draws with two. The draws Bard makes are part of an event
+/// Riddler already modified, so it does not apply to them again, and nobody
+/// orders anything.
+#[test]
+fn draw_instruction_riddler_applies_once_under_a_per_card_doubler() {
+    use crate::support::inspect::hand;
+    let mut s = riddler_position(1, 0);
+    s.force_permanent_on_battlefield(0, "Bard, King of Dale");
+    // One card becomes two by Riddler, each of which becomes two by Bard.
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    assert_eq!(hand(&s, 0).len(), 4);
+}
+
+/// The ruling-level interaction with warp: cast for {1}{U} from a hand holding
+/// nothing else, the enter trigger draws two.
+#[test]
+fn warp_riddler_enters_an_empty_hand_and_draws_two() {
+    use crate::support::{game::force_new_card_in_hand, inspect::hand};
+    let mut s = riddler_position(0, 0);
+    s.set_player_mana_pool(0, "UU");
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let riddler = force_new_card_in_hand(&mut s, 0, "Quantum Riddler");
+    cast_printed_warp(&mut s, riddler);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 2);
+}
+
+/// The turn-based draw (CR 504.1) is an instruction too.
+#[test]
+fn draw_instruction_riddler_replaces_the_draw_step() {
+    use crate::support::inspect::hand;
+    let mut s = riddler_position(1, 0);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(hand(&s, 0).len(), 0);
+    s.advance_to_active_step(0, StepKind::Draw);
+    assert_eq!(hand(&s, 0).len(), 2);
+}

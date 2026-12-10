@@ -2775,7 +2775,11 @@ impl Game {
                     })
                     .collect();
             }
-            EventBinding::Draw { owed, start } => {
+            EventBinding::Draw {
+                owed,
+                start,
+                applied,
+            } => {
                 let drawn = self.cards_drawn_by_seat();
                 frame.cards_drawn = (0..2)
                     .map(|seat| drawn[seat].saturating_sub(start[seat]))
@@ -2789,7 +2793,7 @@ impl Game {
                 // (CR 614.6), then the draws still owed; the batch after them
                 // recounts the cards drawn this way, those instructions' included.
                 if instead.is_some() || !owed.is_empty() {
-                    frame.batch = Some(self.draw_batch(frame, owed, start, false));
+                    frame.batch = Some(self.draw_batch(frame, owed, start, applied, false));
                 }
                 if let Some(instead) = instead {
                     frame.enter_child(*instead);

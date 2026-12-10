@@ -931,6 +931,9 @@ impl ReplacementCandidate {
                     format!("Mill {multiplier} times as many cards plus {additional}")
                 }
             },
+            ReplacementEffect::ModifyDraw { additional, .. } => {
+                format!("Draw {additional} additional cards")
+            }
             ReplacementEffect::SkipExtraTurn { .. } => "Skip the extra turn".into(),
             ReplacementEffect::DiscardedInstead { to, .. } => {
                 format!("Discard into {to:?} instead")
@@ -1373,6 +1376,10 @@ pub(crate) enum EventBinding {
     Draw {
         owed: VecDeque<PlayerId>,
         start: [u32; 2],
+        /// Replacements of the whole instruction, which cannot apply again
+        /// to a player's draws or anything that replaces them (CR 614.5).
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        applied: Vec<(PlayerId, ReplacementId)>,
     },
     /// One creature's connive: the event's replacement instructions run
     /// instead, or else the connive instructions themselves.
@@ -3565,6 +3572,48 @@ impl Game {
         applies: impl Fn(ObjectId, PlayerId, &ReplacementEffect) -> bool + 'a,
     ) -> impl Iterator<Item = ReplacementCandidate> + 'a {
         matching_sources(self.functioning_replacements(controller), applies)
+    }
+
+    /// How many cards each instructed player draws after the replacements of
+    /// the whole instruction (CR 121.2a), with the replacements that applied.
+    /// Every `ModifyDraw` adds a fixed number, so their order cannot matter
+    /// and nobody is asked. `already` replaced an event this instruction
+    /// descends from (CR 614.5).
+    pub(super) fn instructed_draws(
+        &self,
+        instruction: impl IntoIterator<Item = (PlayerId, usize)>,
+        already: &[ReplacementId],
+    ) -> (VecDeque<PlayerId>, Vec<(PlayerId, ReplacementId)>) {
+        let mut owed = VecDeque::new();
+        let mut applied = Vec::new();
+        for (player, mut count) in instruction {
+            // "Would draw one or more cards": nothing to replace otherwise.
+            if count > 0 {
+                for (source, controller, index, effect) in self.functioning_replacements(None) {
+                    let ReplacementEffect::ModifyDraw {
+                        who,
+                        additional,
+                        condition,
+                    } = effect
+                    else {
+                        continue;
+                    };
+                    let identity =
+                        ReplacementCandidate::printed(source, index, effect.clone()).identity;
+                    if who.includes(controller, player)
+                        && !already.contains(&identity)
+                        && condition.as_ref().is_none_or(|condition| {
+                            self.condition_holds(condition, controller, None, Some(source), None)
+                        })
+                    {
+                        count += additional;
+                        applied.push((player, identity));
+                    }
+                }
+            }
+            owed.extend(std::iter::repeat_n(player, count));
+        }
+        (owed, applied)
     }
 
     /// Whether `player` skips an extra turn that would begin (CR 614.10):

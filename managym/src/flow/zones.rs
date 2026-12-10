@@ -18,7 +18,7 @@ use crate::{
         identity::{DepartedObject, LatestAppearance, Transition},
         proposed_event::{
             EntryFace, EventBatch, EventBinding, EventResult, LibraryDeparture, PendingEvent,
-            ProposedEvent, ZoneEntry,
+            ProposedEvent, ReplacementId, ZoneEntry,
         },
         statics::{Asker, LayerBoard},
         trigger::{DelayedTrigger, DelayedTriggerEvent, ExileLink},
@@ -525,10 +525,23 @@ impl Game {
     /// the turn-based draw (CR 504.1) and draws outside a resolution.
     pub(super) fn run_draws(&mut self, player: PlayerId, amount: usize, draw_step: bool) {
         let mut frame = EffectFrame::new(player, Vec::new());
-        let start = self.cards_drawn_by_seat();
-        frame.batch = Some(self.draw_batch(&frame, vec![player; amount].into(), start, draw_step));
+        frame.batch = Some(self.draw_instruction(&frame, [(player, amount)], draw_step));
         frame.completion = FrameCompletion::Continue;
         self.run_frame(frame);
+    }
+
+    /// An instruction for each player to draw some number of cards, replaced
+    /// as a whole before its first draw is proposed (CR 121.2a).
+    pub(crate) fn draw_instruction(
+        &self,
+        frame: &EffectFrame,
+        instruction: impl IntoIterator<Item = (PlayerId, usize)>,
+        draw_step: bool,
+    ) -> EventBatch {
+        let already = frame.applied_replacements.as_deref().map_or(&[][..], |a| a);
+        let (owed, applied) = self.instructed_draws(instruction, already);
+        let start = self.cards_drawn_by_seat();
+        self.draw_batch(frame, owed, start, applied, draw_step)
     }
 
     /// The next of `owed` draws, one proposal per batch so each draw sees the
@@ -541,12 +554,26 @@ impl Game {
         frame: &EffectFrame,
         mut owed: VecDeque<PlayerId>,
         start: [u32; 2],
+        applied: Vec<(PlayerId, ReplacementId)>,
         draw_step: bool,
     ) -> EventBatch {
-        let next = owed
-            .pop_front()
-            .map(|player| ProposedEvent::Draw { player, draw_step });
-        self.event_with_inherited_replacements(frame, EventBinding::Draw { owed, start }, next)
+        let player = owed.pop_front();
+        let next = player.map(|player| ProposedEvent::Draw { player, draw_step });
+        let instructed: Vec<_> = applied
+            .iter()
+            .filter(|(drawer, _)| Some(*drawer) == player)
+            .map(|(_, identity)| *identity)
+            .collect();
+        let binding = EventBinding::Draw {
+            owed,
+            start,
+            applied,
+        };
+        let mut batch = self.event_with_inherited_replacements(frame, binding, next);
+        if let Some(event) = batch.events.first_mut() {
+            event.applied.extend(instructed);
+        }
+        batch
     }
 
     /// Each seat's cards drawn this turn, where a draw instruction starts

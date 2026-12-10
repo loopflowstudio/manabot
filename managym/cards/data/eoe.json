@@ -1178,6 +1178,48 @@
     "text_box": "Plasma Bolt deals 2 damage to any target.\nVoid — Plasma Bolt deals 3 damage instead if a nonland permanent left the battlefield this turn or a spell was warped this turn."
   },
   {
+    "key": "eoe.quantum_riddler",
+    "scryfall_id": "120be808-ff3b-4fca-96a1-4db6b9825856",
+    "name": "Quantum Riddler",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Sphinx"],
+    "power": 4,
+    "toughness": 6,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Hand"},
+        "who": "You",
+        "keyword": "Warp",
+        "terms": {"cost": {"Mana": "{1}{U}"}}
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "ModifyDraw",
+        "who": "You",
+        "additional": 1,
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+          "op": "Le",
+          "right": 1
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, draw a card.\nAs long as you have one or fewer cards in hand, if you would draw one or more cards, you draw that many cards plus one instead.\nWarp {1}{U}"
+  },
+  {
     "key": "eoe.radiant_strike",
     "scryfall_id": "8c38e4cb-918b-4493-872b-66c90dcfd339",
     "name": "Radiant Strike",

@@ -374,6 +374,7 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::DiscardedInstead { .. }
             | ReplacementEffect::DrawInstead { .. }
             | ReplacementEffect::ModifyMill { .. }
+            | ReplacementEffect::ModifyDraw { .. }
             | ReplacementEffect::SkipExtraTurn { .. }
             | ReplacementEffect::ConniveInstead { .. }
             | ReplacementEffect::EntersPrepared

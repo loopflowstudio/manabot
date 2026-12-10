@@ -642,7 +642,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             }),
         },
         Milled,
-        Draw { owed: [player].into(), start: [0, 1] },
+        Draw { owed: [player].into(), start: [0, 1], applied: vec![] },
         // Projection writes these bindings as labels and visible joins.
         ; omit Moved, Exploit,
     );
@@ -788,6 +788,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ConniveInstead { whose, predicate: creature(), effects: vec![] },
         ModifyLifeGain { who: Actor::You, multiplier: 1, additional: 1 },
         ModifyMill { who: Actor::Opponent, multiplier: 1, additional: 4 },
+        ModifyDraw { who: Actor::You, additional: 1, condition: None },
         SkipExtraTurn { who: Actor::Opponent },
         ModifyDamage {
             source: DamageSource::This,
