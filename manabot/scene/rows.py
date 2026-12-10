@@ -23,12 +23,22 @@ class SceneReadFailure:
     message: str
 
 
+# A native read limit no live offer set reaches. It bounds nothing in memory.
+_ALL_OFFERS = 2**31 - 1
+
+
 @dataclass(frozen=True)
 class SceneSpace:
-    """Native match and offer settings for Scene collection."""
+    """Native match and offer settings, and the reader for Scene decisions.
+
+    Implements `managym.search.DecisionFormat`. `complete_offers` keeps every
+    live offer; otherwise reads stop at `settings.max_actions` under the
+    caller's overflow rule.
+    """
 
     settings: DecisionSettings = DecisionSettings()
     card_frames: bool = False
+    complete_offers: bool = False
 
     @classmethod
     def from_config(
@@ -53,19 +63,56 @@ class SceneSpace:
             raise ValueError("Scene play requires the live decision")
         if blank_decision_memory:
             raise ValueError("Scene does not support decision-memory ablation")
-        count = managym.policy_action_count(
-            len(observation.action_space.actions),
-            self.settings.max_actions,
-            self.settings.action_overflow,
-        )
+        return self.encode(engine)
+
+    def encode(self, env: managym.Env) -> "SceneRows":
+        count = env.action_count()
+        if not self.complete_offers:
+            count = managym.policy_action_count(
+                count, self.settings.max_actions, self.settings.action_overflow
+            )
         return SceneRows.from_scene(
-            _scene(engine, count, card_frames=self.card_frames),
-            self.settings.max_actions,
+            _scene(env, count, card_frames=self.card_frames),
+            max(count, self.settings.max_actions),
         )
 
-    def live_rows(self, scene: _Scene, count: int) -> "SceneRows":
-        """Academy supplies the complete live offer set."""
-        return SceneRows.from_scene(scene, max(count, self.settings.max_actions))
+    def register(
+        self, vector: managym.VectorEnv, outcomes: dict[str, np.ndarray]
+    ) -> None:
+        vector._set_step_outcomes(outcomes)
+
+    def read(
+        self,
+        vector: managym.VectorEnv,
+        live: Sequence[bool],
+        action_overflow: str,
+    ) -> "SceneRows":
+        packed, errors = self._native_rows(vector, list(live), action_overflow)
+        if errors:
+            raise managym.AgentError(errors[0][2])
+        batch = PackedScenes(packed)
+        rows = tuple(batch.row(i) for i in range(len(batch.scenes)))
+        capacity = self.settings.max_actions
+        if self.complete_offers:
+            capacity = max(capacity, *(row.action_count for row in rows))
+        return SceneRows(rows, capacity)
+
+    def concatenate(self, selections: Sequence["SceneRows"]) -> "SceneRows":
+        """Join reads; complete reads each carry their own widest offer set."""
+        capacity = max(rows.action_capacity for rows in selections)
+        return SceneRows(
+            tuple(scene for rows in selections for scene in rows.scenes), capacity
+        )
+
+    def _native_rows(
+        self, vector: managym.VectorEnv, mask: list[bool], action_overflow: str
+    ) -> tuple[_PackedScenes, list[tuple[int, str, str]]]:
+        return vector._scene_rows(
+            mask,
+            _ALL_OFFERS if self.complete_offers else self.settings.max_actions,
+            action_overflow,
+            self.card_frames,
+        )
 
     def configure(
         self, env: "RecordedVectorEnv", buffers: dict[str, np.ndarray]
@@ -92,11 +139,8 @@ class SceneSpace:
         mask = active.tolist()
 
         with env.guard_decision_rows(slots, mask):
-            packed, errors = env.native._scene_rows(
-                mask,
-                self.settings.max_actions,
-                self.settings.action_overflow,
-                self.card_frames,
+            packed, errors = self._native_rows(
+                env.native, mask, self.settings.action_overflow
             )
         failures = {
             slot: SceneReadFailure(site, message) for slot, site, message in errors
@@ -265,6 +309,10 @@ class SceneRows:
         # Retain these independently of model preparation. The learning reference
         # and combat statistics use the same native action kinds as v11.
         return tuple(scene.action_metadata for scene in self.scenes)
+
+    @cached_property
+    def turns(self) -> np.ndarray:
+        return np.fromiter((row.turn for row in self.scenes), np.int32, len(self))
 
     @cached_property
     def action_counts(self) -> np.ndarray:

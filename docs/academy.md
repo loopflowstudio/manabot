@@ -1986,10 +1986,9 @@ The Manabot provider also opens private Scene `.safetensors` checkpoints
 program encoders)
 in Play, Watch, Search, and Analysis on Torch and, on Apple Silicon, MLX. A
 Scene policy scores every offered action without truncation across live
-decisions and search rollouts. Compatible Scene checkpoints (observation-only,
-`signed_outcome` critic) advertise `supports_search=True`; one that declares
-belief inputs or another `value_semantic` still plays in Play and Watch with
-search unavailable and a `search_reason`.
+decisions and search rollouts. Loadable Scene checkpoints advertise
+`supports_search=True`; one that declares belief inputs or a `value_semantic`
+other than `signed_outcome` does not load.
 
 ```bash
 uv run --no-project managym academy --policy scene.json play \
@@ -2226,7 +2225,7 @@ Sessions close on replacement, completion, failed setup and server shutdown.
 To enable Search, a non-recurrent policy sets `supports_search=True` on its
 `PolicyDescriptor` and implements `SearchPolicySession`: `observation_layout()`
 returns either a `managym.ObservationLayout` or a `managym.search.DecisionFormat`
-(`configure`, `read`, and `encode` producing `DecisionRows`), and
+(`register`, `read`, `encode`, and `concatenate` over `DecisionRows`), and
 `evaluate(batch: managym.ObservationBatch | DecisionRows)` returns
 `(logits, values)`—a 2D float array of masked legal-action logits (`-inf` for
 illegal or padding slots) and a 1D float array of acting-seat `signed_outcome`
