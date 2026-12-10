@@ -2516,8 +2516,6 @@ the battlefield, exile it instead of putting it anywhere else” replacement
 }
 ```
 
-With `ExileInstead` active on an unearthed permanent, bouncing, tucking, or
-destroying it exiles it instead of moving it to hand, library, or graveyard.
 The engine uses the same replacement for finality counters and stack-exit exile
 (flashback, escape).
 
@@ -3414,11 +3412,10 @@ block (CR 113.2a). Blood Hypnotist's target cannot block until cleanup and
 reports `PermanentRestriction::CantBlock` while the continuous effect lasts.
 Wanderlight Spirit remains an eligible blocker, omits the unconditional
 `CantBlock` chip, and is rejected only against nonflying attackers. Speed,
-Young Avenger's target cannot be blocked by creatures without haste until
-cleanup; because the rule is a continuous effect record, losing abilities does
-not remove it. Relentless X-ATM092 requires at least three blockers. Academy
-shows its threshold as `3+ blockers` when the full label would exceed the
-card's width.
+Young Avenger's restriction is a continuous effect record, so losing abilities
+does not remove it. Relentless X-ATM092 requires at least three blockers.
+Academy shows its threshold as `3+ blockers` when the full label would exceed
+the card's width.
 
 | Meaning | Authoring form | Eligibility & permanent details |
 | --- | --- | --- |

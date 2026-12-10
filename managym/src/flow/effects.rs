@@ -15,14 +15,13 @@
 //   - a player's turn beginning ends the "until your next turn" records they
 //     control, then their untap step phases their permanents in (CR 702.26a).
 
-use crate::state::card::BlockRestriction;
 use crate::{
     experience::PresentationRule,
     flow::game::Game,
     state::{
         card::{
-            CardDefId, GraveyardMover, Keyword, Keywords, ReplacementEffect, ReplacementZone,
-            Restriction, Skipped, StaticAbility,
+            BlockRestriction, CardDefId, GraveyardMover, Keyword, Keywords, ReplacementEffect,
+            ReplacementZone, Restriction, Skipped, StaticAbility,
         },
         effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
         game_object::{ObjectId, PermanentId, PlayerId},
@@ -30,6 +29,12 @@ use crate::{
         permanent::Permanent,
     },
 };
+
+/// Whether `record`, held by `you`, is a skip of `what` that names `player`.
+fn is_skip(record: &ContinuousEffect, you: PlayerId, player: PlayerId, what: Skipped) -> bool {
+    matches!(&record.modification, Modification::Replacement(effect)
+        if effect.skips(you, player, what))
+}
 
 impl Game {
     /// Record a continuous effect with a new timestamp. Every object in a set
@@ -435,16 +440,21 @@ impl Game {
         });
     }
 
+    /// Whether a record on a player makes `player` skip `what`; the record's
+    /// player is the "you" of its `who`.
+    pub(super) fn record_skips(&self, player: PlayerId, what: Skipped) -> bool {
+        (0..2).map(PlayerId).any(|you| {
+            self.player_effects(you)
+                .any(|record| is_skip(record, you, player, what))
+        })
+    }
+
     /// The turn `player` skipped combat in is over, so its records end.
     pub(crate) fn end_skipped_combat_phases(&mut self, player: PlayerId) {
-        self.end_effects(|effect| {
-            matches!(&effect.modification, Modification::Replacement(replacement)
-            if matches!(replacement.as_ref(), ReplacementEffect::Skip {
-                who,
-                what: Skipped::CombatPhases,
-            } if (0..2).any(|seat| {
-                effect.affects_player(PlayerId(seat)) && who.includes(PlayerId(seat), player)
-            })))
+        self.end_effects(|record| {
+            (0..2).map(PlayerId).any(|you| {
+                record.affects_player(you) && is_skip(record, you, player, Skipped::CombatPhases)
+            })
         });
     }
 

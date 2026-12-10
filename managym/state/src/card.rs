@@ -8,7 +8,7 @@ use super::{
         effect_target_requirements, Ability, Actor, Condition, Effect, EffectValue, ObjectSelector,
         PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, Whose,
     },
-    game_object::ObjectId,
+    game_object::{ObjectId, PlayerId},
     mana::{Color, Colors, Mana, ManaCost},
     payment::How,
     permanent::CounterKind,
@@ -875,6 +875,13 @@ impl DamageTransform {
 }
 
 impl ReplacementEffect {
+    /// Whether this is a skip that makes `player` pass over `what`, with `who`
+    /// read against `you`.
+    pub fn skips(&self, you: PlayerId, player: PlayerId, what: Skipped) -> bool {
+        matches!(self, Self::Skip { who, what: skipped }
+            if *skipped == what && who.includes(you, player))
+    }
+
     /// The variant's rules name, independent of its parameters.
     pub const fn name(&self) -> &'static str {
         self.into_str()
@@ -2990,7 +2997,8 @@ pub enum StaticAbility {
     /// ("as long as this has three or more fire counters on it, it's an
     /// artifact creature") or on what its scope covers.
     TypeGrant(StaticTypeGrant),
-    /// An exception to attack declaration or combat damage assignment.
+    /// An exception to how a creature attacks, assigns combat damage, crews,
+    /// saddles or stations.
     CreatureRule {
         scope: StaticScope,
         rule: CreatureRule,

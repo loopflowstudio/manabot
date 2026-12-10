@@ -188,9 +188,6 @@ pub enum Modification<N = i32> {
     /// Rules effect on a player: spells they cast are priced by this
     /// modification while the record lasts (CR 601.2f).
     SpellCost(std::sync::Arc<super::cost_modification::CostModification>),
-    /// Rules effect on a player: they skip every combat phase of their next
-    /// turn, additional ones included (CR 500.11). It ends in the cleanup step
-    /// of a turn that player takes.
     /// Rules effect on a player: their life total can't change (CR 119.7):
     /// life gain, life loss and damage leave it alone, and they can pay no
     /// life other than 0 (CR 119.8).

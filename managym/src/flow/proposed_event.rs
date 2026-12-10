@@ -16,9 +16,8 @@ use super::{
     layers::{EnteringPermanent, EntryMoment},
     statics::{Asker, Characteristics},
 };
-use crate::state::ability::DamageKind;
 use crate::state::{
-    ability::{DayNight, EffectValue, LibraryEnd, TurnStep},
+    ability::{DamageKind, DayNight, EffectValue, LibraryEnd, TurnStep},
     card::{
         CardType, DamageRecipient, DamageSource, DamageTransform, EntryCopyScope, EntryScope,
         EntryUnless, GraveyardMover, ReplacementZone, Skipped, SpellProfile,
@@ -953,11 +952,7 @@ impl ReplacementCandidate {
                     format!("Mill {multiplier} times as many cards plus {additional}")
                 }
             },
-            ReplacementEffect::Skip { what, .. } => match what {
-                Skipped::Step(step) => format!("Skip the {step:?} step"),
-                Skipped::CombatPhases => "Skip the combat phases".into(),
-                Skipped::ExtraTurn => "Skip the extra turn".into(),
-            },
+            ReplacementEffect::Skip { .. } => "Skip it".into(),
             ReplacementEffect::DiscardedInstead { to, .. } => {
                 format!("Discard into {to:?} instead")
             }
@@ -3607,20 +3602,10 @@ impl Game {
         {
             return true;
         }
-        let names = move |you: PlayerId, effect: &ReplacementEffect| {
-            matches!(effect, ReplacementEffect::Skip { who, what: skipped }
-                if *skipped == what && who.includes(you, player))
-        };
-        self.matching_replacements(None, move |_, you, effect| names(you, effect))
+        self.matching_replacements(None, |_, you, effect| effect.skips(you, player, what))
             .next()
             .is_some()
-            || self.state.effects.has_replacement()
-                && (0..2).map(PlayerId).any(|you| {
-                    self.player_effects(you).any(|record| {
-                        matches!(&record.modification, Modification::Replacement(effect)
-                            if names(you, effect))
-                    })
-                })
+            || self.state.effects.has_replacement() && self.record_skips(player, what)
     }
 
     fn graveyard_replacement_matcher(

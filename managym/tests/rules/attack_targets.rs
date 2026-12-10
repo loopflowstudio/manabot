@@ -236,7 +236,7 @@ fn attack_triggers_distinguish_you_and_your_planeswalker() {
         );
         s.advance_to_active_step(0, StepKind::EndOfCombat);
         // Attacking the player fires both triggers (+1 +4) and takes 2 combat damage (+3);
-        // attacking the planeswalker fires only PlayerOrPlaneswalker (+1) and takes 0 damage.
+        // attacking the planeswalker fires only the `Any` trigger (+1) and takes 0 damage.
         assert_eq!(s.life(1) - before, if walker { 1 } else { 3 });
     }
 }

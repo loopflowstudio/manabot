@@ -62,7 +62,7 @@ impl Game {
             .is_break()
     }
 
-    /// Visits every functioning static combat rule that applies to `id`.
+    /// Visits every functioning static creature rule that applies to `id`.
     fn try_creature_rules(
         &self,
         id: PermanentId,

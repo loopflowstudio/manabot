@@ -549,10 +549,10 @@ impl StaticSources {
 /// none exists. Conditions are still read when one does.
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct StaticKinds {
-    /// A combat rule scoped to its own source ("this creature ..."), so a
+    /// A creature rule scoped to its own source ("this creature ..."), so a
     /// reader checks only the creature in question.
     pub(super) self_creature_rules: bool,
-    /// A combat rule that may reach other permanents.
+    /// A creature rule that may reach other permanents.
     pub(super) shared_creature_rules: bool,
     /// Makes attacking its controller cost mana (CR 508.1d).
     pub(super) attack_tax: bool,
