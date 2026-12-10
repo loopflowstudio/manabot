@@ -4241,10 +4241,10 @@ impl PrintedCharacteristics {
             .unwrap_or_default()
     }
 
-    pub fn has_flashback(&self) -> bool {
+    /// Whether this card has a `keyword` ability that plays it.
+    pub fn has_play_keyword(&self, keyword: PlayKeyword) -> bool {
         self.play_permissions().any(|play| {
-            play.from == PlayScope::ThisCard(ZoneType::Graveyard)
-                && play.keyword == Some(PlayKeyword::Flashback)
+            matches!(play.from, PlayScope::ThisCard(_)) && play.keyword == Some(keyword)
         })
     }
 

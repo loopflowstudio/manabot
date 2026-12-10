@@ -3,6 +3,7 @@
 //! private derived data; it never calls `Game::characteristics`.
 
 use crate::state::cost_modification::{CostChange, CostModification, CostTarget, ManaAmount};
+use crate::state::permission::PlayKeyword;
 use crate::{
     cards::content_pack::default_content_pack,
     flow::{
@@ -5073,6 +5074,17 @@ impl DerivedStatus<'_> {
         }
     }
 
+    /// The keyword whose cost paid for the cast that made this permanent.
+    fn cast_with(&self) -> Option<PlayKeyword> {
+        let spell = match self {
+            Self::Live { game, id, .. } => game.live_permanent(*id).spell_entry.as_ref(),
+            Self::Entering { entry, .. } => entry.permanent.spell_entry.as_ref(),
+            // A departure does not record it; no card asks yet.
+            Self::Departed { .. } => return None,
+        };
+        spell?.payment.as_ref()?.cast_keyword()
+    }
+
     fn entered_this_turn(&self) -> bool {
         match self {
             Self::Live { game, id, .. } => game
@@ -5130,7 +5142,9 @@ impl CharacteristicView<'_> {
                 && !p.discarded_this_turn
                 && p.accepts_name(self.name)
                 && p.keyword.is_none_or(|k| self.keywords.has(k))
-                && !p.has_flashback
+                && p.play_keyword.is_none()
+                && p.cast_with
+                    .is_none_or(|k| self.derived.cast_with() == Some(k))
                 && (!p.no_abilities || !self.derived.has_abilities(self.statics_present))
                 && match p.counters {
                     crate::state::predicate::CounterPresence::Unconstrained => true,

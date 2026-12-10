@@ -1,9 +1,9 @@
 //! Tests for cards filed in `src/eoe.rs`, in card order.
 
 use crate::support::{
-    game::{five_color_unfunded_setup, move_card, set_counters, until_end_of_turn},
+    game::{five_color_unfunded_setup, move_card, pin_top, set_counters, until_end_of_turn},
     inspect::{card_of, counters_of, has_action, offered_cards, tapped, top_activation},
-    play::{activate, fork_selecting, select_card, settle},
+    play::{activate, fork_selecting, move_and_settle, select_card, settle},
 };
 use managym::{
     agent::{action::Action, observation::Observation},
@@ -3595,4 +3595,588 @@ fn draw_instruction_riddler_replaces_the_draw_step() {
     assert_eq!(hand(&s, 0).len(), 0);
     s.advance_to_active_step(0, StepKind::Draw);
     assert_eq!(hand(&s, 0).len(), 2);
+}
+
+// The Warp cohort: each card's own text, then the two keyword predicates.
+
+use crate::support::{
+    game::{five_color_setup, force_new_card_in_hand, Scenario},
+    inspect::{hand, keywords, offered_targets, top_spell, zone_of},
+    play::{cast_card, castable, choose, choose_mode, enter_and_settle, enter_until_target},
+};
+use managym::state::{game_object::Target, permission::PlayKeyword};
+
+fn cohort(names: &[&str]) -> Scenario {
+    let mut s = five_color_setup(names);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s
+}
+
+fn on_board(s: &mut Scenario, name: &str) -> managym::state::game_object::PermanentId {
+    s.force_permanent_on_battlefield(0, name)
+}
+
+/// Resolve a spell cast from hand and return the card as it now is.
+fn resolve_cast(
+    s: &mut Scenario,
+    card: managym::state::game_object::ObjectId,
+) -> managym::state::game_object::ObjectId {
+    let spell = top_spell(s).object;
+    let _ = card;
+    settle(s);
+    s.game().state.zones.successor(spell).unwrap()
+}
+
+/// CR 702.185a: every Warp card is offered for its printed warp cost, is
+/// exiled at the next end step, and is then castable only without warp.
+#[test]
+fn warp_each_second_cohort_card_pays_its_cost_and_returns_from_exile() {
+    for (name, cost) in [
+        ("All-Fates Stalker", 2),
+        ("Anticausal Vestige", 4),
+        ("Blade of the Swarm", 0),
+        ("Codecracker Hound", 3),
+        ("Drix Fatemaker", 2),
+        ("Exalted Sunborn", 2),
+        ("Haliya, Guided by Light", 1),
+        ("Loading Zone", 1),
+        ("Mechanozoa", 3),
+        ("Memorial Team Leader", 2),
+        ("Mightform Harmonizer", 3),
+        ("Perigee Beckoner", 2),
+        ("Pinnacle Emissary", 1),
+        ("Possibility Technician", 2),
+        ("Rayblade Trooper", 2),
+        ("Starbreach Whale", 2),
+        ("Starfield Shepherd", 2),
+        ("Starfield Vocalist", 2),
+        ("Starwinder", 4),
+        ("Susurian Voidborn", 1),
+        ("Weftstalker Ardent", 1),
+    ] {
+        // Blade of the Swarm has no warp: it only reads other cards'.
+        if cost == 0 {
+            continue;
+        }
+        let mut s = cohort(&[name]);
+        let card = force_new_card_in_hand(&mut s, 0, name);
+        cast_printed_warp(&mut s, card);
+        assert_eq!(top_spell(&s).spent.total(), cost, "{name}");
+        assert!(
+            top_spell(&s).spent.was_cast_with(PlayKeyword::Warp),
+            "{name}"
+        );
+        let entered = resolve_cast(&mut s, card);
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        let exiled = s.game().state.zones.successor(entered).unwrap();
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile), "{name}");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        assert!(castable(&mut s, exiled), "{name}");
+        // Warp applies from hand only, so exile offers the printed cost.
+        assert!(
+            !has_action(&s, |a| matches!(a, Action::CastSpell {
+                object, route: Some(managym::flow::cast_permission::PlayRoute::SelfCard(_)), ..
+            } if *object == exiled)),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn warp_anticausal_vestige_draws_then_offers_permanents_within_the_land_count() {
+    let mut s = cohort(&["Anticausal Vestige", "Gray Ogre", "Hill Giant", "Forest"]);
+    for _ in 0..3 {
+        on_board(&mut s, "Forest");
+    }
+    let vestige = on_board(&mut s, "Anticausal Vestige");
+    let vestige = card_of(&s, vestige);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    let before = hand(&s, 0).len();
+    move_card(&mut s, vestige, ZoneType::Exile);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(hand(&s, 0).len(), before + 1, "draws before choosing");
+    let offered = offered_cards(&s);
+    assert!(offered.contains(&ogre), "{offered:?}");
+    assert!(!offered.contains(&giant), "mana value four, three lands");
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    let ogre = s.game().state.zones.successor(ogre).unwrap();
+    let ogre = s.game().state.permanent_of(ogre).unwrap();
+    assert!(tapped(&s, ogre));
+}
+
+#[test]
+fn warp_drix_fatemaker_counter_grants_trample() {
+    let mut s = cohort(&["Drix Fatemaker", "Gray Ogre"]);
+    let ogre = on_board(&mut s, "Gray Ogre");
+    enter_until_target(&mut s, "Drix Fatemaker");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+}
+
+/// Pinnacle Emissary's Drone is made before the artifact spell resolves, and
+/// Exalted Sunborn doubles it.
+#[test]
+fn warp_pinnacle_emissary_drones_are_doubled_by_exalted_sunborn() {
+    let mut s = cohort(&["Pinnacle Emissary", "Exalted Sunborn", "All-Fates Scroll"]);
+    on_board(&mut s, "Pinnacle Emissary");
+    on_board(&mut s, "Exalted Sunborn");
+    let scroll = force_new_card_in_hand(&mut s, 0, "All-Fates Scroll");
+    cast_card(&mut s, scroll);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.battlefield_permanents_named(0, "Drone Token").len(), 2);
+    assert_eq!(zone_of(&s, scroll), Some(ZoneType::Stack));
+}
+
+#[test]
+fn warp_haliya_draws_after_three_life_from_entries() {
+    for entries in [2, 3] {
+        let mut s = cohort(&["Haliya, Guided by Light", "Gray Ogre"]);
+        on_board(&mut s, "Haliya, Guided by Light");
+        for _ in 0..entries {
+            enter_and_settle(&mut s, "Gray Ogre");
+        }
+        s.assert_life(0, 20 + entries);
+        let before = hand(&s, 0).len();
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + usize::from(entries >= 3));
+    }
+}
+
+/// Loading Zone doubles every kind of counter on creatures and Spacecraft,
+/// and two of them make four times as many.
+#[test]
+fn warp_loading_zone_doubles_counters_on_creatures_and_spacecraft() {
+    for zones in [1, 2] {
+        let mut s = cohort(&["Loading Zone", "Drix Fatemaker", "Gray Ogre"]);
+        for _ in 0..zones {
+            on_board(&mut s, "Loading Zone");
+        }
+        let ogre = on_board(&mut s, "Gray Ogre");
+        enter_until_target(&mut s, "Drix Fatemaker");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(
+            counters_of(&s, ogre, CounterKind::PlusOnePlusOne),
+            1 << zones
+        );
+    }
+    let mut s = cohort(&["Loading Zone", "Lumen-Class Frigate", "Gray Ogre"]);
+    on_board(&mut s, "Loading Zone");
+    let frigate = on_board(&mut s, "Lumen-Class Frigate");
+    let ogre = on_board(&mut s, "Gray Ogre");
+    let ogre = card_of(&s, ogre);
+    activate(&mut s, frigate, 0);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, frigate, CounterKind::Charge), 4);
+}
+
+#[test]
+fn warp_mechanozoa_taps_and_stuns_an_opposing_creature() {
+    let mut s = cohort(&["Mechanozoa", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_and_settle(&mut s, "Mechanozoa");
+    assert!(tapped(&s, ogre));
+    assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 1);
+}
+
+/// Doubling a negative power lowers it (CR 701.10b).
+#[test]
+fn warp_mightform_harmonizer_doubles_power_in_either_direction() {
+    for (shrink, expected) in [(0, 4), (-3, -2)] {
+        let mut s = cohort(&["Mightform Harmonizer", "Gray Ogre", "Forest"]);
+        on_board(&mut s, "Mightform Harmonizer");
+        let ogre = on_board(&mut s, "Gray Ogre");
+        until_end_of_turn(&mut s, ogre, Modification::pump(shrink, 0));
+        enter_until_target(&mut s, "Forest");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).power, expected);
+    }
+}
+
+#[test]
+fn warp_perigee_beckoner_returns_the_pumped_creature_tapped() {
+    let mut s = cohort(&["Perigee Beckoner", "Gray Ogre"]);
+    let ogre = on_board(&mut s, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    enter_until_target(&mut s, "Perigee Beckoner");
+    assert!(
+        !offered_targets(&s)
+            .iter()
+            .any(|target| *target != Target::Permanent(ogre)),
+        "only another creature"
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, 4);
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    let returned = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert!(tapped(&s, returned));
+}
+
+/// The permission outlives the Technician, and each use checks for a Kavu.
+#[test]
+fn warp_possibility_technician_play_needs_a_kavu() {
+    let mut s = cohort(&[
+        "Possibility Technician",
+        "Memorial Team Leader",
+        "Gray Ogre",
+    ]);
+    let top = pin_top(&mut s, &["Gray Ogre"])[0];
+    let technician = enter_and_settle(&mut s, "Possibility Technician");
+    let exiled = s.game().state.zones.successor(top).unwrap();
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    assert!(castable(&mut s, exiled));
+    move_and_settle(&mut s, technician, ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    assert!(!castable(&mut s, exiled), "no Kavu");
+    on_board(&mut s, "Memorial Team Leader");
+    assert!(castable(&mut s, exiled));
+}
+
+#[test]
+fn warp_starbreach_whale_surveils_two() {
+    let mut s = cohort(&["Starbreach Whale", "Gray Ogre", "Hill Giant"]);
+    pin_top(&mut s, &["Gray Ogre", "Hill Giant"]);
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    enter_until_decision(&mut s, "Starbreach Whale");
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 2);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard);
+}
+
+fn enter_until_decision(s: &mut Scenario, name: &str) {
+    let card = crate::support::inspect::library_card(s, 0, name);
+    move_card(s, card, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..6 {
+        if !offered_cards(s).is_empty() {
+            return;
+        }
+        s.pass_priority();
+    }
+    panic!("no card choice");
+}
+
+/// "A permanent entering" includes the Vocalist itself, and each extra
+/// Vocalist adds one more trigger.
+#[test]
+fn warp_starfield_vocalist_repeats_entry_triggers() {
+    for vocalists in [1, 2] {
+        let mut s = cohort(&["Starfield Vocalist", "Weftstalker Ardent", "Gray Ogre"]);
+        on_board(&mut s, "Weftstalker Ardent");
+        for entered in 0..vocalists {
+            enter_and_settle(&mut s, "Starfield Vocalist");
+            // The first Vocalist doubles its own entry.
+            let expected = [2, 5][entered];
+            s.assert_life(1, 20 - expected);
+        }
+        let before = s.life(1);
+        enter_and_settle(&mut s, "Gray Ogre");
+        s.assert_life(1, before - 1 - vocalists as i32);
+    }
+}
+
+#[test]
+fn warp_starwinder_may_draw_the_combat_damage() {
+    for take in [true, false] {
+        let mut s = cohort(&["Starwinder", "Gray Ogre"]);
+        on_board(&mut s, "Starwinder");
+        let ogre = on_board(&mut s, "Gray Ogre");
+        crate::support::game::clear_summoning_sickness(&mut s, ogre);
+        for _ in 0..4 {
+            if s.action_space().kind == managym::agent::action::ActionSpaceKind::DeclareAttacker {
+                break;
+            }
+            s.pass_priority();
+        }
+        crate::support::play::attack_with(&mut s, ogre);
+        for _ in 0..8 {
+            if s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal {
+                break;
+            }
+            s.pass_priority();
+        }
+        let before = hand(&s, 0).len();
+        choose_mode(&mut s, usize::from(!take));
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + if take { 2 } else { 0 });
+    }
+}
+
+/// The exile lasts while the Stalker stays; if it leaves before its trigger
+/// resolves, nothing is exiled.
+#[test]
+fn warp_all_fates_stalker_exiles_only_while_it_stays() {
+    for gone_early in [false, true] {
+        let mut s = cohort(&["All-Fates Stalker", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let stalker = enter_until_target(&mut s, "All-Fates Stalker");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        if gone_early {
+            move_card(&mut s, stalker, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        if gone_early {
+            assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+            continue;
+        }
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
+        move_and_settle(&mut s, stalker, ZoneType::Graveyard);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    }
+}
+
+/// Warp {X}{G} announces X; the warp exile passes every counter on.
+#[test]
+fn warp_broodguard_elite_passes_its_counters_on() {
+    let mut s = cohort(&["Broodguard Elite", "Gray Ogre"]);
+    let ogre = on_board(&mut s, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Broodguard Elite");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(&mut s, |a| {
+        matches!(a, Action::CastSpell {
+            object, route: Some(managym::flow::cast_permission::PlayRoute::SelfCard(_)), ..
+        } if *object == card)
+    });
+    choose_mode(&mut s, 3);
+    crate::support::play::pay_rest(&mut s);
+    let entered = resolve_cast(&mut s, card);
+    let elite = s.game().state.permanent_of(entered).unwrap();
+    assert_eq!(counters_of(&s, elite, CounterKind::PlusOnePlusOne), 3);
+    set_counters(&mut s, elite, CounterKind::Stun, 1);
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 3);
+    assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 1);
+}
+
+#[test]
+fn warp_codecracker_hound_keeps_one_of_two() {
+    let mut s = cohort(&["Codecracker Hound", "Gray Ogre", "Hill Giant"]);
+    let top = pin_top(&mut s, &["Gray Ogre", "Hill Giant"]);
+    enter_until_decision(&mut s, "Codecracker Hound");
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    let after = |s: &Scenario, card| zone_of(s, s.game().state.zones.successor(card).unwrap());
+    assert_eq!(after(&s, top[1]), Some(ZoneType::Hand));
+    assert_eq!(after(&s, top[0]), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn warp_memorial_team_leader_pumps_others_on_its_controllers_turn() {
+    let mut s = cohort(&["Memorial Team Leader", "Gray Ogre"]);
+    let leader = on_board(&mut s, "Memorial Team Leader");
+    let ogre = on_board(&mut s, "Gray Ogre");
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+    assert_eq!(s.game().characteristics(leader).power, 4);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(s.game().characteristics(ogre).power, 2);
+}
+
+/// Simultaneous deaths trigger once each, the source included, from last
+/// known information.
+#[test]
+fn warp_rayblade_trooper_and_susurian_voidborn_see_simultaneous_deaths() {
+    for name in ["Rayblade Trooper", "Susurian Voidborn"] {
+        let mut s = cohort(&[name, "Gray Ogre", "Day of Judgment"]);
+        let source = on_board(&mut s, name);
+        let ogre = on_board(&mut s, "Gray Ogre");
+        for id in [source, ogre] {
+            set_counters(&mut s, id, CounterKind::PlusOnePlusOne, 1);
+        }
+        let wrath = force_new_card_in_hand(&mut s, 0, "Day of Judgment");
+        cast_card(&mut s, wrath);
+        // Resolving it and then both triggers, ordering them as offered.
+        for _ in 0..4 {
+            settle(&mut s);
+        }
+        if name == "Rayblade Trooper" {
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Human Soldier Token")
+                    .len(),
+                2
+            );
+        } else {
+            s.assert_life(0, 22);
+            s.assert_life(1, 18);
+        }
+    }
+}
+
+#[test]
+fn warp_starfield_shepherd_finds_a_plains_or_a_one_drop() {
+    let mut s = cohort(&[
+        "Starfield Shepherd",
+        "Plains",
+        "Forest",
+        "Llanowar Elves",
+        "Gray Ogre",
+    ]);
+    enter_until_decision(&mut s, "Starfield Shepherd");
+    let mut names: Vec<_> = offered_cards(&s)
+        .into_iter()
+        .map(|card| {
+            crate::support::inspect::current_object(&s, card)
+                .name
+                .clone()
+        })
+        .collect();
+    names.sort();
+    names.dedup();
+    assert_eq!(names, ["Llanowar Elves", "Plains"]);
+}
+
+/// Full Bore's rider reads the creature's own cast: not a printed ability,
+/// and not a later normal cast of the same card.
+#[test]
+fn keyword_full_bore_rewards_only_a_warped_creature() {
+    for warped in [true, false] {
+        let mut s = cohort(&["Full Bore", "Weftstalker Ardent"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Weftstalker Ardent");
+        if warped {
+            cast_printed_warp(&mut s, card);
+        } else {
+            cast_card(&mut s, card);
+        }
+        let entered = resolve_cast(&mut s, card);
+        let creature = s.game().state.permanent_of(entered).unwrap();
+        s.set_player_mana_pool(0, "R");
+        let bore = force_new_card_in_hand(&mut s, 0, "Full Bore");
+        cast_card(&mut s, bore);
+        assert!(s.choose_target(Target::Permanent(creature)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(creature).power, 5);
+        assert_eq!(keywords(&s, creature).has(Keyword::Trample), warped);
+        assert_eq!(keywords(&s, creature).has(Keyword::Haste), warped);
+    }
+}
+
+/// Blade of the Swarm reaches any face-up warp card in exile, whoever owns it
+/// and however it got there.
+#[test]
+fn keyword_blade_of_the_swarm_bottoms_an_exiled_warp_card() {
+    let mut s = cohort(&[
+        "Blade of the Swarm",
+        "Bygone Colossus",
+        "Gray Ogre",
+        "Gandalf, Goblins' Bane",
+    ]);
+    // Flameshape exiles two face down: hidden, so Blade cannot find them.
+    let hidden = pin_top(&mut s, &["Bygone Colossus"])[0];
+    let gandalf = force_new_card_in_hand(&mut s, 0, "Gandalf, Goblins' Bane");
+    crate::support::play::cast_profile(
+        &mut s,
+        gandalf,
+        managym::state::card::SpellProfile::Adventure,
+    );
+    settle(&mut s);
+    let hidden = s.game().state.zones.successor(hidden).unwrap();
+    assert_eq!(zone_of(&s, hidden), Some(ZoneType::Exile));
+    let mine = force_new_card_in_hand(&mut s, 0, "Bygone Colossus");
+    let mine = move_card(&mut s, mine, ZoneType::Exile);
+    let theirs = force_new_card_in_hand(&mut s, 1, "Bygone Colossus");
+    let theirs = move_card(&mut s, theirs, ZoneType::Exile);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    move_card(&mut s, ogre, ZoneType::Exile);
+    let card = crate::support::inspect::library_card(&s, 0, "Blade of the Swarm");
+    move_card(&mut s, card, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    choose_mode(&mut s, 1);
+    let mut offered = offered_targets(&s);
+    offered.sort_by_key(|target| format!("{target:?}"));
+    let mut expected = vec![Target::ExiledCard(mine), Target::ExiledCard(theirs)];
+    expected.sort_by_key(|target| format!("{target:?}"));
+    assert_eq!(offered, expected);
+    assert!(s.choose_target(Target::ExiledCard(theirs)));
+    settle(&mut s);
+    let bottomed = s.game().state.zones.successor(theirs).unwrap();
+    assert_eq!(zone_of(&s, bottomed), Some(ZoneType::Library));
+    assert_eq!(crate::support::inspect::library(&s, 1)[0], bottomed);
+}
+
+/// A copy of a warped creature was never cast.
+#[test]
+fn keyword_full_bore_ignores_a_copy_of_a_warped_creature() {
+    let mut s = cohort(&["Full Bore", "Weftstalker Ardent", "Clone"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Weftstalker Ardent");
+    cast_printed_warp(&mut s, card);
+    let entered = resolve_cast(&mut s, card);
+    let warped = s.game().state.permanent_of(entered).unwrap();
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    let clone = force_new_card_in_hand(&mut s, 0, "Clone");
+    cast_card(&mut s, clone);
+    let spell = top_spell(&s).object;
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.choose_target(Target::Permanent(warped)));
+    settle(&mut s);
+    let copy = s.game().state.zones.successor(spell).unwrap();
+    let copy = s.game().state.permanent_of(copy).unwrap();
+    let bore = force_new_card_in_hand(&mut s, 0, "Full Bore");
+    cast_card(&mut s, bore);
+    assert!(s.choose_target(Target::Permanent(copy)));
+    settle(&mut s);
+    assert!(!keywords(&s, copy).has(Keyword::Trample));
+}
+
+/// "One or more tokens enter" is one trigger, repeated once for the batch.
+#[test]
+fn warp_starfield_vocalist_repeats_a_batched_token_trigger_once() {
+    let mut s = cohort(&[
+        "Starfield Vocalist",
+        "Exalted Sunborn",
+        "Pinnacle Emissary",
+        "All-Fates Scroll",
+        "Mister Fantastic, Reed Richards",
+    ]);
+    for name in [
+        "Starfield Vocalist",
+        "Exalted Sunborn",
+        "Pinnacle Emissary",
+        "Mister Fantastic, Reed Richards",
+    ] {
+        on_board(&mut s, name);
+    }
+    let before = hand(&s, 0).len();
+    let scroll = force_new_card_in_hand(&mut s, 0, "All-Fates Scroll");
+    cast_card(&mut s, scroll);
+    for _ in 0..8 {
+        settle(&mut s);
+    }
+    assert_eq!(s.battlefield_permanents_named(0, "Drone Token").len(), 2);
+    assert_eq!(hand(&s, 0).len(), before + 2);
+}
+
+#[test]
+fn warp_codecracker_hound_takes_the_only_card() {
+    let mut s = cohort(&["Codecracker Hound", "Gray Ogre"]);
+    let top = pin_top(&mut s, &["Gray Ogre"])[0];
+    let library = crate::support::inspect::library(&s, 0);
+    let hound = crate::support::inspect::library_card(&s, 0, "Codecracker Hound");
+    for card in library
+        .into_iter()
+        .filter(|card| *card != top && *card != hound)
+    {
+        move_card(&mut s, card, ZoneType::Exile);
+    }
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    enter_and_settle(&mut s, "Codecracker Hound");
+    let card = s.game().state.zones.successor(top).unwrap();
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
 }

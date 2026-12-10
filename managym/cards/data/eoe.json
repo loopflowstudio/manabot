@@ -39,6 +39,108 @@
     "text_box": "{T}: Add one mana of any color.\n{7}, {T}, Sacrifice this artifact: Draw X cards, where X is the number of differently named lands you control."
   },
   {
+    "key": "eoe.all_fates_stalker",
+    "scryfall_id": "82ae4f7b-8122-4af6-8079-888eabf1a11e",
+    "name": "All-Fates Stalker",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Drix", "Assassin"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"subtype": "Assassin"}],
+                  "card_type": "Creature"
+                },
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Hand"},
+        "who": "You",
+        "keyword": "Warp",
+        "terms": {"cost": {"Mana": "{1}{W}"}}
+      }
+    ],
+    "text_box": "When this creature enters, exile up to one target non-Assassin creature until this creature leaves the battlefield.\nWarp {1}{W} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
+  },
+  {
+    "key": "eoe.anticausal_vestige",
+    "scryfall_id": "35372b69-6086-44e0-9f7c-681e362e5142",
+    "name": "Anticausal Vestige",
+    "mana_cost": "{6}",
+    "types": ["Creature"],
+    "subtypes": ["Eldrazi"],
+    "power": 7,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "predicate": {
+                "card_types_any": [
+                  "Artifact",
+                  "Battle",
+                  "Creature",
+                  "Enchantment",
+                  "Land",
+                  "Planeswalker"
+                ]
+              },
+              "max_mana_value": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Land"
+                  }
+                }
+              },
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Hand"},
+        "who": "You",
+        "keyword": "Warp",
+        "terms": {"cost": {"Mana": "{4}"}}
+      }
+    ],
+    "text_box": "When this creature leaves the battlefield, draw a card, then you may put a permanent card with mana value less than or equal to the number of lands you control from your hand onto the battlefield tapped.\nWarp {4} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
+  },
+  {
     "key": "eoe.astelli_reclaimer",
     "scryfall_id": "4fb36405-cd28-432f-b0a4-e74ff8be928d",
     "name": "Astelli Reclaimer",
@@ -170,6 +272,39 @@
     "text_box": "Exile all creatures and Spacecraft."
   },
   {
+    "key": "eoe.blade_of_the_swarm",
+    "scryfall_id": "b157330a-2652-4ed9-b8fa-8e72b4eda15c",
+    "name": "Blade of the Swarm",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Insect", "Assassin"],
+    "power": 3,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [{"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 2}],
+                [
+                  {
+                    "effect": "Move",
+                    "library_end": "Bottom",
+                    "what": {"select": "Target", "zones": ["Exile"], "play_keyword": "Warp"},
+                    "to": "Library"
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "When this creature enters, choose one —\n• Put two +1/+1 counters on this creature.\n• Put target exiled card with warp on the bottom of its owner's library."
+  },
+  {
     "key": "eoe.brightspear_zealot",
     "scryfall_id": "e7f7541a-5910-4f33-8c1d-3507ce3a426e",
     "name": "Brightspear Zealot",
@@ -193,6 +328,51 @@
       }
     ],
     "text_box": "Vigilance\nThis creature gets +2/+0 as long as you've cast two or more spells this turn."
+  },
+  {
+    "key": "eoe.broodguard_elite",
+    "scryfall_id": "08b1d019-65ab-4dea-9076-041fd6338a35",
+    "name": "Broodguard Elite",
+    "mana_cost": "{X}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Insect", "Knight"],
+    "power": 0,
+    "toughness": 0,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "PutCountersFrom", "from": "This", "on": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Hand"},
+        "who": "You",
+        "keyword": "Warp",
+        "terms": {"cost": {"Mana": "{X}{G}"}}
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
+    ],
+    "text_box": "This creature enters with X +1/+1 counters on it.\nWhen this creature leaves the battlefield, put its counters on target creature you control.\nWarp {X}{G} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
   },
   {
     "key": "eoe.bygone_colossus",
@@ -248,6 +428,46 @@
       }
     ],
     "text_box": "Flying\nAs long as you control an artifact, this creature gets +1/+0."
+  },
+  {
+    "key": "eoe.codecracker_hound",
+    "scryfall_id": "6723b891-6013-4ec6-b439-2233d270dc48",
+    "name": "Codecracker Hound",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Dog"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 2},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+                {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+              ],
+              "if_declined": [{"effect": "Move", "what": "Unselected", "to": "Graveyard"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Hand"},
+        "who": "You",
+        "keyword": "Warp",
+        "terms": {"cost": {"Mana": "{2}{U}"}}
+      }
+    ],
+    "text_box": "When this creature enters, look at the top two cards of your library. Put one into your hand and the other into your graveyard.\nWarp {2}{U} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
   },
   {
     "key": "eoe.cosmogrand_zenith",
@@ -466,6 +686,56 @@
     "text_box": "Choose one —\n• Put five charge counters on target Spacecraft or Planet you control.\n• Destroy target artifact."
   },
   {
+    "key": "eoe.drix_fatemaker",
+    "scryfall_id": "1beb7566-305e-4091-bdc4-cf4c789ac05a",
+    "name": "Drix Fatemaker",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Drix", "Wizard"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"with_counter": "plus_one_plus_one", "card_type": "Creature"}
+          }
+        },
+        "keywords": ["trample"]
+      },
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Hand"},
+        "who": "You",
+        "keyword": "Warp",
+        "terms": {"cost": {"Mana": "{1}{G}"}}
+      }
+    ],
+    "text_box": "When this creature enters, put a +1/+1 counter on target creature.\nEach creature you control with a +1/+1 counter on it has trample.\nWarp {1}{G} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
+  },
+  {
     "key": "eoe.dual_sun_adepts",
     "scryfall_id": "c7e8c830-77ae-437f-8e28-ce61c5fde6b6",
     "name": "Dual-Sun Adepts",
@@ -527,6 +797,28 @@
       }
     ],
     "text_box": "Landfall — Whenever a land you control enters, create a 2/2 colorless Robot artifact creature token.\nWarp {1}{G} (You may cast this card from your hand for its warp cost. Exile this enchantment at the beginning of the next end step, then you may cast it from exile on a later turn.)"
+  },
+  {
+    "key": "eoe.exalted_sunborn",
+    "scryfall_id": "7e1fe101-f634-41e5-9aa4-e8d7474535dc",
+    "name": "Exalted Sunborn",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Angel", "Wizard"],
+    "power": 4,
+    "toughness": 5,
+    "keywords": ["flying", "lifelink"],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Hand"},
+        "who": "You",
+        "keyword": "Warp",
+        "terms": {"cost": {"Mana": "{1}{W}"}}
+      }
+    ],
+    "replacement_effects": [{"replace": "MultiplyTokens", "multiplier": 2}],
+    "text_box": "Flying, lifelink\nIf one or more tokens would be created under your control, twice that many of those tokens are created instead.\nWarp {1}{W} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
   },
   {
     "key": "eoe.exosuit_savior",
@@ -642,6 +934,39 @@
       }
     ],
     "text_box": "At the beginning of your end step, if you control two or more tapped creatures, put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "eoe.full_bore",
+    "scryfall_id": "cfee64ef-d22d-4024-bc65-59cbd1731d1c",
+    "name": "Full Bore",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Creature"
+        },
+        "modification": {"ModifyPt": {"power": 3, "toughness": 2}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "If",
+        "condition": {"if": "TargetMatches", "predicate": {"cast_with": "Warp"}},
+        "then": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["haste", "trample"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Target creature you control gets +3/+2 until end of turn. If that creature was cast for its warp cost, it also gains trample and haste until end of turn."
   },
   {
     "key": "eoe.fungal_colossus",
@@ -808,6 +1133,63 @@
     "text_box": "Flying\nWhen this creature dies, create a tapped 2/2 colorless Robot artifact creature token."
   },
   {
+    "key": "eoe.haliya_guided_by_light",
+    "scryfall_id": "6f7c63ae-5df3-410f-8643-b8c69133ca9d",
+    "name": "Haliya, Guided by Light",
+    "mana_cost": "{2}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "ThisOr": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"card_types_any": ["Creature", "Artifact"]},
+                  "another": true
+                }
+              }
+            }
+          },
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "TurnHistory", "who": "You", "count": "LifeGained"},
+                "op": "Ge",
+                "right": 3
+              },
+              "then": [{"effect": "DrawCards", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Hand"},
+        "who": "You",
+        "keyword": "Warp",
+        "terms": {"cost": {"Mana": "{W}"}}
+      }
+    ],
+    "text_box": "Whenever Haliya or another creature or artifact you control enters, you gain 1 life.\nAt the beginning of your end step, draw a card if you've gained 3 or more life this turn.\nWarp {W} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
+  },
+  {
     "key": "eoe.honor",
     "scryfall_id": "d0b4e925-1d59-41a1-bc06-9982695d778f",
     "name": "Honor",
@@ -969,6 +1351,32 @@
     "text_box": "When this creature enters, create a 1/1 white Human Soldier creature token.\nWarp {1}{W} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
   },
   {
+    "key": "eoe.loading_zone",
+    "scryfall_id": "0d2c95bd-79af-4a23-b265-62cc0b164e3e",
+    "name": "Loading Zone",
+    "mana_cost": "{3}{G}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Hand"},
+        "who": "You",
+        "keyword": "Warp",
+        "terms": {"cost": {"Mana": "{G}"}}
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "ModifyCounters",
+        "predicate": {
+          "any_of": [{"card_type": "Creature"}, {"subtype": "Spacecraft"}, {"subtype": "Planet"}]
+        },
+        "multiplier": 2
+      }
+    ],
+    "text_box": "If one or more counters would be put on a creature, Spacecraft, or Planet you control, twice that many of each of those kinds of counters are put on it instead.\nWarp {G} (You may cast this card from your hand for its warp cost. Exile this enchantment at the beginning of the next end step, then you may cast it from exile on a later turn.)"
+  },
+  {
     "key": "eoe.lumen_class_frigate",
     "scryfall_id": "0cc59b5a-65fa-47cc-8ac7-b7c3f533a782",
     "name": "Lumen-Class Frigate",
@@ -1044,6 +1452,142 @@
     "text_box": "Whenever this creature becomes tapped, draw a card, then discard a card."
   },
   {
+    "key": "eoe.mechanozoa",
+    "scryfall_id": "0cb8d8ce-329a-4a97-b3d8-796703ebcb37",
+    "name": "Mechanozoa",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Robot", "Jellyfish"],
+    "power": 5,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_types_any": ["Artifact", "Creature"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Tap", "what": "Target"},
+                {"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Hand"},
+        "who": "You",
+        "keyword": "Warp",
+        "terms": {"cost": {"Mana": "{2}{U}"}}
+      }
+    ],
+    "text_box": "When this creature enters, tap target artifact or creature an opponent controls and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nWarp {2}{U} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
+  },
+  {
+    "key": "eoe.memorial_team_leader",
+    "scryfall_id": "3ddc240a-62df-4773-98d7-48a9adaf1846",
+    "name": "Memorial Team Leader",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Kavu", "Soldier"],
+    "power": 4,
+    "toughness": 3,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature"},
+            "another": true
+          }
+        },
+        "condition": "YourTurn",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}]
+      },
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Hand"},
+        "who": "You",
+        "keyword": "Warp",
+        "terms": {"cost": {"Mana": "{1}{R}"}}
+      }
+    ],
+    "text_box": "During your turn, other creatures you control get +1/+0.\nWarp {1}{R} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
+  },
+  {
+    "key": "eoe.mightform_harmonizer",
+    "scryfall_id": "f32302f1-b54f-4489-9d0b-9b771e59da06",
+    "name": "Mightform Harmonizer",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Insect", "Druid"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {
+                    "ModifyPt": {
+                      "power": {"value": "Property", "of": "Target", "property": "Power"},
+                      "toughness": 0
+                    }
+                  },
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Hand"},
+        "who": "You",
+        "keyword": "Warp",
+        "terms": {"cost": {"Mana": "{2}{G}"}}
+      }
+    ],
+    "text_box": "Landfall — Whenever a land you control enters, double the power of target creature you control until end of turn.\nWarp {2}{G} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
+  },
+  {
     "key": "eoe.monoist_sentry",
     "scryfall_id": "acc503e2-5c3a-4200-beb0-7d193d6c869e",
     "name": "Monoist Sentry",
@@ -1094,6 +1638,105 @@
       }
     ],
     "text_box": "Flying, haste\nWhen this creature enters, it deals 1 damage to target creature an opponent controls.\nWarp {2}{R} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
+  },
+  {
+    "key": "eoe.perigee_beckoner",
+    "scryfall_id": "f3666a08-d449-496f-969a-bf21d4afbd77",
+    "name": "Perigee Beckoner",
+    "mana_cost": "{4}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Horror"],
+    "power": 4,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {
+                    "GrantTriggered": {
+                      "Triggered": {
+                        "condition": {"when": "Dies", "subject": "This"},
+                        "program": [
+                          {
+                            "effect": "Move",
+                            "what": "This",
+                            "to": "Battlefield",
+                            "tapped": true,
+                            "under": "Owner"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Hand"},
+        "who": "You",
+        "keyword": "Warp",
+        "terms": {"cost": {"Mana": "{1}{B}"}}
+      }
+    ],
+    "text_box": "When this creature enters, until end of turn, another target creature you control gets +2/+0 and gains \"When this creature dies, return it to the battlefield tapped under its owner's control.\"\nWarp {1}{B} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
+  },
+  {
+    "key": "eoe.pinnacle_emissary",
+    "scryfall_id": "3c922347-f05f-40a4-bbee-6bc02a1e0de5",
+    "name": "Pinnacle Emissary",
+    "mana_cost": "{1}{U}{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Robot"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"card_type": "Artifact"}},
+          "program": [{"effect": "CreateToken", "token": "token.drone", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Hand"},
+        "who": "You",
+        "keyword": "Warp",
+        "terms": {"cost": {"Mana": "{U/R}"}}
+      }
+    ],
+    "text_box": "Whenever you cast an artifact spell, create a 1/1 colorless Drone artifact creature token with flying and \"This token can block only creatures with flying.\"\nWarp {U/R} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
   },
   {
     "key": "eoe.pinnacle_kill_ship",
@@ -1178,6 +1821,71 @@
     "text_box": "Plasma Bolt deals 2 damage to any target.\nVoid — Plasma Bolt deals 3 damage instead if a nonland permanent left the battlefield this turn or a spell was warped this turn."
   },
   {
+    "key": "eoe.possibility_technician",
+    "scryfall_id": "4b146c78-403f-48c8-941d-41114498bb89",
+    "name": "Possibility Technician",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Kavu", "Artificer"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "ThisOr": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"subtype": "Kavu"},
+                  "another": true
+                }
+              }
+            }
+          },
+          "program": [
+            {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "WhileInZone",
+              "terms": {
+                "play_lands": true,
+                "condition": {
+                  "if": "Compare",
+                  "left": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "subtype": "Kavu"
+                      }
+                    }
+                  },
+                  "op": "Ge",
+                  "right": 1
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Hand"},
+        "who": "You",
+        "keyword": "Warp",
+        "terms": {"cost": {"Mana": "{1}{R}"}}
+      }
+    ],
+    "text_box": "Whenever this creature or another Kavu you control enters, exile the top card of your library. For as long as that card remains exiled, you may play it if you control a Kavu.\nWarp {1}{R} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
+  },
+  {
     "key": "eoe.quantum_riddler",
     "scryfall_id": "120be808-ff3b-4fca-96a1-4db6b9825856",
     "name": "Quantum Riddler",
@@ -1237,6 +1945,68 @@
       {"effect": "GainLife", "amount": 3}
     ],
     "text_box": "Destroy target artifact or tapped creature. You gain 3 life."
+  },
+  {
+    "key": "eoe.rayblade_trooper",
+    "scryfall_id": "c08c7bf9-a2ed-45c6-8b48-15122d9d9e37",
+    "name": "Rayblade Trooper",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {
+                  "with_counter": "plus_one_plus_one",
+                  "none_of": [{"token": true}],
+                  "card_type": "Creature"
+                }
+              }
+            }
+          },
+          "program": [{"effect": "CreateToken", "token": "token.human_soldier", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Hand"},
+        "who": "You",
+        "keyword": "Warp",
+        "terms": {"cost": {"Mana": "{1}{W}"}}
+      }
+    ],
+    "text_box": "When this creature enters, put a +1/+1 counter on target creature you control.\nWhenever a nontoken creature you control with a +1/+1 counter on it dies, create a 1/1 white Human Soldier creature token.\nWarp {1}{W} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
   },
   {
     "key": "eoe.red_tiger_mechan",
@@ -1362,6 +2132,103 @@
     "text_box": "When this creature enters, target creature an opponent controls gets -3/-0 until end of turn.\nWarp {U} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
   },
   {
+    "key": "eoe.starbreach_whale",
+    "scryfall_id": "8a1a0476-7145-4493-97e5-4fc05c85e476",
+    "name": "Starbreach Whale",
+    "mana_cost": "{4}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Whale"],
+    "power": 3,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Surveil", "count": 2}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Hand"},
+        "who": "You",
+        "keyword": "Warp",
+        "terms": {"cost": {"Mana": "{1}{U}"}}
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)\nWarp {1}{U} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
+  },
+  {
+    "key": "eoe.starfield_shepherd",
+    "scryfall_id": "1226e575-aa78-4c68-be1d-6e5c2dc6315b",
+    "name": "Starfield Shepherd",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Angel"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {
+                "any_of": [
+                  {"supertype": "basic", "card_type": "Land", "subtype": "Plains"},
+                  {"card_type": "Creature", "max_mana_value": 1}
+                ]
+              },
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Hand"},
+        "who": "You",
+        "keyword": "Warp",
+        "terms": {"cost": {"Mana": "{1}{W}"}}
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, search your library for a basic Plains card or a creature card with mana value 1 or less, reveal it, put it into your hand, then shuffle.\nWarp {1}{W} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
+  },
+  {
+    "key": "eoe.starfield_vocalist",
+    "scryfall_id": "deca0b2a-e7f3-444a-883d-7c41dd62c9cc",
+    "name": "Starfield Vocalist",
+    "mana_cost": "{3}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Bard"],
+    "power": 3,
+    "toughness": 4,
+    "statics": [
+      {
+        "static": "TriggersAdditionalTime",
+        "scope": {"Matching": {"whose": {"controlled_by": "You"}}},
+        "on": {"Enters": {"Matching": {}}}
+      },
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Hand"},
+        "who": "You",
+        "keyword": "Warp",
+        "terms": {"cost": {"Mana": "{1}{U}"}}
+      }
+    ],
+    "text_box": "If a permanent entering the battlefield causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.\nWarp {1}{U} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
+  },
+  {
     "key": "eoe.starfighter_pilot",
     "scryfall_id": "1e571246-aadc-4d1f-a284-9a529e150fe0",
     "name": "Starfighter Pilot",
@@ -1379,6 +2246,49 @@
       }
     ],
     "text_box": "Whenever this creature becomes tapped, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "eoe.starwinder",
+    "scryfall_id": "27d1a010-5790-4b35-9fdc-0e366eed021d",
+    "name": "Starwinder",
+    "mana_cost": "{5}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Leviathan"],
+    "power": 7,
+    "toughness": 7,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "Modal",
+              "modes": [[{"effect": "DrawCards", "count": "TriggeringAmount"}], []]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Hand"},
+        "who": "You",
+        "keyword": "Warp",
+        "terms": {"cost": {"Mana": "{2}{U}{U}"}}
+      }
+    ],
+    "text_box": "Whenever a creature you control deals combat damage to a player, you may draw that many cards.\nWarp {2}{U}{U} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
   },
   {
     "key": "eoe.station_monitor",
@@ -1420,6 +2330,48 @@
       }
     ],
     "text_box": "Whenever you cast your second spell each turn, put a +1/+1 counter on this creature and draw a card."
+  },
+  {
+    "key": "eoe.susurian_voidborn",
+    "scryfall_id": "beb97e7b-0ae7-4b08-9ceb-6a7f825bcd49",
+    "name": "Susurian Voidborn",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Soldier"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "ThisOr": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"card_types_any": ["Creature", "Artifact"]},
+                  "another": true
+                }
+              }
+            }
+          },
+          "program": [
+            {"effect": "LoseLife", "player": {"Target": {"players": "Opponent"}}, "amount": 1},
+            {"effect": "GainLife", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Hand"},
+        "who": "You",
+        "keyword": "Warp",
+        "terms": {"cost": {"Mana": "{B}"}}
+      }
+    ],
+    "text_box": "Whenever this creature or another creature or artifact you control dies, target opponent loses 1 life and you gain 1 life.\nWarp {B} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
   },
   {
     "key": "eoe.tannuk_memorial_ensign",
@@ -2093,5 +3045,42 @@
       }
     ],
     "text_box": "When this creature enters, put a +1/+1 counter on each of up to two target creatures.\nWarp {2}{W} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
+  },
+  {
+    "key": "eoe.weftstalker_ardent",
+    "scryfall_id": "cddb48cc-8eb1-47ce-90f0-7aad1e93e2c4",
+    "name": "Weftstalker Ardent",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Drix", "Artificer"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_types_any": ["Creature", "Artifact"]},
+                "another": true
+              }
+            }
+          },
+          "program": [{"effect": "DealDamage", "amount": 1, "what": {"Players": "EachOpponent"}}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Hand"},
+        "who": "You",
+        "keyword": "Warp",
+        "terms": {"cost": {"Mana": "{R}"}}
+      }
+    ],
+    "text_box": "Whenever another creature or artifact you control enters, this creature deals 1 damage to each opponent.\nWarp {R} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
   }
 ]

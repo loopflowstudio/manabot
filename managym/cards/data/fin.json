@@ -10349,7 +10349,7 @@
                 "whose": {"owned_by": "You"},
                 "card_types_any": ["Instant", "Sorcery"]
               },
-              {"zones": ["Exile"], "whose": {"owned_by": "You"}, "has_flashback": true}
+              {"zones": ["Exile"], "whose": {"owned_by": "You"}, "play_keyword": "Flashback"}
             ]
           },
           "min": 1,

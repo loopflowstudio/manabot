@@ -2272,48 +2272,59 @@ impl Game {
             + self.additional_enter_times(source, event)
     }
 
-    /// Extra occurrences for a permanent entering the battlefield (CR 603.2d):
-    /// one per covering static whose entering scope matches the new permanent.
+    /// Extra occurrences for permanents entering the battlefield (CR 603.2d):
+    /// one per covering static whose entering scope matches any of them, so a
+    /// "one or more" batch repeats once per static, not once per permanent.
     fn additional_enter_times(&self, source: &TriggerSourceSnapshot, event: &GameEvent) -> usize {
         use crate::state::card::AdditionalTriggerEvent;
-        let GameEvent::CardMoved {
-            object_id,
-            from,
-            to: ZoneType::Battlefield,
-            controller,
-            ..
-        } = event
-        else {
-            return 0;
-        };
-        if *from == Some(ZoneType::Battlefield) || !self.layer_board().static_kinds.trigger_doubler
-        {
+        if !self.layer_board().static_kinds.trigger_doubler {
             return 0;
         }
-        let Ok(entering) = self.lookup_current_permanent(*object_id) else {
-            return 0;
+        let events = match event {
+            GameEvent::Simultaneous { events } => events.as_slice(),
+            event => std::slice::from_ref(event),
         };
+        let entering: Vec<_> = events
+            .iter()
+            .filter_map(|event| match event {
+                GameEvent::CardMoved {
+                    object_id,
+                    from,
+                    to: ZoneType::Battlefield,
+                    controller,
+                    ..
+                } if *from != Some(ZoneType::Battlefield) => {
+                    let permanent = self.lookup_current_permanent(*object_id).ok()?;
+                    Some((*object_id, permanent, *controller))
+                }
+                _ => None,
+            })
+            .collect();
+        if entering.is_empty() {
+            return 0;
+        }
         let mut times = 0;
         self.for_each_covering_additional_trigger(source, |grantor, additional| {
             let Some(AdditionalTriggerEvent::Enters(scope)) = &additional.on else {
                 return;
             };
-            if self.matches_static_scope(
-                scope,
-                grantor.permanent,
-                grantor.controller,
-                entering,
-                *controller,
-                |predicate| {
-                    self.object_matches_predicate(
-                        *object_id,
-                        predicate,
-                        Asker::Source(grantor.object),
-                    )
-                },
-            ) {
-                times += 1;
-            }
+            let covered = entering.iter().any(|&(object, permanent, controller)| {
+                self.matches_static_scope(
+                    scope,
+                    grantor.permanent,
+                    grantor.controller,
+                    permanent,
+                    controller,
+                    |predicate| {
+                        self.object_matches_predicate(
+                            object,
+                            predicate,
+                            Asker::Source(grantor.object),
+                        )
+                    },
+                )
+            });
+            times += usize::from(covered);
         });
         times
     }

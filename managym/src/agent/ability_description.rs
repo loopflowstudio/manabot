@@ -1458,7 +1458,8 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         colors_any,
         has_mana_symbol,
         no_abilities,
-        has_flashback,
+        play_keyword,
+        cast_with,
         even_mana_value,
         supertype,
         any_of,
@@ -1625,8 +1626,14 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     if *no_abilities {
         terms.push("with no abilities".into());
     }
-    if *has_flashback {
-        terms.push("with flashback".into());
+    if let Some(keyword) = play_keyword {
+        terms.push(format!("with {}", format!("{keyword:?}").to_lowercase()));
+    }
+    if let Some(keyword) = cast_with {
+        terms.push(format!(
+            "that was cast for its {} cost",
+            format!("{keyword:?}").to_lowercase()
+        ));
     }
     if *even_mana_value {
         terms.push("with even mana value".into());

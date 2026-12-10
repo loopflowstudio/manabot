@@ -2705,7 +2705,7 @@ pub enum EffectValue {
     /// instructions (Garnet: "for each lore counter removed this way").
     CountersRemovedThisWay,
     /// Matching casts by the controller strictly before the triggering spell.
-    SpellsCastBeforeTriggering(CardPredicate),
+    SpellsCastBeforeTriggering(Box<CardPredicate>),
     /// The amount the tapped creature contributes to station, with applicable statics.
     StationAmount,
     /// Number of objects named by a resolution result or selector.

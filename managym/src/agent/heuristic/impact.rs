@@ -1172,7 +1172,8 @@ fn observed_predicate_atoms(
         colors_any,
         has_mana_symbol,
         no_abilities,
-        has_flashback,
+        play_keyword,
+        cast_with,
         even_mana_value,
         supertype,
         any_of: _,
@@ -1205,7 +1206,8 @@ fn observed_predicate_atoms(
         || !colors_any.is_empty()
         || has_mana_symbol.is_some()
         || *no_abilities
-        || *has_flashback
+        || play_keyword.is_some()
+        || cast_with.is_some()
         || !counters.is_unconstrained()
         || with_counter.is_some()
         || keyword.is_some_and(|k| k != Keyword::Flying);
