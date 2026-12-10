@@ -1,0 +1,163 @@
+[
+  {
+    "key": "bng.arbiter_of_the_ideal",
+    "scryfall_id": "32e58ba3-4202-4f91-b27f-7528d27c1d5c",
+    "name": "Arbiter of the Ideal",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Sphinx"],
+    "power": 4,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BecomesUntapped", "subject": "This"},
+          "program": [
+            "RevealLibraryTop",
+            {
+              "effect": "If",
+              "condition": {
+                "if": "CardsThisWayMatch",
+                "card_types_any": ["Artifact", "Creature", "Land"]
+              },
+              "then": [
+                {
+                  "effect": "Modal",
+                  "modes": [
+                    [
+                      {
+                        "effect": "Move",
+                        "what": {"LibraryTop": 1},
+                        "to": "Battlefield",
+                        "with_counter": {"kind": "manifestation"},
+                        "entry_modifications": [{"AddTypes": ["Enchantment"]}]
+                      }
+                    ],
+                    []
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nInspired — Whenever this creature becomes untapped, reveal the top card of your library. If it's an artifact, creature, or land card, you may put it onto the battlefield with a manifestation counter on it. That permanent is an enchantment in addition to its other types."
+  },
+  {
+    "key": "bng.searing_blood",
+    "scryfall_id": "bb43fd07-d281-447d-88bf-c53498c2cf20",
+    "notes": [
+      "The watcher is created before the damage, so a creature this damage kills is still watched as it dies."
+    ],
+    "name": "Searing Blood",
+    "mana_cost": "{R}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "CreateDelayedTrigger",
+        "event": "Dies",
+        "frequency": "Once",
+        "expiry": "ThisTurn",
+        "remember": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "program": [{"effect": "DealDamage", "amount": 3, "what": {"Players": "TriggeringPlayer"}}]
+      },
+      {"effect": "DealDamage", "amount": 2, "what": "Target"}
+    ],
+    "text_box": "Searing Blood deals 2 damage to target creature. When that creature dies this turn, Searing Blood deals 3 damage to the creature's controller."
+  },
+  {
+    "key": "bng.temple_of_enlightenment",
+    "scryfall_id": "c657a645-f454-4eaf-be0d-15c9989fa4ef",
+    "name": "Temple of Enlightenment",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Scry", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {W} or {U}."
+  },
+  {
+    "key": "bng.temple_of_malice",
+    "scryfall_id": "52f50818-aede-4667-883a-e0339d86d870",
+    "name": "Temple of Malice",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Scry", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {B} or {R}."
+  },
+  {
+    "key": "bng.temple_of_plenty",
+    "scryfall_id": "b0830054-b140-49c3-90cb-24e2502757be",
+    "name": "Temple of Plenty",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Scry", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {G} or {W}."
+  }
+]

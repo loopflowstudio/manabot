@@ -657,6 +657,7 @@ fn blasphemous_edict_costs_one_black_at_thirteen_creatures() {
     }
     let spell = top_spell(&s);
     assert_eq!(spell.spent.total(), 1);
+    assert!(!spell.kicked, "an alternative cost is not kicker");
     let printed = s.game().state[spell.object].mana_cost.as_ref().unwrap();
     assert_eq!(printed.mana_value, 5);
     settle(&mut s);
@@ -947,14 +948,13 @@ fn counter_ability(
 ) {
     use crate::support::{game::force_new_card_in_hand, play::cast_card};
     use managym::state::{
-        ability::{Effect, ObjectSelector, TargetRequirement, TargetSpec},
+        ability::{Effect, ObjectSelector, TargetSpec},
         game_object::Target,
     };
 
     let instant = force_new_card_in_hand(s, 0, "Lightning Bolt");
-    s.game_mut().state[instant].targeting = vec![TargetRequirement::one(TargetSpec::ability())];
     s.game_mut().state[instant].spell_effects = vec![Effect::Counter {
-        what: ObjectSelector::Target(TargetSpec::ability()),
+        what: ObjectSelector::target(TargetSpec::ability()),
         exile_if: None,
     }];
     s.set_player_mana_pool(0, "R");
@@ -1426,7 +1426,7 @@ fn second_draw_listeners_share_the_ordinal_and_resolve_independently() {
                 .state
                 .stack_objects
                 .iter()
-                .find(|entry| entry.source_object() == clone)
+                .find(|entry| entry.source_object() == Some(clone))
                 .unwrap()
                 .id();
             s.pass_priority(); // the caster holds priority until they pass (CR 117.3c)
@@ -1524,7 +1524,10 @@ fn linden_and_chart_read_the_completed_attack_declaration() {
         .state
         .turn
         .additional_combats
-        .push(managym::flow::turn::AdditionalCombat { attackers: None });
+        .push(managym::flow::turn::AdditionalCombat {
+            attackers: None,
+            followed_by_main: false,
+        });
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     s.decline_attack(); // Only vigilant Linden can attack again.
@@ -2020,7 +2023,7 @@ fn attack_batch_spell_payment_comparison_survives_countering() {
             plant_in_graveyard(&mut s, 0, "Consider");
         }
         let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
-        let target = || ObjectSelector::Target(TargetSpec::spell());
+        let target = || ObjectSelector::target(TargetSpec::spell());
         s.game_mut().state[counter].spell_effects.push(Effect::If {
             condition: Condition::compare(
                 target().property(ObjectProperty::ManaSpent, Aggregate::Sum),
@@ -2297,7 +2300,10 @@ fn power_batch_once_each_turn_checks_each_attacker_before_spending_the_grant() {
         .state
         .turn
         .additional_combats
-        .push(AdditionalCombat { attackers: None });
+        .push(AdditionalCombat {
+            attackers: None,
+            followed_by_main: false,
+        });
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, angel);
@@ -3133,7 +3139,7 @@ fn goblin_negotiation_creates_a_goblin_for_each_excess_damage() {
         if later_player_damage {
             s.game_mut().state[spell]
                 .spell_effects
-                .insert(1, Effect::deal_damage(1, ObjectSelector::You));
+                .insert(1, Effect::deal_damage(1, ObjectSelector::you()));
         }
         cast_card(&mut s, spell);
         choose_mode(&mut s, x);
@@ -3451,7 +3457,7 @@ fn ambush_wolf_reduces_the_rat_count_before_revenge_resolves() {
     assert!(tapped(&s, rats[0]));
 }
 
-/// With two Doubling Seasons the controller orders the replacements; the
+/// With Doubling Season and Quina the controller orders the replacements; the
 /// pending creation names the entry term the card set (CR 111.2), so it reads
 /// as one tapped Rat token.
 #[test]
@@ -3459,10 +3465,15 @@ fn revenge_of_the_rats_pending_creation_reads_tapped() {
     use crate::support::{game::plant_in_graveyard, play::cast};
     use managym::agent::action::{Action, ActionSpaceKind};
 
-    let mut s = five_color_setup(&["Revenge of the Rats", "Gray Ogre", "Doubling Season"]);
+    let mut s = five_color_setup(&[
+        "Revenge of the Rats",
+        "Gray Ogre",
+        "Doubling Season",
+        "Quina, Qu Gourmet",
+    ]);
     plant_in_graveyard(&mut s, 0, "Gray Ogre");
     s.force_permanent_on_battlefield(0, "Doubling Season");
-    s.force_permanent_on_battlefield(0, "Doubling Season");
+    s.force_permanent_on_battlefield(0, "Quina, Qu Gourmet");
     cast(&mut s, "Revenge of the Rats");
     let mut lines = Vec::new();
     for _ in 0..20 {
@@ -3723,11 +3734,11 @@ fn conqueror_drain_loop(
                 amount: EffectValue::Fixed(1),
             }]
             .into_iter()
-            .chain(poison.then_some(Effect::GivePlayerCounters {
-                player: PlayerSelector::EachOpponent,
-                kind: CounterKind::Poison,
-                count: 1,
-            }))
+            .chain(poison.then_some(Effect::put_counters(
+                ObjectSelector::Players(PlayerSelector::EachOpponent),
+                CounterKind::Poison,
+                1,
+            )))
             .collect::<Vec<_>>()
             .into(),
         },
@@ -5708,48 +5719,31 @@ fn foundations_5g_fleeting_flight() {
     }
 }
 
-/// Two shields and Fog Bank's own prevention are three distinct
-/// replacements: all are offered with Twinflame Tyrant's doubling, and after
-/// the doubling all three prevention choices remain.
 #[test]
-fn foundations_5g_fleeting_flight_shields_do_not_collide() {
+fn foundations_5g_fleeting_flight_and_fog_bank_offer_one_prevention() {
     use crate::support::{
-        inspect::{offer_labels, permanent},
+        inspect::{mode_labels, permanent},
         play::{choose_mode, pass_until},
     };
     use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
     let (mut s, _, fog) = fleeting_flight_block("Fog Bank", 2, true);
     pass_until(&mut s, ActionSpaceKind::Modal);
-    let labels = offer_labels(&s);
-    let mut sorted = labels.clone();
-    sorted.sort();
     assert_eq!(
-        sorted,
+        mode_labels(&s),
         [
-            "Fleeting Flight: Prevent all combat damage",
-            "Fleeting Flight: Prevent all combat damage",
-            "Fog Bank: Prevent all combat damage",
             "Twinflame Tyrant: Double the damage",
-        ]
-    );
-    let double = labels
-        .iter()
-        .position(|label| label.starts_with("Twinflame Tyrant"))
-        .unwrap();
-    choose_mode(&mut s, double);
-    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
-    let mut rest = offer_labels(&s);
-    rest.sort();
-    assert_eq!(
-        rest,
-        [
-            "Fleeting Flight: Prevent all combat damage",
-            "Fleeting Flight: Prevent all combat damage",
             "Fog Bank: Prevent all combat damage",
         ]
     );
     choose_mode(&mut s, 0);
-    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.advance_until(
+        |s| {
+            s.current_step() == StepKind::EndOfCombat
+                || s.action_space().kind == ActionSpaceKind::Modal
+        },
+        "combat damage should resolve".into(),
+    );
+    assert_eq!(s.current_step(), StepKind::EndOfCombat);
     assert_eq!(permanent(&s, fog).damage, 0);
 }
 
@@ -7698,7 +7692,7 @@ fn copy_sacrifice_is_intrinsic_to_each_electroduplicate_driver() {
         }
         while let Some(trigger) = s.game().state.stack_objects.last() {
             assert_eq!(trigger.controller(), PlayerId(0));
-            let source = trigger.source_object();
+            let source = trigger.source_object().unwrap();
             assert!(tokens.remove(&source));
             resolve_top(&mut s);
             assert!(permanent_of(&s, source).is_none());
@@ -7722,7 +7716,7 @@ fn copy_sacrifice_is_intrinsic_to_each_electroduplicate_driver() {
             );
             assert_eq!(
                 s.game().state.stack_objects.last().unwrap().source_object(),
-                source
+                Some(source)
             );
             resolve_top(&mut s);
             assert_eq!(zone_of(&s, chosen), Some(ZoneType::Battlefield));
@@ -7811,7 +7805,10 @@ fn check_both_trigger_orders(s: &mut Scenario, check: impl Fn(&mut Scenario, [Ob
         let [bottom, top] = s.game().state.stack_objects.as_slice() else {
             panic!("expected both ordered triggers on the stack");
         };
-        let sources = [bottom.source_object(), top.source_object()];
+        let sources = [
+            bottom.source_object().unwrap(),
+            top.source_object().unwrap(),
+        ];
         check(s, sources);
         sources
     });
@@ -7881,7 +7878,7 @@ fn copy_sacrifice_remembers_clones_ability_after_it_returns_to_hand() {
             }
             assert_eq!(
                 s.game().state.stack_objects.last().unwrap().source_object(),
-                *source
+                Some(*source)
             );
             let waiting = s.game().state.stack_objects.len();
             resolve_top(s);
@@ -8062,7 +8059,7 @@ fn check_coil_sacrifices(
             if source == grantee {
                 assert_eq!(
                     s.game().state.stack_objects.last().unwrap().source_object(),
-                    grantee
+                    Some(grantee)
                 );
                 resolve_top(s);
             }
@@ -8471,7 +8468,7 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
                 ..TargetRequirement::one(spec.clone())
             },
             effects: vec![Effect::put_onto_battlefield(
-                ObjectSelector::Target(spec),
+                ObjectSelector::target(spec),
                 false,
             )],
         }
@@ -10698,7 +10695,7 @@ fn spinner_of_souls_counts_other_nontoken_deaths_in_its_own_batch() {
         .state
         .stack_objects
         .iter()
-        .all(|entry| entry.source_object() == source));
+        .all(|entry| entry.source_object() == Some(source)));
     let before = hand(&s, 0);
     for _ in 0..2 {
         pass_until(&mut s, ActionSpaceKind::Modal);

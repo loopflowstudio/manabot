@@ -49,7 +49,10 @@ def test_archive_roundtrip_preserves_live_rows_and_layout(
     batch: managym.ObservationBatch,
 ) -> None:
     fields = batch.layout.csr_fields["player_turn_state"]
-    assert fields[-1][:2] == ("flipped_coin", "uint8")
+    assert [name for name, _, _ in fields[-2:]] == [
+        "flipped_coin",
+        "plays_outside_hand",
+    ]
     dtype = np.dtype([(name, kind) for name, kind, _ in fields])
     values = batch.tables()["player_turn_state"][2]
     rows = np.frombuffer(values, dtype).reshape(-1, 2)
@@ -107,7 +110,12 @@ def test_format_one_archive_without_new_limits() -> None:
 OCCURRENCES = {
     "agent_player": ("additional_end_steps",),
     "opponent_player": ("additional_end_steps",),
-    "player_turn_state": ("combat_phases", "end_steps", "flipped_coin"),
+    "player_turn_state": (
+        "combat_phases",
+        "end_steps",
+        "flipped_coin",
+        "plays_outside_hand",
+    ),
 }
 TURN_BEFORE_EQUIP = ("equip_abilities_activated", "max_attack_batch_power")
 TURN_BEFORE_COMBAT_DAMAGE = ("combat_damage_taken", *TURN_BEFORE_EQUIP)
@@ -147,6 +155,9 @@ FRA_TABLE_SUFFIXES = {
 
 def pre_tmt(schema: str, older: dict[str, tuple[str, ...]], *, id: str):
     suffixes = dict(older)
+    turn = suffixes.get("player_turn_state", ())
+    if "plays_outside_hand" not in turn:
+        suffixes["player_turn_state"] = (*turn, "plays_outside_hand")
     suffixes["stack"] = (*older.get("stack", ()), "sneak_defender")
     for key in ("agent_permanents", "opponent_permanents"):
         suffixes[key] = (*older.get(key, ()), "kicked")
@@ -165,6 +176,11 @@ def before_occurrences(schema: str, older: dict[str, tuple[str, ...]], *, id: st
 @pytest.mark.parametrize(
     ("schema", "suffixes"),
     [
+        pytest.param(
+            "584a0ab4a79bfa7f9bc63cd35a8d978f3519a6b3f628b0cd6258fa999b579043",
+            {"player_turn_state": ("plays_outside_hand",)},
+            id="pre-plays-outside-hand",
+        ),
         pre_tmt(
             "fa101c9beca83b9799d47eccc1e09d280bee851d55d3eb31b1ea95f7a1a5969e",
             {},

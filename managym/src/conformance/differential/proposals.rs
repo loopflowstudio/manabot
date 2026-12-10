@@ -57,11 +57,16 @@ fn life_change(player: PlayerId, delta: i32) -> ProposedEvent {
     }
 }
 
+fn mill(player: PlayerId, count: i32) -> ProposedEvent {
+    ProposedEvent::Mill { player, count }
+}
+
 fn player_counters(player: PlayerId, delta: i32) -> ProposedEvent {
     ProposedEvent::PlayerCounterChange {
         player,
         kind: CounterKind::Poison,
         delta,
+        by: None,
     }
 }
 
@@ -125,6 +130,7 @@ fn check_noop_write_silence(game: &Game) -> Result<BTreeSet<&'static str>, Strin
             damage(None, ProposedDamageTarget::Player(player), 0, false),
         ),
         ("zero tokens", tokens(player, 0)),
+        ("zero mill", mill(player, 0)),
     ] {
         check!(name, |g| {
             g.apply_immediate_event(event);
@@ -333,6 +339,7 @@ fn check_replacements(game: &Game, seed: u64) -> Result<ReplacementChecks, Strin
         ("LifeChange", life_change(player, 1)),
         ("PlayerCounterChange", player_counters(player, 1)),
         ("CreateTokens", tokens(player, 1)),
+        ("Mill", mill(player, 1)),
         (
             "Draw",
             ProposedEvent::Draw {
@@ -427,6 +434,7 @@ mod tests {
                         ("Forest".into(), 20),
                         ("Gray Ogre".into(), 4),
                         ("Fearful Villager".into(), 4),
+                        ("Twinflame Tyrant".into(), 2),
                     ]
                     .into(),
                 )
@@ -508,6 +516,7 @@ mod tests {
                 "zero player counters",
                 "zero damage",
                 "zero tokens",
+                "zero mill",
                 "same-zone move",
                 "same day/night",
                 "tap already tapped",
@@ -659,12 +668,90 @@ mod tests {
                 "ZoneMove",
                 "Enter battlefield",
                 "Draw",
+                "Mill",
             ])
         );
         assert!(checked.candidates >= 4);
         assert!(checked.applied >= 3);
         assert!(checked.choices >= 2);
         assert_eq!(before, checkpoint(&game).unwrap());
+    }
+
+    #[test]
+    fn audit_sees_both_doublers_before_filtering_each_round() {
+        let (mut game, _, source) = fixture();
+        for _ in 0..2 {
+            game.scenario_force_battlefield(PlayerId(0), "Twinflame Tyrant", true)
+                .unwrap();
+        }
+        let mut checked = ReplacementChecks::default();
+        audit_proposal(
+            &game,
+            "Damage to player",
+            damage(
+                Some(source),
+                ProposedDamageTarget::Player(PlayerId(1)),
+                2,
+                true,
+            ),
+            &mut ChaCha8Rng::seed_from_u64(1),
+            &mut checked,
+        )
+        .unwrap();
+        // Both candidates are visible in each of the two application rounds
+        // and in the final round before the applied identities are filtered.
+        assert_eq!(checked.candidates, 6);
+        assert_eq!(checked.applied, 2);
+        assert_eq!(checked.choices, 0);
+    }
+
+    #[test]
+    fn audit_sees_both_duplicate_life_gain_replacements_before_folding() {
+        let (mut game, _, object) = fixture();
+        game.state[object]
+            .replacement_effects
+            .extend([(), ()].map(|()| ReplacementEffect::ModifyLifeGain {
+                who: Actor::AnyPlayer,
+                multiplier: 1,
+                additional: 1,
+            }));
+        let mut checked = ReplacementChecks::default();
+        audit_proposal(
+            &game,
+            "Life gain",
+            life_change(PlayerId(0), 1),
+            &mut ChaCha8Rng::seed_from_u64(1),
+            &mut checked,
+        )
+        .unwrap();
+        // Folding hides the second copy from the prompt, not from the audit.
+        assert_eq!(checked.candidates, 6);
+        assert_eq!(checked.applied, 2);
+        assert_eq!(checked.choices, 0);
+    }
+
+    #[test]
+    fn audit_sees_both_duplicate_mill_replacements_before_folding() {
+        let (mut game, _, object) = fixture();
+        game.state[object]
+            .replacement_effects
+            .extend([(), ()].map(|()| ReplacementEffect::ModifyMill {
+                who: Actor::AnyPlayer,
+                multiplier: 1,
+                additional: 1,
+            }));
+        let mut checked = ReplacementChecks::default();
+        audit_proposal(
+            &game,
+            "Mill",
+            mill(PlayerId(0), 1),
+            &mut ChaCha8Rng::seed_from_u64(1),
+            &mut checked,
+        )
+        .unwrap();
+        assert_eq!(checked.candidates, 6);
+        assert_eq!(checked.applied, 2);
+        assert_eq!(checked.choices, 0);
     }
 
     #[test]
@@ -748,6 +835,7 @@ mod tests {
                 on: EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: Vec::new(),
                 additional_counters: None,
+                then: Vec::new(),
             },
         ]);
         game.set_day_night(DayNight::Night);
@@ -776,8 +864,15 @@ mod tests {
                 panic!("expected copy before other entry rules, got {decision:?}");
             };
             assert_eq!(player, controller);
-            assert_eq!(candidates, [model]);
-            branch.choose_entry_copy(&mut batch, replacement_index, copy);
+            assert_eq!(
+                candidates,
+                [crate::state::game_object::Target::Permanent(model)]
+            );
+            branch.choose_entry_copy(
+                &mut batch,
+                replacement_index,
+                copy.map(crate::state::game_object::Target::Permanent),
+            );
             let result = branch.complete_immediate_batch(batch).remove(0);
             let entrant = branch
                 .state
@@ -799,11 +894,15 @@ mod tests {
                     on: EntryCopyScope::This(ObjectClause::creature()),
                     exceptions: Vec::new(),
                     additional_counters: None,
+                    then: Vec::new(),
                 });
         }
         let event = game.zone_move_proposal(card, ZoneType::Battlefield, ZoneEntry::default());
         let mut batch = game.event_batch(EventBinding::None, [event]);
-        for choice in [Some(model), None] {
+        for choice in [
+            Some(crate::state::game_object::Target::Permanent(model)),
+            None,
+        ] {
             let BatchProgress::Decision(decision) = game.advance_event_batch(&mut batch, None)
             else {
                 panic!("the new definition has an unused copy replacement");
@@ -857,9 +956,12 @@ mod tests {
         let (chooser, candidates) = replacement_order(&mut game, &mut batch);
         assert_eq!(chooser, player);
         assert_eq!(candidates.len(), 2);
-        assert!(candidates
-            .iter()
-            .all(|c| matches!(c.effect, ReplacementEffect::EntersWithCounters { .. })));
+        assert!(candidates.iter().all(|c| matches!(
+            c.effect,
+            crate::flow::proposed_event::CandidateEffect::Declared(
+                ReplacementEffect::EntersWithCounters { .. }
+            )
+        )));
         game.choose_replacement(&mut batch, &candidates[0]);
         let result = game.complete_immediate_batch(batch).remove(0);
         let entrant = game

@@ -1,0 +1,2 @@
+{"id":"c46f9a07-005c-44b7-8057-b2f00b274dd6","set":"teoe","layout":"token","name":"Robot","type_line":"Token Artifact Creature — Robot","mana_cost":"","colors":[],"power":"2","toughness":"2","oracle_text":"","keywords":[]}
+{"id":"3fcf8950-117a-4587-8522-79001dffa500","set":"teoe","layout":"token","name":"Drone","type_line":"Token Artifact Creature — Drone","mana_cost":"","colors":[],"power":"1","toughness":"1","oracle_text":"Flying\nThis token can block only creatures with flying.","keywords":["Flying"]}

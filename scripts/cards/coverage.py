@@ -32,7 +32,7 @@ LIMITED_SCOPES = {
 # Sets whose Limited target is closed; collation checks fail on these sets.
 # In-progress sets (e.g. fin, msh) report collation status as informational
 # unless explicitly claimed with --close <set>.
-CLOSED_LIMITED_SETS = frozenset({"fdn", "fra", "hob", "tla", "vow"})
+CLOSED_LIMITED_SETS = frozenset({"fdn", "fra", "hob", "tla", "tmt", "vow"})
 
 
 def first_owners(

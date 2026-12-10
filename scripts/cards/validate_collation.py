@@ -41,10 +41,17 @@ OPENED_PACKS = 100_000
 SETS = collated_sets()
 METRICS = ["common", "uncommon", "rare", "mythic", "rare_or_mythic", "basic", "land"]
 
-# TLA's file starts Pack 1 at pick 1 (13 cards); Packs 2 and 3 start at pick 0
-# with whole 14-card packs.
-FILTERS = {"tla": {"pack_numbers": [1, 2], "pick_number": 0}}
+# TLA's and TMT's files start Pack 1 at pick 1 (13 cards); Packs 2 and 3 start
+# at pick 0 with whole 14-card packs.
+FILTERS = {
+    "tla": {"pack_numbers": [1, 2], "pick_number": 0},
+    "tmt": {"pack_numbers": [1, 2], "pick_number": 0},
+}
 DEFAULT_FILTER = {"pack_numbers": [0], "pick_number": 0}
+
+
+# 17Lands writes non-ASCII card names with `?`.
+SOURCE_NAMES = {"Bespoke B?": "Bespoke Bō"}
 
 
 def pack_filter(code: str) -> dict:
@@ -158,7 +165,7 @@ def read_unopened_packs(code: str, limit: int = PACKS) -> list[dict[str, int]]:
         header = next(reader)
         pack_at, pick_at = header.index("pack_number"), header.index("pick_number")
         card_at = [
-            (i, name[len("pack_card_") :])
+            (i, SOURCE_NAMES.get(name[len("pack_card_") :], name[len("pack_card_") :]))
             for i, name in enumerate(header)
             if name.startswith("pack_card_")
         ]

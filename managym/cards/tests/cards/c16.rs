@@ -199,3 +199,174 @@ fn ishai_ignores_its_controllers_own_spells() {
     settle(&mut s);
     assert_eq!(counters(&s, ishai), 0);
 }
+
+/// Conqueror's Flail counts each color among your permanents once (colorless
+/// is none), and updates as the permanents change.
+#[test]
+fn conquerors_flail_counts_colors_among_your_permanents() {
+    use crate::support::play::activate;
+    use managym::state::target::Target;
+    let mut s = five_color_setup(&[
+        "Conqueror's Flail",
+        "Gray Ogre",
+        "Llanowar Elves",
+        "Hill Giant",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let flail = s.force_permanent_on_battlefield(0, "Conqueror's Flail");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, flail, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    // Red Ogre alone: one color, +1/+1 (the colorless Flail adds none).
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    assert_eq!(
+        s.game().characteristics(ogre).power,
+        3,
+        "a second red permanent adds no color"
+    );
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    assert_eq!(s.game().characteristics(ogre).power, 4);
+    assert_eq!(s.game().characteristics(ogre).toughness, 4);
+    // Only your permanents count.
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    assert_eq!(s.game().characteristics(ogre).power, 4);
+}
+
+/// Your opponents cannot cast spells during your turn only while the Flail
+/// is attached to a creature.
+#[test]
+fn conquerors_flail_locks_opponent_casting_only_while_attached() {
+    use crate::support::{game::force_new_card_in_hand, inspect::can_cast, play::activate};
+    use managym::state::target::Target;
+    let mut s = five_color_setup(&[
+        "Conqueror's Flail",
+        "Gray Ogre",
+        "Hill Giant",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let flail = s.force_permanent_on_battlefield(0, "Conqueror's Flail");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    // Give the opponent priority by casting a spell on our turn.
+    cast(&mut s, "Hill Giant");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    assert!(can_cast(&s, bolt), "unattached Flail does not lock");
+    settle(&mut s);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, flail, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    s.set_player_mana_pool(0, "20RRRR");
+    cast(&mut s, "Hill Giant");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    assert!(
+        !can_cast(&s, bolt),
+        "attached Flail locks our opponent out of our turn"
+    );
+}
+
+fn mark_damage(
+    s: &mut crate::support::game::Scenario,
+    id: managym::state::game_object::PermanentId,
+    damage: i32,
+) {
+    s.game_mut().state.permanents[id].as_mut().unwrap().damage = damage;
+}
+
+/// When a color leaves the battlefield the Flail's bonus shrinks; damage
+/// already marked on the equipped creature becomes lethal.
+#[test]
+fn conquerors_flail_losing_a_color_makes_marked_damage_lethal() {
+    use managym::state::target::Target;
+    let mut s = five_color_setup(&["Conqueror's Flail", "Gray Ogre", "Llanowar Elves"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let flail = s.force_permanent_on_battlefield(0, "Conqueror's Flail");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, flail, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).toughness, 4);
+    mark_damage(&mut s, ogre, 3);
+    mark_damage(&mut s, elves, 1);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.game().state.permanents[elves].is_none(), "elves died");
+    assert!(
+        s.game().state.permanents[ogre].is_none(),
+        "the Ogre falls to 3/3 with 3 damage marked and dies"
+    );
+}
+
+/// Re-equipping moves the Flail on resolution, so it is attached to a
+/// creature before, during and after and the opponents' lock never lapses.
+#[test]
+fn conquerors_flail_reequip_leaves_no_unattached_gap() {
+    use crate::support::{game::force_new_card_in_hand, inspect::can_cast};
+    use managym::state::target::Target;
+    let mut s = five_color_setup(&[
+        "Conqueror's Flail",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let flail = s.force_permanent_on_battlefield(0, "Conqueror's Flail");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(0, "4");
+    activate(&mut s, flail, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    activate(&mut s, flail, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    s.pass_priority();
+    assert!(
+        !can_cast(&s, bolt),
+        "with the second equip on the stack the Flail is still attached"
+    );
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(giant).power, 4);
+    assert_eq!(s.game().characteristics(ogre).power, 2);
+}
+
+/// The bonus counts at most five colors; gold permanents count each of
+/// their colors once while artifacts and lands add none.
+#[test]
+fn conquerors_flail_caps_at_five_colors_and_ignores_colorless() {
+    use managym::state::target::Target;
+    let mut s = five_color_setup(&[
+        "Conqueror's Flail",
+        "Gray Ogre",
+        "Llanowar Elves",
+        "Ishai, Ojutai Dragonspeaker",
+        "Hungry Ghoul",
+        "Sol Ring",
+        "Savannah Lions",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let flail = s.force_permanent_on_battlefield(0, "Conqueror's Flail");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, flail, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.force_permanent_on_battlefield(0, "Forest");
+    assert_eq!(s.game().characteristics(ogre).power, 3, "red only");
+    s.force_permanent_on_battlefield(0, "Ishai, Ojutai Dragonspeaker");
+    assert_eq!(
+        s.game().characteristics(ogre).power,
+        5,
+        "red + white + blue"
+    );
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.force_permanent_on_battlefield(0, "Hungry Ghoul");
+    assert_eq!(s.game().characteristics(ogre).power, 7, "all five colors");
+    s.force_permanent_on_battlefield(0, "Savannah Lions");
+    assert_eq!(s.game().characteristics(ogre).power, 7, "no sixth color");
+}

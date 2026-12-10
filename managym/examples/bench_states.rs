@@ -27,6 +27,7 @@ use managym::{
         game_object::{AttachmentTarget, PlayerId, Target},
         permanent::CounterKind,
         player::{GameSetup, ManaFloats, PlayerConfig},
+        predicate::GraveyardArrival,
         zone::ZoneType,
     },
 };
@@ -1506,18 +1507,12 @@ fn build(recipe: &Recipe) -> Env {
         env.fixture_game_mut().mana_payment[0] = managym::state::player::ManaPayment::Manual;
     }
     if recipe.state == "mayhem-graveyard" {
-        let game = env.fixture_game_mut();
-        let discarded = game
-            .state
-            .zones
-            .zone_objects(ZoneType::Graveyard, PlayerId(0))
-            .iter()
-            .step_by(2)
-            .copied()
-            .collect::<Vec<_>>();
-        for object in discarded {
-            game.state.turn.record_graveyard_arrival(object, false);
-            game.state.turn.discarded_this_turn.push(object);
+        let state = &mut *env.fixture_game_mut().state;
+        let cards = state.zones.zone_objects(ZoneType::Graveyard, PlayerId(0));
+        for &object in cards.iter().step_by(2) {
+            state
+                .turn
+                .record_graveyard_arrival(object, GraveyardArrival::Discarded);
         }
     }
     if matches!(
@@ -2168,8 +2163,8 @@ fn before_resolution(mut env: Env, after_first: bool) -> Env {
                     .state
                     .turn
                     .ability_resolutions_this_turn
-                    .values()
-                    .any(|&n| n == 1));
+                    .iter()
+                    .any(|(_, n)| n == 1));
         if ready && env.action_space_kind() == Some(ActionSpaceKind::Priority) {
             return env;
         }
@@ -2245,7 +2240,7 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             let mut pay = follow(root, &[("cast", 0)]);
             if matches!(
                 pay.fixture_game_mut().pending_choice,
-                Some(managym::flow::game::PendingChoice::KickerChoice { .. })
+                Some(managym::flow::game::PendingChoice::CastCostChoice { .. })
             ) {
                 msh::choose(&mut pay, |action| matches!(action, Action::PayCost { .. }));
             }
@@ -2372,9 +2367,12 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             for _ in 0..(4 * recipe.size + 32) {
                 let game = triggers.fixture_game_mut();
                 if game.state.priority.consecutive_passes == 1
-                    && game.state.stack_objects.last().is_some_and(|top| {
-                        game.state[top.source_object()].name == "Hallowed Haunting"
-                    })
+                    && game
+                        .state
+                        .stack_objects
+                        .last()
+                        .and_then(|top| top.source_object())
+                        .is_some_and(|id| game.state[id].name == "Hallowed Haunting")
                     && triggers.action_space_kind() == Some(ActionSpaceKind::Priority)
                 {
                     result.push(("resolution".into(), triggers));
@@ -3143,6 +3141,12 @@ fn run(
             .stack_objects
             .max(obs.stack_objects.len() + 1);
     }
+    if recipe.state == "eoe-second" {
+        // Each Monitor produces two Drones before Zenith counters the creatures.
+        // Each countered creature can put a Terrasymbiosis trigger on the stack.
+        config.layout.limits.stack_objects =
+            config.layout.limits.stack_objects.max(3 * recipe.size + 5);
+    }
     if recipe.state == "storm-copies" {
         // The final retarget leaves N earlier casts, the triggering spell and N copies.
         config.layout.limits.stack_objects =
@@ -3185,6 +3189,7 @@ fn run(
         }
         if (layer == "step:damage" && checkpoint != "damage")
             || (layer == "step:resolve"
+                && !(recipe.state.starts_with("dft-") && checkpoint.starts_with("resolution-"))
                 && !matches!(
                     checkpoint,
                     "resolution"
@@ -3211,6 +3216,9 @@ fn run(
             ) => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::ChooseTarget { .. })),
+            ("dft-speed-board", "last-engine-entry", "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::SelectCard { .. })),
             ("hawkeye-payment", "choose-x", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::ChooseMode { mode: 3, .. })),

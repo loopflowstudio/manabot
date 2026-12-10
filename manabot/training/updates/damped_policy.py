@@ -584,6 +584,7 @@ def update_damped_iteration(
                                 loss,
                                 learning.max_grad_norm,
                                 recorder=observer,
+                                separate_critic_clip=learning.separate_critic_clip,
                                 accumulated=split,
                                 validate=partial(readback.finish, health=health),
                                 learning_rate=(

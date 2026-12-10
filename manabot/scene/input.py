@@ -55,6 +55,10 @@ class ProgramCatalog:
         return ProgramCatalog, (self.words, self.card_rules)
 
     @cached_property
+    def ordered_words(self) -> tuple[Word, ...]:
+        return tuple(sorted(self.words, key=self.words.__getitem__))
+
+    @cached_property
     def binding(self) -> _SceneCatalog:
         return _SceneCatalog(
             self.words, self.card_rules, signed_log(np.arange(256)).tolist()

@@ -9,6 +9,7 @@ import pytest
 from manabot.belief.deck_belief import UniformDeckBelief, deck_evidence
 from manabot.infra.profiler import Profiler
 from manabot.sim.search.deck_worlds import hypothesized_worlds
+from manabot.sim.search.flat_mirror import turn_reader
 import managym
 from managym.decision import DecisionFrame
 from managym.search import Root, physical_search_worlds, rollout_values
@@ -179,3 +180,67 @@ def test_physical_rollout_prefix_matches_a_smaller_pruned_search() -> None:
     largest = run(4, actions, 5)
     smaller = run(2, actions[-2:], 3)
     np.testing.assert_array_equal(smaller, largest[:3, :2, -2:])
+
+
+def test_turn_limits_follow_each_root_and_leave_terminal_outcomes_exact() -> None:
+    engine = managym.Env(seed=42)
+    engine.reset(setup("open"))
+    engine.step(0)
+    engine.step(0)
+
+    def pass_priority() -> int:
+        frame = DecisionFrame.from_json(engine.semantic_decision_frame_json())
+        return next(
+            i
+            for i, offer in enumerate(frame.offers)
+            if offer["verb"] == "pass_priority"
+        )
+
+    def root(action: int) -> Root:
+        snapshot = engine.snapshot()
+        assert snapshot.acting_player is not None
+        return Root(snapshot.acting_player, [snapshot], [1.0], [action], [[7]])
+
+    engine.step(pass_priority())
+    assert engine.decision_observation().turn.turn_number == 1
+    early = root(pass_priority())
+    engine.step(pass_priority())
+    assert engine.decision_observation().turn.turn_number == 2
+    late = root(pass_priority())
+
+    for _ in range(64):
+        terminal = root(0)
+        engine.step(0)
+        if engine.is_game_over():
+            break
+    else:
+        pytest.fail("fixture did not reach a terminal action")
+    winner = engine.winner_index()
+    assert winner is not None
+    terminal_score = 1 if winner == terminal.viewer else -1
+
+    def choose_last(batch: managym.ObservationBatch) -> tuple[np.ndarray, np.ndarray]:
+        counts = np.asarray(batch.action_counts)
+        logits = np.full((len(counts), counts.max()), -np.inf)
+        logits[np.arange(len(counts)), counts - 1] = 0
+        return logits, np.full(len(counts), 0.25)
+
+    layout = managym.ObservationLayout()
+    options = dict(
+        depth=5, threads=1, check=lambda: None, _read_turns=turn_reader(layout)
+    )
+    roots = [early, late, terminal]
+    with pytest.raises(ValueError, match="one limit per root"):
+        rollout_values(roots, choose_last, layout, _turn_limits=[2], **options)
+    first, second, ended = rollout_values(
+        roots, choose_last, layout, _turn_limits=[2, 3, 100], **options
+    )
+    assert first.commands.item() == 1
+    assert second.commands.item() == 3
+    for result, turn in ((first, 2), (second, 3)):
+        assert not result.terminal.item()
+        assert result.leaf_turns.item() == turn
+        assert result.values.item() == -0.25  # the next turn's chooser
+        assert result.by_depth[-1].item() == -0.25
+    assert ended.terminal.item() and ended.commands.item() == 1
+    np.testing.assert_array_equal(ended.by_depth, terminal_score)

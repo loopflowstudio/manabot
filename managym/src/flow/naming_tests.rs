@@ -45,6 +45,9 @@ fn naming_game() -> Game {
         ..EffectFrame::new(
             PlayerId(0),
             vec![Effect::NameAndExileFromTargetPlayer {
+                player: crate::state::ability::PlayerSelector::target(
+                    crate::state::ability::TargetSpec::opponent(),
+                ),
                 count: Some(4),
                 artifact_only: false,
             }],
@@ -330,7 +333,12 @@ fn catalog_naming_cost_attribution() {
     let game = naming_game();
     measure("naming_decision", || Decision::NameCard {
         player: PlayerId(0),
-        after: crate::flow::decision::AfterNaming::Exile { count: Some(4) },
+        after: crate::flow::decision::AfterNaming::Exile {
+            player: crate::state::ability::PlayerSelector::target(
+                crate::state::ability::TargetSpec::opponent(),
+            ),
+            count: Some(4),
+        },
         scope: names.root(),
         names: Arc::clone(&names),
     });

@@ -86,7 +86,7 @@ fn cr_603_2c_each_land_destroyed_in_the_batch_triggers() {
 
 fn tap_spell(s: &mut Scenario, name: &str, source: PermanentId, tap: bool) {
     let spell = move_to_hand(s, name);
-    let target = ObjectSelector::Target(TargetSpec::creature());
+    let target = ObjectSelector::target(TargetSpec::creature());
     s.game_mut().state[spell].spell_effects = vec![if tap {
         Effect::tap(target)
     } else {
@@ -136,11 +136,10 @@ fn cr_603_2g_prevented_damage_does_not_trigger() {
         let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let card = card_of(&s, source);
         s.game_mut().state[card].activated_abilities = vec![ActivatedAbilityDefinition {
-            effects: vec![Effect::DealDamageToPlayer {
-                player: PlayerSelector::EachOpponent,
-                amount: 1.into(),
-                by: None,
-            }],
+            effects: vec![Effect::deal_damage(
+                1,
+                ObjectSelector::Players(PlayerSelector::EachOpponent),
+            )],
             ..Default::default()
         }];
         watch(&mut s, source, TriggerCondition::SourceDealsDamage);
@@ -447,7 +446,7 @@ fn cr_603_3b_entry_occurrences_keep_source_and_ability_order() {
     assert_eq!(
         pending
             .iter()
-            .map(|t| (t.source_object(), t.ability_index))
+            .map(|t| (t.source_object().unwrap(), t.ability_index))
             .collect::<Vec<_>>(),
         expected
     );
@@ -551,7 +550,7 @@ fn cr_603_10a_sacrifice_during_resolution_queues_the_departed_sources_trigger() 
             another: false,
             attached_to_source: false,
         }),
-        if_paid: vec![Effect::destroy(ObjectSelector::Target(
+        if_paid: vec![Effect::destroy(ObjectSelector::target(
             TargetSpec::creature(),
         ))],
         if_declined: vec![],

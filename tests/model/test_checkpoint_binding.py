@@ -475,14 +475,36 @@ def test_new_token_name_text_starts_from_its_old_spelling() -> None:
 @pytest.mark.parametrize(
     ("kind", "predecessors", "after"),
     [
+        (
+            "variant",
+            ("ObjectSelector::You", "ObjectSelector::TriggeringPlayer"),
+            "ObjectSelector::Players",
+        ),
+        (
+            "variant",
+            ("ObjectSelector::TriggeringPlayer",),
+            "ObjectSelector::Players",
+        ),
+        ("variant", ("Effect::DealDamageToPlayer",), "Effect::DealDamage"),
+        ("structure", ("/Effect::DealDamageToPlayer",), "/Effect::DealDamage"),
+        ("variant", ("Effect::GivePlayerCounters",), "Effect::PutCounters"),
+        ("structure", ("/Effect::GivePlayerCounters",), "/Effect::PutCounters"),
         ("variant", ("PlayWindow::ThisTurn",), "PlayDuration::ThisTurn"),
         ("text", ("cascade mana value limit",), "spell mana value limit"),
         ("variant", ("EffectValue::CardsInHand",), "PlayerQuantity::CardsInHand"),
         ("variant", ("EffectValue::SpellsCastThisTurn",), "EffectValue::TurnHistory"),
+        ("variant", ("StaticAbility::Flashback",), "PlayKeyword::Flashback"),
+        ("variant", ("StaticAbility::Disturb",), "PlayKeyword::Disturb"),
+        ("variant", ("StaticAbility::Mayhem",), "PlayKeyword::Mayhem"),
         (
             "variant",
             ("StaticAbility::PlayersCantGainLife",),
             "Modification::CantGainLife",
+        ),
+        (
+            "variant",
+            ("StaticAbility::CantLoseAndOpponentsCantWin",),
+            "Modification::CantLoseAndOpponentsCantWin",
         ),
         ("variant", ("ProhibitedAction::CastSource",), "StaticAbility::CastOnlyIf"),
         (
@@ -582,12 +604,14 @@ def test_program_keeps_retired_cost_vectors_and_adds_a_new_modifier_row() -> Non
     assert report.new_tokens == 1
 
 
-def test_champion_checkpoint_token_vocabulary_binds() -> None:
-    fixture = (
-        Path(__file__).parents[1]
-        / "fixtures"
-        / "checkpoint-vocabulary-tla-fdn-champion-u800.json"
-    )
+@pytest.mark.parametrize(
+    "fixture",
+    sorted(
+        (Path(__file__).parents[1] / "fixtures").glob("checkpoint-vocabulary-*.json")
+    ),
+    ids=lambda path: path.stem.removeprefix("checkpoint-vocabulary-"),
+)
+def test_checkpoint_token_vocabulary_binds(fixture: Path) -> None:
     writer = json.loads(fixture.read_text())
     catalog = catalog_tables(
         managym.WORLD_SETUP, records=True, decision_memory=writer["decision_memory"]
@@ -610,12 +634,22 @@ def test_champion_checkpoint_token_vocabulary_binds() -> None:
         {},
     )
 
-    always = catalog_key(TOKEN_KINDS["variant"], "Condition::Always")
-    learned_row = saved["record_token_rows"][token_keys == always].item()
-    live_row = running["record_token_rows"][
-        running["record_token_keys"] == always
-    ].item()
-    assert rows.sources[live_row] == learned_row
+    # The live row takes the writer's vector for it, else the old spelling's.
+    for writer_name, running_name in [
+        ("Condition::Always", "Condition::Always"),
+        ("StaticAbility::Flashback", "PlayKeyword::Flashback"),
+        ("TriggerCondition::Crews", "TriggerCondition::CrewsOrSaddles"),
+    ]:
+        old_key = catalog_key(TOKEN_KINDS["variant"], writer_name)
+        live_key = catalog_key(TOKEN_KINDS["variant"], running_name)
+        learned_key = live_key if live_key in token_keys else old_key
+        if learned_key not in token_keys:
+            continue
+        learned_row = saved["record_token_rows"][token_keys == learned_key].item()
+        live_row = running["record_token_rows"][
+            running["record_token_keys"] == live_key
+        ].item()
+        assert rows.sources[live_row] == learned_row
 
     # Record names can share token rows. The fixture only records their keys.
     missing = set(writer["record_name_keys"]).difference(

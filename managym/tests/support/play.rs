@@ -369,12 +369,44 @@ pub fn choose_entry_value(s: &mut Scenario, value: &str) {
                 let range = offer
                     .label
                     .strip_prefix("Names ")
+                    .or_else(|| offer.label.strip_prefix("Nonland names "))
+                    .or_else(|| offer.label.strip_prefix("Artifact names "))
                     .or_else(|| offer.label.strip_prefix("Types "));
                 range
                     .and_then(|r| r.split_once(" through "))
                     .is_some_and(|(lo, hi)| lo <= value && value <= hi)
             })
             .unwrap_or_else(|| panic!("missing {value} in {:?}", frame.offers));
+        s.step_action(group);
+    }
+}
+
+/// Follow the published labels through a (possibly grouped) life payment.
+pub fn pay_life(s: &mut Scenario, amount: u32) {
+    loop {
+        let frame = s.game().semantic_decision_frame().unwrap();
+        if let Some(index) = frame
+            .offers
+            .iter()
+            .position(|offer| offer.label == format!("Pay {amount} life"))
+        {
+            s.step_action(index);
+            return;
+        }
+        let group = frame
+            .offers
+            .iter()
+            .position(|offer| {
+                offer
+                    .label
+                    .strip_prefix("Pay ")
+                    .and_then(|r| r.strip_suffix(" life"))
+                    .and_then(|r| r.split_once(" through "))
+                    .is_some_and(|(lo, hi)| {
+                        lo.parse::<u32>().unwrap() <= amount && amount <= hi.parse::<u32>().unwrap()
+                    })
+            })
+            .unwrap_or_else(|| panic!("missing {amount} in {:?}", frame.offers));
         s.step_action(group);
     }
 }
@@ -989,7 +1021,7 @@ pub fn bolt(s: &mut Scenario, target: PermanentId) {
 pub fn flicker_permanent(s: &mut Scenario, target: PermanentId) {
     let spell = move_to_hand(s, "Unsummon");
     s.game_mut().state[spell].spell_effects = vec![
-        Effect::exile(ObjectSelector::Target(TargetSpec::creature())),
+        Effect::exile(ObjectSelector::target(TargetSpec::creature())),
         Effect::return_to_owner(ObjectSelector::Moved, false, None),
     ];
     cast_card(s, spell);
@@ -1145,7 +1177,7 @@ pub fn counter_stacked_ability(s: &mut Scenario) {
         .activated_abilities
         .push(ActivatedAbilityDefinition {
             effects: vec![Effect::Counter {
-                what: ObjectSelector::Target(TargetSpec::ability()),
+                what: ObjectSelector::target(TargetSpec::ability()),
                 exile_if: None,
             }],
             ..Default::default()

@@ -202,7 +202,7 @@ pub struct ContinuationFrame {
     /// 4 announcement, 5 resolution, 6 obligation, 7 waiting trigger,
     /// 8 trigger being placed, 9 two-pass placement cursor, 10 waiting
     /// delayed trigger (CR 603.7; `decision` names its event, see
-    /// [`delayed_event_code`]), 11 scheduled turn, 12 additional combat,
+    /// [`delayed_event_code`]), 11 scheduled turn, 12 additional combat (decision: 1 when an extra main follows),
     /// 13 player control (context: controlled player, decision: 1 combat/2 turn,
     /// mode: 0 pending/1 active; creation order), 14 delegated decision
     /// (controller: chooser, context: player whose decision it is), 15 opening hands.
@@ -445,8 +445,8 @@ pub(super) fn stack_receipt(object: &StackObject) -> Option<&PaymentReceipt> {
     };
     super::effect_execution::receipt_matters(
         spent,
-        Some(object.source_definition_id()),
-        Some(object.source_object()),
+        object.source_definition_id(),
+        object.source_object(),
     )
     .then_some(spent)
 }
@@ -553,7 +553,10 @@ impl<'a> VisibleObjects<'a> {
             Target::StackSpell(_) | Target::StackAbility(_) => match stack {
                 Some(entry) => VisibleReference {
                     object: Some(entry.id().0 as i32),
-                    definition: entry.source_definition_id().catalog_id().map(|id| id.0),
+                    definition: entry
+                        .source_definition_id()
+                        .and_then(|id| id.catalog_id())
+                        .map(|id| id.0),
                     player: None,
                 },
                 // A departed spell keeps its public definition (CR 608.2h).
@@ -737,15 +740,15 @@ impl Game {
                 ..Default::default()
             });
         }
-        if let Some(attackers) = &self.state.turn.combat_attackers {
+        if self.state.turn.combat_attackers.is_some() || self.state.turn.combat_followed_by_main {
             frames.push(ContinuationFrame {
                 kind: kind::ADDITIONAL_COMBAT,
                 controller: self.active_player().0,
+                decision: u8::from(self.state.turn.combat_followed_by_main).into(),
                 mode: Some(0),
-                attackers: Some(super::ability_description::predicate_description(
-                    attackers,
-                    "creatures",
-                )),
+                attackers: self.state.turn.combat_attackers.as_ref().map(|attackers| {
+                    super::ability_description::predicate_description(attackers, "creatures")
+                }),
                 ..Default::default()
             });
         }
@@ -753,6 +756,7 @@ impl Game {
             frames.push(ContinuationFrame {
                 kind: kind::ADDITIONAL_COMBAT,
                 controller: self.active_player().0,
+                decision: u8::from(combat.followed_by_main).into(),
                 mode: Some(index + 1),
                 attackers: combat.attackers.as_ref().map(|predicate| {
                     super::ability_description::predicate_description(predicate, "creatures")
@@ -1072,7 +1076,7 @@ impl Game {
         }
         // Stack definitions remain public after the original source departs;
         // a face-down source's ability records none (CR 708.2).
-        if let Some(definition) = object.source_definition_id().catalog_id() {
+        if let Some(definition) = object.source_definition_id().and_then(|id| id.catalog_id()) {
             frame.source.definition = Some(definition.0);
         }
         frame.targets = self.clause_targets(
@@ -1150,7 +1154,14 @@ impl Game {
                         frame.waterbend = payment.waterbends();
                         self.project_payment_cost(&mut frame, *player, payment.mana().0);
                     }
-                    CostComponent::Behold(_) => frame.decision = obligation::BEHOLD,
+                    // Several beholds show how many picks are still owed.
+                    CostComponent::Behold { remaining, .. } => {
+                        frame.decision = obligation::BEHOLD;
+                        if *remaining > 1 {
+                            frame.mode = Some(usize::from(*remaining));
+                        }
+                    }
+                    CostComponent::Blight(_) => {}
                     // A cost of several taps shows how many are still owed.
                     CostComponent::Tap(cost, _)
                         if cost.count
@@ -1225,7 +1236,8 @@ impl Game {
                 }
             }
             PendingChoice::AdditionalCost { object, cast, .. }
-            | PendingChoice::KickerChoice { object, cast, .. }
+            | PendingChoice::FreeCastChoice { object, cast, .. }
+            | PendingChoice::CastCostChoice { object, cast, .. }
             | PendingChoice::AnnounceX { object, cast, .. } => {
                 frame.source = self.object_reference(*object, viewer);
                 frame.spell_profile = spell_profile_code(cast.profile);
@@ -1234,11 +1246,18 @@ impl Game {
                 self.fill_activated_targeting(targeting, viewer, &mut frame);
             }
             PendingChoice::ActivationX {
-                permanent,
+                source,
                 ability_index,
                 ..
             } => {
-                frame.source = self.target_reference(Target::Permanent(*permanent), viewer);
+                frame.source = match *source {
+                    ActivationSource::Permanent(permanent) => {
+                        self.target_reference(Target::Permanent(permanent), viewer)
+                    }
+                    ActivationSource::Card(card) => {
+                        self.object_reference(self.state.object_of(card), viewer)
+                    }
+                };
                 frame.ability = Some(*ability_index);
             }
         }
@@ -1904,8 +1923,9 @@ mod tests {
                 scope: crate::cards::names::NameScope {
                     start: 0,
                     end: 5,
-                    artifact_only: false,
+                    filter: crate::cards::names::NameFilter::Any,
                 },
+                bid: None,
             },
             Decision::ChooseConniver {
                 player,
@@ -2008,6 +2028,8 @@ mod tests {
                 pool: vec![],
                 candidates: vec![],
                 selected: vec![],
+                max_total_mana_value: None,
+                slots: None,
                 min: 0,
                 max: 1,
                 effects: vec![],
@@ -2024,6 +2046,8 @@ mod tests {
                 pool: vec![],
                 candidates: vec![],
                 selected: vec![],
+                max_total_mana_value: None,
+                slots: None,
                 min: 0,
                 max: 1,
                 effects: vec![],
@@ -2037,6 +2061,7 @@ mod tests {
                     waiting: vec![],
                     chosen: vec![],
                     unchosen: vec![],
+                    discard_in_place: false,
                 })),
             },
             Decision::Scry {

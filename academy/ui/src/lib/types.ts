@@ -71,6 +71,7 @@ export interface CastPermission {
   put_lore_counter_on_source?: boolean;
   /** Ends as the permitted player's next end step begins. */
   until_your_next_end_step?: boolean;
+  one_of?: boolean;
   /** What must hold to use it, such as "you control a Wizard". */
   condition?: string;
 }
@@ -153,6 +154,13 @@ export interface PermanentState {
   exhausted_abilities?: number;
   /** Power-up activations this object has used. */
   power_up_activations?: number;
+  phased_out?: boolean;
+  /** Designations held, by lowercase name: harnessed, suspected, prepared. */
+  designations?: string[];
+  /** Class level; absent is level 1 or not a Class. */
+  class_level?: number;
+  /** Modes a modal trigger already chose on this permanent. */
+  chosen_modes?: number[];
   /** "Once each turn" abilities this object has used this turn. */
   once_each_turn_used?: number;
   /** Firebending granted until end of turn. */
@@ -187,8 +195,10 @@ export interface PermanentState {
   first_strike_participant?: boolean;
   dealt_combat_damage?: boolean;
   attacked_this_turn?: boolean;
-  /** Cast with its additional cost paid (kicker, Sneak). */
+  /** Cast with an optional additional cost such as kicker (CR 118.8). */
   kicked?: boolean;
+  /** The keyword whose alternative cost paid for the cast, such as `Sneak`. */
+  cast_with?: string;
   /** The attacking permanent this one blocks. */
   blocking?: number;
   /** It has lost all abilities. */
@@ -210,6 +220,7 @@ export interface PermanentState {
   /** The permanents it chose, for its linked abilities. */
   chosen_permanents?: number[];
   ability_resolutions?: [number, number][];
+  activation_resolutions?: [number, number][];
   /** It was dealt damage this turn. */
   dealt_damage_this_turn?: boolean;
   entered_this_turn?: boolean;
@@ -250,6 +261,8 @@ export interface PlayerTurnHistory {
   warped_this_turn?: boolean;
   loyalty_abilities_activated?: number;
   exhaust_abilities_activated?: number;
+  /** The inherent speed trigger already fired this turn (CR 702.179d). */
+  speed_trigger_fired?: boolean;
   mana_spent_casting?: number;
   cards_discarded?: number;
   cards_from_library_to_graveyard?: number;
@@ -257,6 +270,7 @@ export interface PlayerTurnHistory {
   surveilled?: boolean;
   proliferated?: boolean;
   flipped_coin?: boolean;
+  plays_outside_hand?: number;
   plus_one_counters_put_on_creatures?: number;
   searched_library?: boolean;
   noncombat_damage_taken?: number;
@@ -283,6 +297,8 @@ export interface PlayerState {
   hexproof?: boolean;
   no_maximum_hand_size?: boolean;
   enduring_story?: boolean;
+  /** Speed (CR 702.179); absent means no speed. */
+  speed?: number;
   counters?: Record<string, number>;
   combat_mana?: number;
   inspected?: CardState[];
@@ -429,6 +445,8 @@ export interface CombatView {
   player_index: number;
   /** Absent means no additional attacker restriction; legal offers still govern. */
   attackers?: string;
+  /** An additional main phase follows this combat. */
+  followed_by_main?: boolean;
 }
 
 export interface ScheduleView {

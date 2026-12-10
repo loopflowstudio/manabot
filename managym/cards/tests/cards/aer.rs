@@ -213,3 +213,87 @@ fn fatal_push_revolt_ignores_an_opponents_permanent_leaving() {
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
 }
+
+#[test]
+fn metallic_mimic_adds_a_counter_only_to_later_chosen_type_creatures_you_control() {
+    use crate::support::{
+        inspect::{counters, permanent_named},
+        play::{cast, choose_entry_value, enter_and_settle, resolve_top, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Metallic Mimic", "Llanowar Elves", "Gray Ogre"]);
+    let early = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    cast(&mut s, "Metallic Mimic");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Elf");
+    let mimic = permanent_named(&s, "Metallic Mimic");
+    assert!(s.game().characteristics(mimic).has_subtype("Elf"));
+    assert!(s.game().characteristics(mimic).has_subtype("Shapeshifter"));
+    assert_eq!(counters(&s, mimic), 0);
+    assert_eq!(counters(&s, early), 0);
+
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    enter_and_settle(&mut s, "Llanowar Elves");
+    let mine: Vec<_> = s.battlefield_permanents_named(0, "Llanowar Elves");
+    assert_eq!(mine.len(), 2);
+    assert_eq!(mine.iter().map(|&id| counters(&s, id)).sum::<i32>(), 1);
+    for id in s.battlefield_permanents_named(1, "Llanowar Elves") {
+        assert_eq!(counters(&s, id), 0);
+    }
+
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(counters(&s, permanent_named(&s, "Gray Ogre")), 0);
+}
+
+/// CR 702.136a, 614.12: Riot's counter-or-haste answer is separate from the
+/// entry's own creature-type choice, so Metallic Mimic under Rhythm of the
+/// Wild makes both.
+#[test]
+fn metallic_mimic_under_rhythm_of_the_wild_makes_both_choices() {
+    use crate::support::{
+        inspect::{counters, permanent_named},
+        play::{cast, choose_entry_value, choose_mode, resolve_top, settle, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Metallic Mimic", "Rhythm of the Wild"]);
+    s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
+    cast(&mut s, "Metallic Mimic");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Elf");
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    let mimic = permanent_named(&s, "Metallic Mimic");
+    assert!(s.game().characteristics(mimic).has_subtype("Elf"));
+    assert_eq!(counters(&s, mimic), 1);
+}
+
+#[test]
+fn metallic_mimic_offers_only_creature_types() {
+    let types = managym::state::subtype::creature_type_names();
+    assert!(types.contains(&"Shapeshifter"));
+    assert!(!types.contains(&"Artifact"));
+    assert!(!types.contains(&"Vehicle"));
+}
+
+#[test]
+fn metallic_mimic_counts_a_copy_by_the_types_it_enters_with() {
+    use crate::support::{
+        inspect::{counters, permanent_named},
+        play::{cast, cast_clone_as, choose_entry_value, resolve_top, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Metallic Mimic", "Clone", "Clone", "Llanowar Elves"]);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    cast(&mut s, "Metallic Mimic");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Shapeshifter");
+    let mimic = permanent_named(&s, "Metallic Mimic");
+
+    let copy = cast_clone_as(&mut s, elves);
+    let copy = crate::support::inspect::permanent_of(&s, copy).unwrap();
+    assert_eq!(counters(&s, copy), 0);
+    assert_eq!(counters(&s, mimic), 0);
+}

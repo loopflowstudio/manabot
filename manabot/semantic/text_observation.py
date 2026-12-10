@@ -396,6 +396,8 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(
             f"began {count} exhaust {'activation' if count == 1 else 'activations'}"
         )
+    if history.speed_trigger_fired:
+        parts.append("already had their speed trigger fire")
     if count := history.equip_abilities_activated:
         parts.append(f"activated {count} equip abilit{'y' if count == 1 else 'ies'}")
     if power := history.max_attack_batch_power:
@@ -420,6 +422,10 @@ def _turn_history(player: managym.Player) -> str:
         parts.append("proliferated")
     if history.flipped_coin:
         parts.append("flipped a coin")
+    if count := history.plays_outside_hand:
+        parts.append(
+            f"played {count} land{'' if count == 1 else 's'} or spell{'' if count == 1 else 's'} from outside their hand"
+        )
     if count := history.plus_one_counters_put_on_creatures:
         parts.append(
             f"put {count} +1/+1 counter{'' if count == 1 else 's'} on creatures"
@@ -552,6 +558,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "Legendary": "is legendary",
         "LoseAllAbilities": "loses all abilities",
         "Firebending": f"firebending {effect.amount}",
+        "ClassLevel": f"level {effect.amount}",
         "CantBeBlocked": "can't be blocked",
         "CantBeBlockedByMoreThanOne": "can't be blocked by more than one creature",
         "MinBlockers": f"can't be blocked except by {effect.amount} or more creatures",
@@ -568,6 +575,11 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "Saddled": "saddled",
         "Prepared": "prepared",
         "Harnessed": "harnessed",
+        "Suspected": "suspected (menace, can't block)",
+        "NothingCanBeCountered": "spells and abilities can't be countered",
+        "EachCreatureAttacksAndAvoidsController": (
+            "each creature attacks a player other than the effect's controller if able"
+        ),
         "CantActivateAbilities": "its activated abilities can't be activated",
         "CantActivateNonmanaAbilities": "its nonmana abilities can't be activated",
         "MustBeBlocked": "must be blocked if able",
@@ -585,11 +597,19 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "CombatRule": "creatures it controls follow a combat exception",
         "CantBeBlockedBy": "can't be blocked except by creatures that match",
         "SpellCost": "spells it casts cost a different amount",
+        "NextSpellCost": "the next matching spell it casts costs a different amount",
         "SkipsCombatPhasesNextTurn": "skips all combat phases of their next turn",
         "LifeTotalCantChange": "life total can't change",
         "CantGainLife": "can't gain life",
+        "FirstCoinFlipWins": "wins the first coin flip each turn",
+        "ReuseExhaustOnceEachTurn": "may reuse an exhaust ability during their turn",
+        "ExtraPowerUpActivation": "may activate each power-up ability one more time",
+        "SeesOpponentsHands": "sees their opponents' hands",
+        "PayLifeForMana": f"may pay 2 life for each {(effect.color or '').lower()} mana",
+        "SpendAnyManaToCast": "may spend mana as though it were any type to cast certain spells",
         "CastOnlyFromHand": "can cast spells only from their hand",
         "CantCastOrActivateNonmana": "can't cast spells or activate nonmana abilities",
+        "CantLoseAndOpponentsCantWin": "can't lose the game and their opponents can't win the game",
         "CantActivatePowerUp": "can't activate power-up abilities",
         "Hexproof": "has hexproof",
         "ProtectionFromEverything": "protection from everything",
@@ -928,7 +948,7 @@ class _Renderer:
             )
         if relation.kind != 15 and relation.active_clause is not None:
             details.append(f"active target clause {relation.active_clause + 1}")
-        if relation.decision and relation.kind not in (13, 15):
+        if relation.decision and relation.kind not in (12, 13, 15):
             details.append(_frame_decision(relation.kind, relation.decision))
         if relation.kind == 10:
             if relation.delayed_frequency is not None:
@@ -996,6 +1016,8 @@ class _Renderer:
             details.append(f"E{slot}: {self.fact_reference(reference)}")
         if relation.attackers is not None:
             details.append(f"only {relation.attackers} may attack")
+        if relation.kind == 12 and relation.decision:
+            details.append("followed by an additional main phase")
         if relation.trigger_damage:
             details.append(f"triggering event dealt {relation.trigger_damage} damage")
         if relation.source_transforms:
@@ -1116,6 +1138,8 @@ class _Renderer:
                 lines.append("Has no maximum hand size for the rest of the game.")
             if player.enduring_story:
                 lines.append("Has an enduring story for the rest of the game.")
+            if player.speed:
+                lines.append(f"Has speed {player.speed}.")
             if player.keeps_red_mana:
                 lines.append("Keeps unspent red mana until end of turn.")
             if damage := player.noncombat_damage_taken_last_turn:
@@ -1203,6 +1227,8 @@ class _Renderer:
                 optional += "; put into the graveyard from the battlefield this turn"
             elif card.put_into_graveyard_this_turn:
                 optional += "; put into the graveyard this turn"
+            if card.discarded_this_turn:
+                optional += "; discarded this turn"
             for kind, count in sorted(card.counters.items()):
                 optional += f"; {kind.replace('_', ' ')} counters {count}"
             for permission in card.cast_permissions:
@@ -1238,6 +1264,8 @@ class _Renderer:
             terms.append("until the end of their next turn")
         if permission.until_your_next_end_step:
             terms.append("until their next end step")
+        if permission.one_of:
+            terms.append("only one of its group")
         if permission.own_turn_only:
             terms.append("during their own turn only")
         if permission.after_turn is not None:
@@ -1301,6 +1329,16 @@ class _Renderer:
             if permanent.power_up_activations:
                 optional += (
                     f"; power-up abilities activated {permanent.power_up_activations}"
+                )
+            if permanent.phased_out:
+                optional += "; phased out"
+            for designation in permanent.designations:
+                optional += f"; {designation}"
+            if permanent.class_level:
+                optional += f"; class level {permanent.class_level}"
+            if permanent.chosen_modes:
+                optional += (
+                    f"; modes already chosen {sorted(permanent.chosen_modes)}"
                 )
             if permanent.counters_put_this_turn:
                 kinds = ", ".join(
@@ -1383,6 +1421,10 @@ class _Renderer:
             parts.append(
                 f"ability {index + 1} resolved {count} time{'s' if count != 1 else ''} this turn"
             )
+        for index, count in permanent.activation_resolutions:
+            parts.append(
+                f"activated ability {index + 1} resolved {count} time{'s' if count != 1 else ''} this turn"
+            )
         if permanent.used_abilities:
             used = ", ".join(str(index + 1) for index in permanent.used_abilities)
             parts.append(f"used-up abilities {used}")
@@ -1390,6 +1432,8 @@ class _Renderer:
             parts.append("attacked this turn")
         if permanent.kicked:
             parts.append(self.taken_cost(permanent.registry_key).taken)
+        if permanent.cast_with:
+            parts.append(f"cast with {permanent.cast_with.lower()}")
         if permanent.entered_this_turn:
             parts.append("entered this turn")
         for seat in permanent.combat_damage_to_players:
@@ -1458,7 +1502,9 @@ class _Renderer:
             "UntilEndOfYourNextTurn": "until the end of its controller's next turn: ",
             "UntilSourceCastFromExile": "until its source card is cast from exile: ",
             "ControllersNextUntapStep": "through its controller's next untap step: ",
+            "YourNextUntapStep": "through its record controller's next untap step: ",
             "WhileSourceOnBattlefield": "while its source remains on the battlefield: ",
+            "EndOfCombat": "until end of combat: ",
         }.get(effect.duration, "")
         if effect.duration.startswith("WhileAffectedHasCounter("):
             until = "while it has the counter: "
@@ -1648,6 +1694,8 @@ class _Renderer:
                 details.append(f"spent {item.mana_spent} mana to cast")
             if item.kicked:
                 details.append(self.taken_cost(item.source_card_registry_key).taken)
+            if item.cast_with:
+                details.append(f"cast with {item.cast_with.lower()}")
             if item.sneak_defender is not None:
                 details.append(
                     f"enters attacking {self.name(item.sneak_defender)} if still legal"

@@ -13,7 +13,10 @@ use crate::{
     },
     cards::content_pack::{default_content_pack, ContentPack, DefinitionKind},
     flow::{
-        combat::DeclarationKind, game::Game, identity::LatestAppearance, proposed_event::ZoneEntry,
+        combat::DeclarationKind,
+        game::Game,
+        identity::LatestAppearance,
+        proposed_event::{LibraryDeparture, ZoneEntry},
         trigger::DelayedTriggerEvent,
     },
     state::{
@@ -311,7 +314,7 @@ impl Game {
         let space = match role {
             DeclarationKind::Attackers => {
                 combat.attackers_to_declare = eligible;
-                self.declare_attacker_action_space(player, focal)
+                self.declare_attacker_action_space(player, focal, &mut Default::default())
             }
             DeclarationKind::Blockers => {
                 combat.blockers_to_declare = eligible;
@@ -758,7 +761,11 @@ impl Game {
             None
         } else {
             let entry = ZoneEntry {
-                inspected_library_departure: from == ZoneType::Library,
+                library_departure: if from == ZoneType::Library {
+                    LibraryDeparture::Inspected
+                } else {
+                    LibraryDeparture::Unspecified
+                },
                 ..Default::default()
             };
             self.forget_zone_departure(object, Some(from), to, &entry)

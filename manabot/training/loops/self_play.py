@@ -21,7 +21,11 @@ import math
 import os
 from pathlib import Path
 import random
+from shutil import which
+from statistics import fmean
+import subprocess
 from tempfile import TemporaryDirectory
+from threading import Event, Thread
 from time import perf_counter
 from typing import TYPE_CHECKING, Annotated, Any, Literal, Protocol, cast
 from urllib.parse import quote
@@ -79,6 +83,11 @@ from manabot.model.world import (
 )
 from manabot.policy.checkpoint import PolicyCheckpoint
 from manabot.policy.inference import InferenceLayout
+from manabot.scene.checkpoint import (
+    SceneCheckpoint,
+    read_scene_checkpoint,
+    scene_metadata,
+)
 from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneSpace
 from manabot.training.combat_probe import combat_probe
@@ -97,6 +106,7 @@ from manabot.training.learning import (
     DampedPolicyLearning,
     Learning,
     Precision,
+    ema_decay,
 )
 from manabot.training.rollout.collection import (
     Collector,
@@ -143,7 +153,9 @@ from manabot.training.state.game_errors import (
 )
 from manabot.training.state.incidents import save_incident
 from manabot.training.state.learner_checkpoint import (
+    AdmittedLearner,
     export_learner_milestone,
+    learner_fork_error,
     read_pretrained_learner,
     restore_pretrained_learner,
 )
@@ -254,8 +266,8 @@ class SelfPlay(BaseModel):
     # Checkpoint at absolute updates 0, n, 2n, …; a continued run keeps the grid.
     checkpoint_every: int | None = Field(default=None, ge=1)
     checkpoint_weights: Literal["ema", "raw"] = "ema"
-    # Keep Adam state for families that can fork after the rolling save advances.
-    checkpoint_learner: bool = Field(default_factory=lambda data: data["scene"] is None)
+    # Keep Adam state so a run can fork after the rolling save advances.
+    checkpoint_learner: bool = True
     # Optional decoupled opponent-deck hypothesizer co-trained from recorded closed games.
     deck_belief: DeckBeliefTraining | None = None
     hand_belief: HandBeliefTraining | None = None
@@ -387,6 +399,8 @@ class SelfPlay(BaseModel):
             if isinstance(self.learning, DampedPolicyLearning)
             else None
         )
+        if self.scene is not None and self.teacher is not None:
+            raise ValueError("Scene training does not support a teacher checkpoint")
         if self.teacher is not None and kickstart is None:
             raise ValueError(
                 "teacher checkpoint requires DampedPolicyLearning with kickstart"
@@ -414,13 +428,6 @@ class SelfPlay(BaseModel):
                     f"{name} co-training requires run_settings.record_games > 0"
                 )
         if self.scene is not None:
-            if self.checkpoint_learner:
-                raise ValueError(
-                    "checkpoint_learner=True requires a learner milestone fork reader. "
-                    "Scene has no fork reader. Set checkpoint_learner=False for Scene."
-                )
-            if self.pretrained is not None or self.teacher is not None:
-                raise ValueError("Scene training requires fresh weights")
             if self.deck_belief is not None or self.hand_belief is not None:
                 raise ValueError("Scene training has no belief co-training")
             SceneSpace.from_config(self.observation, card_frames=self.scene.card_frames)
@@ -577,6 +584,10 @@ class Counts(BaseModel):
     idle_stream_steps: int = 0
     optimizer_updates: int = 0
     optimizer_exposures: int = 0
+    # Updates the restored parent EMA already averaged over; set only by a warm fork.
+    ema_update_offset: int | None = Field(
+        default=None, ge=0, exclude_if=lambda value: value is None
+    )
     # compatibility: remove in 0.4.0 (implicit training saves)
     # Before the admitted setup carried the contract, counts held the readings.
     readings: dict[str, list[str]] | None = Field(
@@ -614,8 +625,13 @@ class Counts(BaseModel):
                 "snapshot_bank",
                 "teacher_sha256",
                 "search_exit_sha256",
+                "ema_update_offset",
             }
         )
+
+    def ema_updates(self) -> int:
+        """Updates the EMA has lived through, including a forked parent's."""
+        return self.updates + (self.ema_update_offset or 0)
 
 
 def clocks(counts: Counts) -> dict[str, float]:
@@ -652,11 +668,17 @@ def load_published_policy(
         raise ValueError(f"{role} checkpoint uses Scene; this run requires v11")
     if mismatch := policy_input_mismatch(published_space, space):
         raise ValueError(f"{role} policy has another observation config ({mismatch})")
+    validate_policy_decks(settings, policy)
+    return policy
+
+
+def validate_policy_decks(
+    settings: SelfPlay, policy: ActorCritic | ScenePolicy
+) -> None:
     if settings.deck_source is not None:
         validate_agent_decks(policy, settings.deck_source.players())
     else:
         validate_agent_setup(policy, Match(root_match(settings)).to_rust())
-    return policy
 
 
 def teacher_policy(
@@ -722,21 +744,35 @@ def create(
     settings: SelfPlay,
     *,
     seed: int,
-    checkpoint: PolicyCheckpoint | None = None,
+    fork: AdmittedLearner | None = None,
 ) -> tuple[Learner[ActorCritic | ScenePolicy], ActorCritic | ScenePolicy | None]:
     """Fresh weights from `seed` (or the pretrained policy), EMA a copy, fresh Adam."""
     agent: ActorCritic | ScenePolicy
+    source = fork.checkpoint if fork is not None else settings.pretrained
     if settings.scene is not None:
-        seed_torch(seed)
-        agent = runtime.create_scene_policy(
-            SceneSpace.from_config(
-                settings.observation, card_frames=settings.scene.card_frames
-            ),
-            settings.scene,
+        space = SceneSpace.from_config(
+            settings.observation, card_frames=settings.scene.card_frames
         )
+        seed_torch(seed)
+        try:
+            if isinstance(source, Path):
+                record = scene_metadata(source)
+                if record is None:
+                    raise ValueError("pretrained checkpoint must use the Scene input")
+                source = read_scene_checkpoint(source, record)
+            assert source is None or isinstance(source, SceneCheckpoint)
+            agent = runtime.create_scene_policy(
+                space, settings.scene, pretrained=source
+            )
+            if source is not None:
+                validate_policy_decks(settings, agent)
+        except (KeyError, TypeError, ValueError) as error:
+            if fork is None:
+                raise
+            raise learner_fork_error(fork.source, error) from error
     else:
         space = ObservationSpace(settings.observation)
-        source = checkpoint or settings.pretrained
+        assert source is None or isinstance(source, (Path, PolicyCheckpoint))
         published = (
             load_published_policy(settings, space, role="pretrained", source=source)
             if source is not None
@@ -957,11 +993,7 @@ def learn(
             targets=targets,
         )
     if ema is not None and metrics.get("skipped") != "zero sample weight":
-        assert settings.learning.ema is not None
-        decay = settings.learning.ema
-        if settings.learning.ema_warmup:
-            decay = min(decay, (1 + counts.updates) / (10 + counts.updates))
-        update_ema(ema, learner.agent, decay)
+        update_ema(ema, learner.agent, ema_decay(settings.learning, counts.ema_updates()))
     return metrics
 
 
@@ -1164,6 +1196,61 @@ def resource_metrics(device: str) -> dict[str, float | int]:
     if (peak := runtime.vram_peak_bytes(device)) is not None:
         values["coordinates/vram_peak_bytes"] = peak
     return values
+
+
+@contextmanager
+def sample_resources(device: str) -> Iterator[dict[str, float | int]]:
+    """Sample this process tree's RSS and shared GPU utilization during a cell."""
+    process = psutil.Process()
+    stop = Event()
+    gpu_samples: list[float] = []
+    nvidia_smi = which("nvidia-smi") if device == "cuda" else None
+    result: dict[str, float | int] = {}
+
+    def rss() -> int:
+        total = process.memory_info().rss
+        for child in process.children(recursive=True):
+            try:
+                total += child.memory_info().rss
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+        return total
+
+    peak = rss()
+
+    def sample() -> None:
+        nonlocal peak
+        while not stop.is_set():
+            peak = max(peak, rss())
+            if nvidia_smi:
+                try:
+                    output = subprocess.check_output(
+                        [
+                            nvidia_smi,
+                            "--query-gpu=utilization.gpu",
+                            "--format=csv,noheader,nounits",
+                        ],
+                        text=True,
+                        stderr=subprocess.DEVNULL,
+                        timeout=1,
+                    )
+                    gpu_samples.append(float(output.splitlines()[0]))
+                except (OSError, subprocess.SubprocessError, IndexError, ValueError):
+                    pass
+            stop.wait(0.5)
+
+    thread = Thread(target=sample, name="training-resource-sampler")
+    thread.start()
+    try:
+        yield result
+    finally:
+        stop.set()
+        thread.join()
+        result["peak_process_tree_rss_bytes"] = max(peak, rss())
+        if device == "cuda":
+            result["gpu_utilization_samples"] = len(gpu_samples)
+            if gpu_samples:
+                result["shared_gpu_utilization_mean_pct"] = fmean(gpu_samples)
 
 
 # ---------------------------------------------------------------------------
@@ -1520,7 +1607,7 @@ def run_training(
         learner, ema = create(
             loading,
             seed=run.seed,
-            checkpoint=fork.checkpoint if fork is not None else None,
+            fork=fork,
         )
         setup = admitted_setup(settings, learner.agent, policies.references())
         belief_trainer = deck_trainer(settings, seed=run.seed)
@@ -1811,7 +1898,7 @@ def fresh_iteration(settings: SelfPlay, *, seed: int, out: Path) -> FreshIterati
         learner, ema = create(
             loading,
             seed=seed,
-            checkpoint=fork.checkpoint if fork is not None else None,
+            fork=fork,
         )
         setup = admitted_setup(settings, learner.agent, policies.references())
         learning_fork = restore_pretrained_learner(

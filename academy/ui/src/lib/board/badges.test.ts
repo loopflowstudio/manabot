@@ -50,6 +50,17 @@ describe('effective battlefield state', () => {
       'Firebending 3 · Fire Lord, until end of turn']);
   });
 
+  it('shows a Class’s level from its ClassLevel record', () => {
+    const p = creature({ effects: [{ modification: 'ClassLevel', amount: 2, duration: 'Indefinite',
+      source: 'Mutagen Class', timestamp: 1 }] });
+    expect(board(p).map(badgeReading)).toContain('Level 2 · Mutagen Class');
+  });
+
+  it('shows status and designations projected from the permanent', () => {
+    const p = creature({ phased_out: true, class_level: 2, designations: ['harnessed', 'prepared'] });
+    expect(board(p).map(b => b.label)).toEqual(['Phased out', 'Level 2', 'Harnessed', 'Prepared']);
+  });
+
   it('shows how long Old Fat Spider prevents damage', () => {
     const p = creature({ effects: [{ modification: 'PreventDamageDealtBy',
       duration: 'WhileSourceOnBattlefield', source: "Old Fat Spider Can't See Me", timestamp: 1 }] });
@@ -65,6 +76,11 @@ describe('effective battlefield state', () => {
     ] });
     expect(board(p).map(badgeReading)).toEqual(['Harnessed · The Mind Stone', 'Powered up']);
     expect(board({ ...p, power_up_activations: 2 }).map(b => b.label)).toEqual(['Harnessed', 'Powered up ×2']);
+  });
+
+  it('shows a Suspected creature', () => {
+    const p = creature({ effects: [{ modification: 'Suspected', duration: 'Indefinite', source: 'J. Jonah Jameson', timestamp: 1 }] });
+    expect(board(p).map(b => b.label)).toEqual(['Suspected']);
   });
 
   it('shows one blocker chip per threshold, with source and duration in Inspect', () => {

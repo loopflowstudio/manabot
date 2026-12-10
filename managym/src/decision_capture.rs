@@ -425,7 +425,7 @@ mod tests {
         });
         game.emit(GameEvent::AbilityCountered {
             ability: PublicId(0),
-            source_object: bounced,
+            source_object: Some(bounced),
             controller: owner,
             by: None,
         });

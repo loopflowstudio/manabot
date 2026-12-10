@@ -239,12 +239,17 @@ fn archons_glory_copy_keeps_bargain_without_another_sacrifice() {
     assert!(!s.game().characteristics(ogre).keywords.has(Keyword::Flying));
 }
 
-/// Delve pays Thalia's tax while the enchantment pays for bargain. With
-/// flashback, the spell itself is already committed and cannot pay for delve.
+/// Delve pays Thalia's tax. When only the bargained enchantment can fund
+/// delve, bargaining is mandatory. Flashback commits the spell itself.
 #[test]
 fn archons_glory_bargain_uses_delve_from_teval() {
-    for origin in [ZoneType::Hand, ZoneType::Graveyard] {
-        for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+    for (origin, payment) in [
+        (ZoneType::Hand, ManaPayment::Manual),
+        (ZoneType::Hand, ManaPayment::Auto),
+        (ZoneType::Graveyard, ManaPayment::Manual),
+        (ZoneType::Graveyard, ManaPayment::Auto),
+    ] {
+        for has_graveyard_card in [false, true] {
             let mut s = five_color_unfunded_setup(&[
                 "Archon's Glory",
                 "Iroh, Grand Lotus",
@@ -257,24 +262,33 @@ fn archons_glory_bargain_uses_delve_from_teval() {
                 s.force_permanent_on_battlefield(0, "Iroh, Grand Lotus");
             }
             let teval = s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
-            let moon = s.force_permanent_on_battlefield(0, "Howling Moon");
-            let moon = card_of(&s, moon);
             s.force_permanent_on_battlefield(0, "Plains");
             s.force_permanent_on_battlefield(1, "Thalia, the Survivor");
             s.game_mut().mana_payment[0] = payment;
 
             let glory = move_from_library(&mut s, 0, "Archon's Glory", origin);
             assert!(!castable(&mut s, glory), "{origin:?} {payment:?}");
-            let giant = move_from_library(&mut s, 0, "Hill Giant", ZoneType::Graveyard);
+            let moon = s.force_permanent_on_battlefield(0, "Howling Moon");
+            let moon = card_of(&s, moon);
+            let giant = has_graveyard_card
+                .then(|| move_from_library(&mut s, 0, "Hill Giant", ZoneType::Graveyard));
             cast_card(&mut s, glory);
-            assert!(has_action(&s, |a| matches!(a, Action::Decline { .. })));
-            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            assert_eq!(
+                has_action(&s, |a| matches!(a, Action::Decline { .. })),
+                has_graveyard_card,
+                "{origin:?} {payment:?}"
+            );
+            if has_graveyard_card {
+                choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            }
             assert!(s.choose_target(Target::Permanent(teval)));
             assert_eq!(offered_cards(&s), [moon]);
             select_card(&mut s, moon);
             // The bargained Moon could be delved as well (CR 601.2h).
-            assert_eq!(offered_cards(&s), [giant, moon]);
-            select_card(&mut s, giant);
+            let delve_candidates: Vec<_> = giant.into_iter().chain([moon]).collect();
+            assert_eq!(offered_cards(&s), delve_candidates);
+            let delved = giant.unwrap_or(moon);
+            select_card(&mut s, delved);
 
             let spent = &top_spell(&s).spent;
             assert_eq!(spent.total(), 1);
@@ -288,7 +302,7 @@ fn archons_glory_bargain_uses_delve_from_teval() {
                 spent
                     .contributed(How::Exiled, Toward::Delve)
                     .collect::<Vec<_>>(),
-                [now(&s, giant)]
+                [now(&s, delved)]
             );
             assert!(s.game().state.permanent_of(moon).is_none());
         }

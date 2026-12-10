@@ -13,6 +13,7 @@ use crate::{
         ability::DayNight,
         game_object::{ObjectId, PermanentId, PlayerId},
         permanent::CounterKind,
+        predicate::GraveyardArrival,
         zone::ZoneType,
     },
 };
@@ -62,7 +63,7 @@ struct HistoryFold {
     took_damage: HashSet<PermanentId>,
     attacks: BTreeMap<ObjectId, u32>,
     counters_put: BTreeSet<(ObjectId, PlayerId, CounterKind)>,
-    graveyard: Vec<(ObjectId, bool, Option<ObjectId>)>,
+    graveyard: Vec<(ObjectId, GraveyardArrival, Option<ObjectId>)>,
     entered: Vec<(ObjectId, PlayerId)>,
 }
 
@@ -155,7 +156,7 @@ impl HistoryFold {
                 let expected = if new > old {
                     history.life_gained += new.abs_diff(old);
                     history.life_gains += 1;
-                    history.life_gains
+                    u32::from(history.life_gains)
                 } else {
                     history.life_lost += old.abs_diff(new);
                     0
@@ -169,24 +170,38 @@ impl HistoryFold {
                 spend_after,
                 ..
             } => {
-                let (profile, spent) = game
+                let (profile, spent, outside_hand) = game
                     .spell_on_stack(object_id)
-                    .map(|spell| (spell.profile, spell.spent.total()))
+                    .map(|spell| {
+                        (
+                            spell.profile,
+                            spell.spent.total(),
+                            spell.cast_from != ZoneType::Hand,
+                        )
+                    })
                     .or_else(|| {
-                        game.state
-                            .spell_lki
-                            .get(&object_id)
-                            .map(|spell| (spell.profile, spell.spent.total()))
+                        game.state.spell_lki.get(&object_id).map(|spell| {
+                            (
+                                spell.profile,
+                                spell.spent.total(),
+                                spell.cast_from != ZoneType::Hand,
+                            )
+                        })
                     })
                     .ok_or_else(|| format!("missing cast spell {object_id:?}"))?;
                 let running = &mut history[caster.0].mana_spent_casting;
                 equal("SpellCast.spend_before", running, &spend_before)?;
                 *running = running.saturating_add(u32::from(spent));
                 equal("SpellCast.spend_after", running, &spend_after)?;
+                history[caster.0].plays_outside_hand += u16::from(outside_hand);
                 self.turn.casts[caster.0].push(RecordedCast {
                     object: object_id,
                     profile,
+                    outside_hand,
                 });
+            }
+            GameEvent::LandPlayed { player, from, .. } => {
+                history[player.0].plays_outside_hand += u16::from(from != ZoneType::Hand);
             }
             GameEvent::CardMoved {
                 object_id,
@@ -210,18 +225,22 @@ impl HistoryFold {
                     )?;
                     let history = &mut history[lki.controller.0];
                     history.permanents_left += 1;
-                    history.nonland_permanents_left += u32::from(!lki.was_land());
+                    history.nonland_permanents_left += u16::from(!lki.was_land());
                     history.creatures_died +=
-                        u32::from(lki.was_creature() && to == ZoneType::Graveyard);
+                        u16::from(lki.was_creature() && to == ZoneType::Graveyard);
                     partner = lki.meld_partner;
                 }
                 self.turn.entry_seen[controller.0] |= to == ZoneType::Battlefield;
                 if to == ZoneType::Battlefield {
                     self.entered.push((object_id, controller));
                 }
-                history[controller.0].cards_discarded += u32::from(discarded);
+                history[controller.0].cards_discarded += u16::from(discarded);
                 if to == ZoneType::Graveyard {
-                    self.graveyard.push((object_id, left, partner));
+                    self.graveyard.push((
+                        object_id,
+                        GraveyardArrival::from_move(from, discarded),
+                        partner,
+                    ));
                     if from == Some(ZoneType::Library) {
                         history[controller.0].cards_from_library_to_graveyard += 1;
                     }
@@ -349,12 +368,16 @@ impl HistoryFold {
             .iter()
             .map(|(&object, &count)| (object, count))
             .collect();
-        equal("turn.attacks_this_turn", &attacks, &turn.attacks_this_turn)?;
+        equal(
+            "turn.attacks_this_turn",
+            attacks.as_slice(),
+            turn.attacks_this_turn.as_slice(),
+        )?;
         let counters_put: Vec<_> = self.counters_put.iter().copied().collect();
         equal(
             "turn.counters_put_this_turn",
-            &counters_put,
-            &turn.counters_put_this_turn,
+            counters_put.as_slice(),
+            turn.counters_put_this_turn.as_slice(),
         )?;
         self.compare_combat_hits(game, &turn.combat_hit_sources)?;
         self.compare_graveyard(&turn.graveyard_arrivals)?;
@@ -422,18 +445,19 @@ impl HistoryFold {
         Ok(())
     }
 
-    fn compare_graveyard(&self, actual: &[(ObjectId, bool)]) -> Result<(), String> {
+    fn compare_graveyard(&self, actual: &[(ObjectId, GraveyardArrival)]) -> Result<(), String> {
         let mut actual = actual.iter().copied();
-        for &(object, from_battlefield, meld_partner) in &self.graveyard {
+        for &(object, origin, meld_partner) in &self.graveyard {
             equal(
                 "turn.graveyard_arrivals",
-                &Some((object, from_battlefield)),
+                &Some((object, origin)),
                 &actual.next(),
             )?;
             if let Some(partner) = meld_partner {
                 // The meld partner has no ledger move of its own (CR 713.8).
-                if !actual.next().is_some_and(|(arrival, left)| {
-                    left && arrival.slot() == partner.slot()
+                if !actual.next().is_some_and(|(arrival, origin)| {
+                    origin == GraveyardArrival::Battlefield
+                        && arrival.slot() == partner.slot()
                         && partner.generation().checked_add(1) == Some(arrival.generation())
                 }) {
                     return Err(format!(
@@ -480,10 +504,12 @@ impl TurnHistory {
                 combat_phases: _,
                 end_steps: _,
                 flipped_coin: _,
+                plays_outside_hand: _,
                 // Bound-only.
                 land_entered,
                 plus_one_counters_put_on_creatures,
                 // Not in the ledger. Neither are TurnState's crewed_this_turn and lands_played.
+                speed_trigger_fired: _,
                 warped_this_turn: _,
                 exhaust_abilities_activated: _,
                 equip_abilities_activated: _,
@@ -536,7 +562,7 @@ mod tests {
     use crate::{
         agent::action::Action,
         flow::{
-            proposed_event::{ProposedDamageTarget, ProposedEvent},
+            proposed_event::{DiscardCause, EventBinding, ProposedDamageTarget, ProposedEvent},
             state_edit::GameStateEdit,
         },
         state::{card::SpellProfile, player::PlayerConfig},
@@ -593,6 +619,11 @@ mod tests {
             .object;
         assert!(game.change_life(PlayerId(0), 2));
         game.draw_cards(PlayerId(0), 1);
+        let player = PlayerId(0);
+        let hand_card = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let discard =
+            game.discard_batch(EventBinding::None, DiscardCause::Cost(player), [hand_card]);
+        assert!(game.complete_immediate_batch(discard)[0].committed);
         game.set_day_night(DayNight::Day);
         for target in [
             ProposedDamageTarget::Object(target),
@@ -632,6 +663,7 @@ mod tests {
                 std::sync::Arc::make_mut(&mut g.state.turn.casts).this_turn[0].push(RecordedCast {
                     object,
                     profile: SpellProfile::Front,
+                    outside_hand: false,
                 });
             }),
             ("turn.damage_pairs", |g| {
@@ -657,7 +689,20 @@ mod tests {
             }),
             ("turn.graveyard_arrivals", |g| {
                 let object = g.state.permanents[PermanentId(0)].as_ref().unwrap().object;
-                g.state.turn.graveyard_arrivals.push((object, true));
+                g.state
+                    .turn
+                    .record_graveyard_arrival(object, GraveyardArrival::Battlefield);
+            }),
+            ("turn.graveyard_arrivals", |g| {
+                let (_, origin) = g
+                    .state
+                    .turn
+                    .graveyard_arrivals
+                    .make_mut()
+                    .iter_mut()
+                    .find(|(_, origin)| *origin == GraveyardArrival::Discarded)
+                    .unwrap();
+                *origin = GraveyardArrival::Other;
             }),
             ("damage_history.dealt_combat", |g| {
                 g.state.permanents[PermanentId(0)]

@@ -18,7 +18,7 @@ use crate::{
 /// on the battlefield (or was the resolving source) as the mana was made, and
 /// what it was defined as then. The appearance may since have left; read what
 /// it was from last known information, never from a later appearance.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 pub struct ManaOrigin {
     #[serde(serialize_with = "exact")]
     pub object: ObjectId,
@@ -26,7 +26,7 @@ pub struct ManaOrigin {
 }
 
 /// One unit of mana as it was spent.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 pub struct SpentMana {
     /// W/U/B/R/G/C, as `Mana.mana` indexes it.
     pub color: u8,
@@ -39,7 +39,19 @@ pub struct SpentMana {
 }
 
 /// What was done to an object to pay with it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
 pub enum How {
     Tapped,
     Sacrificed,
@@ -47,10 +59,27 @@ pub enum How {
     Discarded,
     Returned,
     Beheld,
+    /// A creature that took `-1/-1` counters to pay a blight cost (CR 701.68a);
+    /// one contribution per counter.
+    Blighted,
+    /// A permanent exerted to pay an ability cost (CR 701.43a).
+    Exerted,
 }
 
 /// The part of the cost an object paid.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
 pub enum Toward {
     /// The spell's or ability's own stated cost.
     Printed,
@@ -78,15 +107,16 @@ pub enum Toward {
     GraveyardExile,
     /// The creature tapped to teamwork (CR 702.194a).
     Teamwork,
-    /// The tapped creature returned to hand to web-sling (CR 702.188a).
-    WebSlinging,
+    /// A card exiled to pay the cost of a spell whose permanent is linked to it
+    /// (CR 607.2a): "behold a Kithkin and exile it".
+    LinkedExile,
 }
 
 /// An object that paid part of a cost instead of, or beside, mana. `object`
 /// is the exact appearance that paid: the permanent tapped or sacrificed, the
 /// card in hand that was discarded or exiled. It may since have left; read
 /// what it was from last known information, never from a later appearance.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 pub struct Contribution {
     #[serde(serialize_with = "exact")]
     pub object: ObjectId,
@@ -106,7 +136,7 @@ pub enum PaidWith<'a> {
     Object(&'a Contribution),
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 struct Paid {
     mana: Vec<SpentMana>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -207,7 +237,7 @@ impl PaymentReceipt {
         for paid in self
             .contributions()
             .iter()
-            .filter(|paid| paid.toward != Toward::WebSlinging)
+            .filter(|paid| !matches!(paid.toward, Toward::Alternative | Toward::LinkedExile))
         {
             receipt.contribute(paid.object, paid.how, paid.toward);
         }
@@ -231,6 +261,15 @@ impl PaymentReceipt {
     /// Whether the spell was cast paying `keyword`'s cost.
     pub fn was_cast_with(&self, keyword: crate::permission::PlayKeyword) -> bool {
         self.paid().cast_with == Some(keyword)
+    }
+
+    /// Remove a payment marker that a spell copy does not inherit.
+    pub fn clear_cast_keyword(&mut self, keyword: crate::permission::PlayKeyword) {
+        if self.was_cast_with(keyword) {
+            if let Some(paid) = &mut self.0 {
+                Arc::make_mut(paid).cast_with = None;
+            }
+        }
     }
 
     /// Append the units one spending choice committed.
@@ -391,5 +430,12 @@ impl PaymentReceipt {
 impl serde::Serialize for PaymentReceipt {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.paid().serialize(serializer)
+    }
+}
+
+impl crate::walk::Walk for PaymentReceipt {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+        self.paid().walk(v);
     }
 }

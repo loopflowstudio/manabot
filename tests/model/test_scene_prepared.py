@@ -5,7 +5,6 @@ from dataclasses import replace
 import pytest
 import torch
 
-from manabot.scene.input import SceneInput
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choices, choose, pay
 from manabot.verify.text_observation import priority_root
@@ -186,26 +185,6 @@ def test_lower_copy_program_reaches_counter_or_pass(
     copy_pair: tuple[_Scene, _Scene],
 ) -> None:
     policy = seeded_policy()
-
-    def read_features(
-        position: SceneInput[torch.Tensor], copy: int
-    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        features: list[torch.Tensor] = []
-
-        def capture(module: torch.nn.Module, args: tuple[torch.Tensor, ...]) -> None:
-            features.append(args[0].detach())
-
-        # Check what each head can read before its learned scalar projection.
-        # read_priority also checks that both outputs depend on the copy row.
-        with (
-            policy.score.register_forward_pre_hook(capture),
-            policy.value.register_forward_pre_hook(capture),
-        ):
-            prompt, _, _ = read_priority(policy, position, copy)
-        actor, critic = features
-        counter, pass_priority = actor
-        return prompt, counter - pass_priority, critic
-
     readings = []
     for scene in copy_pair:
         _, copy = spells(scene)
@@ -219,9 +198,9 @@ def test_lower_copy_program_reaches_counter_or_pass(
         blank[isolated.text_node == copy] = 0
         readings.append(
             (
-                read_features(position, copy),
-                read_features(isolated, copy),
-                read_features(replace(isolated, node_text=blank), copy),
+                read_priority(policy, position, copy),
+                read_priority(policy, isolated, copy),
+                read_priority(policy, replace(isolated, node_text=blank), copy),
             )
         )
     left, right = readings

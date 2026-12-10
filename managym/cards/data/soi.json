@@ -1,0 +1,129 @@
+[
+  {
+    "key": "soi.altered_ego",
+    "scryfall_id": "c05da08d-8fac-47bc-80d8-78a80d1463d2",
+    "name": "Altered Ego",
+    "mana_cost": "{X}{2}{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 0,
+    "toughness": 0,
+    "statics": ["CantBeCountered"],
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {"This": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "additional_counters": ["plus_one_plus_one", "X"]
+      }
+    ],
+    "text_box": "This spell can't be countered.\nYou may have this creature enter as a copy of any creature on the battlefield, except it enters with X additional +1/+1 counters on it."
+  },
+  {
+    "key": "soi.crow_of_dark_tidings",
+    "scryfall_id": "14e4d1b5-72de-4062-9fdd-e9bfd655ee79",
+    "name": "Crow of Dark Tidings",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Bird"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "MillCards", "count": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "MillCards", "count": 2}]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters or dies, mill two cards. (Put the top two cards of your library into your graveyard.)"
+  },
+  {
+    "key": "soi.fevered_visions",
+    "scryfall_id": "3ee3fc2b-c2e4-421d-ac1d-6a111bb44f44",
+    "notes": ["It is the step's active player, so an opponent only off your turn."],
+    "name": "Fevered Visions",
+    "mana_cost": "{1}{U}{R}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringPlayer",
+              "effects": [{"effect": "DrawCards", "count": 1}]
+            },
+            {
+              "effect": "If",
+              "condition": "YourTurn",
+              "otherwise": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "TriggeringPlayer",
+                  "effects": [
+                    {
+                      "effect": "If",
+                      "condition": {
+                        "if": "Compare",
+                        "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+                        "op": "Ge",
+                        "right": 4
+                      },
+                      "then": [{"effect": "DealDamage", "amount": 2, "what": {"Players": "You"}}]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of each player's end step, that player draws a card. If the player is your opponent and has four or more cards in hand, this enchantment deals 2 damage to that player."
+  },
+  {
+    "key": "soi.tireless_tracker",
+    "scryfall_id": "ee8e9928-d9b2-4570-adb8-44b34115decd",
+    "name": "Tireless Tracker",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scout"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [{"effect": "CreateToken", "token": "token.clue", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Sacrificed",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Clue"}}
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Landfall — Whenever a land you control enters, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nWhenever you sacrifice a Clue, put a +1/+1 counter on this creature."
+  }
+]

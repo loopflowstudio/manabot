@@ -10,7 +10,7 @@ use managym::{
     flow::turn::StepKind,
     state::{
         game_object::PlayerId,
-        mana::Color,
+        mana::{Color, Colors},
         payment::{How, Toward},
         player::ManaPayment,
     },
@@ -2068,7 +2068,7 @@ fn hulk(s: &mut crate::support::game::Scenario) -> managym::state::game_object::
 }
 
 /// A modal double-faced card transforms through its own ability because the
-/// other face is a permanent (CR 712.11a).
+/// other face is a permanent (CR 712.7, 701.27e).
 #[test]
 fn bruce_banner_transforms_into_the_incredible_hulk() {
     use crate::support::{game::clear_summoning_sickness, play::activate};
@@ -3793,7 +3793,7 @@ fn offered_permanents(s: &Table) -> Vec<PermanentId> {
 #[test]
 fn the_mind_stone_lacks_infinity_ability_until_harnessed() {
     use crate::support::game::move_card;
-    use managym::state::{effect::Modification, zone::ZoneType};
+    use managym::state::zone::ZoneType;
     let (mut s, stone, _) = mind_stone_board(false);
     assert!(s
         .game()
@@ -3818,12 +3818,7 @@ fn the_mind_stone_lacks_infinity_ability_until_harnessed() {
         let mut s = harnessed.clone();
         let moved = move_card(&mut s, object, zone);
         assert_eq!(s.game().state.zones.zone_of(moved), Some(zone));
-        assert!(!s
-            .game()
-            .state
-            .effects
-            .on(moved)
-            .any(|effect| effect.modification == Modification::Harnessed));
+        assert!(s.game().state.permanent_of(moved).is_none());
         s.advance_to_step(StepKind::End);
         assert_eq!(s.action_space().kind, ActionSpaceKind::Priority, "{zone:?}");
         assert!(s.game().state.stack_objects.is_empty(), "{zone:?}");
@@ -3911,7 +3906,7 @@ fn the_mind_stone_loses_harnessed_when_blinked() {
         managym::state::card::CardType::Artifact,
     ));
     s.game_mut().state[spell].spell_effects = vec![
-        Effect::exile(ObjectSelector::Target(artifact)),
+        Effect::exile(ObjectSelector::target(artifact)),
         Effect::return_to_owner(ObjectSelector::Moved, false, None),
     ];
     cast_card(&mut s, spell);
@@ -4112,7 +4107,7 @@ fn super_intelligence_draws_after_the_aura_and_creature_leave() {
         .battlefield_permanents_named(0, "Super Intelligence")
         .is_empty());
     assert_eq!(s.game().state.stack_objects.len(), 1);
-    assert_eq!(s.game().state.stack_objects[0].source_object(), aura);
+    assert_eq!(s.game().state.stack_objects[0].source_object(), Some(aura));
     let (mine, theirs) = (hand(&s, 0).len(), hand(&s, 1).len());
     settle(&mut s);
     assert_eq!(hand(&s, 1).len(), theirs + 1);
@@ -9148,6 +9143,25 @@ fn epic_fight_doubles_before_fighting_when_both_modes_are_chosen() {
 }
 
 #[test]
+fn epic_fight_fight_mode_pits_your_creature_against_the_opponents() {
+    use crate::support::game::five_color_setup;
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Epic Fight", "Gray Ogre", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    crate::support::play::cast(&mut s, "Epic Fight");
+    choose_graveyard_modes_and_targets(
+        &mut s,
+        &[1],
+        &[Target::Permanent(ogre), Target::Permanent(giant)],
+    );
+    // The 2/2 Ogre dies to the Giant, whose 2 damage taken is not lethal.
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant"), [giant]);
+}
+
+#[test]
 fn avengers_disassembled_damages_creatures_and_replaces_a_destroyed_land() {
     use crate::support::game::five_color_setup;
     use managym::state::game_object::Target;
@@ -10091,6 +10105,18 @@ fn armor_wars_discounts_artifact_spells_for_the_turn_and_draws_only_if_you_do() 
     s.advance_to_active_step(1, StepKind::Upkeep);
     s.advance_to_active_step(0, StepKind::Main);
     settle(&mut s);
+    let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    let grant = observation
+        .agent
+        .effects
+        .iter()
+        .find(|effect| effect.modification == "SpellCost")
+        .expect("Armor Wars II projects its active spell discount");
+    assert_eq!(
+        grant.description.as_deref(),
+        Some("artifact spells you cast cost {1} less")
+    );
+    assert!(!grant.program.is_empty());
     s.set_player_mana_pool(0, "");
     let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
     let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
@@ -10187,6 +10213,135 @@ fn world_war_hulk_free_cast_of_an_x_creature_fixes_x_at_zero() {
         settle(&mut s);
         let permanent = permanent_named(&s, "The Ruinous Wrecking Crew");
         assert_eq!(counters(&s, permanent), if free { 0 } else { 3 });
+    }
+}
+
+#[test]
+fn world_war_hulk_free_cast_and_kicker_are_independent() {
+    use crate::support::play::{command, enter_and_settle};
+
+    for (pool, free, kicked, spent) in [
+        ("RR", Some(true), Some(true), 1),
+        ("RR", Some(true), Some(false), 0),
+        ("RR", Some(false), Some(true), 2),
+        ("RR", Some(false), Some(false), 1),
+        ("R", Some(false), None, 1),
+        ("", None, None, 0),
+    ] {
+        let mut s = five_color_unfunded_setup(&["World War Hulk", "Goblin Bushwhacker"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        enter_and_settle(&mut s, "World War Hulk");
+        let goblin = hand_card(&mut s, "Goblin Bushwhacker", pool);
+
+        assert_eq!(
+            s.action_space().kind == ActionSpaceKind::PayOrNot,
+            free.is_some(),
+            "pool={pool}"
+        );
+        if let Some(free) = free {
+            let before = s.snapshot();
+            let (_, answer) = command(&mut s, |a| {
+                if free {
+                    matches!(a, Action::PayCost { .. })
+                } else {
+                    matches!(a, Action::Decline { .. })
+                }
+            });
+            let next = s.snapshot();
+            s.restore(&before);
+            s.game_mut().execute_semantic_command(&answer).unwrap();
+            assert_eq!(s.snapshot().state_digest(), next.state_digest());
+        }
+        assert_eq!(
+            s.action_space().kind == ActionSpaceKind::PayOrNot,
+            kicked.is_some(),
+            "pool={pool}, free={free:?}"
+        );
+        if let Some(kicked) = kicked {
+            choose(&mut s, |a| {
+                if kicked {
+                    matches!(a, Action::PayCost { .. })
+                } else {
+                    matches!(a, Action::Decline { .. })
+                }
+            });
+        }
+
+        let spell = top_spell(&s);
+        assert_eq!(spell.kicked, kicked.unwrap_or(false));
+        assert_eq!(spell.spent.total(), spent);
+        settle(&mut s);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, goblin),
+            Some(managym::state::zone::ZoneType::Battlefield)
+        );
+    }
+}
+
+#[test]
+fn world_war_hulk_free_cast_can_pay_a_kicker_costlier_than_the_printed_cost() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_unfunded_setup(&["World War Hulk", "Gnarlid Colony"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    enter_and_settle(&mut s, "World War Hulk");
+    hand_card(&mut s, "Gnarlid Colony", "2G");
+
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert!(top_spell(&s).kicked);
+    assert_eq!(top_spell(&s).spent.total(), 3);
+}
+
+#[test]
+fn world_war_hulk_free_cast_and_web_slinging_are_exclusive() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{enter_and_settle, pay_rest},
+    };
+    use managym::state::zone::ZoneType;
+    for (pool, free) in [("RG", true), ("RG", false), ("1RG", false)] {
+        let mut s = five_color_unfunded_setup(&[
+            "World War Hulk",
+            "Scarlet Spider, Ben Reilly",
+            "Gray Ogre",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        enter_and_settle(&mut s, "World War Hulk");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+
+        hand_card(&mut s, "Scarlet Spider, Ben Reilly", pool);
+        assert!(
+            s.action_space().kind == ActionSpaceKind::PayOrNot,
+            "the free cast is a choice with pool={pool}"
+        );
+        choose(&mut s, |a| {
+            if free {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        // With only RG, declining the free cast forces web-slinging.
+        let can_choose_web = !free && pool == "1RG";
+        assert_eq!(
+            s.action_space().kind == ActionSpaceKind::PayOrNot,
+            can_choose_web
+        );
+        if can_choose_web {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        pay_rest(&mut s);
+        assert_eq!(top_spell(&s).spent.total(), if free { 0 } else { 2 });
+        assert_eq!(
+            zone_of(&s, ogre_card),
+            Some(if free {
+                ZoneType::Battlefield
+            } else {
+                ZoneType::Hand
+            }),
+        );
     }
 }
 
@@ -11183,7 +11338,7 @@ fn taskmaster_copies_a_graveyard_creature_card_with_replaced_types() {
 }
 
 /// A double-faced creature card in a graveyard has only its front face's
-/// characteristics, so Taskmaster copies Bruce Banner's 1/1 (CR 712.8a).
+/// characteristics, so Taskmaster copies Bruce Banner's 1/1 (CR 712.6a).
 #[test]
 fn taskmaster_copies_the_front_face_of_a_graveyard_double_faced_card() {
     let mut s = five_color_setup(&["Taskmaster, Mercenary Mimic", "Bruce Banner"]);
@@ -11446,38 +11601,33 @@ fn speed_young_avenger_blocker_restriction_follows_the_payment() {
     }
 }
 
-/// Namor makes one Merfolk per blue symbol in a noncreature spell's cost; the
-/// token raises his power, and a spell with no blue symbols makes none.
+/// A colorless spell with a blue symbol makes a Merfolk, raising Namor's power.
 #[test]
-fn namor_makes_a_merfolk_per_blue_symbol_in_a_noncreature_spell() {
-    let mut s = five_color_unfunded_setup(&["Namor the Sub-Mariner", "Opt", "Lightning Bolt"]);
+fn namor_counts_blue_symbols_in_a_colorless_noncreature_spell() {
+    let mut s = five_color_unfunded_setup(&["Namor the Sub-Mariner", "Opt"]);
     let namor = s.force_permanent_on_battlefield(0, "Namor the Sub-Mariner");
     assert_eq!(observed(&s, namor).characteristics.power, 1);
-    hand_card(&mut s, "Lightning Bolt", "R");
-    choose(&mut s, |a| {
-        matches!(
-            a,
-            Action::ChooseTarget {
-                target: Target::Player(PlayerId(1)),
-                ..
-            }
-        )
-    });
-    settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Merfolk Token").len(), 0);
-    hand_card(&mut s, "Opt", "U");
+    let opt = force_new_card_in_hand(&mut s, 0, "Opt");
+    s.game_mut().state[opt].color_override = Some(Default::default());
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, opt);
+    assert!(s.game().state[top_spell(&s).object].colors().is_empty());
+    assert_eq!(s.game().state.stack_objects.len(), 2);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Merfolk Token").len(), 1);
     assert_eq!(observed(&s, namor).characteristics.power, 2);
 }
 
-/// Namor's trigger filters on blue noncreature spells: a red spell puts nothing
-/// on the stack, so no trigger is left to resolve.
+/// A blue spell without a blue symbol leaves no trigger on the stack.
 #[test]
-fn namor_ignores_a_spell_without_a_blue_symbol() {
+fn namor_ignores_a_blue_spell_without_a_blue_symbol() {
     let mut s = five_color_unfunded_setup(&["Namor the Sub-Mariner", "Lightning Bolt"]);
     s.force_permanent_on_battlefield(0, "Namor the Sub-Mariner");
-    hand_card(&mut s, "Lightning Bolt", "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let blue = Colors::from([Color::Blue]);
+    s.game_mut().state[bolt].color_override = Some(blue.clone());
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
     choose(&mut s, |a| {
         matches!(
             a,
@@ -11487,6 +11637,7 @@ fn namor_ignores_a_spell_without_a_blue_symbol() {
             }
         )
     });
+    assert_eq!(s.game().state[top_spell(&s).object].colors(), blue);
     assert_eq!(
         s.game().state.stack_objects.len(),
         1,
@@ -12333,4 +12484,234 @@ fn cloak_and_dagger_leaving_before_the_trigger_resolves_exiles_nothing() {
         .zones
         .zone_objects(ZoneType::Exile, PlayerId(1))
         .is_empty());
+}
+
+/// Take every legal choice from here to the end of the payment: no choice may
+/// be empty and every path must put the spell on the stack.
+fn assert_every_payment_completes(s: &Table, stack: usize) {
+    if s.game().pending_choice.is_none() && s.game().state.suspended_decision.is_none() {
+        assert_eq!(s.game().state.stack_objects.len(), stack + 1);
+        return;
+    }
+    let actions = s.action_space().actions.len();
+    assert!(actions > 0, "no choice left: {:?}", s.action_space());
+    for index in 0..actions {
+        let mut branch = s.clone();
+        branch.step_action(index);
+        assert_every_payment_completes(&branch, stack);
+    }
+}
+
+/// Cast `name` with teamwork at `target` from a board that `arrange` finishes,
+/// under both payment modes. The first teamwork choice must offer exactly the
+/// creatures `arrange` returns, and every payment from there must complete.
+fn check_teamwork_payment(
+    name: &str,
+    pool: &str,
+    extra_names: &[&str],
+    arrange: impl Fn(&mut Table, ObjectId) -> Vec<PermanentId>,
+) {
+    use managym::state::player::ManaPayment;
+    for mode in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut names = vec![name, "Gray Ogre"];
+        names.extend(extra_names);
+        let mut s = five_color_unfunded_setup(&names);
+        s.game_mut().mana_payment[0] = mode;
+        let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, name);
+        let offered = arrange(&mut s, spell);
+        // Helicarrier Strike only targets a creature in combat.
+        let attacker = s
+            .game()
+            .state
+            .combat
+            .as_deref()
+            .and_then(|combat| combat.attackers().next());
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let stack = s.game().state.stack_objects.len();
+        cast_card(&mut s, spell);
+        assert!(offers_teamwork(&s), "{mode:?}: teamwork is on offer");
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        let target = attacker.unwrap_or(foe);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == target),
+        );
+        let offered: Vec<_> = offered.iter().map(|&id| card_of(&s, id)).collect();
+        assert_eq!(
+            crate::support::inspect::offered_cards(&s),
+            offered,
+            "{mode:?}"
+        );
+        assert_every_payment_completes(&s, stack);
+    }
+}
+
+fn ready_creature(s: &mut Table, name: &str) -> PermanentId {
+    let id = s.force_permanent_on_battlefield(0, name);
+    ready(s, id);
+    id
+}
+
+#[test]
+fn repulsor_blast_teamwork_pays_with_a_pay_life_land() {
+    check_teamwork_payment("Repulsor Blast", "2W", &["Starting Town"], |s, _| {
+        s.force_permanent_on_battlefield(0, "Starting Town");
+        vec![ready_creature(s, "Gray Ogre")]
+    });
+}
+
+#[test]
+fn repulsor_blast_teamwork_pays_with_a_treasure() {
+    check_teamwork_payment("Repulsor Blast", "3", &[], |s, _| {
+        s.game_mut().create_token("token.treasure", PlayerId(0));
+        vec![ready_creature(s, "Gray Ogre")]
+    });
+}
+
+/// A creature that changes the land type when tapped couples the payment.
+#[test]
+fn repulsor_blast_teamwork_pays_with_a_pay_life_land_on_a_coupled_board() {
+    use managym::state::{
+        ability::Condition,
+        card::{CardType, StaticAbility, StaticLandType},
+        predicate::CardPredicate,
+    };
+    check_teamwork_payment(
+        "Repulsor Blast",
+        "3",
+        &["Starting Town", "Hill Giant"],
+        |s, _| {
+            s.force_permanent_on_battlefield(0, "Starting Town");
+            let giant = ready_creature(s, "Hill Giant");
+            let object = card_of(s, giant);
+            s.game_mut().state[object]
+                .statics
+                .push(StaticAbility::SetsLandType(StaticLandType {
+                    predicate: CardPredicate::card_type(CardType::Land),
+                    subtype: "Mountain".into(),
+                    condition: Condition::SourceTapped,
+                }));
+            vec![giant]
+        },
+    );
+}
+
+fn attack_with_a_giant(s: &mut Table) {
+    let attacker = ready_creature(s, "Hill Giant");
+    s.advance_to_step(managym::flow::turn::StepKind::DeclareAttackers);
+    crate::support::play::attack_with(s, attacker);
+}
+
+#[test]
+fn helicarrier_strike_teamwork_pays_with_a_pay_life_land() {
+    check_teamwork_payment(
+        "Helicarrier Strike",
+        "",
+        &["Starting Town", "Hill Giant"],
+        |s, _| {
+            s.force_permanent_on_battlefield(0, "Starting Town");
+            let ogre = ready_creature(s, "Gray Ogre");
+            attack_with_a_giant(s);
+            vec![ogre]
+        },
+    );
+}
+
+/// Springleaf Drum needs one creature left untapped, so either of the other
+/// two may pay teamwork but not both.
+#[test]
+fn helicarrier_strike_teamwork_leaves_a_creature_for_springleaf_drum() {
+    check_teamwork_payment(
+        "Helicarrier Strike",
+        "",
+        &["Springleaf Drum", "Hill Giant", "Savannah Lions"],
+        |s, _| {
+            s.force_permanent_on_battlefield(0, "Springleaf Drum");
+            let offered = vec![
+                ready_creature(s, "Gray Ogre"),
+                ready_creature(s, "Savannah Lions"),
+            ];
+            attack_with_a_giant(s);
+            offered
+        },
+    );
+}
+
+/// A mana ability that may tap only a legendary creature keeps that creature,
+/// the strongest teamwork candidate, for the mana.
+#[test]
+fn teamwork_leaves_the_creature_a_restricted_tap_cost_needs() {
+    use managym::state::{ability::PaymentCost, predicate::CardPredicate};
+    let legend = "Kalakscion, Hunger Tyrant";
+    check_teamwork_payment(
+        "Repulsor Blast",
+        "3",
+        &["Springleaf Drum", legend],
+        |s, _| {
+            let drum = s.force_permanent_on_battlefield(0, "Springleaf Drum");
+            let drum = card_of(s, drum);
+            for cost in &mut s.game_mut().state[drum].activated_abilities[0].costs {
+                if let PaymentCost::Tap(cost, _) = cost {
+                    cost.predicate = CardPredicate::supertype("Legendary");
+                }
+            }
+            ready_creature(s, legend);
+            vec![ready_creature(s, "Gray Ogre")]
+        },
+    );
+}
+
+/// Grant `spell` an assist and keep its teamwork cost.
+fn grant_assist(s: &mut Table, spell: ObjectId, assist: managym::state::card::ManaPaymentAssist) {
+    s.game_mut().state[spell].mana_assists =
+        managym::state::card::ManaPaymentAssists::new([assist]);
+}
+
+#[test]
+fn teamwork_leaves_the_creature_convoke_needs_for_its_color() {
+    use managym::state::card::ManaPaymentAssist;
+    check_teamwork_payment(
+        "Repulsor Blast",
+        "3",
+        &["Hill Giant", "Savannah Lions"],
+        |s, spell| {
+            grant_assist(s, spell, ManaPaymentAssist::Convoke);
+            // Only the red Giant, the strongest creature, convokes {R}.
+            ready_creature(s, "Hill Giant");
+            vec![ready_creature(s, "Savannah Lions")]
+        },
+    );
+}
+
+#[test]
+fn teamwork_leaves_the_artifact_creature_improvise_needs() {
+    use managym::state::card::ManaPaymentAssist;
+    check_teamwork_payment("Repulsor Blast", "2R", &["Steel Hellkite"], |s, spell| {
+        grant_assist(s, spell, ManaPaymentAssist::Improvise);
+        ready_creature(s, "Steel Hellkite");
+        vec![ready_creature(s, "Gray Ogre")]
+    });
+}
+
+#[test]
+fn teamwork_leaves_a_creature_to_waterbend() {
+    use managym::state::{ability::PaymentCost, card::AdditionalCost};
+    check_teamwork_payment(
+        "Helicarrier Strike",
+        "W",
+        &["Hill Giant", "Savannah Lions"],
+        |s, spell| {
+            s.game_mut().state[spell]
+                .additional_costs
+                .push(AdditionalCost::Pay(PaymentCost::waterbend(1)));
+            let offered = vec![
+                ready_creature(s, "Gray Ogre"),
+                ready_creature(s, "Savannah Lions"),
+            ];
+            attack_with_a_giant(s);
+            offered
+        },
+    );
 }

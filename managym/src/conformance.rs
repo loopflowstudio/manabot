@@ -561,13 +561,15 @@ fn pretty_json<T: Serialize>(value: &T) -> Result<Vec<u8>, String> {
 }
 
 fn atomic_write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
-    let parent = path
-        .parent()
-        .ok_or_else(|| format!("{} has no parent directory", path.display()))?;
-    fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
-    let temporary = path.with_extension("json.tmp");
-    fs::write(&temporary, pretty_json(value)?)
-        .map_err(|error| format!("{}: {error}", temporary.display()))?;
+    atomic_write(path, &pretty_json(value)?)
+}
+
+fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
+    }
+    let temporary = path.with_added_extension("tmp");
+    fs::write(&temporary, bytes).map_err(|error| format!("{}: {error}", temporary.display()))?;
     fs::rename(&temporary, path).map_err(|error| {
         format!(
             "rename {} to {}: {error}",

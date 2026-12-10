@@ -44,6 +44,7 @@ const recordStatuses: Record<string, string> = {
   CantBecomeUntapped: restrictions.cant_become_untapped,
   Saddled: 'Saddled',
   Harnessed: 'Harnessed',
+  Suspected: 'Suspected',
   CantActivateAbilities: "Can't activate abilities",
   MustBeBlockedByAllAble: 'Must be blocked by all able',
   ProtectionFromEverything: 'Protection from everything',
@@ -143,6 +144,10 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
       addMinBlockers(effect.amount, effectLabel(effect));
       continue;
     }
+    if (effect.modification === 'ClassLevel' && effect.amount !== undefined) {
+      addStatus(`Level ${effect.amount}`, effectLabel(effect));
+      continue;
+    }
     const label = recordStatuses[effect.modification];
     if (label) addStatus(label, effectLabel(effect));
   }
@@ -158,6 +163,11 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
     const loss = p.effects?.findLast(e => e.modification === 'LoseAllAbilities' || e.modification === 'LoseNonManaAbilities');
     badges.push({ kind: 'status', label: abilities.length ? 'Lost base abilities' : 'No abilities',
       source: loss ? effectLabel(loss) : undefined });
+  }
+  if (p.phased_out) badges.push({ kind: 'status', label: 'Phased out' });
+  if (p.class_level) badges.push({ kind: 'status', label: `Level ${p.class_level}` });
+  for (const name of p.designations ?? []) {
+    badges.push({ kind: 'status', label: name.charAt(0).toUpperCase() + name.slice(1) });
   }
   if (p.power_up_activations) badges.push({ kind: 'status', label: p.power_up_activations === 1 ? 'Powered up' : `Powered up ×${p.power_up_activations}` });
   if (p.first_strike_participant) badges.push({ kind: 'status', label: 'Struck first', detail: 'first-strike participant' });

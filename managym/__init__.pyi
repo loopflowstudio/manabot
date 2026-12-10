@@ -1132,6 +1132,7 @@ class Player:
     hexproof: bool
     no_maximum_hand_size: bool
     enduring_story: bool
+    speed: int
     # What this player has done this turn.
     turn_history: PlayerTurnHistory
     noncombat_damage_taken_last_turn: int
@@ -1176,12 +1177,14 @@ class PlayerTurnHistory:
     warped_this_turn: bool
     loyalty_abilities_activated: int
     exhaust_abilities_activated: int
+    speed_trigger_fired: bool
     cards_discarded: int
     cards_from_library_to_graveyard: int
     scried: bool
     surveilled: bool
     proliferated: bool
     flipped_coin: bool
+    plays_outside_hand: int
     plus_one_counters_put_on_creatures: int
     searched_library: bool
     noncombat_damage_taken: int
@@ -1234,6 +1237,8 @@ class CastPermission:
     put_lore_counter_on_source: bool
     # Ends as the permitted player's next end step begins.
     until_your_next_end_step: bool
+    # Playing a card through this grant ends the rest of its group.
+    one_of: bool
     condition: Optional[str]
 
 class ObservationCharacteristics:
@@ -1276,6 +1281,8 @@ class Card:
     from_battlefield_this_turn: bool
     # A graveyard card put there from any zone this turn (input v11).
     put_into_graveyard_this_turn: bool
+    # A graveyard card discarded into the graveyard this turn.
+    discarded_this_turn: bool
     # Counters on the card off the battlefield ("with a stash counter on it").
     counters: dict[str, int]
 
@@ -1360,6 +1367,13 @@ class Permanent:
     dealt_combat_damage: bool
     exhausted_abilities: int
     power_up_activations: int
+    phased_out: bool
+    # Designations held, by lowercase name (harnessed, suspected, prepared).
+    designations: list[str]
+    # Class level; 0 is level 1 or not a Class.
+    class_level: int
+    # Modes a modal trigger already chose on this permanent.
+    chosen_modes: list[int]
     attacked_permanent: int | None
     loyalty_activated_this_turn: bool
     counters_put_this_turn: list[str]
@@ -1386,6 +1400,7 @@ class Permanent:
     crewed_vehicles: list[int]
     chosen_permanents: list[int]
     ability_resolutions: list[tuple[int, int]]
+    activation_resolutions: list[tuple[int, int]]
     used_abilities: list[int]
     entered_this_turn: bool
     attacked_this_turn: bool

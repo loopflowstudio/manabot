@@ -1,0 +1,143 @@
+[
+  {
+    "key": "fut.akroma_s_memorial",
+    "scryfall_id": "d2cb3bdf-dff5-4285-ad67-ae7ca84c9fbc",
+    "name": "Akroma's Memorial",
+    "mana_cost": "{7}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "keywords": ["flying", "haste", "vigilance", "trample", "first_strike"]
+      },
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": [
+          {"GrantStatic": {"Protection": {"Color": "Black"}}},
+          {"GrantStatic": {"Protection": {"Color": "Red"}}}
+        ]
+      }
+    ],
+    "text_box": "Creatures you control have flying, first strike, vigilance, trample, haste, and protection from black and from red."
+  },
+  {
+    "key": "fut.dryad_arbor",
+    "scryfall_id": "8cee476d-42e1-4997-87af-73e18f542167",
+    "name": "Dryad Arbor",
+    "color_override": ["Green"],
+    "types": ["Creature", "Land"],
+    "subtypes": ["Forest", "Dryad"],
+    "power": 1,
+    "toughness": 1,
+    "mana_abilities": [{"mana": "{G}"}],
+    "text_box": "(This land isn't a spell, it's affected by summoning sickness, and it has \"{T}: Add {G}.\")"
+  },
+  {
+    "key": "fut.muraganda_petroglyphs",
+    "scryfall_id": "4091524c-569c-4668-b18a-7f869b1169f3",
+    "name": "Muraganda Petroglyphs",
+    "mana_cost": "{3}{G}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {"Matching": {"predicate": {"no_abilities": true, "card_type": "Creature"}}},
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 2}}]
+      }
+    ],
+    "text_box": "Creatures with no abilities get +2/+2."
+  },
+  {
+    "key": "fut.rites_of_flourishing",
+    "scryfall_id": "811458c7-dcdc-43ef-8c3e-a90e21ce315e",
+    "name": "Rites of Flourishing",
+    "mana_cost": "{2}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Draw"},
+          "program": [{"effect": "DrawCards", "who": "TriggeringPlayer", "count": 1}]
+        }
+      }
+    ],
+    "statics": [{"static": "PlayerHas", "who": "AnyPlayer", "modification": "AdditionalLandPlay"}],
+    "text_box": "At the beginning of each player's draw step, that player draws an additional card.\nEach player may play an additional land on each of their turns."
+  },
+  {
+    "key": "fut.scout_s_warning",
+    "scryfall_id": "e6639e3d-b0c4-4c08-83d5-f3fc58fac9b2",
+    "name": "Scout's Warning",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": "NextCreatureCastFlash",
+        "duration": "EndOfTurn"
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "The next creature card you play this turn can be played as though it had flash.\nDraw a card."
+  },
+  {
+    "key": "fut.tarmogoyf",
+    "scryfall_id": "b6876d9e-0908-43ac-8542-09c7aa02b5ba",
+    "notes": ["Disa's named token uses the card's Oracle characteristics (CR 111.11)."],
+    "name": "Tarmogoyf",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Lhurgoyf"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Property",
+                "of": {"select": "Each", "clause": {"zones": ["Graveyard"]}},
+                "property": "CardTypes",
+                "aggregate": "Distinct"
+              },
+              "toughness": {
+                "value": "Arithmetic",
+                "op": "Add",
+                "left": {
+                  "value": "Property",
+                  "of": {"select": "Each", "clause": {"zones": ["Graveyard"]}},
+                  "property": "CardTypes",
+                  "aggregate": "Distinct"
+                },
+                "right": 1
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Tarmogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1."
+  },
+  {
+    "key": "fut.thornweald_archer",
+    "scryfall_id": "783a50a0-9394-4d97-856f-21eb126a0018",
+    "name": "Thornweald Archer",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Archer"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["reach", "deathtouch"],
+    "text_box": "Reach (This creature can block creatures with flying.)\nDeathtouch (Any amount of damage this deals to a creature is enough to destroy it.)"
+  }
+]

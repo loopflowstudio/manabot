@@ -1388,11 +1388,23 @@ it does not admit an old run under new source or alter its frozen world,
 protocol or cost limits.
 
 The private Torch Scene policy encodes programs longer than two tokens with
-a two-layer packed rotary Transformer by default. Set `encoder="gru"` for
-the contextual packed GRU. Programs of one or two tokens use the sum of their
-raw embeddings. Both encoders require positive `width` and `heads`, with
+a packed rotary Transformer (`program_depth=2` layers by default). Set
+`encoder="gru"` (or `"separate-gru"`) for the contextual packed GRU; non-Transformer
+encoders require `program_depth=2`. Programs of one or two tokens use the sum of
+their raw embeddings. Both encoders require positive `width` and `heads`, with
 `width` divisible by `heads`. Transformer head width must be even for rotary
 positions. CUDA BF16 training requires a head width divisible by eight.
+
+Set `mlp_mult` to change the board feed-forward multiplier (default: `heads`).
+The default backbone uses LayerNorm and ReLU. The experimental
+`backbone="rmsnorm_swiglu"` uses RMSNorm in the trunk, 64-aligned SwiGLU
+layers in both stacks and SiLU in the readouts. The TLA probe found no clear
+strength gain and kept LayerNorm/ReLU for the screen.
+[Probe results](../experiments/reports/tla_scene_stabilized.md#probe-at-update-200)
+
+Fresh policies scale each stack's residual output projections by
+`1 / sqrt(2 * num_layers)`. Edge-message outputs start at zero, and the
+final actor and critic projections both use `gain=0.01`.
 
 The default 20-column object layout
 reads power and toughness on the battlefield. Set `card_frames=True` to read
@@ -1404,27 +1416,38 @@ attention token. Both layouts include viewer-disclosed sideboard inventory.
 ```python
 from manabot.backends.torch.scene_policy import ScenePolicy
 
-print(ScenePolicy().config)
-# SceneConfig(width=160, heads=5, depth=8, encoder='transformer', card_frames=False)
+# The anchor from the TLA architecture screen.
+policy = ScenePolicy(256, 4, depth=8, program_depth=4, mlp_mult=4)
 ```
 
 Scene shares action capacity, overflow and seat mana settings with v11.
 Paired evaluation can mix v11 and Scene seats or seat two Scene checkpoints
-with different layouts or program encoders. It chooses a common device (`cuda`,
+with different layouts, backbones, or program encoders. It chooses a common device (`cuda`,
 `mlx` on Apple Silicon with `--extra mlx`, `mps`, or `cpu`) for each deal and
 records the backend and device in the batch results. On Apple Silicon, Academy
 sessions also run Scene checkpoints through MLX (`bf16` at `width >= 160`,
 `float32` below) while keeping Scene search disabled.
 All-Scene game receipts record the shared decision settings.
 
-Scene training starts with fresh weights and resumes from its rolling save.
 Pass the configuration as `SelfPlay.scene` with history-free observation
-settings.
-The checkpoint records `policy_input: "scene"`, decision settings, architecture,
+settings. Scene self-play resumes from its rolling save and exports learner
+milestones by default. To start a fresh run, pass a Scene learner milestone or
+published raw or EMA policy to `SelfPlay.pretrained`.
+[See how to reuse a published policy](../docs/training.md#reuse-a-published-policy).
+
+The checkpoint records `policy_input: "scene"`, decision settings, architecture
+(all `SceneConfig` fields plus `"actor": "relu" | "silu"` and
+`"critic": "count_weighted_relu" | "count_weighted_silu"`),
 learned word keys and ordered node columns. Older checkpoints identify their
-layout by the saved columns alone. Transformer checkpoints additionally record
-`"program_encoder": "rope_qk_norm"` in the architecture receipt; earlier
-transformer checkpoints without that field are refused on load as
+layout by the saved columns alone; checkpoints that omit `program_depth`,
+`mlp_mult`, or `backbone` from both `architecture` and `agent_hypers` load with
+the historical values (`2`, `None`, `"layernorm_relu"`), while half-present
+mismatches raise `ValueError`. `training_input` omits those pinned historical
+values (`program_depth=2`, `mlp_mult=None` or `== heads`,
+`backbone="layernorm_relu"`) so existing Scene configs keep identical input
+hashes. The compile cache also hashes the policy source. Transformer checkpoints
+additionally record `"program_encoder": "rope_qk_norm"` in the architecture
+receipt. Earlier Transformer checkpoints without that field are refused on load as
 `UnsupportedPolicy` naming their writing revision, while GRU checkpoints keep
 their existing receipt unchanged. The loader also reports the writing revision
 for unsupported layouts. Training saves also bind the printed-content digest.
@@ -1438,6 +1461,16 @@ decisions retain their layout for replay.
 The learner packs each minibatch's card rules on the host, then encodes them
 in one differentiable pass. Inference packs card rules on demand.
 `SceneInference` caches one vector per definition and encodes all misses together.
+
+CUDA BF16 self-play compiles Scene board scoring during collection and
+Transformer program encoding during both collection and learning. This
+includes runtime programs, card-rules cache misses and learner card batches.
+Learner board scoring, tables containing only programs of at most two tokens,
+GRU encoding and pooling stay eager. Use `Learner(..., compile_forward=False)`
+for an eager learner, `eager_forward()` for a scoped comparison, or
+`MANABOT_TORCH_COMPILE=0` to disable compilation across the process.
+The policy owns its parameters and keeps compiled callables outside the module
+tree. [Torch backend and cache settings](backends/README.md#scene-compile-cache)
 
 Batch shape affects floating-point rounding. The collection-to-learner
 log-probability tolerance is `1e-6` on CPU fp32 and `2e-3` on CUDA BF16 for

@@ -363,3 +363,197 @@ fn biogenic_upgrade_doubles_by_placing_another_batch_of_counters() {
     // The first placement adds six to one. The second adds fourteen to seven.
     assert_eq!(counters(&s, ogre), 21);
 }
+
+/// CR 702.136a: a nontoken creature entering under Rhythm of the Wild chooses
+/// a +1/+1 counter or haste; the choice is asked as it enters, and the
+/// creature spell cannot be countered.
+#[test]
+fn rhythm_of_the_wild_gives_nontoken_creatures_riot() {
+    use crate::support::{
+        inspect::{counters, keywords, permanent_named},
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::{card::Keyword, player::ManaPayment};
+
+    for (choice, expect_counter) in [(0, true), (1, false)] {
+        let mut s = five_color_setup(&["Rhythm of the Wild", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
+        cast(&mut s, "Gray Ogre");
+        s.pass_priority();
+        s.pass_priority();
+        choose_mode(&mut s, choice);
+        settle(&mut s);
+        let ogre = permanent_named(&s, "Gray Ogre");
+        assert_eq!(counters(&s, ogre), i32::from(expect_counter));
+        assert_eq!(keywords(&s, ogre).has(Keyword::Haste), !expect_counter);
+    }
+}
+
+/// Riot looks at the characteristics the permanent has as it enters: Copy
+/// Artifact (an artifact card) entering as a copy of an artifact creature is a
+/// creature, so Rhythm's riot offers the counter-or-haste choice.
+#[test]
+fn rhythm_of_the_wild_riot_applies_to_a_copy_artifact_entering_as_a_creature() {
+    use crate::support::{
+        inspect::{counters, keywords, permanent_of},
+        play::{cast, choose_mode, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::{card::Keyword, game_object::Target, player::ManaPayment};
+
+    for (choice, expect_counter) in [(0, true), (1, false)] {
+        let mut s = five_color_setup(&["Rhythm of the Wild", "Copy Artifact", "Juggernaut"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
+        let juggernaut = s.force_permanent_on_battlefield(1, "Juggernaut");
+        let copy = cast(&mut s, "Copy Artifact");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(juggernaut)));
+        choose_mode(&mut s, choice);
+        settle(&mut s);
+        let copy = permanent_of(&s, copy).unwrap();
+        assert_eq!(s.game().characteristics(copy).name, "Juggernaut");
+        assert_eq!(counters(&s, copy), i32::from(expect_counter));
+        assert_eq!(keywords(&s, copy).has(Keyword::Haste), !expect_counter);
+    }
+}
+
+/// Each Riot instance is its own choice (XMage RiotRhythmOfTheWildDoubleBoost):
+/// two Rhythms allow two counters, one counter and haste, or double haste.
+#[test]
+fn two_rhythms_of_the_wild_offer_two_riot_choices() {
+    use crate::support::{
+        inspect::{counters, keywords, permanent_named},
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::{card::Keyword, player::ManaPayment};
+
+    for expected in 0..=2 {
+        let mut s = five_color_setup(&["Rhythm of the Wild", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
+        s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
+        cast(&mut s, "Gray Ogre");
+        s.pass_priority();
+        s.pass_priority();
+        for instance in 0..2 {
+            choose_mode(&mut s, usize::from(instance >= expected));
+        }
+        settle(&mut s);
+        let ogre = permanent_named(&s, "Gray Ogre");
+        assert_eq!(counters(&s, ogre), expected);
+        assert_eq!(keywords(&s, ogre).has(Keyword::Haste), expected < 2);
+    }
+}
+
+/// CR 702.136a + 614.1: Riot's counter is part of the entry, so Doubling
+/// Season doubles it (ruling: the +1/+1 counter is placed as the creature enters).
+#[test]
+fn doubling_season_doubles_the_riot_counter() {
+    use crate::support::{
+        inspect::{counters, keywords, permanent_named},
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::{card::Keyword, player::ManaPayment};
+
+    for (choice, expected) in [(0, 2), (1, 0)] {
+        let mut s = five_color_setup(&["Rhythm of the Wild", "Doubling Season", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        cast(&mut s, "Gray Ogre");
+        s.pass_priority();
+        s.pass_priority();
+        choose_mode(&mut s, choice);
+        settle(&mut s);
+        let ogre = permanent_named(&s, "Gray Ogre");
+        assert_eq!(counters(&s, ogre), expected);
+        assert_eq!(keywords(&s, ogre).has(Keyword::Haste), expected == 0);
+    }
+}
+
+/// Riot's counter or haste is permanent once chosen: it survives the end of
+/// the turn and Rhythm of the Wild leaving the battlefield.
+#[test]
+fn rhythm_of_the_wild_riot_results_persist_after_riot_is_lost() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, counters, keywords, permanent_named},
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::{card::Keyword, player::ManaPayment, zone::ZoneType};
+
+    for (choice, expect_counter) in [(0, true), (1, false)] {
+        let mut s = five_color_setup(&["Rhythm of the Wild", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let rhythm = s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
+        cast(&mut s, "Gray Ogre");
+        s.pass_priority();
+        s.pass_priority();
+        choose_mode(&mut s, choice);
+        settle(&mut s);
+        let ogre = permanent_named(&s, "Gray Ogre");
+
+        let rhythm_card = card_of(&s, rhythm);
+        move_card(&mut s, rhythm_card, ZoneType::Graveyard);
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+
+        assert_eq!(counters(&s, ogre), i32::from(expect_counter));
+        assert_eq!(keywords(&s, ogre).has(Keyword::Haste), !expect_counter);
+    }
+}
+
+/// Riot reads the permanent as it enters (CR 702.136a): a Vehicle that is
+/// crewed into a creature afterward entered as a noncreature and missed it.
+#[test]
+fn rhythm_of_the_wild_riot_misses_a_vehicle_crewed_after_it_entered() {
+    use crate::support::{
+        inspect::{card_of, counters, keywords, permanent_named},
+        play::{activate, cast, select_card, settle},
+    };
+    use managym::state::{card::Keyword, player::ManaPayment};
+
+    let mut s = five_color_setup(&["Rhythm of the Wild", "Cultivator's Caravan", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    cast(&mut s, "Cultivator's Caravan");
+    settle(&mut s);
+    let caravan = permanent_named(&s, "Cultivator's Caravan");
+    activate(&mut s, caravan, 1);
+    let giant_card = card_of(&s, giant);
+    select_card(&mut s, giant_card);
+    settle(&mut s);
+    assert!(crate::support::inspect::tapped(&s, giant), "crewed");
+    assert_eq!(counters(&s, caravan), 0);
+    assert!(!keywords(&s, caravan).has(Keyword::Haste));
+}
+
+/// A counterspell may target a creature spell that can't be countered; its
+/// other instructions still happen (CR 701.6b).
+#[test]
+fn rhythm_of_the_wild_protected_creature_spell_can_still_be_targeted_by_a_counterspell() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{hand, permanent_named, top_spell},
+        play::{cast, cast_card, choose_mode, settle},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+
+    let mut s = five_color_setup(&["Rhythm of the Wild", "Gray Ogre", "School Daze"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
+    cast(&mut s, "Gray Ogre");
+    let ogre_spell = top_spell(&s).object;
+    let daze = force_new_card_in_hand(&mut s, 0, "School Daze");
+    s.set_player_mana_pool(0, "3UU");
+    cast_card(&mut s, daze);
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::StackSpell(ogre_spell)));
+    let cards = hand(&s, 0).len();
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), cards + 1, "Fight Crime still draws");
+    permanent_named(&s, "Gray Ogre");
+}

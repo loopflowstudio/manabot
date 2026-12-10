@@ -1,0 +1,44 @@
+[
+  {
+    "key": "khc.lathril_blade_of_the_elves",
+    "scryfall_id": "547888c3-a9a6-4413-b29a-6bcd8a9279bf",
+    "name": "Lathril, Blade of the Elves",
+    "mana_cost": "{2}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Noble"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.elf_warrior_1_1_g",
+              "count": "TriggeringAmount"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"Tap": [{"predicate": {"subtype": "Elf"}, "count": 10}, "Printed"]}
+        ],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "DrainLife", "amount": 10}]
+      }
+    ],
+    "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nWhenever Lathril deals combat damage to a player, create that many 1/1 green Elf Warrior creature tokens.\n{T}, Tap ten untapped Elves you control: Each opponent loses 10 life and you gain 10 life."
+  }
+]

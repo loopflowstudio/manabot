@@ -35,6 +35,8 @@ pub(super) trait ValueEnv {
     fn player_quantity(&self, player: PlayerId, quantity: PlayerQuantity) -> i32 {
         self.game().player_quantity(player, quantity)
     }
+    fn distinct_permanent_names(&self, predicate: &CardPredicate) -> usize;
+    fn entered_permanents(&self, predicate: &CardPredicate) -> usize;
     fn atom(&self, value: &EffectValue) -> Option<i32>;
 }
 
@@ -50,6 +52,19 @@ impl Game {
             .map(|cost| cost.symbols_of(colors) as i32)
             .sum()
     }
+}
+
+/// Recognize a color count over the controller's entire battlefield.
+pub(super) fn color_count_predicate(
+    of: &ObjectSelector,
+    property: ObjectProperty,
+    aggregate: Aggregate,
+) -> Option<&CardPredicate> {
+    if property != ObjectProperty::Colors || aggregate != Aggregate::Distinct {
+        return None;
+    }
+    of.as_each_you_control()
+        .filter(|predicate| **predicate == CardPredicate::default())
 }
 
 pub(super) fn evaluate_value(env: &impl ValueEnv, value: &EffectValue) -> i32 {
@@ -120,6 +135,12 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
                 ),
             )
         }
+        EffectValue::DistinctPermanentNames(predicate) => {
+            Some(env.distinct_permanent_names(predicate) as i32)
+        }
+        EffectValue::PermanentsEnteredThisTurn(predicate) => {
+            Some(env.entered_permanents(predicate) as i32)
+        }
         _ => env.atom(value),
     }
 }
@@ -143,10 +164,14 @@ impl Game {
     pub(super) fn player_quantity(&self, player: PlayerId, quantity: PlayerQuantity) -> i32 {
         match quantity {
             PlayerQuantity::LifeTotal => self.state.players[player.0].life,
+            PlayerQuantity::Speed => self.state.players[player.0].speed as i32,
             PlayerQuantity::StartingLife => self.state.players[player.0].starting_life,
             PlayerQuantity::CardsInHand => self.hand_size(player),
             PlayerQuantity::CardsInLibrary => {
                 self.state.zones.size(ZoneType::Library, player) as i32
+            }
+            PlayerQuantity::CardsInGraveyard => {
+                self.state.zones.size(ZoneType::Graveyard, player) as i32
             }
             PlayerQuantity::TurnsTaken => self.state.turn.own_turn_round(player.0) as i32,
             PlayerQuantity::CreaturesAttackedThisTurn => {

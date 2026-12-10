@@ -1,16 +1,21 @@
 """Refresh Oracle IDs, set membership, and uncollated boosters from Scryfall.
 
-Pass the downloaded .jsonl.gz file after rebuilding the extension for the
-current catalog. Join the authored printing by Scryfall ID, then collect the
-sets and booster pools of all printings with the same Oracle ID. Uncollated
-booster pools combine Scryfall's booster flags with their indexed bonus sheets.
-Collated sets get their booster membership directly from the collation files.
+Run after rebuilding the extension for the current catalog. Pass a local
+Default Cards .jsonl.gz path, or omit it to reuse or download
+.cache/scryfall/default-cards.jsonl.gz automatically. Join the authored
+printing by Scryfall ID, then collect the sets and booster pools of all
+printings with the same Oracle ID. Uncollated booster pools combine Scryfall's
+booster flags with their indexed bonus sheets. Collated sets get their booster
+membership directly from the collation files.
 """
 
 import argparse
 from collections import defaultdict
 from collections.abc import Iterable
+import json
 from pathlib import Path
+import subprocess
+from tempfile import NamedTemporaryFile
 
 if __package__:
     from . import limited_sheets
@@ -23,6 +28,66 @@ if __package__:
 else:
     import limited_sheets
     from printing_records import ORACLE_ID, PRINTINGS_DIR, SET_CODE, write_printing_rows
+
+DEFAULT_BULK_URL = "https://api.scryfall.com/bulk-data/default-cards"
+DEFAULT_BULK_CACHE = (
+    Path(__file__).resolve().parents[2] / ".cache/scryfall/default-cards.jsonl.gz"
+)
+
+
+def fetch_default_cards(destination: Path = DEFAULT_BULK_CACHE) -> Path:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    bulk = json.loads(
+        subprocess.check_output(
+            [
+                "curl",
+                "-fsSL",
+                "--connect-timeout",
+                "15",
+                "--max-time",
+                "60",
+                DEFAULT_BULK_URL,
+            ]
+        )
+    )
+    url = bulk["jsonl_download_uri"]
+    with NamedTemporaryFile(
+        dir=destination.parent, prefix="default-cards-", suffix=".tmp", delete=False
+    ) as staged:
+        staged_path = Path(staged.name)
+    try:
+        subprocess.run(
+            [
+                "curl",
+                "-fsSL",
+                "--connect-timeout",
+                "15",
+                "--max-time",
+                "300",
+                url,
+                "-o",
+                str(staged_path),
+            ],
+            check=True,
+        )
+        staged_path.replace(destination)
+    except BaseException:
+        staged_path.unlink(missing_ok=True)
+        raise
+    return destination
+
+
+def resolve_bulk(
+    bulk: Path | None,
+    *,
+    refresh_cache: bool = False,
+    cache: Path = DEFAULT_BULK_CACHE,
+) -> Path:
+    if bulk is not None:
+        return bulk
+    if not refresh_cache and cache.is_file():
+        return cache
+    return fetch_default_cards(cache)
 
 
 def refresh(
@@ -129,10 +194,21 @@ def refresh(
             path.unlink()
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("bulk", type=Path, help="Scryfall Default Cards .jsonl.gz")
-    refresh(parser.parse_args().bulk)
+    parser.add_argument(
+        "bulk",
+        nargs="?",
+        type=Path,
+        help="Scryfall Default Cards .jsonl.gz (defaults to .cache/scryfall/default-cards.jsonl.gz, downloading when absent)",
+    )
+    parser.add_argument(
+        "--refresh-cache",
+        action="store_true",
+        help="Re-download Scryfall Default Cards into the local cache",
+    )
+    args = parser.parse_args(argv)
+    refresh(resolve_bulk(args.bulk, refresh_cache=args.refresh_cache))
 
 
 if __name__ == "__main__":

@@ -393,6 +393,7 @@ class LegacyCastPermissionView(ProtocolModel):
     until_your_next_end_step: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    one_of: bool = Field(default=False, exclude_if=lambda value: not value)
     condition: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
@@ -425,6 +426,7 @@ class PlayerTurnHistoryView(ProtocolModel):
     loyalty_abilities_activated: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
     )
+    speed_trigger_fired: bool = Field(default=False, exclude_if=lambda value: not value)
     exhaust_abilities_activated: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
     )
@@ -435,6 +437,7 @@ class PlayerTurnHistoryView(ProtocolModel):
     scried: bool = Field(default=False, exclude_if=lambda value: not value)
     surveilled: bool = Field(default=False, exclude_if=lambda value: not value)
     flipped_coin: bool = Field(default=False, exclude_if=lambda value: not value)
+    plays_outside_hand: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     proliferated: bool = Field(default=False, exclude_if=lambda value: not value)
     plus_one_counters_put_on_creatures: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
@@ -583,6 +586,14 @@ class LegacyPermanentView(ProtocolModel):
     )
     exhausted_abilities: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     power_up_activations: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    phased_out: bool = Field(default=False, exclude_if=lambda value: not value)
+    designations: list[str] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    class_level: UInt8 = Field(default=0, exclude_if=lambda value: not value)
+    chosen_modes: list[UInt32] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     loyalty_activated_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
@@ -656,11 +667,15 @@ class LegacyPermanentView(ProtocolModel):
     ability_resolutions: list[tuple[UInt32, UInt32]] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
+    activation_resolutions: list[tuple[UInt32, UInt32]] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     used_abilities: list[UInt32] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
     attacked_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
     kicked: bool = Field(default=False, exclude_if=lambda value: not value)
+    cast_with: str | None = Field(default=None, exclude_if=lambda value: value is None)
     entered_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
     dealt_damage_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
@@ -720,6 +735,7 @@ class LegacyPlayerView(ProtocolModel):
         default=False, exclude_if=lambda value: not value
     )
     enduring_story: bool = Field(default=False, exclude_if=lambda value: not value)
+    speed: UInt8 = Field(default=0, exclude_if=lambda value: not value)
     combat_mana: Int32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -775,14 +791,13 @@ class LegacyPlayerView(ProtocolModel):
     spells_cast_last_turn: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     extra_turns: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     additional_combats: UInt32 = Field(default=0, exclude_if=lambda value: not value)
-    additional_end_steps: UInt32 = Field(
-        default=0, exclude_if=lambda value: not value
-    )
+    additional_end_steps: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     hexproof: bool = Field(default=False, exclude_if=lambda value: not value)
     no_maximum_hand_size: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
     enduring_story: bool = Field(default=False, exclude_if=lambda value: not value)
+    speed: UInt8 = Field(default=0, exclude_if=lambda value: not value)
     effects: list[ContinuousEffectView] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
@@ -867,6 +882,7 @@ class PlayerControlView(ProtocolModel):
 class CombatView(ProtocolModel):
     player_index: UInt32
     attackers: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    followed_by_main: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 class ScheduleView(ProtocolModel):

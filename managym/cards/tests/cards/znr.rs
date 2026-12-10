@@ -490,7 +490,7 @@ fn gnarlid_colony_copies_its_kicker_on_the_stack_but_not_on_the_battlefield() {
     let colony = move_to_hand(&mut s, "Gnarlid Colony");
     let copy = move_to_hand(&mut s, "Counterspell");
     s.game_mut().state[copy].spell_effects = vec![Effect::CopySpell {
-        what: ObjectSelector::Target(TargetSpec::spell()),
+        what: ObjectSelector::target(TargetSpec::spell()),
         exceptions: vec![],
         targets: CopyTargets::MayChooseNew,
     }];
@@ -601,13 +601,7 @@ fn glasspool_chosen_name_matches_only_the_face_cast_or_played() {
         // Their different life gains identify which face matched.
         for (condition, amount) in [
             (TriggerCondition::casts(Actor::You, named.clone()), 1),
-            (
-                TriggerCondition::PlaysLand {
-                    who: Actor::You,
-                    predicate: named,
-                },
-                2,
-            ),
+            (TriggerCondition::plays_land(Actor::You, named), 2),
         ] {
             inject_ability(
                 &mut s,

@@ -16,7 +16,6 @@ from unittest.mock import Mock, patch
 from etude.experiment import observe
 from etude.train.state import read_state
 import numpy as np
-from pydantic import ValidationError
 import pytest
 import torch
 from torch.nn.attention import SDPBackend, sdpa_kernel
@@ -26,21 +25,24 @@ from manabot.backends.torch import learner as torch_learner
 from manabot.backends.torch.arrays import array_fields, on_device
 from manabot.backends.torch.checkpoint import TorchBackend
 from manabot.backends.torch.collection import CollectionScope, CollectionSession
+from manabot.backends.torch.compile import eager_forward
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.precision import forward_precision
 from manabot.backends.torch.rl import policy_logs
 from manabot.backends.torch.rollout import AdmittedRollout
+from manabot.backends.torch.runtime import create_scene_policy
 from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
 from manabot.infra.config import ModelConfig, RewardConfig
 from manabot.infra.identity import file_sha256
 from manabot.infra.profiler import Profiler
+from manabot.policy.checkpoint import LEARNER_KIND, read_safetensors
 from manabot.recipes import tla_trophy
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.recipes.tla_trophy_pools import POOLS, corpus_input, corpus_path
 from manabot.scene import rows as scene_rows
-from manabot.scene.config import Encoder, SceneConfig
+from manabot.scene.config import Backbone, Encoder, SceneConfig
 from manabot.scene.input import (
     JaggedPrograms,
     PreparedScene,
@@ -49,7 +51,7 @@ from manabot.scene.input import (
 )
 from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
-from manabot.training.loops.self_play import CLOCKS, SelfPlay, root_match, self_play
+from manabot.training.loops.self_play import SelfPlay, root_match, self_play
 from manabot.training.rollout.collection import close_collector, collect, open_collector
 from manabot.training.rollout.numerics import SampledRows
 from manabot.training.state import game_errors
@@ -68,7 +70,7 @@ import managym
 from managym._managym import _PackedScenes, _Scene, _scene
 from managym.recording import GameRecord
 from tests.fixtures.scene_nodes import reordered_opt_rows
-from tests.fixtures.training_records import recording
+from tests.fixtures.self_play import attempt, latest, same_arrays, train
 from tests.model.scene_reference import ProgramRanges
 from tests.training.test_tla_trophy_recipe import fixture_pools
 from tests.training.test_two_seat_learning import _agent, _collector
@@ -79,50 +81,103 @@ PARITY_REGROUP = (13, 3, 8, 1, 15)
 BF16_KERNEL_VALUE_ATOL = 1e-2
 
 
-@pytest.mark.parametrize("card_frames", [False, True])
-@pytest.mark.parametrize("encoder", ["gru", "transformer"])
-def test_scene_publishes_and_resumes_without_learner_milestones(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, card_frames: bool, encoder: Encoder
+@pytest.mark.parametrize(
+    ("card_frames", "encoder", "separate_critic_clip"),
+    [
+        (False, "gru", False),
+        (True, "gru", False),
+        (False, "transformer", False),
+        (True, "transformer", False),
+        pytest.param(False, "transformer", True, id="swiglu-separate-critic-clip"),
+    ],
+)
+def test_scene_publishes_and_forks_from_learner_milestones(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    card_frames: bool,
+    encoder: Encoder,
+    separate_critic_clip: bool,
 ) -> None:
     base = gray_ogre_self_play(horizon=4)
     assert base.checkpoint_learner is True
+    max_grad_norm = 1e-6 if separate_critic_clip else 0.267
     values = base.model_dump(exclude={"checkpoint_learner", "model"}) | {
-        "scene": SceneConfig(16, 2, depth=1, encoder=encoder, card_frames=card_frames),
-        "learning": DampedPolicyLearning(gradient="damped_policy", ema=0.999),
+        "scene": SceneConfig(
+            16,
+            2,
+            depth=1,
+            encoder=encoder,
+            card_frames=card_frames,
+            backbone="rmsnorm_swiglu" if separate_critic_clip else "layernorm_relu",
+        ),
+        "learning": DampedPolicyLearning(
+            gradient="damped_policy",
+            min_advantage=0,
+            separate_critic_clip=separate_critic_clip,
+            max_grad_norm=max_grad_norm,
+        ),
+        "workers": 1,
         "transitions": 4,
         "checkpoint_every": 1,
     }
-    with pytest.raises(ValidationError, match="Scene has no fork reader"):
-        SelfPlay.model_validate(values | {"checkpoint_learner": True})
     settings = SelfPlay.model_validate(values)
     dumped = settings.model_dump()
-    assert dumped["checkpoint_learner"] is False
+    assert dumped["checkpoint_learner"] is True
     assert dumped["model"] is None
+    assert dumped["learning"]["separate_critic_clip"] is separate_critic_clip
     recorded = resolved_settings(settings)
     assert "model" not in recorded and recorded["scene"] is not None
+    assert recorded["learning"]["separate_critic_clip"] is separate_critic_clip
 
-    out = tmp_path / "out"
-    monkeypatch.setenv("ETUDE_OUT", str(out))
-    record = partial(
-        recording,
-        experiment="test",
-        run="scene",
-        clocks=CLOCKS,
-        directory=tmp_path / "track",
-    )
+    monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
     for update in (1, 2):
-        with record(resume=update > 1) as run:
+        with (
+            attempt(tmp_path, resume=update > 1) as run,
+            patch.object(run, "log", wraps=run.log) as log,
+        ):
             policy = self_play(settings, run, updates=update)
+        if update == 1 and separate_critic_clip:
+            [sample] = [
+                call.args[0]
+                for call in log.call_args_list
+                if call.args and "numerical/gradient_norm_after" in call.args[0]
+            ]
+            assert sample["numerical/gradient_norm_critic_readout"] > max_grad_norm
+            assert sample["numerical/gradient_norm_before"] > max_grad_norm
+            assert sample["numerical/gradient_norm_after"] / max_grad_norm == (
+                pytest.approx(2**0.5, rel=0.01)
+            )
         assert policy.name == f"{update:08d}-ema.safetensors" and policy.is_file()
         raw = policy.with_name(f"{update:08d}-raw.safetensors")
         restored, space = TorchBackend().load_policy(raw)
         assert isinstance(restored, ScenePolicy)
-        assert restored.config.encoder == encoder
+        assert restored.config == settings.scene
         assert isinstance(space, SceneSpace) and space.card_frames is card_frames
-        assert not list(policy.parent.glob("*-learner.safetensors"))
-        saved = read_state(out / "state")
-        assert saved is not None and saved.record.at["updates"] == update
+        milestone = policy.with_name(f"{update:08d}-learner.safetensors")
+        arrays, header = read_safetensors(milestone)
+        policy_record = json.loads(header["policy"])
+        assert header["kind"] == LEARNER_KIND
+        assert {"model", "scene"}.isdisjoint(header)
+        assert json.loads(policy_record["policy_input"]) == "scene"
+        assert arrays["adam/step"].item() > 0
+        assert (
+            arrays["adam/step"].item()
+            == json.loads(policy_record["bc"])["counts"]["optimizer_updates"]
+        )
+        saved = latest(tmp_path)
+        assert saved.record.at["updates"] == update
         assert (saved.path / "learner.safetensors").is_file()
+
+    first = tmp_path / "out/policies/00000001-learner.safetensors"
+    fork = train(
+        tmp_path / "fork", settings.model_copy(update={"pretrained": first}), updates=1
+    )
+    expected, parent_header = read_safetensors(first)
+    initial, fork_header = read_safetensors(
+        fork.with_name("00000000-learner.safetensors")
+    )
+    same_arrays(expected, initial)
+    assert fork_header["param_steps"] == parent_header["param_steps"]
 
 
 def _parity_rows(*, card_frames: bool = False) -> tuple[SceneRows, SceneRows]:
@@ -240,6 +295,15 @@ def test_blackwell_scene_study_parity(
         pytest.param(SceneConfig(384, 6, 4, "gru"), id="w384l4-gru"),
         pytest.param(SceneConfig(384, 6, 8, "gru"), id="w384l8-gru"),
         pytest.param(SceneConfig(384, 6, 8, "transformer"), id="w384l8-transformer"),
+        pytest.param(
+            SceneConfig(256, 4, 8, "transformer", program_depth=4), id="w256l8-p4"
+        ),
+        pytest.param(
+            SceneConfig(384, 6, 8, "transformer", program_depth=4), id="w384l8-p4"
+        ),
+        pytest.param(
+            SceneConfig(384, 6, 8, "transformer", program_depth=6), id="w384l8-p6"
+        ),
     ],
 )
 @pytest.mark.parametrize(("device", "precision", "atol"), PARITY_DEVICES)
@@ -254,15 +318,66 @@ def test_scene_collection_and_learner_agree_at_training_sizes(
     backend = TorchBackend()
     with backend.runtime.scoped(1, precision, device):
         torch.manual_seed(609)
-        model = ScenePolicy(
-            scene.width,
-            scene.heads,
-            depth=scene.depth,
-            encoder=scene.encoder,
-            card_frames=scene.card_frames,
-        )
+        model = create_scene_policy(SceneSpace(card_frames=scene.card_frames), scene)
         _assert_collection_learner_parity(
             backend, model, device, precision, atol, monkeypatch, tmp_path
+        )
+
+
+@pytest.mark.parametrize("backbone", ["layernorm_relu", "rmsnorm_swiglu"])
+@pytest.mark.parametrize(
+    ("width", "heads", "depth", "device", "precision", "atol"),
+    [
+        (64, 4, 2, *PARITY_DEVICES[0]),
+        pytest.param(
+            256,
+            4,
+            8,
+            "cuda",
+            "bf16",
+            2e-3,
+            marks=PARITY_DEVICES[1].marks,
+        ),
+        pytest.param(
+            384,
+            6,
+            8,
+            "cuda",
+            "bf16",
+            2e-3,
+            marks=PARITY_DEVICES[1].marks,
+        ),
+    ],
+)
+def test_stabilized_scene_collection_learner_parity(
+    width: int,
+    heads: int,
+    depth: int,
+    device: str,
+    precision: Precision,
+    atol: float,
+    backbone: Backbone,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    scene = SceneConfig(
+        width, heads, depth, program_depth=4, mlp_mult=4, backbone=backbone
+    )
+    backend = TorchBackend()
+    with backend.runtime.scoped(1, precision, device):
+        torch.manual_seed(609)
+        model = create_scene_policy(SceneSpace(), scene)
+        _assert_collection_learner_parity(
+            backend,
+            model,
+            device,
+            precision,
+            atol,
+            monkeypatch,
+            tmp_path,
+            regroup=PARITY_REGROUP,
+            bf16_full_value_atol=atol,
+            require_compiled=device == "cuda",
         )
 
 
@@ -278,6 +393,7 @@ def assert_grouping_parity(
     regroup: tuple[int, ...] = (),
     cache_split: bool = False,
     different_kernel: bool = False,
+    bf16_value_atol: float = BF16_KERNEL_VALUE_ATOL,
 ) -> None:
     """Compare corresponding legal offers and scalar values in learner row order."""
     collector_logs = torch.from_numpy(sampled.log_probabilities)
@@ -299,7 +415,7 @@ def assert_grouping_parity(
     # run a different GEMM batch shape than the learner's full minibatch.
     # Compiled collection also changes kernels even when the batch is identical.
     value_atol = (
-        BF16_KERNEL_VALUE_ATOL
+        bf16_value_atol
         if precision == "bf16" and (regroup or cache_split or different_kernel)
         else atol
     )
@@ -353,6 +469,70 @@ def report_critic_roundoff[T](
     )
 
 
+# Under BF16 autocast, eager and compiled program tokens differed by up to
+# 0.009 on Blackwell at widths 160, 256 and 384.
+PROGRAM_TOKEN_ATOL = 2e-2
+
+
+def _assert_compiled_programs(
+    collection: CollectionScope, rows: SceneRows, *, label: str, atol: float
+) -> None:
+    """Compare collection tokens and learner gradients on the same program table."""
+    inference = collection.inference
+    assert isinstance(inference, SceneInference)
+    model = inference.policy
+    assert inference.compiled and model._compile_programs
+    obs = collection._prepare(rows)
+    assert isinstance(obs, PreparedScene)
+    table = obs.programs
+    assert isinstance(table.schedule, JaggedPrograms)
+    watched = {"words": model.words.weight, "number": model.number.weight}
+    for index in (0, -1):
+        watched[f"transformer[{index}].qkv"] = model.transformer[index].qkv.weight
+
+    def encode(*, learner: bool) -> dict[str, torch.Tensor]:
+        with forward_precision(collection.session.precision, collection.session.device):
+            tokens = model.encode_program_tokens(table, compiled=not learner)
+        outputs = {"tokens": tokens.detach()}
+        if learner:
+            grads = torch.autograd.grad(
+                tokens.float().square().mean(), tuple(watched.values())
+            )
+            outputs.update(zip(watched, grads, strict=True))
+        return outputs
+
+    for learner in (False, True):
+        with (
+            torch.set_grad_enabled(learner),
+            patch.object(
+                model,
+                "_run_compiled_program_tokens",
+                wraps=model._run_compiled_program_tokens,
+            ) as taken,
+        ):
+            compiled = encode(learner=learner)
+            taken.assert_called_once()
+            taken.reset_mock()
+            with eager_forward():
+                eager = encode(learner=learner)
+            taken.assert_not_called()
+        path = "learner" if learner else "collection"
+        for name, tensor in compiled.items():
+            actual, expected = tensor.float(), eager[name].float()
+            metric = f"{label} {path} {name}"
+            print(
+                f"{metric} max error={(actual - expected).abs().max().item():.8g}",
+                flush=True,
+            )
+            assert actual.isfinite().all(), f"{metric} not finite"
+            torch.testing.assert_close(
+                actual,
+                expected,
+                atol=PROGRAM_TOKEN_ATOL if name == "tokens" else atol,
+                rtol=0,
+            )
+
+
 @torch.no_grad()
 def _assert_compiled_board(
     collection: CollectionScope, rows: SceneRows, *, label: str, atol: float
@@ -360,7 +540,7 @@ def _assert_compiled_board(
     """Compare both board scorers on identical collection programs and graph tensors."""
     inference = collection.inference
     assert isinstance(inference, SceneInference)
-    if not inference.compile_board:
+    if not inference.compiled:
         return
     obs = collection._prepare(rows)
     assert isinstance(obs, PreparedScene)
@@ -422,6 +602,8 @@ def _assert_collection_learner_parity(
     tmp_path: Path,
     *,
     regroup: tuple[int, ...] = (),
+    bf16_full_value_atol: float = BF16_KERNEL_VALUE_ATOL,
+    require_compiled: bool = False,
 ) -> None:
     encoder = model.config.encoder
     card_frames = model.config.card_frames
@@ -479,16 +661,31 @@ def _assert_collection_learner_parity(
                 collected["warm"] = collection.sample(rows, Profiler())
             encode.assert_not_called()
             compiled = scorer.called
-            assert compiled == inference.compile_board
+            assert compiled == inference.compiled
+            if require_compiled:
+                assert compiled, "CUDA parity must exercise compiled collection"
             _assert_compiled_board(collection, rows, label=f"{label} warm", atol=atol)
+            if compiled and encoder == "transformer":
+                _assert_compiled_programs(
+                    collection, rows, label=f"{label} warm", atol=atol
+                )
         admitted = on_device(model.prepare_admitted(rows), device)
         assert isinstance(admitted, PreparedScene)
         if encoder == "transformer":
             schedule = admitted.programs.schedule
             assert isinstance(schedule, JaggedPrograms)
             assert len(set(schedule.lengths)) > 1
-        with learner.forward_precision():
+        with (
+            learner.forward_precision(),
+            patch.object(
+                model,
+                "_run_compiled_program_tokens",
+                wraps=model._run_compiled_program_tokens,
+            ) as learner_programs,
+        ):
             logits, values = model.forward_distribution(admitted)
+        if compiled and encoder == "transformer":
+            assert learner_programs.called, "learner forward left compiled programs"
         logs = policy_logs(logits.float(), admitted.legal, check_numerics=True)
         values = values.float()
         label = (
@@ -506,6 +703,7 @@ def _assert_collection_learner_parity(
                 precision=precision,
                 cache_split=cache != "cold",
                 different_kernel=compiled,
+                bf16_value_atol=bf16_full_value_atol,
             )
         if regrouped is not None:
             with learner.forward_precision():

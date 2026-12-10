@@ -2,6 +2,7 @@
 //! Quiet placement has no past rules events. Unseen cards form one seeded
 //! completion of the deck rosters, not a claim about the referee's deal.
 
+use super::history_reads::PlayerHistoryFact;
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
@@ -610,7 +611,9 @@ impl Game {
                 }
                 if card.attacked_this_turn {
                     game.state.turn.record_attack(object);
-                    game.state.turn_history_mut(controller).attacked = true;
+                    game.state
+                        .record_player(controller, PlayerHistoryFact::Attacked)
+                        .attacked = true;
                 }
                 if card.entered_this_turn {
                     game.state.record_entered(object, controller);
@@ -618,7 +621,9 @@ impl Game {
                         .definition(game.state[object].definition_id)
                         .is_some_and(|definition| definition.printed.types.is_land())
                     {
-                        game.state.turn_history_mut(controller).land_entered = true;
+                        game.state
+                            .record_player(controller, PlayerHistoryFact::LandEntered)
+                            .land_entered = true;
                     }
                 }
                 Some(id)
@@ -749,6 +754,7 @@ impl Game {
         }
         game.refresh_control();
         game.sync_enduring_story();
+        game.sync_start_your_engines();
 
         if method == "chooseSpellAbilityToPlay" {
             for (index, option) in options.iter().enumerate() {
@@ -974,7 +980,14 @@ impl Game {
         looked: &[ObjectId],
         method: &str,
     ) -> Result<(), AgentError> {
-        let history = self.state.turn_history_mut(player);
+        let history = self.state.record_players(
+            player,
+            &[
+                PlayerHistoryFact::CardsDrawn,
+                PlayerHistoryFact::LifeLost,
+                PlayerHistoryFact::LifeGained,
+            ],
+        );
         history.cards_drawn = wire.cards_drawn;
         history.life_lost = wire.life_lost;
         history.life_gained = wire.life_gained;
@@ -1292,6 +1305,7 @@ impl Game {
                         target_divisions: Vec::new(),
                         kicked: announced.kicked,
                         x,
+                        replicate: 0,
                         chosen_modes: announced.modes.clone(),
                         spent: Default::default(),
                         extra_entry_counters: None,
@@ -1340,15 +1354,15 @@ impl Game {
                         source_transforms: 0,
                         id,
                         controller,
-                        source_identity: AbilitySource::exact(source),
+                        source_identity: Some(AbilitySource::exact(source)),
                         source_lki: None,
-                        source_definition_id,
+                        source_definition_id: Some(source_definition_id),
                         ability_index: index.unwrap_or_default(),
                         targets,
                         target_req_indices,
                         target_divisions: Vec::new(),
                         context: None,
-                        departed_spell: None,
+                        departed: None,
                         player: None,
                         kicked: announced.kicked,
                         x: i32::from(x),
@@ -1444,7 +1458,13 @@ impl Game {
                     .attackers_to_declare = eligible;
                 self.state
                     .next_declarer(DeclarationKind::Attackers)
-                    .map(|attacker| self.declare_attacker_action_space(viewer, attacker))
+                    .map(|attacker| {
+                        self.declare_attacker_action_space(
+                            viewer,
+                            attacker,
+                            &mut Default::default(),
+                        )
+                    })
             }
             "declareBlockers" => {
                 if self.active_player() == viewer
@@ -1536,6 +1556,8 @@ impl Game {
                             look: None,
                             candidates: looked,
                             selected: Vec::new(),
+                            max_total_mana_value: None,
+                            slots: None,
                             min,
                             max,
                             may: false,

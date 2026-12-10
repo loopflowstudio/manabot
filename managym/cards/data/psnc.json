@@ -1,0 +1,41 @@
+[
+  {
+    "key": "psnc.giada_font_of_hope",
+    "scryfall_id": "8ced9f9b-2d20-41ed-90ff-5b37959a0b3b",
+    "name": "Giada, Font of Hope",
+    "mana_cost": "{1}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Angel"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying", "vigilance"],
+    "mana_abilities": [
+      {
+        "mana": {
+          "mana": "",
+          "classes": [[{"restriction": {"Only": [{"Spell": {"subtype": "Angel"}}]}}, "{W}"]]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": {"Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Angel"}}},
+        "kind": "plus_one_plus_one",
+        "count": {
+          "value": "Objects",
+          "of": {
+            "select": "Each",
+            "clause": {
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "subtype": "Angel"
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Flying, vigilance\nEach other Angel you control enters with an additional +1/+1 counter on it for each Angel you already control.\n{T}: Add {W}. Spend this mana only to cast an Angel spell."
+  }
+]

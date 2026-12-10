@@ -8,8 +8,74 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    // `Targets` is a unit variant and spells declare targets in their effects.
+    (Structure, "/ObjectSelector::Targets", None),
+    (Field, "targeting", None),
+    (Variant, "Toward::WebSlinging", Some("Toward::Alternative")),
+    (
+        Structure,
+        "/Toward::WebSlinging",
+        Some("/Toward::Alternative"),
+    ),
+    // Prefer the common "you" row when a writer predates Players.
+    (
+        Variant,
+        "ObjectSelector::You",
+        Some("ObjectSelector::Players"),
+    ),
+    (
+        Variant,
+        "ObjectSelector::TriggeringPlayer",
+        Some("ObjectSelector::Players"),
+    ),
+    // Prefer the common target-player row when a writer predates ZoneOf.
+    (
+        Variant,
+        "ObjectSelector::TargetPlayersZone",
+        Some("ObjectSelector::ZoneOf"),
+    ),
+    (
+        Structure,
+        "/ObjectSelector::TargetPlayersZone",
+        Some("/ObjectSelector::ZoneOf"),
+    ),
+    (
+        Variant,
+        "ObjectSelector::ClausePlayersZone",
+        Some("ObjectSelector::ZoneOf"),
+    ),
+    (
+        Structure,
+        "/ObjectSelector::ClausePlayersZone",
+        Some("/ObjectSelector::ZoneOf"),
+    ),
+    (
+        Variant,
+        "Effect::DealDamageToPlayer",
+        Some("Effect::DealDamage"),
+    ),
+    (
+        Structure,
+        "/Effect::DealDamageToPlayer",
+        Some("/Effect::DealDamage"),
+    ),
+    (
+        Variant,
+        "Effect::GivePlayerCounters",
+        Some("Effect::PutCounters"),
+    ),
+    (
+        Structure,
+        "/Effect::GivePlayerCounters",
+        Some("/Effect::PutCounters"),
+    ),
     // Static restrictions already learned their own tokens. Their resolved
     // effect records keep their existing Modification::* keys.
+    (
+        Variant,
+        "LinkedChooser::TargetPlayer",
+        Some("LinkedChooser::Owner"),
+    ),
     (Variant, "Modification::CantBeBlocked", None),
     (Variant, "Modification::CantBlock", None),
     (Variant, "Modification::DoesntUntap", None),
@@ -32,6 +98,8 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/Modification::MultiplyTokens", None),
     (Variant, "Modification::EntersWithCounters", None),
     (Structure, "/Modification::EntersWithCounters", None),
+    (Variant, "LeaveStack::AdventureExile", None),
+    (Structure, "/LeaveStack::AdventureExile", None),
     (Variant, "ReplacementEffect::PreventCombatDamage", None),
     (Structure, "/ReplacementEffect::PreventCombatDamage", None),
     // PlayerHas keeps the former controller rule, and also carries other seats.
@@ -64,6 +132,11 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     ),
     (
         Variant,
+        "StaticAbility::CantLoseAndOpponentsCantWin",
+        Some("Modification::CantLoseAndOpponentsCantWin"),
+    ),
+    (
+        Variant,
         "StaticAbility::OpponentsCastOnlyFromHand",
         Some("Modification::CastOnlyFromHand"),
     ),
@@ -84,6 +157,38 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "ProhibitedAction::CastOrActivateNonmana",
         Some("Modification::CantCastOrActivateNonmana"),
     ),
+    (
+        Variant,
+        "StaticAbility::FirstCoinFlipWins",
+        Some("Modification::FirstCoinFlipWins"),
+    ),
+    (
+        Variant,
+        "StaticAbility::ReuseExhaustOnceEachTurn",
+        Some("Modification::ReuseExhaustOnceEachTurn"),
+    ),
+    (
+        Variant,
+        "StaticAbility::ExtraPowerUpActivation",
+        Some("Modification::ExtraPowerUpActivation"),
+    ),
+    (
+        Variant,
+        "StaticAbility::OpponentsRevealHands",
+        Some("Modification::SeesOpponentsHands"),
+    ),
+    (
+        Variant,
+        "StaticAbility::PayLifeForMana",
+        Some("Modification::PayLifeForMana"),
+    ),
+    (Structure, "/StaticAbility::PayLifeForMana", None),
+    (
+        Variant,
+        "StaticAbility::SpendAnyManaToCast",
+        Some("Modification::SpendAnyManaToCast"),
+    ),
+    (Structure, "/StaticAbility::SpendAnyManaToCast", None),
     (Variant, "StaticAbility::AdditionalLandPlayEachPlayer", None),
     (Variant, "StaticAbility::CantCast", None),
     (Structure, "/StaticAbility::CantCast", None),
@@ -97,6 +202,26 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     ),
     (Field, "action", None),
     (Variant, "Modification::CantBeCountered", None),
+    // Printed play permissions now carry the keyword in their rules program.
+    (
+        Variant,
+        "StaticAbility::Flashback",
+        Some("PlayKeyword::Flashback"),
+    ),
+    (Structure, "/StaticAbility::Flashback", None),
+    (Field, "extra", None),
+    (
+        Variant,
+        "StaticAbility::Disturb",
+        Some("PlayKeyword::Disturb"),
+    ),
+    (Structure, "/StaticAbility::Disturb", None),
+    (
+        Variant,
+        "StaticAbility::Mayhem",
+        Some("PlayKeyword::Mayhem"),
+    ),
+    (Structure, "/StaticAbility::Mayhem", None),
     (Variant, "CastFrom::Exiled", Some("CastFrom::Objects")),
     (Structure, "/CastFrom::Exiled", Some("/CastFrom::Objects")),
     (
@@ -900,6 +1025,11 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/AdditionalCost::ForageOr", None),
     (Variant, "AdditionalCost::RequiredWaterbend", None),
     (Structure, "/AdditionalCost::RequiredWaterbend", None),
+    // Optional waterbend and teamwork are `AdditionalCost::Optional` payments.
+    (Variant, "AdditionalCost::Waterbend", None),
+    (Structure, "/AdditionalCost::Waterbend", None),
+    (Variant, "AdditionalCost::Teamwork", None),
+    (Structure, "/AdditionalCost::Teamwork", None),
     (Variant, "AdditionalCost::Discard", None),
     (Field, "or_mana", None),
     // Player damage uses the committed noncombat-damage count in turn history.
@@ -983,6 +1113,81 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "StaticAbility::PlayExiledWithSource", None),
     (Variant, "StaticAbility::PlayGraveyardByPermanentType", None),
     (Variant, "StaticAbility::GraveyardSpellsHaveFlashback", None),
+    // Convoke, improvise and delve left `AdditionalCost` for
+    // `mana_assists`; the grant split into `SpellsHaveAssist` and
+    // `SpellsHaveAlternative`.
+    (Variant, "AdditionalCost::Convoke", None),
+    (Structure, "/AdditionalCost::Convoke", None),
+    (Variant, "AdditionalCost::Improvise", None),
+    (Structure, "/AdditionalCost::Improvise", None),
+    (Variant, "AdditionalCost::Delve", None),
+    (Structure, "/AdditionalCost::Delve", None),
+    (Variant, "StaticAbility::SpellsHave", None),
+    (Structure, "/StaticAbility::SpellsHave", None),
+    // Alternative costs left `AdditionalCost` for `AlternativeCost`; the
+    // runtime cast slot renamed `AlternativeCost` to `CastAlternative`.
+    (
+        Variant,
+        "AdditionalCost::Evoke",
+        Some("AlternativeCost::Evoke"),
+    ),
+    (
+        Structure,
+        "/AdditionalCost::Evoke",
+        Some("/AlternativeCost::Evoke"),
+    ),
+    (
+        Variant,
+        "AdditionalCost::Sneak",
+        Some("AlternativeCost::Sneak"),
+    ),
+    (
+        Structure,
+        "/AdditionalCost::Sneak",
+        Some("/AlternativeCost::Sneak"),
+    ),
+    (
+        Variant,
+        "AdditionalCost::WebSlinging",
+        Some("AlternativeCost::WebSlinging"),
+    ),
+    (
+        Structure,
+        "/AdditionalCost::WebSlinging",
+        Some("/AlternativeCost::WebSlinging"),
+    ),
+    (
+        Variant,
+        "AdditionalCost::Cleave",
+        Some("AlternativeCost::Cleave"),
+    ),
+    (
+        Structure,
+        "/AdditionalCost::Cleave",
+        Some("/AlternativeCost::Cleave"),
+    ),
+    (Variant, "AdditionalCost::AlternativeMana", None),
+    (Structure, "/AdditionalCost::AlternativeMana", None),
+    (Variant, "AdditionalCost::ExileFromHandAlternative", None),
+    (Structure, "/AdditionalCost::ExileFromHandAlternative", None),
+    (Field, "not_your_turn", None),
+    (
+        Variant,
+        "AlternativeCost::Free",
+        Some("CastAlternative::Free"),
+    ),
+    (
+        Variant,
+        "AlternativeCost::Permission",
+        Some("CastAlternative::Permission"),
+    ),
+    (
+        Variant,
+        "AlternativeCost::Warp",
+        Some("CastAlternative::Warp"),
+    ),
+    (Variant, "AlternativeCost::AlternativeMana", None),
+    (Variant, "AlternativeCost::ExileFromHand", None),
     (Variant, "StaticAbility::CastFromHandWithoutManaCost", None),
     (
         Structure,
@@ -1038,6 +1243,28 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "/Modification::ModifyMaxHandSize",
         Some("/Modification::MaxHandSize"),
     ),
+    (Variant, "Modification::PhasedOut", Some("Effect::PhaseOut")),
+    (Variant, "Modification::ClassLevel", None),
+    (Structure, "/Modification::ClassLevel", None),
+    (Variant, "Modification::Harnessed", None),
+    (Variant, "Modification::Suspected", None),
+    (Variant, "Modification::Prepared", None),
+    (Variant, "Modification::ModeChosen", None),
+    (Structure, "/Modification::ModeChosen", None),
+    // Crewing and saddling share one trigger.
+    (
+        Variant,
+        "TriggerCondition::Crews",
+        Some("TriggerCondition::CrewsOrSaddles"),
+    ),
+    (
+        Structure,
+        "/TriggerCondition::Crews",
+        Some("/TriggerCondition::CrewsOrSaddles"),
+    ),
+    // `CastChoices.alternative` carries the web-slinging choice.
+    (Field, "web_slinging", None),
+    (Field, "web_slinging_index", None),
 ];
 
 pub const RECORDS: &[(&str, &str, Option<&str>)] = &[
@@ -1104,6 +1331,12 @@ pub const RECORDS: &[(&str, &str, Option<&str>)] = &[
     ("name", "Treasure", Some("Treasure Token")),
     ("name", "Villain", Some("Villain Token")),
     ("name", "Zombie", Some("Zombie Token")),
+    ("token", "Modification::PhasedOut", None),
+    ("token", "Modification::ClassLevel", None),
+    ("token", "Modification::Harnessed", None),
+    ("token", "Modification::Suspected", None),
+    ("token", "Modification::Prepared", None),
+    ("token", "Modification::ModeChosen", None),
 ];
 
 // MTG-504, pre-0.3.0. These symbols also had synthetic record-name keys.
@@ -1624,6 +1857,93 @@ mod tests {
     }
 
     #[test]
+    fn waterbend_and_teamwork_additional_costs_retire_into_optional_payments() {
+        for old in [
+            "AdditionalCost::Waterbend",
+            "/AdditionalCost::Waterbend",
+            "AdditionalCost::Teamwork",
+            "/AdditionalCost::Teamwork",
+        ] {
+            let kind = if old.starts_with('/') {
+                Structure
+            } else {
+                Variant
+            };
+            assert!(
+                token_renames().any(|entry| entry == (kind, old, None)),
+                "{old}"
+            );
+            assert!(
+                !PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))),
+                "{old}"
+            );
+        }
+    }
+
+    #[test]
+    fn player_effect_tokens_fold_into_the_live_mixed_recipient_verbs() {
+        for (kind, old, new) in [
+            (Variant, "Effect::DealDamageToPlayer", "Effect::DealDamage"),
+            (
+                Structure,
+                "/Effect::DealDamageToPlayer",
+                "/Effect::DealDamage",
+            ),
+            (Variant, "Effect::GivePlayerCounters", "Effect::PutCounters"),
+            (
+                Structure,
+                "/Effect::GivePlayerCounters",
+                "/Effect::PutCounters",
+            ),
+        ] {
+            assert!(token_renames().any(|entry| entry == (kind, old, Some(new))));
+            assert!(!PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))));
+        }
+    }
+
+    #[test]
+    fn folded_player_selectors_retire_to_players_in_preference_order() {
+        let successor = "ObjectSelector::Players";
+        let predecessors: Vec<_> = token_renames()
+            .filter_map(|(kind, name, new)| (new == Some(successor)).then_some((kind, name)))
+            .collect();
+        assert_eq!(
+            predecessors,
+            [
+                (Variant, "ObjectSelector::You"),
+                (Variant, "ObjectSelector::TriggeringPlayer"),
+            ],
+        );
+        for (kind, name) in predecessors {
+            assert!(!PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(name))));
+        }
+    }
+
+    #[test]
+    fn folded_player_zones_retire_to_zone_of_in_preference_order() {
+        let successor = "ObjectSelector::ZoneOf";
+        let predecessors: Vec<_> = token_renames()
+            .filter_map(|(kind, name, new)| (new == Some(successor)).then_some((kind, name)))
+            .collect();
+        assert_eq!(
+            predecessors,
+            [
+                (Variant, "ObjectSelector::TargetPlayersZone"),
+                (Variant, "ObjectSelector::ClausePlayersZone"),
+            ],
+        );
+        for (kind, name) in [
+            (Structure, "/ObjectSelector::TargetPlayersZone"),
+            (Structure, "/ObjectSelector::ClausePlayersZone"),
+        ]
+        .into_iter()
+        .chain(predecessors)
+        {
+            assert!(!PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(name))));
+        }
+    }
+
+    #[test]
     fn folded_restrictions_keep_record_names_and_use_canonical_program_tokens() {
         let records = record_names();
         for rule in crate::state::card::Restriction::ALL {
@@ -1937,5 +2257,82 @@ mod tests {
         assert!(
             token_renames().any(|entry| entry == (Text, "Elf Warrior", Some("Elf Warrior Token")))
         );
+    }
+
+    #[test]
+    fn alternative_cost_tokens_keep_their_checkpoint_dispositions() {
+        for (kind, old, successor) in [
+            (
+                Variant,
+                "AdditionalCost::Evoke",
+                Some("AlternativeCost::Evoke"),
+            ),
+            (
+                Structure,
+                "/AdditionalCost::Evoke",
+                Some("/AlternativeCost::Evoke"),
+            ),
+            (
+                Variant,
+                "AdditionalCost::Sneak",
+                Some("AlternativeCost::Sneak"),
+            ),
+            (
+                Structure,
+                "/AdditionalCost::Sneak",
+                Some("/AlternativeCost::Sneak"),
+            ),
+            (
+                Variant,
+                "AdditionalCost::WebSlinging",
+                Some("AlternativeCost::WebSlinging"),
+            ),
+            (
+                Structure,
+                "/AdditionalCost::WebSlinging",
+                Some("/AlternativeCost::WebSlinging"),
+            ),
+            (
+                Variant,
+                "AdditionalCost::Cleave",
+                Some("AlternativeCost::Cleave"),
+            ),
+            (
+                Structure,
+                "/AdditionalCost::Cleave",
+                Some("/AlternativeCost::Cleave"),
+            ),
+            (Variant, "AdditionalCost::AlternativeMana", None),
+            (Structure, "/AdditionalCost::AlternativeMana", None),
+            (Variant, "AdditionalCost::ExileFromHandAlternative", None),
+            (Structure, "/AdditionalCost::ExileFromHandAlternative", None),
+            (Field, "not_your_turn", None),
+            (
+                Variant,
+                "AlternativeCost::Free",
+                Some("CastAlternative::Free"),
+            ),
+            (
+                Variant,
+                "AlternativeCost::Permission",
+                Some("CastAlternative::Permission"),
+            ),
+            (
+                Variant,
+                "AlternativeCost::Warp",
+                Some("CastAlternative::Warp"),
+            ),
+            (Variant, "AlternativeCost::AlternativeMana", None),
+            (Variant, "AlternativeCost::ExileFromHand", None),
+        ] {
+            assert!(
+                !PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))),
+                "{old}"
+            );
+            assert!(
+                token_renames().any(|entry| entry == (kind, old, successor)),
+                "{old}"
+            );
+        }
     }
 }

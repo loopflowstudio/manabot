@@ -1,6 +1,7 @@
 """Portable Torch policies score the same native decisions on Apple Metal."""
 
-from dataclasses import replace
+from dataclasses import asdict, replace
+import json
 from pathlib import Path
 from unittest.mock import patch
 
@@ -22,11 +23,16 @@ from manabot.eval.agent_loader import load_with_precision, mlx_available
 from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
 from manabot.infra.identity import file_sha256
 from manabot.infra.profiler import Profiler
-from manabot.policy.checkpoint import read_container, read_metadata
+from manabot.policy.checkpoint import (
+    read_container,
+    read_metadata,
+    read_safetensors,
+    write_safetensors,
+)
 from manabot.policy.inference import InferenceLayout, PolicyEvaluator
 from manabot.policy.prepare import V11Prepared
 from manabot.scene.checkpoint import read_scene_checkpoint
-from manabot.scene.config import Encoder
+from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneRows
 from manabot.verify.text_observation import priority_root
 import managym
@@ -44,31 +50,29 @@ def metal() -> None:
 
 @torch.inference_mode()
 @pytest.mark.parametrize(
-    ("encoder", "card_frames", "width", "heads", "depth"),
+    "config",
     [
-        (encoder, frames, 30, 5, 2)
+        SceneConfig(30, 5, 2, encoder=encoder, card_frames=frames)
         for encoder in ("transformer", "gru", "separate-gru")
         for frames in (False, True)
     ]
-    + [("transformer", True, 160, 5, 8)],
+    + [
+        SceneConfig(160, 5, 8, card_frames=True),
+        SceneConfig(64, 2, 2, program_depth=4, mlp_mult=4),
+        SceneConfig(64, 2, 2, program_depth=4, mlp_mult=4, backbone="rmsnorm_swiglu"),
+    ],
 )
 def test_metal_scene_matches_torch_on_native_rows(
     tmp_path: Path,
-    encoder: Encoder,
-    card_frames: bool,
-    width: int,
-    heads: int,
-    depth: int,
+    config: SceneConfig,
 ) -> None:
     from manabot.backends.mlx.checkpoint import MLXBackend
     from manabot.backends.mlx.scene_policy import MLXScenePolicy
 
     torch.manual_seed(609)
-    reference = ScenePolicy(
-        width, heads, depth=depth, encoder=encoder, card_frames=card_frames
-    ).eval()
+    reference = ScenePolicy(**asdict(config)).eval()
     enable_messages(reference)
-    rows = reordered_opt_rows(card_frames=card_frames).select(slice(0, 3))
+    rows = reordered_opt_rows(card_frames=config.card_frames).select(slice(0, 3))
     prepared = reference.prepare(rows, inference=True)
     assert len(set(prepared.graph.node_lengths)) == 2
     assert len(set(rows.action_counts)) == 2
@@ -81,10 +85,26 @@ def test_metal_scene_matches_torch_on_native_rows(
     save_scene_policy(
         reference, reference.observation_space, path, player_configs=None, extra=None
     )
+    if not config.uses_swiglu:
+        # Exercise both historical writer formats through the Metal loader.
+        arrays, metadata = read_safetensors(path)
+        architecture = json.loads(metadata["architecture"])
+        hypers = json.loads(metadata["hypers"])
+        fields = ("backbone",)
+        if config.program_depth == 2 and config.mlp_mult is None:
+            fields += ("program_depth", "mlp_mult")
+        for key in fields:
+            del architecture[key]
+            del hypers["agent_hypers"][key]
+        metadata.update(
+            architecture=json.dumps(architecture), hypers=json.dumps(hypers)
+        )
+        write_safetensors(path, arrays, metadata)
 
     for precision, atol, rtol in (("float32", 1e-4, 1e-4), ("bfloat16", 3e-3, 3e-2)):
         policy, space = MLXBackend(precision).load_policy(path)
         assert isinstance(policy, MLXScenePolicy)
+        assert policy.config == config
         assert space == reference.observation_space
         assert policy.world_binding == read_metadata(path)["world_binding"]
         run = policy.host_forward(Profiler(enabled=False))

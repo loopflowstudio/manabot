@@ -38,14 +38,14 @@ use crate::{
         selection_sampling::VisibleObjects,
     },
     state::{
-        ability::{ContextRead, Effect},
+        ability::{ContextRead, Effect, EffectValue},
         card::CardDefId,
         effect::CopyException,
         game_object::{AttachmentTarget, CopiableValues, ObjectId, ObjectLki, PlayerId, Target},
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
         permanent::EntryChoice,
-        stack_object::{CopiableSpell, SpellLki, StackObject},
+        stack_object::{CopiableSpell, Departed, SpellLki, StackObject},
     },
 };
 
@@ -142,6 +142,8 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "counters removed this way",
     "entering Aura",
     "legal attachment",
+    "life bid passes",
+    "life bid totals",
     "player counter placement",
     "players accepting",
     "revealed cards",
@@ -155,6 +157,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "batch",
     "bind moved",
     "bind moved attacking",
+    "bind moved attacking player",
     "bind result",
     "caller frame",
     "captured activation",
@@ -202,6 +205,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "damaged player",
     "discard from hand",
     "draw",
+    "mill",
     "discards remaining",
     "effect execution",
     "end batch",
@@ -221,6 +225,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "creature type choice",
     "chosen creature type",
     "entry counters",
+    "riot choices remaining",
     "entry modifications",
     "entry choice",
     "chosen on entry",
@@ -276,6 +281,9 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "mana spent",
     "spending option",
     "cost sacrifice",
+    "maximum total mana value",
+    "remaining total mana value",
+    "one card per slot, slots",
     "maximum total power",
     "may copy",
     CHOSEN_MODES,
@@ -546,7 +554,7 @@ impl<'a> Projection<'a> {
         }
     }
 
-    fn retained_target(&mut self, target: Target, departed: Option<&CopiableSpell>) {
+    fn retained_target(&mut self, target: Target, departed: Option<&Departed>) {
         match target {
             Target::Permanent(id) => {
                 if let Some(lki) = self.visible.game.departed_permanent_lki(id) {
@@ -564,8 +572,22 @@ impl<'a> Projection<'a> {
                     .filter(|_| self.first_object_read(object))
                 {
                     self.spell_lki(spell);
-                    if let Some(copy) = departed.filter(|copy| copy.spell.object == object) {
+                    if let Some(copy) = departed
+                        .and_then(Departed::spell)
+                        .filter(|copy| copy.spell.object == object)
+                    {
                         self.copiable_spell(copy);
+                    }
+                }
+            }
+            // A countered or resolved ability keeps its announced targets.
+            Target::StackAbility(_) => {
+                if let Some(Departed::Ability(ability)) = departed.filter(|copy| {
+                    matches!(copy, Departed::Ability(ability) if ability.as_target() == target)
+                }) {
+                    self.division(ability.targets(), ability.target_divisions());
+                    for target in ability.targets() {
+                        self.target("target", *target);
                     }
                 }
             }
@@ -763,7 +785,7 @@ impl<'a> Projection<'a> {
         match completion {
             FrameCompletion::Priority => {}
             FrameCompletion::TurnFaceUp(object) => self.object_id("turn face up", *object),
-            FrameCompletion::Continue | FrameCompletion::PlayLand(_) => {
+            FrameCompletion::Continue | FrameCompletion::PlayLand { .. } => {
                 self.field("return", &"turn action")
             }
             FrameCompletion::EndTurn => {
@@ -858,11 +880,15 @@ impl<'a> Projection<'a> {
                 ability,
                 source_after_cost,
                 cycling,
+                exhaust,
             } => {
                 self.paid_summary();
                 self.field("return", &"paid activation");
                 if *cycling {
                     self.field("cycling", cycling);
+                }
+                if *exhaust {
+                    self.field("exhaust", exhaust);
                 }
                 self.object("activation source", ability.source_object());
                 self.field("controller", &ability.controller);
@@ -905,7 +931,7 @@ impl<'a> Projection<'a> {
 
     fn payment(&mut self, payment: &Payment) -> Result<(), AgentError> {
         match &payment.operation {
-            Operation::Spell { object, cast } => {
+            Operation::Spell { object, cast, .. } => {
                 let spell = self.visible.game.announced_spell(*object)?;
                 self.object_id("paid spell", *object);
                 // Storage keys identify the chosen permission only within the game.
@@ -916,7 +942,6 @@ impl<'a> Projection<'a> {
                     &CastChoices {
                         route: None,
                         x: spell.x,
-                        kicked: spell.kicked,
                         ..*cast
                     },
                 );
@@ -1016,7 +1041,7 @@ impl<'a> Projection<'a> {
             Operation::Activation { .. } => None,
         };
         self.receipt(&payment.receipt, None, || match &payment.operation {
-            Operation::Spell { object, cast } => {
+            Operation::Spell { object, cast, .. } => {
                 let spell = spell.expect("checked announced spell");
                 spell_face(&game.state[*object], cast.profile).is_some_and(|face| {
                     ContextRead::PaidCost
@@ -1316,6 +1341,7 @@ impl<'a> Projection<'a> {
                     player,
                     kind,
                     delta,
+                    ..
                 } => {
                     self.field("player counter placement", &(player, kind, delta));
                     self.note(|| format!("Player {} receives {delta} {kind:?} counters", player.0));
@@ -1327,6 +1353,13 @@ impl<'a> Projection<'a> {
                 ProposedEvent::Draw { player, draw_step } => {
                     self.field("draw", &(player, draw_step));
                     self.summary(|| format!("Pending: player {} draws a card.", player.0));
+                }
+                ProposedEvent::Mill { player, count } => {
+                    self.field("mill", &(player, count));
+                    self.summary(|| {
+                        let noun = if *count == 1 { "card" } else { "cards" };
+                        format!("Pending: player {} mills {count} {noun}.", player.0)
+                    });
                 }
                 ProposedEvent::Connive {
                     conniver,
@@ -1502,6 +1535,9 @@ impl<'a> Projection<'a> {
                     .collect();
                 self.field("applied replacements", &applied);
             }
+            if pending.riot_owed > 0 {
+                self.field("riot choices remaining", &pending.riot_owed);
+            }
             if let Some((kind, count)) = pending.copy_counters {
                 self.field("copy entry counters", &(kind, count));
             }
@@ -1527,8 +1563,15 @@ impl<'a> Projection<'a> {
                 attacking,
             } => {
                 self.field("bind moved", &(shuffle, library_end, reveal));
-                if *attacking {
-                    self.field("bind moved attacking", attacking);
+                match attacking {
+                    None => {}
+                    Some(crate::flow::proposed_event::AttackingDestination::AnyDefender) => {
+                        self.field("bind moved attacking", &true);
+                    }
+                    Some(crate::flow::proposed_event::AttackingDestination::Player(player)) => {
+                        self.field("bind moved attacking", &true);
+                        self.field("bind moved attacking player", player);
+                    }
                 }
                 if let Some((linked_source, returns)) = linked {
                     self.object("linked source", linked_source.creator);
@@ -1579,7 +1622,7 @@ pub(crate) struct ManaSpent {
 }
 
 impl ManaSpent {
-    fn of(spent: &PaymentReceipt) -> Self {
+    pub(crate) fn of(spent: &PaymentReceipt) -> Self {
         Self {
             amounts: spent.amounts(),
             entry_counters: spent.entry_counters(),
@@ -1602,6 +1645,8 @@ pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribut
         How::Discarded => "discarded",
         How::Returned => "returned",
         How::Beheld => "beheld",
+        How::Blighted => "blighted",
+        How::Exerted => "exerted",
     };
     let toward = match paid.toward {
         Toward::Printed => "",
@@ -1612,12 +1657,12 @@ pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribut
         Toward::Convoke => " to convoke",
         Toward::Improvise => " to improvise",
         Toward::Teamwork => " to teamwork",
-        Toward::WebSlinging => " to web-sling",
         Toward::Delve => " to delve",
         Toward::Bargain => " to bargain",
         Toward::Forage => " to forage",
         Toward::GraveyardExile => " from your graveyard",
         Toward::Station => " to station",
+        Toward::LinkedExile => " to be exiled with this",
     };
     let game = visible.game;
     let object = Projection::label(visible.reference(paid.object));
@@ -1832,6 +1877,21 @@ impl Game {
         Ok(())
     }
 
+    pub(crate) fn stack_source_power(&self, object: &StackObject) -> Option<i32> {
+        self.stack_object_reads(object, ContextRead::SourcePower)
+            .then(|| self.permanent_power_or_lki(object.source_object()?))
+            .flatten()
+    }
+
+    pub(crate) fn stack_paid_amount(&self, object: &StackObject) -> Option<(EffectValue, i32)> {
+        let StackObject::ActivatedAbility(ability) = object else {
+            return None;
+        };
+        let amount = ability.effects.iter().find_map(Effect::paid_cost_amount)?;
+        let value = self.paid_cost_value(&amount, ability.controller, &ability.paid);
+        Some((amount, value))
+    }
+
     pub(super) fn stack_object_reads(&self, object: &StackObject, read: ContextRead) -> bool {
         match object {
             StackObject::ActivatedAbility(ability) => read.in_effects(&ability.effects),
@@ -1873,14 +1933,16 @@ fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
     // "The number of soul counters on this artifact" after it was sacrificed
     // to pay the cost: the source's last known information (CR 608.2h).
     if game.stack_object_reads(object, ContextRead::SourceLki) {
-        out.retained_object(object.source_object());
+        if let Some(source) = object.source_object() {
+            out.retained_object(source);
+        }
     }
     if let StackObject::TriggeredAbility(ability) = object {
         if let Some(target) = ability
             .context
             .filter(|_| game.stack_object_reads(object, ContextRead::TriggeringObject))
         {
-            out.retained_target(target, ability.departed_spell.as_deref());
+            out.retained_target(target, ability.departed.as_deref());
         }
     }
     if let StackObject::Spell(spell) = object {
@@ -1895,7 +1957,7 @@ fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
         }
     }
     if let Some(spent) = super::continuation::stack_receipt(object) {
-        out.receipt(spent, Some(object.source_object()), || {
+        out.receipt(spent, object.source_object(), || {
             game.stack_object_reads(object, ContextRead::PaidCost)
         });
     }
@@ -1912,7 +1974,7 @@ fn project_pending_trigger(
         game.pending_trigger_rule(trigger)
             .is_some_and(|rule| rule.reads(ContextRead::TriggeringObject))
     }) {
-        out.retained_target(target, trigger.departed_spell.as_deref());
+        out.retained_target(target, trigger.departed.as_deref());
     }
 }
 
@@ -1961,8 +2023,7 @@ fn project_frame(
     if let Some(target) = effect.context {
         out.retained_target(
             target,
-            game.frame_departed_spell(effect)
-                .map(std::sync::Arc::as_ref),
+            game.frame_departed(effect).map(std::sync::Arc::as_ref),
         );
     }
     if let Some(attached) = effect.attached {
@@ -2114,14 +2175,29 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             min,
             max,
             walk,
+            max_total_mana_value,
+            slots,
             ..
         } => {
+            if let Some(limit) = max_total_mana_value {
+                out.field("maximum total mana value", limit);
+                out.field(
+                    "remaining total mana value",
+                    &game.remaining_selection_mana_value(*limit, selected),
+                );
+            }
+            if let Some(slots) = slots {
+                out.field("one card per slot, slots", &slots.as_ref());
+            }
             if decision.library_look().is_some() {
                 out.object_ids("inspected", pool);
             }
             if let Some(walk) = walk {
                 out.objects("chosen by earlier players", &walk.chosen);
                 out.field("players still to choose", &walk.waiting);
+                if walk.discard_in_place {
+                    out.field("bind result", &EventBinding::ThisWay);
+                }
                 if let Some(limit) = walk.max_total_power {
                     out.field("maximum total power", &limit);
                 }
@@ -2203,12 +2279,19 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             }
         }
         Decision::ChooseEntryValue {
-            question, scope, ..
+            question,
+            scope,
+            bid,
+            ..
         } => {
             if let Some(object) = question.object {
                 out.object_id("entering card", object);
             }
             out.field("entry choice", &(question.kind, scope.start, scope.end));
+            if let Some(bid) = bid {
+                out.field("life bid totals", &bid.totals);
+                out.field("life bid passes", &bid.passes);
+            }
         }
         Decision::OrderReplacement { candidates, .. } => {
             for (index, candidate) in candidates.iter().enumerate() {
@@ -2445,8 +2528,8 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             ..
         } => {
             out.object_id("entering card", *object_id);
-            for id in candidates {
-                out.target("may copy", Target::Permanent(*id));
+            for target in candidates {
+                out.target("may copy", *target);
             }
         }
         Decision::Retarget {
@@ -2713,6 +2796,7 @@ mod tests {
                 },
                 source_after_cost: None,
                 cycling: true,
+                exhaust: false,
             })
             .unwrap();
         });
@@ -3192,7 +3276,11 @@ mod tests {
             player: viewer,
             payment: Box::new(Payment {
                 stage: Default::default(),
-                operation: Operation::Spell { object, cast },
+                operation: Operation::Spell {
+                    object,
+                    cast,
+                    next_spell_costs: Vec::new(),
+                },
                 owed: vec![CostComponent::Mana {
                     cost: ManaCost::parse("{1}"),
                     help: Default::default(),
@@ -3275,7 +3363,7 @@ mod tests {
                 inherited_from: None,
                 id,
                 controller: viewer,
-                source_identity: AbilitySource::exact(object),
+                source_identity: Some(AbilitySource::exact(object)),
                 source_lki: None,
                 source_face: Some(Arc::new(PrintedCharacteristics {
                     abilities: vec![Ability::Triggered {
@@ -3289,7 +3377,7 @@ mod tests {
                     }],
                     ..Default::default()
                 })),
-                source_definition_id: definition,
+                source_definition_id: Some(definition),
                 ability_index: 0,
                 program: false,
                 triggering_amount: 3,
@@ -3299,7 +3387,7 @@ mod tests {
                 target_req_indices: Vec::new(),
                 target_divisions: Vec::new(),
                 context: None,
-                departed_spell: None,
+                departed: None,
                 player: None,
                 kicked: false,
                 x: 0,
@@ -3523,6 +3611,7 @@ mod tests {
                 Effect::Scry { count: 1 },
                 Effect::ExileNamed {
                     name: name.into(),
+                    player: crate::state::ability::PlayerSelector::EachOpponent,
                     count: Some(1),
                 },
             ];
@@ -3587,8 +3676,8 @@ mod tests {
         }
     }
 
-    /// A modal back face entering is not a transformation (CR 712.11,
-    /// 712.14), and each entry form records only its own historical key:
+    /// A modal back face entering is not a transformation (CR 712.9,
+    /// 712.10), and each entry form records only its own historical key:
     /// `manifested`, `transformed`, `modal_back` or the `meld` pair.
     #[test]
     fn an_entry_face_reads_and_records_only_its_own_form() {

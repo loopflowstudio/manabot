@@ -694,9 +694,9 @@ impl Walker {
             },
             spending_loyalty: ctx.player
                 && ctx.followup == Some(ZoneType::Battlefield)
-                && matches!(&ctx.game.pending_choice, Some(PendingChoice::ActivationX { ability, permanent, .. })
+                && matches!(&ctx.game.pending_choice, Some(PendingChoice::ActivationX { ability, source, .. })
                     if ability.loyalty_cost() == Some(LoyaltyCost::MinusX)
-                        && ctx.game.permanent_object(*permanent).is_some_and(|object| ctx.is_card(object))),
+                        && ctx.game.activation_object(*source).is_some_and(|object| ctx.is_card(object))),
         }
     }
 
@@ -733,7 +733,7 @@ impl Deaths {
             wants_creature_deaths: ctx.player && {
                 let deaths = game.state.turn.history[0].creatures_died;
                 ctx.keyed_needs().any(|(key, need)| {
-                    matches!(need, Need::CreatureDeaths(count) if deaths < *count)
+                    matches!(need, Need::CreatureDeaths(count) if u32::from(deaths) < *count)
                         && (ctx.followup == Some(ZoneType::Battlefield) || ctx.in_graveyard(key))
                 })
             },

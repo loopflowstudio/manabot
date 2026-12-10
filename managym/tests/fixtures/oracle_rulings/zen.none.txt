@@ -1,2 +1,3 @@
 zen.day_of_judgment
+zen.spell_pierce
 zen.vampire_nighthawk

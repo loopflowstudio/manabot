@@ -556,7 +556,7 @@ fn cr_115_1a_a_cycling_trigger_targets_independently_of_its_sorcery() {
         condition: TriggerCondition::YouCycleThis,
         intervening_if: None,
         program: vec![Effect::until_end_of_turn(
-            ObjectSelector::Target(TargetSpec::creature()),
+            ObjectSelector::target(TargetSpec::creature()),
             Modification::pump(-1, -1),
         )]
         .into(),
@@ -578,4 +578,53 @@ fn cr_115_1a_a_cycling_trigger_targets_independently_of_its_sorcery() {
     s.assert_zone_size(0, ZoneType::Hand, 0);
     resolve_top(&mut s);
     s.assert_zone_size(0, ZoneType::Hand, 1);
+}
+
+/// CR 602.5b — a use restriction follows the ability, not its position among
+/// the object's abilities.
+#[test]
+#[ignore = "acf673: once-each-turn use is keyed by ability list index"]
+fn cr_602_5b_once_each_turn_survives_an_earlier_grant_ending() {
+    use crate::support::play::{activate, offers_ability, settle};
+    use managym::state::{
+        ability::Effect,
+        card::{ActivatedAbilityDefinition, ActivationRestrictions},
+        effect::{Affected, EffectDuration, Modification},
+        game_object::PlayerId,
+        permanent::CounterKind,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::Charge, 1);
+    let gain = |life: i32| {
+        Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
+            effects: vec![Effect::gain_life(life)],
+            restrictions: ActivationRestrictions::once_each_turn(),
+            ..Default::default()
+        }))
+    };
+    // The earlier grant lasts only while the Ogre has a charge counter.
+    let affected = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [Affected::Object(affected)],
+        gain(1),
+        EffectDuration::WhileAffectedHasCounter(CounterKind::Charge),
+    );
+    until_end_of_turn(&mut s, ogre, gain(2));
+
+    assert!(offers_ability(&mut s, ogre, 1));
+    activate(&mut s, ogre, 1);
+    settle(&mut s);
+    s.assert_life(0, 22);
+    set_counters(&mut s, ogre, CounterKind::Charge, 0);
+
+    assert!(
+        !offers_ability(&mut s, ogre, 0),
+        "the used ability is spent"
+    );
+    until_end_of_turn(&mut s, ogre, gain(3));
+    assert!(offers_ability(&mut s, ogre, 1), "a new ability is unused");
 }

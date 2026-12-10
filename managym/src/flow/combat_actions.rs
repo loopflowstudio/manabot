@@ -7,6 +7,7 @@ use crate::{
         combat::{AttackTarget, CombatState, DeclarationKind},
         decision::{Decision, EffectFrame, FrameCompletion, SuspendedResolution},
         event::{BlockAssignment, BlockerStatus, GameEvent},
+        functioning_abilities::StaticSource,
         game::{CombatDamagePass, Game},
         proposed_event::{EventBinding, ProposedDamageTarget, ProposedEvent},
         statics::{Asker, Characteristics, LayerBoard},
@@ -18,6 +19,9 @@ use crate::{
         mana::ManaCost,
     },
 };
+
+/// The declarations checked on a fork, in the order they must be made.
+pub(super) type AttackCompletion = std::collections::VecDeque<(PermanentId, Option<AttackTarget>)>;
 
 /// The next blocker whose share of the attacker’s damage is still a choice.
 pub(crate) struct CombatDamageSplit {
@@ -44,49 +48,116 @@ impl Game {
         controller: PlayerId,
         wanted: CombatRule,
     ) -> bool {
-        if self.player_has(
+        self.player_has(
             controller,
             &crate::state::effect::Modification::CombatRule(wanted),
-        ) {
-            return true;
-        }
-        if !self.layer_board().static_kinds.combat_rules {
-            return false;
-        }
-        self.try_for_each_functioning_static(None, |source, ability| {
+        ) || self
+            .try_combat_rules(id, view, controller, |rule| {
+                if rule == wanted {
+                    std::ops::ControlFlow::Break(())
+                } else {
+                    std::ops::ControlFlow::Continue(())
+                }
+            })
+            .is_break()
+    }
+
+    /// Visits every functioning static combat rule that applies to `id`.
+    fn try_combat_rules(
+        &self,
+        id: PermanentId,
+        view: &Characteristics,
+        controller: PlayerId,
+        mut visit: impl FnMut(CombatRule) -> std::ops::ControlFlow<()>,
+    ) -> std::ops::ControlFlow<()> {
+        let board = self.layer_board();
+        let kinds = &board.static_kinds;
+        let mut visit_rule = |source: StaticSource, ability: &StaticAbility| {
             if let StaticAbility::CombatRule {
                 scope,
                 rule,
                 condition,
             } = ability
             {
-                if *rule == wanted
-                    && self.matches_static_scope(
-                        scope,
-                        source.permanent,
+                if self.matches_static_scope(
+                    scope,
+                    source.permanent,
+                    source.controller,
+                    id,
+                    controller,
+                    |predicate| super::layers::matches_view(self, id, predicate, view, None),
+                ) && condition.as_ref().is_none_or(|condition| {
+                    // "As long as this creature has three or more
+                    // judgment counters on it" reads its own source.
+                    self.condition_holds(
+                        condition,
                         source.controller,
-                        id,
-                        controller,
-                        |predicate| super::layers::matches_view(self, id, predicate, view, None),
+                        None,
+                        Some(source.object),
+                        None,
                     )
-                    && condition.as_ref().is_none_or(|condition| {
-                        // "As long as this creature has three or more
-                        // judgment counters on it" reads its own source.
-                        self.condition_holds(
-                            condition,
-                            source.controller,
-                            None,
-                            Some(source.object),
-                            None,
-                        )
-                    })
-                {
-                    return std::ops::ControlFlow::Break(());
+                }) {
+                    return visit(*rule);
                 }
             }
             std::ops::ControlFlow::Continue(())
-        })
-        .is_break()
+        };
+        if kinds.shared_combat_rules {
+            return self.try_for_each_functioning_static(None, visit_rule);
+        }
+        if !kinds.self_combat_rules {
+            return std::ops::ControlFlow::Continue(());
+        }
+        // Only "this creature" rules function, and those reach only their
+        // own source: read `id`'s statics instead of every source's.
+        let (Some(permanent), Some(own)) = (self.state.permanents[id].as_ref(), board.get(id))
+        else {
+            return std::ops::ControlFlow::Continue(());
+        };
+        for (index, ability) in
+            self.functioning_battlefield_statics(permanent.object, &own.static_abilities)
+        {
+            let source = StaticSource {
+                object: permanent.object,
+                permanent: Some(id),
+                controller: permanent.controller,
+                index,
+            };
+            visit_rule(source, ability)?;
+        }
+        std::ops::ControlFlow::Continue(())
+    }
+
+    /// What tapping `id` contributes to a crew or saddle cost (CR 702.122a,
+    /// 702.171a): power, or toughness and a bonus when static rules say so.
+    /// Teamwork and every other tap cost read plain power.
+    pub(crate) fn crew_saddle_contribution(
+        &self,
+        id: PermanentId,
+        view: &Characteristics,
+        toward: crate::state::payment::Toward,
+    ) -> i64 {
+        use crate::state::payment::Toward;
+        if !matches!(toward, Toward::Crew | Toward::Saddle) {
+            return i64::from(view.power);
+        }
+        let controller = self.live_permanent(id).controller;
+        let mut toughness = false;
+        let mut bonus = 0i64;
+        let _ = self.try_combat_rules(id, view, controller, |rule| {
+            match rule {
+                CombatRule::CrewSaddleWithToughness => toughness = true,
+                CombatRule::CrewSaddlePowerBonus(more) => bonus += i64::from(more),
+                _ => {}
+            }
+            std::ops::ControlFlow::Continue(())
+        });
+        let base = if toughness {
+            view.toughness
+        } else {
+            view.power
+        };
+        i64::from(base) + bonus
     }
 
     pub(crate) fn attacks_despite_defender(
@@ -284,7 +355,16 @@ impl Game {
     /// player controls stays attackable (CR 506.3).
     fn attack_permitted(&self, attacker: PermanentId, target: AttackTarget) -> bool {
         let AttackTarget::Player(defender) = target else {
-            return true;
+            // "Attacks a player other than you if able": a planeswalker
+            // doesn't satisfy it while the player can be attacked without
+            // paying an attack cost (CR 508.1d).
+            let controller = self.live_permanent(attacker).controller;
+            let player = AttackTarget::Player(self.next_player(controller));
+            return !self
+                .attack_requirement_sources(attacker)
+                .any(|source| source == controller)
+                || !self.attack_permitted(attacker, player)
+                || self.attack_tax(player).is_some();
         };
         let board = self.layer_board();
         let barred = self
@@ -323,16 +403,25 @@ impl Game {
     /// A tax can make a required future attack or a lone attacker's partner
     /// unpayable. Test the remaining declaration on a fork before allowing
     /// a choice that could leave no legal way to finish.
-    pub(crate) fn leaves_payable_attack_declaration(
+    pub(super) fn attack_completion(
         &self,
         attacker: PermanentId,
         target: Option<AttackTarget>,
-    ) -> bool {
+    ) -> Option<AttackCompletion> {
+        if self.attack_needs_completion(attacker, target) {
+            self.fork_unobserved()
+                .complete_attack_declaration(attacker, target)
+        } else {
+            Some(AttackCompletion::new())
+        }
+    }
+
+    fn attack_needs_completion(&self, attacker: PermanentId, target: Option<AttackTarget>) -> bool {
         let Some(combat) = &self.state.combat else {
-            return true;
+            return false;
         };
         if combat.attackers_to_declare.is_empty() || !self.layer_board().static_kinds.attack_tax {
-            return true;
+            return false;
         }
         let declared = &combat.attack_targets[combat.already_attacking..];
         let lone = match (declared, target) {
@@ -351,32 +440,57 @@ impl Game {
                 .iter()
                 .any(|&id| self.must_attack(id))
             && self.untaxed_attack_exists();
-        if (!needs_partner && !needs_untaxed_attack) || self.attack_tax(opponent).is_none() {
-            return true;
-        }
+        (needs_partner || needs_untaxed_attack) && self.attack_tax(opponent).is_some()
+    }
 
-        let mut draft = self.clone();
-        if draft.declare_attacker(attacker, target).is_err() {
-            return false;
+    // Each candidate already meets its obligation and can pay at this prefix.
+    // Keep the prefix for alternatives; advance the final (often only) choice in place.
+    fn complete_attack_declaration(
+        &mut self,
+        mut attacker: PermanentId,
+        mut target: Option<AttackTarget>,
+    ) -> Option<AttackCompletion> {
+        let mut prefix = AttackCompletion::new();
+        loop {
+            prefix.push_back((attacker, target));
+            if let Some(defender) = target {
+                if !self.permanent_can_attack(attacker) {
+                    return None;
+                }
+                self.record_attacker(attacker, defender);
+            } else {
+                self.state
+                    .decline_declarer(DeclarationKind::Attackers, attacker);
+            }
+            let next = self
+                .state
+                .next_declarer(DeclarationKind::Attackers)
+                .expect("attack_needs_completion requires a remaining attacker");
+            let obligation = self.attack_obligation(next);
+            let targets = self
+                .declaration_targets(self.active_player())
+                .filter(|&defender| {
+                    obligation != AttackObligation::CantAttack
+                        && self.attack_affordable(next, defender)
+                });
+            let mut choices = (obligation != AttackObligation::MustAttack)
+                .then_some(None)
+                .into_iter()
+                .chain(targets.map(Some));
+            let mut choice = choices.next()?;
+            for alternative in choices {
+                if let Some(mut suffix) = self.attack_completion(next, choice) {
+                    prefix.append(&mut suffix);
+                    return Some(prefix);
+                }
+                choice = alternative;
+            }
+            if !self.attack_needs_completion(next, choice) {
+                return Some(prefix);
+            }
+            attacker = next;
+            target = choice;
         }
-        let next = draft
-            .state
-            .combat
-            .as_mut()
-            .unwrap()
-            .attackers_to_declare
-            .pop()
-            .expect("an attacker is still to declare");
-        let obligation = draft.attack_obligation(next);
-        (obligation != AttackObligation::MustAttack
-            && draft.leaves_payable_attack_declaration(next, None))
-            || (obligation != AttackObligation::CantAttack
-                && draft
-                    .declaration_targets(draft.active_player())
-                    .any(|defender| {
-                        draft.attack_affordable(next, defender)
-                            && draft.leaves_payable_attack_declaration(next, Some(defender))
-                    }))
     }
 
     /// CR 508.1h: once every creature has answered, the active player pays
@@ -387,11 +501,7 @@ impl Game {
         let Some(owed) = self.declared_attack_tax() else {
             return false;
         };
-        self.state
-            .combat
-            .as_mut()
-            .expect("declaration in progress")
-            .attack_tax_charged = true;
+        self.state.mark_attack_tax_charged();
         let mut payment = crate::flow::payment::PaymentProgress::new(
             active,
             vec![crate::flow::payment::CostComponent::mana(owed)],
@@ -426,23 +536,27 @@ impl Game {
             return Ok(());
         };
 
-        let has_vigilance = {
-            if self.state.permanents[permanent_id].is_none() {
-                return Err(AgentError("attacker permanent not found".to_string()));
-            }
-            if !self.permanent_can_attack(permanent_id) {
-                return Err(AgentError("permanent cannot attack".to_string()));
-            }
-            if obligation == AttackObligation::CantAttack {
-                return Err(AgentError("creature can't attack alone".to_string()));
-            }
-            if !self.attack_affordable(permanent_id, target) {
-                return Err(AgentError("can't pay the cost to attack".to_string()));
-            }
-            self.characteristics(permanent_id)
-                .keywords
-                .has(Keyword::Vigilance)
-        };
+        if self.state.permanents[permanent_id].is_none() {
+            return Err(AgentError("attacker permanent not found".to_string()));
+        }
+        if !self.permanent_can_attack(permanent_id) {
+            return Err(AgentError("permanent cannot attack".to_string()));
+        }
+        if obligation == AttackObligation::CantAttack {
+            return Err(AgentError("creature can't attack alone".to_string()));
+        }
+        if !self.attack_affordable(permanent_id, target) {
+            return Err(AgentError("can't pay the cost to attack".to_string()));
+        }
+        self.record_attacker(permanent_id, target);
+        Ok(())
+    }
+
+    fn record_attacker(&mut self, permanent_id: PermanentId, target: AttackTarget) {
+        let has_vigilance = self
+            .characteristics(permanent_id)
+            .keywords
+            .has(Keyword::Vigilance);
         if let Some(permanent) = self.state.permanents[permanent_id].as_mut() {
             permanent.attacking = true;
         }
@@ -458,7 +572,6 @@ impl Game {
                 exposure.combat.attackers.push(permanent_id);
             }
         }
-        Ok(())
     }
 
     pub(crate) fn declare_blocker(
@@ -623,7 +736,7 @@ impl Game {
             if first_strikers.is_empty() {
                 CombatDamagePass::Normal
             } else {
-                self.state.combat.as_mut().unwrap().first_strikers = first_strikers;
+                self.state.set_first_strikers(first_strikers);
                 CombatDamagePass::FirstStrike
             }
         };

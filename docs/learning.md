@@ -610,7 +610,13 @@ independent forward pass on its stored observation, with no backpropagation
 through game time. The game's result reaches the weights only as those numbers.
 
 Both losses train one shared encoder. The gradient norm is clipped to 0.267
-before each Adam step.
+before each Adam step. The Scene probe also tested `separate_critic_clip=True`,
+which gives the critic readout and the remaining parameters independent
+`max_grad_norm` limits. The shared encoder and `value_token` belong to the
+second group. When both groups reach the limit, the global post-clip norm is
+`sqrt(2) * max_grad_norm`. The probe found no strength advantage and kept
+global clipping for the screen. [Probe results](../experiments/reports/tla_scene_stabilized.md#probe-at-update-200)
+
 Step sizes depend on the absolute iteration $i$:
 
 $$\text{lr}_i = \mathrm{clip}(0.5\,/\,i^{1.1},\ 5\times10^{-6},\ 10^{-4}) \qquad \tau_i = 0.05\,/\,i^{0.3}$$
@@ -639,10 +645,14 @@ damping decay with the fraction of a declared `horizon` completed
 ## Weights, checkpoints and evaluation
 
 Training keeps two sets of weights. The **raw** weights are the learner, and
-they play the next batch. The **EMA** is an average updated once per iteration
-at 0.999, including iterations the filter emptied. Discovery batches with zero
-sample weight skip both Adam and EMA. A recipe can collect with the
-EMA by setting `behavior="ema-self"`; otherwise it is only an evaluation output.
+they play the next batch. The **EMA** is an average updated once per outer
+iteration, including iterations the filter emptied. `DampedPolicyLearning`
+defaults to `ema=0.99` (~69-update half-life, 100-update effective window)
+with `ema_warmup=True`, ramping from `0.1` on update 1 (the window stays near
+10% of training age) to `0.99` once 890 outer updates have completed ([schedules and clocks](training.md#schedules-and-clocks)).
+Discovery batches with zero sample weight skip both Adam and EMA. A recipe can
+collect with the EMA by setting `behavior="ema-self"`; otherwise it is only an
+evaluation output.
 
 A checkpoint is bound to the meaning of what it reads and chooses: its input
 columns, token names and action kinds, each by name. It keeps loading as cards
@@ -802,7 +812,7 @@ outputs are selected explicitly at arena registration.
 | Optimizer damping, Table S7 | Adam, clip=.2, collection KL=.1, max norm=.267, value weight=1 | Adam betas .9/.999, epsilon 1e-5 (source unspecified) |
 | Schedules, Table S7 | LR clip(.5 / iteration^1.1, 5e-6, 1e-4); tau=.05 / iteration^.3 | One-based iterations; no elapsed-budget substitution; optional LR warmup for trained weights |
 | Batch reuse, S3.4 | One epoch, increasing timestep batches, no shuffle | CPU streams replace 202-step GPU batches of 1536 |
-| EMA, S3.4 | .999 per iteration including empty filter; parameters averaged, buffers copied | Initialized from learner; evaluation output by default, `behavior="ema-self"` opts in |
+| EMA, S3.4 | `ema=0.99` and `ema_warmup=True` by default on `DampedPolicyLearning` (`min(ema, (1 + n) / (10 + n))` per outer iteration, including empty filter); parameters averaged, buffers copied | Departure from .999 to match per-update cadence (~69-update half-life, 100-update window); initialized from learner, warm forks inherit EMA age; evaluation output by default, `behavior="ema-self"` opts in |
 | S3.3 setup learning | Not implemented | MTG has no learned setup |
 | S3.5 belief, S3.7 search | Outside this trainer | See [beside the loop](../README.md#beside-the-loop) |
 | S3.6 network scale | Semantic Agent, small width, float32 on CPU or one GPU | The paper uses an 8-layer width-384 network on GPUs |

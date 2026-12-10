@@ -14,7 +14,19 @@ use crate::{
 };
 
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 #[repr(u8)]
 pub enum Color {
@@ -166,7 +178,17 @@ impl ManaTypeSet {
 
 pub type Colors = BTreeSet<Color>;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum CreatureManaPurpose {
     Cast,
     Activate,
@@ -174,7 +196,19 @@ pub enum CreatureManaPurpose {
 
 /// One purpose mana may be spent on (CR 106.6), as a restriction names it.
 /// Subtypes are printed names from any vocabulary; none is privileged.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum SpendPredicate {
     /// Casting a matching spell.
     Spell(CardPredicate),
@@ -315,7 +349,19 @@ impl serde::Serialize for SpendPredicates {
 /// The spending restriction that mana keeps until it is spent or lost
 /// (CR 106.6). A [`ManaClass`] can carry this restriction independently of its
 /// spend effect and expiry; ordinary mana lives in [`Mana::mana`].
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum ManaRestriction {
     /// Spend only on a purpose matching one of these ("spend this mana only
     /// to cast a Lesson spell"). Resolving costs match none of them.
@@ -326,6 +372,9 @@ pub enum ManaRestriction {
     /// Spend on anything but casting a spell from its caster's hand
     /// (Heartwood Crafter), resolving costs included.
     ExceptSpellsFromHand,
+    /// Spend only to cast spells from one zone ("only to cast spells from
+    /// exile", Interdimensional Web Watch).
+    OnlySpellsFrom(ZoneType),
 }
 
 impl ManaRestriction {
@@ -358,6 +407,9 @@ impl ManaRestriction {
                 context,
                 SpendingContext::Cast { spell, .. } if !spell.0.types.is_artifact()
             ),
+            Self::OnlySpellsFrom(zone) => {
+                matches!(context, SpendingContext::Cast { from, .. } if from == zone)
+            }
             Self::ExceptSpellsFromHand => !matches!(
                 context,
                 SpendingContext::Cast {
@@ -391,7 +443,9 @@ impl ManaRestriction {
     fn predicates(&self) -> impl Iterator<Item = &SpendPredicate> {
         match self {
             Self::Only(predicates) => Some(predicates.iter()),
-            Self::ExceptNonartifactSpells | Self::ExceptSpellsFromHand => None,
+            Self::ExceptNonartifactSpells
+            | Self::ExceptSpellsFromHand
+            | Self::OnlySpellsFrom(_) => None,
         }
         .into_iter()
         .flatten()
@@ -403,6 +457,9 @@ impl ManaRestriction {
         match self {
             Self::ExceptNonartifactSpells => return "anything but nonartifact spells".into(),
             Self::ExceptSpellsFromHand => return "anything but spells from hand".into(),
+            Self::OnlySpellsFrom(zone) => {
+                return format!("spells cast from {}", format!("{zone:?}").to_lowercase());
+            }
             Self::Only(_) => {}
         }
         let mut parts = Vec::new();
@@ -443,6 +500,10 @@ impl ManaRestriction {
                 SpendPredicate::Activated {
                     source,
                     equip: false,
+                } if source.is_default() => "activated abilities".into(),
+                SpendPredicate::Activated {
+                    source,
+                    equip: false,
                 } if source.sole_subtype().is_none() => {
                     format!("abilities of {} sources", subject(source))
                 }
@@ -459,7 +520,20 @@ impl ManaRestriction {
 
 /// What spending one mana does beyond paying (CR 106.6): the rider a mana
 /// ability attaches to the mana it produces.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+#[author(tag = "spend")]
 pub enum SpendEffect {
     /// "If that mana is spent to cast a non-[subtype] creature spell, that
     /// creature enters with an additional +1/+1 counter on it" (Animal
@@ -501,7 +575,22 @@ impl SpendEffect {
 }
 
 /// When unspent mana of a class empties from its pool (CR 106.4).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+#[author(default)]
 pub enum ManaExpiry {
     #[default]
     Step,
@@ -527,7 +616,21 @@ impl ManaExpiry {
 /// mana of its type: a spending restriction, a spend effect, and expiry
 /// duration in the combined pool. Mana merges only within one class; its
 /// units are indistinguishable.
-#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+#[author(default)]
 pub struct ManaClass {
     /// Non-step expiry remains distinct during payment search.
     #[serde(skip_serializing_if = "ManaExpiry::is_step")]
@@ -611,7 +714,7 @@ impl ManaClass {
 /// An activation's source as its cost is priced: the card types and
 /// subtypes the activation predicates read. A snapshot shared by the cost's
 /// clones, witnesses and forks; it never follows the live object.
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize, crate::walk::Walk)]
 pub struct SpendingObject {
     pub types: CardTypes,
     /// Sorted and deduplicated.
@@ -728,9 +831,6 @@ impl serde::Serialize for SpellSnapshot {
         let all = self.0.has_all_creature_types();
         let mut out = serializer.serialize_struct("SpellSnapshot", 2 + usize::from(all))?;
         out.serialize_field("subtypes", &self.0.subtypes)?;
-        if self.0.keywords.has(Keyword::Changeling) {
-            out.serialize_field("all_creature_types", &true)?;
-        }
         out.serialize_field("types", &self.0.types)?;
         if all {
             out.serialize_field("all_creature_types", &true)?;
@@ -742,7 +842,7 @@ impl serde::Serialize for SpellSnapshot {
 /// Why a cost is paid (CR 106.6): casting an announced spell, activating an
 /// ability of a source in a zone, or a cost an effect asks for while it
 /// resolves, which no casting or activation restriction admits.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 pub enum SpendingContext {
     #[default]
     Resolving,
@@ -793,7 +893,20 @@ impl SpendingContext {
 
 /// How freely a permission lets mana be spent on a cost (CR 609.4b).
 /// Ordered by freedom: any type also lets every color through.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum ManaSpending {
     /// "As though it were mana of any color": colored symbols take any mana;
     /// {C} still takes only colorless.
@@ -803,13 +916,15 @@ pub enum ManaSpending {
     AnyType,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 pub struct ManaCost {
     /// The payment's purpose, which decides the restricted mana it may use:
     /// set for a cast spell or an activation, never for resolving effects.
     #[serde(skip_serializing_if = "SpendingContext::is_resolving")]
     pub purpose: SpendingContext,
     pub cost: [u8; 7],
+    /// The total of these symbols. It is the object's mana value (CR 202.3)
+    /// only for a printed mana cost, not for an adjusted or resolving cost.
     pub mana_value: u8,
     /// Each two-color hybrid pip is paid with exactly one of its colors.
     /// Omission keeps frozen ordinary-cost manifests byte-for-byte stable.
@@ -1219,11 +1334,15 @@ impl ManaCost {
     /// `value` generic mana.
     pub fn with_x(&self, value: u8) -> ManaCost {
         let mut out = self.clone();
-        out.cost[Color::Generic as usize] =
-            out.generic().saturating_add(self.x.saturating_mul(value));
-        out.x = 0;
-        out.update_mana_value();
+        out.announce_x(value);
         out
+    }
+
+    /// Replace every {X} in this payment with its announced generic amount.
+    pub fn announce_x(&mut self, value: u8) {
+        let generic = self.generic().saturating_add(self.x.saturating_mul(value));
+        self.x = 0;
+        self.set_generic(generic);
     }
 
     /// Preserve the spending restriction and X while allowing any mana type for every pip.
@@ -1289,18 +1408,28 @@ impl ManaCost {
     /// This cost with the generic component replaced by `generic`.
     pub fn with_generic(&self, generic: u8) -> ManaCost {
         let mut out = self.clone();
-        out.cost[Color::Generic as usize] = generic;
-        out.update_mana_value();
+        out.set_generic(generic);
         out
     }
 
-    fn update_mana_value(&mut self) {
-        self.mana_value = self
+    /// Replace the generic component and reprice the resulting cost.
+    #[inline]
+    pub fn set_generic(&mut self, generic: u8) {
+        self.cost[Color::Generic as usize] = generic;
+        self.update_mana_value();
+    }
+
+    #[inline]
+    pub(crate) fn update_mana_value(&mut self) {
+        // The twelve fixed pip counts fit in u16. Clamp their sum once.
+        let fixed: u16 = self
             .cost
             .iter()
-            .copied()
-            .chain(self.phyrexian)
-            .fold(self.phyrexian_any, u8::saturating_add)
+            .chain(&self.phyrexian)
+            .map(|&count| u16::from(count))
+            .sum();
+        self.mana_value = u8::try_from(fixed + u16::from(self.phyrexian_any))
+            .unwrap_or(u8::MAX)
             .saturating_add(u8::try_from(self.hybrid.len()).unwrap_or(u8::MAX))
             .saturating_add(
                 u8::try_from(self.monocolored_hybrid().len())
@@ -1347,7 +1476,17 @@ impl ManaCost {
 /// One class and its pooled amounts by W/U/B/R/G/C.
 pub type PooledClass = (ManaClass, [u8; 6]);
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub struct Mana {
     pub mana: [u8; 6],
     /// Mana that keeps a spending restriction or a spend effect until spent
@@ -1360,7 +1499,7 @@ pub struct Mana {
 }
 
 /// A native spending alternative, including the cost still owed afterwards.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct ManaSpendChoice {
     pub unit: Mana,
     pub remaining: ManaCost,
@@ -1837,7 +1976,7 @@ pub struct EmptySummary {
 
 /// One pooled unit: its class (`None` for ordinary mana), its color as
 /// `Mana.mana` indexes it, and the object that produced it.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 struct PooledUnit {
     #[serde(skip_serializing_if = "Option::is_none")]
     class: Option<ManaClass>,
@@ -1964,7 +2103,7 @@ impl serde::Serialize for PooledUnits {
 /// which object produced a unit. Units of one class and color are
 /// interchangeable by rule (CR 106.4), so spending takes the oldest: no
 /// choice is hidden and payment search compares `Mana` alone.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 pub struct ManaPool {
     #[serde(flatten)]
     mana: Mana,
@@ -2576,6 +2715,19 @@ mod tests {
     }
 
     #[test]
+    fn repricing_saturated_costs_keeps_non_generic_pips() {
+        let mut cost = ManaCost::parse("{X}{X}{4}{R}{C}{B/P}{U/W}{2/G}");
+        cost.announce_x(200);
+        assert_eq!((cost.x, cost.generic(), cost.mana_value), (0, 255, 255));
+        cost.set_generic(1);
+        assert_eq!(cost, ManaCost::parse("{1}{R}{C}{B/P}{U/W}{2/G}"));
+
+        cost.phyrexian_any = 250;
+        cost.set_generic(0);
+        assert_eq!(cost.mana_value, 255);
+    }
+
+    #[test]
     fn spending_choices_keep_color_restriction_rider_and_expiry() {
         let rider: super::ManaClass = super::SpendEffect::CreatureEntersWithPlusOneCounter {
             without_subtype: "Human".into(),
@@ -2748,5 +2900,55 @@ mod tests {
                 .len(),
             2
         );
+    }
+
+    #[test]
+    fn artifact_or_any_ability_restriction_admits_only_those_purposes() {
+        let restriction = ManaRestriction::only_predicates(
+            [
+                SpendPredicate::Spell(CardPredicate::card_type(CardType::Artifact)),
+                SpendPredicate::Activated {
+                    source: CardPredicate::default(),
+                    equip: false,
+                },
+            ]
+            .into(),
+        );
+        let pool = Mana::restricted_to(restriction.clone(), [0, 0, 0, 1, 0, 0]);
+        let cost = |purpose: SpendingContext| ManaCost {
+            purpose,
+            ..ManaCost::parse("R")
+        };
+        assert!(pool.can_pay(&cost(SpendingContext::cast([], [CardType::Artifact]))));
+        assert!(pool.can_pay(&cost(SpendingContext::ability(["Equipment"]))));
+        assert!(!pool.can_pay(&cost(SpendingContext::cast([], [CardType::Creature]))));
+        assert!(!pool.can_pay(&cost(SpendingContext::Resolving)));
+        assert_eq!(
+            restriction.describe(),
+            "artifact spells or activated abilities"
+        );
+    }
+}
+
+impl crate::walk::Walk for SpendPredicates {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+        self.0.predicates.walk(v);
+    }
+}
+
+impl crate::walk::Walk for PooledUnits {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+        for unit in self.iter() {
+            unit.walk(v);
+        }
+    }
+}
+
+impl crate::walk::Walk for SpellSnapshot {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+        self.0.walk(v);
     }
 }

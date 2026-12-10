@@ -11,11 +11,11 @@ license.workspace = true
 # This crate links the engine and its CardSets provider, managym_card_sets.
 # The engine library depends only on the rules types within this workspace.
 [workspace]
-members = ["src", "state", "cards", "cards/shared", "cards/tokens", "cards/sets/*", "tests/support"]
+members = ["src", "state", "state/derive", "cards", "tests/support"]
 default-members = [".", "src", "state", "cards"]
 
 [workspace.package]
-version = "0.3.2"
+version = "0.3.3"
 edition = "2021"
 license = "MIT"
 
@@ -34,10 +34,6 @@ incremental = false
 [profile.test]
 debug = 1
 incremental = false
-
-# Reuse code between card edits and keep the engine cacheable across worktrees.
-[profile.test.package.managym-cards]
-incremental = true
 
 [features]
 default = ["mimalloc"]

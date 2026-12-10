@@ -1,6 +1,7 @@
 //! Constructed positions for manual mana activations, their callers and their costs.
 mod coupled_boards;
 
+use crate::state::card::{ManaPaymentAssist, ManaPaymentAssists};
 use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::state::{ability::PaymentCost, payment::How};
 use crate::{
@@ -378,15 +379,14 @@ fn counted_sacrifices_offer_only_cards_that_can_fund_delve() {
         game.live_permanent(id).object
     });
     game.state[spell].mana_cost = Some(ManaCost::parse("2"));
-    game.state[spell].additional_costs = vec![
-        AdditionalCost::Delve,
-        AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
+    game.state[spell].mana_assists = ManaPaymentAssists::new([ManaPaymentAssist::Delve]);
+    game.state[spell].additional_costs =
+        vec![AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
             predicate: CardPredicate::creature(),
             another: false,
             count: 2,
             attached_to_source: false,
-        })),
-    ];
+        }))];
     game.scenario_refresh_priority().unwrap();
     let cast = game
         .action_space()
@@ -531,7 +531,7 @@ fn owned_activation_keeps_its_targets_and_effect_when_mana_ends_the_grant() {
             } else {
                 2.into()
             },
-            ObjectSelector::Target(TargetSpec::player()),
+            ObjectSelector::target(TargetSpec::player()),
         );
         let scope = StaticScope::you_control(CardPredicate {
             named: Some("Gray Ogre".into()),
@@ -1001,11 +1001,7 @@ fn mana_triggers_keep_battlefield_order_and_read_delayed_bonuses_at_production()
     assert_eq!(bonuses(&game), [(second, Some(0)), (first, Some(0))]);
     assert_eq!(game.producible_mana(player), Mana::parse("GGG"));
 
-    game.phase_out(
-        None,
-        player,
-        [crate::state::effect::Affected::Object(second)],
-    );
+    game.phase_out([game.lookup_current_permanent(second).unwrap()]);
     assert_eq!(bonuses(&game), [(first, Some(0))]);
     let can_pay_red =
         |game: &Game| game.can_pay_with_mana_abilities(player, &ManaCost::parse("R"), None);
@@ -1482,7 +1478,8 @@ fn repeatable_mana_suffix_uses_the_stack() {
         ],
         ..Default::default()
     }];
-    assert!(!game.characteristics(permanent).activated_abilities[0].is_mana_ability());
+    assert!(!game.characteristics(permanent).activated_abilities[0].pays_inline());
+    assert!(game.characteristics(permanent).activated_abilities[0].is_mana_ability());
     assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("U"), None));
     game.tick().unwrap();
 
@@ -1538,15 +1535,16 @@ fn counter_cost_cannot_be_replenished_by_another_counter_only_mana_ability() {
             effects: green(),
             ..Default::default()
         };
-        assert!(!ability.is_mana_ability());
+        assert!(!ability.pays_inline());
         assert!(ability.mana_choices().is_none());
+        assert!(ability.is_mana_ability());
     }
     let ability = ActivatedAbilityDefinition {
         costs: vec![remove(plus)],
         effects: green(),
         ..Default::default()
     };
-    assert!(ability.is_mana_ability());
+    assert!(ability.pays_inline());
 }
 
 fn counter_replacement_mana_setup(output: Effect) -> (Env, PermanentId) {
@@ -1764,11 +1762,7 @@ fn mana_counter_cost_preserves_enclosing_payment() {
         let ogre_object = game.permanent_object(ogre).unwrap();
         game.state[ogre_object].activated_abilities[0]
             .effects
-            .push(Effect::DealDamageToPlayer {
-                by: None,
-                player: PlayerSelector::You,
-                amount: EffectValue::Fixed(1),
-            });
+            .push(Effect::deal_damage(1, ObjectSelector::you()));
         game.state[ogre_object].replacement_effects =
             [DamageTransform::Double, DamageTransform::PreventAll]
                 .into_iter()
@@ -2099,7 +2093,7 @@ fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
     assert!(blue(&game));
     fork.state.clear_permanent_turn_history(ogre);
     assert!(blue(&fork));
-    fork.state.advance_step_from(0);
+    fork.state.advance_step_from(0, [false; 2]);
     assert!(!blue(&fork));
     assert_eq!(game.state.revisions(), fork.state.revisions());
 
@@ -2352,6 +2346,7 @@ fn active_mana_upfront_decision_context_uses_mana_frame_and_keeps_spell_caller_a
                     ..Default::default()
                 },
                 count: 2,
+                another: false,
             },
             Toward::Printed,
         )],
@@ -2363,7 +2358,7 @@ fn active_mana_upfront_decision_context_uses_mana_frame_and_keeps_spell_caller_a
         game.pending_choice,
         Some(PendingChoice::Pay { .. })
     ));
-    let spell = game.state.stack_objects[0].source_object();
+    let spell = game.state.stack_objects[0].source_object().unwrap();
     step_action(
         game,
         Action::ActivateAbility {

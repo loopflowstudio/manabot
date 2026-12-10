@@ -1,4 +1,7 @@
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 use rand::{RngCore, SeedableRng};
 use rand_chacha::ChaCha8Rng;
@@ -13,6 +16,7 @@ use managym::{
         },
         game_object::{PlayerId, PublicId},
         permanent::{CounterKind, Counters},
+        predicate::GraveyardArrival,
         stack_object::{SpellOnStack, StackObject},
         zone::ZoneType,
     },
@@ -252,6 +256,7 @@ fn meaningful_mutable_facts_change_the_hash() {
     previous.casts[0].push(RecordedCast {
         object,
         profile: SpellProfile::Front,
+        outside_hand: false,
     });
     assert_ne!(
         without_previous_cast,
@@ -376,6 +381,7 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
         target_divisions: Vec::new(),
         kicked: false,
         x: 0,
+        replicate: 0,
         spent: Default::default(),
         extra_entry_counters: None,
         chosen_modes: Vec::new(),
@@ -385,8 +391,8 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
 
     let typed: CardDefId = spell.source_definition_id;
     assert_eq!(typed, CardDefId(7));
-    assert_eq!(stack_object.source_definition_id(), CardDefId(7));
-    assert_eq!(stack_object.source_card_registry_key(), PublicId(7));
+    assert_eq!(stack_object.source_definition_id(), Some(CardDefId(7)));
+    assert_eq!(stack_object.source_card_registry_key(), Some(PublicId(7)));
 
     let serialized = serde_json::to_value(&spell).expect("stack spell serializes");
     assert_eq!(serialized.get("mode"), Some(&serde_json::Value::Null));
@@ -422,10 +428,11 @@ fn pending_turn_and_combat_schedules_are_part_of_match_identity() {
     first.state.turn.extra_turns = vec![
         managym::flow::turn::ExtraTurn::plain(PlayerId(0)),
         managym::flow::turn::ExtraTurn::plain(PlayerId(1)),
-    ];
+    ]
+    .into();
     assert_ne!(first.state.deterministic_hash(), hash);
     let mut reordered = first.clone();
-    reordered.state.turn.extra_turns.reverse();
+    reordered.state.turn.extra_turns.make_mut().reverse();
     assert_ne!(
         first.state.deterministic_hash(),
         reordered.state.deterministic_hash()
@@ -441,20 +448,18 @@ fn pending_turn_and_combat_schedules_are_part_of_match_identity() {
         .state
         .turn
         .additional_combats
-        .push(managym::flow::turn::AdditionalCombat { attackers: None });
+        .push(managym::flow::turn::AdditionalCombat {
+            attackers: None,
+            followed_by_main: false,
+        });
     assert_ne!(combat.state.deterministic_hash(), hash);
-    combat.state.turn.additional_combats[0].attackers =
+    combat.state.turn.additional_combats.make_mut()[0].attackers =
         Some(managym::state::predicate::CardPredicate::creature());
     let restricted = combat.state.deterministic_hash();
     combat.state.turn.combat_attackers = Some(Box::new(
         managym::state::predicate::CardPredicate::creature(),
     ));
     assert_ne!(combat.state.deterministic_hash(), restricted);
-
-    let mut gy_from_bf = baseline.clone();
-    let card = gy_from_bf.state.zones.latest().next().unwrap();
-    gy_from_bf.state.turn.graveyard_arrivals.push((card, true));
-    assert_ne!(gy_from_bf.state.deterministic_hash(), hash);
 
     let mut declined = baseline.clone();
     declined.state.combat = Some(Box::default());
@@ -476,6 +481,22 @@ fn pending_turn_and_combat_schedules_are_part_of_match_identity() {
         .declined_blockers
         .push(managym::state::game_object::PermanentId(1));
     assert_ne!(declined.state.deterministic_hash(), declined_att_hash);
+}
+
+#[test]
+fn match_state_hash_distinguishes_graveyard_arrival_origins() {
+    let baseline = make_game(17);
+    let card = baseline.state.zones.latest().next().unwrap();
+    let mut hashes = BTreeSet::from([baseline.state.deterministic_hash()]);
+    for origin in [
+        GraveyardArrival::Other,
+        GraveyardArrival::Battlefield,
+        GraveyardArrival::Discarded,
+    ] {
+        let mut game = baseline.clone();
+        game.state.turn.record_graveyard_arrival(card, origin);
+        assert!(hashes.insert(game.state.deterministic_hash()), "{origin:?}");
+    }
 }
 
 #[test]
@@ -550,15 +571,15 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
         source_transforms: 0,
         id: PublicId(11),
         controller: PlayerId(0),
-        source_identity: AbilitySource::new(object, Some(object)),
+        source_identity: Some(AbilitySource::new(object, Some(object))),
         source_lki: None,
-        source_definition_id: CardDefId(7),
+        source_definition_id: Some(CardDefId(7)),
         ability_index: 0,
         targets: Vec::new(),
         target_req_indices: Vec::new(),
         target_divisions: Vec::new(),
         context: None,
-        departed_spell: None,
+        departed: None,
         player: None,
         kicked: false,
         x: 0,

@@ -593,3 +593,31 @@ def test_native_catalog_face_join_and_snapshot_agreement() -> None:
         for issue in check.problems(entry, snapshot[entry.row["scryfall_id"]])
     ]
     assert issues == []
+
+
+def test_spacecraft_printing_stats_come_from_the_striation() -> None:
+    spacecraft = definition(
+        card_type="Artifact",
+        subtypes=["Spacecraft"],
+        statics=[
+            {
+                "Continuous": {
+                    "scope": "This",
+                    "condition": {"Compare": {"op": "Ge"}},
+                    "characteristic_defining": False,
+                    "modifications": [
+                        "BecomeCreature",
+                        {
+                            "SetBasePt": {
+                                "power": {"Fixed": 3},
+                                "toughness": {"Fixed": 5},
+                            }
+                        },
+                    ],
+                }
+            }
+        ],
+    )
+    printed = check.engine_face(spacecraft)
+    assert (printed["power"], printed["toughness"]) == ("3", "5")
+    assert "Creature" not in printed["type_line"]

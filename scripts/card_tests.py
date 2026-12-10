@@ -28,6 +28,7 @@ CARD_PACKAGE = "managym-cards"
 CATALOG_MODULES = {
     "definitions": "catalog",
     "scryfall": "catalog",
+    "data_format": "catalog",
     "observability": "observability",
 }
 EXACT_CARD_TESTS = {
@@ -45,13 +46,13 @@ ROOT_ITEM = re.compile(
     r'|#\[path\s*=\s*"(?P<path>[^"\n\\]+)"\]\s*'
     r"(?://[^\n]*\n\s*)*mod\s+(?P<module>\w+)\s*;)"
 )
-SET_MOUNT = re.compile(r'^\s*#\[path = "\.\./\.\./\.\./src/(\w+)\.rs"\]$', re.M)
+# The files in `data/` that hold no set of cards.
+SHARED_DATA = {"emblems.json", "meld_results.json", "tokens.json"}
 
 
 @dataclass(frozen=True)
 class CardTestOwnership:
     sources: dict[str, Path]
-    set_owners: dict[str, str]
     behavior_owners: dict[str, str]
 
     def all_selections(self) -> tuple[CardTestSelection, ...]:
@@ -147,40 +148,14 @@ def card_test_sources(
     }
 
 
-def registered_sets(cards: Path) -> dict[str, str]:
-    catalog = set(
-        line.strip() for line in (cards / "src/lib.rs").read_text().splitlines()
+def card_sets(cards: Path) -> tuple[str, ...]:
+    return tuple(
+        sorted(
+            path.stem
+            for path in (cards / "data").glob("*.json")
+            if path.name not in SHARED_DATA
+        )
     )
-    owners: dict[str, str] = {}
-    for directory in sorted(
-        path for path in (cards / "sets").glob("*") if path.is_dir()
-    ):
-        owner = directory.name
-        bucket = directory / "src/lib.rs"
-        if f"managym_cards_{owner}::cards," not in catalog:
-            raise ValueError(
-                f"sets/{owner} is missing from SETS in {cards / 'src/lib.rs'}"
-            )
-        source = bucket.read_text()
-        calls = {line.strip().removesuffix(",") for line in source.splitlines()}
-        for module in SET_MOUNT.findall(source):
-            if f"{module}::cards()" not in calls:
-                raise ValueError(f"{bucket} does not collect src/{module}.rs")
-            if previous := owners.get(module):
-                raise ValueError(
-                    f"src/{module}.rs is registered by {previous} and {owner}"
-                )
-            owners[module] = owner
-    for path in sorted((cards / "src").glob("*.rs")):
-        if path.stem not in owners and path.stem not in {
-            "lib",
-            "printings",
-            "tokens",
-            "emblems",
-            "collation",
-        }:
-            raise ValueError(f"{path} is missing from the card set registrations")
-    return owners
 
 
 def behavior_mounts(source: Path) -> dict[str, Path]:
@@ -215,32 +190,27 @@ def card_test_ownership(
         if not path.is_file():
             raise ValueError(f"Missing required card test {path}")
 
-    set_owners = registered_sets(cards)
+    sets = set(card_sets(cards))
     behavior_owners: dict[str, str] = {}
-    for path in sorted(behavior_dir.glob("*.rs")):
-        module = path.stem
-        owner = CATALOG_MODULES.get(module) or set_owners.get(module)
-        if owner is None:
-            raise ValueError(f"{path} has no matching set registration")
-        if owner not in sources:
-            raise ValueError(
-                f"{path} requires Cargo test target {CARD_PACKAGE}/{owner}"
-            )
-        behavior_owners[module] = owner
-    expected = {
-        (owner, module): (behavior_dir / f"{module}.rs").resolve()
-        for module, owner in behavior_owners.items()
-    }
     for target, source in sorted(sources.items()):
         for module, path in behavior_mounts(source).items():
-            if expected.pop((target, module), None) != path:
+            if path != (behavior_dir / f"{module}.rs").resolve() or not path.is_file():
                 raise ValueError(
                     f"{source} mounts unexpected card behavior file {path} as {module}"
                 )
-    if expected:
-        (target, module), path = next(iter(expected.items()))
-        raise ValueError(f"{sources[target]} must mount {path} as mod {module};")
-    return CardTestOwnership(sources, set_owners, behavior_owners)
+            if previous := behavior_owners.get(module):
+                raise ValueError(f"{path} is mounted by both {previous} and {target}")
+            behavior_owners[module] = target
+    for path in sorted(behavior_dir.glob("*.rs")):
+        module = path.stem
+        if module not in behavior_owners:
+            raise ValueError(f"{path} is not mounted by any card test target")
+        if module not in sets and module not in CATALOG_MODULES:
+            raise ValueError(f"{path} has no matching data/{module}.json")
+    for module, target in CATALOG_MODULES.items():
+        if behavior_owners.get(module, target) != target:
+            raise ValueError(f"{behavior_dir / module}.rs belongs in {target}")
+    return CardTestOwnership(sources, dict(sorted(behavior_owners.items())))
 
 
 def nextest_tests(inventory: bytes) -> dict[str, set[str]]:

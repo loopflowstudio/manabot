@@ -1157,7 +1157,7 @@ fn observed_predicate_atoms(
         source_relation,
         named,
         keyword,
-        no_counters,
+        counters,
         in_combat,
         attacking_alone,
         token,
@@ -1170,6 +1170,7 @@ fn observed_predicate_atoms(
         discarded_this_turn,
         subtypes_any,
         colors_any,
+        has_mana_symbol,
         no_abilities,
         has_flashback,
         even_mana_value,
@@ -1184,6 +1185,7 @@ fn observed_predicate_atoms(
         dealt_damage_this_turn,
         has_dealt_damage_this_turn,
         counter_put_by_you_this_turn,
+        crewed_source_this_turn,
         equipped,
         modified,
         card_type: _,
@@ -1201,9 +1203,10 @@ fn observed_predicate_atoms(
         || subtype.is_some()
         || !subtypes_any.is_empty()
         || !colors_any.is_empty()
+        || has_mana_symbol.is_some()
         || *no_abilities
         || *has_flashback
-        || *no_counters
+        || !counters.is_unconstrained()
         || with_counter.is_some()
         || keyword.is_some_and(|k| k != Keyword::Flying);
     let creature = permanent.map_or(c.card_types.is_creature, value::is_creature);
@@ -1228,6 +1231,7 @@ fn observed_predicate_atoms(
             && !dealt_damage_this_turn
             && !has_dealt_damage_this_turn
             && counter_put_by_you_this_turn.is_none()
+            && !crewed_source_this_turn
             && !tapped
             && !entered_this_turn
             && !from_battlefield_this_turn

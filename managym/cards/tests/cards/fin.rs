@@ -34,7 +34,7 @@ use managym::{
     state::{
         ability::{Actor, CopyTargets, Effect, ObjectSelector, TargetRequirement, TargetSpec},
         card::{CardType, Keyword, Keywords},
-        effect::{EffectDuration, Modification},
+        effect::{Affected, EffectDuration, Modification},
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
         mana::{Color, Colors, Mana, SpendingContext},
         permanent::CounterKind,
@@ -242,9 +242,8 @@ fn esper_origins_reveals_a_sorcery_and_only_returns_from_exile_transformed() {
             unreachable!("a zone move")
         };
         *back_face_up = transformed;
-        branch.game_mut().state[instant].targeting = vec![TargetRequirement::one(spec.clone())];
         branch.game_mut().state[instant].spell_effects =
-            vec![Effect::exile(ObjectSelector::Target(spec)), return_card];
+            vec![Effect::exile(ObjectSelector::target(spec)), return_card];
         branch.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut branch, instant);
         assert!(branch.choose_target(Target::Permanent(permanent_id)));
@@ -1109,8 +1108,8 @@ fn ragnarok_restores_both_cards_and_its_owner_orders_them() {
 
 /// Day of Black Sun at X=0 reads each battlefield form's mana value: a
 /// manifested Gray Ogre is a face-down 2/2 with mana value 0 (CR 708.2);
-/// transformed Cecil keeps its front face's 1 (CR 712.8e) and Ragnarok its
-/// two cards' total (CR 712.8g).
+/// transformed Cecil keeps its front face's 1 (CR 712.6d) and Ragnarok its
+/// two cards' total (CR 713.5c).
 #[test]
 fn day_of_black_sun_at_zero_reads_manifest_transform_and_meld_mana_values() {
     use crate::support::{inspect::library_card, play::choose_mode};
@@ -1176,7 +1175,7 @@ fn clone_of_either_cecil_face_is_single_faced() {
         settle(s);
         permanent_of(s, clone).expect("entered")
     };
-    // CR 712.9: a single-faced card copying a front face can't transform.
+    // CR 712.7: a single-faced card copying a front face can't transform.
     let front = clone_cecil(&mut s);
     assert_eq!(shown(&s, front).name, "Cecil, Dark Knight");
     s.game_mut()
@@ -1189,7 +1188,7 @@ fn clone_of_either_cecil_face_is_single_faced() {
         .transform_permanent(cecil, TransformCause::Instruction);
     assert_eq!(shown(&s, cecil).name, "Cecil, Redeemed Paladin");
     assert_eq!(mana_value_seen(&s, cecil), 1);
-    // Copying the back face copies no front face: mana value 0 (CR 712.8e)
+    // Copying the back face copies no front face: mana value 0 (CR 712.6d)
     // and nothing to transform back to.
     let back = clone_cecil(&mut s);
     assert_eq!(shown(&s, back).name, "Cecil, Redeemed Paladin");
@@ -1507,7 +1506,7 @@ fn vivi_ornitier_mana_ability_is_unavailable_on_the_opponents_turn() {
 fn end_steps(s: &Scenario) -> (u32, u32) {
     let turn = &s.game().state.turn;
     (
-        turn.history[turn.active_player.0].end_steps,
+        turn.history[turn.active_player.0].end_steps.into(),
         turn.additional_end_steps,
     )
 }
@@ -5825,7 +5824,7 @@ fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
             .map(|name| s.force_permanent_on_battlefield(1, name));
         let [first, second, third] = creatures.map(Target::Permanent);
         let targets = TargetSpec::creature_opponent_controls();
-        let recipients = ObjectSelector::Targets(targets.clone());
+        let recipients = ObjectSelector::Targets;
         let plus_one = CounterKind::PlusOnePlusOne;
         let divided = if counters {
             Effect::put_counters(recipients, plus_one, EffectValue::TargetDivision)
@@ -5858,6 +5857,8 @@ fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
                 condition: TriggerCondition::ActivatesAbility {
                     who: Actor::You,
                     source: CardPredicate::subtype("Ogre"),
+                    exhaust_only: false,
+                    nonmana_only: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(1.into())].into(),
@@ -5994,7 +5995,7 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
                                 effects: vec![Effect::OptionalPayment {
                                     cost: PaymentCost::Mana(ManaCost::parse("{1}")),
                                     if_paid: vec![Effect::put_counters(
-                                        ObjectSelector::Target(TargetSpec::creature()),
+                                        ObjectSelector::target(TargetSpec::creature()),
                                         plus_one,
                                         count,
                                     )],
@@ -6105,7 +6106,7 @@ fn gogo_copies_a_chapter_without_breaking_linked_exile() {
     assert_eq!(original.id(), chapter);
     assert_ne!(copy.id(), chapter);
     assert!(matches!(copy, StackObject::TriggeredAbility(_)));
-    assert_eq!(copy.source_object(), now(&s, saga));
+    assert_eq!(copy.source_object(), Some(now(&s, saga)));
 
     resolve_top(&mut s);
     let copied_plains = offered_cards(&s)[0];
@@ -6173,9 +6174,8 @@ fn gogos_ability_cannot_be_copied() {
 
     let spec = TargetSpec::ability();
     let instant = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
-    s.game_mut().state[instant].targeting = vec![TargetRequirement::one(spec.clone())];
     s.game_mut().state[instant].spell_effects = vec![Effect::CopySpell {
-        what: ObjectSelector::Target(spec),
+        what: ObjectSelector::target(spec),
         exceptions: Vec::new(),
         targets: CopyTargets::MayChooseNew,
     }];
@@ -6195,8 +6195,7 @@ fn zenos_does_not_transform_when_the_chosen_creature_phases_out() {
     let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
     let zenos = zenos_enters(&mut s);
     choose_creature(&mut s, wurm);
-    let affected = s.game().affected_permanent(wurm).unwrap();
-    s.game_mut().phase_out(None, PlayerId(0), [affected]);
+    s.game_mut().phase_out([wurm]);
     s.game_mut().scenario_refresh_priority().unwrap();
     settle(&mut s);
     assert!(s.game().is_phased_out(wurm));
@@ -6305,8 +6304,10 @@ fn cast_test_instant(
 ) {
     let instant = force_new_card_in_hand(s, player, "Lightning Bolt");
     let card = &mut s.game_mut().state[instant];
-    card.targeting = vec![TargetRequirement::one(spec.clone())];
-    card.spell_effects = vec![effect(ObjectSelector::Target(spec))];
+    card.spell_effects = vec![
+        Effect::declare_target(TargetRequirement::one(spec)),
+        effect(ObjectSelector::Target(None)),
+    ];
     pass_to_player(s, player);
     s.set_player_mana_pool(player, "R");
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -6335,7 +6336,7 @@ fn has_lore_grant_fact(s: &Scenario, label: &str) -> bool {
     })
 }
 
-/// The entry lore counter opens the exiled card (CR 714.3a), the link
+/// The entry lore counter opens the exiled card (CR 715.3a), the link
 /// outlives the Saga for that turn, and later turns need a new counter.
 #[test]
 fn brynhildr_card_is_playable_during_turns_you_put_a_lore_counter() {
@@ -6452,7 +6453,6 @@ fn an_ordinary_play_grant_does_not_ask_for_a_lore_counter() {
     set_counters(&mut s, saga_permanent, CounterKind::Lore, 1);
     let instant = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
     let top = pin_top(&mut s, &["Lightning Bolt"])[0];
-    s.game_mut().state[instant].targeting = Vec::new();
     s.game_mut().state[instant].spell_effects = vec![
         Effect::exile(ObjectSelector::LibraryTop(Box::new(1.into()))),
         Effect::GrantPlay {
@@ -6760,7 +6760,7 @@ fn crystal_fragments_returns_as_alexander_and_prevents_damage_to_your_creatures(
     );
 }
 
-// Release notes: fin/transforming-dfc #8 (CR 712.14a)
+// Release notes: fin/transforming-dfc #8 (CR 712.11a)
 #[test]
 fn single_faced_copy_of_crystal_fragments_stays_exiled() {
     let mut s = five_color_setup(&["Copy Artifact", "Crystal Fragments"]);
@@ -6815,7 +6815,7 @@ fn alexander_shield_yields_to_unpreventable_damage_and_the_last_chapter_taps() {
         0,
         TargetSpec::permanent(CardPredicate::creature()),
         Target::Permanent(ogre),
-        |_| Effect::until_end_of_turn(ObjectSelector::You, Modification::DamageCantBePrevented),
+        |_| Effect::until_end_of_turn(ObjectSelector::you(), Modification::DamageCantBePrevented),
     );
     bolt_creature(&mut s, ogre);
     assert!(s.game().state.permanents[ogre].is_none());
@@ -6843,7 +6843,7 @@ fn cast_clive(s: &mut Scenario, accept: bool) {
 }
 
 /// Devotion reads mana symbols: a hybrid symbol counts once (CR 700.5),
-/// while lands, back faces (CR 712.8d) and opponents add nothing.
+/// while lands, back faces (CR 712.6c) and opponents add nothing.
 #[test]
 fn clive_draws_his_controllers_devotion_to_red() {
     let names = [
@@ -6933,8 +6933,7 @@ fn clive_counts_an_aura_on_an_opponents_creature() {
 fn clive_counts_no_devotion_from_a_phased_out_permanent() {
     let mut s = five_color_setup(&["Clive, Ifrit's Dominant", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let affected = s.game().affected_permanent(ogre).unwrap();
-    s.game_mut().phase_out(None, PlayerId(0), [affected]);
+    s.game_mut().phase_out([ogre]);
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(s.game().is_phased_out(ogre));
     cast_clive(&mut s, true);
@@ -7956,7 +7955,7 @@ fn summon_bahamut_mega_flare_counts_a_transformed_permanents_front_face_value() 
     assert_eq!(
         s.life(1),
         20 - (1 + 3),
-        "Cecil's front face keeps 1 (CR 712.8e)"
+        "Cecil's front face keeps 1 (CR 712.6d)"
     );
 }
 
@@ -8608,7 +8607,7 @@ fn esper_terras_fourth_chapter_waits_on_the_stack_before_making_mana() {
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
     assert!(matches!(
         &s.game().state.stack_objects[..],
-        [StackObject::TriggeredAbility(trigger)] if trigger.source_object() == card
+        [StackObject::TriggeredAbility(trigger)] if trigger.source_object() == Some(card)
     ));
 
     let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
@@ -10622,7 +10621,7 @@ fn fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state()
             assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
             s.step_action(0);
             // Resolve the donor's draw first if it is above Firion's trigger.
-            if s.game().state.stack_objects.last().unwrap().source_object() == donor_object {
+            if s.game().state.stack_objects.last().unwrap().source_object() == Some(donor_object) {
                 resolve_top(&mut s);
             }
             resolve_top(&mut s);
@@ -10675,7 +10674,7 @@ fn fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state()
             matches!(
                 s.game().state.stack_objects.last(),
                 Some(StackObject::TriggeredAbility(trigger))
-                    if trigger.source_object() == card_of(&s, copy)
+                    if trigger.source_object() == Some(card_of(&s, copy))
             ),
             "{source}: the copy's own trigger is on the stack"
         );
@@ -10823,7 +10822,7 @@ fn town_subtype_has_no_intrinsic_mana_ability() {
     }
 }
 
-// Release notes: fin/transforming-dfc #1–4 (CR 712.8, 202.3b, 204.2)
+// Release notes: fin/transforming-dfc #1–4 (CR 712.6, 202.3b, 204.2)
 #[test]
 fn fin_double_faced_cards_use_the_shown_face_and_front_mana_value() {
     use managym::state::card::PrintedCharacteristics;
@@ -10930,7 +10929,7 @@ fn fin_double_faced_cards_use_the_shown_face_and_front_mana_value() {
     }
 }
 
-// Release notes: fin/transforming-dfc #5 and #7 (CR 712.14)
+// Release notes: fin/transforming-dfc #5 and #7 (CR 712.11a)
 #[test]
 fn double_faced_cards_enter_front_up_unless_instructed_otherwise() {
     let assert_face = |s: &Scenario, card, name, back_up| {
@@ -11115,7 +11114,7 @@ fn esper_maduin_only_stacks_new_chapters_and_they_survive_changes_to_the_source(
         let [StackObject::TriggeredAbility(ability)] = &s.game().state.stack_objects[..] else {
             panic!("only chapter {chapter} should be on the stack");
         };
-        assert_eq!(ability.source_object(), object);
+        assert_eq!(ability.source_object(), Some(object));
         assert_eq!(ability.ability_index, usize::from(chapter - 1));
         if chapter < 3 {
             settle(&mut s);
@@ -11290,7 +11289,7 @@ fn shiva_retriggers_and_stays_until_every_pending_chapter_leaves_the_stack() {
     let [StackObject::TriggeredAbility(first)] = &s.game().state.stack_objects[..] else {
         panic!("chapter I should trigger again");
     };
-    assert_eq!(first.source_object(), object);
+    assert_eq!(first.source_object(), Some(object));
     assert_eq!(first.ability_index, 0);
     resolve_top(&mut s);
     assert_eq!(counters_of(&s, first_victim, CounterKind::Stun), 2);
@@ -11322,7 +11321,7 @@ fn shiva_retriggers_and_stays_until_every_pending_chapter_leaves_the_stack() {
         };
         tops.push(top.ability_index);
         for ability in [bottom, top] {
-            assert_eq!(ability.source_object(), object);
+            assert_eq!(ability.source_object(), Some(object));
             if ability.ability_index == 1 {
                 assert_eq!(ability.targets, [Target::Permanent(second_victim)]);
             }
@@ -12612,7 +12611,7 @@ fn the_darkness_crystal_blinked_unlinks_exiled_creatures() {
     // The Crystal is a noncreature artifact: blink it with a permanent-targeting Unsummon.
     let spell = crate::support::game::move_to_hand(&mut s, "Unsummon");
     s.game_mut().state[spell].spell_effects = vec![
-        Effect::exile(ObjectSelector::Target(TargetSpec::permanent(
+        Effect::exile(ObjectSelector::target(TargetSpec::permanent(
             CardPredicate::default(),
         ))),
         Effect::return_to_owner(ObjectSelector::Moved, false, None),
@@ -13352,6 +13351,117 @@ fn absolute_virtue_does_not_stop_self_damage() {
     s.force_permanent_on_battlefield(0, "Absolute Virtue");
     bolt_at(&mut s, Target::Player(PlayerId(0)));
     s.assert_life(0, 17);
+}
+
+fn attack_into_absolute_virtue(s: &mut Scenario) {
+    let sloth = s.force_permanent_on_battlefield(1, "Aardvark Sloth");
+    clear_summoning_sickness(s, sloth);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(s, sloth);
+    s.advance_until(
+        |s| {
+            s.action_space().kind == ActionSpaceKind::Modal
+                || s.current_step() == StepKind::EndOfCombat
+        },
+        "combat should reach damage replacement or finish".into(),
+    );
+}
+
+#[test]
+fn absolute_virtue_and_adamantoise_let_the_defender_order_prevention_and_redirection() {
+    let mut s = five_color_setup(&["Absolute Virtue", "Ancient Adamantoise", "Aardvark Sloth"]);
+    s.force_permanent_on_battlefield(0, "Absolute Virtue");
+    assert_adamantoise_redirect_choice(s);
+}
+
+fn assert_adamantoise_redirect_choice(mut s: Scenario) {
+    let turtle = s.force_permanent_on_battlefield(0, "Ancient Adamantoise");
+    attack_into_absolute_virtue(&mut s);
+
+    assert!(matches!(
+        s.game()
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(|s| &s.decision),
+        Some(Decision::OrderReplacement {
+            player: PlayerId(0),
+            ..
+        })
+    ));
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    s.assert_life(0, 20);
+    s.assert_life(1, 20);
+    assert_eq!(permanent(&s, turtle).damage, 0);
+    let labels = mode_labels(&s);
+    assert_eq!(labels.len(), 2);
+    for (label, damage) in [
+        ("Absolute Virtue: Prevent all damage", 0),
+        ("Ancient Adamantoise: Redirect the damage to this", 3),
+    ] {
+        let mut branch = s.clone();
+        branch.assert_exact_restore(|branch| {
+            assert_eq!(mode_labels(branch), labels);
+            let mode = labels.iter().position(|offer| offer == label).unwrap();
+            command(branch, |action| {
+                matches!(action, Action::ChooseMode { mode: offered, .. } if *offered == mode)
+            });
+            assert_eq!(permanent(branch, turtle).damage, damage);
+            branch.assert_life(0, 20);
+            branch.assert_life(1, 20 + damage);
+        });
+    }
+}
+
+#[test]
+fn absolute_virtue_folds_overlapping_teferis_protection_in_combat() {
+    let mut game = five_color_setup(&[
+        "Teferi's Protection",
+        "Absolute Virtue",
+        "Ancient Adamantoise",
+        "Aardvark Sloth",
+    ]);
+    cast(&mut game, "Teferi's Protection");
+    spend_colorless(&mut game);
+    settle(&mut game);
+    game.force_permanent_on_battlefield(0, "Absolute Virtue");
+
+    let mut automatic = game.clone();
+    attack_into_absolute_virtue(&mut automatic);
+    assert_eq!(automatic.current_step(), StepKind::EndOfCombat);
+    assert_eq!(automatic.action_space().kind, ActionSpaceKind::Priority);
+    automatic.assert_life(0, 20);
+    automatic.assert_life(1, 20);
+
+    assert_adamantoise_redirect_choice(game);
+}
+
+#[test]
+fn absolute_virtue_yields_to_unpreventable_damage_and_adamantoise_can_redirect_it() {
+    for redirect in [false, true] {
+        let mut s = five_color_setup(&["Absolute Virtue", "Ancient Adamantoise", "Aardvark Sloth"]);
+        s.force_permanent_on_battlefield(0, "Absolute Virtue");
+        let turtle = redirect.then(|| s.force_permanent_on_battlefield(0, "Ancient Adamantoise"));
+        s.advance_to_active_step(1, StepKind::Main);
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(1),
+            [Affected::Player(PlayerId(1))],
+            Modification::DamageCantBePrevented,
+            EffectDuration::EndOfTurn,
+        );
+        attack_into_absolute_virtue(&mut s);
+
+        assert_eq!(s.current_step(), StepKind::EndOfCombat);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        s.assert_life(1, 23);
+        if let Some(turtle) = turtle {
+            assert_eq!(permanent(&s, turtle).damage, 3);
+            s.assert_life(0, 20);
+        } else {
+            s.assert_life(0, 17);
+        }
+    }
 }
 
 /// Zack Fair with no Equipment attached still moves his counter and grants
@@ -14094,7 +14204,7 @@ fn cloud_midgar_mercenary_doubled_targeted_trigger_chooses_targets_independently
             intervening_if: None,
             program: vec![Effect::deal_damage(
                 5,
-                ObjectSelector::Target(TargetSpec::creature()),
+                ObjectSelector::target(TargetSpec::creature()),
             )]
             .into(),
         });
@@ -16820,13 +16930,10 @@ fn absolute_virtue_treats_controllerless_graveyard_object_as_controlled_by_its_o
     let own_gy = plant_in_graveyard(&mut s, 0, "Gray Ogre");
     let ability = ActivatedAbilityDefinition {
         zone: ActivationZone::Graveyard,
-        effects: vec![
-            Effect::deal_damage(3, ObjectSelector::You),
-            Effect::ForPlayer {
-                player: PlayerSelector::EachOpponent,
-                effects: vec![Effect::deal_damage(3, ObjectSelector::You)],
-            },
-        ],
+        effects: vec![Effect::deal_damage(
+            3,
+            ObjectSelector::Players(PlayerSelector::EachPlayer),
+        )],
         ..Default::default()
     };
     s.game_mut().state[opp_gy].activated_abilities = vec![ability.clone()];
@@ -18403,7 +18510,7 @@ fn can_play_land_from(s: &mut Scenario, object: ObjectId) -> bool {
         .any(|a| matches!(a, Action::PlayLand { object: o, .. } if *o == object))
 }
 
-// Release notes: fin/adventure #1, #2, #4, #6, #8, #9 (CR 716.2a-d, 305.2)
+// Release notes: fin/adventure #1, #2, #4, #6, #8, #9 (CR 716.3a-d, 305.2)
 #[test]
 fn overture_mills_half_then_exiles_jidoor_to_be_played_as_a_land() {
     use managym::state::card::SpellProfile;

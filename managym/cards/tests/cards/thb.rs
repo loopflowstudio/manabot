@@ -353,3 +353,284 @@ fn nyxbloom_ancient_manual_any_color_tap_floats_three_of_the_chosen_color() {
         managym::state::mana::Mana::parse("GGG")
     );
 }
+
+/// Shadowspear grants +1/+1, trample and lifelink to the equipped creature.
+#[test]
+fn shadowspear_equips_plus_one_trample_and_lifelink() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{activate, settle},
+    };
+    use managym::state::{card::Keyword, target::Target};
+    let mut s = five_color_setup(&["Shadowspear", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spear = s.force_permanent_on_battlefield(0, "Shadowspear");
+    assert!(!keywords(&s, ogre).has(Keyword::Lifelink));
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, spear, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+    assert_eq!(s.game().characteristics(ogre).toughness, 3);
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+    assert!(keywords(&s, ogre).has(Keyword::Lifelink));
+}
+
+/// The {1} ability works unattached, strips indestructible from the
+/// permanents opponents control at resolution so already-marked lethal damage
+/// kills them, and leaves later entrants indestructible.
+#[test]
+fn shadowspear_removes_indestructible_from_opponent_permanents_at_resolution() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{keywords, permanent_of},
+        play::{activate, bolt, settle},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Shadowspear", "Predator Ooze", "Lightning Bolt"]);
+    let spear = s.force_permanent_on_battlefield(0, "Shadowspear");
+    let ooze = s.force_permanent_on_battlefield(1, "Predator Ooze");
+    let ooze_card = crate::support::inspect::card_of(&s, ooze);
+    bolt(&mut s, ooze);
+    settle(&mut s);
+    assert!(
+        permanent_of(&s, ooze_card).is_some(),
+        "indestructible survives lethal damage"
+    );
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, spear, 0);
+    settle(&mut s);
+    assert!(
+        permanent_of(&s, ooze_card).is_none(),
+        "losing indestructible with lethal damage marked destroys it"
+    );
+    let late = s.force_permanent_on_battlefield(1, "Predator Ooze");
+    assert!(
+        keywords(&s, late).has(Keyword::Indestructible),
+        "later entrants are unaffected"
+    );
+}
+
+/// CR 702.138a: Underworld Breach gives each nonland graveyard card escape,
+/// its mana cost plus exiling three other graveyard cards; a card with no
+/// mana cost can't pay it, and Breach is sacrificed at the end step.
+#[test]
+fn underworld_breach_grants_escape_for_mana_plus_three_other_cards() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::inspect::{can_cast, card_of, now, top_spell, zone_of};
+    use crate::support::play::{cast_card, pay_rest, select_card, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Underworld Breach",
+        "Lightning Bolt",
+        "Gray Ogre",
+        "Craw Wurm",
+        "Hill Giant",
+        "Forest",
+    ]);
+    s.force_permanent_on_battlefield(0, "Mountain");
+    let breach = s.force_permanent_on_battlefield(0, "Underworld Breach");
+    let breach_card = card_of(&s, breach);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, bolt), "only two other cards to exile");
+
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let land = plant_in_graveyard(&mut s, 0, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, bolt));
+    assert!(!can_cast(&s, land), "escape is granted to nonland cards");
+
+    cast_card(&mut s, bolt);
+    crate::support::play::target_opponent(&mut s);
+    assert_eq!(top_spell(&s).cast_from, ZoneType::Graveyard);
+    for card in [ogre, wurm, giant] {
+        select_card(&mut s, card);
+    }
+    pay_rest(&mut s);
+    for card in [ogre, wurm, giant] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
+    s.advance_to_step(managym::flow::turn::StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, breach_card), Some(ZoneType::Graveyard));
+}
+
+/// Escape's permission leaves timing alone: a graveyard creature is not
+/// castable in combat even with Breach, while an instant is. The escaped
+/// instant keeps its printed mana value and a permanent that escapes stays on
+/// the battlefield and returns to the graveyard when it dies.
+#[test]
+fn underworld_breach_escape_keeps_timing_mana_value_and_zone_rules() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::inspect::{can_cast, now, zone_of};
+    use crate::support::play::{bolt, cast_card, pay_rest, select_card, settle};
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Underworld Breach",
+        "Lightning Bolt",
+        "Gray Ogre",
+        "Craw Wurm",
+        "Hill Giant",
+        "Forest",
+    ]);
+    s.force_permanent_on_battlefield(0, "Mountain");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    s.force_permanent_on_battlefield(0, "Underworld Breach");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let bolt_card = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let forest = plant_in_graveyard(&mut s, 0, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, ogre), "escape does not grant flash");
+    assert!(can_cast(&s, bolt_card), "instants stay castable");
+
+    s.advance_to_step(StepKind::PostcombatMain);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, ogre);
+    for card in [bolt_card, wurm, giant] {
+        select_card(&mut s, card);
+    }
+    pay_rest(&mut s);
+    assert_eq!(
+        s.game().state[crate::support::inspect::top_spell(&s).object].mana_value_with_x(0),
+        3,
+        "spent cost does not change mana value"
+    );
+    settle(&mut s);
+    let escaped = crate::support::inspect::permanent_of(&s, now(&s, ogre)).expect("ogre entered");
+    bolt(&mut s, escaped);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Graveyard));
+}
+
+/// With Breach and a flashback card in the graveyard, the card offers both
+/// permissions as separate casts; choosing one leaves the other unused.
+#[test]
+fn underworld_breach_and_flashback_offer_separate_casts() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::inspect::now;
+    use managym::agent::action::Action;
+
+    let mut s = five_color_setup(&["Underworld Breach", "Bulk Up", "Gray Ogre", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for _ in 0..6 {
+        s.force_permanent_on_battlefield(0, "Mountain");
+    }
+    s.force_permanent_on_battlefield(0, "Underworld Breach");
+    let bulk = plant_in_graveyard(&mut s, 0, "Bulk Up");
+    for _ in 0..3 {
+        plant_in_graveyard(&mut s, 0, "Forest");
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let _ = now(&s, bulk);
+    let routes: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::CastSpell { route, .. } => Some(route.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        routes.len(),
+        2,
+        "escape and flashback are separate casts: {routes:?}"
+    );
+    assert_ne!(routes[0], routes[1]);
+}
+
+/// An adventurer card in the graveyard may escape as the creature or as its
+/// Adventure half; each half pays its own mana cost plus the three exiles.
+#[test]
+fn underworld_breach_offers_each_half_of_an_adventure_card() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use managym::agent::action::Action;
+
+    let mut s = five_color_setup(&["Underworld Breach", "Giant Killer", "Forest", "Craw Wurm"]);
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Plains");
+    }
+    s.force_permanent_on_battlefield(0, "Underworld Breach");
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    plant_in_graveyard(&mut s, 0, "Giant Killer");
+    for _ in 0..3 {
+        plant_in_graveyard(&mut s, 0, "Forest");
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let profiles: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::CastSpell { profile, .. } => Some(*profile),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(profiles.len(), 2, "creature and Chop Down: {profiles:?}");
+    assert_ne!(profiles[0], profiles[1]);
+}
+
+/// CR 601.2h: costs are paid in any order, so the card an escaped Thrill of
+/// Possibility discards can be one of the three cards escape exiles.
+#[test]
+fn underworld_breach_escape_exiles_the_card_its_discard_cost_adds() {
+    use crate::support::game::{
+        five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard,
+    };
+    use crate::support::inspect::{can_cast, now, offered_cards, zone_of};
+    use crate::support::play::{cast_card, pay_rest, select_card, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Underworld Breach",
+        "Thrill of Possibility",
+        "Gray Ogre",
+        "Craw Wurm",
+        "Hill Giant",
+    ]);
+    s.force_permanent_on_battlefield(0, "Mountain");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    s.force_permanent_on_battlefield(0, "Underworld Breach");
+    let thrill = plant_in_graveyard(&mut s, 0, "Thrill of Possibility");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, thrill), "nothing to discard");
+    let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, thrill), "the discard is the third exiled card");
+
+    cast_card(&mut s, thrill);
+    select_card(&mut s, giant);
+    for card in [ogre, wurm] {
+        select_card(&mut s, card);
+    }
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 1, "{offered:?}");
+    select_card(&mut s, giant);
+    pay_rest(&mut s);
+    for card in [ogre, wurm, giant] {
+        assert_eq!(
+            zone_of(&s, now(&s, card)),
+            Some(ZoneType::Exile),
+            "{card:?}"
+        );
+    }
+    settle(&mut s);
+}

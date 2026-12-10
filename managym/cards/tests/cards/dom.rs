@@ -274,7 +274,7 @@ fn muldrotha_allows_an_alternative_cost_and_can_be_sacrificed_to_the_spell() {
         inspect::{card_of, top_spell},
         play::select_card,
     };
-    use managym::state::{ability::Condition, card::AdditionalCost, mana::ManaCost};
+    use managym::state::{ability::Condition, card::AlternativeCost, mana::ManaCost};
 
     let mut s = muldrotha_setup(&["Arbiter of Woe", "Gray Ogre"]);
     let muldrotha = s.battlefield_permanents_named(0, MULDROTHA)[0];
@@ -286,11 +286,11 @@ fn muldrotha_allows_an_alternative_cost_and_can_be_sacrificed_to_the_spell() {
     assert!(!can_cast(&s, arbiter));
     // Fixture alternative cost on a catalog creature with a printed sacrifice.
     s.game_mut().state[arbiter]
-        .additional_costs
-        .push(AdditionalCost::AlternativeMana {
-            cost: ManaCost::parse("{B}"),
-            condition: Condition::YourTurn,
-        });
+        .alternative_costs
+        .push(AlternativeCost::pay_mana(
+            ManaCost::parse("{B}"),
+            Condition::YourTurn,
+        ));
     cast_card(&mut s, arbiter);
     select_card(&mut s, source);
     assert_eq!(zone_of(&s, source), Some(ZoneType::Graveyard));

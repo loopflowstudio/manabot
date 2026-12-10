@@ -24,6 +24,15 @@ def anchor(n):
     return f'<span class="artanchor" id="q{n}"><b>Q:</b></span>'
 
 
+def test_rule_list_keeps_two_letter_subrules():
+    # 704.5 runs past z: speed's state-based action is 704.5aa.
+    source = (
+        "These rules are effective as of November 6, 2026.\n"
+        "704.5z A role rule.\n704.5aa A speed rule.\n"
+    )
+    assert census.parse_rules(source) == {"704.5z", "704.5aa"}
+
+
 def test_quiz_options_use_question_cards_but_not_answer_analogies():
     column = census.Column(4324, "2024-11-18", "Quiz")
     source = article(
@@ -91,6 +100,17 @@ def test_committed_index_contains_every_pinned_column_and_question():
     columns, scanned, _ = census.load_index()
     assert len(columns) == sum(census.ISSUES.values()) == 236
     assert len(scanned) == 4307
+
+
+def test_real_catalog_judge_qa_ledger_is_closed(monkeypatch):
+    def offline(*args, **kwargs):
+        pytest.fail("offline census check attempted to use the network or cache")
+
+    monkeypatch.setattr(census, "urlopen", offline)
+    monkeypatch.setattr(census, "default_cache_dir", offline)
+    monkeypatch.setattr(sys, "argv", ["judge_qa_census.py", "check"])
+
+    assert census.main() == 0
 
 
 def test_narrowing_census_window_uses_the_committed_index(monkeypatch):

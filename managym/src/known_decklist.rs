@@ -164,7 +164,7 @@ impl DeckEvidence {
         let visible_objects = game.visible_objects(viewer);
         let exposed_hand = visible_objects.opponent_hand();
         let exposed_library = visible_objects.library(owner);
-        for &card in player.deck.iter().chain(&player.sideboard) {
+        for &card in player.deck.iter().chain(player.sideboard.iter()) {
             let object = game.state.object_of(card);
             let Some(zone) = game.state.zones.zone_of(object) else {
                 continue;
@@ -229,7 +229,7 @@ impl VisibleDeck {
         let mut hidden = Vec::new();
         let mut outside = Vec::new();
         let player = &game.state.players[owner.0];
-        for &card in player.deck.iter().chain(&player.sideboard) {
+        for &card in player.deck.iter().chain(player.sideboard.iter()) {
             let object = game.state.object_of(card);
             if game.state.zones.zone_of(object).is_none() {
                 outside.push(object);
@@ -631,7 +631,7 @@ impl Game {
         *self.payment_cache.get_mut() = Default::default();
         self.semantic_object_candidates
             .get_mut()
-            .retain(|address, _| fingerprint == Some(address.decision_fingerprint.as_str()));
+            .retain(|address| fingerprint == Some(address.decision_fingerprint.as_str()));
         self.reseed(seed);
     }
 
@@ -652,7 +652,7 @@ impl Game {
         let mut cards: Vec<_> = player
             .deck
             .iter()
-            .chain(&player.sideboard)
+            .chain(player.sideboard.iter())
             .copied()
             .collect();
         cards.sort_unstable();
@@ -674,8 +674,8 @@ impl Game {
             }
         }
         let player = &mut self.state.players[owner.0];
-        player.deck = deck;
-        player.sideboard = sideboard;
+        player.deck = deck.into();
+        player.sideboard = sideboard.into();
     }
 }
 

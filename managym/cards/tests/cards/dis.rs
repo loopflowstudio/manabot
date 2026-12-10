@@ -1,5 +1,7 @@
 //! Tests for cards filed in `src/dis.rs`, in card order.
-use crate::support::game::{clear_summoning_sickness, five_color_setup};
+use crate::support::game::{
+    clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, move_to_hand,
+};
 use crate::support::inspect::offered_targets;
 use crate::support::play::{attack_with, pass_until, settle};
 use managym::agent::action::{ActionSpaceKind, ActionType};
@@ -320,5 +322,111 @@ fn loaming_shaman_shuffles_only_if_the_target_player_remains_legal() {
         if lose_player {
             assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
         }
+    }
+}
+
+/// Graft 2: the Manipulator enters with two +1/+1 counters, and each other
+/// creature entering lets it move one onto that creature, but only if its
+/// controller chooses to and only while it has a counter to move.
+#[test]
+fn cytoplast_manipulator_grafts_counters_onto_entering_creatures() {
+    use crate::support::{
+        inspect::{counters, permanent_named},
+        play::{cast, spend_colorless},
+    };
+    let mut s = five_color_setup(&[
+        "Cytoplast Manipulator",
+        "Gray Ogre",
+        "Hill Giant",
+        "Llanowar Elves",
+    ]);
+    cast(&mut s, "Cytoplast Manipulator");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let manipulator = permanent_named(&s, "Cytoplast Manipulator");
+    assert_eq!(counters(&s, manipulator), 2);
+    // Declining moves nothing.
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    settle(&mut s);
+    assert_eq!(counters(&s, manipulator), 2);
+    // Accepting moves one counter onto the entering creature.
+    cast(&mut s, "Hill Giant");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    settle(&mut s);
+    assert_eq!(counters(&s, manipulator), 1);
+    assert_eq!(counters(&s, permanent_named(&s, "Hill Giant")), 1);
+    // Moving the last counter leaves a 0/0 Manipulator that dies.
+    cast(&mut s, "Llanowar Elves");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    settle(&mut s);
+    assert!(s.game().state.permanents[manipulator].is_none());
+    assert_eq!(counters(&s, permanent_named(&s, "Llanowar Elves")), 1);
+}
+
+/// {U}, {T}: control of a creature with a +1/+1 counter lasts exactly as long
+/// as the Manipulator stays on the battlefield, not as long as it stays untapped
+/// or the counter stays on the target.
+#[test]
+fn cytoplast_manipulator_steals_only_while_it_remains() {
+    use crate::support::{
+        game::set_counters,
+        inspect::permanent,
+        play::{activate, bolt},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[
+        "Cytoplast Manipulator",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    let manipulator = s.force_permanent_on_battlefield(0, "Cytoplast Manipulator");
+    set_counters(&mut s, manipulator, CounterKind::PlusOnePlusOne, 2);
+    clear_summoning_sickness(&mut s, manipulator);
+    let bare = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, theirs, CounterKind::PlusOnePlusOne, 1);
+    activate(&mut s, manipulator, 0);
+    assert!(
+        !offered_targets(&s).contains(&Target::Permanent(bare)),
+        "a creature without a +1/+1 counter is not a legal target"
+    );
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, theirs).controller.0, 0);
+    // Tapped Manipulator still keeps the creature; losing it returns it.
+    bolt(&mut s, manipulator);
+    settle(&mut s);
+    assert!(s.game().state.permanents[manipulator].is_none());
+    assert_eq!(permanent(&s, theirs).controller.0, 1);
+}
+
+/// Spell Snare's target is read from the spell's mana value on the stack, so an
+/// X spell counts its announced X (CR 202.3e): Syncopate with X = 1 is mana
+/// value 2 and a legal target, with X = 2 it is mana value 3 and is not.
+#[test]
+fn spell_snare_counts_announced_x_in_mana_value() {
+    use crate::support::inspect::stack_spell_card;
+    use crate::support::play::{cast, cast_card, castable, choose_mode};
+    for (x, legal) in [(1, true), (2, false)] {
+        let mut s = five_color_unfunded_setup(&["Spell Snare", "Syncopate", "Gray Ogre"]);
+        s.set_player_mana_pool(0, "2R");
+        let ogre = move_to_hand(&mut s, "Gray Ogre");
+        cast_card(&mut s, ogre);
+        let ogre = stack_spell_card(&s, "Gray Ogre");
+        s.set_player_mana_pool(0, &format!("{x}U"));
+        cast(&mut s, "Syncopate");
+        choose_mode(&mut s, x);
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        s.set_player_mana_pool(0, "U");
+        let snare = move_to_hand(&mut s, "Spell Snare");
+        assert_eq!(castable(&mut s, snare), legal, "X = {x}");
     }
 }

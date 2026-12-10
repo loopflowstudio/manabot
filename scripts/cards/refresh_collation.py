@@ -44,6 +44,7 @@ BOOSTERS = {
     "fra": ("play", "play-arena"),
     "hob": ("play", "play-arena"),
     "tla": ("play", "play-arena"),
+    "tmt": ("play", "play-arena"),
     "vow": ("draft", "arena"),
 }
 
@@ -71,6 +72,46 @@ OVERRIDES: dict[tuple[str, str, str], dict] = {
         ("hob", "arena"),
     ]
 } | {
+    ("tmt", "arena", "commonNoLegend"): {
+        "balance_colors": True,
+        # In 10,000 TMT unopened packs Escape Tunnel appeared 964 times, at the
+        # 9.2% rate of the other nonbasic lands, not the 13% of a common.
+        "card_weights": {"Escape Tunnel": None},
+    },
+    # Those packs held 0.44 basics and 0.092 of each nonbasic land per pack:
+    # six nonbasics (Escape Tunnel included) at the basics' equal weight.
+    ("tmt", "arena", "land"): {
+        "card_weights": {
+            "Escape Tunnel": "Swamp",
+            **dict.fromkeys(
+                (
+                    "Illegitimate Business",
+                    "Foot Headquarters",
+                    "TCRI Building",
+                    "Dimension X",
+                    "Mutant Town",
+                ),
+                "Swamp",
+            ),
+        },
+    },
+    # The 17 legendary Turtles were 0.0605 per uncommon, 0.0259 per rare and
+    # 0.0129 per mythic against 0.1378 per common, in 10,000 packs.
+    ("tmt", "arena", "legendaryTurtle"): {
+        "rarity_weights": {"common": 254, "uncommon": 90, "rare": 38, "mythic": 19},
+    },
+    # What the other sheets leave of the 14 cards (9.47 commons, 3.141
+    # uncommons, 0.910 rares, 0.478 mythics per pack) falls to the wildcard.
+    # Escape Tunnel, the land sheet's nonbasic land, was 0.0964 per pack there.
+    ("tmt", "arena", "foilReplacement"): {"card_weights": {"Escape Tunnel": None}},
+    ("tmt", "arena", "wildcard"): {
+        "card_weights": {"Escape Tunnel": None},
+        "rarity_weights": {"common": 260, "uncommon": 635, "rare": 82, "mythic": 23},
+    },
+    # Mythics were 0.478 of those packs against rares 0.910 (per-card 0.0355
+    # vs 0.0147), so the main R/M slot weighs mythics 35 to rares 65.
+    ("tmt", "arena", "rareMythic"): {"rarity_weights": {"rare": 65, "mythic": 35}},
+    ("tmt", "paper", "commonNoLegend"): {"balance_colors": True},
     # In 420,711 unopened FIN Premier Draft packs (https://www.17lands.com/public_datasets),
     # 140,538 Through the Ages cards were 72.57% U / 18.28% R / 9.15% M.
     # Stadium appeared 6,014 times, at the same rate as the other uncommons.
@@ -118,6 +159,13 @@ OVERRIDES: dict[tuple[str, str, str], dict] = {
     ("tla", "arena", "foilReplacement"): {
         "rarity_weights": {"common": 580, "uncommon": 280, "rare_or_mythic": 140},
     },
+}
+
+# (set, "paper"|"arena") -> {sheet: (weight of variants drawing it, weight of
+# the rest)}. TMT's 20 Source Material cards were 0.035 of cards per pack in
+# 10,000 unopened Arena packs, not MTGJSON's 1 in 11.
+VARIANT_SHARES: dict[tuple[str, str], dict[str, tuple[int, int]]] = {
+    ("tmt", "arena"): {"sourceMaterial": (7, 193)},
 }
 
 RARE_MYTHIC = {"rare", "mythic"}
@@ -345,6 +393,17 @@ def build_booster(code, label, booster, printings, index) -> dict:
             )
         )
         variants[draws] += variant["weight"]
+    for sheet, (with_share, without_share) in VARIANT_SHARES.get(
+        (code, label), {}
+    ).items():
+        with_total = sum(w for d, w in variants.items() if sheet in dict(d))
+        without_total = sum(w for d, w in variants.items() if sheet not in dict(d))
+        for draws in variants:
+            variants[draws] *= (
+                with_share * without_total
+                if sheet in dict(draws)
+                else without_share * with_total
+            )
     rows = reduce_weights(
         [[weight, draws] for draws, weight in sorted(variants.items())], 0
     )

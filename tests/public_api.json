@@ -1447,6 +1447,9 @@
           "counters": {
             "kind": "attribute"
           },
+          "discarded_this_turn": {
+            "kind": "attribute"
+          },
           "face_down": {
             "kind": "attribute"
           },
@@ -1567,6 +1570,9 @@
             "kind": "attribute"
           },
           "on_adventure": {
+            "kind": "attribute"
+          },
+          "one_of": {
             "kind": "attribute"
           },
           "own_turn_only": {
@@ -3210,6 +3216,9 @@
           "ability_resolutions": {
             "kind": "attribute"
           },
+          "activation_resolutions": {
+            "kind": "attribute"
+          },
           "attached_to": {
             "kind": "attribute"
           },
@@ -3240,7 +3249,13 @@
           "chosen": {
             "kind": "attribute"
           },
+          "chosen_modes": {
+            "kind": "attribute"
+          },
           "chosen_permanents": {
+            "kind": "attribute"
+          },
+          "class_level": {
             "kind": "attribute"
           },
           "colors": {
@@ -3277,6 +3292,9 @@
             "kind": "attribute"
           },
           "dealt_damage_this_turn": {
+            "kind": "attribute"
+          },
+          "designations": {
             "kind": "attribute"
           },
           "effects": {
@@ -3346,6 +3364,9 @@
             "kind": "attribute"
           },
           "owner_id": {
+            "kind": "attribute"
+          },
+          "phased_out": {
             "kind": "attribute"
           },
           "plus1_counters": {
@@ -3489,6 +3510,9 @@
           "sideboard_counts": {
             "kind": "attribute"
           },
+          "speed": {
+            "kind": "attribute"
+          },
           "spells_cast": {
             "kind": "attribute"
           },
@@ -3605,6 +3629,9 @@
           "permanents_sacrificed": {
             "kind": "attribute"
           },
+          "plays_outside_hand": {
+            "kind": "attribute"
+          },
           "plus_one_counters_put_on_creatures": {
             "kind": "attribute"
           },
@@ -3615,6 +3642,9 @@
             "kind": "attribute"
           },
           "searched_library": {
+            "kind": "attribute"
+          },
+          "speed_trigger_fired": {
             "kind": "attribute"
           },
           "surveilled": {

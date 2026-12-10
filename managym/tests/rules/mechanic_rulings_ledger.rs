@@ -13,6 +13,11 @@ const SETS: &[(&str, &str, usize)] = &[
         26,
     ),
     (
+        "dft",
+        "https://magic.wizards.com/en/news/feature/aetherdrift-release-notes",
+        26,
+    ),
+    (
         "fin",
         "https://magic.wizards.com/en/news/feature/final-fantasy-release-notes",
         68,
@@ -41,6 +46,11 @@ const SETS: &[(&str, &str, usize)] = &[
         "spm",
         "https://magic.wizards.com/en/news/feature/spider-man-release-notes",
         26,
+    ),
+    (
+        "tmt",
+        "https://magic.wizards.com/en/news/feature/teenage-mutant-ninja-turtles-release-notes",
+        22,
     ),
     (
         "tla",

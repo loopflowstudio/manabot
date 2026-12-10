@@ -244,3 +244,153 @@ fn austere_command_creature_freed_by_an_earlier_bullet_meets_a_later_one() {
     assert_eq!(zone_of(&s, dragon), Some(ZoneType::Graveyard));
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
+
+/// Nameless Inversion (CR 205.1a, 613.1d): +3/-3 and no creature types, though
+/// the target stays a Changeling card with its keyword.
+#[test]
+fn nameless_inversion_strips_creature_types_but_keeps_changeling() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, resolve_everything, spend_colorless},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+
+    let mut s = five_color_unfunded_setup(&["Nameless Inversion", "Chitinous Graspling"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let graspling = s.force_permanent_on_battlefield(1, "Chitinous Graspling");
+    assert!(s.game().characteristics(graspling).has_subtype("Elf"));
+    let spell = force_new_card_in_hand(&mut s, 0, "Nameless Inversion");
+    s.set_player_mana_pool(0, "BB");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(graspling)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let c = s.game().characteristics(graspling);
+    assert_eq!((c.power, c.toughness), (6, 1));
+    assert!(!c.has_subtype("Elf"), "all creature types are lost");
+    assert!(
+        c.has_all_creature_types() || c.keywords.has(managym::state::card::Keyword::Changeling)
+    );
+}
+
+/// Crib Swap exiles the creature and its controller receives the changeling token.
+#[test]
+fn crib_swap_exiles_and_gives_the_controller_a_changeling_token() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, resolve_everything, spend_colorless},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+
+    let mut s = five_color_unfunded_setup(&["Crib Swap", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let spell = force_new_card_in_hand(&mut s, 0, "Crib Swap");
+    s.set_player_mana_pool(0, "WWW");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+    assert!(s
+        .battlefield_permanents_named(0, "Shapeshifter Token")
+        .is_empty());
+    let tokens = s.battlefield_permanents_named(1, "Shapeshifter Token");
+    assert_eq!(tokens.len(), 1);
+    assert!(s.game().characteristics(tokens[0]).has_subtype("Elf"));
+}
+
+/// A creature type granted after Nameless Inversion resolves still applies (CR 613.7
+/// timestamp): Minsc's {X} ability makes the stripped Dragon a Giant with base X/X.
+#[test]
+fn nameless_inversion_does_not_strip_a_type_granted_later_this_turn() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{activate, cast_card, choose_mode, pay_rest, resolve_everything, spend_colorless},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Nameless Inversion",
+        "Minsc, Beloved Ranger",
+        "Shivan Dragon",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let minsc = s.force_permanent_on_battlefield(0, "Minsc, Beloved Ranger");
+    let dragon = s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    assert!(s.game().characteristics(dragon).has_subtype("Dragon"));
+    let spell = force_new_card_in_hand(&mut s, 0, "Nameless Inversion");
+    s.set_player_mana_pool(0, "BB");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(dragon)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(!s.game().characteristics(dragon).has_subtype("Dragon"));
+
+    s.set_player_mana_pool(0, "4");
+    activate(&mut s, minsc, 0);
+    choose_mode(&mut s, 4);
+    assert!(s.choose_target(Target::Permanent(dragon)));
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    let c = s.game().characteristics(dragon);
+    assert!(c.has_subtype("Giant"), "the later grant survives the strip");
+    assert!(!c.has_subtype("Dragon"));
+    assert_eq!((c.power, c.toughness), (7, 1), "base 4/4 plus +3/-3");
+}
+
+/// Crib Swap does nothing when its target is gone: no Shapeshifter is created.
+#[test]
+fn crib_swap_does_nothing_against_an_illegal_target() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_card},
+        inspect::card_of,
+        play::{cast_card, resolve_everything, spend_colorless},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Crib Swap", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    let spell = force_new_card_in_hand(&mut s, 0, "Crib Swap");
+    s.set_player_mana_pool(0, "WWW");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    move_card(&mut s, giant_card, ZoneType::Hand);
+    resolve_everything(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Shapeshifter Token")
+        .is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Shapeshifter Token")
+        .is_empty());
+}
+
+/// Springleaf Drum taps itself and an untapped creature, even a
+/// summoning-sick one, for one mana.
+#[test]
+fn springleaf_drum_taps_a_summoning_sick_creature_for_mana() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::{card_of, tapped},
+        play::{activate, choose, select_card},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let mut s = five_color_unfunded_setup(&["Springleaf Drum", "Gray Ogre"]);
+    let drum = s.force_permanent_on_battlefield(0, "Springleaf Drum");
+    clear_summoning_sickness(&mut s, drum);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().mana_floats[0] = managym::state::player::ManaFloats::All;
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    activate(&mut s, drum, 0);
+    let ogre_card = card_of(&s, ogre);
+    select_card(&mut s, ogre_card);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    }
+    assert!(tapped(&s, ogre));
+    assert!(tapped(&s, drum));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+}

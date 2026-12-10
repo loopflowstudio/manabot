@@ -68,7 +68,7 @@ written under `~/.etude/track` (moved by `ETUDE_HOME`):
         continuation.json live game roots/prefixes, opponent RNG, minibatch and Python/NumPy RNGs
         learner.safetensors  canonical float32 raw and EMA weights, Adam state and per-parameter steps, and integrity manifest
         sampling.safetensors backend sampling RNG state, keyed by sampling domain
-    policies/             raw policies, EMA policies when enabled, and v11 learner milestones by default, named by update and never rewritten
+    policies/             raw policies, EMA policies when enabled, and learner milestones by default, named by update and never rewritten
     game-attempts/        append-only ledgers when game-error handling is configured
     failures/             private replay evidence, created when a game fails
 ```
@@ -655,10 +655,38 @@ evaluation output with its own clock. The selection rule is
 
 ### Schedules and clocks
 
-Set `learning.ema_warmup=True` to ramp the decay of an enabled EMA.
-With `n` completed outer updates, the next blend retains
-`min(learning.ema, (1 + n) / (10 + n))` of the previous average.
-The first blend retains at most 10%. Resuming uses the saved update count. The default `False` uses the configured flat decay.
+`DampedPolicyLearning` defaults to `ema=0.99` (~69-update half-life,
+100-update effective window) with `ema_warmup=True`, while the PPO `Learning`
+control keeps `ema=None` and `ema_warmup=False`. With `ema_warmup=True` and
+`n` completed EMA updates (`counts.ema_updates()`), `ema_decay(learning, n)`
+returns `min(learning.ema, (1 + n) / (10 + n))`, ramping from 10% on the first
+blend to `0.99` once 890 outer updates have completed (the window stays near 10% of
+training age until then). Set `ema_warmup=False`
+to use a flat decay from update 1, or `ema=None` to disable EMA.
+
+```python
+from manabot.training.learning import DampedPolicyLearning, ema_decay
+
+learning = DampedPolicyLearning(gradient="damped_policy")
+for completed in (0, 10, 50, 890):
+    print(completed, ema_decay(learning, completed))
+# 0 0.1
+# 10 0.55
+# 50 0.85
+# 890 0.99
+```
+
+Resuming uses the saved `counts.updates` and optional `counts.ema_update_offset`.
+A warm fork from a learner milestone with EMA weights inherits the parent's
+`ema_updates` count as `ema_update_offset` (falling back to the milestone's
+`update` on older milestones), so the fork does not reset decay to 10% and
+overwrite restored EMA weights. A fresh run, cold start from a published
+policy, or fork from a milestone without EMA keeps `ema_update_offset=None`
+and ramps from 10%. If a fork changes `ema`, it still inherits the parent's
+averaged weights and blends them out at the new rate — at `ema=0.99`, the
+inherited parent average makes up 60.5% of the fork's EMA at update 50, 36.6% at
+update 100, and 4.9% at update 300. Forks of `0.999` champions therefore
+publish EMA checkpoints weaker than raw for their first ~300 updates.
 
 The target (`updates`, or `--until updates=N` on a new, resumed or continued run) says where
 training stops and nothing else. Rates are set by the learning record, so the
@@ -952,8 +980,8 @@ and learner decisions start at zero, and the new seed sets the game streams.
 
 | Starting file | What the arm inherits |
 | --- | --- |
-| Published raw or EMA policy | Weights and input readings. Adam starts fresh. The arm uses its own row budgets and initializes any EMA from the loaded weights. |
-| Learner milestone | Raw weights, input readings, EMA when present, and Adam's moments and per-parameter step counts (`param_steps`). `optimizer_updates` starts at the parent's Adam step. An arm that enables EMA initializes it from raw if the parent had none. |
+| Published raw or EMA policy | Weights (and saved v11 input readings). Adam starts fresh. The arm uses its own row budgets and initializes any EMA from the loaded weights. |
+| Learner milestone | Raw weights, saved v11 input readings, EMA and its `ema_updates` age when present (older milestones fall back to `update`), and Adam's moments and per-parameter step counts (`param_steps`). `optimizer_updates` starts at the parent's Adam step. An arm that enables EMA initializes it from raw with EMA age 0 if the parent had none. |
 
 A published policy must match the arm's model, except that a control with a
 decision log can seed a decision-memory encoder. For a weight-only start, set
@@ -962,40 +990,44 @@ accumulate moments before weights move.
 [Starting from a control trunk](observation-and-model.md#starting-from-a-control-trunk) ·
 [Schedules and clocks](#schedules-and-clocks)
 
-By default, v11 self-play writes `out/policies/NNNNNNNN-learner.safetensors` at
-each milestone. You can fork from that file after Etude rotates the rolling
-save. Alongside the inherited tensors, the file holds the parent's policy
-record (`world_binding`, `writer_catalog`, `input_columns`, `input_readings`,
-fact kinds) and lookup buffers. Evaluation,
-Academy and kickstart teachers use the sibling raw or EMA policy.
+By default, both v11 and Scene self-play write
+`out/policies/NNNNNNNN-learner.safetensors` at each milestone. You can fork from
+that file after Etude rotates the rolling save. Alongside the inherited tensors,
+the file holds the parent's policy record, including its world binding and
+writer catalog. v11 milestones also carry column readings, fact kinds and
+lookup buffers.
+Evaluation, Academy and kickstart teachers use the sibling raw or EMA policy.
 
-Set `checkpoint_learner=False` on `SelfPlay` to save disk. At `w384l8`, budget
-about 260 MB per positive milestone, including about 11.6 MB for lookup
-buffers at the measured catalog size. The setting affects only exports. A run
-that started without learner milestones can resume with the default. It fills
-in a missing learner file when resuming on the checkpoint grid and writes
+Set `checkpoint_learner=False` on `SelfPlay` to save disk. Budget about 260 MB
+per positive milestone for v11 `w384l8` (including about 11.6 MB for lookup
+buffers at the measured catalog size), and about 372 MB without EMA (about
+496 MB with EMA) for a 31M-parameter Scene model — roughly 3–4 GB across a
+`MEDIUM` run (`checkpoint_every=100`, 8 milestones) and 7–10 GB across a `LARGE`
+run (`checkpoint_every=200`, 20 milestones). The setting affects only exports. A
+run that started without learner milestones can resume with the default. It
+fills in a missing learner file when resuming on the checkpoint grid and writes
 learner files at later milestones. The `learner_digest` stays the same.
 
 At update zero, the fork's raw policy gives the same outputs as its sibling
-raw checkpoint. Both read the parent's saved column prefixes and fact kinds.
-A sized reading that grew (such as `actions.play_route` from `one_hot:10` to `one_hot:11`)
-stays at the parent's width, with values above its saved size setting the
-overflow flag.
+raw checkpoint. For v11, both read the parent's saved column prefixes and fact
+kinds. A sized reading that grew (such as `actions.play_route` from `one_hot:10`
+to `one_hot:11`) stays at the parent's width, with values above its saved size
+setting the overflow flag.
 
-For a catalog-bound milestone, the fork keeps the parent's stored programs for
-cards in its saved catalog. New cards use current programs. The fork binds
+For a catalog-bound v11 milestone, the fork keeps the parent's stored programs
+for cards in its saved catalog. New cards use current programs. The fork binds
 learned rows through the same catalog binding as `load_checkpoint`. Retained
 rows keep their weights and Adam moments. New keys start at the mean of the
 table's learned rows (`raw` and `ema`) with zero moments. Rows seeded from a
 renamed name text copy weights with zero moments.
 
-The same input rules apply to milestones that record exact decks (`setups` and
-`content_manifest`). The content manifest, naming vocabulary and other binding
-fields outside the input schema must match. A catalog addition that changes
-any of those fields prevents the fork.
+The same input rules apply to v11 milestones that record exact decks (`setups`
+and `content_manifest`). The content manifest, naming vocabulary and other
+binding fields outside the input schema must match. A catalog addition that
+changes any of those fields prevents the fork.
 [Checkpoint binding rules](observation-and-model.md#what-a-checkpoint-is-bound-to)
 
-A learner fork requires matching `ModelConfig` and `ObservationConfig`. It
+A v11 learner fork requires matching `ModelConfig` and `ObservationConfig`. It
 refuses removed, renamed or reordered input columns, missing referenced card
 definitions or learned naming rows, unexplained token removals, and catalog
 drift under `record_vocabulary="hashed"`. Belief-input models
@@ -1003,14 +1035,17 @@ drift under `record_vocabulary="hashed"`. Belief-input models
 For a learner milestone written before policy records, start from the sibling
 `NNNNNNNN-raw.safetensors` with `warmup_updates`.
 
-Scene starts with fresh weights and resumes through its rolling save. Scene
-recipes default to `checkpoint_learner=False` and publish raw and EMA policies
-as configured. Admission rejects `checkpoint_learner=True` because Scene has
-no learner milestone fork reader.
+Scene accepts learner milestones and published raw or EMA policies from the
+same family on `SelfPlay.pretrained`. Scene learner forks require matching
+`SceneConfig`, `ObservationConfig`, node columns and architecture receipt.
+Retained words keep their raw weights, EMA weights and Adam moments. New words
+start at zero in all four tables. A parent trained with `deck_source` can fork
+onto any admitted decks. A fixed-`match` parent binds the fork to its saved
+setups. Kickstart teachers require v11.
 
 For a local fork, pass the milestone path directly to `SelfPlay.pretrained`.
-For a shipped Etude run, declare the same input on each arm's training job
-and use `run.input("start")` inside its training function.
+For a shipped Etude run, declare the same input on each arm's
+training job and use `run.input("start")` inside its training function.
 
 ```python
 # In the experiment declaration, with a shipped parent at update 400
@@ -1027,11 +1062,14 @@ arm_job = TrainingJob(
 ```
 
 **Schedule position.** Each arm reads its own update from 1 for the learning
-rate, τ, kickstart fade and warmup. Even an arm with identical learning
-settings restarts the schedule. To hold the parent's rates at the fork point,
-compute the rates for its next update and use them in every arm, including
-the control. For a decision schedule, also pass the parent's completed
-`learner_transitions` to `rates`.
+rate, τ, kickstart fade and LR `warmup_updates`. Even an arm with identical
+learning settings restarts those schedules. (EMA warmup is the exception when
+the milestone carries EMA weights: the arm inherits the parent's EMA age via
+`counts.ema_update_offset` so restored EMA weights are not overwritten on
+update 1; see [schedules and clocks](#schedules-and-clocks).) To hold the
+parent's rates at the fork point, compute the rates for its next update and
+use them in every arm, including the control. For a decision schedule, also
+pass the parent's completed `learner_transitions` to `rates`.
 
 ```python
 # Inside train_arm, using the parent's damped-policy settings as the base
@@ -1048,10 +1086,14 @@ arm = base.model_copy(update={"pretrained": run.input("start"), "learning": lear
 self_play(arm, run, updates=800)
 ```
 
-The arm's first attempt records every changed learning key, including those
-used to hold rates fixed. A retry before the first save reloads the retained
-input even if the staged path disappears. After that save, ordinary recovery
-restores the arm and checks its learning settings.
+At update zero, the arm reproduces the parent's sibling raw policy, starts
+`optimizer_updates` at the parent's Adam step, and carries the parent's EMA
+update count when EMA weights were restored. Its `config.json` and
+`attempts/0.json` record `learning_fork` with `parent_learning` and every
+changed learning key in `changed`, including keys used to hold rates fixed. A
+retry before the first save reloads the retained input even if the staged path
+disappears. After that save, ordinary recovery restores the arm and checks its
+learning settings.
 [Run record](#run-record) · [Recovery](#recovery) ·
 [Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
 
@@ -1405,7 +1447,8 @@ float64. The PPO-style learner uses the same contract (no `1e-12` KL clamp).
 | `forced_rows`, `zero_advantage_rows`, `empty_actor_batch` | Forced decisions have zero policy gradient but critic/shared updates can still move parameters. |
 | `behavior_log_ratio_abs_max`, `behavior_log_ratio_abs_p99`, `behavior_log_ratio_abs_mean` | Maximum, 99th-percentile and mean absolute log-ratio (nats) over legal actions on the first trained logical minibatch before the first optimizer step, when collection used `learner.agent` (`current-self` or `random`). Padding is excluded before subtracting. Absent for `ema-self` and updates with no trained rows. |
 | `behavior_log_ratio_selected_abs_max` | Maximum absolute log-ratio (nats) over the sampled actions of that first trained logical minibatch, directly comparable with `clip`. Same eligibility as the three legal-action summaries. |
-| `gradient_norm_before`, `gradient_norm_after` | Global L2 norm around clipping on the sampled step. |
+| `gradient_norm_before`, `gradient_norm_after` | Global L2 norm around clipping on the sampled step (`gradient_norm_before` stays global even when `separate_critic_clip=True`). |
+| `gradient_norm_critic_readout` | Pre-clip L2 gradient norm over critic-readout parameters (`critic_readout_parameter`: `value_head.*` / `value_readout.*` on v11, `value.*` / `value_node.*` on Scene; excludes shared `value_token`). With `separate_critic_clip=True`, this exact group is clipped independently from the remaining parameters. |
 | `module_parameter_norm/<module>` | Pre-step L2 parameter norm for each policy module on the sampled step. Squares sum to the pre-step total parameter norm squared. |
 | `module_gradient_norm/<module>` | Pre-clip L2 gradient norm for each policy module on the sampled step. Squares sum to `gradient_norm_before²`. Seeded from all parameters so a module whose tensors have no gradient reports `0.0`. |
 | `gradient_missing_tensors`, `gradient_zero_tensors`, `gradient_nonzero_tensors`, `frozen_parameter_tensors` | Trainable tensors with a missing, all-zero or nonzero gradient, and frozen tensors. Torch rejects all-missing gradients and detached objectives. |
@@ -1665,7 +1708,7 @@ before writing a new attempt and reports the surviving output.
 Etude rotates `out/state/save-NNNNNNNN/` and retains the milestones in
 `out/policies/`. Raw and EMA policies carry `world_binding` and
 `checkpoint_source` and support catalog rebinding for evaluation and warm
-starts. Learner milestones carry the same policy record and lookup buffers
+starts. Learner milestones carry the same policy record (and v11 lookup buffers)
 for warm-Adam forks.
 [Checkpoint binding rules](observation-and-model.md#what-a-checkpoint-is-bound-to)
 

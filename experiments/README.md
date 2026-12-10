@@ -73,6 +73,7 @@ has not been run, so typing the command again launches what is new.
 | [curriculum_2x2](curriculum_2x2.py) | 2×2 expansion across sets and color-pair guilds | `flat-all`, `expand-set`, `expand-archetype`, and `expand-piecewise`, two seeds each | all four held-out formats against native-v4 (`bf16` on rented L40S), plus u600 cross-arm and cross-seed head-to-heads | per-format held-out curves, paired 2×2 contrasts, and [report](reports/curriculum_2x2.md) |
 | [tla_frontier](tla_frontier.py) | comparing model sizes on a deck corpus | one wall-bounded job per size, named for the regime record whose settings it restates | each size against its earlier self, the heuristic and the other size | progress curves and head to head |
 | [tla_scene_encoder_2x2](tla_scene_encoder_2x2.py) | Scene program encoder and card frames | matched GRU and Transformer runs, frames off and on, two seeds | TLA and FDN paired deals | training curves in Etude, [complete-deal strength tables](reports/tla_scene_encoder_2x2.md#endpoint-readout) |
+| [tla_scene_stabilized](tla_scene_stabilized.py) | Scene stability and strength against w384l8 v11 | CUDA parity, four-arm probe, and six-arm screen | paired TLA and zero-shot FDN deals at matched updates and active time | [run instructions](reports/tla_scene_stabilized.md) and training curves in Etude |
 | [batched_baseline](batched_baseline.py) | one GPU recipe ([size and batching study](reports/longer-learning-017.md)) | `batched_baseline` | — | self-play performance and learning curves |
 | [belief](belief.py) | a job that starts from another run | `policy`, then `sampler` from its final checkpoint once state shows it finished ([guide](../docs/training.md#a-recipe-that-starts-from-another-run)) | — | self-play curves and sampler metrics |
 | [deck_belief](deck_belief.py) | closed-decklist deck-completion arms on TLA trophy pools | `uniform`, `trajectory`, `mix` (scratch encoder) and `uniform-frozen` (frozen w64 encoder), three seeds each on local CPU | [report](reports/deck_belief.md) | — |
@@ -385,26 +386,43 @@ per searched root, and realized plies and turn advances by phase.
 
 ### Search Expert Iteration (ExIt) experiment
 
-Run the offline CPU fixtures for the three training arms and the throughput probe:
+Run the three training arms and the two-stage probe on CPU fixtures.
 
 ```sh
 uv run --no-sync etude smoke experiments/search_exit.py --step train --fixture --keep
-uv run --no-sync etude smoke experiments/search_exit.py --step train --probe --fixture --keep
+ETUDE_HOME="$(mktemp -d)" ETUDE_TRACK_DIR="$(mktemp -d)" \
+  uv run --no-sync etude train experiments/search_exit.py \
+    --probe --fixture --job throughput-finalists --seed 79101
 ```
 
-The training fixtures publish policy checkpoints. The probe rewinds the same
-weights and Adam state for each cell and records metrics. For the GPU probe,
-budgets of 32–256 rollouts cross search probabilities of 0.1, 0.25, 0.5 and
-1.0, with 64, 32, 16 and 8 starting games respectively. Exclude the warmup row
-when comparing reproducible overrides per active second. Read roots per game,
-mean root position and paired gap standard error alongside throughput.
+The probe fixture plays two raw-policy games. At each root it draws four fit
+worlds and two disjoint judge worlds. Each teacher fits a prefix at its rollout
+budget and is scored on both judge horizons at the student's `target_beta`.
+The fixture then times whole collection and learning updates from the same
+starting weights. Exclude the warmup when comparing labels and reproducible
+overrides per wall second.
 
-Full training uses the same warm `champion-u4000` u1600 weights and 9,000
-active seconds per slot across six runs on `rp-pro6000-s8`. Scope evaluation
-`--source` to that cohort. Each milestone seats the nearest checkpoint once all
-six lines have ended and covered it. The [loop guide](../docs/training-loop.md#search-expert-iteration-exit)
-explains the targets and clocks. The [study report](reports/search_exit.md#how-to-read-the-comparison)
-covers the raw and search panels, shared Value Lens pack, cost and readout command.
+Hosted `throughput-finalists` reads the pinned quality table from
+`search_exit/throughput-probe@79101`. It times the shortlisted teachers at
+the incumbent's acting temperature and 25% root sampling on 64 streams,
+then repeats the fastest finalist on 32 streams. Each timing cell restores
+the warm weights, EMA, and Adam. The hosted quote checks the same packed
+resources as training (10 GiB VRAM, 9 GiB RAM, two vCPUs).
+
+```sh
+doppler run -p manabot -c prd -- doppler run -p etude -c prd -- \
+  uv run --no-sync etude launch experiments/search_exit.py --probe --rent rp-l40s-s6 --quote
+```
+
+The six matched training runs remain on hold pending the choice of judge
+and matched-temperature timing. At 64 streams, the probe must also stay
+below 8 GiB process-tree RAM and 9 GiB VRAM with zero CUDA numerical errors.
+The [study report](reports/search_exit.md) gives the gate, held measurements,
+cost caps, and readout command. Evaluation jobs request 6 GiB each of VRAM
+and RAM and six vCPUs. Scope `--source` to the six training lines. Each
+milestone seats the nearest checkpoint once every line has ended and covered it.
+The [loop guide](../docs/training-loop.md#search-expert-iteration-exit)
+explains teacher settings, label metrics, and clocks.
 
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck

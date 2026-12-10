@@ -251,7 +251,7 @@
           "label": "Cast Man-o'-War"
         }
       ],
-      "digest": "62096e40e9722f542ec50eaea38498535d3bf866fb26d7bddc362b56273a51ff",
+      "digest": "340b888ac05a25edc01949fd3c088d716f75e1e17344f6d244dccfa79d037c05",
       "frame": {
         "protocol": 1,
         "match_id": "navigation.choose_target",
@@ -1468,7 +1468,7 @@
           "label": "Pass priority"
         }
       ],
-      "digest": "fc67eaa04197ba1ce7b9c1f87df54c05b65c4cc401b3acab7633be032048df6b",
+      "digest": "4e32ef995054b4cec725ed9d42e9ebfec3d403f5ade66cf998f2d3ca799fe689",
       "frame": {
         "protocol": 1,
         "match_id": "navigation.learn",
@@ -2326,7 +2326,7 @@
           "label": "Pass priority"
         }
       ],
-      "digest": "80fec44e360b1a07d700deb61aaf393d5405fa1fbce7c2d3fa84ab6208262758",
+      "digest": "5e3ac1b245ac47236eebf6d80370fe5de10e0d873989f8697863c719ed6138fc",
       "frame": {
         "protocol": 1,
         "match_id": "navigation.discard",
@@ -3081,7 +3081,7 @@
           "label": "Cast Callous Inspector"
         }
       ],
-      "digest": "5c77cc71be0c29cdba43df220b69f5dcce36c68d96659987a0eeb861df1cb7d6",
+      "digest": "036fae36c099f9fa2a6b24c2220e1d5a5488cd65e11866cf271f61ec8b98690b",
       "frame": {
         "protocol": 1,
         "match_id": "navigation.declare_blocker",
@@ -3874,7 +3874,7 @@
           "label": "Target Savannah Lions"
         }
       ],
-      "digest": "f4831d9c660b57d5a9c69bb8a9d7cb9cd549d68fc166dd9052533280234122a8",
+      "digest": "8f10dc687a1fcc4b603e8b9c296fa0be83f4ef532c69041d820b932801c5866e",
       "frame": {
         "protocol": 1,
         "match_id": "navigation.pay_or_not",

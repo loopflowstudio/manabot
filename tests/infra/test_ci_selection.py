@@ -49,7 +49,8 @@ def selected(
 @pytest.mark.parametrize(
     ("path", "expected"),
     [
-        ("docs/design.md", set()),
+        ("docs/design.md", {"rust"}),
+        ("docs/engine.md", {"rust", "python_unit"}),
         ("AGENTS.md", {"python_unit"}),
         ("CLAUDE.md", {"python_unit"}),
         ("managym/academy/AGENTS.md", {"python_unit"}),
@@ -70,7 +71,8 @@ def selected(
         ("scripts/cards/refresh_printings.py", {"python_unit"}),
         ("managym/cards/tests/cards/check_scryfall.py", {"python_unit"}),
         ("managym/tests/fixtures/scryfall_exceptions.json", {"python_unit"}),
-        ("managym/tests/fixtures/judge_qa_index.json", {"python_unit"}),
+        ("managym/tests/fixtures/judge_qa.jsonl", {"rust", "python_unit"}),
+        ("managym/tests/fixtures/judge_qa_index.json", {"rust", "python_unit"}),
         ("scripts/refresh_card_fixture.py", {"python_unit"}),
         (
             "managym/tests/fixtures/scryfall_cards/msh.jsonl",
@@ -126,12 +128,10 @@ def selected(
         ("managym/src/extension.rs", JOBS),
         ("managym/state/Cargo.toml", JOBS),
         ("managym/cards/Cargo.toml", JOBS),
-        ("managym/cards/sets/h_l/Cargo.toml", JOBS),
-        ("managym/cards/sets/h_l/src/lib.rs", JOBS),
-        ("managym/cards/shared/src/lib.rs", JOBS),
-        ("managym/cards/tokens/src/lib.rs", JOBS),
+        ("managym/cards/build.rs", JOBS),
+        ("managym/cards/data/tokens.json", JOBS),
         ("managym/state/src/card.rs", JOBS),
-        ("managym/cards/src/tla.rs", JOBS),
+        ("managym/cards/data/tla.json", JOBS),
         ("managym/cards/tests/cards/tla.rs", {"rust", "semantic_conformance"}),
         ("managym/cards/tests/fixtures/rust_literals.txt", {"rust", "python_unit"}),
         ("managym/cards/tests/fixtures/rust_literals.json", {"rust", "python_unit"}),
@@ -141,9 +141,16 @@ def selected(
         ("pyproject.toml", JOBS),
         (".github/workflows/ci.yml", JOBS),
         (".github/ci/select-tests.sh", JOBS),
-        (".github/workflows/manabot-integration.yml", {"integration"}),
+        (".github/workflows/manabot-integration.yml", {"python_unit", "integration"}),
+        (
+            ".github/workflows/academy-integration.yml",
+            {"python_unit", "academy_integration"},
+        ),
         (".github/workflows/engine-budget.yml", {"python_unit", "engine_budget"}),
-        (".github/workflows/stress-states-nightly.yml", set()),
+        (".github/workflows/stress-states-nightly.yml", {"python_unit"}),
+        (".github/workflows/ability-coverage-nightly.yml", {"python_unit"}),
+        (".github/workflows/macos-nightly.yml", {"python_unit"}),
+        (".github/workflows/baseline.yml", {"python_unit"}),
         ("managym/examples/bench_search.rs", {"rust", "engine_budget"}),
         ("managym/examples/bench_footprint.rs", {"rust"}),
         ("managym/examples/bench_states.rs", {"rust"}),
@@ -156,6 +163,7 @@ def selected(
         ("managym/examples/export_experience_protocol.rs", JOBS),
         ("scripts/engine_budget.py", {"python_unit", "engine_budget"}),
         ("scripts/stress_states.py", {"python_unit"}),
+        ("scripts/nightly_report.py", {"python_unit"}),
         ("scripts/build_managym_extension.py", {"rust", "python_unit"}),
         ("scripts/card_tests.py", {"rust", "python_unit"}),
         ("scripts/verify_plan.py", {"rust", "python_unit"}),
@@ -200,7 +208,7 @@ def test_renames_and_mixed_changes_select_both_consumers() -> None:
         "integration",
         "frontend",
     }
-    assert selected(["docs/notes.md", "website/app.py"]) == {"python_unit"}
+    assert selected(["docs/notes.md", "website/app.py"]) == {"rust", "python_unit"}
 
 
 def test_empty_diff_and_manual_dispatch_run_all_jobs() -> None:

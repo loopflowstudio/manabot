@@ -1,0 +1,35 @@
+[
+  {
+    "key": "gpt.mortify",
+    "scryfall_id": "3b2c5187-71c7-4801-8a76-339c67322d35",
+    "name": "Mortify",
+    "mana_cost": "{1}{W}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Enchantment"]
+        }
+      }
+    ],
+    "text_box": "Destroy target creature or enchantment."
+  },
+  {
+    "key": "gpt.shattering_spree",
+    "scryfall_id": "d6dcff21-5900-43c4-a38b-cdc19c704ce4",
+    "name": "Shattering Spree",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Replicate": "{R}"}],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_types_any": ["Artifact"]}
+      }
+    ],
+    "text_box": "Replicate {R} (When you cast this spell, copy it for each time you paid its replicate cost. You may choose new targets for the copies.)\nDestroy target artifact."
+  }
+]

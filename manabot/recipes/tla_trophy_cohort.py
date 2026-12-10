@@ -27,7 +27,7 @@ class Preset:
     updates: int
     checkpoint_every: int
     seeds: tuple[int, ...]
-    max_hours: float
+    max_hours: float | None
     max_usd: Decimal
     max_attempts: int
 

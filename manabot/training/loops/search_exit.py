@@ -4,16 +4,17 @@ Only the teacher receives the opponent's submitted deck. The student and the
 rollout policy both see ordinary acting-viewer observations.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
+from functools import partial
 from itertools import islice
 from pathlib import Path
 from time import perf_counter
 
 from etude.train.tracking import TrainingRun
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 import torch
 
 from manabot.backends.torch import rl, runtime
@@ -22,11 +23,17 @@ from manabot.backends.torch.compile import eager_forward
 from manabot.backends.torch.learner import Learner, update_ema
 from manabot.backends.torch.policy import ActorCritic, PolicyInference
 from manabot.env.match import Match
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig
 from manabot.infra.profiler import Profiler
 from manabot.policy.spans import ObservationSelection
-from manabot.sim.search.local_update_receipt import LocalSearchConfig
-from manabot.training.learning import DampedPolicyLearning
+from manabot.sim.search.decision_bucket import (
+    SEARCH_GATES,
+    DecisionBucket,
+    classify_decision,
+)
+from manabot.sim.search.flat_mirror import turn_reader
+from manabot.training.learning import DampedPolicyLearning, ema_decay
 from manabot.training.loops.self_play import (
     Counts,
     SelfPlay,
@@ -53,20 +60,50 @@ from manabot.training.updates.search_target import (
 import managym
 from managym.decision import DecisionFrame
 from managym.search import (
+    Evaluate,
+    FloatArray,
+    RolloutValues,
     Root,
+    SearchBudget,
     SearchError,
     physical_search_worlds,
     policy_probabilities,
     restrict_prior,
     rollout_values,
+    truncated_action_slots,
 )
+
+
+class SearchTeacher(SearchBudget, BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
+
+    rollouts: int | None = Field(default=None, ge=1, strict=True)
+    worlds: int | None = Field(default=2, ge=1, strict=True)
+    depth: int = Field(default=2, ge=1)
+    turn_horizon: int | None = Field(default=None, ge=1)
+    gate: str = "all"
+    prior_floor: float = Field(default=0.01, ge=0, le=1)
+    alpha: float = Field(default=0.02, ge=0)
+    beta: float = Field(default=0.02, gt=0)
+
+    @field_validator("gate")
+    @classmethod
+    def known_gate(cls, gate: str) -> str:
+        if gate not in SEARCH_GATES:
+            raise ValueError(f"Unknown search gate: {gate}")
+        return gate
+
+    def world_count(self, searched_actions: int) -> int:
+        # Split-half targets need a world on both sides.
+        return max(2, super().world_count(searched_actions))
 
 
 class SearchExit(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     self_play: SelfPlay
-    search: LocalSearchConfig
+    teacher: SearchTeacher
+    search_probability: float = Field(default=1, gt=0, le=1)
     target_learning: SearchTargetLearning = SearchTargetLearning()
     # None collects just the initial cohort, for whole-game throughput cells.
     batch_roots: int | None = Field(default=2048, ge=1)
@@ -76,11 +113,13 @@ class SearchExit(BaseModel):
     @model_validator(mode="after")
     def admit_teacher(self) -> "SearchExit":
         base = self.self_play
-        disclosure = (
-            base.deck_source.decklists
-            if base.deck_source is not None
-            else root_match(base).decklists
-        )
+        if base.deck_source is not None:
+            disclosure = base.deck_source.decklists
+        else:
+            match = root_match(base)
+            disclosure = match.decklists
+            if match.mana_payment != ("manual", "manual"):
+                raise ValueError("ExIt requires manual mana payment in both seats")
         if disclosure != "closed":
             raise ValueError("ExIt needs closed-deck games")
         model = base.model
@@ -92,8 +131,6 @@ class SearchExit(BaseModel):
             raise ValueError("ExIt requires a non-recurrent v11 scalar policy")
         if not isinstance(base.learning, DampedPolicyLearning):
             raise ValueError("ExIt shares the damped-policy Adam schedule")
-        if self.search.full_probability == 0:
-            raise ValueError("ExIt needs a positive probability of searching")
         if base.behavior != "current-self" or base.learning_seats != "both":
             raise ValueError("ExIt collects from the current policy in both seats")
         if base.deck_schedule is not None or base.matchup_curriculum != "fixed":
@@ -134,6 +171,10 @@ class SearchCollection:
     contested: int
     searched: int
     fallbacks: int
+    gate_skipped: int
+    root_prefix_overflows: int
+    searched_prefix_overflows: int
+    rollout_truncated_decisions: int
     root_position_sum: float
     game_errors: GameErrorState
     phases: dict[str, float]
@@ -152,7 +193,7 @@ def search_root(
     snapshot: managym.GameSnapshot,
     setup: managym.GameSetup,
     actions: list[int],
-    search: LocalSearchConfig,
+    worlds: int,
     seed: int,
     check: Callable[[], None],
 ) -> Root:
@@ -174,7 +215,7 @@ def search_root(
                 seed=seed,
                 check=check,
             ),
-            max(2, search.world_count(len(actions))),
+            worlds,
         )
     )
     return Root.from_physical_worlds(viewer, samples, actions)
@@ -229,40 +270,53 @@ def _settle_game(
     return state
 
 
-@dataclass
-class SearchWave:
+@dataclass(frozen=True)
+class SelectedRoot:
+    slot: int
+    row: int
     actions: list[int]
-    targets: dict[int, SearchTarget] = field(default_factory=dict)  # by vector slot
-    contested: int = 0
-    fallbacks: int = 0
+    prior: FloatArray
+    raw_value: float
+    seed: int
+    bucket: DecisionBucket | None
+    prefix_overflow: bool
 
 
-def _search_wave(
-    settings: SearchExit,
-    vector: managym.VectorEnv,
-    traces: list[GameTrace],
-    live: list[int],
+@dataclass(frozen=True)
+class SearchSelection:
+    batch: managym.ObservationBatch
+    actions: list[int]
+    roots: list[SelectedRoot]
+    contested: int
+    gate_skipped: int
+    prefix_overflows: int
+
+
+def evaluate_search_batch(
     learner: Learner[ActorCritic],
     inference: PolicyInference,
-    rng: np.random.Generator,
     profiler: Profiler,
-    check: Callable[[], None],
-) -> SearchWave:
-    """Draw a raw action for every live slot, then replace successful searches."""
-    base, search = settings.self_play, settings.search
-
-    def evaluate(
-        batch: managym.ObservationBatch,
-        *,
-        clip_value: bool = True,
-    ) -> tuple[np.ndarray, np.ndarray]:
-        with (
-            profiler.track("forward"),
-            eager_forward() if batch.batch_size == 1 else nullcontext(),
-            learner.forward_precision(),
-        ):
+    batch: managym.ObservationBatch,
+    *,
+    clip_value: bool = True,
+) -> tuple[np.ndarray, np.ndarray]:
+    with (
+        profiler.track("forward"),
+        eager_forward() if batch.batch_size == 1 else nullcontext(),
+        learner.forward_precision(),
+    ):
+        with profiler.track("prepare"):
             prepared = inference.prepare(batch)
+        cuda_timing = profiler.enabled and inference.device.type == "cuda"
+        with profiler.track("model_and_check"):
+            if cuda_timing:
+                stream = torch.cuda.current_stream(inference.device)
+                model_start = torch.cuda.Event(enable_timing=True)
+                model_end = torch.cuda.Event(enable_timing=True)
+                model_start.record(stream)
             logits, scores = learner.agent(prepared)
+            if cuda_timing:
+                model_end.record(stream)
             rl.require(
                 (torch.isfinite(logits) | ~prepared.legal).all(-1)
                 & torch.isfinite(scores),
@@ -270,42 +324,119 @@ def _search_wave(
                 logits=logits,
                 value=scores,
             )
+        if cuda_timing:
+            # The finite check already waits for the stream. The events bracket
+            # model execution separately from queued observation copies.
+            profiler.record("cuda_model", model_start.elapsed_time(model_end) / 1000.0)
+        with profiler.track("readback"):
             # The scalar head is unconstrained; continuation outcomes are signed.
             scores = scores.float()
             return to_numpy(logits), to_numpy(
                 scores.clamp(-1, 1) if clip_value else scores
             )
 
-    all_rows = vector.observation_rows()
-    rows = tuple(all_rows[slot] for slot in live)
-    batch = ObservationSelection(learner.agent.observation_space, rows).batch
-    logits, raw_values = evaluate(batch, clip_value=False)
-    priors = policy_probabilities(logits, batch.action_counts)
-    wave = SearchWave([0] * len(traces))
-    mask = [False] * len(traces)
-    selected = {}
-    for row, (slot, prior) in enumerate(zip(live, priors, strict=True)):
-        wave.actions[slot] = int(rng.choice(len(prior), p=prior))
-        _, actions = restrict_prior(prior, search.prior_floor)
-        if len(actions) < 2 or prior.max() >= 0.98:
-            continue
-        wave.contested += 1
-        if rng.random() < search.full_probability:
-            mask[slot] = True
-            selected[row] = (actions, int(rng.integers(2**63)))
-    if not selected:
-        return wave
 
-    roots = {}
+def select_search_roots(
+    settings: SearchExit,
+    vector: managym.VectorEnv,
+    active: list[bool],
+    space: ObservationSpace,
+    evaluate_raw: Evaluate,
+    rng: np.random.Generator,
+    profiler: Profiler,
+) -> SearchSelection:
+    """Draw raw actions and apply the teacher gate before snapshotting any root."""
+    teacher = settings.teacher
+    rows = vector.observation_rows()
+    live = [slot for slot, enabled in enumerate(active) if enabled]
+    batch = ObservationSelection(space, tuple(rows[slot] for slot in live)).batch
+    logits, raw_values = evaluate_raw(batch)
+    priors = policy_probabilities(logits, batch.action_counts)
+    overflows = (
+        set(truncated_action_slots(vector, rows, active, batch.layout.limits.actions))
+        if settings.self_play.observation.action_overflow == "first-legal"
+        else set()
+    )
+    actions = [0] * len(active)
+    contested = 0
+    candidates = []
+    for row, (slot, prior) in enumerate(zip(live, priors, strict=True)):
+        actions[slot] = int(rng.choice(len(prior), p=prior))
+        _, retained = restrict_prior(prior, teacher.prior_floor)
+        if len(retained) < 2 or prior.max() >= 0.98:
+            continue
+        contested += 1
+        if rng.random() < settings.search_probability:
+            candidates.append(
+                SelectedRoot(
+                    slot,
+                    row,
+                    retained,
+                    prior,
+                    float(raw_values[row]),
+                    int(rng.integers(2**63)),
+                    None,
+                    slot in overflows,
+                )
+            )
+
+    roots = candidates
+    if candidates and (teacher.gate != "all" or teacher.turn_horizon is not None):
+        with profiler.track("gate"):
+            mask = [False] * len(active)
+            for candidate in candidates:
+                mask[candidate.slot] = True
+            observations = vector.decision_observations(mask)
+            gate = SEARCH_GATES[teacher.gate]
+            roots = []
+            for candidate in candidates:
+                obs = observations[candidate.slot]
+                assert obs is not None
+                bucket = classify_decision(
+                    obs,
+                    retained_offers=len(candidate.actions),
+                    max_prior=float(candidate.prior.max()),
+                )
+                if gate(bucket):
+                    roots.append(replace(candidate, bucket=bucket))
+    return SearchSelection(
+        batch, actions, roots, contested, len(candidates) - len(roots), len(overflows)
+    )
+
+
+@dataclass(frozen=True)
+class DeterminizedRoot:
+    decision: SelectedRoot
+    root: Root
+
+
+def determinize_search_roots(
+    vector: managym.VectorEnv,
+    traces: Sequence[GameTrace],
+    selected: Sequence[SelectedRoot],
+    world_count: Callable[[int], int],
+    profiler: Profiler,
+    check: Callable[[], None],
+) -> list[DeterminizedRoot]:
+    if not selected:
+        return []
+    mask = [False] * len(traces)
+    for decision in selected:
+        mask[decision.slot] = True
+    roots = []
     with profiler.track("determinization"):
         snapshots = vector.snapshot_slots(mask)
-        for row, (actions, seed) in selected.items():
-            slot = live[row]
-            snapshot = snapshots[slot]
+        for decision in selected:
+            snapshot = snapshots[decision.slot]
             assert snapshot is not None
             try:
-                roots[row] = search_root(
-                    snapshot, traces[slot].setup, actions, search, seed, check
+                root = search_root(
+                    snapshot,
+                    traces[decision.slot].setup,
+                    decision.actions,
+                    world_count(len(decision.actions)),
+                    decision.seed,
+                    check,
                 )
             except (
                 managym.InfeasibleHypothesis,
@@ -313,44 +444,118 @@ def _search_wave(
                 managym.AgentError,
                 SearchError,
             ):
-                wave.fallbacks += 1
+                continue
+            roots.append(DeterminizedRoot(decision, root))
+    return roots
+
+
+def score_search_roots(
+    base: SelfPlay,
+    teacher: SearchTeacher,
+    roots: Sequence[DeterminizedRoot],
+    evaluate: Evaluate,
+    layout: managym.ObservationLayout,
+    profiler: Profiler,
+    check: Callable[[], None],
+) -> list[RolloutValues]:
     if not roots:
-        return wave
+        return []
+    limits = None
+    if teacher.turn_horizon is not None:
+        limits = []
+        for item in roots:
+            bucket = item.decision.bucket
+            assert bucket is not None
+            limits.append(bucket.turn_number + teacher.turn_horizon)
 
     with profiler.track("rollouts"):
-        scores = rollout_values(
-            list(roots.values()),
+        return rollout_values(
+            [item.root for item in roots],
             evaluate,
-            learner.agent.observation_space.layout,
-            depth=search.depth,
+            layout,
+            depth=teacher.depth,
             threads=base.workers,
             forward_rows=512,
             action_overflow=base.observation.action_overflow,
             check=check,
             profiler=profiler,
+            _turn_limits=limits,
+            _read_turns=turn_reader(layout) if limits is not None else None,
         )
-    compact = batch.gather([rows[row] for row in roots])
-    for compact_row, ((row, root), result) in enumerate(
-        zip(roots.items(), scores, strict=True)
+
+
+def start_search_games(
+    base: SelfPlay,
+    layout: managym.ObservationLayout,
+    size: int,
+    seed: int,
+) -> tuple[managym.VectorEnv, list[GameTrace], dict[str, np.ndarray]]:
+    buffers = {
+        "rewards": np.zeros(size, dtype=np.float64),
+        "terminated": np.zeros(size, dtype=np.uint8),
+        "truncated": np.zeros(size, dtype=np.uint8),
+    }
+    vector = managym.VectorEnv(
+        size,
+        seed=seed,
+        threads=min(size, base.workers),
+        decision_events=layout.policy_history,
+    )
+    vector.set_observation_layout(buffers, layout, base.observation.action_overflow)
+    if (source := base.deck_source) is not None:
+        vector.set_training_decks(
+            source.players(),
+            distinct=source.sampling == "uniform-distinct-v1",
+            group_sizes=source.group_sizes or None,
+        )
+    vector.reset_all_into_buffers(Match(root_match(base)).to_rust())
+    traces = [
+        GameTrace(setup, game_seed)
+        for setup, game_seed in zip(
+            vector.current_player_configs(), vector.current_game_seeds(), strict=True
+        )
+    ]
+    return vector, traces, buffers
+
+
+def step_search_games(
+    base: SelfPlay,
+    vector: managym.VectorEnv,
+    actions: list[int],
+    active: list[bool],
+) -> list[dict]:
+    if base.game_errors is None:
+        vector.step_into_buffers(actions, active)
+        return [{}] * len(active)
+    vector.step_isolated_into_buffers(
+        actions, active, base.game_errors.recover_capacity
+    )
+    return vector.get_last_info()
+
+
+def search_game_outcome(
+    base: SelfPlay,
+    buffers: dict[str, np.ndarray],
+    slot: int,
+    info: dict,
+    action_count: int,
+) -> GameOutcome | None:
+    if "game_error" in info:
+        return (
+            "resource_limit"
+            if info.get("game_error_kind") == "resource_limit"
+            else "engine_error"
+        )
+    if buffers["truncated"][slot]:
+        return "truncated"
+    if buffers["terminated"][slot]:
+        return "completed"
+    if (
+        base.game_errors is not None
+        and action_count >= base.game_errors.max_game_actions
     ):
-        slot = live[row]
-        actions, _ = selected[row]
-        policy = search_policy(
-            priors[row], actions, result.pooled, alpha=search.alpha, beta=search.beta
-        )
-        action = actions[int(rng.choice(len(actions), p=policy))]
-        wave.actions[slot] = action
-        wave.targets[slot] = SearchTarget(
-            (compact, compact_row),
-            root.viewer,
-            priors[row],
-            actions,
-            result.values,
-            action,
-            float(raw_values[row]),
-            decision_index=len(traces[slot].actions),
-        )
-    return wave
+        return "action_limit"
+    return None
 
 
 @torch.no_grad()
@@ -364,105 +569,93 @@ def collect_search_targets(
     game_errors: GameErrorState | None = None,
     record_attempt: RecordAttempt | None = None,
 ) -> SearchCollection:
-    """Stop admitting games at the root quota, but search live games to the end."""
-    base = settings.self_play
+    """Collect completed labels, draining live games after reaching the quota."""
+    base, teacher = settings.self_play, settings.teacher
     agent = learner.agent
-    layout = agent.observation_space.layout
+    space = agent.observation_space
+    layout = space.layout
     profiler = Profiler()
     errors = game_errors if game_errors is not None else GameErrorState()
     size = settings.search_streams
     active = [True] * size
-    buffers = {
-        "rewards": np.zeros(size, dtype=np.float64),
-        "terminated": np.zeros(size, dtype=np.uint8),
-        "truncated": np.zeros(size, dtype=np.uint8),
-    }
     targets: list[SearchTarget] = []
     games = decisions = contested = searched = fallbacks = 0
+    gate_skipped = root_overflows = searched_overflows = rollout_overflows = 0
     root_position_sum = 0.0
 
     with profiler.track("collection"):
-        vector = managym.VectorEnv(
-            size,
-            seed=seed,
-            threads=min(size, base.workers),
-            decision_events=layout.policy_history,
-        )
-        vector.set_observation_layout(buffers, layout, base.observation.action_overflow)
-        if (source := base.deck_source) is not None:
-            vector.set_training_decks(
-                source.players(),
-                distinct=source.sampling == "uniform-distinct-v1",
-                group_sizes=source.group_sizes or None,
-            )
-        vector.reset_all_into_buffers(Match(root_match(base)).to_rust())
-
-        traces = [
-            GameTrace(setup, game_seed)
-            for setup, game_seed in zip(
-                vector.current_player_configs(),
-                vector.current_game_seeds(),
-                strict=True,
-            )
-        ]
+        vector, traces, buffers = start_search_games(base, layout, size, seed)
         with agent.inference_scope(layout=collection_layout(base)) as inference:
+            evaluate = partial(evaluate_search_batch, learner, inference, profiler)
+            evaluate_raw = partial(evaluate, clip_value=False)
             while any(active):
                 check()
                 live = [i for i, enabled in enumerate(active) if enabled]
-                wave = _search_wave(
-                    settings,
-                    vector,
-                    traces,
-                    live,
-                    learner,
-                    inference,
-                    rng,
-                    profiler,
-                    check,
+                selected = select_search_roots(
+                    settings, vector, active, space, evaluate_raw, rng, profiler
                 )
-                contested += wave.contested
-                fallbacks += wave.fallbacks
-                searched += len(wave.targets)
-                for slot, target in wave.targets.items():
-                    traces[slot].pending.append(target)
+                roots = determinize_search_roots(
+                    vector, traces, selected.roots, teacher.world_count, profiler, check
+                )
+                scores = score_search_roots(
+                    base, teacher, roots, evaluate, layout, profiler, check
+                )
+                actions = selected.actions
+                contested += selected.contested
+                gate_skipped += selected.gate_skipped
+                root_overflows += selected.prefix_overflows
+                fallbacks += len(selected.roots) - len(roots)
+                searched += len(roots)
+                if roots:
+                    batch = selected.batch
+                    compact = batch.gather(
+                        [(batch, item.decision.row) for item in roots]
+                    )
+                    for row, (item, result) in enumerate(
+                        zip(roots, scores, strict=True)
+                    ):
+                        decision, root = item.decision, item.root
+                        game = traces[decision.slot]
+                        policy = search_policy(
+                            decision.prior,
+                            decision.actions,
+                            result.pooled,
+                            alpha=teacher.alpha,
+                            beta=teacher.beta,
+                        )
+                        action = decision.actions[
+                            int(rng.choice(len(policy), p=policy))
+                        ]
+                        actions[decision.slot] = action
+                        game.pending.append(
+                            SearchTarget(
+                                prior=decision.prior,
+                                actions=decision.actions,
+                                values=result.values,
+                                raw_value=decision.raw_value,
+                                observation=(compact, row),
+                                viewer=root.viewer,
+                                played_action=action,
+                                decision_index=len(game.actions),
+                            )
+                        )
+                        searched_overflows += decision.prefix_overflow
+                        rollout_overflows += result.truncated_decisions
 
                 with profiler.track("live_step"):
                     actors = vector.current_agent_indices()
-                    if base.game_errors is None:
-                        vector.step_into_buffers(wave.actions, active)
-                    else:
-                        vector.step_isolated_into_buffers(
-                            wave.actions, active, base.game_errors.recover_capacity
-                        )
+                    infos = step_search_games(base, vector, actions, active)
                 decisions += len(live)
                 finished = []
-                infos = (
-                    vector.get_last_info()
-                    if base.game_errors is not None
-                    else [{}] * size
-                )
                 winners = vector.winner_indices()
                 for slot in live:
                     game = traces[slot]
-                    game.actions.append(wave.actions[slot])
+                    game.actions.append(actions[slot])
                     info = infos[slot]
-                    outcome: GameOutcome
-                    if "game_error" in info:
-                        outcome = (
-                            "resource_limit"
-                            if info.get("game_error_kind") == "resource_limit"
-                            else "engine_error"
-                        )
-                    elif buffers["truncated"][slot]:
-                        outcome = "truncated"
-                    elif buffers["terminated"][slot]:
-                        outcome = "completed"
-                    elif (
-                        base.game_errors is not None
-                        and len(game.actions) >= base.game_errors.max_game_actions
-                    ):
-                        outcome = "action_limit"
-                    else:
+                    outcome = search_game_outcome(
+                        base, buffers, slot, info, len(game.actions)
+                    )
+                    if outcome is None:
                         continue
                     errors = _settle_game(
                         base,
@@ -491,9 +684,12 @@ def collect_search_targets(
                             )
                             for target in game.pending
                         )
+                        # Refill only streams that moved the quota. A generation
+                        # with no usable labels drains its initial cohort.
+                        if game.pending:
+                            finished.append(slot)
                     game.pending.clear()
                     active[slot] = False
-                    finished.append(slot)
                 if (
                     finished
                     and settings.batch_roots is not None
@@ -517,6 +713,10 @@ def collect_search_targets(
         contested,
         searched,
         fallbacks,
+        gate_skipped,
+        root_overflows,
+        searched_overflows,
+        rollout_overflows,
         root_position_sum,
         errors,
         profiler.flame_seconds(),
@@ -550,31 +750,35 @@ def search_exit_step(
         record_attempt=record_attempt,
     )
     started = perf_counter()
-    rate, _ = learning.model_copy(update={"warmup_updates": 0}).rates(
-        counts.updates + 1, learner_transitions=counts.learner_transitions
-    )
+    targets = collection.targets
+    teacher = settings.teacher
     target_learning = settings.target_learning
-    if settings.hybrid_rl_steps:
-        target_learning = target_learning.model_copy(update={"value_coef": 0.0})
-    metrics = update_search_target_iteration(
-        learner,
-        collection.targets,
-        target_learning,
-        rng,
-        alpha=settings.search.alpha,
-        learning_rate=rate,
-        max_grad_norm=learning.max_grad_norm,
-        minibatch_rows=learning.minibatch_rows or learner.minibatch_rows,
-        layout=collection_layout(base),
-        warmup_steps=learning.warmup_updates if counts.updates == 0 else 0,
-    )
-    if ema is not None:
-        assert learning.ema is not None
-        decay = learning.ema
-        if learning.ema_warmup:
-            decay = min(decay, (1 + counts.updates) / (10 + counts.updates))
-        update_ema(ema, learner.agent, decay)
-    runtime.synchronize(base.device)
+    metrics = {}
+    if targets:
+        rate, _ = learning.model_copy(update={"warmup_updates": 0}).rates(
+            counts.updates + 1, learner_transitions=counts.learner_transitions
+        )
+        if settings.hybrid_rl_steps:
+            target_learning = target_learning.model_copy(update={"value_coef": 0.0})
+        metrics = update_search_target_iteration(
+            learner,
+            targets,
+            target_learning,
+            rng,
+            alpha=teacher.alpha,
+            learning_rate=rate,
+            max_grad_norm=learning.max_grad_norm,
+            minibatch_rows=learning.minibatch_rows or learner.minibatch_rows,
+            layout=collection_layout(base),
+            warmup_steps=learning.warmup_updates
+            if counts.optimizer_updates == 0
+            else 0,
+        )
+        if ema is not None:
+            update_ema(ema, learner.agent, ema_decay(learning, counts.ema_updates()))
+        runtime.synchronize(base.device)
+        counts.optimizer_updates += int(metrics["optimizer_steps"])
+        counts.optimizer_exposures += int(metrics["optimizer_exposures"])
     phases = collection.phases | {"time/learning": perf_counter() - started}
     active_seconds = phases["time/collection"] + phases["time/learning"]
     counts.training_seconds += active_seconds
@@ -582,8 +786,6 @@ def search_exit_step(
     counts.learner_transitions += len(collection.targets)
     counts.games += collection.games
     counts.environment_decisions += collection.decisions
-    counts.optimizer_updates += int(metrics["optimizer_steps"])
-    counts.optimizer_exposures += int(metrics["optimizer_exposures"])
     row = (
         phases
         | {f"coordinates/{name}": value for name, value in counts.coordinates().items()}
@@ -594,19 +796,23 @@ def search_exit_step(
             "exit/contested": collection.contested,
             "exit/searched": collection.searched,
             "exit/search_fallbacks": collection.fallbacks,
+            "exit/gate_skipped": collection.gate_skipped,
+            "exit/root_prefix_overflows": collection.root_prefix_overflows,
+            "exit/searched_prefix_overflows": collection.searched_prefix_overflows,
+            "exit/rollout_truncated_decisions": collection.rollout_truncated_decisions,
             "exit/games": collection.games,
         }
     )
     runtime.reset_peak_memory(base.device)
-    if label_entropy_betas:
+    if targets:
         quality = search_target_quality(
             collection.targets,
-            alpha=settings.search.alpha,
-            beta=settings.search.beta,
+            alpha=teacher.alpha,
             target_beta=target_learning.target_beta,
             entropy_betas=label_entropy_betas,
         )
         attempts = collection.searched + collection.fallbacks
+        selected = attempts + collection.gate_skipped
         row |= {
             **{f"labels/{name}": value for name, value in quality.items()},
             "labels/reproducible_overrides_per_second": (
@@ -616,7 +822,8 @@ def search_exit_step(
                 sum(target.values.size for target in collection.targets)
                 / len(collection.targets)
             ),
-            "throughput/search_skip_rate": 1 - attempts / collection.contested,
+            "throughput/search_skip_rate": 1 - selected / collection.contested,
+            "throughput/gate_skip_rate": collection.gate_skipped / selected,
             "throughput/search_fallback_rate": collection.fallbacks / attempts,
             "throughput/retained_roots_per_second": len(collection.targets)
             / active_seconds,

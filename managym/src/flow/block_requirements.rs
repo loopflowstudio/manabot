@@ -1,6 +1,6 @@
 //! Legal prefixes of a simultaneous block declaration (CR 509.1b–c).
 
-use super::{game::Game, statics::LayerBoard};
+use super::{game::Game, matching::augment, statics::LayerBoard};
 use crate::state::{
     card::{Keyword, Restriction},
     game_object::PermanentId,
@@ -394,7 +394,12 @@ fn no_minimum_matching(
         }
         for _ in 0..count {
             seen.fill(false);
-            if augment(attacker, edges, &mut assigned, &mut seen) {
+            if augment(
+                attacker,
+                &|i| edges[i].iter().copied(),
+                &mut assigned,
+                &mut seen,
+            ) {
                 matched[attacker] += 1;
                 score += weight;
             } else {
@@ -555,7 +560,12 @@ fn block_requirement_bound(
     let mut seen = vec![false; rewards.len()];
     for (required, reward, attacker) in slots {
         seen.fill(false);
-        if augment(attacker, edges, &mut assigned, &mut seen) {
+        if augment(
+            attacker,
+            &|i| edges[i].iter().copied(),
+            &mut assigned,
+            &mut seen,
+        ) {
             total[attacker] += 1;
             score += reward;
         } else if required {
@@ -628,37 +638,16 @@ fn best_blocker_reward(
     let mut score = 0;
     for (blocker, reward) in required {
         seen.fill(false);
-        if augment(blocker, &choices, &mut assigned, &mut seen) {
+        if augment(
+            blocker,
+            &|i| choices[i].iter().copied(),
+            &mut assigned,
+            &mut seen,
+        ) {
             score += reward;
         }
     }
     score
-}
-
-fn augment(
-    attacker: usize,
-    edges: &[Vec<usize>],
-    assigned: &mut [Option<usize>],
-    seen: &mut [bool],
-) -> bool {
-    for &blocker in &edges[attacker] {
-        if assigned[blocker].is_none() {
-            assigned[blocker] = Some(attacker);
-            return true;
-        }
-    }
-    for &blocker in &edges[attacker] {
-        if std::mem::replace(&mut seen[blocker], true) {
-            continue;
-        }
-        if let Some(other) = assigned[blocker] {
-            if augment(other, edges, assigned, seen) {
-                assigned[blocker] = Some(attacker);
-                return true;
-            }
-        }
-    }
-    false
 }
 
 #[cfg(test)]

@@ -242,7 +242,7 @@ pub(crate) fn record(game: &mut Game, event: &GameEvent) {
             Countered,
             0,
             source_reference(game, *by),
-            vec![source_reference(game, Some(*source_object))],
+            vec![source_reference(game, *source_object)],
         ),
         _ => return,
     };

@@ -1,17 +1,18 @@
 //! Tests for cards filed in `src/mkm.rs`, in card order.
 
-use crate::support::game::move_card;
+use crate::support::game::{five_color_setup, move_card, set_counters};
 use crate::support::inspect::{permanent_of, zone_of};
 use crate::support::{
     game::{put_onto_battlefield, ur_lessons_setup},
     inspect::{card_of, counters},
-    play::{cast_owned, resolve_top},
+    play::{activate, cast_owned, choose, pass_until, resolve_top, settle},
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::turn::StepKind,
     state::{
         game_object::{PlayerId, Target},
+        permanent::CounterKind,
         zone::ZoneType,
     },
 };
@@ -184,4 +185,57 @@ fn warleaders_call_counts_simultaneous_entries_and_ignores_opposing_ones() {
     move_and_settle(&mut s, giant, ZoneType::Battlefield);
     s.assert_life(0, 20);
     s.assert_life(1, 18);
+}
+
+/// Escape Tunnel's first ability fetches a basic land onto the battlefield
+/// tapped, at the cost of the Tunnel itself.
+#[test]
+fn escape_tunnel_fetches_a_tapped_basic_land() {
+    let mut s = five_color_setup(&["Escape Tunnel"]);
+    let tunnel = s.force_permanent_on_battlefield(0, "Escape Tunnel");
+    let before = s.battlefield_permanents_named(0, "Forest").len();
+    activate(&mut s, tunnel, 0);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert!(s.game().state.permanents[tunnel].is_none(), "sacrificed");
+    let lands = s
+        .game()
+        .state
+        .permanents
+        .iter()
+        .flatten()
+        .filter(|p| p.controller == PlayerId(0) && p.tapped)
+        .count();
+    assert!(lands >= 1, "the fetched land entered tapped");
+    assert!(s.battlefield_permanents_named(0, "Forest").len() >= before);
+}
+
+/// Escape Tunnel's second ability needs power 2 or less on resolution: a
+/// target pumped past 2 in response is not made unblockable.
+#[test]
+fn escape_tunnel_unblockable_checks_power_on_resolution() {
+    for pump in [false, true] {
+        let mut s = five_color_setup(&["Escape Tunnel", "Gray Ogre"]);
+        let tunnel = s.force_permanent_on_battlefield(0, "Escape Tunnel");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        activate(&mut s, tunnel, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        if pump {
+            set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+        }
+        settle(&mut s);
+        let blockable = !s.game().cant_be_blocked(ogre);
+        assert_eq!(blockable, pump, "pumped {pump}");
+    }
+}
+
+#[test]
+fn undercity_sewers_enters_tapped_surveils_and_taps_for_blue_or_black() {
+    use crate::support::{inspect::tapped, play::play_and_settle};
+    let mut s = five_color_setup(&["Undercity Sewers"]);
+    play_and_settle(&mut s, "Undercity Sewers");
+    let sewers = crate::support::inspect::permanent_named(&s, "Undercity Sewers");
+    assert!(tapped(&s, sewers), "This land enters tapped");
+    crate::assert_surveil_one(&mut s);
 }

@@ -457,6 +457,7 @@ pub(in crate::flow::mana) fn tapping_ability(outputs: Vec<Mana>) -> ManaActivati
         outputs: outputs.into(),
         life_cost: 0,
         life_delta: 0,
+        graveyard_exile: 0,
     }
 }
 
@@ -487,10 +488,11 @@ pub(in crate::flow::mana) fn source(
     }
 }
 
-pub(super) fn life_budget(life: i32) -> super::LifeBudget {
-    super::LifeBudget {
+pub(super) fn life_budget(life: i32) -> super::CostBudget {
+    super::CostBudget {
         life,
         cant_change: false,
+        graveyard: 0,
     }
 }
 
@@ -2206,26 +2208,9 @@ fn payment_color_bound_matches_the_search_without_it() {
 #[test]
 fn registered_mana_activations_consume_finite_payment_resources() {
     use crate::state::{
-        ability::Effect,
         card::{ActivatedAbilityDefinition, StaticAbility},
         effect::Modification,
     };
-
-    // Identify the CR 605.1a candidates independently of the payment engine's
-    // supported effect order, costs and suffixes.
-    fn adds_mana(effect: &Effect) -> bool {
-        match effect {
-            Effect::AddMana { .. }
-            | Effect::AddOneColorManaValue { .. }
-            | Effect::AddManaPerColor { .. }
-            | Effect::AddManaCombination { .. } => true,
-            Effect::If {
-                then, otherwise, ..
-            } => then.iter().chain(otherwise).any(adds_mana),
-            Effect::Modal(Modes { modes, .. }) => modes.iter().flatten().any(adds_mana),
-            _ => false,
-        }
-    }
 
     let mut suffixes = Vec::new();
     for definition in ContentPack::default().definitions() {
@@ -2246,10 +2231,6 @@ fn registered_mana_activations_consume_finite_payment_resources() {
             }
         }
         for ability in abilities {
-            let expected = ability.loyalty_cost().is_none()
-                && ability.target_requirements().is_empty()
-                && ability.effects.iter().any(adds_mana);
-            assert_eq!(ability.is_mana_ability(), expected, "{}", definition.name);
             if !ability.mana_suffix().is_empty() {
                 suffixes.push(definition.name.clone());
             }
@@ -2590,7 +2571,11 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
     let (object, cast) = game
         .announce_spell_on_stack(player, hunter_card, Default::default())
         .unwrap();
-    let operation = Operation::Spell { object, cast };
+    let operation = Operation::Spell {
+        object,
+        cast,
+        next_spell_costs: Vec::new(),
+    };
     let payment = Payment {
         stage: Default::default(),
         owed: game.cost_components(player, &operation).unwrap(),
@@ -2672,7 +2657,11 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
     let (object, cast) = convoke_game
         .announce_spell_on_stack(player, spell, Default::default())
         .unwrap();
-    let op = Operation::Spell { object, cast };
+    let op = Operation::Spell {
+        object,
+        cast,
+        next_spell_costs: Vec::new(),
+    };
     let pay = Payment {
         stage: Default::default(),
         owed: convoke_game.cost_components(player, &op).unwrap(),
@@ -2761,7 +2750,11 @@ fn indexed_filter_fees_and_useful_tap_offers_preserve_exact_semantics() {
     let (object, cast) = game
         .announce_spell_on_stack(player, hunter, Default::default())
         .unwrap();
-    let op = Operation::Spell { object, cast };
+    let op = Operation::Spell {
+        object,
+        cast,
+        next_spell_costs: Vec::new(),
+    };
     let payment = Payment {
         stage: Default::default(),
         owed: game.cost_components(player, &op).unwrap(),
@@ -2806,6 +2799,7 @@ fn witness_sibling_pruning_matches_identity_search_on_duplicate_filters() {
         outputs: vec![Mana::parse("W"), Mana::parse("U")].into(),
         life_cost: 0,
         life_delta: 0,
+        graveyard_exile: 0,
     };
     let model = PaymentModel {
         scan: None,

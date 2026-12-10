@@ -1,32 +1,36 @@
 # Card tests
 
 A card's behavior tests live in the file named for its first printing.
-For example, `tests/cards/lea.rs` exercises cards defined in `src/lea.rs`.
+For example, `tests/cards/lea.rs` exercises cards defined in `data/lea.json`.
 Run Cargo from `managym/` so workspace-local Cargo configuration applies.
-Type-check the catalog and run the card's test.
+Validate the catalog JSON, canonicalize formatting if edited by hand, and run
+the card's test.
 
 ```sh
 cargo check -p managym-cards
+MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog
 CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
 ```
 
-After a card edit in a warm target, the check recompiles its set crate
-and the catalog. The directed test also rebuilds the thin `managym` crate
-and the selected test binary. Untouched sets, tokens, engine and test support
-stay fresh locally and can hit a warm shared cache in a new worktree.
+After a card edit in a warm target, `cargo check -p managym-cards` reruns
+`build.rs` (parsing, validating, and compiling `data/*.json` into
+`OUT_DIR/cards.bin`) and rebuilds the thin `managym-cards` crate. The directed
+test also rebuilds the thin `managym` crate and the selected test binary.
+`managym-state`, `managym-engine`, and `managym-test-support` stay fresh
+locally and can hit a warm shared cache in a new worktree.
 [Card rebuild measurements](../../../../docs/benchmarks/card-rebuild.md)
 
 ## Test roots
 
-The test target takes its name from the crate that compiles the set file.
-For example, `sets/h_l/src/lib.rs` mounts `src/lea.rs`, so Cargo's `h_l`
-target mounts `tests/cards/lea.rs` and runs it with `--test h_l`.
+Each set's behavior tests mount in one Cargo integration test target under
+`managym/cards/tests/<root>.rs`. For example, `tests/h_l.rs` mounts
+`tests/cards/lea.rs` and runs it with `--test h_l`.
 
 | `--test` root | Mounts (`managym/cards/tests/cards/`) |
 |---|---|
 | `fdn`, `fin`, `fra`, `hob`, `sos`, `tdm`, `tla`, `tle`, `vow` | That set's test file (`<set>.rs`) |
-| `a_c`, `d_g`, `h_l`, `m`, `n_r`, `s_z` | Tests for the sets compiled by the matching bucket crate |
-| `catalog` | `definitions.rs` and `scryfall.rs` |
+| `a_c`, `d_g`, `h_l`, `m`, `n_r`, `s_z` | Tests for sets in the matching alphabetical bucket |
+| `catalog` | `definitions.rs` (including canonical JSON format check) and `scryfall.rs` |
 | `observability` | `observability.rs` (exhaustive effect witness) |
 
 To run all tests for one set, pass its test root. For a shared root, also
@@ -50,13 +54,14 @@ Run directed filters in `rules_tests`, `conformance_tests` or `scenario_tests`
 only when the edit also touched `managym/state/` or `managym/src/`; leave the
 full debug workspace suite to CI.
 
-Register a new set file as described in the opening comment in
-`managym/cards/src/lib.rs`. When you add `managym/cards/tests/cards/<set>.rs`,
-mount it unconditionally at the top level of Cargo's `<name>` test target
-with `#[path = "cards/<set>.rs"] mod <set>;`, adjusting the path relative
-to the target's source. Keep helpers in the behavior modules or shared test
-support. The usual source is `managym/cards/tests/<name>.rs`. An explicit
-`[[test]]` can move that source while keeping the target name.
+To add a new set, create `managym/cards/data/<set>.json` (discovered
+automatically by `managym/cards/build.rs`, sorted by `key`). When you add
+`managym/cards/tests/cards/<set>.rs`, mount it unconditionally at the top level
+of Cargo's matching `<name>` test target with
+`#[path = "cards/<set>.rs"] mod <set>;`, adjusting the path relative to the
+target's source. Keep helpers in the behavior modules or shared test support.
+The usual source is `managym/cards/tests/<name>.rs`. An explicit `[[test]]` can
+move that source while keeping the target name.
 
 From the repository root, run the catalog guard with
 `uv run --no-project python scripts/card_tests.py`. It checks set
@@ -84,9 +89,9 @@ Local verification and CI require that test to pass in their nextest JUnit repor
   in `#[ignore = "<id>: <reason>"]` (legacy `MTG-<n>` or six lowercase hex
   digits). Removing the attribute restores active coverage without a ledger
   edit.
-- A set file is flat and in the card order of its set file's `cards()`. A
-  setup used by one card's tests sits just before them; tests that exercise a
-  mechanic across many cards follow at the end.
+- A set test file is flat and in the card order of `managym/cards/data/<set>.json`
+  (sorted by `key`). A setup used by one card's tests sits just before them;
+  tests that exercise a mechanic across many cards follow at the end.
 - Scenario helpers shared with the rules tests live in the
   `managym-test-support` crate (`managym/tests/support/`): `game.rs` builds a
   game, `play.rs` drives it, `inspect.rs` reads it and `cards.rs` holds shared

@@ -24,6 +24,8 @@ VARIANTS = [
     ("Giant Cindermaw", "Modification::CantGainLife"),
     ("Drannith Magistrate", "Modification::CastOnlyFromHand"),
     ("Yuriko, Blade of the Mighty", "Modification::CantCastOrActivateNonmana"),
+    ("Herald of Eternal Dawn", "StaticAbility::PlayerHas"),
+    ("Herald of Eternal Dawn", "Modification::CantLoseAndOpponentsCantWin"),
     ("Proft, Sinister Mastermind", "StaticAbility::CastOnlyIf"),
     # Two tokens are named Spirit; the TLA face carries the restrictions.
     ("token.spirit", "BlockRestriction::CantBlock"),
@@ -71,6 +73,26 @@ def _characteristics(
 def test_variant_token_is_in_the_card_characteristics(name: str, variant: str) -> None:
     tokens = _characteristics(managym.catalog_tokens(), name)
     assert (TOKEN_KINDS["variant"], token_value(variant)) in tokens
+
+
+@pytest.mark.parametrize(
+    "name,keyword,term_kind,term",
+    [
+        ("Rockalanche", "Flashback", "variant", "LeaveStack::Exile"),
+        ("Twinned Vision", "Flashback", "variant", "PaymentCost::Discard"),
+        ("Drogskol Infantry", "Disturb", "variant", "PlayFace::TransformedBack"),
+        ("Spider-Islanders", "Mayhem", "field", "discarded_this_turn"),
+        ("Oscorp Industries", "Mayhem", "field", "play_lands"),
+    ],
+)
+def test_printed_play_permission_carries_keyword_and_terms(
+    name: str, keyword: str, term_kind: str, term: str
+) -> None:
+    tokens = _characteristics(managym.catalog_tokens(), name)
+    variant = TOKEN_KINDS["variant"]
+    assert (variant, token_value("StaticAbility::PlayPermission")) in tokens
+    assert (variant, token_value(f"PlayKeyword::{keyword}")) in tokens
+    assert (TOKEN_KINDS[term_kind], token_value(term)) in tokens
 
 
 def test_cards_without_statics_carry_no_static_tokens() -> None:

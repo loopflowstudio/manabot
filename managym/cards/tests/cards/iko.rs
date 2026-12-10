@@ -507,7 +507,7 @@ fn bastion_cannot_drain_before_lethal_damage_ends_the_game() {
                     2,
                     ObjectSelector::each(ObjectClause::permanent(CardPredicate::creature())),
                 ),
-                Effect::deal_damage(2, ObjectSelector::You),
+                Effect::deal_damage(2, ObjectSelector::you()),
             ],
         }];
         crate::support::play::cast_card(&mut s, damage);

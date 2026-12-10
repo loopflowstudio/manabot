@@ -26,8 +26,9 @@ use crate::agent::observation::KeywordData;
 use crate::state::{
     ability::{Ability, PaymentCost},
     card::{
-        CardDefId, CardDefinition, CardSets, CastOption, EmblemDefinition, MeldResultDefinition,
-        ObjectDefinition, PrintedCharacteristics, SpellProfile, StaticAbility, TokenDefinition,
+        AdditionalCost, CardDefId, CardDefinition, CardSets, EmblemDefinition,
+        MeldResultDefinition, ObjectDefinition, PrintedCharacteristics, SpellProfile,
+        StaticAbility, TokenDefinition,
     },
     game_object::{
         CopiableValues, Object, ObjectKind, ObjectLki, PlayerId, PublicId, TransformingFaces,
@@ -166,19 +167,7 @@ pub(crate) fn spent_mana_read(id: CardDefId) -> Option<SpentManaRead> {
         .get_or_init(|| {
             default_content_pack()
                 .definitions()
-                .map(|definition| {
-                    let json = serde_json::to_string(definition).expect("serializable definition");
-                    if json.contains("ColorsSpentToCast")
-                        || json.contains("\"ColorsSpent\"")
-                        || json.contains(r#""ManaSpentToCast":{"color":"#)
-                    {
-                        Some(SpentManaRead::Colors)
-                    } else if json.contains("ManaSpentToCast") {
-                        Some(SpentManaRead::Amount)
-                    } else {
-                        None
-                    }
-                })
+                .map(crate::flow::history_reads::spent_mana_read)
                 .collect()
         })
         .get(id.0 as usize)
@@ -230,6 +219,7 @@ impl ContentPack {
         Arc::clone(self.names.get_or_init(|| {
             let mut names = BTreeMap::new();
             let mut artifacts = BTreeSet::new();
+            let mut nonlands = BTreeSet::new();
             for (id, row) in self.rows() {
                 let nameable = match row.kind {
                     // Retain fixture back faces to preserve recorded name-choice indices.
@@ -245,20 +235,27 @@ impl ContentPack {
                 if !row.fixture && card.types.is_artifact() {
                     artifacts.insert(card.name.as_str());
                 }
+                if !row.fixture && !card.types.is_land() {
+                    nonlands.insert(card.name.as_str());
+                }
                 if let Some(inset) = &card.inset {
                     let face = inset.characteristics();
                     names.entry(face.name.clone()).or_insert(None);
                     if !row.fixture && face.types.is_artifact() {
                         artifacts.insert(face.name.as_str());
                     }
+                    if !row.fixture && !face.types.is_land() {
+                        nonlands.insert(face.name.as_str());
+                    }
                 }
             }
-            NameVocabulary::with_artifacts(
+            NameVocabulary::with_subsets(
                 names
                     .into_iter()
                     .map(|(name, definition)| NameCandidate { name, definition })
                     .collect(),
                 &artifacts,
+                &nonlands,
             )
         }))
     }
@@ -561,7 +558,7 @@ impl ContentPack {
 
     /// Both faces of a double-faced card use their registered face rows. A
     /// back face is castable from the front of a modal card or a card with
-    /// disturb (CR 702.146a, 712.11); a spell already showing its back face
+    /// disturb (CR 702.146a, 712.8a, 712.8b); a spell already showing its back face
     /// on the stack is that face.
     pub fn spell_definition<'a>(
         &'a self,
@@ -701,11 +698,11 @@ impl ContentPack {
                         // A cost choice other than kicker names itself, so
                         // a reader of `kicked` says "bargained"; the key is
                         // absent on every other definition.
-                        if let Some(option) = card
-                            .cast_option()
-                            .filter(|option| *option != CastOption::Kicker)
+                        if let Some((taken, cost)) = card
+                            .kicked_cost()
+                            .filter(|cost| !cost.is_kicker())
+                            .and_then(AdditionalCost::kicked_words)
                         {
-                            let (taken, cost) = option.words();
                             public["cast_option"] =
                                 serde_json::json!({ "taken": taken, "cost": cost });
                         }
@@ -727,7 +724,7 @@ impl ContentPack {
         token_noun(name)
     }
 
-    /// The raw faces `object` transforms between (CR 712.9, 712.10): a
+    /// The raw faces `object` transforms between (CR 712.7): a
     /// double-faced card's (including modal) or a transforming token's (CR 707.8a).
     /// Single-faced copies, melded permanents and face-down permanents have
     /// no accessible second face. Look at the physical object.

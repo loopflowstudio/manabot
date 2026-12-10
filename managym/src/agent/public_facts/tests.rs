@@ -1540,7 +1540,7 @@ fn public_facts_surveil_commits_counts_and_the_public_graveyard() {
     game.run_frame(EffectFrame::new(
         player,
         vec![
-            Effect::Surveil { count: 3 },
+            Effect::surveil(3),
             Effect::move_to(ObjectSelector::CardsThisWay, ZoneType::Hand),
         ],
     ));

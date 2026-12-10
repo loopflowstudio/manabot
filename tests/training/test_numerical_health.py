@@ -595,7 +595,8 @@ def test_precomputed_policy_logs_do_not_skip_sampled_action_check() -> None:
         )
 
 
-def test_nonfinite_gradient_rejects_before_adam() -> None:
+@pytest.mark.parametrize("separate_critic_clip", [False, True])
+def test_nonfinite_gradient_rejects_before_adam(separate_critic_clip: bool) -> None:
     model = torch.nn.Linear(1, 1, bias=False, device=DEVICE)
     with torch.no_grad():
         model.weight.zero_()
@@ -609,6 +610,7 @@ def test_nonfinite_gradient_rejects_before_adam() -> None:
             optimizer,
             1.0,
             recorder=OptimizerHealth(health, 1),
+            separate_critic_clip=separate_critic_clip,
         )
     assert caught.value.health["rejected_steps"] == 1
     assert "module_gradient_norm" not in caught.value.health

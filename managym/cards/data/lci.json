@@ -1,0 +1,90 @@
+[
+  {
+    "key": "lci.eaten_by_piranhas",
+    "scryfall_id": "b0c504ef-2382-4174-9b1d-5f38e12a28fc",
+    "notes": ["One effect across layers 4, 5, 6 and 7b; the name is unchanged."],
+    "name": "Eaten by Piranhas",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "keywords": ["flash"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"SetTypes": {"types": ["Creature"], "subtypes": ["Skeleton"]}},
+          {"SetColors": ["Black"]},
+          "LoseAllAbilities",
+          {"SetBasePt": {"power": 1, "toughness": 1}}
+        ]
+      }
+    ],
+    "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nEnchant creature\nEnchanted creature loses all abilities and is a black Skeleton creature with base power and toughness 1/1. (It loses all other colors, card types, and creature types.)"
+  },
+  {
+    "key": "lci.mischievous_pup",
+    "scryfall_id": "7c219861-f808-456f-b551-37512764062d",
+    "name": "Mischievous Pup",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Dog"],
+    "power": 3,
+    "toughness": 1,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}},
+                "max": 1,
+                "another": true
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nWhen this creature enters, return up to one other target permanent you control to its owner's hand."
+  },
+  {
+    "key": "lci.self_reflection",
+    "scryfall_id": "1242203d-c9b5-4ab6-802e-e222f92291e9",
+    "name": "Self-Reflection",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "CreateTokenCopy",
+        "of": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{3}{U}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Create a token that's a copy of target creature you control.\nFlashback {3}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  }
+]

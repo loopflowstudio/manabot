@@ -41,7 +41,7 @@ fn tolarian_terror_reduces_the_adjusted_cost_to_no_less_than_blue() {
         play::{cast_card, castable},
     };
     use managym::state::{
-        ability::Condition, card::AdditionalCost, mana::ManaCost, player::ManaPayment,
+        ability::Condition, card::AlternativeCost, mana::ManaCost, player::ManaPayment,
     };
     let mut s = five_color_unfunded_setup(&[
         "Tolarian Terror",
@@ -72,11 +72,11 @@ fn tolarian_terror_reduces_the_adjusted_cost_to_no_less_than_blue() {
         .statics
         .push(CostModification::increase(CostSubject::spells(CardPredicate::creature()), 8).into());
     s.game_mut().state[terror]
-        .additional_costs
-        .push(AdditionalCost::AlternativeMana {
-            cost: ManaCost::parse("{1}{U}"),
-            condition: Condition::YourTurn,
-        });
+        .alternative_costs
+        .push(AlternativeCost::pay_mana(
+            ManaCost::parse("{1}{U}"),
+            Condition::YourTurn,
+        ));
     s.set_player_mana_pool(0, "1U");
     cast_card(&mut s, terror);
     assert_eq!(top_spell(&s).spent.total(), 2);
@@ -376,15 +376,19 @@ fn foundations_5d_micromancer() {
     );
 }
 
-/// With two Doubling Seasons the controller orders the replacements; the
+/// With Doubling Season and Quina the controller orders the replacements; the
 /// pending creation reads one Soldier token, in the singular.
 #[test]
 fn resolute_reinforcements_pending_token_is_counted_in_the_singular() {
     use crate::support::play::cast;
 
-    let mut s = five_color_setup(&["Resolute Reinforcements", "Doubling Season"]);
+    let mut s = five_color_setup(&[
+        "Resolute Reinforcements",
+        "Doubling Season",
+        "Quina, Qu Gourmet",
+    ]);
     s.force_permanent_on_battlefield(0, "Doubling Season");
-    s.force_permanent_on_battlefield(0, "Doubling Season");
+    s.force_permanent_on_battlefield(0, "Quina, Qu Gourmet");
     cast(&mut s, "Resolute Reinforcements");
     let mut lines = Vec::new();
     for _ in 0..20 {

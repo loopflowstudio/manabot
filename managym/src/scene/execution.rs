@@ -1,7 +1,7 @@
 //! Public work that resumes after a choice during resolution.
 use super::{
-    answer, instructions::effect_program, nodes::EffectNode, number, program, AnswerLabel,
-    EdgeKind, EventWord, NodeData, Program, Projection, SceneReadError,
+    answer, instructions::effect_program, nodes::EffectNode, number, program, runtime_facts,
+    AnswerLabel, EdgeKind, EventWord, NodeData, Program, Projection, SceneReadError, Span,
 };
 use crate::{
     cards::tokens::{name_value, TokenKind},
@@ -10,7 +10,7 @@ use crate::{
         event::GameEvent,
     },
     state::{
-        ability::{Aggregate, ContextRead, Effect, ObjectProperty, ObjectSelector},
+        ability::{ContextRead, Effect},
         game_object::Target,
         zone::ZoneType,
     },
@@ -18,7 +18,7 @@ use crate::{
 
 /// These instructions use the target bound before resolution.
 fn uses_target(effects: &[Effect]) -> bool {
-    effects.iter().any(|effect| effect.target_spec().is_some())
+    effects.iter().any(|effect| effect.reads_target())
 }
 
 impl Projection<'_> {
@@ -33,22 +33,23 @@ impl Projection<'_> {
 
     /// Edges address spans in the occurrence's first program. Each inserted
     /// list has its own rules-token delimiters.
-    pub(super) fn instruction_span(&mut self, node: usize, text: Program) -> (usize, usize) {
-        let programs = &mut self.nodes[node].programs;
-        if programs.is_empty() {
-            programs.push(text);
-            return (0, programs[0].len());
-        }
-        let body = &mut programs[0];
+    pub(super) fn instruction_span(&mut self, node: usize, text: Program) -> Span {
+        let Some(body) = self.nodes[node].programs.first_mut() else {
+            return self.program_span(node, text);
+        };
         let start = body.len();
         body.extend(text);
-        (start, body.len())
+        Span {
+            text: 0,
+            start,
+            end: body.len(),
+        }
     }
 
     fn resolution_target(
         &mut self,
         node: usize,
-        span: (usize, usize),
+        span: Span,
         label: AnswerLabel,
         slot: ResolutionTarget,
         operand: usize,
@@ -160,10 +161,11 @@ impl Projection<'_> {
                     .any(|(_, effects)| read.in_effects(effects))
         };
         if source.is_some() && reads(ContextRead::SourcePower) {
-            let value = ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum);
             self.nodes[node]
                 .programs
-                .push(program(&(&value, game.effect_value(&value, frame)))?);
+                .push(runtime_facts::source_power_program(|value| {
+                    game.effect_value(value, frame)
+                })?);
         }
         if let Some(object) = source {
             self.object_edge(node, object, (EdgeKind::Source, None));

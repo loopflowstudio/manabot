@@ -1,2 +1,4 @@
 {"id":"398fbcd8-fac7-4396-9c69-5c72695121a9","set":"tspm","layout":"token","name":"Human Citizen","type_line":"Token Creature — Human Citizen","mana_cost":"","colors":["G","W"],"power":"1","toughness":"1","oracle_text":"","keywords":[]}
 {"id":"4a40f6e1-3545-4503-af3e-f0acfb735e3a","set":"tspm","layout":"token","name":"Spider","type_line":"Token Creature — Spider","mana_cost":"","colors":["G"],"power":"2","toughness":"1","oracle_text":"Reach","keywords":["Reach"]}
+{"id":"15796c4b-6041-4e0a-bc4f-0518d165549e","set":"tspm","layout":"token","name":"Robot","type_line":"Token Artifact Creature — Robot","mana_cost":"","colors":[],"power":"1","toughness":"1","oracle_text":"Flying","keywords":["Flying"]}
+{"id":"f67d6b6d-c57e-431f-ae80-a9658d628827","set":"tspm","layout":"token","name":"Illusion Villain","type_line":"Token Creature — Illusion Villain","mana_cost":"","colors":["U"],"power":"3","toughness":"3","oracle_text":"","keywords":[]}

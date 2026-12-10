@@ -266,6 +266,7 @@ def test_encodes_every_observed_permanent_and_card_field() -> None:
     agent = obs.agent
     agent.keeps_red_mana = agent.no_maximum_hand_size = agent.hexproof = True
     agent.enduring_story = True
+    agent.speed = 3
     agent.extra_turns = 2
     agent.additional_combats = 1
     agent.additional_end_steps = 1

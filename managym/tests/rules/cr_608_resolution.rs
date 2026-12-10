@@ -55,11 +55,7 @@ fn cr_704_4_sba_waits_for_suspended_resolution_to_finish() {
         &mut s,
         object,
         vec![
-            Effect::DealDamageToPlayer {
-                by: None,
-                player: PlayerSelector::You,
-                amount: EffectValue::Fixed(1),
-            },
+            Effect::deal_damage(1, ObjectSelector::you()),
             Effect::choose_one(vec![vec![Effect::gain_life(2)], vec![Effect::gain_life(3)]]),
         ],
     );
@@ -401,10 +397,10 @@ fn audit_target_gaining_hexproof_during_resolution_is_still_affected() {
         object,
         vec![
             Effect::until_end_of_turn(
-                ObjectSelector::Target(TargetSpec::creature()),
+                ObjectSelector::target(TargetSpec::creature()),
                 Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
             ),
-            Effect::deal_damage(1, ObjectSelector::Target(TargetSpec::creature())),
+            Effect::deal_damage(1, ObjectSelector::target(TargetSpec::creature())),
         ],
     );
     s.pass_priority();
@@ -583,6 +579,9 @@ fn cr_608_2c_declining_an_optional_mode_keeps_the_next_mode() {
             vec![Effect::SelectCards {
                 from: ObjectSelector::Zone(ZoneType::Hand),
                 predicate: CardPredicate::card_type(CardType::Land),
+                max_total_mana_value: None,
+                exact_mana_value: None,
+                slots: Vec::new(),
                 max_mana_value: None,
                 min: 1,
                 max: EffectValue::Fixed(1),

@@ -417,6 +417,9 @@ fn known_decklist_keeps_selected_cards_revealed_then_shuffled_in_one_resolution(
             random: false,
             from: ObjectSelector::LibraryTop(Box::new(2.into())),
             predicate: CardPredicate::default(),
+            max_total_mana_value: None,
+            exact_mana_value: None,
+            slots: Vec::new(),
             max_mana_value: None,
             min: 2,
             max: 2.into(),
@@ -487,6 +490,8 @@ fn known_decklist_keeps_a_viewers_temporary_opponent_library_inspection() {
         pool: library.clone(),
         candidates: library.clone(),
         selected: Vec::new(),
+        max_total_mana_value: None,
+        slots: None,
         min: 0,
         max: 1,
         effects: Vec::new(),
@@ -772,6 +777,9 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
             random: false,
             from: ObjectSelector::Zone(ZoneType::Library),
             predicate: CardPredicate::default(),
+            max_total_mana_value: None,
+            exact_mana_value: None,
+            slots: Vec::new(),
             max_mana_value: None,
             min: 1,
             max: 1.into(),
@@ -902,6 +910,8 @@ fn hypothesize_decklist_keeps_the_exact_offers_over_an_exposed_opponent_hand() {
                 pool: hand.clone(),
                 candidates: hand.clone(),
                 selected: Vec::new(),
+                max_total_mana_value: None,
+                slots: None,
                 min: 0,
                 max: 1,
                 effects: Vec::new(),
@@ -985,7 +995,7 @@ fn known_decklist_preserves_rosters_when_manifest_backings_cross_them() {
     let cards: BTreeSet<_> = player
         .deck
         .iter()
-        .chain(&player.sideboard)
+        .chain(player.sideboard.iter())
         .copied()
         .collect();
     source.manifest(lesson, OWNER);
@@ -1011,7 +1021,7 @@ fn known_decklist_preserves_rosters_when_manifest_backings_cross_them() {
             player
                 .deck
                 .iter()
-                .chain(&player.sideboard)
+                .chain(player.sideboard.iter())
                 .copied()
                 .collect::<BTreeSet<_>>(),
             cards

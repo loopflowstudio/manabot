@@ -3,7 +3,7 @@ pub(super) mod permanent;
 use permanent::{Detail, ScalarDetail};
 
 use crate::cards::names::NameOption;
-use crate::flow::decision::SelectionDomain;
+use crate::flow::decision::{SelectionDomain, SelectionOrigin};
 use crate::state::card::SpellProfile;
 use crate::state::card::{Keyword, Keywords};
 use crate::state::permission::LeaveStack;
@@ -20,15 +20,13 @@ use crate::{
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
     state::{
-        ability::{
-            AbilityKey, AbilitySet, ContextRead, DayNight, Effect, HistoryTurn, PaymentCost,
-            TurnCount,
-        },
+        ability::{AbilityKey, AbilitySet, DayNight, HistoryTurn, PaymentCost, TurnCount},
         card::{CardDefId, CardType, CardTypes, DamageTransform, ReplacementEffect, Restriction},
         effect::{Affected, ContinuousEffect, CopyEffect, MaxHandSize, Modification},
         game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target},
         mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicates},
         permanent::{CounterKind, Permanent},
+        predicate::GraveyardArrival,
         stack_object::StackObject,
         zone::ZoneType,
     },
@@ -36,6 +34,8 @@ use crate::{
 use smallvec::{smallvec, SmallVec};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
+
+use crate::state::player::is_zero_speed;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -108,6 +108,9 @@ pub struct PlayerData {
     /// the game.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub enduring_story: bool,
+    /// Speed (CR 702.179): `0` is no speed, otherwise `1..=4`.
+    #[serde(default, skip_serializing_if = "is_zero_speed")]
+    pub speed: u8,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hexproof: bool,
     pub known_hand: BTreeMap<u32, u32>,
@@ -306,6 +309,10 @@ pub struct CastPermissionData {
     /// Ends as the permitted player's next end step begins.
     #[serde(default)]
     pub until_your_next_end_step: bool,
+    /// Playing a card through this grant ends the rest of the group one
+    /// instruction issued ("you may play one of them").
+    #[serde(default)]
+    pub one_of: bool,
     /// What must hold for the player to use it ("you control a Wizard").
     #[serde(default)]
     pub condition: Option<String>,
@@ -399,6 +406,8 @@ pub struct CardData {
     /// A graveyard card that was put there from any zone this turn
     /// (`TurnState::graveyard_arrivals`); policy input v11.
     pub put_into_graveyard_this_turn: bool,
+    /// A graveyard card discarded there this turn (`TurnState::graveyard_arrivals`).
+    pub discarded_this_turn: bool,
     /// Counters on it off the battlefield ("with a stash counter on it"),
     /// by `CounterKind` name.
     pub counters: BTreeMap<String, i32>,
@@ -562,6 +571,8 @@ pub struct StackObjectData {
     pub granted_keywords: Option<KeywordData>,
     /// Whether a spell's kicker cost was paid (CR 702.33).
     pub kicked: bool,
+    /// The keyword whose alternative cost paid for the cast, such as `Sneak`.
+    pub cast_with: Option<String>,
     /// The player or permanent a Sneak spell will enter attacking (CR 702.190b),
     /// in the shared object-reference space; absent for every other spell.
     pub sneak_defender: Option<i32>,
@@ -693,7 +704,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 75] = [
+pub const MODIFICATION_NAMES: [&str; 82] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -725,9 +736,7 @@ pub const MODIFICATION_NAMES: [&str; 75] = [
     "SkipsCombatPhasesNextTurn",
     "LifeTotalCantChange",
     "ProtectionFromEverything",
-    "PhasedOut",
     "Control",
-    "ModeChosen",
     "HasAbilitiesOfSource",
     "Saddled",
     "AdditionalLandPlay",
@@ -741,14 +750,13 @@ pub const MODIFICATION_NAMES: [&str; 75] = [
     "MultiplyTokens",
     "MaxHandSize",
     "DamageCantBePrevented",
+    "NothingCanBeCountered",
     "ModifyDamage",
     "CantCast",
-    "Prepared",
     "EntersWithCounters",
     "CantActivatePowerUp",
     "ProtectionFromOpponents",
     "LoseLandTypes",
-    "Harnessed",
     "CantBecomeUntapped",
     Restriction::CantActivateNonmanaAbilities.name(),
     Restriction::CantAttackOrBlock.name(),
@@ -769,6 +777,16 @@ pub const MODIFICATION_NAMES: [&str; 75] = [
     "CantGainLife",
     "CastOnlyFromHand",
     "CantCastOrActivateNonmana",
+    "CantLoseAndOpponentsCantWin",
+    "NextSpellCost",
+    "EachCreatureAttacksAndAvoidsController",
+    "SetChosenColor",
+    "FirstCoinFlipWins",
+    "ReuseExhaustOnceEachTurn",
+    "ExtraPowerUpActivation",
+    "SeesOpponentsHands",
+    "PayLifeForMana",
+    "SpendAnyManaToCast",
 ];
 
 impl ContinuousEffectData {
@@ -854,15 +872,20 @@ impl ContinuousEffectData {
             }
             Modification::LoyaltyAtInstantSpeed(_)
             | Modification::CantCast(_)
+            | Modification::SpendAnyManaToCast(_)
             | Modification::SetName(_)
             | Modification::AddTypes(_)
             | Modification::SetTypes { .. }
             | Modification::SetColors(_)
             | Modification::AddColors(_)
+            | Modification::SetChosenColor
             | Modification::GrantActivated(_)
             | Modification::GrantTriggered(_)
             | Modification::GrantStatic(_) => {
                 data.describe_program(modification, &ObjectSelector::This);
+            }
+            Modification::SpellCost(_) | Modification::NextSpellCost(_) => {
+                data.describe_program(modification, &ObjectSelector::you());
             }
             Modification::AddKeywords(keywords) | Modification::LoseKeywords(keywords) => {
                 data.keywords = keywords.names().into_iter().map(str::to_owned).collect();
@@ -881,11 +904,8 @@ impl ContinuousEffectData {
                     data.amount = Some(i32::from(*count));
                 }
             }
-            Modification::KeepUnspentMana(color) => {
+            Modification::KeepUnspentMana(color) | Modification::PayLifeForMana(color) => {
                 data.color = Some(format!("{color:?}"));
-            }
-            Modification::ModeChosen { mode } => {
-                data.amount = Some(i32::from(*mode));
             }
             Modification::MaxHandSize(change) => {
                 data.amount = match change {
@@ -931,12 +951,9 @@ impl ContinuousEffectData {
             | Modification::Legendary
             | Modification::LoseAllAbilities
             | Modification::Saddled
-            | Modification::Prepared
-            | Modification::Harnessed
             | Modification::ExileIfWouldLeave
             | Modification::AdditionalLandPlay
             | Modification::NextCreatureCastFlash
-            | Modification::SpellCost(_)
             | Modification::NextSpellFree(_)
             | Modification::CombatRule(_)
             | Modification::CantBeBlockedBy(_)
@@ -945,14 +962,20 @@ impl ContinuousEffectData {
             | Modification::CantGainLife
             | Modification::CastOnlyFromHand
             | Modification::CantCastOrActivateNonmana
+            | Modification::FirstCoinFlipWins
+            | Modification::ReuseExhaustOnceEachTurn
+            | Modification::ExtraPowerUpActivation
+            | Modification::SeesOpponentsHands
+            | Modification::CantLoseAndOpponentsCantWin
             | Modification::CantActivatePowerUp
             | Modification::Hexproof
             | Modification::ProtectionFromEverything
             | Modification::ProtectionFromOpponents
-            | Modification::PhasedOut
             | Modification::Control
             | Modification::HasAbilitiesOfSource
-            | Modification::DamageCantBePrevented => {}
+            | Modification::DamageCantBePrevented
+            | Modification::NothingCanBeCountered
+            | Modification::EachCreatureAttacksAndAvoidsController => {}
         }
         data
     }
@@ -1140,7 +1163,8 @@ impl crate::flow::game::PendingChoice {
             Self::SpellMode { object, .. }
             | Self::AnnounceHybrid { object, .. }
             | Self::AdditionalCost { object, .. }
-            | Self::KickerChoice { object, .. }
+            | Self::FreeCastChoice { object, .. }
+            | Self::CastCostChoice { object, .. }
             | Self::AnnounceX { object, .. } => Some(*object),
             Self::ChooseTargets { targeting, .. } => Some(targeting.object),
             Self::DivideAmount {
@@ -1156,7 +1180,7 @@ impl crate::flow::game::PendingChoice {
                 Target::Player(_) | Target::StackAbility(_) => None,
             },
             Self::ActivatedTarget(targeting) => game.activation_object(targeting.source),
-            Self::ActivationX { permanent, .. } => game.permanent_object(*permanent),
+            Self::ActivationX { source, .. } => game.activation_object(*source),
             Self::Pay { payment, .. } => match &payment.owed[0] {
                 CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(..) => None,
                 CostComponent::Mana { .. } if !payment.waterbends() => None,
@@ -1663,6 +1687,7 @@ impl Observation {
             no_maximum_hand_size: game.has_no_maximum_hand_size_effect(player)
                 && game.maximum_hand_size(player).is_none(),
             enduring_story: game.state.players[player.0].enduring_story,
+            speed: game.state.players[player.0].speed,
             known_library: viewer
                 .into_iter()
                 .flat_map(|viewer| game.library_facts(player, viewer))
@@ -1829,8 +1854,21 @@ impl Observation {
         let face_down = game.state[permanent.object].is_face_down();
         let (object, copy_timestamp) = game.copiable_object_with_timestamp(permanent.object);
         let face = object.definition_id;
+        let resolution_counts = |abilities| {
+            let counts = &game.state.turn.ability_resolutions_this_turn;
+            if counts.is_empty() {
+                Vec::new()
+            } else {
+                counts
+                    .range(abilities)
+                    .map(|(key, count)| (key.index, count))
+                    .collect()
+            }
+        };
         let printed_abilities = AbilityKey::printed(permanent.object, face, 0)
             ..=AbilityKey::printed(permanent.object, face, usize::MAX);
+        let activated_abilities = AbilityKey::activated(permanent.object, face, 0)
+            ..=AbilityKey::activated(permanent.object, face, usize::MAX);
         let (exhausted_abilities, power_up_activations) =
             characteristics.spent_activation_counts(permanent);
         permanent::PermanentData {
@@ -1887,6 +1925,14 @@ impl Observation {
             attacking: permanent.attacking,
             exhausted_abilities,
             power_up_activations,
+            phased_out: permanent.phased_out,
+            designations: permanent
+                .designations
+                .iter()
+                .map(|d| d.name().to_string())
+                .collect(),
+            class_level: permanent.class_level,
+            chosen_modes: permanent.chosen_mode_indices().collect(),
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,
             once_each_turn_used: (permanent.activated_this_turn.len()
                 + game
@@ -1898,6 +1944,7 @@ impl Observation {
                     .filter(|(key, _)| match key.set {
                         AbilitySet::Printed(printed) => printed == face,
                         AbilitySet::Acquired(_) => true,
+                        AbilitySet::Activated(_) => false,
                     })
                     .count()) as i32,
             granted_firebending: i32::from(characteristics.firebending),
@@ -1989,6 +2036,12 @@ impl Observation {
             face_down,
             dealt_damage_this_turn: permanent.damage_history.taken_this_turn(),
             attacked_this_turn: game.state.turn.attack_count(permanent.object) > 0,
+            cast_with: permanent
+                .spell_entry
+                .as_deref()
+                .filter(|_| !face_down)
+                .and_then(|entry| entry.cast_keyword)
+                .map(|keyword| format!("{keyword:?}")),
             kicked: !face_down
                 && permanent
                     .spell_entry
@@ -2040,16 +2093,8 @@ impl Observation {
                 chosen.sort_unstable();
                 chosen
             },
-            ability_resolutions: if game.state.turn.ability_resolutions_this_turn.is_empty() {
-                Vec::new()
-            } else {
-                game.state
-                    .turn
-                    .ability_resolutions_this_turn
-                    .range(printed_abilities)
-                    .map(|(key, count)| (key.index, *count))
-                    .collect()
-            },
+            ability_resolutions: resolution_counts(printed_abilities),
+            activation_resolutions: resolution_counts(activated_abilities),
             used_abilities: characteristics
                 .activated_abilities
                 .iter()
@@ -2116,8 +2161,9 @@ impl Observation {
             face_down: game.is_face_down_in_exile(id),
             cast_permissions: card.cast_permissions,
             x: None,
-            from_battlefield_this_turn: card.from_battlefield_this_turn,
-            put_into_graveyard_this_turn: card.put_into_graveyard_this_turn,
+            from_battlefield_this_turn: card.arrival == Some(GraveyardArrival::Battlefield),
+            put_into_graveyard_this_turn: card.arrival.is_some(),
+            discarded_this_turn: card.arrival == Some(GraveyardArrival::Discarded),
             counters: card.counters,
         }
     }
@@ -2156,21 +2202,14 @@ impl Observation {
         viewer: Option<PlayerId>,
     ) -> StackObjectData {
         let source = stack_object.source_object();
-        let shown_source = viewer.is_some()
-            || Self::public_card_zone(game, source).is_some()
-            || game.object_lki(source).is_some();
-        let source_power = game
-            .stack_object_reads(stack_object, ContextRead::SourcePower)
-            .then_some(source)
-            .and_then(|object| game.permanent_power_or_lki(object));
-        let paid_amount = match stack_object {
-            StackObject::ActivatedAbility(a) => a
-                .effects
-                .iter()
-                .find_map(Effect::paid_cost_amount)
-                .map(|amount| game.paid_cost_value(&amount, a.controller, &a.paid)),
-            _ => None,
-        };
+        let shown_source = source.is_some()
+            && (viewer.is_some()
+                || source.is_some_and(|source| {
+                    Self::public_card_zone(game, source).is_some()
+                        || game.object_lki(source).is_some()
+                }));
+        let source_power = game.stack_source_power(stack_object);
+        let paid_amount = game.stack_paid_amount(stack_object).map(|(_, value)| value);
         StackObjectData {
             paid_amount,
             mana_spent: match stack_object {
@@ -2189,13 +2228,12 @@ impl Observation {
             },
             source_power,
             ability_resolutions: match stack_object {
-                StackObject::TriggeredAbility(a) => a
-                    .ability_key()
-                    .and_then(|key| game.state.turn.ability_resolutions_this_turn.get(&key))
-                    .copied()
-                    .unwrap_or(0),
-                _ => 0,
-            },
+                StackObject::TriggeredAbility(a) => a.ability_key(),
+                StackObject::ActivatedAbility(a) => a.ability_key(),
+                StackObject::Spell(_) => None,
+            }
+            .and_then(|key| game.state.turn.ability_resolutions_this_turn.get(&key))
+            .unwrap_or(0),
             description: viewer
                 .and_then(|viewer| match stack_object {
                     StackObject::Spell(spell) => {
@@ -2247,7 +2285,9 @@ impl Observation {
             },
             controller_id: game.state.players[stack_object.controller().0].id.0 as i32,
             source_card_registry_key: if shown_source {
-                stack_object.source_card_registry_key().0 as i32
+                stack_object
+                    .source_card_registry_key()
+                    .map_or(-1, |key| key.0 as i32)
             } else {
                 -1
             },
@@ -2282,6 +2322,13 @@ impl Observation {
                     (!crate::state::is_zero(&keywords))
                         .then(|| KeywordData::from_keywords(&keywords))
                 }
+                _ => None,
+            },
+            cast_with: match stack_object {
+                StackObject::Spell(spell) => spell
+                    .spent
+                    .cast_keyword()
+                    .map(|keyword| format!("{keyword:?}")),
                 _ => None,
             },
             kicked: stack_object.kicked(),
@@ -2459,7 +2506,7 @@ impl Observation {
                 ..
             } => vec![Self::build_event_data(
                 EventType::AbilityCountered,
-                Some(source_entity(*source_object)),
+                source_object.map(source_entity),
                 None,
                 0,
                 Some(*controller),
@@ -2470,7 +2517,7 @@ impl Observation {
                 ..
             } => vec![Self::build_event_data(
                 EventType::AbilityTriggered,
-                Some(source_entity(*source_object)),
+                source_object.map(source_entity),
                 None,
                 0,
                 Some(*controller),
@@ -2575,7 +2622,9 @@ impl Observation {
             | GameEvent::CombatDamageTotals { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CountersPut { .. }
+            | GameEvent::PlayerCountersPut { .. }
             | GameEvent::LastCounterRemoved { .. }
+            | GameEvent::ClassLevelGained { .. }
             | GameEvent::Scried { .. }
             | GameEvent::Proliferated { .. }
             | GameEvent::CoinFlipped { .. }
@@ -2584,7 +2633,7 @@ impl Observation {
             | GameEvent::AttackersDeclared { .. }
             | GameEvent::BlocksAssigned(_)
             | GameEvent::CardCycled { .. }
-            | GameEvent::Crews { .. }
+            | GameEvent::CrewsOrSaddles { .. }
             | GameEvent::StepStarted { .. } => Vec::new(),
         }
     }
@@ -2656,7 +2705,7 @@ impl Observation {
             (Action::ChooseMode { mode, .. }, Some(Decision::NameCard { names, scope, .. })) => {
                 match names.option(*scope, *mode) {
                     Some(NameOption::Group(group)) => {
-                        (None, None, Some(names.bounds(group)), group.artifact_only)
+                        (None, None, Some(names.bounds(group)), group.artifact_only())
                     }
                     Some(NameOption::Name(row)) => (
                         Some(row),
@@ -2717,7 +2766,7 @@ impl Observation {
                     .characteristics(*permanent)
                     .activated_abilities
                     .get(*ability_index)
-                    .is_some_and(|ability| ability.is_mana_ability()),
+                    .is_some_and(|ability| ability.pays_inline()),
                 _ => false,
             },
             announces_x: mode_index.is_some() && game.announces_x(),
@@ -3510,21 +3559,13 @@ pub(super) struct VisibleCard {
     pub power_toughness: (i32, i32),
     pub is_token: bool,
     pub cast_permissions: Vec<CastPermissionData>,
-    pub from_battlefield_this_turn: bool,
-    pub put_into_graveyard_this_turn: bool,
+    pub arrival: Option<GraveyardArrival>,
     pub counters: BTreeMap<String, i32>,
 }
 
 impl VisibleCard {
     fn new(game: &Game, object_id: ObjectId, zone: ZoneType) -> Self {
         let object = &game.state[object_id];
-        let arrival = if zone == ZoneType::Graveyard {
-            game.state
-                .live(object_id)
-                .and_then(|object| game.state.turn.graveyard_arrival_from_battlefield(object))
-        } else {
-            None
-        };
         Self {
             is_lesson: object.has_subtype("Lesson"),
             power_toughness: game.object_pt(object_id),
@@ -3542,8 +3583,7 @@ impl VisibleCard {
                     Some(CastPermissionData::from_grant(game, grant, caster, face))
                 })
                 .collect(),
-            from_battlefield_this_turn: arrival == Some(true),
-            put_into_graveyard_this_turn: arrival.is_some(),
+            arrival: game.graveyard_arrival(object_id, zone == ZoneType::Graveyard),
             counters: game
                 .state
                 .object_counters
@@ -3623,6 +3663,15 @@ pub(crate) fn visit_visible_cards(
                 add_object(object, ZoneType::Library);
             }
         }
+        for object in game.inspected_library_movers(agent_player) {
+            if game
+                .state
+                .zones
+                .contains(object, ZoneType::Library, perspective)
+            {
+                add_object(object, ZoneType::Library);
+            }
+        }
         if !game.shares_information(agent_player, perspective) {
             continue;
         }
@@ -3660,6 +3709,15 @@ pub(crate) fn visit_visible_cards(
                     from: Some(SelectionDomain::Zone(source)),
                     ..
                 } => game.selection_zone_objects(source.owner, source.zone),
+                // A search of the library and outside the game (CR 400.11)
+                // pools both; the library cards in it are as visible to the
+                // chooser as in a library-only search.
+                Decision::SelectCards {
+                    origin: SelectionOrigin::OutsideGame,
+                    from: None,
+                    pool,
+                    ..
+                } => pool.clone(),
                 decision @ Decision::DiscardFromRevealedHand { .. } => {
                     game.revealed_hand_objects(decision)
                 }
@@ -3997,9 +4055,9 @@ mod tests {
     #[test]
     fn keyword_data_rejects_unknown_and_missing_evergreen_names() {
         let mut value = serde_json::to_value(KeywordData::default()).unwrap();
-        value["wither"] = json!(true);
+        value["not_a_keyword"] = json!(true);
         assert!(serde_json::from_value::<KeywordData>(value.clone()).is_err());
-        value.as_object_mut().unwrap().remove("wither");
+        value.as_object_mut().unwrap().remove("not_a_keyword");
         value.as_object_mut().unwrap().remove("hexproof");
         assert!(serde_json::from_value::<KeywordData>(value).is_err());
     }

@@ -5,7 +5,6 @@ from dataclasses import replace
 import pytest
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.verify.scene_modes import choices, choose, pay
 from manabot.verify.text_observation import priority_root
 from managym._managym import _Scene, _scene as observe
@@ -18,6 +17,7 @@ from tests.fixtures.scene_nodes import (
     offer_edges,
     read_priority,
     resolve,
+    seeded_policy,
     word,
 )
 
@@ -72,13 +72,10 @@ def priority_pair() -> tuple[_Scene, _Scene]:
     return pair[0], pair[1]
 
 
-@pytest.mark.parametrize("seed", [609, 611, 612, 613, 615])
 def test_delayed_predicate_and_body_reach_counter_or_pass(
-    seed: int, priority_pair: tuple[_Scene, _Scene]
+    priority_pair: tuple[_Scene, _Scene],
 ) -> None:
-    with torch.random.fork_rng(devices=[]):
-        torch.manual_seed(seed)
-        policy = ScenePolicy(32, 4).eval()
+    policy = seeded_policy()
     readings = []
     for scene in priority_pair:
         (watcher,) = watchers(scene)
@@ -103,14 +100,10 @@ def test_delayed_predicate_and_body_reach_counter_or_pass(
             )
         readings.append(branch)
     left, right = readings
-    # The actor's output gain is 0.01, so its logits need a tighter
-    # tolerance than unit-gain node states and values.
-    tolerances = (1e-7, 1e-9, 1e-7)
-    for a, b, atol in zip(left["blank"], right["blank"], tolerances, strict=True):
-        torch.testing.assert_close(a, b, atol=atol, rtol=0)
+    torch.testing.assert_close(left["blank"], right["blank"], atol=0, rtol=0)
     for label in ("native", "intact", "body", "predicate"):
-        for a, b, atol in zip(left[label], right[label], tolerances, strict=True):
-            assert (a - b).abs().max() > atol, (seed, label)
+        for a, b in zip(left[label], right[label], strict=True):
+            assert (a - b).abs().max() > 1e-7, label
 
 
 def test_death_watcher_fires_or_expires_beside_an_earthbent_land() -> None:

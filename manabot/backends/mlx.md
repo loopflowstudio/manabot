@@ -91,7 +91,9 @@ MLX supports these v11 `ModelConfig` features:
   `belief_hidden_zone_vocab_size`), and `decision_memory` (`gru` with serving
   fold and `transformer`, 1 or 4 summaries).
 
-Scene evaluation and Academy play support both card-frame layouts and all
+Scene evaluation and Academy play support both card-frame layouts, both
+backbones (`layernorm_relu` and `rmsnorm_swiglu` with `RMSNorm(..., eps=1e-5)`,
+`SwiGLU`, and `SiLU`), configurable `program_depth` and `mlp_mult`, and all
 three program encoders (`gru`, `separate-gru`, and `transformer` with
 `rope_qk_norm`). Scene requires the printed-program checkpoint architecture.
 Paired deals can mix Scene and v11. Search and tactics require v11.
@@ -137,7 +139,9 @@ verifies a strict 1-to-1 match on keys and shapes before installing weights:
   step. Scene checkpoints map PyTorch GRU leaves (`weight_ih_l0`,
   `weight_hh_l0`, `bias_ih_l0`, `bias_hh_l0`) to the same attributes.
 - **Containers:** PyTorch `nn.Sequential` indices `N` map to `layers.N`
-  (including Scene `projection`, `mlp`, `score`, and `value` modules).
+  (including Scene `projection`, `layernorm_relu` `mlp`, `score`, and `value`
+  modules); `rmsnorm_swiglu` `SwiGLU` projections (`mlp.w_gate`, `mlp.w_up`,
+  `mlp.w_down`) map directly by name.
 - **Scene vocabulary:** Torch and MLX bind `words.weight` by word key,
   preserving learned rows and assigning zero vectors to new words.
 - **Value parameters:** v11 `value_token` participates in object self-attention
@@ -205,8 +209,8 @@ precision `"bf16"`.
 Compare MLX logits and values with PyTorch on Apple Silicon in `float32` and
 `bfloat16`. The suite covers v11 (hashed records, catalog programs, recent
 events, belief rows, GRU and transformer decision memory) and Scene (all three
-program encoders, both `card_frames` layouts, vocabulary rebinding, and
-bucketed compilation).
+program encoders, both `card_frames` layouts, both `layernorm_relu` and
+`rmsnorm_swiglu` backbones, vocabulary rebinding, and bucketed compilation).
 
 ```sh
 uv run --extra dev --extra mlx python -m pytest \

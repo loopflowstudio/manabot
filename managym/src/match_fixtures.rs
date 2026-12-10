@@ -75,7 +75,7 @@ pub fn build_fixture(id: &str) -> Result<Game, String> {
                 "fixture {id} has no legal action at decision {decision}"
             ));
         }
-        let action = game.state.rng.gen_range(0..action_count);
+        let action = game.state.rng_mut().gen_range(0..action_count);
         game.step(actions[action])
             .map_err(|error| format!("fixture {id} failed at decision {decision}: {error}"))?;
         // Keep these clone/witness positions stable by deliberately choosing

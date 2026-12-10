@@ -1620,6 +1620,7 @@ mod tests {
                         kind: EntryChoiceKind::CreatureType,
                     },
                     scope,
+                    bid: None,
                 },
             });
             ActionSpace {
@@ -1638,7 +1639,7 @@ mod tests {
         let mut scope = NameScope {
             start: 0,
             end: creature_type_names().len(),
-            artifact_only: false,
+            filter: crate::cards::names::NameFilter::Any,
         };
         assert!(!scope.is_leaf());
         while !scope.is_leaf() {

@@ -7,12 +7,11 @@ use crate::{
         decision_memory::DecisionLog,
         policy_history::HistoryWindow,
     },
-    decision::ObjectCandidateAddress,
     flow::{
         game::{GameState, PendingChoice, TrackedState},
         turn::PhaseKind,
     },
-    state::{card::CardDefId, game_object::ObjectId, hash::state_digest},
+    state::{card::CardDefId, hash::state_digest},
 };
 use std::{collections::BTreeSet, sync::OnceLock};
 
@@ -30,10 +29,10 @@ pub struct GameSnapshot {
     memory_enabled: bool,
     include_own: bool,
     history: HistoryWindow,
-    published_decision: Option<crate::flow::game::PublishedDecision>,
+    published_decision: Option<Arc<crate::flow::game::PublishedDecision>>,
     pending_choice: Option<PendingChoice>,
     epoch: u64,
-    candidates: BTreeMap<ObjectCandidateAddress, ObjectId>,
+    candidates: crate::flow::game::CandidateBindings,
     skip_trivial: bool,
     skipped: usize,
     priority_passes: usize,
@@ -377,7 +376,7 @@ impl SnapshotMetadata {
             state
                 .stack_objects
                 .iter()
-                .map(|obj| obj.source_definition_id()),
+                .filter_map(|obj| obj.source_definition_id()),
         );
         let terminal = state.is_game_over();
         let space = space.filter(|_| !terminal);

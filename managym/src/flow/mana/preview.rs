@@ -3,7 +3,10 @@
 use super::*;
 use crate::agent::ability_description::cost_description;
 use crate::experience::{PooledManaView, SubjectRef};
-use crate::flow::{game::CastChoices, payment::CostComponent};
+use crate::flow::{
+    game::{CastChoiceStep, CastChoices},
+    payment::CostComponent,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -82,9 +85,8 @@ fn will_owe_a_choice(owed: &[CostComponent]) -> bool {
         || matches!(&owed[0], CostComponent::Mana { help, .. } if help.waterbend > 0)
 }
 
-/// Whether convoke, improvise or delve may pay part of the mana `owed`.
-fn keyword_help(owed: &[CostComponent]) -> bool {
-    matches!(&owed[0], CostComponent::Mana { help, .. } if help.keyworded())
+fn any_help(owed: &[CostComponent]) -> bool {
+    matches!(&owed[0], CostComponent::Mana { help, .. } if !help.is_empty())
 }
 
 impl PaymentPreview {
@@ -138,7 +140,7 @@ impl Game {
         let mut position = std::borrow::Cow::Borrowed(self);
         let mut sources = Vec::new();
         let mut resolution = None;
-        // Whether convoke, improvise or delve may pay where mana cannot.
+        // Whether waterbend, convoke, improvise or delve may pay where mana cannot.
         let mut helped = false;
         // A deliberate tap in a payment previews its own production first.
         if let Action::TapForMana { permanent, .. } = action {
@@ -177,13 +179,24 @@ impl Game {
             Action::CastSpell { object, .. } | Action::SelectCard { object, .. }
                 if let Some(cast) = offered_cast =>
             {
+                let Some(cast) = self.settle_free_cast_choice(player, *object, cast) else {
+                    return Ok(PaymentPreview::message(
+                        PaymentPreviewState::NeedsChoice,
+                        "Choose whether to cast without paying the mana cost before previewing payment.",
+                    ));
+                };
                 if self.cast_needs_x_announcement(*object, cast) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose X or replicate count before previewing payment.",
                     ));
                 }
-                let Some(cast) = self.fixed_cast_cost_choices(player, *object, cast) else {
+                let Some(cast) = self.fixed_cast_cost_choices(
+                    player,
+                    *object,
+                    cast,
+                    CastChoiceStep::Alternative(0),
+                ) else {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose the optional or alternative cost before previewing payment.",
@@ -221,7 +234,7 @@ impl Game {
                 if will_owe_a_choice(&owed) {
                     return Ok(PaymentPreview::needs_additional_cost());
                 }
-                helped = keyword_help(&owed);
+                helped = any_help(&owed);
                 if self.spell_priced_by_targets(*object, cast) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
@@ -238,7 +251,7 @@ impl Game {
                     if will_owe_a_choice(&owed) {
                         return Ok(PaymentPreview::needs_additional_cost());
                     }
-                    helped = keyword_help(&owed);
+                    helped = any_help(&owed);
                     let requirements = card.target_requirements_for_modes(&targeting.chosen_modes);
                     let completes = targeting.targets.clause + 1 == requirements.len()
                         && targeting.targets.current_count() + 1
@@ -316,7 +329,7 @@ impl Game {
                 match suspended.decision {
                     Decision::Payment(payment) => match payment.owed.first().cloned() {
                         Some(CostComponent::Mana { cost, .. }) => {
-                            helped = keyword_help(&payment.owed);
+                            helped = any_help(&payment.owed);
                             resolution = Some((payment, suspended.frame));
                             Some(cost)
                         }
@@ -330,7 +343,7 @@ impl Game {
                     return Ok(PaymentPreview::needs_additional_cost());
                 }
                 Some(PendingChoice::Pay { payment, .. }) => {
-                    helped = keyword_help(&payment.owed);
+                    helped = any_help(&payment.owed);
                     if payment.waterbends() {
                         position.to_mut().pending_choice = None;
                     }

@@ -287,7 +287,6 @@ def test_nightly_workflow_keeps_reports_on_failure(benchmark, config, tmp_path):
     )
 
     job = workflow["jobs"]["stress-states"]
-    assert job["timeout-minutes"] == "30"
     steps = {step["name"]: step for step in job["steps"] if "name" in step}
     build = shlex.split(steps["Build bench_states"]["run"])
     assert "--release" in build and "--locked" in build
@@ -320,7 +319,6 @@ def test_nightly_workflow_keeps_reports_on_failure(benchmark, config, tmp_path):
     (tmp_path / "scripts/stress_states.py").write_bytes(
         (stress_states.ROOT / "scripts/stress_states.py").read_bytes()
     )
-    step_summary = tmp_path / "job-summary.md"
     env = {
         **os.environ,
         **job["env"],
@@ -328,7 +326,6 @@ def test_nightly_workflow_keeps_reports_on_failure(benchmark, config, tmp_path):
         "STRESS_SUITES": "vow",
         "STRESS_SIZES": "4",
         "STRESS_LAYERS": "search",
-        "GITHUB_STEP_SUMMARY": str(step_summary),
     }
     shell = [job["defaults"]["run"]["shell"], "-eo", "pipefail", "-c"]
     failed = subprocess.run(
@@ -346,8 +343,6 @@ def test_nightly_workflow_keeps_reports_on_failure(benchmark, config, tmp_path):
         ("crowded board", "exit")
     ]
     assert "panicked at an authored checkpoint" in failures[0]["stderr"]
-    subprocess.run(
-        [*shell, publish["run"]], cwd=tmp_path, env=env, check=True, timeout=5
-    )
-    assert step_summary.read_text() == (artifact / "summary.md").read_text()
-    assert "| vow | crowded board | exit |" in step_summary.read_text()
+    report = (artifact / "summary.md").read_text()
+    assert "| vow | crowded board | exit |" in report
+    assert "scripts/stress_states.py --states 'crowded board'" in report

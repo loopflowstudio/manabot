@@ -15,9 +15,11 @@ from manabot.backends.torch.checkpoint import load_policy
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rl import NumericalError
 from manabot.env.match import Match
+from manabot.env.observation import ObservationSpace
+from manabot.infra.profiler import Profiler
 from manabot.policy.checkpoint import read_safetensors
 from manabot.recipes.builders import gray_ogre_self_play
-from manabot.sim.search.local_update_receipt import LocalSearchConfig
+from manabot.sim.search.decision_bucket import classify_decision
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.loops import search_exit as exit_loop
 from manabot.training.loops.self_play import (
@@ -38,10 +40,11 @@ from manabot.training.state.game_errors import (
 )
 from manabot.training.state.training_setup import admitted_setup
 from manabot.training.updates.search_target import (
-    SearchTarget,
+    SearchScores,
     SearchTargetLearning,
     cross_fitted_value,
     distillation_policy,
+    held_out_q_gain,
     search_policy,
     search_target_loss,
     search_target_quality,
@@ -73,7 +76,7 @@ def settings(*, warmup_updates: int = 0) -> exit_loop.SearchExit:
     )
     return exit_loop.SearchExit(
         self_play=base,
-        search=LocalSearchConfig(rollouts=4, depth=2, prior_floor=0.01, beta=0.02),
+        teacher=exit_loop.SearchTeacher(rollouts=4, depth=2),
         target_learning=SearchTargetLearning(epochs=1),
         batch_roots=6,
         search_streams=2,
@@ -85,6 +88,186 @@ def assert_closed(batch: managym.ObservationBatch) -> None:
     spans = np.frombuffer(offsets, dtype=np.int32)
     assert seat_axis and (spans[1::2] == spans[2::2]).all()
     assert (spans[::2][:-1] < spans[1::2]).all()
+
+
+def test_mana_payment_is_gated_before_snapshotting() -> None:
+    teacher = exit_loop.SearchTeacher(
+        worlds=3, depth=2, turn_horizon=1, gate="no_mana_payment"
+    )
+    ex = settings().model_copy(update={"teacher": teacher})
+    base = ex.self_play
+    deck = {"Mountain": 16, "Forest": 16, "Gray Ogre": 16}
+    setup = managym.GameSetup(
+        [managym.PlayerConfig(name, deck) for name in ("a", "b")], decklists="closed"
+    )
+    engine = managym.Env(seed=42)
+    engine.reset(setup)
+    opening = engine.snapshot()
+    engine.step(0)
+    engine.step(0)
+    viewer = engine.current_agent_index()
+    assert viewer is not None
+    engine.scenario_clear_hand(viewer)
+    engine.scenario_force_card_in_hand(viewer, "Gray Ogre")
+    for land in ("Mountain", "Mountain", "Forest", "Forest"):
+        engine.scenario_force_battlefield(viewer, land)
+    ready = engine.scenario_refresh()
+    cast = next(
+        i
+        for i, action in enumerate(ready.action_space.actions)
+        if action.action_type == managym.ActionEnum.PRIORITY_CAST_SPELL
+    )
+    engine.step(cast)
+    payment = engine.decision_observation()
+    assert classify_decision(payment).decision_kind == "mana_payment"
+    assert len(payment.action_space.actions) >= 2
+
+    space = ObservationSpace(base.observation)
+    vector = managym.VectorEnv(2, threads=1)
+    vector.set_observation_layout(
+        {
+            "rewards": np.zeros(2),
+            "terminated": np.zeros(2, dtype=np.uint8),
+            "truncated": np.zeros(2, dtype=np.uint8),
+        },
+        space.layout,
+        base.observation.action_overflow,
+    )
+    vector.reset_all_into_buffers(setup)
+    vector.load_slots_into_buffers(
+        [
+            managym.SlotLoad.snapshot(0, engine.snapshot()),
+            managym.SlotLoad.snapshot(1, opening),
+        ]
+    )
+    tracked = Mock(wraps=vector)
+    profiler = Profiler()
+
+    def uniform_logits(
+        batch: managym.ObservationBatch,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        logits = np.zeros((batch.batch_size, batch.layout.limits.actions))
+        return logits, np.zeros(batch.batch_size)
+
+    seed = 17
+    selected = exit_loop.select_search_roots(
+        ex,
+        tracked,
+        [True, True],
+        space,
+        uniform_logits,
+        np.random.default_rng(seed),
+        profiler,
+    )
+    assert selected.gate_skipped == 1 and selected.contested == 2
+    [decision] = selected.roots
+    assert decision.slot == 1
+    assert decision.bucket is not None and decision.bucket.turn_number == 0
+    raw = np.full(
+        len(payment.action_space.actions), 1 / len(payment.action_space.actions)
+    )
+    assert selected.actions[0] == np.random.default_rng(seed).choice(len(raw), p=raw)
+    [drawn] = exit_loop.determinize_search_roots(
+        tracked,
+        [exit_loop.GameTrace(setup, 42) for _ in range(2)],
+        selected.roots,
+        teacher.world_count,
+        profiler,
+        lambda: None,
+    )
+    assert len(drawn.root.worlds) == 3
+    tracked.decision_observations.assert_called_once_with([True, True])
+    tracked.snapshot_slots.assert_called_once_with([False, True])
+
+
+def test_zero_label_generation_finishes_without_adam_or_ema(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ex = settings().model_copy(
+        update={"teacher": exit_loop.SearchTeacher(prior_floor=1)}
+    )
+    for name in (
+        "update_search_target_iteration",
+        "update_ema",
+        "search_target_quality",
+    ):
+        monkeypatch.setattr(exit_loop, name, Mock(side_effect=AssertionError(name)))
+    check = Mock()
+
+    def bounded() -> None:
+        check()
+        assert check.call_count < 200, "empty streams should drain their initial games"
+
+    counts = Counts()
+    with device_settings(ex.self_play):
+        learner, _ = create(ex.self_play, seed=17)
+        row, errors = exit_loop.search_exit_step(
+            ex,
+            learner,
+            Mock(),
+            counts,
+            np.random.default_rng(12),
+            seed=4,
+            check=bounded,
+            game_errors=GameErrorState(),
+            label_entropy_betas=(0.02,),
+        )
+    assert counts.updates == 1 and counts.training_seconds > 0
+    assert (
+        counts.learner_transitions
+        == counts.optimizer_updates
+        == counts.optimizer_exposures
+        == 0
+    )
+    assert errors.completed == row["exit/games"] == ex.search_streams
+    assert row["exit/roots"] == row["exit/searched"] == 0
+    assert not any(key.startswith(("labels/", "exit/loss")) for key in row)
+
+
+def test_search_exit_blends_ema_on_the_forked_ema_clock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    base = settings()
+    ex = base.model_copy(
+        update={
+            "self_play": base.self_play.model_copy(
+                update={
+                    "learning": base.self_play.learning.model_copy(update={"ema": 0.99})
+                }
+            )
+        }
+    )
+    decays: list[float] = []
+    update_ema = exit_loop.update_ema
+    monkeypatch.setattr(
+        exit_loop,
+        "update_ema",
+        lambda ema, agent, decay: (decays.append(decay), update_ema(ema, agent, decay))[
+            1
+        ],
+    )
+    checks = 0
+
+    def bounded() -> None:
+        nonlocal checks
+        checks += 1
+        assert checks < 2000, "fixture should finish its quota and drain"
+
+    counts = Counts(ema_update_offset=1000)
+    with device_settings(ex.self_play):
+        learner, ema = create(ex.self_play, seed=17)
+        exit_loop.search_exit_step(
+            ex,
+            learner,
+            ema,
+            counts,
+            np.random.default_rng(79101),
+            seed=4,
+            check=bounded,
+            game_errors=GameErrorState(),
+        )
+    assert decays == [0.99]
+    assert counts.updates == 1 and counts.ema_updates() == 1001
 
 
 def test_real_closed_deck_rollouts_learn_and_reopen(
@@ -197,7 +380,7 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
                 targets,
                 learning,
                 rng,
-                alpha=ex.search.alpha,
+                alpha=ex.teacher.alpha,
                 learning_rate=5e-5,
                 max_grad_norm=0.267,
                 minibatch_rows=4,
@@ -241,25 +424,41 @@ def test_label_quality_pairs_worlds_and_requires_both_halves_to_confirm() -> Non
     difficulty = np.array([-0.6, 0.6, -0.5, 0.5])
     gaps = ([0.4] * 4, [0.6, 0.6, -0.1, -0.1], [0.0] * 4)
     targets = [
-        SearchTarget(
-            (Mock(spec=managym.ObservationBatch), 0),
-            0,
+        SearchScores(
             prior,
             actions,
             np.column_stack((difficulty, difficulty + gap)),
-            played_action=0,
             raw_value=-0.2,
-            decision_index=0,
         )
         for gap in gaps
     ]
 
-    def measure(rows):
+    def measure(rows, teacher, *, target_beta=0.1):
         return search_target_quality(
-            rows, alpha=0.02, beta=0.02, target_beta=0.1, entropy_betas=(0.02, 0.3)
+            rows,
+            alpha=teacher.alpha,
+            target_beta=target_beta,
+            entropy_betas=(0.02, 0.3),
         )
 
-    summary = measure(targets)
+    teacher = exit_loop.SearchTeacher(beta=0.02)
+    softer_actor = teacher.model_copy(update={"beta": 0.3})
+    q = targets[0].values.mean(0)
+    assert (
+        search_policy(
+            prior, actions, q, alpha=teacher.alpha, beta=teacher.beta
+        ).argmax()
+        == 1
+    )
+    assert (
+        search_policy(
+            prior, actions, q, alpha=softer_actor.alpha, beta=softer_actor.beta
+        ).argmax()
+        == 0
+    )
+    summary = measure(targets, teacher)
+    assert measure(targets, softer_actor) == summary
+    assert measure(targets, teacher, target_beta=0.3)["reproducible_overrides"] == 0
     assert summary["split_half_agreement"] == pytest.approx(2 / 3)
     assert summary["override_roots"] == 2
     assert summary["override_split_half_agreement"] == 0.5
@@ -267,10 +466,29 @@ def test_label_quality_pairs_worlds_and_requires_both_halves_to_confirm() -> Non
     assert summary["kl_search_to_raw"] > 0
     assert summary["abs_value_delta"] > 0
     assert summary["median_top_two_gap_se"] == pytest.approx(0, abs=1e-12)
-    noisy = measure(targets[1:2])
+    assert summary["mean_top_two_gap_se"] > 0
+    assert summary["held_out_q_gain"] > 0
+    assert summary["held_out_top_q_gain"] > 0
+    assert summary["mean_discarded_prior_mass"] == pytest.approx(0.25)
+    assert summary["max_discarded_prior_mass"] == pytest.approx(0.25)
+    noisy = measure(targets[1:2], teacher)
     assert noisy["median_top_two_gap_se"] == pytest.approx(np.std(gaps[1], ddof=1) / 2)
     assert noisy["entropy_beta_0.02"] < noisy["entropy_beta_0.3"]
-    assert "override_split_half_agreement" not in measure(targets[2:])
+    assert "override_split_half_agreement" not in measure(targets[2:], teacher)
+
+
+def test_q_gain_uses_the_judge_horizon_and_compares_to_the_restricted_prior() -> None:
+    prior = np.array([0.3, 0.5, 0.2])
+    actions = [1, 2]
+    fit = np.array([[-0.1, 0.5], [0.1, 0.3]])
+    judge = np.array([[0.5, -0.1], [0.3, -0.3], [0.4, -0.2]])
+    params = {"alpha": 0.02, "beta": 0.05}
+    teacher = search_policy(prior, actions, fit.mean(0), **params)
+    expected = (teacher - np.array([5 / 7, 2 / 7])) @ judge.mean(0)
+    assert expected < 0  # what looks better at fit depth loses on the judge
+    assert held_out_q_gain(prior, actions, fit, judge, **params) == pytest.approx(
+        expected
+    )
 
 
 def test_target_temperature_changes_loss_without_recollecting() -> None:

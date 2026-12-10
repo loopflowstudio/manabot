@@ -1,5 +1,12 @@
 """Read public board facts at priority, before they shape later offers."""
 
+import torch
+
+from manabot.backends.torch.arrays import on_device
+from manabot.backends.torch.checkpoint import BACKEND
+from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.scene.input import PreparedScene
+from manabot.scene.rows import SceneRows
 from manabot.verify.scene_modes import choices, choose
 from manabot.verify.text_observation import priority_root, reset_to_first_main
 import managym
@@ -11,7 +18,9 @@ from tests.fixtures.scene_nodes import (
     about,
     answer,
     columns,
+    focused_target,
     object_in,
+    offer_edges,
     printing,
     relation,
     resolve,
@@ -261,7 +270,8 @@ def test_scene_runtime_effects_bind_to_the_player_and_harnessed_permanent() -> N
         ]
         return row
 
-    assert target("Modification::Harnessed") in battlefield(env, scene, stone)
+    (harnessed,) = battlefield(env, scene, stone)
+    assert [word("field", "harnessed")] in scene.nodes[harnessed].programs
     assert columns(scene, target("Modification::NextCreatureCastFlash"))["is_viewer"]
     view = decision_surface_view(env, actor)
     assert {effect["modification"] for effect in view["agent"]["effects"]} == {
@@ -312,6 +322,125 @@ def test_exhaust_and_earthbending_follow_the_effective_board() -> None:
         other = observe(branch)
         (enchantment,) = battlefield(branch, other, work)
         assert columns(other, enchantment)["exhausted_abilities"] == expected
+
+
+@torch.no_grad()
+@BACKEND.runtime.scoped(1, "float32", "cpu")
+def test_scene_scores_mayhem_for_the_discarded_copy() -> None:
+    islanders = "Spider-Islanders"
+    env = priority_root(
+        (
+            "Lightning Bolt",
+            "Thrill of Possibility",
+            islanders,
+            "Night Nurse, Healer of Heroes",
+        ),
+        ("Mountain",) * 5 + (islanders,),
+    )
+    choose(env, "(Lightning Bolt)")
+    choose(env, f"({islanders})")
+    resolve(env)
+    choose(env, "(Thrill of Possibility)")
+    choose(env, islanders)
+    resolve(env)
+
+    names = definition_names(env)
+    graveyard = int(managym.ZoneEnum.GRAVEYARD) + 1
+    arrival = word("field", "put_into_graveyard_this_turn")
+    death = word("field", "from_battlefield_this_turn")
+    discard = word("field", "discarded_this_turn")
+    (cast,) = [i for i, label in enumerate(choices(env)) if "with mayhem" in label]
+    for card_frames, width in ((False, 20), (True, 47)):
+        scene = observe(env, card_frames=card_frames)
+        cast_node = focused_target(offer_edges(scene)[cast])
+        (other,) = [
+            i
+            for i, node in enumerate(scene.nodes)
+            if i != cast_node
+            and object_in(node, "card")
+            and columns(scene, i)["zone"] == graveyard
+            and printing(names, scene, i) == islanders
+        ]
+        for i, history in ((cast_node, {arrival, discard}), (other, {arrival, death})):
+            fields = columns(scene, i)
+            assert len(fields) == width
+            assert fields["zone"] == graveyard and scene.nodes[i].count == 1
+            assert printing(names, scene, i) == islanders
+            assert {
+                fact
+                for fact in (arrival, death, discard)
+                if [fact] in scene.nodes[i].programs
+            } == history
+
+        policy = ScenePolicy(16, 2, depth=1, card_frames=card_frames).eval()
+        rows = SceneRows.from_scene(
+            scene, policy.observation_space.settings.max_actions
+        )
+        prepared = on_device(policy.prepare(rows), "cpu")
+        assert isinstance(prepared, PreparedScene)
+        graph, table = prepared.graph, prepared.programs
+        first_words = table.words[
+            table.pool_tokens[table.pool_offsets[graph.node_text]]
+        ]
+        for fact, expected in (
+            (arrival, {cast_node, other}),
+            (death, {other}),
+            (discard, {cast_node}),
+        ):
+            row = policy.vocabulary.catalog.words[fact]
+            bound = set(graph.text_node[first_words == row].tolist())
+            assert bound & {cast_node, other} == expected
+        logits, value = policy.forward_distribution(prepared)
+        assert logits[prepared.legal].isfinite().all() and value.isfinite().all()
+
+    choose(env, "with mayhem")
+    stacked = observe(env)
+    assert [
+        word("field", "cast_from"),
+        word("variant", "ZoneType::Graveyard"),
+    ] in stacked.nodes[about(stacked)].programs
+    resolve(env)
+    assert len(battlefield(env, observe(env), islanders)) == 1
+
+
+@torch.no_grad()
+@BACKEND.runtime.scoped(1, "float32", "cpu")
+def test_scene_binds_entry_controller_after_control_changes() -> None:
+    env = priority_root(("Act of Treason",), ("Mountain",) * 3, opponent=("Gray Ogre",))
+    assert not any(answer(edge, "entry_controller") for edge in observe(env).edges)
+    choose(env, "(Act of Treason)")
+    choose(env, "(Gray Ogre)")
+    resolve(env)
+
+    for card_frames, width in ((False, 20), (True, 47)):
+        scene = observe(env, card_frames=card_frames)
+        (ogre,) = battlefield(env, scene, "Gray Ogre")
+        fields = columns(scene, ogre)
+        assert len(fields) == width
+        assert fields["viewer_controls"] == 1
+        (entry,) = [edge for edge in scene.edges if answer(edge, "entry_controller")]
+        assert entry.source == ogre
+        assert not columns(scene, entry.target)["is_viewer"]
+
+        policy = ScenePolicy(16, 2, depth=1, card_frames=card_frames).eval()
+        rows = SceneRows.from_scene(
+            scene, policy.observation_space.settings.max_actions
+        )
+        prepared = on_device(policy.prepare(rows), "cpu")
+        assert isinstance(prepared, PreparedScene)
+        entry_label = policy.vocabulary.catalog.words[word("field", "entry_controller")]
+        table = prepared.programs
+        labels = prepared.graph.edge_label
+        label_tokens = table.pool_tokens[table.pool_offsets[labels]]
+        (bound,) = (
+            ((labels != 0) & (table.words[label_tokens] == entry_label))
+            .nonzero()
+            .flatten()
+        )
+        assert prepared.graph.edge_source[bound] == ogre
+        assert prepared.graph.edge_target[bound] == entry.target
+        logits, value = policy.forward_distribution(prepared)
+        assert logits[prepared.legal].isfinite().all() and value.isfinite().all()
 
 
 def test_epiphany_distinguishes_a_token_from_its_printing_on_the_board() -> None:

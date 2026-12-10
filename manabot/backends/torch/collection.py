@@ -97,7 +97,7 @@ class CollectionSession:
         with ExitStack() as stack:
             if isinstance(policy, ScenePolicy):
                 scene = (
-                    SceneInference(policy, compile_board=True)
+                    SceneInference(policy, compiled=True)
                     if device.type == "cuda"
                     and self.precision == "bf16"
                     and compilation_allowed()

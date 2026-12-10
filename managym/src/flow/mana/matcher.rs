@@ -79,7 +79,8 @@ pub(super) fn unfunded(cost: &ManaCost, pool: &Mana) -> ManaCost {
     remaining.phyrexian_any = remaining
         .phyrexian_any
         .saturating_sub(surplus.min(255) as u8);
-    remaining.reduced_generic(generic as u8)
+    remaining.set_generic(remaining.generic() - generic as u8);
+    remaining
 }
 
 #[derive(Debug, Default, PartialEq, Eq, Hash)]
@@ -197,6 +198,7 @@ fn fixed_fee_tap(ability: &ManaActivation) -> bool {
         && ability.source_departure.is_none()
         && ability.life_cost == 0
         && ability.life_delta == 0
+        && ability.graveyard_exile == 0
         && ability.counter_cost.is_none()
         && !ability.facts.counters
         && !ability.facts.life
@@ -221,6 +223,7 @@ fn counted_unit_cost(ability: &ManaActivation) -> Option<&ChosenObjects> {
         && ability.source_departure.is_none()
         && ability.life_cost == 0
         && ability.life_delta == 0
+        && ability.graveyard_exile == 0
         && !ability.facts.life
         && !ability.facts.unverified_suffix
         && ability.outputs.iter().all(|out| out.total() == 1))
@@ -396,6 +399,43 @@ impl SupplyIndex {
             &eligible,
             remaining_taps,
         )
+    }
+
+    /// `payable` for a demand with no mana and no life: only the counted
+    /// taps matter. Walks `candidates` lazily and stops once enough are
+    /// eligible and any selected tap has been seen.
+    pub(super) fn counted_taps_suffice(
+        &self,
+        candidates: impl Iterator<Item = PermanentId>,
+        count: usize,
+        selected: Option<PermanentId>,
+        excluded: [Option<PermanentId>; 3],
+    ) -> bool {
+        if selected.is_some_and(|id| count == 0 || excluded.contains(&Some(id))) {
+            return false;
+        }
+        // A lone selected tap is checked without counting the others.
+        let needed = if selected.is_some() && count == 1 {
+            0
+        } else {
+            count
+        };
+        let mut eligible = 0;
+        let mut found = selected.is_none();
+        for id in candidates {
+            let usable = !excluded.contains(&Some(id)) && self.untapped.contains_key(&id);
+            if Some(id) == selected {
+                if !usable {
+                    return false;
+                }
+                found = true;
+            }
+            eligible += usize::from(usable);
+            if found && eligible >= needed {
+                return true;
+            }
+        }
+        found && eligible >= needed
     }
 
     /// Realize a single mana-only cost. No spending choices are needed in
@@ -697,7 +737,7 @@ pub(super) struct Demand<'a> {
 
 impl<'a> Demand<'a> {
     pub(super) fn new(
-        mut life: LifeBudget,
+        mut life: CostBudget,
         obligations: &'a [Obligation],
         policy: SourcePolicy,
         life_colors: u8,

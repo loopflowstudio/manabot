@@ -333,3 +333,39 @@ fn minsc_sets_new_base_power_below_pumps_and_counters() {
     settle(&mut s);
     assert_eq!(s.game().characteristics(ogre).pt(), (7, 8));
 }
+
+#[test]
+fn teleportation_circle_blinks_a_target_at_your_end_step_or_nothing() {
+    use crate::support::{
+        game::set_counters,
+        inspect::{counters_of, now, permanent},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::permanent::CounterKind,
+    };
+    for decline in [false, true] {
+        let mut s = five_color_setup(&["Teleportation Circle", "Gray Ogre", "Plains"]);
+        s.force_permanent_on_battlefield(0, "Teleportation Circle");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+        let before = s.game().state.permanents[ogre].as_ref().unwrap().object;
+        // Lands are neither artifacts nor creatures.
+        s.force_permanent_on_battlefield(0, "Plains");
+        s.advance_to_step(StepKind::End);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        if decline {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            settle(&mut s);
+            assert_eq!(now(&s, before), before, "up to one: no target, no blink");
+            assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+        } else {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            settle(&mut s);
+            let returned = now(&s, before);
+            assert_ne!(returned, before, "exiled and returned as a new object");
+            let id = s.game().state.permanent_of(returned).unwrap();
+            assert_eq!(permanent(&s, id).controller, PlayerId(0));
+            assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 0);
+        }
+    }
+}

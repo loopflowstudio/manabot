@@ -278,7 +278,8 @@ class RolloutValues:
     commands: NDArray[np.int64]
     terminal: NDArray[np.bool_]
     truncated_decisions: int
-    leaf_turns: FloatArray | None = None  # [worlds, actions], valid for nonterminal leaves
+    # [worlds, actions], valid for nonterminal leaves
+    leaf_turns: FloatArray | None = None
 
 
 Evaluate = Callable[
@@ -383,34 +384,38 @@ def rollout_values(
     profiler: PhaseTimer | None = None,
     command_trace: list[list[int]] | None = None,
     _read_turns: Callable[[managym.ObservationBatch], FloatArray] | None = None,
-    _turn_limit: int | None = None,
+    _turn_limits: Sequence[int] | None = None,
     _rollout_mana_payment: managym.ManaPayment | None = None,
 ) -> list[RolloutValues]:
     """Step one native Command per live branch and evaluate each ply's frontier.
 
     Terminal results use the native winner. At a cutoff, the next chooser's
     estimate is signed for the root viewer and carried forward. The internal
-    turn cutoff uses absolute native turn numbers from the policy frontier.
-    Only forwards over the row bound split a
-    frontier. Deadline checks bracket native steps and inference. An optional
-    trace receives one row per vector step, with -1 for inactive slots.
+    turn cutoff uses one absolute native turn per root and reads the policy
+    frontier. Only forwards over the row bound split a frontier. Deadline
+    checks bracket native steps and inference. An optional trace receives
+    one row per vector step, with -1 for inactive slots.
     """
     if depth < 1:
         raise ValueError("rollouts require positive depth")
     if forward_rows < 1:
         raise ValueError("rollouts require a positive forward row limit")
-    if _turn_limit is not None and _read_turns is None:
-        raise ValueError("turn cutoffs require a frontier turn reader")
+    if _turn_limits is not None:
+        if len(_turn_limits) != len(roots):
+            raise ValueError("turn cutoffs require one limit per root")
+        if _read_turns is None:
+            raise ValueError("turn cutoffs require a frontier turn reader")
     grouped: dict[tuple[bool, bool], list[tuple[int, managym.SlotLoad]]] = {}
     weights_by_root: list[FloatArray] = []
     spans: list[slice] = []
     choices: list[int] = []
     viewers: list[int] = []
+    branch_turn_limits: list[int] = []
     rngs: list[np.random.Generator] = []
     # The evaluator controls both branch seats even when the live game uses a
     # built-in opponent. Retain visible history without appending to memory.
     options = managym.RestoreOptions._rollout(mana_payment=_rollout_mana_payment)
-    for root in roots:
+    for root_index, root in enumerate(roots):
         weights = np.asarray(root.weights, dtype=np.float64)
         shape = (len(root.worlds), len(root.actions))
         if (
@@ -448,6 +453,10 @@ def rollout_values(
                 rngs.append(np.random.default_rng(seeds[row][col]))
         weights_by_root.append(weights)
         spans.append(slice(start, len(choices)))
+        if _turn_limits is not None:
+            branch_turn_limits.extend(
+                [_turn_limits[root_index]] * (len(choices) - start)
+            )
 
     pools = []
     with _phase(profiler, "load"):
@@ -571,7 +580,10 @@ def rollout_values(
                     if turns is not None:
                         turn = turns[row]
                         leaf_turns[index] = turn
-                        if _turn_limit is not None and turn >= _turn_limit:
+                        if (
+                            _turn_limits is not None
+                            and turn >= branch_turn_limits[index]
+                        ):
                             pool.active[slot] = False
                             continue
                     if ply + 1 < depth:

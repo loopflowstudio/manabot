@@ -202,13 +202,11 @@ impl AbilityRef {
                 && rule.target_requirements(None).len() == self.target_group_count
         })?;
         let rule = face.abilities[index].trigger_rule();
-        if rule.modes().is_some_and(|modes| modes.unchosen)
-            || !provenance_complete(
-                |read| rule.reads(read),
-                matches!(zone, ZoneType::Battlefield | ZoneType::Stack),
-                false,
-            )
-        {
+        if !provenance_complete(
+            |read| rule.reads(read),
+            matches!(zone, ZoneType::Battlefield | ZoneType::Stack),
+            false,
+        ) {
             return None;
         }
         Some(index)
