@@ -1530,7 +1530,7 @@
     "abilities": [
       {
         "Triggered": {
-          "condition": "SourceDealsDamage",
+          "condition": {"when": "DealsDamage", "source": "This", "to": "Any", "per": "Batch"},
           "program": [
             {"effect": "LoseLife", "player": "You", "amount": "TriggeringAmount"},
             {
@@ -3587,7 +3587,13 @@
           {"effect": "AddMana", "mana": "{U}"},
           {
             "effect": "CreateDelayedTrigger",
-            "event": {"YouCastSpell": {"card_types_any": ["Instant", "Sorcery"]}},
+            "event": {
+              "Whenever": {
+                "when": "Casts",
+                "who": "You",
+                "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+              }
+            },
             "frequency": "Once",
             "expiry": "ThisTurn",
             "program": ["CopyTriggeringObject"]
@@ -3913,7 +3919,7 @@
             },
             {
               "effect": "CreateDelayedTrigger",
-              "event": "Upkeep",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "Upkeep"}},
               "frequency": "Once",
               "expiry": "Never",
               "remember": "CreatedThisWay",
@@ -7923,7 +7929,7 @@
       },
       {
         "effect": "CreateDelayedTrigger",
-        "event": {"EndStep": {}},
+        "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
         "frequency": "Once",
         "expiry": "Never",
         "remember": "Moved",
@@ -10755,7 +10761,9 @@
           "program": [
             {
               "effect": "CreateDelayedTrigger",
-              "event": {"YouCastSpell": {"card_type": "Creature"}},
+              "event": {
+                "Whenever": {"when": "Casts", "who": "You", "predicate": {"card_type": "Creature"}}
+              },
               "frequency": "Once",
               "expiry": "ThisTurn",
               "program": [
@@ -10776,7 +10784,9 @@
           "program": [
             {
               "effect": "CreateDelayedTrigger",
-              "event": {"YouCastSpell": {"card_type": "Creature"}},
+              "event": {
+                "Whenever": {"when": "Casts", "who": "You", "predicate": {"card_type": "Creature"}}
+              },
               "frequency": "Once",
               "expiry": "ThisTurn",
               "program": [
@@ -11090,7 +11100,9 @@
           "program": [
             {
               "effect": "CreateDelayedTrigger",
-              "event": {"YouCastSpell": {"card_type": "Creature"}},
+              "event": {
+                "Whenever": {"when": "Casts", "who": "You", "predicate": {"card_type": "Creature"}}
+              },
               "frequency": "Once",
               "expiry": "ThisTurn",
               "program": [
@@ -11194,7 +11206,13 @@
           "program": [
             {
               "effect": "CreateDelayedTrigger",
-              "event": {"YouCastSpell": {"card_types_any": ["Instant", "Sorcery"]}},
+              "event": {
+                "Whenever": {
+                  "when": "Casts",
+                  "who": "You",
+                  "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+                }
+              },
               "frequency": "Once",
               "expiry": "ThisTurn",
               "program": ["CopyTriggeringObject"]
@@ -11208,7 +11226,13 @@
           "program": [
             {
               "effect": "CreateDelayedTrigger",
-              "event": {"YouCastSpell": {"card_types_any": ["Instant", "Sorcery"]}},
+              "event": {
+                "Whenever": {
+                  "when": "Casts",
+                  "who": "You",
+                  "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+                }
+              },
               "frequency": "Once",
               "expiry": "ThisTurn",
               "program": ["CopyTriggeringObject", "CopyTriggeringObject"]
@@ -12099,7 +12123,7 @@
                   },
                   {
                     "effect": "CreateDelayedTrigger",
-                    "event": {"EndStep": {"your_turn": true}},
+                    "event": {"Whenever": {"when": "BeginningOf", "step": "End", "whose": "You"}},
                     "frequency": "Once",
                     "expiry": "Never",
                     "remember": "CreatedThisWay",
@@ -12166,7 +12190,7 @@
                   },
                   {
                     "effect": "CreateDelayedTrigger",
-                    "event": {"EndStep": {"your_turn": true}},
+                    "event": {"Whenever": {"when": "BeginningOf", "step": "End", "whose": "You"}},
                     "frequency": "Once",
                     "expiry": "Never",
                     "remember": "CreatedThisWay",
@@ -12233,7 +12257,7 @@
                   },
                   {
                     "effect": "CreateDelayedTrigger",
-                    "event": {"EndStep": {"your_turn": true}},
+                    "event": {"Whenever": {"when": "BeginningOf", "step": "End", "whose": "You"}},
                     "frequency": "Once",
                     "expiry": "Never",
                     "remember": "CreatedThisWay",
@@ -12605,7 +12629,7 @@
           },
           {
             "effect": "CreateDelayedTrigger",
-            "event": {"EndStep": {}},
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
             "frequency": "Once",
             "expiry": "Never",
             "remember": "CreatedThisWay",
@@ -13939,7 +13963,7 @@
             "then": [
               {
                 "effect": "CreateDelayedTrigger",
-                "event": {"EndStep": {}},
+                "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
                 "frequency": "Once",
                 "expiry": "Never",
                 "remember": "Moved",

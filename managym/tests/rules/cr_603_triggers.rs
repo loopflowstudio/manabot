@@ -1,3 +1,6 @@
+use managym::state::ability::Actor;
+use managym::state::ability::TriggerCondition;
+use managym::state::ability::TurnStep;
 use managym::state::ability::{Program, TriggerRuleBody};
 use managym::{
     agent::action::{Action, ActionSpaceKind},
@@ -584,7 +587,7 @@ fn granted_targeted_trigger_spends_on_firing_even_if_it_does_not_resolve() {
     };
     let key = trigger.ability_key().unwrap();
     assert_eq!(
-        s.game().state.turn.ability_triggers_this_turn.get(&key),
+        s.game().state.turn.ability_uses_this_turn.get(&key),
         Some(1)
     );
     let mut held = s.clone();
@@ -605,7 +608,7 @@ fn granted_targeted_trigger_spends_on_firing_even_if_it_does_not_resolve() {
     settle(&mut s);
     assert_eq!(counters(&s, target), 0);
     assert_eq!(
-        s.game().state.turn.ability_triggers_this_turn.get(&key),
+        s.game().state.turn.ability_uses_this_turn.get(&key),
         Some(1)
     );
     assert!(s.game().state.turn.ability_resolutions_this_turn.is_empty());
@@ -636,7 +639,10 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
     let object = card_of(&s, source);
     s.game_mut().state.delayed_triggers.push(DelayedTrigger {
         departed: None,
-        event: DelayedTriggerEvent::EndStep { your_turn: true },
+        event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+            TurnStep::End,
+            Actor::You,
+        ))),
         controller: PlayerId(0),
         source_identity: AbilitySource::new(object, Some(object)),
         remembered: Vec::new(),

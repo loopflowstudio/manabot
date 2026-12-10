@@ -8120,7 +8120,7 @@ fn hydro_man_taps_for_blue_after_the_end_step_trigger_but_not_once_his_next_turn
         s.game().state.permanents[hydro]
             .as_ref()
             .unwrap()
-            .summoning_sick,
+            .without_continuous_control,
         "he is still the permanent that entered this turn"
     );
     assert!(

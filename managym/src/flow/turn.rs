@@ -519,7 +519,7 @@ impl DamageHistory {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct CombatHitSource {
     pub player: PlayerId,
-    pub source: crate::state::game_object::ObjectLki,
+    pub source: crate::state::game_object::PermanentLki,
 }
 
 /// One cast this turn: the spell's stack appearance and the printed profile
@@ -667,9 +667,13 @@ pub struct TurnState {
     pub counters_put_this_turn: EcoVec<(ObjectId, PlayerId, crate::state::permanent::CounterKind)>,
     /// Once-each-turn uses by exact source, ability set and slot. A
     /// `TriggerCondition::OnceEachTurn` is recorded as it fires, an
-    /// `Effect::MayOnceEachTurn` option as it is taken.
-    #[serde(skip_serializing_if = "TurnAbilityCounts::is_empty")]
-    pub ability_triggers_this_turn: TurnAbilityCounts,
+    /// `Effect::MayOnceEachTurn` option as it is taken, an activated "once
+    /// each turn" ability as it is activated.
+    #[serde(
+        rename = "ability_triggers_this_turn",
+        skip_serializing_if = "TurnAbilityCounts::is_empty"
+    )]
+    pub ability_uses_this_turn: TurnAbilityCounts,
     /// Resolution counts for rules that check the Nth resolution this turn.
     /// Resets every turn.
     pub ability_resolutions_this_turn: TurnAbilityCounts,
@@ -949,7 +953,7 @@ impl TurnState {
             graveyard_arrivals: EcoVec::new(),
             entered_this_turn: EcoVec::new(),
             ability_resolutions_this_turn: TurnAbilityCounts::default(),
-            ability_triggers_this_turn: TurnAbilityCounts::default(),
+            ability_uses_this_turn: TurnAbilityCounts::default(),
             extra_turns: EcoVec::new(),
             beginning: None,
             resume_with: None,
@@ -1265,7 +1269,7 @@ impl TurnState {
         };
         casts.previous = Some(Arc::new(previous));
         self.ability_resolutions_this_turn.clear();
-        self.ability_triggers_this_turn.clear();
+        self.ability_uses_this_turn.clear();
         self.turns_completed[self.active_player.0] += 1;
         self.active_player = self.next_turn_player(skips);
     }

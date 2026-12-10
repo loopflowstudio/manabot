@@ -158,7 +158,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                 let id = permanent(env, name);
                 let game = env.fixture_game_mut();
                 // One counter predates the Aura, the other is placed after attachment.
-                let timestamp = game.state.id_gen.next_id();
+                let timestamp = game.state.id_gen.next_timestamp();
                 let p = game.state.permanents[id].as_mut().unwrap();
                 let early = counters[i % counters.len()];
                 let late = counters[(i + 1 + i / counters.len()) % counters.len()];

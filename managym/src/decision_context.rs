@@ -1127,7 +1127,7 @@ impl Game {
                     "discard",
                     "Choose a card to discard, or decline when offered.",
                 ),
-                Decision::SelectCards { .. }
+                Decision::SelectObjects { .. }
                     if suspended.decision.library_look()
                         == Some(crate::flow::decision::LibraryLook::Private) =>
                 {
@@ -1136,7 +1136,7 @@ impl Game {
                         "Choose from the library cards you looked at, or decline. Only you have seen them; a later instruction says whether a chosen card is revealed.",
                     )
                 }
-                Decision::SelectCards { .. }
+                Decision::SelectObjects { .. }
                     if suspended.decision.library_look()
                         == Some(crate::flow::decision::LibraryLook::Revealed) =>
                 {
@@ -1145,25 +1145,25 @@ impl Game {
                         "Choose from the library cards revealed to every player, or decline when offered. The resolving effect says where the chosen cards and the rest go.",
                     )
                 }
-                Decision::SelectCards { walk: Some(_), .. } => (
+                Decision::SelectObjects { walk: Some(_), .. } => (
                     "each_player_chooses",
                     "Choose from the eligible objects for yourself. Each player chooses in turn, then the resolving effect acts on every player's choices together.",
                 ),
-                Decision::SelectCards {
+                Decision::SelectObjects {
                     origin: crate::flow::decision::SelectionOrigin::Library,
                     ..
                 } => (
                     "private_search",
                     "Inspect the permitted library candidates. Choose a card, then finish searching when offered.",
                 ),
-                Decision::SelectCards {
+                Decision::SelectObjects {
                     origin: crate::flow::decision::SelectionOrigin::AsEnters,
                     ..
                 } => (
                     "as_enters_exile",
                     "Choose cards to exile as this enters, then finish selection.",
                 ),
-                Decision::SelectCards { .. } => (
+                Decision::SelectObjects { .. } => (
                     "select_cards",
                     "Choose from the eligible cards, then finish selection when offered.",
                 ),

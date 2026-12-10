@@ -575,7 +575,7 @@ impl Game {
                         } else {
                             format!("Cast {name}")
                         }),
-                        Decision::SelectCards { .. } => Some(format!("Select {name}")),
+                        Decision::SelectObjects { .. } => Some(format!("Select {name}")),
                         Decision::OpponentSplitsRevealed { .. } => Some(format!("Choose {name}")),
                         Decision::OrderLibrary { end, .. } => Some(format!(
                             "Put {} next on the {}",
@@ -865,47 +865,47 @@ impl Game {
                 question, scope, ..
             }) => {
                 use crate::state::{
-                    card::EntryChoiceKind, mana::Color, subtype::creature_type_names,
+                    card::ValueChoiceKind, mana::Color, subtype::creature_type_names,
                 };
                 Some(match (question.kind, scope.option(mode)?) {
-                    (EntryChoiceKind::Opponent, NameOption::Name(_)) => "Choose opponent".into(),
-                    (EntryChoiceKind::Color, NameOption::Name(row)) => {
+                    (ValueChoiceKind::Opponent, NameOption::Name(_)) => "Choose opponent".into(),
+                    (ValueChoiceKind::Color, NameOption::Name(row)) => {
                         format!("Choose {:?}", Color::COLORS[row])
                     }
-                    (EntryChoiceKind::CreatureType, NameOption::Name(row)) => {
+                    (ValueChoiceKind::CreatureType, NameOption::Name(row)) => {
                         format!("Choose {}", creature_type_names()[row])
                     }
-                    (EntryChoiceKind::Number { min, .. }, NameOption::Name(row)) => {
+                    (ValueChoiceKind::Number { min, .. }, NameOption::Name(row)) => {
                         format!("Choose {}", usize::from(min) + row)
                     }
-                    (EntryChoiceKind::LifeToPay, NameOption::Name(row)) => {
+                    (ValueChoiceKind::LifeToPay, NameOption::Name(row)) => {
                         format!("Pay {row} life")
                     }
-                    (EntryChoiceKind::Riot, NameOption::Name(row)) => if row == 0 {
+                    (ValueChoiceKind::Riot, NameOption::Name(row)) => if row == 0 {
                         "Riot: +1/+1 counter"
                     } else {
                         "Riot: haste"
                     }
                     .into(),
-                    (EntryChoiceKind::NoncreatureCardType, NameOption::Name(row)) => {
+                    (ValueChoiceKind::NoncreatureCardType, NameOption::Name(row)) => {
                         format!(
                             "Choose {:?}",
                             crate::state::card::CardType::NONCREATURE[row]
                         )
                     }
-                    (EntryChoiceKind::BasicLandType, NameOption::Name(row)) => {
+                    (ValueChoiceKind::BasicLandType, NameOption::Name(row)) => {
                         format!("Choose {}", crate::state::subtype::BASIC_LAND_TYPES[row])
                     }
-                    (EntryChoiceKind::Parity, NameOption::Name(row)) => {
+                    (ValueChoiceKind::Parity, NameOption::Name(row)) => {
                         match crate::state::permanent::Parity::ALL[row] {
                             crate::state::permanent::Parity::Odd => "Choose odd".into(),
                             crate::state::permanent::Parity::Even => "Choose even".into(),
                         }
                     }
-                    (EntryChoiceKind::LifeToPay, NameOption::Group(group)) => {
+                    (ValueChoiceKind::LifeToPay, NameOption::Group(group)) => {
                         format!("Pay {} through {} life", group.start, group.end - 1)
                     }
-                    (EntryChoiceKind::CreatureType, NameOption::Group(group)) => format!(
+                    (ValueChoiceKind::CreatureType, NameOption::Group(group)) => format!(
                         "Types {} through {}",
                         creature_type_names()[group.start],
                         creature_type_names()[group.end - 1]
@@ -980,7 +980,7 @@ impl Game {
                     LibraryEnd::FromTop(2) => "Second from the top".into(),
                     LibraryEnd::FromTop(n) => format!("{n} from the top"),
                 }),
-                [Effect::SelectCards {
+                [Effect::SelectObjects {
                     from: crate::state::ability::ObjectSelector::Zone(ZoneType::Library),
                     ..
                 }] => Some("Search your library".into()),
@@ -1275,7 +1275,7 @@ impl Game {
                     .check_permanent_activation_terms(player, permanent_id, ability)
                     .is_err()
                     || !self.can_pay_ability_counters(player, permanent_id, ability)
-                    || permanent.activation_used(ability_index, ability, *limits)
+                    || self.activation_used(permanent, ability, *limits)
                 {
                     continue;
                 }

@@ -119,7 +119,7 @@ fn entry_choice_sorcerous_spyglass() {
             .unwrap()
             .chosen
             .as_deref(),
-        Some(&managym::state::permanent::EntryChoice::CardName(
+        Some(&managym::state::permanent::ValueChoice::CardName(
             "Lightning Bolt".into()
         ))
     );
@@ -290,7 +290,7 @@ fn spyglass_keeps_a_fixture_only_name_in_text_but_not_policy_input() {
             observation_rows::InputRows,
         },
         cards::tokens::{name_value, TokenKind},
-        state::{game_object::PlayerId, permanent::EntryChoice},
+        state::{game_object::PlayerId, permanent::ValueChoice},
     };
     let viewer = PlayerId(0);
     let name = "70,000 Light-Years from Home";
@@ -331,7 +331,7 @@ fn spyglass_keeps_a_fixture_only_name_in_text_but_not_policy_input() {
     choose_entry_value(&mut s, "Red");
     settle(&mut s);
     let spyglass = permanent_named(&s, "Sorcerous Spyglass");
-    let chosen = EntryChoice::CardName(name.into());
+    let chosen = ValueChoice::CardName(name.into());
     assert_eq!(
         s.game().state.permanents[spyglass]
             .as_ref()

@@ -23,7 +23,7 @@ use crate::{
         ability::{AbilityKey, AbilitySet, DayNight, HistoryTurn, PaymentCost, TurnCount},
         card::{CardDefId, CardType, CardTypes, DamageTransform, ReplacementEffect, Restriction},
         effect::{Affected, ContinuousEffect, CopyEffect, MaxHandSize, Modification},
-        game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target},
+        game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target, Timestamp},
         mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicates},
         permanent::{CounterKind, Permanent},
         predicate::GraveyardArrival,
@@ -1869,7 +1869,7 @@ impl Observation {
             } else {
                 counts
                     .range(abilities)
-                    .map(|(key, count)| (key.index, count))
+                    .map(|(key, count)| (key.slot.index(), count))
                     .collect()
             }
         };
@@ -1878,10 +1878,10 @@ impl Observation {
         let activated_abilities = AbilityKey::activated(permanent.object, face, 0)
             ..=AbilityKey::activated(permanent.object, face, usize::MAX);
         let (exhausted_abilities, power_up_activations) =
-            characteristics.spent_activation_counts(permanent);
+            characteristics.spent_activation_counts(permanent, face);
         permanent::PermanentData {
             chosen: match permanent.chosen.as_deref() {
-                Some(crate::state::permanent::EntryChoice::Objects(_)) => None,
+                Some(crate::state::permanent::ValueChoice::Objects(_)) => None,
                 choice => choice.cloned(),
             },
             back_face_up: default_content_pack()
@@ -1912,7 +1912,7 @@ impl Observation {
             controller_id: game.state.players[permanent.controller.0].id.0 as i32,
             tapped: permanent.tapped,
             damage: permanent.damage,
-            is_summoning_sick: permanent.summoning_sick
+            is_summoning_sick: permanent.without_continuous_control
                 && characteristics.restricted_by_summoning_sickness(),
             plus1_counters: permanent.counter_count(CounterKind::PlusOnePlusOne),
             exile_if_dies_this_turn: game.exiled_if_it_would_die(perm_id),
@@ -1929,7 +1929,7 @@ impl Observation {
                 .combat
                 .as_ref()
                 .is_some_and(|combat| combat.first_strikers.contains(&perm_id)),
-            dealt_combat_damage: permanent.damage_history.dealt_combat(),
+            dealt_combat_damage: permanent.history.dealt_combat(),
             attacking: permanent.attacking,
             exhausted_abilities,
             power_up_activations,
@@ -1942,19 +1942,17 @@ impl Observation {
             class_level: permanent.class_level,
             chosen_modes: permanent.chosen_mode_indices().collect(),
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,
-            once_each_turn_used: (permanent.activated_this_turn.len()
-                + game
-                    .state
-                    .turn
-                    .ability_triggers_this_turn
-                    .range(AbilityKey::printed(permanent.object, CardDefId(0), 0)..)
-                    .take_while(|(key, _)| key.source == permanent.object)
-                    .filter(|(key, _)| match key.set {
-                        AbilitySet::Printed(printed) => printed == face,
-                        AbilitySet::Acquired(_) => true,
-                        AbilitySet::Activated(_) => false,
-                    })
-                    .count()) as i32,
+            once_each_turn_used: game
+                .state
+                .turn
+                .ability_uses_this_turn
+                .range(AbilityKey::printed(permanent.object, CardDefId(0), 0)..)
+                .take_while(|(key, _)| key.source == permanent.object)
+                .filter(|(key, _)| match key.set {
+                    AbilitySet::Printed(printed) => printed == face,
+                    AbilitySet::Acquired(_) => true,
+                })
+                .count() as i32,
             granted_firebending: i32::from(characteristics.firebending),
             temp_subtypes: characteristics
                 .added_subtypes
@@ -2042,7 +2040,7 @@ impl Observation {
                 .collect(),
             abilities_lost: characteristics.abilities_lost,
             face_down,
-            dealt_damage_this_turn: permanent.damage_history.taken_this_turn(),
+            dealt_damage_this_turn: permanent.history.taken_this_turn(),
             attacked_this_turn: game.state.turn.attack_count(permanent.object) > 0,
             cast_with: permanent
                 .spell_entry
@@ -2107,9 +2105,9 @@ impl Observation {
                 .activated_abilities
                 .iter()
                 .enumerate()
-                .filter(|(index, ability)| {
-                    permanent.activation_used(
-                        *index,
+                .filter(|(_, ability)| {
+                    game.activation_used(
+                        permanent,
                         ability,
                         game.activation_limits(permanent.controller),
                     )
@@ -2117,7 +2115,7 @@ impl Observation {
                 .map(|(index, _)| index)
                 .collect(),
             effects: D::effects(game, perm_id),
-            timestamp: (permanent.timestamp != permanent.id)
+            timestamp: (permanent.timestamp != Timestamp::entered_at(permanent.id))
                 .then_some(permanent.timestamp.0 as i32),
             copy: (viewer.is_some() || !face_down)
                 .then(|| object.copy())
@@ -2623,7 +2621,6 @@ impl Observation {
             | GameEvent::CardsLeftGraveyard { .. }
             | GameEvent::CardsExiled { .. }
             | GameEvent::CardsDiscarded { .. }
-            | GameEvent::SourceDealtDamage { .. }
             | GameEvent::PermanentDealtDamage { .. }
             | GameEvent::ExiledCardPlayed { .. }
             | GameEvent::LandPlayed { .. }
@@ -3584,7 +3581,7 @@ impl VisibleCard {
             is_token: matches!(
                 object.kind(),
                 crate::state::game_object::ObjectKind::Token
-                    | crate::state::game_object::ObjectKind::SpellCopy
+                    | crate::state::game_object::ObjectKind::Copy
             ),
             cast_permissions: game
                 .play_grants_on(object_id)
@@ -3715,14 +3712,14 @@ pub(crate) fn visit_visible_cards(
                         game.state.zones.zone_of(*object_id) == Some(ZoneType::Library)
                     })
                     .collect(),
-                Decision::SelectCards {
+                Decision::SelectObjects {
                     from: Some(SelectionDomain::Zone(source)),
                     ..
                 } => game.selection_zone_objects(source.owner, source.zone),
                 // A search of the library and outside the game (CR 400.11)
                 // pools both; the library cards in it are as visible to the
                 // chooser as in a library-only search.
-                Decision::SelectCards {
+                Decision::SelectObjects {
                     origin: SelectionOrigin::OutsideGame,
                     from: None,
                     pool,

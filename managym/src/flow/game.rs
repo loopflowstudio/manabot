@@ -2,7 +2,7 @@
 // Core game structs: GameState and Game.
 
 use super::history_reads::{HistoryReads, HistoryWrite, PlayerHistoryFact};
-use crate::state::ability::HistoryTurn;
+use crate::state::ability::{AbilitySet, AbilitySlot, HistoryTurn};
 use crate::state::card::SpellProfile;
 use crate::state::player::{ManaFloats, ManaPayment};
 use crate::state::predicate::GraveyardArrival;
@@ -37,8 +37,8 @@ use crate::{
     state::{
         card::{AbilityGrant, ActivatedAbilityDefinition, CardDefId},
         game_object::{
-            CardId, CardVec, IdGenerator, ObjectId, ObjectLkiLog, ObjectLookupError, ObjectVec,
-            PermanentId, PermanentVec, PlayerId, Target,
+            CardId, CardVec, IdGenerator, ObjectId, ObjectLookupError, ObjectVec, PermanentId,
+            PermanentLkiLog, PermanentVec, PlayerId, Target,
         },
         knowledge::{LibraryExposure, LibraryKnowledge},
         mana::ManaPool,
@@ -115,7 +115,7 @@ pub struct GameState {
     /// Each slot's battlefield permanent; read through [`GameState::permanent_of`].
     pub object_to_permanent: ObjectVec<Option<PermanentId>>,
     /// Last-known battlefield facts keyed by the departed exact object.
-    pub object_lki: ObjectLkiLog,
+    pub object_lki: PermanentLkiLog,
     /// Each spell that has left the stack, as it last existed there.
     pub spell_lki: BTreeMap<ObjectId, SpellLki>,
     pub players: [crate::state::player::Player; 2],
@@ -1326,7 +1326,7 @@ impl TrackedState {
         }
     }
 
-    pub(crate) fn object_lki_mut(&mut self) -> &mut ObjectLkiLog {
+    pub(crate) fn object_lki_mut(&mut self) -> &mut PermanentLkiLog {
         self.note_turn_or_stack_write();
         &mut self.state.object_lki
     }
@@ -1412,6 +1412,15 @@ impl TrackedState {
             // Rollover resets every ThisTurn fact and shifts LastTurn, so it
             // is also the only write that changes the turn number `TurnsTaken` reads.
             self.log_history(HistoryWrite::ALL);
+            for index in 0..self.state.permanents.len() {
+                let id = PermanentId(index);
+                if self.state.permanents[id]
+                    .as_ref()
+                    .is_some_and(Permanent::has_turn_history)
+                {
+                    self.clear_permanent_turn_history(id);
+                }
+            }
         }
     }
 
@@ -1432,7 +1441,7 @@ impl TrackedState {
             .permanents
             .get(permanent_id.0)
             .and_then(Option::as_ref)
-            .is_some_and(|permanent| permanent.damage_history.tapped_this_turn())
+            .is_some_and(|permanent| permanent.history.tapped_this_turn())
     }
 
     /// Returns whether the permanent was untapped.
@@ -1593,7 +1602,7 @@ impl TrackedState {
     pub(crate) fn record_damage_dealt(&mut self, permanent: PermanentId) {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent) {
-            if permanent.damage_history.record_dealt() {
+            if permanent.history.record_dealt() {
                 self.log_history(HistoryWrite::object(HistoryReads::DAMAGE_DEALT));
             }
         }
@@ -1602,7 +1611,7 @@ impl TrackedState {
     pub(crate) fn record_combat_damage_dealt(&mut self, permanent: PermanentId) {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent) {
-            if permanent.damage_history.record_dealt_combat() {
+            if permanent.history.record_dealt_combat() {
                 self.log_history(HistoryWrite::object(HistoryReads::SOURCE_COMBAT_DAMAGE));
             }
         }
@@ -1720,7 +1729,7 @@ impl TrackedState {
     /// The exact source took its ability's once-each-turn option.
     pub(crate) fn record_ability_trigger(&mut self, key: crate::state::ability::AbilityKey) {
         self.note_turn_or_stack_write();
-        self.state.turn.ability_triggers_this_turn.increment(key);
+        self.state.turn.ability_uses_this_turn.increment(key);
     }
 
     /// Count a resolution of `key` this turn and return the new total.
@@ -1837,7 +1846,7 @@ impl TrackedState {
     pub(crate) fn mark_damage(&mut self, permanent_id: PermanentId, amount: i32, deathtouch: bool) {
         self.note_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
-            let first = amount > 0 && !permanent.damage_history.taken_this_turn();
+            let first = amount > 0 && !permanent.history.taken_this_turn();
             permanent.take_damage(amount);
             if deathtouch && amount > 0 {
                 permanent.deathtouch_damage = true;
@@ -1853,7 +1862,7 @@ impl TrackedState {
     pub(crate) fn mark_wither_damage(&mut self, permanent_id: PermanentId, deathtouch: bool) {
         self.note_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
-            let first = permanent.damage_history.record_taken();
+            let first = permanent.history.record_taken();
             if deathtouch {
                 permanent.deathtouch_damage = true;
             }
@@ -1880,7 +1889,7 @@ impl TrackedState {
     pub(crate) fn mark_dealt_damage(&mut self, permanent_id: PermanentId) {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
-            if permanent.damage_history.record_taken() {
+            if permanent.history.record_taken() {
                 self.log_history(HistoryWrite::object(HistoryReads::DAMAGE_TAKEN));
             }
         }
@@ -1897,7 +1906,7 @@ impl TrackedState {
     ) -> Option<i32> {
         self.note_write();
         let is_keyword = kind.keyword().is_some();
-        let timestamp = (delta > 0 && is_keyword).then(|| self.state.id_gen.next_id());
+        let timestamp = (delta > 0 && is_keyword).then(|| self.state.id_gen.next_timestamp());
         let permanent = self.permanent_untracked(permanent_id)?;
         if !permanent.change_counters(kind, delta) {
             return None;
@@ -1938,7 +1947,7 @@ impl TrackedState {
     pub(crate) fn clear_summoning_sickness(&mut self, permanent_id: PermanentId) {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
-            permanent.summoning_sick = false;
+            permanent.without_continuous_control = false;
         }
     }
 
@@ -1953,7 +1962,7 @@ impl TrackedState {
     pub(crate) fn record_activation(
         &mut self,
         permanent_id: PermanentId,
-        ability_index: usize,
+        identity: (AbilitySet, AbilitySlot),
         ability: &ActivatedAbilityDefinition,
     ) {
         self.note_turn_or_stack_write();
@@ -1961,7 +1970,7 @@ impl TrackedState {
             return;
         }
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
-            permanent.record_activation(ability_index, ability);
+            permanent.record_activation(identity, ability);
         }
     }
 
@@ -2246,7 +2255,7 @@ const _: () = {
     assert!(size_of::<crate::state::ability::TargetRequirement>() <= 400);
     assert!(size_of::<super::proposed_event::ProposedEvent>() <= 248);
     assert!(size_of::<super::proposed_event::PendingEvent>() <= 736);
-    assert!(size_of::<crate::state::game_object::ObjectLki>() <= 192);
+    assert!(size_of::<crate::state::game_object::PermanentLki>() <= 192);
 };
 
 /// What a [`Game`] fork keeps of its parent's presentation-side state.

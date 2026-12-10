@@ -2,6 +2,8 @@
 mod coupled_boards;
 
 use crate::state::ability::DamageKind;
+use crate::state::ability::TriggerCondition;
+use crate::state::ability::TriggerSubject;
 use crate::state::card::{ManaPaymentAssist, ManaPaymentAssists};
 use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::state::{ability::PaymentCost, payment::How};
@@ -30,7 +32,7 @@ use crate::{
         effect::{EffectDuration, Modification},
         game_object::{PermanentId, PlayerId, Target},
         mana::{Color, Mana, ManaCost},
-        permanent::{CounterKind, EntryChoice},
+        permanent::{CounterKind, ValueChoice},
         player::{ManaFloats, ManaPayment, PlayerConfig},
         predicate::CardPredicate,
         stack_object::StackObject,
@@ -1013,9 +1015,9 @@ fn mana_triggers_keep_battlefield_order_and_read_delayed_bonuses_at_production()
         departed: None,
         source_identity: AbilitySource::exact(land_object),
         controller: player,
-        event: DelayedTriggerEvent::TappedForMana(Box::new(CardPredicate::card_type(
-            CardType::Land,
-        ))),
+        event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::TappedForMana {
+            subject: TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+        })),
         effects: DelayedEffects::new(vec![Effect::add_mana(Mana::parse("R"))]),
         remembered: vec![],
         frequency: DelayedFrequency::Once,
@@ -1703,7 +1705,7 @@ fn mana_sacrifice_cost_commits_before_counting_output() {
         game.scenario_force_battlefield(player, "Gray Ogre", true)
             .unwrap();
         let source = game.state.permanents[permanent].as_mut().unwrap();
-        source.chosen = chosen_color.then(|| Arc::new(EntryChoice::Color(Color::Red)));
+        source.chosen = chosen_color.then(|| Arc::new(ValueChoice::Color(Color::Red)));
         let object = source.object;
         let amount = ObjectSelector::each_you_control(CardPredicate::creature()).count();
         let output = if chosen_color {
@@ -2056,6 +2058,55 @@ fn chosen_mana_tap_must_leave_the_activation_fee_payable() {
     assert_eq!(game.pooled_mana(player), Mana::parse("R"));
 }
 
+/// CR 602.5b — a mana ability keeps its used mark when an earlier nonmana
+/// ability is lost and it moves up the list.
+#[test]
+fn spent_mana_ability_stays_spent_after_losing_nonmana_abilities() {
+    use crate::state::effect::{Affected, EffectDuration, Modification};
+
+    let player = PlayerId(0);
+    for (once_each_turn, once_only) in [(true, false), (false, true)] {
+        let mut game = payment_game(491, [("Forest", 36), ("Gray Ogre", 4)]);
+        game.keep_opening_hands();
+        game.state.turn.active_player = player;
+        let ogre = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let object = game.permanent_object(ogre).unwrap();
+        let restrictions = ActivationRestrictions {
+            once_each_turn,
+            once_only,
+            ..Default::default()
+        };
+        game.state[object].activated_abilities =
+            [Effect::gain_life(1), Effect::add_mana(Mana::parse("U"))]
+                .map(|effect| ActivatedAbilityDefinition {
+                    restrictions: restrictions.clone(),
+                    effects: vec![effect],
+                    ..Default::default()
+                })
+                .to_vec();
+        let view = game.characteristics(ogre);
+        game.record_activation(ogre, &view.activated_abilities[1]);
+        game.apply_continuous(
+            None,
+            player,
+            [Affected::Object(object)],
+            Modification::LoseNonManaAbilities,
+            EffectDuration::EndOfTurn,
+        );
+
+        let view = game.characteristics(ogre);
+        assert_eq!(view.activated_abilities.len(), 1);
+        let permanent = game.state.permanents[ogre].as_ref().unwrap();
+        assert!(game.activation_used(
+            permanent,
+            &view.activated_abilities[0],
+            game.activation_limits(player),
+        ));
+    }
+}
+
 #[test]
 fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
     use crate::flow::turn::PhaseKind;
@@ -2090,11 +2141,10 @@ fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
     assert!(blue(&game));
 
     let mut fork = game.clone();
-    fork.state.record_activation(ogre, 0, &ability);
+    fork.record_activation(ogre, &ability);
     assert!(!blue(&fork));
     assert!(blue(&game));
-    fork.state.clear_permanent_turn_history(ogre);
-    assert!(blue(&fork));
+    let mut fork = game.clone();
     fork.state.advance_step_from(0, [false; 2]);
     assert!(!blue(&fork));
     assert_eq!(game.state.revisions(), fork.state.revisions());

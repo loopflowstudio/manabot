@@ -3619,7 +3619,7 @@ fn fishing_pole_baits_by_tapping_itself_and_fishes_when_its_creature_untaps() {
     let fish = s.battlefield_permanents_named(0, "Fish Token");
     assert_eq!(fish.len(), 1);
     assert_eq!(s.game().characteristics(fish[0]).pt(), (1, 1));
-    assert!(permanent(&s, fish[0]).summoning_sick);
+    assert!(permanent(&s, fish[0]).without_continuous_control);
     assert!(!s
         .game()
         .characteristics(fish[0])

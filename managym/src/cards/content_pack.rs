@@ -31,7 +31,7 @@ use crate::state::{
         StaticAbility, TokenDefinition,
     },
     game_object::{
-        CopiableValues, Object, ObjectKind, ObjectLki, PlayerId, PublicId, TransformingFaces,
+        CopiableValues, Object, ObjectKind, PermanentLki, PlayerId, PublicId, TransformingFaces,
     },
 };
 
@@ -833,7 +833,7 @@ impl ContentPack {
     /// The copiable values `lki`'s object had as it last existed (CR 608.2h).
     /// Without a retained snapshot it was an ordinary catalog appearance, so
     /// a front-face-up transforming card keeps its faces (CR 707.8a).
-    pub(crate) fn departed_copiable_values(&self, lki: &ObjectLki) -> CopiableValues {
+    pub(crate) fn departed_copiable_values(&self, lki: &PermanentLki) -> CopiableValues {
         if let Some(values) = lki.copiable.as_deref() {
             return values.clone();
         }

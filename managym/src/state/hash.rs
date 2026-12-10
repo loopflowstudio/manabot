@@ -20,10 +20,10 @@ use crate::{
         turn::TurnState,
     },
     state::{
-        ability::{AbilityKey, AbilitySet},
+        ability::{AbilityKey, AbilitySet, AbilitySlot},
         card::CardDefId,
         game_object::{
-            ObjectId, ObjectLki, ObjectVec, PermanentId, PermanentVec, PlayerId, PublicId,
+            ObjectId, ObjectVec, PermanentId, PermanentLki, PermanentVec, PlayerId, PublicId,
         },
         predicate::GraveyardArrival,
     },
@@ -37,7 +37,7 @@ pub(crate) use card_keys::CardKeys;
 /// Increment this when changing the encoding of existing state values or the
 /// digest algorithm. Adding or removing state can keep the version when the
 /// encoding is byte-identical for states that do not use that state.
-pub const MATCH_STATE_HASH_VERSION: u32 = 58;
+pub const MATCH_STATE_HASH_VERSION: u32 = 59;
 
 /// A versioned BLAKE3 digest of canonical mutable match state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -170,19 +170,17 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             let mut printed = Vec::new();
             let mut acquired = Vec::new();
             for (&key, count) in map.iter() {
-                match key.set {
-                    AbilitySet::Printed(face) => {
-                        printed.push((key.source, (face, key.index), count))
+                match (key.set, key.slot) {
+                    (AbilitySet::Printed(face), AbilitySlot::Triggered(index)) => {
+                        printed.push((key.source, (face, index), count))
                     }
-                    AbilitySet::Acquired(_) | AbilitySet::Activated(_) => {
-                        acquired.push((key, count))
-                    }
+                    _ => acquired.push((key, count)),
                 }
             }
             (printed, acquired)
         };
         let (ability_triggers_this_turn, acquired_ability_triggers) =
-            counts(&turn.ability_triggers_this_turn);
+            counts(&turn.ability_uses_this_turn);
         let (ability_resolutions_this_turn, acquired_ability_resolutions) =
             counts(&turn.ability_resolutions_this_turn);
         Self {
@@ -299,7 +297,7 @@ struct CanonicalMatchState<'a> {
     object_to_permanent: &'a ObjectVec<Option<PermanentId>>,
     object_incarnations: Vec<u32>,
     #[serde(serialize_with = "crate::state::game_object::exact")]
-    object_lki: Vec<(ObjectId, &'a ObjectLki)>,
+    object_lki: Vec<(ObjectId, &'a PermanentLki)>,
     /// Omitted when empty: no spell has left the stack.
     #[serde(
         serialize_with = "crate::state::game_object::exact",

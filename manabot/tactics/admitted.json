@@ -114,7 +114,7 @@
     },
     "alpha_strike/sweep_then_send_the_boulder": {
       "band": "heuristic_solvable",
-      "digest": "2fe5d6b1f7d3310770e0d5001772257b0ca8a23a3da921061701a49745e440bb",
+      "digest": "1873398df24beb4a454255d0f7a62d1b0157465744ce5a9d7eedd4661945e133",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -850,7 +850,7 @@
     },
     "lethal/undercut_the_blockers": {
       "band": "beyond_heuristic",
-      "digest": "8036ac0d461a6f1dde8794ff2c032a8e40675b716c228ba177b549ebf56c0914",
+      "digest": "cfb4f4d37f3758a938f5dfcc243c8011be6230607b440ce9f500f327c7b61139",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1106,7 +1106,7 @@
     },
     "playing_around/leave_quench_for_the_sweeper": {
       "band": "beyond_heuristic",
-      "digest": "14205e7656f0479852fd1df52247e97e1398cfc69d34e16fc421207c6880079a",
+      "digest": "b29e53cb7578362a23ed37eb15e2646da4545adc65176ba869937695fe24ca3f",
       "ladder": {
         "heuristic": {
           "solved": 0,

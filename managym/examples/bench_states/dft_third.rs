@@ -8,7 +8,7 @@ use super::{
     msh_connive::cast,
     settle, Action, ActionSpaceKind, CounterKind, Env, Recipe, Seat, State,
 };
-use managym::state::{mana::Mana, permanent::EntryChoice, player::ManaPayment};
+use managym::state::{mana::Mana, permanent::ValueChoice, player::ManaPayment};
 
 const TENDER: &str = "Molt Tender";
 const CHARIOT: &str = "Skyseer's Chariot";
@@ -120,7 +120,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
     let game = env.fixture_game_mut();
     game.mana_payment = [ManaPayment::Auto; 2];
     for p in game.state.permanents.iter_mut().flatten() {
-        p.summoning_sick = false;
+        p.without_continuous_control = false;
     }
     let pool = match recipe.state.as_str() {
         "dft-molt-tender-graveyard" => "",
@@ -129,7 +129,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
             env.fixture_game_mut().state.permanents[chariot]
                 .as_mut()
                 .unwrap()
-                .chosen = Some(Arc::new(EntryChoice::CardName("Llanowar Elves".into())));
+                .chosen = Some(Arc::new(ValueChoice::CardName("Llanowar Elves".into())));
             "2"
         }
         "dft-radiant-lotus-sac" => {

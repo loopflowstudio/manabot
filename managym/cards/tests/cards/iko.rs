@@ -107,7 +107,7 @@ fn fiend_artisan_requires_another_creature_and_sorcery_timing() {
     s.game_mut().state.permanents[source]
         .as_mut()
         .unwrap()
-        .summoning_sick = true;
+        .without_continuous_control = true;
     assert!(!offers_ability(&mut s, source, 0));
     clear_summoning_sickness(&mut s, source);
     assert!(offers_ability(&mut s, source, 0));

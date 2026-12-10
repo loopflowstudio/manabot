@@ -93,7 +93,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                 .flatten()
                 .filter(|p| state.objects[p.object.slot()].name == "Insect Token");
             for (index, p) in insects.enumerate() {
-                p.summoning_sick = true;
+                p.without_continuous_control = true;
                 p.change_counters(CounterKind::PlusOnePlusOne, 2);
                 p.change_counters(CounterKind::Charge, index as i32);
             }

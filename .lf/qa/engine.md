@@ -7,6 +7,10 @@
   CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 --ignore-default-filter
   ```
 - For an empty or wrong choice-space bug, play seeded random `managym.Env` games with decks of the affected cards (both `ManaPayment` modes, via `GameSetup`) on the fix and on a base wheel under `.runs/`. A clean sweep counts only if the base one fails.
+- For an engine-wide change, play the same seeded games on both wheels with
+  decks of every changed card and record (rendered text, chosen index, offer
+  count) per decision. Equal (index, count) sequences mean only wording moved;
+  anything else is a play change to explain, including twins that stop folding.
 - For a card batch, play seeded random games with the new cards in both
   `ManaPayment` modes, with at most 60-card decks, and render
   `manabot.semantic.text_observation.capture_text_decision` every few steps:

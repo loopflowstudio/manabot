@@ -14,8 +14,8 @@ use crate::{
     },
     state::{
         ability::{
-            AbilitySet, Aggregate, EffectValue, HistoryTurn, ObjectProperty, ObjectSelector,
-            TurnCount,
+            AbilitySet, AbilitySlot, Aggregate, EffectValue, HistoryTurn, ObjectProperty,
+            ObjectSelector, TurnCount,
         },
         card::{CardDefId, CardType},
         game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
@@ -357,7 +357,7 @@ pub(super) fn permanent_programs(
         permanent.loyalty_activated_this_turn,
         TextTerm::LoyaltyActivatedThisTurn,
     );
-    let damage_history = permanent.damage_history;
+    let damage_history = permanent.history;
     if damage_history != Default::default() {
         for history in damage_history.differences(Default::default()) {
             if reads.reads_permanent(history) || view.source_history_reads.reads_permanent(history)
@@ -385,27 +385,25 @@ pub(super) fn permanent_programs(
         programs.push(text);
     }
     if !permanent.spent_abilities.is_empty()
-        || !permanent.activated_this_turn.is_empty()
         || permanent.loyalty_activated_this_turn
         || view
             .activated_abilities
             .iter()
-            .any(|ability| ability.restrictions.power_up)
+            .any(|ability| ability.restrictions.power_up || ability.restrictions.once_each_turn)
     {
         let limits = *activation_limits[permanent.controller.0]
             .get_or_init(|| game.activation_limits(permanent.controller));
-        for (index, ability) in view.activated_abilities.iter().enumerate() {
-            if permanent.activation_used(index, ability, limits) {
+        for ability in view.activated_abilities.iter() {
+            if game.activation_used(permanent, ability, limits) {
+                let key = game.activation_key(permanent, ability);
                 let spent = permanent
                     .spent_abilities
                     .iter()
-                    .filter(|&&used| used == index)
+                    .filter(|&&used| used == (key.set, key.slot))
                     .count();
-                let used_this_turn = permanent
-                    .activated_this_turn
-                    .iter()
-                    .filter(|&&used| used == index)
-                    .count();
+                let used_this_turn = usize::from(
+                    ability.restrictions.once_each_turn && game.once_each_turn_spent(key),
+                );
                 let count = spent.max(used_this_turn);
                 ability_use(
                     programs,
@@ -421,7 +419,7 @@ pub(super) fn permanent_programs(
             TextTerm::AbilityResolved,
             &turn.ability_resolutions_this_turn,
         ),
-        (TextTerm::AbilityTriggered, &turn.ability_triggers_this_turn),
+        (TextTerm::AbilityTriggered, &turn.ability_uses_this_turn),
     ] {
         if counts.is_empty() {
             continue;
@@ -431,28 +429,31 @@ pub(super) fn permanent_programs(
             .range(start..)
             .take_while(|(key, _)| key.source == permanent.object)
         {
-            if let AbilitySet::Activated(face) = key.set {
-                let current = game.state[permanent.object].definition_id == face;
+            if let AbilitySlot::Activated(index) = key.slot {
+                // A spent activation already reads as `UsedAbility` above.
+                let current = key.set
+                    == AbilitySet::Printed(game.state[permanent.object].definition_id)
+                    && !game.state[permanent.object].is_face_down();
                 if let Some(ability) = view
                     .activated_abilities
-                    .get(key.index)
-                    .filter(|_| current && !game.state[permanent.object].is_face_down())
+                    .get(index)
+                    .filter(|_| current && term == TextTerm::AbilityResolved)
                 {
                     ability_use(programs, term, count as i32, &public_activation(ability))?;
                 }
                 continue;
             }
+            let index = key.slot.index();
             let ability = match key.set {
                 AbilitySet::Printed(face) if !game.state[permanent.object].is_face_down() => game
                     .source_face(permanent.object, face)
-                    .and_then(|printed| printed.abilities.get(key.index)),
+                    .and_then(|printed| printed.abilities.get(index)),
                 AbilitySet::Printed(_) => None,
-                AbilitySet::Activated(_) => unreachable!(),
                 AbilitySet::Acquired(grant) => view
                     .triggered_abilities
                     .iter()
                     .find(|trigger| {
-                        trigger.acquired == Some(grant) && trigger.ability_index == key.index
+                        trigger.acquired == Some(grant) && trigger.ability_index == index
                     })
                     .map(|trigger| &trigger.ability),
             };

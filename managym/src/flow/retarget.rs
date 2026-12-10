@@ -2,7 +2,7 @@
 //! targets (CR 115.7).
 //!
 //! A copy is a new stack object with the original's choices; a copied spell
-//! is a new `ObjectKind::SpellCopy` object that ceases to exist off the
+//! is a new `ObjectKind::Copy` object that ceases to exist off the
 //! stack (CR 704.5e), or becomes a token as a permanent spell resolves.
 //!
 //! New targets are chosen through `Decision::Retarget`, one slot at a time,

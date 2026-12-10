@@ -1490,7 +1490,13 @@
                 "modification": {
                   "GrantTriggered": {
                     "Triggered": {
-                      "condition": "SourceDealsCombatDamage",
+                      "condition": {
+                        "when": "DealsDamage",
+                        "kind": "Combat",
+                        "source": "This",
+                        "to": "Any",
+                        "per": "Batch"
+                      },
                       "program": [{"effect": "Sacrifice", "what": "This"}]
                     }
                   }
@@ -2981,7 +2987,7 @@
                       {"effect": "Move", "what": "Target", "to": "Exile"},
                       {
                         "effect": "CreateDelayedTrigger",
-                        "event": {"EndStep": {}},
+                        "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
                         "frequency": "Once",
                         "expiry": "Never",
                         "remember": "Moved",
@@ -3365,7 +3371,7 @@
           "program": [
             {
               "effect": "CreateDelayedTrigger",
-              "event": {"EndStep": {}},
+              "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
               "frequency": "Once",
               "expiry": "Never",
               "remember": "This",
