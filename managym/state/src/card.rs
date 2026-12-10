@@ -530,6 +530,10 @@ pub enum StaticScope {
     /// planeswalker or battle that player controls is not attacking them
     /// (CR 506.3, 508.1b).
     AttackingYou(CardPredicate),
+    /// "Each creature that's attacking one of your opponents": matching
+    /// permanents whose combat defender is an opponent of the source's
+    /// controller, not an opponent's planeswalker or battle (CR 508.1b).
+    AttackingOpponent(CardPredicate),
     /// "Creatures attacking enchanted player" (Curse of Hospitality): each
     /// attacking creature whose declared attack target is the player the
     /// source Aura enchants, not a planeswalker or battle (CR 506.2).

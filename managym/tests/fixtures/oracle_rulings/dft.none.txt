@@ -22,11 +22,13 @@ dft.daring_mechanic
 dft.deathless_pilot
 dft.debris_beetle
 dft.defend_the_rider
+dft.demonic_junker
 dft.diversion_unit
 dft.earthrumbler
 dft.engine_rat
 dft.fang_guardian
 dft.fuel_the_flames
+dft.gonti_night_minister
 dft.guidelight_matrix
 dft.haunt_the_network
 dft.haunted_hellride
@@ -37,6 +39,7 @@ dft.interface_ace
 dft.jibbirik_omnivore
 dft.kalakscion_hunger_tyrant
 dft.kolodin_triumph_caster
+dft.lifecraft_engine
 dft.lightshield_parry
 dft.locust_spray
 dft.lotusguard_disciple
@@ -50,6 +53,7 @@ dft.molt_tender
 dft.mu_yanling_wind_rider
 dft.night_market
 dft.nimble_thopterist
+dft.oildeep_gearhulk
 dft.pactdoll_terror
 dft.pedal_to_the_metal
 dft.plow_through
@@ -60,10 +64,12 @@ dft.rangers_refueler
 dft.reckless_velocitaur
 dft.rides_end
 dft.ripclaw_wrangler
+dft.rise_from_the_wreck
 dft.risky_shortcut
 dft.riverpyre_verge
 dft.rover_blades
 dft.run_over
+dft.sab_sunen_luxa_embodied
 dft.scrap_compactor
 dft.scrounging_skyray
 dft.shefet_archfiend

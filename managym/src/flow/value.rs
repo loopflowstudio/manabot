@@ -153,7 +153,8 @@ fn arithmetic(op: ArithmeticOp, left: i32, right: i32) -> i32 {
         ArithmeticOp::Mul => left * right,
         ArithmeticOp::DivDown if right > 0 => left.div_euclid(right),
         ArithmeticOp::DivUp if right > 0 => (left + right - 1).div_euclid(right),
-        ArithmeticOp::DivDown | ArithmeticOp::DivUp => 0,
+        ArithmeticOp::Rem if right > 0 => left.rem_euclid(right),
+        ArithmeticOp::DivDown | ArithmeticOp::DivUp | ArithmeticOp::Rem => 0,
         ArithmeticOp::Min => left.min(right),
         ArithmeticOp::Max => left.max(right),
     };

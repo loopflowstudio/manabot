@@ -749,6 +749,10 @@ pub enum TriggerCondition {
         /// spell from anywhere other than your hand").
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         cast_outside_hand: bool,
+        /// "a spell they don't own": relative to the caster, where `owner`
+        /// is relative to the trigger's controller.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        not_owned_by_caster: bool,
     },
     /// "Whenever [who] draws a card"; with `nth`, only that player's Nth
     /// draw this turn (see `PlayerTurnHistory::cards_drawn`). The drawer is
@@ -1069,6 +1073,15 @@ pub enum Condition {
         #[serde(default, skip_serializing_if = "CardPredicate::is_default")]
         predicate: CardPredicate,
     },
+    /// Resolution only: a permanent the latest instruction moved off the
+    /// battlefield matched, as it last existed ("if a creature you
+    /// controlled was destroyed this way").
+    MovedMatching {
+        #[serde(default, skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
+        #[serde(default, skip_serializing_if = "CardPredicate::is_default")]
+        predicate: CardPredicate,
+    },
     /// Resolution only: every chosen target passed its legality check (CR 608.2b).
     AllTargetsLegal,
     /// Source question: the ability's source permanent is tapped ("if Katara
@@ -1167,6 +1180,7 @@ impl TriggerCondition {
             owner: Actor::AnyPlayer,
             cast_from: None,
             cast_outside_hand: false,
+            not_owned_by_caster: false,
         }
     }
 
@@ -1590,6 +1604,7 @@ impl Condition {
             | Self::PerformedThisTurn { .. }
             | Self::DealtCombatDamageBy { .. }
             | Self::AllTargetsLegal
+            | Self::MovedMatching { .. }
             | Self::CardsThisWayMatch(_)
             | Self::TargetCardExiled(_)
             | Self::Moved
@@ -1647,9 +1662,9 @@ impl Condition {
                     needs
                 }
             }
-            Self::TargetCardExiled(predicate) | Self::CardsThisWayMatch(predicate) => {
-                Needs::FRAME.union(Needs::predicate(predicate))
-            }
+            Self::MovedMatching { predicate, .. }
+            | Self::TargetCardExiled(predicate)
+            | Self::CardsThisWayMatch(predicate) => Needs::FRAME.union(Needs::predicate(predicate)),
             Self::AllTargetsLegal | Self::Moved | Self::WonFlip | Self::CountersPut => Needs::FRAME,
             Self::ControlsDistinctNamesAtLeast { predicate, .. }
             | Self::CastThisTurn(predicate)
@@ -2558,6 +2573,8 @@ pub enum ArithmeticOp {
     DivUp,
     Min,
     Max,
+    /// Remainder after division ("an even number of counters").
+    Rem,
 }
 
 #[derive(
@@ -4497,6 +4514,11 @@ pub enum Effect {
     /// [there] and the rest on the bottom in a random order".
     RevealUntil {
         predicate: CardPredicate,
+        /// "until you reveal two land cards": that many matches are bound as
+        /// `Selected`, or fewer if the library runs out.
+        #[author(default = 1)]
+        #[serde(skip_serializing_if = "is_one_match")]
+        count: u8,
         effects: Vec<Effect>,
     },
     /// "[Player] exiles cards from the top of their library until they
@@ -7607,6 +7629,7 @@ impl Effect {
     pub fn reveal_until_to(predicate: CardPredicate, to: ZoneType) -> Self {
         Effect::RevealUntil {
             predicate,
+            count: 1,
             effects: vec![
                 Self::move_to(ObjectSelector::Selected, to),
                 Self::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom),
@@ -8874,4 +8897,8 @@ impl crate::walk::Walk for AbilityKey {
         v.node(self);
         self.set.walk(v);
     }
+}
+
+fn is_one_match(count: &u8) -> bool {
+    *count == 1
 }

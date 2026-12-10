@@ -3931,6 +3931,7 @@ impl Game {
                     owner,
                     cast_from,
                     cast_outside_hand,
+                    not_owned_by_caster,
                 },
                 GameEvent::SpellCast {
                     object_id: object,
@@ -3946,6 +3947,7 @@ impl Game {
                 });
                 who.includes(source_controller, caster)
                     && owner.includes(source_controller, self.state[*object].owner)
+                    && (!not_owned_by_caster || self.state[*object].owner != caster)
                     && cast_from.is_none_or(|zone| {
                         self.spell_on_stack(*object)
                             .is_some_and(|spell| spell.cast_from == zone)

@@ -2402,6 +2402,11 @@ impl Game {
                         Some(crate::state::permanent::EntryChoice::Color(color)),
                     ) => Modification::SetColors([*color].into_iter().collect()),
                     (Modification::SetChosenColor, _) => return None,
+                    (
+                        Modification::AddChosenCreatureType,
+                        Some(crate::state::permanent::EntryChoice::CreatureType(name)),
+                    ) => Modification::AddSubtypes(vec![name.clone()]),
+                    (Modification::AddChosenCreatureType, _) => return None,
                     (Modification::GrantEmbalm, _) => {
                         self.grant_embalm(frame, affected, *duration);
                         return None;
@@ -3136,6 +3141,13 @@ impl Game {
                 } else {
                     self.select(from, frame)
                 };
+                // Choosing from another player's hand is looking at it; a
+                // random pick looks at nothing.
+                if let Some((owner, ZoneType::Hand)) = self.selection_zone(from, frame) {
+                    if !*random && owner != frame.controller {
+                        self.remember_hand(owner);
+                    }
+                }
                 let library_top = from.is_library_top();
                 // Whose library the chooser looks into; only a player's own
                 // look is that player's memory of it.
@@ -3854,10 +3866,14 @@ impl Game {
                 frame.this_way = objects;
                 None
             }
-            Effect::RevealUntil { predicate, effects } => {
+            Effect::RevealUntil {
+                predicate,
+                count,
+                effects,
+            } => {
                 let (found, passed) =
-                    self.reveal_until(frame.controller, predicate, Asker::Frame(frame));
-                frame.select_scope(found.into_iter().collect(), passed, None, effects.clone());
+                    self.reveal_until(frame.controller, predicate, *count, Asker::Frame(frame));
+                frame.select_scope(found, passed, None, effects.clone());
                 None
             }
             Effect::ExileUntil {
@@ -5494,12 +5510,19 @@ impl Game {
             targets @ (ObjectSelector::Target(_)
             | ObjectSelector::Targets
             | ObjectSelector::ClauseTarget(_)
-            | ObjectSelector::AllTargets) => frame
-                .slots(targets)
-                .into_iter()
-                .flatten()
-                .filter_map(|slot| self.present_target_object(slot.target))
-                .collect(),
+            | ObjectSelector::AllTargets) => {
+                let mut objects: Vec<ObjectId> = Vec::new();
+                for slot in frame.slots(targets).into_iter().flatten() {
+                    if let Some(object) = self.present_target_object(slot.target) {
+                        // One object can be the target of several clauses
+                        // (CR 115.3); it is still one object.
+                        if !objects.contains(&object) {
+                            objects.push(object);
+                        }
+                    }
+                }
+                objects
+            }
             ObjectSelector::TargetAndSameName(_) => {
                 let target = match self.present_primary_target(frame) {
                     Some(Target::Permanent(target)) => target,

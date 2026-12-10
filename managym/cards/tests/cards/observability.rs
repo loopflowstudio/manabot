@@ -347,6 +347,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         }),
         permanent(Modification::SetColors([Color::Red].into_iter().collect())),
         permanent(Modification::SetChosenColor),
+        permanent(Modification::AddChosenCreatureType),
         permanent(Modification::AddColors([Color::Blue].into_iter().collect())),
         permanent(Modification::GrantActivated(Box::default())),
         permanent(Modification::GrantTriggered(Box::new(Ability::Triggered {
@@ -1668,6 +1669,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             targets: SpellTargetFilter::Any,
             cast_from: None,
             cast_outside_hand: false,
+            not_owned_by_caster: false,
         },
         TriggerCondition::Casts {
             owner: Default::default(),
@@ -1681,6 +1683,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             },
             cast_from: None,
             cast_outside_hand: false,
+            not_owned_by_caster: false,
         },
         TriggerCondition::GainsLife {
             who: Actor::You,
@@ -1962,6 +1965,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::TriggeringHadCounters => "Condition::TriggeringHadCounters",
         Condition::TriggeringMatches(_) => "Condition::TriggeringMatches",
         Condition::CardsThisWayMatch(_) => "Condition::CardsThisWayMatch",
+        Condition::MovedMatching { .. } => "Condition::MovedMatching",
         Condition::ObjectsShareColor { .. } => "Condition::ObjectsShareColor",
         Condition::AttachedTo { .. } => "Condition::AttachedTo",
         Condition::TriggeringSpellMatches(_) => "Condition::TriggeringSpellMatches",
@@ -2062,6 +2066,10 @@ fn condition_witnesses() -> Vec<Condition> {
             ..CardPredicate::default()
         }),
         Condition::CardsThisWayMatch(CardPredicate::creature()),
+        Condition::MovedMatching {
+            whose: Default::default(),
+            predicate: CardPredicate::creature(),
+        },
         Condition::ObjectsShareColor {
             of: Box::new(ObjectSelector::CardsThisWay),
         },
@@ -2907,6 +2915,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         },
         cast_from: None,
         cast_outside_hand: false,
+        not_owned_by_caster: false,
     });
     expected.push("SpellTargetFilter::Matches".into());
     for attackers in [

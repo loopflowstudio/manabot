@@ -90,6 +90,9 @@ pub enum Modification<N = i32> {
     /// Layer 5: the color the source's "as enters, choose a color" chose
     /// (Shimmerwilds Growth: "Enchanted land is the chosen color").
     SetChosenColor,
+    /// Layer 4: the creature type the source's "as enters, choose a creature
+    /// type" chose (Lifecraft Engine).
+    AddChosenCreatureType,
     /// "Gains embalm" on a graveyard card (CR 702.128a). Resolution fixes the
     /// embalm cost to that card's mana cost, recording a `GrantActivated`.
     GrantEmbalm,
@@ -326,6 +329,7 @@ impl<N> Modification<N> {
             | Self::PayLifeForMana(_)
             | Self::SpendAnyManaToCast(_)
             | Self::SetChosenColor
+            | Self::AddChosenCreatureType
             | Self::CantLoseAndOpponentsCantWin => None,
         }
     }
@@ -407,6 +411,7 @@ impl<N> Modification<N> {
             Self::SetColors(colors) => Modification::SetColors(colors.clone()),
             Self::AddColors(colors) => Modification::AddColors(colors.clone()),
             Self::SetChosenColor => Modification::SetChosenColor,
+            Self::AddChosenCreatureType => Modification::AddChosenCreatureType,
             Self::GrantEmbalm => Modification::GrantEmbalm,
             Self::NoManaCost => Modification::NoManaCost,
             Self::GrantActivated(ability) => Modification::GrantActivated(ability.clone()),

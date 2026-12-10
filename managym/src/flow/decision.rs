@@ -5867,19 +5867,23 @@ impl Game {
         &mut self,
         player: PlayerId,
         predicate: &CardPredicate,
+        count: u8,
         asker: Asker<'_>,
-    ) -> (Option<ObjectId>, Vec<ObjectId>) {
-        let mut revealed = Vec::new();
-        let found = self
-            .library_from_top(player)
-            .inspect(|&object| revealed.push(object))
-            .find(|&object| self.object_matches_predicate(object, predicate, asker));
+    ) -> (Vec<ObjectId>, Vec<ObjectId>) {
+        let (mut found, mut revealed) = (Vec::new(), Vec::new());
+        for object in self.library_from_top(player) {
+            if found.len() == usize::from(count) {
+                break;
+            }
+            if self.object_matches_predicate(object, predicate, asker) {
+                found.push(object);
+            }
+            revealed.push(object);
+        }
         self.reveal_cards(&revealed);
         self.reveal_library_objects(player, &revealed);
         self.remember_library_objects(player, &revealed);
-        if found.is_some() {
-            revealed.pop();
-        }
+        revealed.retain(|object| !found.contains(object));
         (found, revealed)
     }
 
