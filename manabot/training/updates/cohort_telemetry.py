@@ -10,7 +10,6 @@ import numpy as np
 import torch
 from torch import Tensor
 
-from manabot.backends.torch import rl
 from manabot.training.deck_schedule import COHORTS
 
 
@@ -40,14 +39,21 @@ def add_cohort_rows(
     collection_kl: Tensor,
 ) -> None:
     """Add one chunk's per-row losses [B], aligned with batch row indexes [B]."""
-    value, entropy, collection_kl, policy = map(
-        rl.float64_operand, (value, entropy, collection_kl, policy)
+    # Sum on the collecting device. MPS has no float64, and the objective may
+    # hand back host tensors there, so narrow before moving.
+    device = entropy.device
+    dtype = torch.float32 if device.type == "mps" else torch.float64
+
+    def place(values: Tensor) -> Tensor:
+        return values.to(dtype=dtype).to(device)
+
+    value, entropy, collection_kl, policy, actor = map(
+        place, (value, entropy, collection_kl, policy, actor_mask)
     )
-    place = {"device": value.device, "dtype": value.dtype}
-    actor = actor_mask.to(**place)
+    selected = actor
     critic = torch.ones_like(value)
     if sums.normalized is not None:
-        coefficients = torch.as_tensor(sums.normalized[rows], **place)
+        coefficients = place(torch.from_numpy(sums.normalized[rows]))
         actor, critic = actor * coefficients[:, 0], coefficients[:, 1]
     columns = torch.stack(
         (
@@ -56,14 +62,14 @@ def add_cohort_rows(
             entropy,
             collection_kl,
             torch.ones_like(value),
-            policy.to(**place) * actor,
+            policy * actor,
             actor,
-            actor_mask.to(**place),
+            selected,
         )
     )
     codes = sums.cohorts[rows]
-    members = torch.as_tensor(
-        np.stack([codes == index for index in range(len(COHORTS))]), **place
+    members = place(
+        torch.from_numpy(np.stack([codes == index for index in range(len(COHORTS))]))
     )
     added = members @ columns.T
     sums.totals = added if sums.totals is None else sums.totals + added
