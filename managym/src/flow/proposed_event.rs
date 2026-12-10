@@ -3236,7 +3236,7 @@ impl Game {
         let can_enchant = |id: PermanentId, spec: &crate::state::ability::TargetSpec| {
             spec.permanent_clause().is_some_and(|clause| {
                 self.permanent_matches_clause(id, clause, player, Asker::Source(object_id))
-                    && !self.protected_from(id, |quality| aura.matches(quality))
+                    && !self.protected_from(id, &aura)
             })
         };
         if let Some(attachment) = entry.attached_to {
@@ -3633,11 +3633,14 @@ impl Game {
             | ProposedEvent::LifeChange { player, delta, .. } => {
                 *delta != 0 && self.state.players.get(player.0).is_some()
             }
-            ProposedEvent::Destroy { target, .. }
-            | ProposedEvent::Sacrifice { target }
-            | ProposedEvent::CounterChange { target, .. } => {
+            ProposedEvent::Destroy { target, .. } | ProposedEvent::Sacrifice { target } => {
                 self.lookup_current_permanent(*target).is_ok()
             }
+            // CR 614.17c: a prohibited placement never happens, so nothing
+            // is offered the chance to replace it.
+            ProposedEvent::CounterChange { target, delta, .. } => self
+                .lookup_current_permanent(*target)
+                .is_ok_and(|id| *delta <= 0 || self.can_have_counters_put_on(id)),
             ProposedEvent::ZoneMove {
                 object_id,
                 from,
@@ -4283,12 +4286,15 @@ impl Game {
             let source = damage_source?;
             Some(self.targeting_source(self.source_controller(source)?, source))
         });
+        let protected = self.state.permanents[id]
+            .as_ref()
+            .expect("live damage target")
+            .controller;
         for (index, ability) in view.static_abilities.iter().enumerate() {
-            if ability.protects_from(|quality| {
-                targeting_source
-                    .as_ref()
-                    .is_some_and(|source| source.matches(quality))
-            }) {
+            if targeting_source
+                .as_ref()
+                .is_some_and(|source| source.is_warded_off_by(ability, protected))
+            {
                 out.push(ReplacementCandidate::static_protection(object, index));
             }
         }
@@ -5147,10 +5153,17 @@ impl Game {
         by: PlayerId,
         training: bool,
     ) {
-        if kind == CounterKind::PlusOnePlusOne && self.layer_view(permanent).is_creature() {
-            self.state
-                .record_player(by, PlayerHistoryFact::PlusOneCountersPutOnCreatures)
-                .plus_one_counters_put_on_creatures += count.unsigned_abs();
+        if self.layer_view(permanent).is_creature() {
+            use PlayerHistoryFact::{CountersPutOnCreatures, PlusOneCountersPutOnCreatures};
+            let plus_one = kind == CounterKind::PlusOnePlusOne;
+            let facts = [CountersPutOnCreatures, PlusOneCountersPutOnCreatures];
+            let history = self
+                .state
+                .record_players(by, &facts[..1 + usize::from(plus_one)]);
+            history.counters_put_on_creatures += count.unsigned_abs();
+            if plus_one {
+                history.plus_one_counters_put_on_creatures += count.unsigned_abs();
+            }
         }
         if let Some(object) = self.permanent_object(permanent) {
             self.state.record_counter_put(object, by, kind);

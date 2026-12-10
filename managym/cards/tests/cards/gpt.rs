@@ -130,35 +130,44 @@ fn mortify_does_not_lock_in_the_targets_card_type() {
     }
 }
 
-/// CR 614.1c: paying 2 life keeps it untapped; declining, or lacking the life,
-/// leaves it tapped. Its land types supply both colors.
 #[test]
-fn shock_lands_enter_untapped_only_for_two_life() {
-    for name in ["Godless Shrine", "Stomping Ground"] {
-        for (life, pay, tapped) in [(20, true, false), (20, false, true), (1, true, true)] {
-            let mut s = crate::support::game::five_color_unfunded_setup(&[name]);
-            s.game_mut().state.players[0].life = life;
-            let id = crate::support::game::move_to_hand(&mut s, name);
-            s.game_mut().scenario_refresh_priority().unwrap();
-            crate::support::play::choose(
-                &mut s,
-                |a| matches!(a, managym::agent::action::Action::PlayLand { object, .. } if *object == id),
-            );
-            // At 1 life paying is not offered.
-            if s.action_space().kind == managym::agent::action::ActionSpaceKind::PayOrNot {
-                crate::support::play::choose(&mut s, |a| {
-                    (pay && life > 1) == matches!(a, managym::agent::action::Action::PayCost { .. })
-                });
-            }
-            crate::support::play::settle(&mut s);
-            let land = s.battlefield_permanents_named(0, name)[0];
-            assert_eq!(
-                s.game().state.permanents[land].as_ref().unwrap().tapped,
-                tapped,
-                "{name} {life} {pay}"
-            );
-            let paid = if tapped { 0 } else { 2 };
-            assert_eq!(s.game().state.players[0].life, life - paid, "{name}");
-        }
-    }
+fn steam_vents_pays_life_or_enters_tapped() {
+    crate::support::play::shockland_pays_life_or_enters_tapped(
+        "Steam Vents",
+        ["Island", "Mountain"],
+        "UR",
+    );
+}
+
+#[test]
+fn steam_vents_put_onto_the_battlefield_tapped_stays_tapped() {
+    crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Steam Vents");
+}
+
+#[test]
+fn godless_shrine_pays_life_or_enters_tapped() {
+    crate::support::play::shockland_pays_life_or_enters_tapped(
+        "Godless Shrine",
+        ["Plains", "Swamp"],
+        "WB",
+    );
+}
+
+#[test]
+fn godless_shrine_put_onto_the_battlefield_tapped_stays_tapped() {
+    crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Godless Shrine");
+}
+
+#[test]
+fn stomping_ground_pays_life_or_enters_tapped() {
+    crate::support::play::shockland_pays_life_or_enters_tapped(
+        "Stomping Ground",
+        ["Mountain", "Forest"],
+        "RG",
+    );
+}
+
+#[test]
+fn stomping_ground_put_onto_the_battlefield_tapped_stays_tapped() {
+    crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Stomping Ground");
 }

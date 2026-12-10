@@ -55,6 +55,7 @@ player_history_facts! {
     NoncombatDamageTaken,
     Proliferated,
     PlusOneCountersPutOnCreatures,
+    CountersPutOnCreatures,
     CombatDamageTaken,
     EquipActivations,
     MaxAttackBatchPower,
@@ -107,6 +108,7 @@ impl PlayerHistoryFact {
             TurnCount::CardsFromLibraryToGraveyard => Self::CardsFromLibraryToGraveyard,
             TurnCount::NoncombatDamageTaken => Self::NoncombatDamageTaken,
             TurnCount::PlusOneCountersPutOnCreatures => Self::PlusOneCountersPutOnCreatures,
+            TurnCount::CountersPutOnCreatures => Self::CountersPutOnCreatures,
             TurnCount::CombatDamageTaken => Self::CombatDamageTaken,
             TurnCount::EquipActivations => Self::EquipActivations,
             TurnCount::SpellsCast => Self::SpellsCast,
@@ -445,6 +447,7 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
         } else if let Some(value) = node.downcast_ref::<EffectValue>() {
             match value {
                 EffectValue::TurnHistory { count, turn, .. } => Player::count_reads(*count, *turn),
+                EffectValue::AttackedThisTurn(_) => HistoryReads::ATTACKS,
                 _ => return,
             }
         } else if let Some(condition) = node.downcast_ref::<Condition>() {

@@ -229,16 +229,36 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "Effect::TransformSource",
         Some("Effect::Transform"),
     ),
+    // Event windows are one wrapper; the first learned row supplies it.
     (
         Variant,
-        "Effect::TriggerModes",
-        Some("TriggerProgram::Modes"),
+        "TriggerCondition::ActiveIf",
+        Some("TriggerCondition::While"),
     ),
     (
         Structure,
-        "/Effect::TriggerModes",
-        Some("/TriggerProgram::Modes"),
+        "/TriggerCondition::ActiveIf",
+        Some("/TriggerCondition::While"),
     ),
+    (
+        Variant,
+        "TriggerCondition::WhileSourceAttacking",
+        Some("TriggerCondition::While"),
+    ),
+    (
+        Structure,
+        "/TriggerCondition::WhileSourceAttacking",
+        Some("/TriggerCondition::While"),
+    ),
+    // Announced modes live on the program of spells and triggers alike;
+    // `Effect::Modal`'s learned row passes to resolution-time choices.
+    (Variant, "Effect::TriggerModes", Some("Program::Modes")),
+    (Structure, "/Effect::TriggerModes", Some("/Program::Modes")),
+    (Variant, "TriggerProgram::Modes", Some("Program::Modes")),
+    (Structure, "/TriggerProgram::Modes", Some("/Program::Modes")),
+    (Variant, "Effect::Modal", Some("Effect::ChooseOne")),
+    (Structure, "/Effect::Modal", Some("/Effect::ChooseOne")),
+    (Variant, "PlayerSelector::Owner", Some("EntersUnder::Owner")),
     // Cost changes share one subject, optional target and amount.
     (Variant, "StaticAbility::SpellsCostLess", None),
     (Structure, "/StaticAbility::SpellsCostLess", None),
@@ -1989,6 +2009,26 @@ mod tests {
                 let key = (kind as u16, name_value(new));
                 assert!(PROGRAM_VOCABULARY.contains(&key), "{old} -> {new}");
             }
+        }
+    }
+
+    #[test]
+    fn resolution_choices_while_wrappers_and_announced_modes_carry_their_rows() {
+        for (old, new) in [
+            ("TriggerCondition::ActiveIf", "TriggerCondition::While"),
+            (
+                "TriggerCondition::WhileSourceAttacking",
+                "TriggerCondition::While",
+            ),
+            ("Effect::TriggerModes", "Program::Modes"),
+            ("TriggerProgram::Modes", "Program::Modes"),
+            ("Effect::Modal", "Effect::ChooseOne"),
+            ("PlayerSelector::Owner", "EntersUnder::Owner"),
+        ] {
+            assert!(
+                token_renames().any(|entry| entry == (Variant, old, Some(new))),
+                "{old}"
+            );
         }
     }
 

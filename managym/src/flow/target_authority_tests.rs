@@ -2,7 +2,7 @@
 
 use crate::state::ability::Modes;
 use crate::state::ability::PaymentCost;
-use crate::state::ability::{InlineTrigger, TriggerEvent, TriggerProgram};
+use crate::state::ability::{EntersUnder, InlineTrigger, Program, TriggerEvent};
 use std::collections::BTreeMap;
 
 use crate::{
@@ -96,7 +96,7 @@ fn fixture() -> (Game, ObjectId, ObjectId, Target, Target) {
     )
 }
 
-fn trigger(source: ObjectId, effects: impl Into<TriggerProgram>, order: u64) -> PendingTrigger {
+fn trigger(source: ObjectId, effects: impl Into<Program>, order: u64) -> PendingTrigger {
     PendingTrigger {
         inline: Some(Box::new(InlineTrigger::new(TriggerEvent::Delayed, effects))),
         ..PendingTrigger::new(
@@ -684,7 +684,7 @@ fn modal_trigger_excludes_impossible_mode_and_drops_impossible_announcement_in_a
     let opponent = PlayerId(1 - active.0);
     let mut modal = trigger(
         source,
-        TriggerProgram::Modes(Modes {
+        Program::Modes(Modes {
             modes: vec![
                 vec![Effect::destroy(ObjectSelector::target(
                     TargetSpec::permanent(CardPredicate::subtype("Dragon")),
@@ -1701,7 +1701,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
             tapped: true,
             transformed: false,
             attacking: false,
-            under: Some(PlayerSelector::Owner),
+            under: Some(EntersUnder::Owner),
             with_counter: None,
             entry_modifications: Vec::new(),
             linked: None,
@@ -1854,7 +1854,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         unreachable!()
     };
     let object = game.state.permanents[ogre].as_ref().unwrap().object;
-    let program = TriggerProgram::Modes(Modes {
+    let program = Program::Modes(Modes {
         modes: vec![vec![Effect::deal_damage(
             2,
             ObjectSelector::target(TargetSpec::spell_or_permanent(CardPredicate {
@@ -2597,7 +2597,9 @@ fn divided_spell_finishes_shares_then_skips_an_empty_optional_clause() {
         .find(|&object| game.state[object].name == name)
         .unwrap();
     // Retain the printed Equipment clause and give the creature clause a division budget.
-    let Effect::TargetClause { requirement, .. } = &mut game.state[spell].spell_effects[0] else {
+    let Effect::TargetClause { requirement, .. } =
+        &mut game.state[spell].spell_effects.effects_mut().unwrap()[0]
+    else {
         panic!("the printed program opens with its target clauses");
     };
     requirement.max = 3;

@@ -411,7 +411,9 @@ fn hypothesize_decklist_distinguishes_an_unlucky_seed_from_an_impossible_deal() 
     // in the seven hand slots to resume this already-completed selection.
     let mut frame = EffectFrame::new(
         viewer,
-        vec![Effect::choose_one(vec![vec![], vec![Effect::gain_life(2)]])],
+        vec![Effect::ChooseOne {
+            options: vec![vec![], vec![Effect::gain_life(2)]],
+        }],
     );
     frame.selected = giants;
     frame.selected_from = Some(

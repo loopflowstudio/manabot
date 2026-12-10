@@ -84,9 +84,8 @@ fn trigger_mode(condition: &TriggerCondition) -> Option<&'static str> {
         C::OnceEachTurn { condition }
         | C::WasCast { condition }
         | C::WasCreated { condition }
-        | C::WhileSourceAttacking { condition }
         | C::Prepared { condition }
-        | C::ActiveIf { condition, .. }
+        | C::While { condition, .. }
         | C::FromZone { condition, .. } => return trigger_mode(condition),
         C::EntersTheBattlefield { .. } => "enters",
         C::Dies { .. } => "dies",

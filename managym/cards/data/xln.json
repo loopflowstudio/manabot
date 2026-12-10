@@ -56,9 +56,8 @@
     "name": "Crushing Canopy",
     "mana_cost": "{2}{G}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -79,7 +78,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Destroy target creature with flying.\n• Destroy target enchantment."
   },
   {
@@ -254,8 +253,8 @@
         "player": "Target",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [
                 {
                   "effect": "SelectCards",

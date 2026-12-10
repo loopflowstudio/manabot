@@ -75,8 +75,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": {
+            "when": "While",
+            "holds": {
               "if": "Compare",
               "left": {
                 "value": "Objects",
@@ -117,8 +117,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{R}"}],
               [{"effect": "AddMana", "mana": "{G}"}]
             ]
@@ -144,8 +144,8 @@
         "restrictions": {"once_each_turn": true},
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],

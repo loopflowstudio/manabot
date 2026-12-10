@@ -48,7 +48,7 @@ fn assert_witness(value: &EffectValue, token: &str, text: &str) {
     assert_eq!(describe_value(value), text, "{value:?}");
 }
 
-pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 23] {
+pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 24] {
     use EffectValue::*;
     use ObjectSelector::{Moved, This};
 
@@ -56,8 +56,10 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
         ChosenNumber => ChosenNumber, "the chosen number";
         DistinctPermanentNames(..) => DistinctPermanentNames(Box::new(CardPredicate::land())),
             "the number of differently named lands you control";
-        PermanentsEnteredThisTurn(..) => PermanentsEnteredThisTurn(Box::new(CardPredicate::land())),
+        PermanentsEnteredThisTurn { .. } => PermanentsEnteredThisTurn { predicate: Box::new(CardPredicate::land()), another: false },
             "the number of lands that entered the battlefield under your control this turn";
+        AttackedThisTurn(..) => AttackedThisTurn(Box::new(CardPredicate::creature())),
+            "the number of creatures you attacked with this turn";
         SharedCardTypesWithExiledWithSource => SharedCardTypesWithExiledWithSource,
             "the number of card types it shares with cards exiled with this";
         Fixed(..) => Fixed(7), "7";

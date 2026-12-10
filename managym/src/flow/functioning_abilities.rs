@@ -173,10 +173,9 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         TriggerCondition::WasCast { condition }
         | TriggerCondition::WasCreated { condition }
         | TriggerCondition::OnceEachTurn { condition }
-        | TriggerCondition::WhileSourceAttacking { condition }
         | TriggerCondition::FromZone { condition, .. }
         | TriggerCondition::Prepared { condition }
-        | TriggerCondition::ActiveIf { condition, .. } => trigger_condition_zones(condition),
+        | TriggerCondition::While { condition, .. } => trigger_condition_zones(condition),
         TriggerCondition::AnyOf(_)
         | TriggerCondition::Sacrificed { .. }
         | TriggerCondition::Exploits { .. }

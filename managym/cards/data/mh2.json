@@ -108,8 +108,8 @@
           },
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [{"effect": "CreateToken", "token": "token.food", "count": 1}],
                 [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
               ]

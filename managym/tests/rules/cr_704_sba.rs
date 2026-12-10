@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use managym::state::ability::EntersUnder;
 use managym::{
     agent::action::{ActionSpaceKind, ActionType},
     flow::{
@@ -119,7 +120,8 @@ fn cr_704_3_life_below_zero_mid_resolution_is_not_checked() {
     s.game_mut().state[spell].spell_effects = vec![
         Effect::deal_damage(3, ObjectSelector::you()),
         Effect::gain_life(3),
-    ];
+    ]
+    .into();
     s.game_mut().state.players[0].life = 2;
     s.set_player_mana_pool(0, "2U");
     cast_card(&mut s, spell);
@@ -506,7 +508,7 @@ fn cr_400_7_stale_delayed_trigger_reference_is_rejected() {
             tapped: true,
             transformed: false,
             attacking: false,
-            under: Some(PlayerSelector::Owner),
+            under: Some(EntersUnder::Owner),
             with_counter: None,
             entry_modifications: Vec::new(),
             linked: None,
@@ -741,7 +743,8 @@ fn maro_discard_then_draw() -> (Scenario, ObjectId) {
             who: PlayerSelector::You,
         },
         Effect::draw_cards(7.into()),
-    ];
+    ]
+    .into();
     assert_eq!(s.game().characteristics(maro).pt(), (2, 2));
     cast_card(&mut s, spell);
     spend_colorless(&mut s);

@@ -706,35 +706,58 @@ fn farseek_offers_a_nonbasic_land_with_a_listed_land_type() {
     assert!(offered_cards_with_aliases(&s).contains(&sanctum));
 }
 
-/// CR 614.1c: paying 2 life keeps it untapped; declining, or lacking the life,
-/// leaves it tapped. Its land types supply both colors.
 #[test]
-fn shock_lands_enter_untapped_only_for_two_life() {
-    for name in ["Sacred Foundry", "Watery Grave"] {
-        for (life, pay, tapped) in [(20, true, false), (20, false, true), (1, true, true)] {
-            let mut s = crate::support::game::five_color_unfunded_setup(&[name]);
-            s.game_mut().state.players[0].life = life;
-            let id = crate::support::game::move_to_hand(&mut s, name);
-            s.game_mut().scenario_refresh_priority().unwrap();
-            crate::support::play::choose(
-                &mut s,
-                |a| matches!(a, managym::agent::action::Action::PlayLand { object, .. } if *object == id),
-            );
-            // At 1 life paying is not offered.
-            if s.action_space().kind == managym::agent::action::ActionSpaceKind::PayOrNot {
-                crate::support::play::choose(&mut s, |a| {
-                    (pay && life > 1) == matches!(a, managym::agent::action::Action::PayCost { .. })
-                });
-            }
-            crate::support::play::settle(&mut s);
-            let land = s.battlefield_permanents_named(0, name)[0];
-            assert_eq!(
-                s.game().state.permanents[land].as_ref().unwrap().tapped,
-                tapped,
-                "{name} {life} {pay}"
-            );
-            let paid = if tapped { 0 } else { 2 };
-            assert_eq!(s.game().state.players[0].life, life - paid, "{name}");
-        }
-    }
+fn overgrown_tomb_pays_life_or_enters_tapped() {
+    crate::support::play::shockland_pays_life_or_enters_tapped(
+        "Overgrown Tomb",
+        ["Swamp", "Forest"],
+        "BG",
+    );
+}
+
+#[test]
+fn overgrown_tomb_put_onto_the_battlefield_tapped_stays_tapped() {
+    crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Overgrown Tomb");
+}
+
+#[test]
+fn temple_garden_pays_life_or_enters_tapped() {
+    crate::support::play::shockland_pays_life_or_enters_tapped(
+        "Temple Garden",
+        ["Forest", "Plains"],
+        "GW",
+    );
+}
+
+#[test]
+fn temple_garden_put_onto_the_battlefield_tapped_stays_tapped() {
+    crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Temple Garden");
+}
+
+#[test]
+fn sacred_foundry_pays_life_or_enters_tapped() {
+    crate::support::play::shockland_pays_life_or_enters_tapped(
+        "Sacred Foundry",
+        ["Mountain", "Plains"],
+        "RW",
+    );
+}
+
+#[test]
+fn sacred_foundry_put_onto_the_battlefield_tapped_stays_tapped() {
+    crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Sacred Foundry");
+}
+
+#[test]
+fn watery_grave_pays_life_or_enters_tapped() {
+    crate::support::play::shockland_pays_life_or_enters_tapped(
+        "Watery Grave",
+        ["Island", "Swamp"],
+        "UB",
+    );
+}
+
+#[test]
+fn watery_grave_put_onto_the_battlefield_tapped_stays_tapped() {
+    crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Watery Grave");
 }

@@ -78,6 +78,35 @@ minibatch indexes, action-type counts, selection groups). See
 [framework backends](../manabot/backends/README.md#the-torch-backend) for the
 Torch primitives and how MLX Metal evaluation shares the checkpoint container.
 
+### Execution budgets and micro-batching
+
+`Learner` separates the optimizer's logical minibatch (`minibatch_rows`) from
+what one forward pass may hold. `execution_rows` limits rows and defaults to
+`None` (no limit); `execution_nodes` (`32_768`) and `execution_edges`
+(`131_072`) limit Scene graph size. None of them changes `learner_digest` or
+checkpoint compatibility.
+
+`update_damped_iteration` splits each logical minibatch greedily into contiguous
+chunks within all three limits. A row over a graph limit runs alone rather than
+being dropped. Each chunk backpropagates its row-weighted share of the actor and
+critic objectives, and Adam clips and steps once per logical minibatch. Epochs
+reuse the same chunks. A nonfinite loss or gradient in any chunk clears the
+accumulated gradients and raises `NumericalError` without stepping Adam.
+`update_iteration` (PPO) chunks by `execution_rows` only.
+
+Peak CUDA allocation under the default graph caps, replaying 256-row minibatches
+of about 266k nodes and 800k edges with SwiGLU and BF16 (RTX PRO 6000,
+2026-12-10):
+
+| model | default caps | run whole |
+| --- | --- | --- |
+| `w256l12` | 8.5 GiB | 67 GiB |
+| `w384l8` | 10.0 GiB | 78 GiB |
+| `w384l12` | 14.4 GiB | out of memory at 95 GiB |
+
+The caps bound each learner separately, so learners packed on one GPU can each
+reach these peaks.
+
 ## The player's pieces
 
 These read the player's observations, legal actions and `ActorCritic` heads.

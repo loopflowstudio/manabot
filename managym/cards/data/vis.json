@@ -5,9 +5,8 @@
     "name": "Emerald Charm",
     "mana_cost": "{G}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [{"effect": "Untap", "what": {"select": "Target", "zones": ["Battlefield"]}}],
           [
@@ -31,7 +30,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Untap target permanent.\n• Destroy target non-Aura enchantment.\n• Target creature loses flying until end of turn."
   },
   {

@@ -1636,7 +1636,7 @@ fn build(recipe: &Recipe) -> Env {
     }
     if recipe.state == "olivia-grants" {
         use managym::state::{
-            ability::{Ability, Effect, TriggerProgram},
+            ability::{Ability, Effect, Program},
             effect::Modification,
         };
         let game = env.fixture_game_mut();
@@ -1654,7 +1654,7 @@ fn build(recipe: &Recipe) -> Env {
             .into_iter()
             .zip(named("Gift of Fangs"));
         let Ability::Triggered {
-            program: TriggerProgram::Effects(effects),
+            program: Program::Effects(effects),
             ..
         } = &game.state[source].abilities[0]
         else {

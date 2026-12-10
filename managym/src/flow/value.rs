@@ -36,7 +36,8 @@ pub(super) trait ValueEnv {
         self.game().player_quantity(player, quantity)
     }
     fn distinct_permanent_names(&self, predicate: &CardPredicate) -> usize;
-    fn entered_permanents(&self, predicate: &CardPredicate) -> usize;
+    fn entered_permanents(&self, predicate: &CardPredicate, another: bool) -> usize;
+    fn attacked_creatures(&self, predicate: &CardPredicate) -> usize;
     fn atom(&self, value: &EffectValue) -> Option<i32>;
 }
 
@@ -138,9 +139,10 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
         EffectValue::DistinctPermanentNames(predicate) => {
             Some(env.distinct_permanent_names(predicate) as i32)
         }
-        EffectValue::PermanentsEnteredThisTurn(predicate) => {
-            Some(env.entered_permanents(predicate) as i32)
+        EffectValue::PermanentsEnteredThisTurn { predicate, another } => {
+            Some(env.entered_permanents(predicate, *another) as i32)
         }
+        EffectValue::AttackedThisTurn(predicate) => Some(env.attacked_creatures(predicate) as i32),
         _ => env.atom(value),
     }
 }

@@ -18,8 +18,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}]
             ]
@@ -468,8 +468,8 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [{"effect": "CreateToken", "token": "token.food", "count": 1}],
                 [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
               ]
@@ -534,8 +534,8 @@
           "condition": {"when": "Chapter", "chapter": 1},
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {
                     "effect": "DrawCards",
@@ -681,8 +681,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{R}"}],
               [{"effect": "AddMana", "mana": "{W}"}]
             ]
@@ -722,9 +722,8 @@
     "mana_cost": "{5}{U}{U}",
     "types": ["Sorcery"],
     "additional_costs": [{"Optional": {"cost": "TapPower", "power": 4, "toward": "Teamwork"}}],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -753,13 +752,13 @@
                 "min": 1,
                 "max": 2
               },
-              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+              "effects": [{"effect": "Move", "what": "Targets", "to": "Hand"}]
             }
           ]
         ],
         "when_kicked": "ChooseAll"
       }
-    ],
+    },
     "text_box": "Teamwork 4 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 4 or more.)\nChoose one. If this spell was cast using teamwork, choose both instead.\n• Target player creates a 6/5 blue Leviathan creature token with hexproof.\n• Return one or two target nonland permanents to their owners' hands."
   },
   {
@@ -841,9 +840,8 @@
     "name": "Avengers Disassembled",
     "mana_cost": "{1}{R}{R}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -870,8 +868,8 @@
                   "player": "TargetController",
                   "effects": [
                     {
-                      "effect": "Modal",
-                      "modes": [
+                      "effect": "ChooseOne",
+                      "options": [
                         [
                           {
                             "effect": "SelectCards",
@@ -902,7 +900,7 @@
         "min": 1,
         "up_to": 2
       }
-    ],
+    },
     "text_box": "Choose one or both —\n• Avengers Disassembled deals 3 damage to each creature.\n• Destroy target land. Its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle."
   },
   {
@@ -924,8 +922,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}]
             ]
@@ -947,8 +945,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [
                 {
                   "effect": "AddMana",
@@ -1329,8 +1327,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{G}"}],
               [{"effect": "AddMana", "mana": "{W}"}]
             ]
@@ -1693,9 +1691,8 @@
     "name": "Call Damage Control",
     "mana_cost": "{1}{G}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -1756,7 +1753,7 @@
         ],
         "up_to": 2
       }
-    ],
+    },
     "text_box": "Choose up to two. Return those cards from your graveyard to your hand.\n• Target artifact card.\n• Target creature card.\n• Target enchantment card.\n• Target land card."
   },
   {
@@ -1774,8 +1771,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "YourTurn",
+            "when": "While",
+            "holds": "YourTurn",
             "condition": {
               "when": "BecomesTapped",
               "subject": {
@@ -2005,8 +2002,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [
                 {
                   "effect": "AddMana",
@@ -2489,9 +2486,8 @@
     "mana_cost": "{2}{B}",
     "types": ["Sorcery"],
     "additional_costs": [{"Optional": {"cost": "TapPower", "power": 2, "toward": "Teamwork"}}],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -2521,7 +2517,7 @@
         ],
         "when_kicked": "Instead"
       }
-    ],
+    },
     "text_box": "Teamwork 2 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 2 or more.)\nExile target creature with mana value 3 or less. If this spell was cast using teamwork, instead exile target creature and you gain 3 life."
   },
   {
@@ -2551,8 +2547,8 @@
           },
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
                   {
@@ -2657,8 +2653,8 @@
         },
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{B}"}],
               [{"effect": "AddMana", "mana": "{R}"}]
             ]
@@ -2734,9 +2730,8 @@
     "name": "Decoy Ploy",
     "mana_cost": "{1}{B}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -2768,7 +2763,7 @@
         "min": 1,
         "up_to": 2
       }
-    ],
+    },
     "text_box": "Choose one or both —\n• Return target Villain card from your graveyard to your hand.\n• Return target Hero card from your graveyard to your hand."
   },
   {
@@ -2787,8 +2782,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -3126,9 +3121,8 @@
     "name": "Epic Fight",
     "mana_cost": "{2}{G}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -3196,7 +3190,7 @@
         "min": 1,
         "up_to": 2
       }
-    ],
+    },
     "text_box": "Choose one or both —\n• Double target creature's power and toughness until end of turn.\n• Target creature you control fights target creature an opponent controls. (Each deals damage equal to its power to the other.)"
   },
   {
@@ -3397,8 +3391,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{B}"}]
             ]
@@ -3495,8 +3489,8 @@
         },
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{G}"}],
               [{"effect": "AddMana", "mana": "{W}"}]
             ]
@@ -3603,8 +3597,8 @@
         },
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}]
             ]
@@ -3622,9 +3616,8 @@
     "mana_cost": "{G}",
     "types": ["Sorcery"],
     "additional_costs": [{"Optional": {"cost": "TapPower", "power": 3, "toward": "Teamwork"}}],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -3681,7 +3674,7 @@
         ],
         "when_kicked": "ChooseAll"
       }
-    ],
+    },
     "text_box": "Teamwork 3 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 3 or more.)\nChoose one. If this spell was cast using teamwork, choose both instead.\n• Put a +1/+1 counter on target creature.\n• Target creature you control fights target creature an opponent controls."
   },
   {
@@ -3856,10 +3849,7 @@
                             "effects": [{"effect": "DealDamage", "amount": 2, "what": "Target"}]
                           }
                         ],
-                        [
-                          {"effect": "Discard", "what": {"Players": "You"}},
-                          {"effect": "DrawCards", "count": 1}
-                        ]
+                        [{"effect": "Discard"}, {"effect": "DrawCards", "count": 1}]
                       ],
                       "up_to": "X"
                     }
@@ -4038,8 +4028,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{B}"}],
               [{"effect": "AddMana", "mana": "{R}"}]
             ]
@@ -4216,8 +4206,8 @@
         },
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}]
             ]
@@ -4312,9 +4302,8 @@
     "mana_cost": "{1}{R}",
     "types": ["Instant"],
     "additional_costs": [{"Optional": {"cost": "TapPower", "power": 4, "toward": "Teamwork"}}],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -4380,7 +4369,7 @@
         ],
         "when_kicked": "ChooseAll"
       }
-    ],
+    },
     "text_box": "Teamwork 4 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 4 or more.)\nChoose one. If this spell was cast using teamwork, choose both instead.\n• Destroy target noncreature artifact.\n• Target creature you control deals damage equal to its power to target creature an opponent controls."
   },
   {
@@ -4532,7 +4521,7 @@
             {
               "effect": "TargetClause",
               "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
-              "effects": [{"effect": "Discard", "what": "Target", "count": 2}]
+              "effects": [{"effect": "Discard", "who": "Target", "count": 2}]
             }
           ]
         }
@@ -4694,8 +4683,8 @@
           },
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [{"effect": "CreateToken", "token": "token.wall_0_4_defender", "count": 1}],
                 []
               ]
@@ -5510,7 +5499,7 @@
                   "from": "Selected",
                   "min": 1,
                   "max": 1,
-                  "effects": [{"effect": "Discard", "what": "Selected"}]
+                  "effects": [{"effect": "DiscardCards", "what": "Selected"}]
                 }
               ]
             }
@@ -5779,8 +5768,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{R}"}],
               [{"effect": "AddMana", "mana": "{G}"}]
             ]
@@ -5960,7 +5949,9 @@
             },
             "per": "Batch"
           },
-          "program": [{"effect": "Modal", "modes": [[{"effect": "DrawCards", "count": 1}], []]}]
+          "program": [
+            {"effect": "ChooseOne", "options": [[{"effect": "DrawCards", "count": 1}], []]}
+          ]
         }
       }
     ],
@@ -6455,9 +6446,8 @@
     "mana_cost": "{1}{W}",
     "types": ["Sorcery"],
     "additional_costs": [{"Optional": {"cost": "TapPower", "power": 4, "toward": "Teamwork"}}],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -6484,7 +6474,7 @@
         ],
         "when_kicked": "ChooseAll"
       }
-    ],
+    },
     "text_box": "Teamwork 4 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 4 or more.)\nChoose one. If this spell was cast using teamwork, choose both instead.\n• Street Justice — Exile target creature with toughness 4 or greater.\n• Legal Justice — Exile target enchantment with mana value 4 or greater."
   },
   {
@@ -6651,7 +6641,7 @@
         "mana_cost": "{4}{B}",
         "restrictions": {"power_up": true},
         "effects": [
-          {"effect": "Discard", "what": {"Players": "EachOpponent"}},
+          {"effect": "Discard", "who": "EachOpponent"},
           {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
         ]
       }
@@ -7109,8 +7099,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{G}"}],
               [{"effect": "AddMana", "mana": "{U}"}]
             ]
@@ -7510,7 +7500,7 @@
           },
           "program": [
             {"effect": "DrawCards", "count": 1},
-            {"effect": "Discard", "what": {"Players": "You"}},
+            {"effect": "Discard"},
             {"effect": "PutCounters", "on": "This", "kind": "plan", "amount": 1}
           ]
         }
@@ -8348,8 +8338,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{R}"}]
             ]
@@ -8547,8 +8537,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{B}"}],
               [{"effect": "AddMana", "mana": "{G}"}]
             ]
@@ -9063,8 +9053,8 @@
         "mana_cost": "{1}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -9594,10 +9584,7 @@
           "program": {
             "Modes": {
               "modes": [
-                [
-                  {"effect": "Discard", "what": {"Players": "You"}},
-                  {"effect": "DrawCards", "count": 1}
-                ],
+                [{"effect": "Discard"}, {"effect": "DrawCards", "count": 1}],
                 [
                   {
                     "effect": "TargetClause",
@@ -10327,9 +10314,8 @@
     "mana_cost": "{2}{B}",
     "types": ["Sorcery"],
     "additional_costs": [{"Optional": {"cost": "TapPower", "power": 4, "toward": "Teamwork"}}],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -10365,7 +10351,7 @@
         ],
         "when_kicked": "Instead"
       }
-    ],
+    },
     "text_box": "Teamwork 4 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 4 or more.)\nChoose target creature card in your graveyard with mana value 4 or less. If this spell was cast using teamwork, instead choose target creature card in your graveyard. Return the chosen card to the battlefield."
   },
   {
@@ -10403,8 +10389,8 @@
         },
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{R}"}],
               [{"effect": "AddMana", "mana": "{G}"}]
             ]
@@ -10647,8 +10633,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -10784,8 +10770,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [
                 {
                   "effect": "AddMana",
@@ -10947,8 +10933,8 @@
     "types": ["Sorcery"],
     "spell_effects": [
       {
-        "effect": "Modal",
-        "modes": [
+        "effect": "ChooseOne",
+        "options": [
           [
             {
               "effect": "SelectCards",
@@ -11459,9 +11445,8 @@
     "mana_cost": "{1}{B}",
     "types": ["Instant"],
     "additional_costs": [{"Optional": {"cost": "TapPower", "power": 3, "toward": "Teamwork"}}],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -11502,7 +11487,7 @@
         ],
         "when_kicked": "ChooseAll"
       }
-    ],
+    },
     "text_box": "Teamwork 3 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 3 or more.)\nChoose one. If this spell was cast using teamwork, choose both instead.\n• Target creature gains deathtouch until end of turn.\n• Target creature gets -2/-2 until end of turn."
   },
   {

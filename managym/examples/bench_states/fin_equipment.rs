@@ -7,7 +7,7 @@ use super::{
 use managym::{
     flow::zones::TransformCause,
     state::{
-        ability::{Ability, Effect, TriggerProgram},
+        ability::{Ability, Effect, Program},
         game_object::PermanentId,
         mana::Mana,
     },
@@ -184,7 +184,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
             let game = env.fixture_game_mut();
             let source = game.state.permanents[ultima].as_ref().unwrap().object;
             let Ability::Triggered {
-                program: TriggerProgram::Effects(program),
+                program: Program::Effects(program),
                 ..
             } = &game.state[source].abilities[0]
             else {

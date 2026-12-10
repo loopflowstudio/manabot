@@ -128,7 +128,8 @@ fn emperor_crocodile_captures_a_type_change_and_triggers_for_each_appearance() {
         Effect::exile(controlled_permanents_named("Emperor Crocodile")),
         Effect::put_onto_battlefield(ObjectSelector::Moved, false),
         change_ogre_to(CardType::Creature),
-    ];
+    ]
+    .into();
     cast_card(&mut s, spell);
     spend_colorless(&mut s);
     resolve_top(&mut s);

@@ -1393,10 +1393,10 @@ pub enum Decision {
         #[serde(serialize_with = "crate::state::game_object::exact")]
         source: Option<ObjectId>,
     },
-    /// "Choose one —".
-    Modal {
+    /// Pick one option while an instruction resolves (CR 608.2d, 605.3b).
+    ChooseOption {
         player: PlayerId,
-        modes: Vec<Vec<Effect>>,
+        options: Vec<Vec<Effect>>,
     },
     /// Learn: retrieve a Lesson, discard then draw, or do neither.
     Learn {
@@ -1465,7 +1465,7 @@ impl Decision {
                     _ => return None,
                 },
                 (Self::CastDuringResolution { offer, .. }, 0) => (Declined, &offer.if_none_cast),
-                (Self::Modal { modes, .. }, index) => (Mode(index), modes.get(index)?),
+                (Self::ChooseOption { options, .. }, index) => (Mode(index), options.get(index)?),
                 _ => return None,
             };
             Some(branch)
@@ -1507,7 +1507,7 @@ impl Decision {
             | Decision::Surveil { player, .. }
             | Decision::OrderLibrary { player, .. }
             | Decision::OrderSpellCopies { player, .. }
-            | Decision::Modal { player, .. }
+            | Decision::ChooseOption { player, .. }
             | Decision::Learn { player }
             | Decision::Discard { player, .. }
             | Decision::LegendRule { player, .. } => *player,
@@ -1592,7 +1592,7 @@ impl Decision {
             | Self::DiscardFromRevealedHand { .. }
             | Self::CastDuringResolution { .. }
             | Self::ExileLinked { .. }
-            | Self::Modal { .. }
+            | Self::ChooseOption { .. }
             | Self::Learn { .. }
             | Self::Discard { .. }
             | Self::LegendRule { .. } => None,
@@ -3501,10 +3501,10 @@ impl Game {
                     focus,
                 }
             }
-            Decision::Modal { player, modes } => ActionSpace {
+            Decision::ChooseOption { player, options } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
-                actions: (0..modes.len())
+                actions: (0..options.len())
                     .map(|mode| Action::ChooseMode {
                         player: *player,
                         mode,
@@ -5012,13 +5012,13 @@ impl Game {
                 self.run_frame(suspended.frame);
                 Ok(())
             }
-            (Decision::Modal { modes, .. }, Action::ChooseMode { mode, .. }) => {
-                if *mode >= modes.len() {
+            (Decision::ChooseOption { options, .. }, Action::ChooseMode { mode, .. }) => {
+                if *mode >= options.len() {
                     let err = AgentError("modal mode out of range".to_string());
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(err);
                 }
-                let effects = std::mem::take(&mut modes[*mode]);
+                let effects = std::mem::take(&mut options[*mode]);
                 if effects.is_empty() {
                     // Stopping an "up to" counter choice completes its
                     // instruction; the next verb must choose independently.

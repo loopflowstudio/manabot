@@ -265,6 +265,7 @@ fn player_history(
     count!(CardsFromLibraryToGraveyard);
     count!(NoncombatDamageTaken);
     count!(PlusOneCountersPutOnCreatures);
+    count!(CountersPutOnCreatures);
     count!(CombatDamageTaken);
     count!(EquipActivations);
     count!(MaxAttackBatchPower, max_attack_batch_power);

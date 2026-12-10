@@ -400,6 +400,70 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
 }
 
 #[test]
+fn self_gated_trigger_grants_fold_until_their_views_differ() {
+    let entries = [
+        ("Mountain", 24),
+        ("Fire Nation Cadets", 8),
+        ("It'll Quench Ya!", 8),
+    ];
+    let mut game = position(&["Mountain"; 2], &entries, "Fire Nation Cadets");
+    let player = PlayerId(0);
+    let [first, second] = [(); 2].map(|()| {
+        game.scenario_force_battlefield(player, "Fire Nation Cadets", true)
+            .unwrap()
+    });
+    game.scenario_refresh_priority().unwrap();
+    let objects = [first, second].map(|id| game.permanent_object(id).unwrap());
+    assert!(game.interchangeable(objects[0], objects[1]));
+
+    // Meeting the gate grants each its own trigger, and they still fold.
+    game.scenario_force_card_in_hand(player, "It'll Quench Ya!")
+        .unwrap();
+    let lesson = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, player)
+        .iter()
+        .copied()
+        .find(|&object| game.state[object].name == "It'll Quench Ya!")
+        .unwrap();
+    game.move_object(lesson, ZoneType::Graveyard);
+    game.scenario_refresh_priority().unwrap();
+    for id in [first, second] {
+        assert_eq!(game.characteristics(id).triggered_abilities.len(), 1);
+    }
+    assert!(game.interchangeable(objects[0], objects[1]));
+
+    let lose_abilities = |game: &mut Game, object, timestamp| {
+        game.state.effects.push(ContinuousEffect {
+            timestamp,
+            source: None,
+            controller: player,
+            affected: Affected::Object(object),
+            modification: Modification::LoseAllAbilities,
+            duration: EffectDuration::EndOfTurn,
+            source_object: None,
+        });
+    };
+    let timestamp = |id: PermanentId| game.state.permanents[id].as_ref().unwrap().timestamp;
+    let (older, newer) = (timestamp(first), timestamp(second));
+    assert!(older < newer);
+
+    let mut one_lost = game.clone();
+    lose_abilities(&mut one_lost, objects[0], newer);
+    assert!(one_lost.characteristics(first) != one_lost.characteristics(second));
+    assert!(!one_lost.interchangeable(objects[0], objects[1]));
+
+    // A loss older than the second copy still removes that copy's own grant
+    // (CR 613.8), so the entry order of the two never shows.
+    for object in objects {
+        lose_abilities(&mut game, object, older);
+    }
+    assert!(game.characteristics(first) == game.characteristics(second));
+    assert!(game.characteristics(second).static_abilities.is_empty());
+}
+
+#[test]
 fn snapshot_and_game_over_preserve_and_clear_aliases() {
     let entries = [("Forest", 32), ("Badgermole Cub", 8)];
     let setup = GameSetup {

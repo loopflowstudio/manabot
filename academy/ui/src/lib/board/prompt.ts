@@ -58,6 +58,7 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
     case 'PAY_OR_NOT':
     case 'WATERBEND':
       if (balance) return `${source ? `Pay for ${source} · ` : ''}${balance}`;
+      if (context?.life_cost != null) return `Pay ${context.life_cost} life${source ? ` for ${source}` : ''}, or decline`;
       return context?.mana_cost
         ? `Pay ${context.mana_cost}${source ? ` for ${source}` : ''}`
         : `Pay the cost${source ? ` of ${source}` : ''}, or decline`;

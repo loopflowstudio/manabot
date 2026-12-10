@@ -197,6 +197,8 @@ class Learner[M: nn.Module]:
         precision: "Precision" = "float32",
         execution_rows: int | None = None,
         bootstrap_rows: int | None = None,
+        execution_nodes: int = 32_768,
+        execution_edges: int = 131_072,
         fused_adam: bool = True,
         compile_forward: bool = True,
     ) -> None:
@@ -204,7 +206,11 @@ class Learner[M: nn.Module]:
             raise ValueError("minibatch_rows must be positive")
         if any(v is not None and v < 1 for v in (execution_rows, bootstrap_rows)):
             raise ValueError("execution row limits must be positive")
+        if execution_nodes < 1 or execution_edges < 1:
+            raise ValueError("execution graph limits must be positive")
         self.execution_rows, self.bootstrap_rows = execution_rows, bootstrap_rows
+        # Per-forward Scene graph size; policies without a graph never read these.
+        self.execution_nodes, self.execution_edges = execution_nodes, execution_edges
         self.device = torch.device(device)
         validate_precision(precision, self.device)
         # Checkpoint admission returns eval mode. Recurrent CUDA kernels need
