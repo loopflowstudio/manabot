@@ -7070,6 +7070,7 @@ mod tests {
 
     #[test]
     fn prevent_all_folds_overlapping_player_protection_records() {
+        use crate::state::card::{SourceQuality, StaticAbility};
         use crate::state::effect::{Affected, EffectDuration, Modification};
 
         let (mut game, ogre) = game_with_ogre();
