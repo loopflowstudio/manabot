@@ -9991,3 +9991,401 @@ fn mana_sculpt_ruling_distinguishes_uncounterable_from_illegal_targets() {
         assert_eq!(mana_total(&s, 0), expected, "{target}");
     }
 }
+
+/// Choose one still-legal graveyard or permanent target and resolve.
+fn grant_target_and_settle(s: &mut Scenario, target: Target) {
+    assert!(s.choose_target(target), "{target:?} is not offered");
+    settle(s);
+}
+
+/// How many distinct ways `card` may be cast right now.
+fn grant_cast_offers(s: &mut Scenario, card: ObjectId) -> usize {
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.action_space()
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::CastSpell { object, .. } if *object == card))
+        .count()
+}
+
+/// Cast Flashback on `card` in player 0's graveyard.
+fn grant_flashback(s: &mut Scenario, card: ObjectId) {
+    use crate::support::{game::move_to_hand, play::spend_colorless};
+    let flashback = move_to_hand(s, "Flashback");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(s, flashback);
+    assert!(s.choose_target(Target::GraveyardCard(card)));
+    spend_colorless(s);
+    settle(s);
+}
+
+#[test]
+fn grant_flashback_costs_the_cards_own_mana_cost_and_ends_with_the_turn() {
+    use crate::support::{game::plant_in_graveyard, play::target_opponent};
+
+    let mut s = five_color_setup(&["Flashback", "Lightning Bolt"]);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    grant_flashback(&mut s, bolt);
+
+    let mut later = s.clone();
+    later.advance_to_active_step(0, StepKind::Upkeep);
+    later.advance_to_active_step(1, StepKind::Main);
+    later.advance_to_active_step(0, StepKind::Main);
+    later.set_player_mana_pool(0, "R");
+    assert!(!castable(&mut later, bolt));
+
+    only_pool(&mut s, "R");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 17);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+}
+
+/// Wizards ruling on Flashback: with several instances of flashback, any of
+/// the costs may be paid.
+#[test]
+fn grant_flashback_ruling_keeps_a_printed_flashback_cost_available() {
+    use crate::support::game::plant_in_graveyard;
+
+    let mut s = five_color_setup(&["Flashback", "Think Twice"]);
+    let think = plant_in_graveyard(&mut s, 0, "Think Twice");
+    only_pool(&mut s, "CCU");
+    assert_eq!(grant_cast_offers(&mut s, think), 1, "printed {{2}}{{U}}");
+    s.set_player_mana_pool(0, "20WWWWUUUURRRR");
+    grant_flashback(&mut s, think);
+    only_pool(&mut s, "CCU");
+    assert_eq!(grant_cast_offers(&mut s, think), 2);
+    only_pool(&mut s, "CU");
+    assert_eq!(grant_cast_offers(&mut s, think), 1, "granted {{1}}{{U}}");
+}
+
+/// Wizards rulings on Flashback: X is still chosen and paid, additional costs
+/// may still be paid, and no other alternative cost is on offer.
+#[test]
+fn grant_flashback_ruling_chooses_x_and_pays_kicker() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::top_spell,
+        play::{choose, choose_mode, target_opponent},
+    };
+
+    let mut s = five_color_setup(&["Flashback", "Mind Twist"]);
+    let twist = plant_in_graveyard(&mut s, 0, "Mind Twist");
+    grant_flashback(&mut s, twist);
+    only_pool(&mut s, "CCB");
+    cast_card(&mut s, twist);
+    choose_mode(&mut s, 2);
+    target_opponent(&mut s);
+    assert_eq!(top_spell(&s).x, 2);
+    assert_eq!(top_spell(&s).spent.total(), 3);
+
+    let mut s = five_color_setup(&["Flashback", "Burst Lightning"]);
+    let burst = plant_in_graveyard(&mut s, 0, "Burst Lightning");
+    grant_flashback(&mut s, burst);
+    only_pool(&mut s, "CCCCR");
+    assert_eq!(grant_cast_offers(&mut s, burst), 1);
+    cast_card(&mut s, burst);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    target_opponent(&mut s);
+    assert!(top_spell(&s).kicked);
+    settle(&mut s);
+    s.assert_life(1, 16);
+    assert_eq!(zone_of(&s, burst), Some(ZoneType::Exile));
+}
+
+/// Wizards rulings on Suspend Aggression: costs and timing apply, and each
+/// owner's window runs to the end of that owner's next turn.
+#[test]
+fn grant_suspend_aggression_lets_each_owner_play_their_own_card() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::{can_cast, card_of},
+    };
+
+    let mut s = five_color_setup(&["Suspend Aggression", "Gray Ogre", "Divination"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre = card_of(&s, ogre);
+    let top = pin_top(&mut s, &["Divination"])[0];
+    let spell = move_to_hand(&mut s, "Suspend Aggression");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    let permanent = permanent_of(&s, ogre).unwrap();
+    grant_target_and_settle(&mut s, Target::Permanent(permanent));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+
+    s.set_player_mana_pool(0, "5RRUU");
+    assert!(castable(&mut s, top));
+    assert!(!can_cast(&s, ogre), "only its owner may play it");
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "5RR");
+    assert!(castable(&mut s, ogre));
+
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "5UU");
+    assert!(castable(&mut s, top), "your next turn");
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "5RR");
+    assert!(!castable(&mut s, ogre), "their next turn has ended");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "5UU");
+    assert!(!castable(&mut s, top));
+}
+
+#[test]
+fn grant_suspend_aggression_on_the_owners_turn_runs_through_their_next_one() {
+    use crate::support::{game::move_to_hand, inspect::card_of};
+
+    let mut s = five_color_setup(&["Suspend Aggression", "Gray Ogre"]);
+    let permanent = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre = card_of(&s, permanent);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    let spell = move_to_hand(&mut s, "Suspend Aggression");
+    s.set_player_mana_pool(0, "CRW");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    grant_target_and_settle(&mut s, Target::Permanent(permanent));
+
+    for turn in 0..2 {
+        s.set_player_mana_pool(1, "CCR");
+        assert!(castable(&mut s, ogre), "owner turn {turn}");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.advance_to_active_step(1, StepKind::Main);
+    }
+    s.set_player_mana_pool(1, "CCR");
+    assert!(!castable(&mut s, ogre));
+}
+
+#[test]
+fn grant_suspend_aggression_land_is_playable_and_an_illegal_target_exiles_nothing() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::{can_play_land, card_of},
+    };
+
+    for bounce_target in [false, true] {
+        let mut s = five_color_setup(&["Suspend Aggression", "Gray Ogre", "Unsummon"]);
+        let permanent = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre = card_of(&s, permanent);
+        let top = pin_top(&mut s, &["Forest"])[0];
+        let spell = move_to_hand(&mut s, "Suspend Aggression");
+        s.set_player_mana_pool(0, "CRW");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(permanent)));
+        if bounce_target {
+            let unsummon = move_from_library(&mut s, 1, "Unsummon", ZoneType::Hand);
+            s.set_player_mana_pool(1, "U");
+            s.pass_priority();
+            cast_card(&mut s, unsummon);
+            assert!(s.choose_target(Target::Permanent(permanent)));
+        }
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if bounce_target {
+            assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+            assert_eq!(zone_of(&s, top), Some(ZoneType::Library));
+        } else {
+            assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+            assert!(can_play_land(&s, top));
+        }
+    }
+}
+
+/// Wizards ruling on Practiced Scrollsmith: costs and timing still apply.
+#[test]
+fn grant_practiced_scrollsmith_keeps_the_card_through_your_next_turn() {
+    use crate::support::{game::plant_in_graveyard, play::enter_until_target};
+
+    let mut s = five_color_setup(&["Practiced Scrollsmith", "Divination"]);
+    let card = plant_in_graveyard(&mut s, 0, "Divination");
+    enter_until_target(&mut s, "Practiced Scrollsmith");
+    grant_target_and_settle(&mut s, Target::GraveyardCard(card));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert!(castable(&mut s, card));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "5UU");
+    assert!(!castable(&mut s, card), "a sorcery on their turn");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "5UU");
+    assert!(castable(&mut s, card));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "5UU");
+    assert!(!castable(&mut s, card));
+}
+
+/// Wizards rulings on Nita: the trigger resolves before the spell and even if
+/// it is countered, and costs and timing apply to the exiled card.
+#[test]
+fn grant_nita_forum_conciliator_borrows_an_opposing_instant_with_any_mana() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_to_hand, plant_in_graveyard},
+        inspect::counters,
+        play::{activate, resolve_top, select_card, target_opponent},
+    };
+
+    for countered in [false, true] {
+        let mut s = five_color_setup(&[
+            "Nita, Forum Conciliator",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Counterspell",
+        ]);
+        let nita = s.force_permanent_on_battlefield(0, "Nita, Forum Conciliator");
+        clear_summoning_sickness(&mut s, nita);
+        let fodder = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let fodder = card_of(&s, fodder);
+        let bolt = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+        only_pool(&mut s, "GG");
+        activate(&mut s, nita, 0);
+        if s.action_space().kind != managym::agent::action::ActionSpaceKind::ChooseTarget {
+            select_card(&mut s, fodder);
+        }
+        assert!(s.choose_target(Target::GraveyardCard(bolt)));
+        if zone_of(&s, fodder) == Some(ZoneType::Battlefield) {
+            select_card(&mut s, fodder);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, fodder), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+
+        only_pool(&mut s, "G");
+        cast_card(&mut s, bolt);
+        target_opponent(&mut s);
+        if countered {
+            let counter = move_to_hand(&mut s, "Counterspell");
+            s.set_player_mana_pool(0, "UU");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            cast_card(&mut s, counter);
+            let spell = crate::support::inspect::stack_spell_card(&s, "Lightning Bolt");
+            if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+                assert!(s.choose_target(Target::StackSpell(spell)));
+            }
+        } else {
+            resolve_top(&mut s);
+            assert_eq!(counters(&s, nita), 1);
+            s.assert_life(1, 20);
+        }
+        settle(&mut s);
+        assert_eq!(counters(&s, nita), 1);
+        s.assert_life(1, if countered { 20 } else { 17 });
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    }
+}
+
+/// Wizards rulings on The Dawning Archaic: the cast happens as the ability
+/// resolves, ignoring type timing, with X zero.
+#[test]
+fn grant_the_dawning_archaic_casts_from_the_graveyard_as_it_attacks() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::top_spell,
+        play::{attack_with, resolve_top, target_opponent},
+    };
+
+    for name in ["Divination", "Mind Twist"] {
+        let mut s = five_color_setup(&["The Dawning Archaic", name]);
+        let archaic = s.force_permanent_on_battlefield(0, "The Dawning Archaic");
+        clear_summoning_sickness(&mut s, archaic);
+        let card = plant_in_graveyard(&mut s, 0, name);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, archaic);
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::GraveyardCard(card)));
+        }
+        resolve_top(&mut s);
+        let offered = crate::support::inspect::now(&s, card);
+        crate::support::play::select_card(&mut s, offered);
+        if name == "Mind Twist" {
+            target_opponent(&mut s);
+            assert_eq!(top_spell(&s).x, 0);
+        }
+        assert_eq!(top_spell(&s).spent.total(), 0);
+        assert!(s.current_step() == StepKind::DeclareAttackers);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile), "{name}");
+    }
+}
+
+/// Wizards ruling on The Dawning Archaic: its reduction changes the total
+/// cost, not the mana value.
+#[test]
+fn grant_the_dawning_archaic_ruling_reduces_the_cost_and_keeps_mana_value_ten() {
+    use crate::support::{
+        game::{move_to_hand, plant_in_graveyard},
+        inspect::{observed, permanent_of, top_spell},
+    };
+
+    let mut s = five_color_setup(&["The Dawning Archaic", "Lightning Bolt", "Divination"]);
+    for name in ["Lightning Bolt", "Lightning Bolt", "Divination"] {
+        plant_in_graveyard(&mut s, 0, name);
+    }
+    let archaic = move_to_hand(&mut s, "The Dawning Archaic");
+    only_pool(&mut s, "CCCCCC");
+    assert!(!castable(&mut s, archaic));
+    only_pool(&mut s, "CCCCCCC");
+    cast_card(&mut s, archaic);
+    assert_eq!(top_spell(&s).spent.total(), 7);
+    settle(&mut s);
+    let id = permanent_of(&s, crate::support::inspect::now(&s, archaic)).unwrap();
+    assert_eq!(observed(&s, id).mana_value(), 10);
+}
+
+/// Wizards rulings on Zaffai: X must be zero and costs are otherwise normal.
+#[test]
+fn grant_zaffai_and_the_tempests_casts_one_instant_or_sorcery_free_each_own_turn() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_to_hand},
+        inspect::{can_cast, top_spell},
+        play::target_opponent,
+    };
+
+    let mut s = five_color_setup(&[
+        "Zaffai and the Tempests",
+        "Mind Twist",
+        "Lightning Bolt",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Zaffai and the Tempests");
+    let twist = move_to_hand(&mut s, "Mind Twist");
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+
+    only_pool(&mut s, "R");
+    assert_eq!(grant_cast_offers(&mut s, bolt), 2);
+    choose_cast(&mut s, bolt, false);
+    target_opponent(&mut s);
+    settle(&mut s);
+    only_pool(&mut s, "");
+    assert!(castable(&mut s, twist), "a paid cast spends nothing");
+    assert!(!can_cast(&s, ogre));
+    cast_card(&mut s, twist);
+    target_opponent(&mut s);
+    assert_eq!(top_spell(&s).x, 0);
+    settle(&mut s);
+
+    let again = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(!castable(&mut s, again));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    only_pool(&mut s, "");
+    assert!(!castable(&mut s, again), "not on their turn");
+    s.advance_to_active_step(0, StepKind::Main);
+    only_pool(&mut s, "");
+    assert!(castable(&mut s, again));
+}
+
+/// Cast `card` from hand by its ordinary route or by a granted one.
+fn choose_cast(s: &mut Scenario, card: ObjectId, granted: bool) {
+    crate::support::play::choose(s, |a| {
+        matches!(a, Action::CastSpell { object, route, .. }
+            if *object == card
+                && matches!(route, Some(managym::flow::cast_permission::PlayRoute::Static { .. })) == granted)
+    });
+}

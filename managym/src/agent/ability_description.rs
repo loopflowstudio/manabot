@@ -3376,7 +3376,26 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Destroy { what } => format!("Destroy {}",selector_description(triggering, what)),
         Airbend { what: what @ ObjectSelector::Each { clause, .. } } if clause.accepts_zone(ZoneType::Battlefield) => format!("Airbend {}. Their owners may cast them from exile for {{2}}", selector_description(triggering, what)),
         Airbend { what } => format!("Airbend {}. Its owner may cast it from exile for {{2}}",selector_description(triggering, what)),
-        GrantPlay { what, until, terms } => {
+        GrantPlay {
+            what,
+            until,
+            terms,
+            to_owner: true,
+        } => {
+            let verb = if terms.play_lands { "play" } else { "cast" };
+            let window = match until {
+                PlayDuration::ThisTurn => "this turn",
+                PlayDuration::ThroughYourNextTurn => "until the end of their next turn",
+                _ => "while the permission lasts",
+            };
+            format!(
+                "For each of {}, its owner may {verb} it {window}",
+                selector_description(triggering, what)
+            )
+        }
+        GrantPlay {
+            what, until, terms, ..
+        } => {
             let window = match until {
                 PlayDuration::ThisTurn => "this turn",
                 PlayDuration::ThroughYourNextTurn => "until the end of your next turn",

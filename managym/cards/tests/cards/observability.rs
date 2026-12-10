@@ -1332,6 +1332,7 @@ fn effect_witnesses() -> Vec<Effect> {
                 )),
                 ..PlayTerms::default()
             }),
+            to_owner: false,
         },
         Effect::Remember {
             what: ObjectSelector::chosen(CardPredicate::creature()),

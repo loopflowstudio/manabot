@@ -2774,6 +2774,9 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
 }
 ```
 
+- **Owner grants.** `"to_owner": true` on `GrantPlay` permits each card's
+  owner instead of the resolving player, and turn-based durations count that
+  owner's turns. [Suspend Aggression](../managym/cards/data/sos.json)
 - **Selecting cards.** A static can select a zone by owner, the top card,
   cards exiled with a source or counter, or the card itself in a specific
   zone. Quilled Greatwurm uses `ThisCard(Graveyard)` and an additional cost

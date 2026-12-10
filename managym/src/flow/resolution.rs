@@ -1333,6 +1333,7 @@ impl Game {
                         what: ObjectSelector::Moved,
                         until: PlayDuration::WhileInExileAfterThisTurn,
                         terms: Box::default(),
+                        to_owner: false,
                     }],
                 },
             ]),
@@ -3786,7 +3787,12 @@ impl Game {
                 }
                 None
             }
-            Effect::GrantPlay { what, until, terms } => {
+            Effect::GrantPlay {
+                what,
+                until,
+                terms,
+                to_owner,
+            } => {
                 let origin = frame
                     .source_ref()
                     .map(|source| self.state.source_base(source).0);
@@ -3817,7 +3823,16 @@ impl Game {
                             | PlayDuration::WhileSourceFunctions => frame.source_ref(),
                             _ => frame.source_ref().filter(|_| reads_source),
                         },
-                        ..self.bind_play_grant(object, frame.controller, *until, (**terms).clone())
+                        ..self.bind_play_grant(
+                            object,
+                            if *to_owner {
+                                self.state[object].owner
+                            } else {
+                                frame.controller
+                            },
+                            *until,
+                            (**terms).clone(),
+                        )
                     };
                     self.state.cast_permissions_mut().grant(grant);
                 }

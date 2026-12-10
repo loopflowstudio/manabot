@@ -1157,6 +1157,7 @@ mod tests {
                     condition: Some(wizard.clone()),
                     ..PlayTerms::default()
                 }),
+                to_owner: false,
             }],
             otherwise: Effect::exile_top_to_play(1, PlayDuration::ThisTurn),
         };

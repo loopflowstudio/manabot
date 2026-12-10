@@ -4539,6 +4539,11 @@ pub enum Effect {
         what: ObjectSelector,
         until: PlayDuration,
         terms: Box<PlayTerms>,
+        /// "Its owner may play it": each card's owner is permitted instead
+        /// of the resolving player (CR 108.3), and "your next turn" is
+        /// that owner's.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        to_owner: bool,
     },
     /// Let the designated player look at each face-down exiled card `what`
     /// names (CR 406.3), until it leaves exile, while `condition` holds.
@@ -7603,6 +7608,7 @@ impl Effect {
                     play_lands: true,
                     ..PlayTerms::default()
                 }),
+                to_owner: false,
             },
         ]
     }
