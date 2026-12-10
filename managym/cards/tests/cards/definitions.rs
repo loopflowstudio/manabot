@@ -16,7 +16,7 @@ use managym::state::{
         StaticAbility, StaticContinuous, StaticRestriction, StaticScope, StaticTypeGrant,
     },
     effect::{CopyException, Modification},
-    mana::ManaCost,
+    mana::{ManaCost, SpendPredicate},
     permanent::CounterKind,
     predicate::CardPredicate,
     subtype::subtype_category,
@@ -2585,4 +2585,25 @@ fn every_land_with_a_basic_land_type_has_a_mana_ability() {
         .map(|card| &card.name)
         .collect();
     assert!(silent.is_empty(), "{silent:?}");
+}
+
+/// `legal_x_values` probes every X below mana value 4
+/// (`RESTRICTED_SPEND_MANA_VALUE`); raise it before a card restricts mana to
+/// something larger.
+#[test]
+fn restricted_spends_stay_within_the_x_probe() {
+    #[derive(Default)]
+    struct Largest(u8);
+    impl Visitor for Largest {
+        fn node(&mut self, node: &dyn Any) {
+            if let Some(SpendPredicate::Spell(spell)) = node.downcast_ref::<SpendPredicate>() {
+                self.0 = self.0.max(spell.min_mana_value.unwrap_or(0));
+            }
+        }
+    }
+    let mut largest = Largest::default();
+    for definition in authored_definitions() {
+        definition.walk(&mut largest);
+    }
+    assert_eq!(largest.0, 4);
 }

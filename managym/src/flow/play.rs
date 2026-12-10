@@ -61,7 +61,8 @@ use crate::{
 };
 
 /// The largest N a catalog "spend this mana only to cast spells with mana
-/// value N or greater" names.
+/// value N or greater" names; the catalog test `restricted_spends_stay_within_the_x_probe`
+/// holds cards to it.
 const RESTRICTED_SPEND_MANA_VALUE: u8 = 4;
 
 fn single_mode_pending(rule: &Modes, chosen: &[usize]) -> bool {
@@ -1859,8 +1860,9 @@ impl Game {
         });
         let board = self.layer_board();
         candidates
-            .take_while(move |&x| checked || x == 0 || x < reach || payable(x))
-            .filter(move |&x| checked || x == 0 || x >= reach || payable(x))
+            .take_while(move |&x| checked || x < reach.max(1) || payable(x))
+            // `take_while` already probed everything from `reach` up.
+            .filter(move |&x| checked || x >= reach.max(1) || (x == 0 && reach == 0) || payable(x))
             .filter(move |&x| {
                 let prohibitions = &board.play_rules[player.0].cast_prohibitions;
                 prohibitions.is_empty()
@@ -2251,13 +2253,23 @@ impl Game {
             }
             self.payable_cast_cost(player, object, cast)
         };
-        price(cast).or_else(|| {
-            if !self.cast_needs_x_announcement(object, cast) {
-                return None;
-            }
-            self.legal_x_values(player, object, cast, XAnnouncements::Scan(1..=u8::MAX))
-                .find_map(|x| price(self.announced(object, cast, x)))
-        })
+        price(cast).or_else(|| self.nonzero_x_cost(player, object, cast, price))
+    }
+
+    /// `price` of the first legal nonzero X. A spell unpayable at X=0 can
+    /// still be cast with mana restricted to large mana values (CR 106.6).
+    pub(super) fn nonzero_x_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        price: impl Fn(CastChoices) -> Option<ManaCost>,
+    ) -> Option<ManaCost> {
+        if !self.cast_needs_x_announcement(object, cast) {
+            return None;
+        }
+        self.legal_x_values(player, object, cast, XAnnouncements::Scan(1..=u8::MAX))
+            .find_map(|x| price(self.announced(object, cast, x)))
     }
 
     /// Offer the alternative costs from `start` on. `Fixed` continues to the
@@ -3229,8 +3241,21 @@ impl Game {
         permanent: PermanentId,
         ability: &ActivatedAbilityDefinition,
     ) -> bool {
-        let adjustment = if ability.loyalty_cost().is_some() {
-            self.loyalty_cost_adjustment(player, ActivationSource::Permanent(permanent), ability)
+        let adjustment = if let Some(loyalty) = ability.loyalty_cost() {
+            let adjustment = self.loyalty_cost_adjustment(
+                player,
+                ActivationSource::Permanent(permanent),
+                ability,
+            );
+            // CR 118.3, 606.4: a cost that puts loyalty counters on a
+            // permanent that can't have them put on it can't be paid.
+            if matches!(loyalty, crate::state::card::LoyaltyCost::Fixed(_))
+                && loyalty.counter_change(0) + adjustment > 0
+                && !self.can_have_counters_put_on(permanent)
+            {
+                return false;
+            }
+            adjustment
         } else {
             0
         };
@@ -3261,14 +3286,19 @@ impl Game {
         else {
             return 1..=0;
         };
-        let least = i32::from(ability.x_min);
+        let mut least = i32::from(ability.x_min);
         let mut most = if ability.loyalty_cost() == Some(crate::state::card::LoyaltyCost::MinusX) {
-            source.counter_count(CounterKind::Loyalty)
-                + self.loyalty_cost_adjustment(
-                    player,
-                    ActivationSource::Permanent(permanent),
-                    ability,
-                )
+            let adjustment = self.loyalty_cost_adjustment(
+                player,
+                ActivationSource::Permanent(permanent),
+                ability,
+            );
+            // CR 118.3: a −X that would net counters onto a permanent that
+            // can't have them can't be paid.
+            if !self.can_have_counters_put_on(permanent) {
+                least = least.max(adjustment);
+            }
+            source.counter_count(CounterKind::Loyalty) + adjustment
         } else if let Some(kind) = ability.remove_counters_x() {
             source.counter_count(kind)
         } else if let Some(predicate) = ability.exile_from_graveyard_x() {

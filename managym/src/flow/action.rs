@@ -1464,6 +1464,11 @@ impl Game {
         }
 
         self.payable_cast_cost(player, object, cast)
+            .or_else(|| {
+                self.nonzero_x_cost(player, object, cast, |cast| {
+                    self.payable_cast_cost(player, object, cast)
+                })
+            })
             .map(|cost| cost.mana_value)
     }
 

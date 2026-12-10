@@ -2832,6 +2832,7 @@ impl Game {
                 self.state.combat.as_ref().is_some_and(|combat| {
                     combat.attack_targets.iter().any(|&(id, defender)| {
                         defender == Some(AttackTarget::Player(controller))
+                            && self.still_in_combat(id)
                             && self.permanent_matches_predicate(id, predicate, asker)
                     })
                 })

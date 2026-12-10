@@ -3872,6 +3872,22 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             .any(|&object| self.matches_history_object(object, predicate, source))
                     })
             }
+            Condition::AttackingYou(predicate) => {
+                let controller = self.controller_of(source);
+                self.input
+                    .game()
+                    .state
+                    .combat
+                    .as_ref()
+                    .is_some_and(|combat| {
+                        combat.attack_targets.iter().any(|&(id, defender)| {
+                            defender == Some(AttackTarget::Player(controller))
+                                && self.get(id).is_some()
+                                && self.input.phased_in(id)
+                                && self.matches(id, predicate, Some(source))
+                        })
+                    })
+            }
             Condition::PermanentEnteredThisTurn(predicate)
                 if *predicate != CardPredicate::land() =>
             {

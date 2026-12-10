@@ -31,7 +31,7 @@ use managym::{
     },
     state::{
         game_object::{ObjectId, PermanentId, PlayerId, Target},
-        mana::Color,
+        mana::{Color, Mana},
         payment::{How, Toward},
         permanent::CounterKind,
         player::ManaPayment,
@@ -5181,6 +5181,39 @@ fn blossombind_takes_wither_damage_without_counters_or_marked_damage() {
     assert_eq!(counters_of(&s, bound, CounterKind::MinusOneMinusOne), 0);
 }
 
+/// CR 118.3, 606.4: a creature planeswalker that can't have counters put on
+/// it can't pay a plus loyalty cost, but still pays a minus one.
+#[test]
+fn blossombind_creature_planeswalker_cannot_pay_a_plus_loyalty_cost() {
+    use managym::state::card::CardType;
+
+    let mut s = five_color_setup(&[
+        "Blossombind",
+        "Ajani, Caller of the Pride",
+        "Savannah Lions",
+    ]);
+    s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let ajani = s.force_permanent_on_battlefield(0, "Ajani, Caller of the Pride");
+    set_counters(&mut s, ajani, CounterKind::Loyalty, 4);
+    set_counters(&mut s, ajani, CounterKind::PlusOnePlusOne, 2);
+    until_end_of_turn(
+        &mut s,
+        ajani,
+        Modification::AddTypes(vec![CardType::Creature]),
+    );
+    let offered = |s: &Scenario, index| {
+        has_action(s, |a| {
+            matches!(a, Action::ActivateAbility { permanent, ability_index, .. }
+                if *permanent == ajani && *ability_index == index)
+        })
+    };
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(offered(&s, 0));
+    blossombind(&mut s, ajani);
+    assert!(!offered(&s, 0), "+1 can't be paid");
+    assert!(offered(&s, 1), "−3 can");
+}
+
 /// Mornsong Aria stops spell draws and life gain for both players; the rest of
 /// the instruction still happens, and an empty library loses nobody the game.
 #[test]
@@ -5196,7 +5229,13 @@ fn mornsong_aria_stops_draws_and_life_gain() {
         },
     };
 
-    let mut s = five_color_setup(&["Mornsong Aria", "Divination", "Hill Giant"]);
+    let mut s = five_color_setup(&[
+        "Mornsong Aria",
+        "Divination",
+        "Hill Giant",
+        "Honor",
+        "Eruth, Tormented Prophet",
+    ]);
     s.force_permanent_on_battlefield(1, "Mornsong Aria");
     let spell = force_new_card_in_hand(&mut s, 0, "Divination");
     let library = s.zone_size(0, ZoneType::Library);
@@ -5206,6 +5245,29 @@ fn mornsong_aria_stops_draws_and_life_gain() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
     s.game_mut().draw_cards(PlayerId(1), 1);
     assert_eq!(s.zone_size(1, ZoneType::Hand), 0);
+
+    // A draw replacement has no draw to replace (CR 614.17c).
+    s.force_permanent_on_battlefield(0, "Eruth, Tormented Prophet");
+    let (exiled, library) = (
+        s.zone_size(0, ZoneType::Exile),
+        s.zone_size(0, ZoneType::Library),
+    );
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), exiled);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library);
+
+    // The rest of a drawing spell still happens.
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    cast_at(&mut s, "Honor", giant);
+    assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+
+    // No draw from an empty library, so nobody loses for it (CR 704.5b).
+    empty_library(&mut s, 1);
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    assert!(!s.game().is_game_over());
 
     // A lifelink attacker still deals its damage and gains nothing.
     let attacker = s.force_permanent_on_battlefield(0, "Hill Giant");
@@ -5246,6 +5308,22 @@ fn mornsong_aria_searches_in_each_draw_step() {
         assert_eq!(s.zone_size(player, ZoneType::Hand), hand + 1);
         assert_eq!(s.zone_size(player, ZoneType::Library), library - 1);
         s.assert_life(player, 17);
+        let seen = Observation::for_player(s.game(), PlayerId(1 - player));
+        assert!(seen.opponent.known_hand.is_empty());
+        assert!(seen.opponent.known_library.is_empty());
+    }
+
+    // An empty library still costs 3 life and loses nobody the game.
+    empty_library(&mut s, 1);
+    s.advance_to_active_step(1, StepKind::Draw);
+    resolve_everything(&mut s);
+    s.assert_life(1, 14);
+    assert!(!s.game().is_game_over());
+}
+
+fn empty_library(s: &mut Scenario, player: usize) {
+    for object in library(s, player) {
+        s.game_mut().move_object(object, ZoneType::Graveyard);
     }
 }
 
@@ -5728,6 +5806,14 @@ fn swat_away_is_cheaper_only_while_a_creature_is_attacking_you() {
         assert_eq!(s.action_space().player, Some(PlayerId(0)));
         s.set_player_mana_pool(0, "UU");
         assert_eq!(castable(&mut s, swat), at_player);
+        if at_player {
+            // An attacker that leaves stops attacking you (CR 506.4).
+            let object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+            move_and_settle(&mut s, object, ZoneType::Graveyard);
+            s.set_player_mana_pool(0, "UU");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert!(!castable(&mut s, swat));
+        }
     }
 }
 
@@ -5824,7 +5910,7 @@ fn ashling_rekindled_restricted_mana_counts_the_chosen_x() {
     // Two restricted red from Rimebound beside two unrestricted red.
     let mut pool = s.game().state.players[0].mana_pool.clone();
     assert_eq!(pool.total(), 2);
-    pool.add(&managym::state::mana::Mana::parse("RR"), None);
+    pool.add(&Mana::parse("RR"), None);
     s.game_mut().state.players[0].mana_pool = pool;
     let pedal = force_new_card_in_hand(&mut s, 0, "Pedal to the Metal");
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -5832,6 +5918,47 @@ fn ashling_rekindled_restricted_mana_counts_the_chosen_x() {
     let labels = mode_labels(&s);
     assert_eq!(labels.len(), 3, "X of 0, 1 and 3: {labels:?}");
     choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(pt(&s, ogre), (5, 2));
+}
+
+/// Rimebound mana alone can't pay X=0, but the cast is still offered at the
+/// one X that reaches mana value 4 (CR 106.6).
+#[test]
+fn ashling_rimebound_mana_alone_casts_an_x_spell() {
+    let mut s =
+        five_color_unfunded_setup(&["Ashling, Rekindled", "Pedal to the Metal", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    transformed(&mut s, "Ashling, Rekindled", "U");
+    next_first_main(&mut s);
+    answer_payments(&mut s, false);
+    // Four red under Rimebound's own restriction, and nothing unrestricted.
+    let produced = &s.game().state.players[0].mana_pool;
+    let restriction = produced.mana().classes()[0]
+        .0
+        .restriction
+        .clone()
+        .expect("a spend restriction");
+    let mut pool = managym::state::mana::ManaPool::default();
+    pool.add(&Mana::restricted_to(restriction, [0, 0, 0, 4, 0, 0]), None);
+    s.game_mut().state.players[0].mana_pool = pool;
+    let pedal = force_new_card_in_hand(&mut s, 0, "Pedal to the Metal");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    eprintln!(
+        "DBG pool {:?} kind {:?} step {:?} actions {:?}",
+        s.game().state.players[0].mana_pool,
+        s.action_space().kind,
+        s.game().state.turn.current_step_kind(),
+        s.action_space().actions
+    );
+    assert!(can_cast(&s, pedal));
+    cast_card(&mut s, pedal);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        assert_eq!(mode_labels(&s).len(), 1, "only X of 3");
+        choose_mode(&mut s, 3);
+    }
     assert!(s.choose_target(Target::Permanent(ogre)));
     spend_colorless(&mut s);
     resolve_everything(&mut s);
