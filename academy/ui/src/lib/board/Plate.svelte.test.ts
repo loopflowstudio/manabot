@@ -41,7 +41,7 @@ it('shows stacked next-spell cost grants once with a count instead of crashing o
   expect(body.match(/>the next spell costs \{1\} less ×2<\/span>/g)).toHaveLength(1);
 });
 
-it("shows a player's granted protection under either name", () => {
+it("shows a player's granted protection", () => {
   const player: PlayerState = {
     id: 1, player_index: 1, is_active: false, is_agent: false, life: 20,
     hand: [], library_count: 30, zone_counts: {}, graveyard: [], exile: [], stack: [], battlefield: [],

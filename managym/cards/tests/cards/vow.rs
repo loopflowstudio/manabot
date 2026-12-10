@@ -8,8 +8,8 @@ use crate::support::{
     game::{
         self, clear_summoning_sickness, controlled_permanents_named, five_color_setup,
         five_color_unfunded_setup, force_lands, force_new_card_in_hand, inject_ability, move_card,
-        move_from_library, pin_top, plant_in_graveyard, player_effect, response_priority_setup,
-        set_counters, until_end_of_turn, Scenario,
+        move_from_library, pin_top, plant_in_graveyard, player_effect, protection,
+        response_priority_setup, set_counters, until_end_of_turn, Scenario,
     },
     inspect::{
         self, can_activate, can_activate_card, card_of, counters, counters_of, current_object,
@@ -7435,9 +7435,7 @@ fn sinners_judgment_falls_off_a_player_with_protection_from_everything() {
     player_effect(
         &mut s,
         1,
-        Modification::GrantStatic(Box::new(StaticAbility::Protection(
-            SourceQuality::Everything,
-        ))),
+        protection(SourceQuality::Everything),
         EffectDuration::EndOfTurn,
     );
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
@@ -7534,9 +7532,7 @@ fn curse_of_hospitality_falls_off_a_player_with_protection_from_everything() {
     player_effect(
         &mut s,
         1,
-        Modification::GrantStatic(Box::new(StaticAbility::Protection(
-            SourceQuality::Everything,
-        ))),
+        protection(SourceQuality::Everything),
         EffectDuration::EndOfTurn,
     );
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
@@ -7653,9 +7649,7 @@ fn radiant_restraints_returned_without_an_attachment_chooses_a_player() {
             player_effect(
                 &mut s,
                 0,
-                Modification::GrantStatic(Box::new(StaticAbility::Protection(
-                    SourceQuality::Everything,
-                ))),
+                protection(SourceQuality::Everything),
                 EffectDuration::EndOfTurn,
             );
         }
@@ -13304,9 +13298,7 @@ fn boarded_window_exiles_after_four_damage_not_life_loss() {
             Case::Prevented => player_effect(
                 &mut s,
                 1,
-                Modification::GrantStatic(Box::new(StaticAbility::Protection(
-                    SourceQuality::Everything,
-                ))),
+                protection(SourceQuality::Everything),
                 EffectDuration::EndOfTurn,
             ),
             Case::LifeLossOnly => {

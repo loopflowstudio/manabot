@@ -14,7 +14,7 @@ use managym::{
     flow::turn::StepKind,
     state::{
         ability::{Ability, ObjectSelector},
-        card::PrintedCharacteristics,
+        card::{PrintedCharacteristics, SourceQuality, StaticAbility},
         effect::{Affected, EffectDuration, Modification},
         game_object::{Object, ObjectId, PermanentId, PlayerId},
         mana::Mana,
@@ -543,6 +543,11 @@ pub fn until_end_of_turn(s: &mut Scenario, id: PermanentId, modification: Modifi
         modification,
         EffectDuration::EndOfTurn,
     );
+}
+
+/// The rule granting its holder protection from `quality` (CR 702.16).
+pub fn protection(quality: SourceQuality) -> Modification {
+    Modification::GrantStatic(Box::new(StaticAbility::Protection(quality)))
 }
 
 /// Record a continuous effect on a player.

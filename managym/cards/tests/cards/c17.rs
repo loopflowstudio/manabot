@@ -2,7 +2,8 @@
 
 use crate::support::{
     game::{
-        clear_summoning_sickness, five_color_setup, force_new_card_in_hand, set_counters, Scenario,
+        clear_summoning_sickness, five_color_setup, force_new_card_in_hand, protection,
+        set_counters, Scenario,
     },
     inspect::{card_of, zone_of},
     play::{
@@ -11,7 +12,7 @@ use crate::support::{
     },
 };
 use managym::state::ability::DamageKind;
-use managym::state::card::{SourceQuality, StaticAbility};
+use managym::state::card::SourceQuality;
 use managym::{
     agent::{action::Action, action::ActionSpaceKind, observation::Observation},
     flow::turn::StepKind,
@@ -485,12 +486,7 @@ fn teferis_protection_competes_with_damage_doubling_after_exiling_itself() {
     let protection = s
         .game()
         .player_effects(PlayerId(0))
-        .find(|effect| {
-            effect.modification
-                == Modification::GrantStatic(Box::new(StaticAbility::Protection(
-                    SourceQuality::Everything,
-                )))
-        })
+        .find(|effect| effect.modification == protection(SourceQuality::Everything))
         .unwrap();
     assert_eq!(protection.source_object, Some(spell));
 
@@ -909,9 +905,7 @@ fn a_players_color_protection_stops_only_matching_sources() {
             None,
             PlayerId(1),
             [Affected::Player(PlayerId(1))],
-            Modification::GrantStatic(Box::new(StaticAbility::Protection(SourceQuality::Color(
-                color,
-            )))),
+            protection(SourceQuality::Color(color)),
             EffectDuration::EndOfTurn,
         );
     };

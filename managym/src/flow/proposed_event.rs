@@ -4337,12 +4337,14 @@ impl Game {
             Some(self.targeting_source(self.source_controller(source)?, source))
         });
         let protects = |modification: &Modification| match modification {
-            Modification::GrantStatic(ability) if modification.is_player_protection() => {
-                // Only protection from everything holds with no source to read.
-                ability.protects_from(|_| false)
-                    || source
-                        .as_ref()
-                        .is_some_and(|source| source.is_warded_off_by(ability, player))
+            // Matching `Protection` first keeps other grants from forcing `source`.
+            Modification::GrantStatic(ability) => {
+                matches!(**ability, StaticAbility::Protection(_))
+                    // Only protection from everything holds with no source to read.
+                    && (ability.protects_from(|_| false)
+                        || source
+                            .as_ref()
+                            .is_some_and(|source| source.is_warded_off_by(ability, player)))
             }
             _ => false,
         };

@@ -1,6 +1,6 @@
 use crate::support::{
     game::{
-        clear_summoning_sickness, five_color_setup, inject_ability, move_to_hand,
+        clear_summoning_sickness, five_color_setup, inject_ability, move_to_hand, protection,
         response_priority_setup, until_end_of_turn, Scenario,
     },
     inspect::{card_of, permanent_of, tapped, zone_of},
@@ -220,9 +220,7 @@ fn cr_603_2g_prevented_damage_does_not_trigger() {
             player_effect(
                 &mut s,
                 1,
-                Modification::GrantStatic(Box::new(StaticAbility::Protection(
-                    SourceQuality::Everything,
-                ))),
+                protection(SourceQuality::Everything),
                 EffectDuration::EndOfTurn,
             );
         }

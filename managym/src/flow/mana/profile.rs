@@ -268,7 +268,7 @@ impl BoardArithmeticProfile {
             CantActivatePowerUp | CantDraw => {}
             DamageCantBePrevented(_) => self.damage_replacements = true,
             // Protection prevents damage (CR 702.16e).
-            GrantStatic(_) if modification.is_player_protection() => {
+            GrantStatic(ability) if matches!(**ability, StaticAbility::Protection(_)) => {
                 self.damage_replacements = true;
             }
             Replacement(effect) => self.add_replacement(effect),

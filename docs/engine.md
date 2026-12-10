@@ -2969,10 +2969,7 @@ static's tokens in `effect.program`, so player and permanent protection share
 one token sequence while `description` supplies the plain-text label for LLM
 observations and Academy (for example, `"You: protection from everything"` or
 `"You: protection from each opponent"`). The enum contract guards name
-collisions, and the checkpoint vocabulary records historical names (including
-retired `ProtectionFromEverything`, `ProtectionFromOpponents`,
-`PlayerQuantity::CreaturesAttackedThisTurn`, and
-`Condition::PermanentsEnteredThisTurnAtLeast`).
+collisions, and the checkpoint vocabulary records historical names.
 [Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs) · [Absolute Virtue](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json)
 
 ### Play permissions

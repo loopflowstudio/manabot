@@ -319,11 +319,6 @@ impl<N> Modification<N> {
         }
     }
 
-    /// Whether this rule grants a player protection (CR 702.16b, 702.16e).
-    pub fn is_player_protection(&self) -> bool {
-        matches!(self, Self::GrantStatic(ability) if matches!(**ability, StaticAbility::Protection(_)))
-    }
-
     /// The flat observation name of the rule carried by this record.
     pub fn record_name(&self) -> &'static str {
         match self {

@@ -25,7 +25,7 @@ use crate::support::inspect::{current_object, zone_of};
 use crate::support::{
     game::{
         clear_summoning_sickness, deck, five_color_setup, five_color_unfunded_setup,
-        force_new_card_in_hand, move_to_hand, put_onto_battlefield, until_end_of_turn,
+        force_new_card_in_hand, move_to_hand, protection, put_onto_battlefield, until_end_of_turn,
         ur_lessons_setup, Scenario,
     },
     inspect::{card_of, library_card},
@@ -8283,7 +8283,7 @@ fn player_protection_records_share_the_permanent_grants_program() {
     let observed = |quality| {
         let mut s = five_color_setup(&["Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let grant = Modification::GrantStatic(Box::new(StaticAbility::Protection(quality)));
+        let grant = protection(quality);
         apply(&mut s, Affected::Player(PlayerId(0)), grant.clone());
         let permanent = on_permanent(&s, ogre);
         apply(&mut s, permanent, grant);
