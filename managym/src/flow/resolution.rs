@@ -685,7 +685,7 @@ impl ValueEnv for GameValueEnv<'_> {
             ObjectSelector::Attached if self.frame.is_some() => Some(
                 aggregate.properties(
                     game.frame_attached_object(self.frame?)
-                        .and_then(|host| live_or_lki(host).or_else(|| property_of(host)))
+                        .and_then(live_or_lki)
                         .into_iter(),
                 ),
             ),
@@ -2071,19 +2071,20 @@ impl Game {
     /// A source that left with no last known information falls back to the
     /// attachment paid as a cost.
     fn frame_attached_object(&self, frame: &EffectFrame) -> Option<ObjectId> {
-        let source = frame.source_ref()?;
-        if self.lookup_current_permanent(source).is_err() && self.object_lki(source).is_none() {
-            return frame.attached;
-        }
-        self.attached_object(source)
+        self.attachment_of(frame.source_ref()?)
+            .unwrap_or(frame.attached)
     }
 
-    /// The object `source` is attached to, or was as it left the battlefield
-    /// (CR 303.4, 608.2h).
-    pub(crate) fn attached_object(&self, source: ObjectId) -> Option<ObjectId> {
+    /// What `source` is attached to, or was as it left the battlefield
+    /// (CR 303.4, 608.2h). `None` when neither is known.
+    fn attachment_of(&self, source: ObjectId) -> Option<Option<ObjectId>> {
         match self.lookup_current_permanent(source) {
-            Ok(source) => self.state.permanents[source].as_ref()?.attached_object(),
-            Err(_) => self.object_lki(source)?.attached_to?.object(),
+            Ok(id) => Some(self.state.permanents[id].as_ref()?.attached_object()),
+            Err(_) => Some(
+                self.object_lki(source)?
+                    .attached_to
+                    .and_then(AttachmentTarget::object),
+            ),
         }
     }
 
@@ -5752,21 +5753,18 @@ impl Game {
                 .permanent_object(id)
                 .or_else(|| self.departed_permanent_lki(id).map(|lki| lki.object));
         }
-        if *what == ObjectSelector::Remembered {
-            return frame
+        let known = |&object: &ObjectId| {
+            self.state.live(object).is_some() || self.object_lki(object).is_some()
+        };
+        match what {
+            ObjectSelector::Remembered => frame
                 .remembered
                 .iter()
                 .map(|binding| binding.object)
-                .find(|&object| {
-                    self.state.live(object).is_some() || self.object_lki(object).is_some()
-                });
+                .find(known),
+            ObjectSelector::Attached => self.frame_attached_object(frame).filter(known),
+            _ => self.select(what, frame).into_iter().next(),
         }
-        if *what == ObjectSelector::Attached {
-            return self.frame_attached_object(frame).filter(|&object| {
-                self.state.live(object).is_some() || self.object_lki(object).is_some()
-            });
-        }
-        self.select(what, frame).into_iter().next()
     }
 
     /// The objects a selector names as the instruction resolves. A `Chosen`
@@ -6569,7 +6567,8 @@ impl Game {
         let (Target::Permanent(target), Some(source)) = (target, source) else {
             return false;
         };
-        self.attached_object(source.object())
+        self.attachment_of(source.object())
+            .flatten()
             .is_some_and(|host| self.permanent_object(target) == Some(host))
     }
 
