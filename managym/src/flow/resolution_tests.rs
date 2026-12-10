@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 
 use sha2::{Digest, Sha256};
 
+use crate::state::ability::DamageKind;
 use crate::state::{
     ability::{CastFrom, CastWindow, PaymentCost},
     payment::How,
@@ -2756,7 +2757,7 @@ fn simultaneous_damage_replacement_choices_follow_apnap_and_commit_lifelink_once
             game.state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
                 source: DamageSource::any(),
                 recipient: DamageRecipient::any(),
-                combat: Some(false),
+                kind: DamageKind::Noncombat,
                 transform,
             }];
         }
@@ -2892,7 +2893,7 @@ fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
         flow::decision::{Decision, EffectFrame},
         state::{
             ability::Condition,
-            card::{GraveyardMover, Redirect, ReplacementEffect},
+            card::{GraveyardMover, ReplacementEffect, ReplacementZone},
         },
     };
 
@@ -2942,7 +2943,7 @@ fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
                         card_type: Some(CardType::Instant),
                         ..Default::default()
                     }),
-                    to: Redirect::Exile,
+                    to: ReplacementZone::Exile,
                 });
         }
         game.run_frame(EffectFrame::new(
@@ -3661,7 +3662,7 @@ fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
             proposed_event::{DiscardCause, EventBinding},
         },
         state::{
-            card::{GraveyardMover, Redirect, ReplacementEffect},
+            card::{GraveyardMover, ReplacementEffect, ReplacementZone},
             deck::Deck,
             player::{DecklistDisclosure, GameSetup},
         },
@@ -3679,8 +3680,8 @@ fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
     let mut source = Game::new(setup, 7, false);
     source.keep_opening_hands();
     for to in [
-        Redirect::Exile,
-        Redirect::OwnerLibrary {
+        ReplacementZone::Exile,
+        ReplacementZone::OwnerLibrary {
             end: None,
             reveal: false,
         },
@@ -3695,7 +3696,7 @@ fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
                 what: GraveyardMover::all_cards(CardPredicate::creature()),
                 to,
             });
-        if to == Redirect::Exile {
+        if to == ReplacementZone::Exile {
             source.state[object]
                 .replacement_effects
                 .push(ReplacementEffect::GraveyardInstead {
@@ -4364,15 +4365,15 @@ fn manifest_dread_preserves_known_library_below_top_two_and_hides_choice() {
 fn manifest_dread_suspended_replacement_guards_sampling_and_clears_public_prefix() {
     use super::EffectFrame;
     use crate::flow::resolution::Decision;
-    use crate::state::card::{GraveyardMover, Redirect, ReplacementEffect};
+    use crate::state::card::{GraveyardMover, ReplacementEffect, ReplacementZone};
     let you = PlayerId(0);
     let opponent = PlayerId(1);
     let expected = "cannot sample while an unseen opponent card move is resolving replacements";
     for index in 0..2 {
         let (mut game, _, _) = fixture(you);
         for to in [
-            Redirect::Exile,
-            Redirect::OwnerLibrary {
+            ReplacementZone::Exile,
+            ReplacementZone::OwnerLibrary {
                 end: None,
                 reveal: false,
             },
@@ -4608,7 +4609,7 @@ fn mill_preserves_known_library() {
 #[test]
 fn mill_batch_with_a_shuffle_replacement_shifts_below_the_staying_card() {
     use super::EffectFrame;
-    use crate::state::card::{GraveyardMover, Redirect, ReplacementEffect};
+    use crate::state::card::{GraveyardMover, ReplacementEffect, ReplacementZone};
     let you = PlayerId(0);
     let (mut game, _, _) = fixture(you);
     let objects = game.library_top_objects(you, 5);
@@ -4626,7 +4627,7 @@ fn mill_batch_with_a_shuffle_replacement_shifts_below_the_staying_card() {
         .replacement_effects
         .push(ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::This,
-            to: Redirect::OwnerLibrary {
+            to: ReplacementZone::OwnerLibrary {
                 end: None,
                 reveal: true,
             },
@@ -4646,7 +4647,7 @@ fn mill_batch_with_a_shuffle_replacement_shifts_below_the_staying_card() {
 fn exile_redirected_mill_shifts_known_library_and_keeps_viewer_privacy() {
     use super::EffectFrame;
     use crate::agent::observation::Observation;
-    use crate::state::card::{GraveyardMover, Redirect, ReplacementEffect};
+    use crate::state::card::{GraveyardMover, ReplacementEffect, ReplacementZone};
     let you = PlayerId(0);
     let opponent = PlayerId(1);
     let (mut game, _, _) = fixture(you);
@@ -4663,7 +4664,7 @@ fn exile_redirected_mill_shifts_known_library_and_keeps_viewer_privacy() {
         .replacement_effects
         .push(ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::all_cards(CardPredicate::default()),
-            to: Redirect::Exile,
+            to: ReplacementZone::Exile,
         });
     game.run_frame(EffectFrame::new(you, vec![Effect::mill(2)]));
     for object in &objects[..2] {
@@ -4764,15 +4765,15 @@ fn suspended_each_player_mill_samples_only_before_the_unseen_mover() {
     use crate::{
         flow::decision::Decision,
         possible_worlds::PossibleWorldSpace,
-        state::card::{GraveyardMover, Redirect, ReplacementEffect},
+        state::card::{GraveyardMover, ReplacementEffect, ReplacementZone},
     };
     let expected = "cannot sample while an unseen opponent card move is resolving replacements";
     for viewer in [PlayerId(0), PlayerId(1)] {
         let opponent = PlayerId(1 - viewer.0);
         let (mut game, _, _) = fixture(opponent);
         for to in [
-            Redirect::Exile,
-            Redirect::OwnerLibrary {
+            ReplacementZone::Exile,
+            ReplacementZone::OwnerLibrary {
                 end: None,
                 reveal: false,
             },
@@ -5521,13 +5522,13 @@ fn retained_batch_combat_defers_every_hit_until_all_replacements_are_chosen() {
         ReplacementEffect::ModifyDamage {
             source: DamageSource::any(),
             recipient: DamageRecipient::player_or_their_permanents(Actor::You),
-            combat: None,
+            kind: DamageKind::Any,
             transform: DamageTransform::Prevent(1),
         },
         ReplacementEffect::ModifyDamage {
             source: DamageSource::any(),
             recipient: DamageRecipient::player_or_their_permanents(Actor::You),
-            combat: None,
+            kind: DamageKind::Any,
             transform: DamageTransform::Double,
         },
     ] {
@@ -9692,7 +9693,7 @@ fn simultaneous_departure_keeps_copiable_values_before_source_leaves() {
 
     let batch = game.event_batch(
         EventBinding::Destroyed,
-        [source, ally].map(|target| ProposedEvent::Destroy { target }),
+        [source, ally].map(|target| ProposedEvent::destroy(target)),
     );
     game.complete_immediate_batch(batch);
     assert!(game.state.effects.copy_on(ally).is_none());
@@ -10873,7 +10874,7 @@ fn bottom_placement_retires_revealed_cards_by_where_the_whole_operation_leaves_t
 fn a_replacement_shuffle_retires_a_card_revealed_earlier_in_the_instruction() {
     use crate::{
         flow::decision::EffectFrame,
-        state::card::{GraveyardMover, Redirect, ReplacementEffect},
+        state::card::{GraveyardMover, ReplacementEffect, ReplacementZone},
     };
     let owner = PlayerId(0);
     let (mut game, _, _) = fixture(owner);
@@ -10892,7 +10893,7 @@ fn a_replacement_shuffle_retires_a_card_revealed_earlier_in_the_instruction() {
         .replacement_effects
         .push(ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::This,
-            to: Redirect::OwnerLibrary {
+            to: ReplacementZone::OwnerLibrary {
                 end: None,
                 reveal: true,
             },
@@ -11212,7 +11213,7 @@ fn mill_modifiers_on_opponents_ogre(
 ) {
     use crate::state::{
         ability::Actor,
-        card::{GraveyardMover, Redirect, ReplacementEffect},
+        card::{GraveyardMover, ReplacementEffect, ReplacementZone},
     };
     let object = game.permanent_object(ogre).unwrap();
     for &(multiplier, additional) in modifiers {
@@ -11229,7 +11230,7 @@ fn mill_modifiers_on_opponents_ogre(
             .replacement_effects
             .push(ReplacementEffect::GraveyardInstead {
                 what: GraveyardMover::all_cards(CardPredicate::default()),
-                to: Redirect::Exile,
+                to: ReplacementZone::Exile,
             });
     }
     game.process_game_events();

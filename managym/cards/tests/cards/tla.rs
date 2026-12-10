@@ -32,6 +32,7 @@ use crate::support::{
     },
 };
 use managym::flow::zones::TransformCause;
+use managym::state::ability::DamageKind;
 use managym::state::game_object::ObjectKind;
 use managym::{
     agent::{
@@ -21238,13 +21239,13 @@ fn replacement_order_separates_prevented_combat_damage_from_prohibited_lifelink(
             ReplacementEffect::ModifyDamage {
                 source: DamageSource::any(),
                 recipient: DamageRecipient::player_or_their_permanents(Actor::You),
-                combat: None,
+                kind: DamageKind::Any,
                 transform: DamageTransform::Prevent(2),
             },
             ReplacementEffect::ModifyDamage {
                 source: DamageSource::any(),
                 recipient: DamageRecipient::player_or_their_permanents(Actor::You),
-                combat: None,
+                kind: DamageKind::Any,
                 transform: DamageTransform::Double,
             },
         ];

@@ -1,3 +1,4 @@
+use managym::state::ability::DamageKind;
 use managym::{
     agent::action::{ActionSpaceKind, ActionType},
     flow::{
@@ -40,7 +41,7 @@ fn resolve_bolt_with_drivers(
                 .push(ReplacementEffect::ModifyDamage {
                     source: DamageSource::any(),
                     recipient: DamageRecipient::player_or_their_permanents(Actor::You),
-                    combat: None,
+                    kind: DamageKind::Any,
                     transform: transform.clone(),
                 });
         }
@@ -294,7 +295,7 @@ fn lifelink_spell_uses_its_stack_controller_for_doubling_and_gain() {
                 .push(ReplacementEffect::ModifyDamage {
                     source: DamageSource::any(),
                     recipient: DamageRecipient::player_or_their_permanents(Actor::You),
-                    combat: None,
+                    kind: DamageKind::Any,
                     transform: DamageTransform::Prevent(1),
                 });
         }
@@ -407,7 +408,7 @@ fn cr_614_shield_counter_still_applies_after_its_permanents_printed_replacement(
         .push(ReplacementEffect::ModifyDamage {
             source: DamageSource::any(),
             recipient: DamageRecipient::This,
-            combat: None,
+            kind: DamageKind::Any,
             transform: DamageTransform::Double,
         });
     cast(&mut s, "Pyroclasm");
@@ -433,7 +434,7 @@ fn cr_614_shielded_destruction_does_not_offer_graveyard_replacements() {
         inspect::{counters_of, mode_labels},
         play::{cast, resolve_top, settle},
     };
-    use managym::state::card::{GraveyardMover, Redirect};
+    use managym::state::card::{GraveyardMover, ReplacementZone};
 
     let mut s = response_priority_setup(&["Hero's Downfall", "Gray Ogre"]);
     let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -441,8 +442,8 @@ fn cr_614_shielded_destruction_does_not_offer_graveyard_replacements() {
     set_counters(&mut s, victim, CounterKind::Shield, 1);
     s.game_mut().state[card].replacement_effects.extend(
         [
-            Redirect::Exile,
-            Redirect::OwnerLibrary {
+            ReplacementZone::Exile,
+            ReplacementZone::OwnerLibrary {
                 end: None,
                 reveal: false,
             },
@@ -488,7 +489,7 @@ fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
     };
     use managym::state::{
         ability::{Effect, ObjectSelector, TargetSpec},
-        card::{CardType, CardTypes, GraveyardMover, Redirect},
+        card::{CardType, CardTypes, GraveyardMover, ReplacementZone},
         predicate::CardPredicate,
     };
     let mut s = five_color_setup(&["Gray Ogre", "Day of Judgment", "Sol Ring"]);
@@ -499,7 +500,7 @@ fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
         .replacement_effects
         .push(ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::all_cards(CardPredicate::default()),
-            to: Redirect::Exile,
+            to: ReplacementZone::Exile,
         });
     let creature = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let card = card_of(&s, creature);
@@ -507,7 +508,7 @@ fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
         .replacement_effects
         .push(ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::This,
-            to: Redirect::OwnerLibrary {
+            to: ReplacementZone::OwnerLibrary {
                 end: None,
                 reveal: false,
             },

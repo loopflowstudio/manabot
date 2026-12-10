@@ -217,7 +217,7 @@ fn teval_thrill_discards_hill_giant_then_delves_it() {
     use crate::support::{inspect::zone_of, play::castable};
     use managym::state::{
         ability::Actor,
-        card::{GraveyardMover, Redirect, ReplacementEffect},
+        card::{GraveyardMover, ReplacementEffect, ReplacementZone},
     };
     let mut s = five_color_unfunded_setup(&[
         "Teval, Arbiter of Virtue",
@@ -236,7 +236,7 @@ fn teval_thrill_discards_hill_giant_then_delves_it() {
         .replacement_effects
         .push(ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::cards_or_tokens_owned_by(Actor::Opponent),
-            to: Redirect::Exile,
+            to: ReplacementZone::Exile,
         });
     assert!(
         !castable(&mut s, thrill),

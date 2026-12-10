@@ -19,6 +19,10 @@ pub(in crate::flow) struct BoardArithmeticProfile {
     damage_replacements: bool,
     life_replacements: bool,
     counter_or_zone_replacements: bool,
+    /// A functioning printed skip replacement may exist (CR 614.10). Not a
+    /// payment fact: this walk already sees every printed replacement, so step
+    /// transitions need no battlefield scan of their own.
+    pub(in crate::flow) skip_replacements: bool,
     /// A payment rule (mana ability, triggered mana, replacement or static)
     /// inspects keywords or abilities.
     reads_keywords: bool,
@@ -181,13 +185,12 @@ impl BoardArithmeticProfile {
             | FlashIf(_)
             | CastOnlyIf(_)
             | Foretell(_)
-            | SkipStep(_)
             | Ward(_)
             | Vanishing(_)
             | LookAtLibraryTop
             | RevealLibraryTop
             | Restriction(_)
-            | CombatRule { .. }
+            | CreatureRule { .. }
             | AttackTax { .. }
             | SuppressEntersTriggers(_)
             | KeepMarkedDamage
@@ -264,7 +267,6 @@ impl BoardArithmeticProfile {
             DamageCantBePrevented | ProtectionFromEverything | ProtectionFromOpponents => {
                 self.damage_replacements = true;
             }
-            ExileIfWouldLeave => self.counter_or_zone_replacements = true,
             Replacement(effect) => self.add_replacement(effect),
             Restriction(kind) => {
                 use crate::state::card::Restriction::*;
@@ -312,15 +314,14 @@ impl BoardArithmeticProfile {
             | SpellCost(_)
             | NextSpellCost(_)
             | NextSpellFree(_)
-            | CombatRule(_)
-            | CantBeBlockedBy(_)
+            | CreatureRule(_)
+            | BlockRestriction(_)
             | CantCast(_)
             | CastOnlyFromHand
             | CantCastOrActivateNonmana
             | SeesOpponentsHands
             | SpendAnyManaToCast(_)
             | CantLoseAndOpponentsCantWin
-            | SkipsCombatPhasesNextTurn
             | Hexproof => {}
         }
     }
@@ -344,6 +345,8 @@ impl BoardArithmeticProfile {
                 self.reads.merge(reads.state);
                 self.add_replacement(effect);
             }
+            ReplacementEffect::ExileInstead => self.counter_or_zone_replacements = true,
+            ReplacementEffect::Skip { .. } => self.skip_replacements = true,
             ReplacementEffect::ModifyDamage {
                 source,
                 recipient,
@@ -385,7 +388,6 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::DiscardedInstead { .. }
             | ReplacementEffect::DrawInstead { .. }
             | ReplacementEffect::ModifyMill { .. }
-            | ReplacementEffect::SkipExtraTurn { .. }
             | ReplacementEffect::ConniveInstead { .. }
             | ReplacementEffect::EntersPrepared
             | ReplacementEffect::EntersTapped { .. }
@@ -403,10 +405,8 @@ impl BoardArithmeticProfile {
     }
 
     pub(in crate::flow) fn add_effect(&mut self, modification: &Modification) {
-        match modification {
-            Modification::Replacement(effect) => self.add_replacement(effect),
-            Modification::ExileIfWouldLeave => self.counter_or_zone_replacements = true,
-            _ => {}
+        if let Modification::Replacement(effect) = modification {
+            self.add_replacement(effect);
         }
     }
 
@@ -418,6 +418,7 @@ impl BoardArithmeticProfile {
         self.damage_replacements |= other.damage_replacements;
         self.life_replacements |= other.life_replacements;
         self.counter_or_zone_replacements |= other.counter_or_zone_replacements;
+        self.skip_replacements |= other.skip_replacements;
         self.reads_keywords |= other.reads_keywords;
         self.reads.merge(other.reads);
         self.keyword_reads.merge(other.keyword_reads);

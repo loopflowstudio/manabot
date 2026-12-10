@@ -1,4 +1,5 @@
 //! Beorn's real combat trigger composes with Kellan's independently resolved upgrades.
+use managym::state::ability::DamageKind;
 use managym::state::card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect};
 use managym::state::permission::PlayCost;
 
@@ -4395,7 +4396,7 @@ fn old_fat_spider_duration_control_change_ability_loss_and_unpreventable() {
                 == Modification::replacement(ReplacementEffect::ModifyDamage {
                     source: DamageSource::This,
                     recipient: DamageRecipient::any(),
-                    combat: None,
+                    kind: DamageKind::Any,
                     transform: DamageTransform::PreventAll,
                 })
         })

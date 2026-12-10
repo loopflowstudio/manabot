@@ -141,20 +141,20 @@ fn face_down_departure_to_library_keeps_the_placed_rank() {
 
 #[test]
 fn face_down_departure_to_graveyard_uses_the_replaced_destination() {
-    use crate::state::card::{GraveyardMover, Redirect, ReplacementEffect};
+    use crate::state::card::{GraveyardMover, ReplacementEffect, ReplacementZone};
 
     for redirect in [
         None,
-        Some(Redirect::Exile),
-        Some(Redirect::OwnerLibrary {
+        Some(ReplacementZone::Exile),
+        Some(ReplacementZone::OwnerLibrary {
             end: Some(LibraryEnd::Bottom),
             reveal: false,
         }),
-        Some(Redirect::OwnerLibrary {
+        Some(ReplacementZone::OwnerLibrary {
             end: None,
             reveal: false,
         }),
-        Some(Redirect::OwnerLibrary {
+        Some(ReplacementZone::OwnerLibrary {
             end: None,
             reveal: true,
         }),
@@ -174,8 +174,8 @@ fn face_down_departure_to_graveyard_uses_the_replaced_destination() {
         let arrival = game.move_object(manifest, ZoneType::Graveyard);
         let expected_zone = match redirect {
             None => ZoneType::Graveyard,
-            Some(Redirect::Exile) => ZoneType::Exile,
-            Some(Redirect::OwnerLibrary { .. }) => ZoneType::Library,
+            Some(ReplacementZone::Exile) => ZoneType::Exile,
+            Some(ReplacementZone::OwnerLibrary { .. }) => ZoneType::Library,
         };
         assert_eq!(
             game.state.zones.zone_of(arrival),
@@ -201,7 +201,7 @@ fn face_down_departure_to_graveyard_uses_the_replaced_destination() {
         }
         let facts = if matches!(
             redirect,
-            Some(Redirect::OwnerLibrary {
+            Some(ReplacementZone::OwnerLibrary {
                 end: Some(LibraryEnd::Bottom),
                 ..
             })

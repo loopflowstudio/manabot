@@ -224,7 +224,7 @@ fn creature_token_dies_under_dryad_militant_and_cards_only_graveyard_movers() {
     use crate::support::game::inject_ability;
     use managym::state::{
         ability::{Ability, Effect, TriggerCondition, TriggerSubject},
-        card::{GraveyardMover, Redirect, ReplacementEffect},
+        card::{GraveyardMover, ReplacementEffect, ReplacementZone},
         predicate::CardPredicate,
     };
 
@@ -256,7 +256,7 @@ fn creature_token_dies_under_dryad_militant_and_cards_only_graveyard_movers() {
     // still dies and triggers dies.
     s.game_mut().state[watcher].replacement_effects = vec![ReplacementEffect::GraveyardInstead {
         what: GraveyardMover::all_cards(CardPredicate::creature()),
-        to: Redirect::Exile,
+        to: ReplacementZone::Exile,
     }];
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let ogre_card = card_of(&s, ogre);

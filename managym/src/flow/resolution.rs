@@ -2953,7 +2953,7 @@ impl Game {
                     .selected_permanents(what, frame)
                     .into_iter()
                     .filter_map(|id| self.permanent_object(id))
-                    .map(|target| ProposedEvent::Destroy { target });
+                    .map(|target| ProposedEvent::destroy(target));
                 frame.batch = Some(self.event_batch(EventBinding::Destroyed, events));
                 None
             }

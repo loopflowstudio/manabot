@@ -858,3 +858,18 @@ fn cr_704_5g_shield_counter_does_not_replace_lethal_damage() {
     assert_eq!(zone_of(&s, surviving), Some(ZoneType::Battlefield));
     assert_eq!(counters_of(&s, sturdy, CounterKind::Shield), 1);
 }
+
+/// CR 704.5g, 122.1h — state-based destruction is still a move to the
+/// graveyard that replacements see.
+#[test]
+fn cr_704_5g_lethal_damage_death_can_be_replaced() {
+    let mut s = five_color_setup(&["Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    set_counters(&mut s, ogre, CounterKind::Finality, 1);
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().damage = 2;
+
+    s.pass_priority();
+
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}

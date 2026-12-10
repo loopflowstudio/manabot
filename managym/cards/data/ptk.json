@@ -68,7 +68,7 @@
       {
         "effect": "ApplyContinuous",
         "affected": {"select": "Target", "players": "Opponent"},
-        "modification": "SkipsCombatPhasesNextTurn",
+        "modification": {"Replacement": {"replace": "Skip", "who": "You", "what": "CombatPhases"}},
         "duration": "Indefinite"
       }
     ],

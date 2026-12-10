@@ -1178,7 +1178,7 @@
             "another": true
           }
         },
-        "combat": false,
+        "kind": "Noncombat",
         "transform": "PreventAll"
       }
     ],
@@ -2090,7 +2090,7 @@
             "replace": "ModifyDamage",
             "source": {"Matching": {}},
             "recipient": "This",
-            "combat": true,
+            "kind": "Combat",
             "transform": "PreventAll"
           }
         },

@@ -784,12 +784,12 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (
         Variant,
         "Redirect::OwnerLibraryShuffled",
-        Some("Redirect::OwnerLibrary"),
+        Some("ReplacementZone::OwnerLibrary"),
     ),
     (
         Structure,
         "/Redirect::OwnerLibraryShuffled",
-        Some("/Redirect::OwnerLibrary"),
+        Some("/ReplacementZone::OwnerLibrary"),
     ),
     (
         Variant,
@@ -1262,12 +1262,131 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "/TriggerCondition::Crews",
         Some("/TriggerCondition::CrewsOrSaddles"),
     ),
+    // One skip replacement owns steps, combat phases and extra turns.
+    (
+        Variant,
+        "ReplacementEffect::SkipExtraTurn",
+        Some("ReplacementEffect::Skip"),
+    ),
+    (
+        Structure,
+        "/ReplacementEffect::SkipExtraTurn",
+        Some("/ReplacementEffect::Skip"),
+    ),
+    (
+        Variant,
+        "StaticAbility::SkipStep",
+        Some("ReplacementEffect::Skip"),
+    ),
+    (
+        Structure,
+        "/StaticAbility::SkipStep",
+        Some("/ReplacementEffect::Skip"),
+    ),
+    (
+        Variant,
+        "Modification::SkipsCombatPhasesNextTurn",
+        Some("ReplacementEffect::Skip"),
+    ),
+    (
+        Structure,
+        "/Modification::SkipsCombatPhasesNextTurn",
+        Some("/ReplacementEffect::Skip"),
+    ),
     // `CastChoices.alternative` carries the web-slinging choice.
     (Field, "web_slinging", None),
     (Field, "web_slinging_index", None),
+    (Variant, "Redirect::Exile", Some("ReplacementZone::Exile")),
+    (
+        Variant,
+        "Redirect::OwnerLibrary",
+        Some("ReplacementZone::OwnerLibrary"),
+    ),
+    (
+        Structure,
+        "/Redirect::OwnerLibrary",
+        Some("/ReplacementZone::OwnerLibrary"),
+    ),
+    (
+        Variant,
+        "Modification::ExileIfWouldLeave",
+        Some("ReplacementEffect::ExileInstead"),
+    ),
+    (
+        Variant,
+        "Modification::CantBeBlockedBy",
+        Some("BlockRestriction::CantBeBlockedBy"),
+    ),
+    (
+        Structure,
+        "/Modification::CantBeBlockedBy",
+        Some("/BlockRestriction::CantBeBlockedBy"),
+    ),
+    (
+        Variant,
+        "StaticAbility::CombatRule",
+        Some("StaticAbility::CreatureRule"),
+    ),
+    (
+        Structure,
+        "/StaticAbility::CombatRule",
+        Some("/StaticAbility::CreatureRule"),
+    ),
+    (
+        Variant,
+        "Modification::CombatRule",
+        Some("Modification::CreatureRule"),
+    ),
+    (
+        Structure,
+        "/Modification::CombatRule",
+        Some("/Modification::CreatureRule"),
+    ),
+    (
+        Variant,
+        "CombatRule::AttacksDespiteDefender",
+        Some("CreatureRule::AttacksDespiteDefender"),
+    ),
+    (
+        Variant,
+        "CombatRule::AssignDamageWithToughnessWhenGreater",
+        Some("CreatureRule::AssignDamageWithToughnessWhenGreater"),
+    ),
+    (
+        Variant,
+        "CombatRule::AssignDamageWithAbsolutePower",
+        Some("CreatureRule::AssignDamageWithAbsolutePower"),
+    ),
+    (
+        Variant,
+        "CombatRule::StationWithToughnessWhenGreater",
+        Some("CreatureRule::StationWithToughnessWhenGreater"),
+    ),
+    (
+        Variant,
+        "CombatRule::CrewSaddleWithToughness",
+        Some("CreatureRule::CrewSaddleWithToughness"),
+    ),
+    (
+        Variant,
+        "CombatRule::CrewSaddlePowerBonus",
+        Some("CreatureRule::CrewSaddlePowerBonus"),
+    ),
+    (
+        Structure,
+        "/CombatRule::CrewSaddlePowerBonus",
+        Some("/CreatureRule::CrewSaddlePowerBonus"),
+    ),
 ];
 
 pub const RECORDS: &[(&str, &str, Option<&str>)] = &[
+    ("token", "ReplacementEffect::SkipExtraTurn", None),
+    ("token", "StaticAbility::SkipStep", None),
+    (
+        "token",
+        "Modification::SkipsCombatPhasesNextTurn",
+        Some("Modification::Skip"),
+    ),
     (
         "token",
         "Modification::ExileIfWouldDie",
@@ -1337,6 +1456,21 @@ pub const RECORDS: &[(&str, &str, Option<&str>)] = &[
     ("token", "Modification::Suspected", None),
     ("token", "Modification::Prepared", None),
     ("token", "Modification::ModeChosen", None),
+    (
+        "token",
+        "Modification::ExileIfWouldLeave",
+        Some("Modification::ExileInstead"),
+    ),
+    (
+        "token",
+        "Modification::CantBeBlockedBy",
+        Some("Modification::BlockRestriction"),
+    ),
+    (
+        "token",
+        "Modification::CombatRule",
+        Some("Modification::CreatureRule"),
+    ),
 ];
 
 // MTG-504, pre-0.3.0. These symbols also had synthetic record-name keys.
@@ -2229,6 +2363,32 @@ mod tests {
                     && name == synthetic
                     && successor.is_none()));
         }
+    }
+
+    #[test]
+    fn unified_replacement_and_creature_rule_names_keep_their_learned_vectors() {
+        for (old, new) in [
+            ("Redirect::Exile", "ReplacementZone::Exile"),
+            (
+                "Modification::ExileIfWouldLeave",
+                "ReplacementEffect::ExileInstead",
+            ),
+            (
+                "Modification::CantBeBlockedBy",
+                "BlockRestriction::CantBeBlockedBy",
+            ),
+            (
+                "CombatRule::CrewSaddlePowerBonus",
+                "CreatureRule::CrewSaddlePowerBonus",
+            ),
+        ] {
+            assert!(token_renames().any(|entry| entry == (Variant, old, Some(new))));
+        }
+        assert!(record_renames()
+            .iter()
+            .any(|(space, old, new)| *space == "token"
+                && old == "Modification::CombatRule"
+                && *new == Some("Modification::CreatureRule")));
     }
 
     #[test]
