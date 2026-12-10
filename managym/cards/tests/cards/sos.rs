@@ -11464,6 +11464,166 @@ fn lorehold_miracle_follows_the_first_draw_of_each_turn() {
     assert_eq!(hand(&s, 0).len(), 2);
 }
 
+/// CR 603.3, 702.94a: once revealed the ability is triggered and survives
+/// Lorehold; before the draw there is no ability to reveal for.
+#[test]
+fn lorehold_miracle_needs_lorehold_at_the_draw_only() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card, pin_top},
+        inspect::{hand, offered_cards},
+        play::{cast_owned, resolve_top},
+    };
+    let mut after = miracle_draw(&["Lightning Bolt", "Gray Ogre"]);
+    assert!(after.take_action_by_type(ActionType::PayCost));
+    let lorehold = after.battlefield_permanents_named(0, "Lorehold, the Historian")[0];
+    let card = card_of(&after, lorehold);
+    move_card(&mut after, card, ZoneType::Graveyard);
+    resolve_top(&mut after);
+    let offered = offered_cards(&after);
+    assert_eq!(after.game().state[offered[0]].name, "Lightning Bolt");
+
+    let mut before = five_color_unfunded_setup(&[
+        "Lorehold, the Historian",
+        "Divination",
+        "Lightning Bolt",
+        "Gray Ogre",
+    ]);
+    let lorehold = before.force_permanent_on_battlefield(0, "Lorehold, the Historian");
+    let card = card_of(&before, lorehold);
+    move_card(&mut before, card, ZoneType::Graveyard);
+    only_pool(&mut before, "UCC");
+    pin_top(&mut before, &["Lightning Bolt", "Gray Ogre"]);
+    cast_owned(&mut before, "Divination");
+    resolve_top(&mut before);
+    assert_eq!(before.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(hand(&before, 0).len(), 2);
+}
+
+/// CR 702.94a: each miracle is revealed and triggers separately, so countering
+/// one leaves the other's cast.
+#[test]
+fn lorehold_miracle_twice_survives_one_counter() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top, until_end_of_turn},
+        inspect::offered_cards,
+        play::{cast_owned, resolve_top},
+    };
+    use managym::state::effect::Modification;
+    let mut s = five_color_unfunded_setup(&[
+        "Lorehold, the Historian",
+        "Divination",
+        "Lightning Bolt",
+        "Gray Ogre",
+        "Stifle",
+    ]);
+    for _ in 0..2 {
+        let lorehold = s.force_permanent_on_battlefield(0, "Lorehold, the Historian");
+        until_end_of_turn(&mut s, lorehold, Modification::Nonlegendary);
+    }
+    only_pool(&mut s, "UUUUUUU");
+    pin_top(&mut s, &["Lightning Bolt", "Gray Ogre"]);
+    cast_owned(&mut s, "Divination");
+    resolve_top(&mut s);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    while s.action_space().kind != ActionSpaceKind::Priority {
+        assert!(s.take_action_by_type(ActionType::ChooseTrigger));
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    let top = s.game().state.stack_objects.last().unwrap().id();
+    cast_owned(&mut s, "Stifle");
+    assert!(s.choose_target(Target::StackAbility(top)));
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    resolve_top(&mut s);
+    let offered = offered_cards(&s);
+    assert_eq!(s.game().state[offered[0]].name, "Lightning Bolt");
+}
+
+/// "Cards in your hand" follows Lorehold's controller (CR 109.5).
+#[test]
+fn lorehold_miracle_moves_with_control_of_lorehold() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_library_top, pin_top},
+        inspect::hand,
+        play::{cast_owned, resolve_top},
+    };
+    use managym::state::effect::{Affected, EffectDuration, Modification};
+    let mut s = five_color_unfunded_setup(&[
+        "Lorehold, the Historian",
+        "Divination",
+        "Lightning Bolt",
+        "Gray Ogre",
+    ]);
+    let lorehold = s.force_permanent_on_battlefield(0, "Lorehold, the Historian");
+    let affected = s.game().affected_permanent(lorehold).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [affected] as [Affected; 1],
+        Modification::Control,
+        EffectDuration::Indefinite,
+    );
+    only_pool(&mut s, "UCC");
+    pin_top(&mut s, &["Lightning Bolt", "Gray Ogre"]);
+    pin_library_top(&mut s, 1, &["Lightning Bolt"]);
+    cast_owned(&mut s, "Divination");
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(hand(&s, 0).len(), 2);
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::PayOrNot,
+        "the new controller is not asked".into(),
+    );
+    assert_eq!(s.active_player(), 1);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+}
+
+/// CR 121.6, 702.94a: a replaced draw is not a draw, and a card drawn before
+/// Lorehold arrived was still the turn's first.
+#[test]
+fn lorehold_miracle_ignores_replaced_and_later_draws() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::hand,
+        play::{cast_owned, resolve_top},
+    };
+    let mut replaced = five_color_unfunded_setup(&[
+        "Lorehold, the Historian",
+        "Eruth, Tormented Prophet",
+        "Divination",
+        "Lightning Bolt",
+        "Gray Ogre",
+    ]);
+    replaced.force_permanent_on_battlefield(0, "Lorehold, the Historian");
+    replaced.force_permanent_on_battlefield(0, "Eruth, Tormented Prophet");
+    only_pool(&mut replaced, "UCC");
+    pin_top(&mut replaced, &["Lightning Bolt", "Gray Ogre"]);
+    cast_owned(&mut replaced, "Divination");
+    resolve_top(&mut replaced);
+    assert_eq!(replaced.action_space().kind, ActionSpaceKind::Priority);
+    assert!(hand(&replaced, 0).is_empty());
+
+    let mut late = five_color_unfunded_setup(&[
+        "Lorehold, the Historian",
+        "Divination",
+        "Lightning Bolt",
+        "Gray Ogre",
+    ]);
+    only_pool(&mut late, "UUUUUU");
+    pin_top(
+        &mut late,
+        &["Gray Ogre", "Gray Ogre", "Lightning Bolt", "Gray Ogre"],
+    );
+    cast_owned(&mut late, "Divination");
+    resolve_top(&mut late);
+    late.force_permanent_on_battlefield(0, "Lorehold, the Historian");
+    cast_owned(&mut late, "Divination");
+    resolve_top(&mut late);
+    assert_eq!(late.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(hand(&late, 0).len(), 4);
+}
+
 /// Ral Zarek with `loyalty` counters on seat 0's main phase.
 fn ral_zarek(s: &mut Scenario, loyalty: i32) -> PermanentId {
     let ral = enter_battlefield(s, "Ral Zarek, Guest Lecturer");
@@ -11532,6 +11692,49 @@ fn ral_zarek_ultimate_with_edgar_flips_five_heads() {
     for seed in 0..3 {
         assert_eq!(ral_zarek_ultimate(seed, &["Edgar, King of Figaro"]), 5);
     }
+}
+
+/// CR 614.10a, 500.11: skips from two resolutions add up, an "until your next
+/// turn" effect outlasts a skipped turn, and the flips replay exactly.
+#[test]
+fn ral_zarek_skips_add_and_wait_for_a_turn_that_begins() {
+    use crate::support::game::set_counters;
+    use managym::state::effect::{EffectDuration, Modification};
+    let mut s = five_color_setup(&["Ral Zarek, Guest Lecturer", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let affected = s.game().affected_permanent(ogre).unwrap();
+    // The opponent's "gets +1/+1 until your next turn".
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [affected],
+        Modification::ModifyPt {
+            power: 1,
+            toughness: 1,
+        },
+        EffectDuration::UntilYourNextTurn,
+    );
+    let ral = ral_zarek(&mut s, 14);
+    let ultimate = |s: &mut Scenario| {
+        activate(s, ral, 3);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        s.assert_exact_restore(|s| settle(s));
+        (s.game().state.events.iter())
+            .filter(|event| matches!(event, GameEvent::CoinFlipped { won: true, .. }))
+            .count()
+    };
+    s.game_mut().reseed(1);
+    let first = ultimate(&mut s);
+    assert!(first >= 1, "the seed skips at least one turn");
+    assert_eq!(next_turn_owners(&mut s, 1), [0]);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+    set_counters(&mut s, ral, CounterKind::Loyalty, 7);
+    let second = ultimate(&mut s) - first;
+    let owed = first - 1 + second;
+    assert_eq!(next_turn_owners(&mut s, owed), vec![0; owed]);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+    assert_eq!(next_turn_owners(&mut s, 1), [1]);
+    assert_eq!(s.game().characteristics(ogre).power, 2);
 }
 
 #[test]
@@ -11669,6 +11872,119 @@ fn petrified_hamlet_that_left_first_remembers_nothing() {
     move_card(&mut s, card, ZoneType::Graveyard);
     resolve_top(&mut s);
     choose_entry_value(&mut s, "Evolving Wilds");
+    assert!(offers_ability(&mut s, wilds, 0));
+}
+
+/// A basic land is a land card name (CR 201.4) and keeps its mana ability; a
+/// named land gains {C} whoever controls it.
+#[test]
+fn petrified_hamlet_names_basics_and_grants_mana_to_either_player() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_to_hand},
+        play::{castable, choose_entry_value, play_land, resolve_top},
+    };
+    let names = [
+        "Petrified Hamlet",
+        "Evolving Wilds",
+        "Lightning Bolt",
+        "Sorcerous Spyglass",
+    ];
+    let mut basic = five_color_unfunded_setup(&names);
+    let mountain = basic.force_permanent_on_battlefield(0, "Mountain");
+    let bolt = move_to_hand(&mut basic, "Lightning Bolt");
+    play_land(&mut basic, "Petrified Hamlet");
+    resolve_top(&mut basic);
+    choose_entry_value(&mut basic, "Mountain");
+    assert!(castable(&mut basic, bolt));
+    assert!(
+        !basic.game().state.permanents[mountain]
+            .as_ref()
+            .unwrap()
+            .tapped
+    );
+
+    let mut theirs = five_color_unfunded_setup(&names);
+    for _ in 0..2 {
+        theirs.force_permanent_on_battlefield(1, "Evolving Wilds");
+    }
+    let spyglass = force_new_card_in_hand(&mut theirs, 1, "Sorcerous Spyglass");
+    play_land(&mut theirs, "Petrified Hamlet");
+    resolve_top(&mut theirs);
+    choose_entry_value(&mut theirs, "Evolving Wilds");
+    theirs.advance_to_active_step(1, StepKind::Main);
+    assert!(castable(&mut theirs, spyglass));
+}
+
+/// CR 400.7, 707.2: a returned Hamlet is a new object that asks again, and the
+/// name is a choice, not a copiable value.
+#[test]
+fn petrified_hamlet_forgets_its_name_across_zones_and_copies() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{cast_card, choose_entry_value, offers_ability, play_land, resolve_top},
+    };
+    use managym::state::{
+        ability::{Effect, ObjectSelector, TargetSpec},
+        card::ActivatedAbilityDefinition,
+        predicate::CardPredicate,
+    };
+    let names = [
+        "Petrified Hamlet",
+        "Evolving Wilds",
+        "Night Market",
+        "Unsummon",
+    ];
+    let mut s = five_color_unfunded_setup(&names);
+    let wilds = s.force_permanent_on_battlefield(0, "Evolving Wilds");
+    let market = s.force_permanent_on_battlefield(0, "Night Market");
+    let hamlet = play_land(&mut s, "Petrified Hamlet");
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Evolving Wilds");
+    assert!(!offers_ability(&mut s, wilds, 0));
+
+    // A permanent that becomes a copy of the Hamlet names nothing.
+    let market_card = card_of(&s, market);
+    let abilities = &mut s.game_mut().state[market_card].activated_abilities;
+    let become_copy = abilities.len();
+    abilities.push(ActivatedAbilityDefinition {
+        effects: vec![Effect::BecomeCopy {
+            what: ObjectSelector::This,
+            of: ObjectSelector::target(TargetSpec::permanent(CardPredicate {
+                named: Some("Petrified Hamlet".into()),
+                ..CardPredicate::default()
+            })),
+            exceptions: Vec::new(),
+            retain_ability: false,
+            duration: None,
+        }],
+        ..Default::default()
+    });
+    activate(&mut s, market, become_copy);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(hamlet)));
+    }
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(market).name, "Petrified Hamlet");
+    assert!(s.game().state.permanents[market]
+        .as_ref()
+        .unwrap()
+        .chosen
+        .is_none());
+
+    // Flickered, the Hamlet forgets and asks again.
+    let spell = crate::support::game::force_new_card_in_hand(&mut s, 0, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![
+        Effect::exile(ObjectSelector::target(TargetSpec::land_you_control())),
+        Effect::return_to_owner(ObjectSelector::Moved, false, None),
+    ]
+    .into();
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(hamlet)));
+    resolve_top(&mut s);
+    assert!(offers_ability(&mut s, wilds, 0), "the name left with it");
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Night Market");
     assert!(offers_ability(&mut s, wilds, 0));
 }
 
