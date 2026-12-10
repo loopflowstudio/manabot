@@ -2152,76 +2152,15 @@ still use last known information after departure (CR 608.2h).
 ### Targets
 
 Every targeting clause declares its [`TargetSpec`](../managym/state/src/ability.rs)
-in one place — there is no face-level `targeting` field on
-`PrintedCharacteristics`. A spell or ability with one plain target (`min: 1`,
-`max: 1`, no extra fields) declares its `TargetSpec` inline on its first
-target-reading selector in program order and writes bare spec-less
-back-references (`"Target"`) on every later read in the same placement scope.
-Any other clause — multiple clauses, optional or multi-target counts,
-`another: true`, `division`, dynamic bounds, clause relations, or programs that
-read the target in a `Condition`, `EffectValue`, `Except::Target`, or
-`TargetController`/`TargetOwner` before a declaring verb — uses
-`Effect::TargetClause` as the sole declaration, and selectors inside its scope
-write spec-less back-references (`"Target"`, `"Targets"`, `"TargetAndSameName"`,
-`{"ClauseTarget": i}`, `"AllTargets"`, or `OwnerPutsIntoLibrary` without
-`"target"`).
+once. A spell or ability with one plain mandatory target declares it on the
+first selector that reads it (`{"select": "Target", ...}`) and refers back with
+`"Target"`. Any other clause uses `Effect::TargetClause`, and the selectors in
+its scope carry no spec.
 
 A `TargetClause` with no `effects` only declares its target. It leaves the
 active clause alone, so a program written after its declarations reads the
 first clause with bare `"Target"` and the others with `ClauseTarget(i)`
 ([`fdn.felling_blow`](../managym/cards/data/fdn.json)).
-
-```jsonc
-// Sure Strike (implicit single target): the first selector declares the
-// TargetSpec, and the second writes bare "Target". `target_requirements()`
-// infers one mandatory creature target; both effects act on that target.
-{
-  "name": "Sure Strike",
-  "mana_cost": "{1}{R}",
-  "types": ["Instant"],
-  "spell_effects": [
-    {
-      "effect": "ApplyContinuous",
-      "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
-      "modification": {"ModifyPt": {"power": 3, "toughness": 0}},
-      "duration": "EndOfTurn"
-    },
-    {
-      "effect": "ApplyContinuous",
-      "affected": "Target",
-      "modification": {"AddKeywords": ["first_strike"]},
-      "duration": "EndOfTurn"
-    }
-  ]
-}
-
-// Biogenic Upgrade (explicit TargetClause): the leading empty clause holds the
-// sole TargetSpec; the effects after it read the chosen slots with bare
-// "Targets" and "Target".
-{
-  "name": "Biogenic Upgrade",
-  "mana_cost": "{4}{G}{G}",
-  "types": ["Sorcery"],
-  "spell_effects": [
-    {
-      "effect": "TargetClause",
-      "requirement": {
-        "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
-        "min": 1,
-        "max": 3,
-        "division": 3
-      }
-    },
-    {"effect": "PutCounters", "on": "Targets", "kind": "plus_one_plus_one", "amount": "TargetDivision"},
-    {
-      "effect": "PutCounters",
-      "on": "Targets",
-      "kind": "plus_one_plus_one",
-      "amount": {"value": "Property", "of": "Target", "property": {"Counters": "plus_one_plus_one"}}
-    }
-  ]
-}
-```
 
 A `TargetSpec` can admit players, card
 objects, and stack abilities. An `AbilityTarget` specifies a controller and
@@ -2326,17 +2265,13 @@ targets, the split is forced. After placing the counters, the spell doubles
 the +1/+1 counters on each legal target.
 [Biogenic Upgrade definition](../managym/cards/data/rna.json)
 
-| Object selector | Authoring JSON | Legal announced slots it reads |
-| --- | --- | --- |
-| `Target(Some(spec))` / `Target(None)` | `{"select": "Target", ...}` / `"Target"` | First in the active clause (`Some` declares an implicit clause; `None` reads the active clause) |
-| `Targets` | `"Targets"` | All in the active clause (unit variant; always inside an explicit `TargetClause`) |
-| `TargetAndSameName(Some(spec))` / `TargetAndSameName(None)` | `{"select": "TargetAndSameName", ...}` / `"TargetAndSameName"` | Active target permanent and every other permanent with the same name |
-| `ClauseTarget(i)` | `{"ClauseTarget": i}` | All in clause `i` |
-| `AllTargets` | `"AllTargets"` | All across clauses |
+| Object selector | Legal announced slots it reads |
+| --- | --- |
+| `Target` | First in the active clause |
+| `Targets` | All in the active clause |
+| `ClauseTarget(i)` | All in clause `i` |
+| `AllTargets` | All across clauses |
 
-`PlayerSelector::Target(Option<Box<TargetSpec>>)` (`{"Target": {...}}` / `"Target"`)
-and `Effect::OwnerPutsIntoLibrary { target: Option<Box<TargetSpec>>, .. }`
-(omitting `"target"` when `None`) follow the same single-declaration contract.
 A declined or wholly illegal clause selects nothing. `Except::Target`
 excludes every present target of the active clause. Damage and counter
 instructions evaluate their amounts per recipient. In those amounts, a
@@ -2410,11 +2345,6 @@ The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests
 - At most one mandatory later clause may depend on an earlier one.
   A mandatory `DistinctFromEarlier` clause requires every earlier clause
   to have a minimum of at most one.
-
-In learning tokens, retired `"/ObjectSelector::Targets"` (unit
-`ObjectSelector::Targets` emits no nested structure) and `SpellProgram.targeting`
-are classified in [`token_renames.rs`](../managym/src/cards/token_renames.rs)
-for saved checkpoints.
 
 ### Static and entry scopes
 

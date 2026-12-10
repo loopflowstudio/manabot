@@ -2047,9 +2047,7 @@ fn describe_selector(
             };
             format!(
                 "{} and all other {noun} with the same name as that {that}",
-                triggering
-                    .chosen(declared)
-                    .unwrap_or_else(|| "that target".into())
+                target.map_or_else(|| "that target".into(), target_description)
             )
         }
         ObjectSelector::Triggering => format!("that {}", triggering.noun),

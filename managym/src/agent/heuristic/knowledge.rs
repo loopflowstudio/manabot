@@ -208,22 +208,19 @@ impl Effects {
             result.targeting = effect_target_requirements(effects).into_owned();
         }
         for effect in effects {
-            if let Effect::TargetClause {
-                requirement,
-                effects,
-            } = effect
-            {
-                if flat {
-                    continue;
+            match effect {
+                Effect::TargetClause {
+                    requirement,
+                    effects,
+                } if !flat => {
+                    let mut clause = Self {
+                        targeting: vec![requirement.clone()],
+                        ..Self::default()
+                    };
+                    clause.visit(effects, kicked, 1.0, 1);
+                    result.clauses.push(clause);
                 }
-                let mut clause = Self {
-                    targeting: vec![requirement.clone()],
-                    ..Self::default()
-                };
-                clause.visit(effects, kicked, 1.0, 1);
-                result.clauses.push(clause);
-            } else {
-                result.visit(std::slice::from_ref(effect), kicked, 1.0, 1);
+                _ => result.visit(std::slice::from_ref(effect), kicked, 1.0, 1),
             }
         }
         result
@@ -231,11 +228,10 @@ impl Effects {
 
     fn add_modes(&mut self, rule: &'static Modes, kicked: bool) {
         let Modes { modes, .. } = rule;
-        for mode in modes {
-            let mut mode = Self::compile(mode, kicked);
+        for effects in modes {
+            let mut mode = Self::compile(effects, kicked);
             // A bullet that declares no target reads the enclosing clause's.
-            if mode.targeting.is_empty() && modes[self.modes.len()].iter().any(Effect::reads_target)
-            {
+            if mode.targeting.is_empty() && effects.iter().any(Effect::reads_target) {
                 mode.targeting = self.targeting.clone();
             }
             for part in mode.parts() {
@@ -824,18 +820,16 @@ impl Profile {
             }
         }
         // A bite declared ahead of the whole program may take several biters.
-        let declares = p
+        let biters = p
             .spell_effects
             .iter()
-            .any(|e| matches!(e, Effect::TargetClause { effects, .. } if effects.is_empty()));
-        let declared = if declares {
-            p.target_requirements()
-        } else {
-            Default::default()
-        };
+            .any(|e| matches!(e, Effect::TargetClause { effects, .. } if effects.is_empty()))
+            .then(|| p.target_requirements())
+            .and_then(|clauses| clauses.first().map(|clause| clause.max))
+            .unwrap_or(1);
         for spell in std::iter::once(&mut profile.spell).chain(profile.kicked.iter_mut()) {
             if spell.bite_sources > 0 {
-                spell.bite_sources = declared.first().map_or(1, |req| req.max);
+                spell.bite_sources = biters;
             }
             if aura
                 && (profile.attachment.power < 0
