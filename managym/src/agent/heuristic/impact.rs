@@ -1157,7 +1157,7 @@ fn observed_predicate_atoms(
         source_relation,
         named,
         keyword,
-        no_counters,
+        counters,
         in_combat,
         attacking_alone,
         token,
@@ -1206,7 +1206,7 @@ fn observed_predicate_atoms(
         || has_mana_symbol.is_some()
         || *no_abilities
         || *has_flashback
-        || *no_counters
+        || !counters.is_unconstrained()
         || with_counter.is_some()
         || keyword.is_some_and(|k| k != Keyword::Flying);
     let creature = permanent.map_or(c.card_types.is_creature, value::is_creature);

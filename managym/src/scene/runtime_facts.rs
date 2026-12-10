@@ -71,6 +71,9 @@ pub(super) fn stack_object_programs(
                 programs.push(fact(TextTerm::CastFrom, program(&spell.cast_from)?));
             }
             let spent = &spell.spent;
+            if let Some(keyword) = spent.cast_keyword() {
+                programs.push(fact(TextTerm::CastWith, program(&keyword)?));
+            }
             let units = spent.mana();
             if !units.is_empty()
                 && (reads.reads(HistoryReads::MANA_SPENT)
@@ -240,7 +243,10 @@ fn player_history(
         };
         ($kind:ident, $member:ident) => {
             if history.$member > 0 && reads.reads_player($kind, when) {
-                emit(vec![field(stringify!($member))], Some(history.$member));
+                emit(
+                    vec![field(stringify!($member))],
+                    Some(u32::from(history.$member)),
+                );
             }
         };
     }
@@ -418,7 +424,7 @@ pub(super) fn permanent_programs(
             continue;
         }
         let start = crate::state::ability::AbilityKey::printed(permanent.object, CardDefId(0), 0);
-        for (key, &count) in counts
+        for (key, count) in counts
             .range(start..)
             .take_while(|(key, _)| key.source == permanent.object)
         {
@@ -462,7 +468,6 @@ fn push_resolved(
 ) {
     let count = key
         .and_then(|key| game.state.turn.ability_resolutions_this_turn.get(&key))
-        .copied()
         .unwrap_or(0);
     if count > 0 {
         programs.push(fact(TextTerm::AbilityResolved, number(count as i32)));

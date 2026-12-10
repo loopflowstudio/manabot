@@ -13,7 +13,18 @@
 //! follow CR 205.3m (2026-11-06), with Oracle's ASCII apostrophes.
 
 /// The card type whose subtype list contains a name (CR 205.3g–m).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
 pub enum SubtypeCategory {
     Artifact,
     Creature,
@@ -532,7 +543,7 @@ pub fn is_creature_type(subtype: &str) -> bool {
 /// creature type at once ("all creature types", Soulstone Sanctuary). "All"
 /// is one value rather than an enumeration of the creature-type list, so it
 /// also covers types no card in the catalog names.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, crate::walk::Walk)]
 pub enum CreatureTypes {
     /// Sorted and distinct.
     Listed(Vec<String>),

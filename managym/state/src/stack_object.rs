@@ -5,7 +5,7 @@ use crate::binding::ObjectBinding;
 use crate::card::SpellProfile;
 use crate::payment::PaymentReceipt;
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct SpellOnStack {
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub leave_stack: crate::permission::LeaveStack,
@@ -37,6 +37,9 @@ pub struct SpellOnStack {
     /// on the stack includes it (CR 202.3e).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub x: u8,
+    /// How many times the replicate cost was paid (CR 702.56a).
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub replicate: u8,
     #[serde(flatten, serialize_with = "serialize_spell_modes")]
     pub chosen_modes: Vec<usize>,
     /// The mana actually spent to cast it (CR 601.2h), for "mana spent to
@@ -50,9 +53,6 @@ pub struct SpellOnStack {
     pub extra_entry_counters: Option<Box<super::permanent::Counters>>,
     /// The defender of the attacker returned to pay Sneak (CR 702.190b); the
     /// permanent spell enters tapped and attacking it if still legal.
-    /// It was cast paying sneak (CR 702.190a), its own or granted.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub sneaked: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sneak_defender: Option<super::game_object::AttackTarget>,
 }
@@ -73,17 +73,36 @@ pub fn serialize_spell_modes<S: serde::Serializer>(
 }
 
 /// The choices and face to copy if the triggering spell has left the stack.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct CopiableSpell {
     pub spell: SpellOnStack,
     pub values: super::game_object::CopiableValues,
+}
+
+/// What a trigger's copy effect copies once its triggering stack object has
+/// left the stack: the final spell face and choices, or the ability as it
+/// last was (CR 707.10, 608.2h).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[serde(untagged)]
+pub enum Departed {
+    Spell(CopiableSpell),
+    Ability(StackObject),
+}
+
+impl Departed {
+    pub fn spell(&self) -> Option<&CopiableSpell> {
+        match self {
+            Departed::Spell(copy) => Some(copy),
+            Departed::Ability(_) => None,
+        }
+    }
 }
 
 /// A spell as it is on the stack or last existed there (CR 608.2h): what
 /// "its controller", "the mana spent to cast that spell" and "its mana value"
 /// read after the spell is countered, resolves or otherwise leaves. Copies of
 /// spells are spells too (CR 707.10); one cast without paying mana spent none.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct SpellLki {
     #[serde(serialize_with = "super::game_object::exact")]
     pub object: ObjectId,
@@ -108,7 +127,7 @@ pub struct SpellLki {
     pub targets: Vec<Target>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct ActivatedAbilityOnStack {
     /// Chosen effects, captured before costs; resolution never re-reads a source.
     pub effects: Vec<Effect>,
@@ -175,7 +194,7 @@ fn serialize_activation_source<S: serde::Serializer>(
     map.end()
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct TriggeredAbilityOnStack {
     /// Captured characteristics if the catalog row alone cannot identify the
     /// triggering face. Forks and copied abilities share this immutable value.
@@ -214,8 +233,8 @@ pub struct TriggeredAbilityOnStack {
     /// reference (e.g. the spell that targeted a warded permanent).
     pub context: Option<Target>,
     /// Final copy choices when the triggering spell has already left.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub departed_spell: Option<std::sync::Arc<CopiableSpell>>,
+    #[serde(rename = "departed_spell", skip_serializing_if = "Option::is_none")]
+    pub departed: Option<std::sync::Arc<Departed>>,
     /// The trigger's player ("they": the caster of the triggering spell).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub player: Option<PlayerId>,
@@ -243,7 +262,7 @@ pub struct TriggeredAbilityOnStack {
     pub acquired: Option<super::ability::GrantKey>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum StackObject {
     Spell(SpellOnStack),
     ActivatedAbility(ActivatedAbilityOnStack),

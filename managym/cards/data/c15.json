@@ -1,0 +1,28 @@
+[
+  {
+    "key": "c15.dread_summons",
+    "scryfall_id": "b2c20cb1-3e3d-4fea-b617-bd6d796c8d10",
+    "notes": ["A milled card a replacement exiled was not put into a graveyard this way."],
+    "name": "Dread Summons",
+    "mana_cost": "{X}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "MillCards", "player": "EachPlayer", "count": "X"},
+      {
+        "effect": "CreateToken",
+        "token": "token.zombie_2_2_b",
+        "count": {
+          "value": "Objects",
+          "of": {
+            "select": "Matching",
+            "of": "CardsThisWay",
+            "predicate": {"card_type": "Creature"}
+          },
+          "in_zone": "Graveyard"
+        },
+        "tapped": true
+      }
+    ],
+    "text_box": "Each player mills X cards. For each creature card put into a graveyard this way, you create a tapped 2/2 black Zombie creature token. (To mill a card, a player puts the top card of their library into their graveyard.)"
+  }
+]

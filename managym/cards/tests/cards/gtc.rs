@@ -69,6 +69,32 @@ fn consuming_aberration_mills_opponents_until_a_land_and_grows() {
 }
 
 #[test]
+fn consuming_aberration_mill_keeps_known_cards_below_the_revealed_prefix() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, pin_top},
+        play::{cast_card, settle},
+    };
+    let mut s = five_color_setup(&["Consuming Aberration", "Gray Ogre"]);
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(1, "3R");
+    s.force_permanent_on_battlefield(1, "Consuming Aberration");
+    let revealed = pin_top(&mut s, &["Gray Ogre", "Gray Ogre", "Plains", "Island"]);
+    let island = s.game().state[revealed[3]].definition_id;
+    s.game_mut().state.players[0]
+        .known_library
+        .public
+        .insert(3, island);
+    let spell = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    cast_card(&mut s, spell);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[0].known_library.public.get(&0),
+        Some(&island),
+        "the Island stays known after three cards leave above it"
+    );
+}
+
+#[test]
 fn consuming_aberration_reveals_the_whole_library_if_it_contains_no_land() {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand, move_card},
@@ -91,10 +117,26 @@ fn consuming_aberration_reveals_the_whole_library_if_it_contains_no_land() {
     for card in lands {
         move_card(&mut s, card, ZoneType::Exile);
     }
+    let second = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, PlayerId(1))
+        .iter()
+        .rev()
+        .nth(1)
+        .copied()
+        .unwrap();
+    let remembered = s.game().state[second].definition_id;
+    s.game_mut().state.players[1]
+        .known_library
+        .public
+        .insert(1, remembered);
     let spell = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     cast_card(&mut s, spell);
     settle(&mut s);
     assert_eq!(s.zone_size(1, ZoneType::Library), 0);
+    assert!(s.game().state.players[1].known_library.is_empty());
     for card in creatures {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     }

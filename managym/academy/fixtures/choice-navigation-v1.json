@@ -1468,7 +1468,7 @@
           "label": "Pass priority"
         }
       ],
-      "digest": "6e9761d04760b93650c1ec3f8024b8eddfe6137f7a469dfde8860228fe53f0ea",
+      "digest": "4f17dd229aac5a756296033808d5b7d6c29202da1cbb5d8d763d9735151bb0cf",
       "frame": {
         "protocol": 1,
         "match_id": "navigation.learn",
@@ -2326,7 +2326,7 @@
           "label": "Pass priority"
         }
       ],
-      "digest": "827827fcbb01dd76a08f9d7886bacbfe10dab0f06ff0a6f7e9f718d296829857",
+      "digest": "afb91664a1a5036e94c014ef600278884deab5567d569a1895376ab6d5a85ea3",
       "frame": {
         "protocol": 1,
         "match_id": "navigation.discard",
@@ -3874,7 +3874,7 @@
           "label": "Target Savannah Lions"
         }
       ],
-      "digest": "34844ae05d2722a9dc5f2db0f925e241ef75067f8e17a9e0c7756ead0013be37",
+      "digest": "2707815a689674216dafebcb5fa1deea7483fba18df3bdb426da029973867e98",
       "frame": {
         "protocol": 1,
         "match_id": "navigation.pay_or_not",

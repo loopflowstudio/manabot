@@ -57,12 +57,6 @@ impl LibraryKnowledge {
         self.own.clear();
     }
 
-    /// A top departure has a publicly identified position. Return the
-    /// definition the opponent already knew there, if any.
-    pub fn remove_top(&mut self) -> Option<CardDefId> {
-        self.remove_position(0)
-    }
-
     /// Public departure at an identified position shifts only the facts below it.
     pub fn remove_position(&mut self, removed: usize) -> Option<CardDefId> {
         let known = self.public.get(&removed).copied();
@@ -149,9 +143,9 @@ mod tests {
         knowledge.own = knowledge.public.clone();
         knowledge.insert_top(None, Some(CardDefId(2)));
         assert_eq!(knowledge.public, BTreeMap::from([(1, CardDefId(1))]));
-        assert_eq!(knowledge.remove_top(), None);
+        assert_eq!(knowledge.remove_position(0), None);
         assert_eq!(knowledge.public, BTreeMap::from([(0, CardDefId(1))]));
-        assert_eq!(knowledge.remove_top(), Some(CardDefId(1)));
+        assert_eq!(knowledge.remove_position(0), Some(CardDefId(1)));
         assert!(knowledge.is_empty());
     }
 

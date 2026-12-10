@@ -1,0 +1,306 @@
+[
+  {
+    "key": "war.bolt_bend",
+    "scryfall_id": "39b35408-3728-4e1b-9f58-b0775df914d6",
+    "name": "Bolt Bend",
+    "mana_cost": "{3}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ChangeTarget",
+        "what": {"select": "Target", "zones": ["Stack"], "abilities": {}, "single_target": true}
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "min_power": 4,
+                "card_type": "Creature"
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "change": {"Reduce": {"amount": {"Generic": 3}}}
+      }
+    ],
+    "text_box": "This spell costs {3} less to cast if you control a creature with power 4 or greater.\nChange the target of target spell or ability with a single target."
+  },
+  {
+    "key": "war.dovins_veto",
+    "scryfall_id": "5d6b5054-2224-4f68-9d82-3ed17c5dacc4",
+    "name": "Dovin's Veto",
+    "mana_cost": "{W}{U}",
+    "types": ["Instant"],
+    "targeting": [
+      {"spec": {"zones": ["Stack"], "none_of": [{"card_type": "Creature"}]}, "min": 1, "max": 1}
+    ],
+    "spell_effects": [
+      {
+        "effect": "Counter",
+        "what": {"select": "Target", "zones": ["Stack"], "none_of": [{"card_type": "Creature"}]}
+      }
+    ],
+    "statics": ["CantBeCountered"],
+    "text_box": "This spell can't be countered.\nCounter target noncreature spell."
+  },
+  {
+    "key": "war.finale_of_revelation",
+    "scryfall_id": "6630c34a-1a97-4e31-9d2c-1150b0aa903e",
+    "name": "Finale of Revelation",
+    "mana_cost": "{X}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {"if": "Compare", "left": "X", "op": "Ge", "right": 10},
+        "then": [
+          "ShuffleGraveyardIntoLibrary",
+          {"effect": "DrawCards", "count": "X"},
+          {
+            "effect": "SelectCards",
+            "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Land"}},
+            "max": 5,
+            "effects": [{"effect": "Untap", "what": "Selected"}]
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"Players": "You"},
+            "modification": {"MaxHandSize": "Unlimited"},
+            "duration": "Indefinite"
+          }
+        ],
+        "otherwise": [{"effect": "DrawCards", "count": "X"}]
+      },
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "text_box": "Draw X cards. If X is 10 or more, instead shuffle your graveyard into your library, draw X cards, untap up to five lands, and you have no maximum hand size for the rest of the game.\nExile Finale of Revelation."
+  },
+  {
+    "key": "war.liliana_dreadhorde_general",
+    "scryfall_id": "d75ebba8-34ca-47a0-bf13-8318ad73b343",
+    "name": "Liliana, Dreadhorde General",
+    "mana_cost": "{4}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Liliana"],
+    "loyalty": 6,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            }
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateToken", "token": "token.zombie_2_2_b", "count": 1}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -4}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "EachPlayerChooses",
+            "from": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+            },
+            "own": true,
+            "chooser": "EachPlayer",
+            "min": 2,
+            "max": 2,
+            "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Selected"}]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -9}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ForPlayer",
+            "player": "EachOpponent",
+            "effects": [
+              {
+                "effect": "Remember",
+                "what": {
+                  "select": "Chosen",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Artifact"
+                  }
+                }
+              },
+              {
+                "effect": "Remember",
+                "what": {
+                  "select": "Chosen",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Battle"
+                  }
+                }
+              },
+              {
+                "effect": "Remember",
+                "what": {
+                  "select": "Chosen",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              },
+              {
+                "effect": "Remember",
+                "what": {
+                  "select": "Chosen",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Enchantment"
+                  }
+                }
+              },
+              {
+                "effect": "Remember",
+                "what": {
+                  "select": "Chosen",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Land"
+                  }
+                }
+              },
+              {
+                "effect": "Remember",
+                "what": {
+                  "select": "Chosen",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Planeswalker"
+                  }
+                }
+              },
+              {
+                "effect": "Sacrifice",
+                "what": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_types_any": [
+                      "Artifact",
+                      "Battle",
+                      "Creature",
+                      "Enchantment",
+                      "Land",
+                      "Planeswalker"
+                    ]
+                  },
+                  "except": "Remembered"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever a creature you control dies, draw a card.\n+1: Create a 2/2 black Zombie creature token.\n−4: Each player sacrifices two creatures of their choice.\n−9: Each opponent chooses a permanent they control of each permanent type and sacrifices the rest."
+  },
+  {
+    "key": "war.mayhem_devil",
+    "scryfall_id": "17416926-168b-49b3-9231-acbb8f8a1d13",
+    "name": "Mayhem Devil",
+    "mana_cost": "{1}{B}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Devil"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Sacrificed", "subject": {"Matching": {}}},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 1,
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever a player sacrifices a permanent, this creature deals 1 damage to any target."
+  },
+  {
+    "key": "war.paradise_druid",
+    "scryfall_id": "6ed8d9e7-cdad-450d-8329-fa653d387a63",
+    "name": "Paradise Druid",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 2,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": "This",
+        "condition": {"Not": "SourceTapped"},
+        "keywords": ["hexproof"]
+      }
+    ],
+    "text_box": "This creature has hexproof as long as it's untapped. (It can't be the target of spells or abilities your opponents control.)\n{T}: Add one mana of any color."
+  }
+]

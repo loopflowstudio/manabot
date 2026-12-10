@@ -11,6 +11,7 @@ from typing import Any, Iterable, Sequence
 import numpy as np
 import torch
 from torch import nn
+import torch.nn.functional as F
 
 from manabot.belief.encoding import (
     HAND_ZONE_ID,
@@ -383,9 +384,16 @@ def capture_materialized_world_supervision(
 
 @dataclass(frozen=True, slots=True)
 class PackedBeliefBatch:
-    """Ragged exact-world candidate sets with model-ready float32 counts."""
+    """Ragged exact-world candidate sets with deduplicated active-card counts.
 
-    world_counts: torch.Tensor
+    Each unique ``PossibleWorldSpace`` is stored once restricted to cards that
+    appear in the batch's pools, with index maps back to the full vocabulary.
+    """
+
+    unique_world_counts: torch.Tensor
+    world_row_indexes: torch.Tensor
+    active_card_indexes: torch.Tensor
+    card_count: int
     log_p0: torch.Tensor
     world_batch: torch.Tensor
     offsets: torch.Tensor
@@ -394,6 +402,21 @@ class PackedBeliefBatch:
     history_kind_ids: torch.Tensor
     history_card_indexes: torch.Tensor
     history_batch: torch.Tensor
+
+    @property
+    def world_counts(self) -> torch.Tensor:
+        """Dense ``(candidate_worlds, card_count)`` counts across the catalog."""
+
+        dense = torch.zeros(
+            (int(self.world_row_indexes.shape[0]), self.card_count),
+            dtype=self.unique_world_counts.dtype,
+            device=self.unique_world_counts.device,
+        )
+        if self.active_card_indexes.numel():
+            dense[:, self.active_card_indexes] = self.unique_world_counts[
+                self.world_row_indexes
+            ]
+        return dense
 
 
 def _pack_inputs(
@@ -407,9 +430,22 @@ def _pack_inputs(
     vocabulary = _card_vocabulary(schema)
     names = tuple(name for _, name in vocabulary)
     name_columns = {name: index for index, name in enumerate(names)}
-    count_blocks: list[np.ndarray] = []
+    active_columns = sorted(
+        {
+            name_columns[name]
+            for space, _ in inputs
+            for name, _ in space.pool
+            if name in name_columns
+        }
+    )
+    active_col_by_name = {
+        names[col]: active_index for active_index, col in enumerate(active_columns)
+    }
+    unique_count_blocks: list[np.ndarray] = []
+    unique_row_offset = 0
+    row_index_blocks: list[np.ndarray] = []
     log_p0_blocks: list[np.ndarray] = []
-    space_cache: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+    space_cache: dict[str, tuple[int, int, np.ndarray]] = {}
     offsets = [0]
     history_actor_roles: list[int] = []
     history_kinds: list[int] = []
@@ -422,21 +458,26 @@ def _pack_inputs(
         cached = space_cache.get(space.identity)
         if cached is None:
             support = len(space.worlds)
-            counts = np.zeros((support, len(names)), dtype=np.float32)
+            counts = np.zeros((support, len(active_columns)), dtype=np.float32)
             log_total = math.log(space.total_weight)
             log_weights = np.empty(support, dtype=np.float64)
             for row_index, world in enumerate(space.worlds):
                 for card_name, count in world.hand:
-                    col = name_columns.get(card_name)
+                    col = active_col_by_name.get(card_name)
                     if col is not None:
                         counts[row_index, col] = count
                 log_weights[row_index] = math.log(world.weight) - log_total
-            cached = (counts, log_weights)
+            row_start = unique_row_offset
+            unique_row_offset += support
+            unique_count_blocks.append(counts)
+            cached = (row_start, support, log_weights)
             space_cache[space.identity] = cached
-        counts, log_weights = cached
-        count_blocks.append(counts)
+        row_start, support, log_weights = cached
+        row_index_blocks.append(
+            np.arange(row_start, row_start + support, dtype=np.int64)
+        )
         log_p0_blocks.append(log_weights)
-        offsets.append(offsets[-1] + len(counts))
+        offsets.append(offsets[-1] + support)
         encoded_events: list[tuple[int, int, int]] = []
         for event in history.semantic_events:
             if event.actor_role_id not in {
@@ -474,7 +515,12 @@ def _pack_inputs(
         if target < -1 or target >= support_size:
             raise BeliefError("belief target world is outside its local support")
     return PackedBeliefBatch(
-        world_counts=torch.from_numpy(np.concatenate(count_blocks, axis=0)),
+        unique_world_counts=torch.from_numpy(
+            np.concatenate(unique_count_blocks, axis=0)
+        ),
+        world_row_indexes=torch.from_numpy(np.concatenate(row_index_blocks, axis=0)),
+        active_card_indexes=torch.tensor(active_columns, dtype=torch.int64),
+        card_count=len(names),
         log_p0=torch.from_numpy(np.concatenate(log_p0_blocks, axis=0)),
         world_batch=torch.from_numpy(
             np.repeat(np.arange(len(inputs), dtype=np.int64), np.diff(offsets))
@@ -572,9 +618,15 @@ class ExactWorldBeliefModel(nn.Module):
 
     def correction_logits(self, batch: PackedBeliefBatch) -> torch.Tensor:
         device = next(self.parameters()).device
-        counts = batch.world_counts.to(device=device)
         world_batch = batch.world_batch.to(device=device)
-        candidates = self.candidate_encoder(counts)
+        first = self.candidate_encoder[0]
+        assert isinstance(first, nn.Linear)
+        active = batch.active_card_indexes.to(device=device)
+        unique_counts = batch.unique_world_counts.to(device=device)
+        unique_candidates = F.linear(unique_counts, first.weight[:, active], first.bias)
+        for layer in self.candidate_encoder[1:]:
+            unique_candidates = layer(unique_candidates)
+        candidates = unique_candidates[batch.world_row_indexes.to(device=device)]
         decision_count = int(batch.offsets.numel() - 1)
         contexts = torch.zeros(
             (decision_count, candidates.shape[-1]),
@@ -705,6 +757,11 @@ def _population_metrics(
         raise BeliefError("population calibration bins must be positive")
     values = log_probabilities.detach().cpu().to(torch.float64).numpy()
     names = tuple(name for _, name in _card_vocabulary(schema))
+    active_col_by_name = {
+        names[int(card_index)]: col
+        for col, card_index in enumerate(batch.active_card_indexes.tolist())
+    }
+    unique_counts = batch.unique_world_counts.numpy()
     predictions: list[float] = []
     outcomes: list[float] = []
     nlls: list[float] = []
@@ -742,13 +799,19 @@ def _population_metrics(
         coverage_90.append(float(target in credible_90))
         credible_90_sizes.append(float(len(credible_90)))
 
-        counts = batch.world_counts[lower:upper].numpy()
+        row_indexes = batch.world_row_indexes[lower:upper].numpy()
+        counts = unique_counts[row_indexes]
         active_names = {name for name, _ in example.world_space.pool}
-        for card_index, name in enumerate(names):
+        for name in names:
             if name not in active_names:
                 continue
-            predictions.append(float(probabilities[counts[:, card_index] > 0].sum()))
-            outcomes.append(float(counts[target, card_index] > 0))
+            col = active_col_by_name.get(name)
+            if col is None:
+                predictions.append(0.0)
+                outcomes.append(0.0)
+                continue
+            predictions.append(float(probabilities[counts[:, col] > 0].sum()))
+            outcomes.append(float(counts[target, col] > 0))
     predicted = np.asarray(predictions, dtype=np.float64)
     observed = np.asarray(outcomes, dtype=np.float64)
     calibration_error = 0.0
@@ -806,7 +869,7 @@ def compare_population_to_p0(
             schema,
             calibration_bins=calibration_bins,
         ),
-        candidate_worlds=int(batch.world_counts.shape[0]),
+        candidate_worlds=int(batch.offsets[-1].item()),
     )
 
 

@@ -585,7 +585,7 @@ impl Projection<'_> {
                 let text = effect_program(&[Effect::NameAndExileFromTargetPlayer {
                     player: player.clone(),
                     count: *count,
-                    artifact_only: scope.artifact_only,
+                    artifact_only: scope.artifact_only(),
                 }])?;
                 let span = self.instruction_span(node, text);
                 if let Some(target) = self.game.selected_player(player, frame) {

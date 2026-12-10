@@ -1,0 +1,53 @@
+[
+  {
+    "key": "m3c.disa_the_restless",
+    "scryfall_id": "c976edeb-0fa1-4647-a16c-870d8a3c30c6",
+    "name": "Disa the Restless",
+    "mana_cost": "{2}{B}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scout"],
+    "power": 5,
+    "toughness": 6,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "PutIntoGraveyard",
+            "whose": "You",
+            "predicate": {
+              "card_types_any": [
+                "Artifact",
+                "Battle",
+                "Creature",
+                "Enchantment",
+                "Land",
+                "Planeswalker"
+              ],
+              "subtype": "Lhurgoyf"
+            },
+            "except_from": "Battlefield"
+          },
+          "program": [{"effect": "Move", "what": "Triggering", "to": "Battlefield"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "to": "AnyPlayer",
+            "per": "Batch"
+          },
+          "program": [{"effect": "CreateToken", "token": "token.tarmogoyf", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever a Lhurgoyf permanent card is put into your graveyard from anywhere other than the battlefield, put it onto the battlefield.\nWhenever one or more creatures you control deal combat damage to a player, create a Tarmogoyf token."
+  }
+]

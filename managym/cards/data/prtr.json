@@ -1,0 +1,20 @@
+[
+  {
+    "key": "prtr.dryad_militant",
+    "scryfall_id": "d88f8449-748f-4843-b4a2-480f6ebd384d",
+    "name": "Dryad Militant",
+    "mana_cost": "{G/W}",
+    "types": ["Creature"],
+    "subtypes": ["Dryad", "Soldier"],
+    "power": 2,
+    "toughness": 1,
+    "replacement_effects": [
+      {
+        "replace": "GraveyardInstead",
+        "what": {"Matching": {"predicate": {"card_types_any": ["Instant", "Sorcery"]}}},
+        "to": "Exile"
+      }
+    ],
+    "text_box": "({G/W} can be paid with either {G} or {W}.)\nIf an instant or sorcery card would be put into a graveyard from anywhere, exile it instead."
+  }
+]

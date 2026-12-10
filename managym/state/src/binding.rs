@@ -8,14 +8,14 @@ use crate::{
     zone::ZoneType,
 };
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct ZoneSelection {
     pub owner: PlayerId,
     pub zone: ZoneType,
     pub predicate: CardPredicate,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct ObjectBinding {
     #[serde(serialize_with = "crate::game_object::exact")]
     pub object: ObjectId,

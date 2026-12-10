@@ -7,7 +7,19 @@ use super::{
 
 /// Counter kinds the engine knows (CR 122). A new kind is one variant here.
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 #[serde(rename_all = "snake_case")]
 pub enum CounterKind {
@@ -322,7 +334,7 @@ impl serde::Serialize for Counters {
 /// Casting choices retained by the permanent a spell becomes (CR 400.7d).
 /// A spell copy keeps kicker and X but paid nothing. A cast for zero has
 /// an empty payment receipt.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, crate::walk::Walk)]
 pub struct SpellEntry {
     pub kicked: bool,
     pub x: u8,
@@ -330,6 +342,17 @@ pub struct SpellEntry {
     /// Where the spell was cast from, kept after it resolves (CR 400.7d).
     /// `None` for a spell copy.
     pub cast_from: Option<crate::zone::ZoneType>,
+    /// The keyword whose cost paid for the cast (CR 118.9). A spell copy was
+    /// never cast and keeps no payment, but still copies this choice
+    /// (CR 707.10, 702.74a).
+    pub cast_keyword: Option<crate::permission::PlayKeyword>,
+}
+
+impl SpellEntry {
+    /// Whether the spell was cast, or copied from a spell cast, with `keyword`.
+    pub fn was_cast_with(&self, keyword: crate::permission::PlayKeyword) -> bool {
+        self.cast_keyword == Some(keyword)
+    }
 }
 
 // Keep the field names and order used by recorded game digests.
@@ -359,11 +382,17 @@ fn serialize_spell_entry<S: serde::Serializer>(
     {
         map.serialize_entry("cast_from", &zone)?;
     }
+    // A cast spell's keyword is already inside `cast_spent`.
+    if entry.payment.is_none() {
+        if let Some(keyword) = entry.cast_keyword {
+            map.serialize_entry("copied_cast_keyword", &keyword)?;
+        }
+    }
     map.end()
 }
 
 /// The answer belonging to this battlefield incarnation (CR 614.12a).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, crate::walk::Walk)]
 pub enum EntryChoice {
     Color(crate::mana::Color),
     CreatureType(String),
@@ -387,7 +416,9 @@ pub enum EntryChoice {
 }
 
 /// Whether a number is odd or even (CR 107.1b).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, crate::walk::Walk,
+)]
 pub enum Parity {
     Odd,
     Even,
@@ -506,7 +537,85 @@ impl serde::Serialize for PermanentDamageHistory {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+/// Designations a permanent carries until it leaves the battlefield
+/// (CR 400.7): never copiable, never layered.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PermanentDesignations(u8);
+
+/// A designation a permanent can carry (CR 701.60, 701.64, 723.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Designation {
+    Harnessed,
+    Suspected,
+    Prepared,
+}
+
+impl Designation {
+    /// Every designation, in the order projections list them.
+    pub const ALL: [Designation; 3] = [
+        Designation::Harnessed,
+        Designation::Suspected,
+        Designation::Prepared,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Designation::Harnessed => "harnessed",
+            Designation::Suspected => "suspected",
+            Designation::Prepared => "prepared",
+        }
+    }
+
+    fn bit(self) -> u8 {
+        1 << self as u8
+    }
+}
+
+impl PermanentDesignations {
+    pub fn has(self, designation: Designation) -> bool {
+        self.0 & designation.bit() != 0
+    }
+
+    /// Returns whether the designation changed.
+    pub fn set(&mut self, designation: Designation, on: bool) -> bool {
+        let before = self.0;
+        if on {
+            self.0 |= designation.bit();
+        } else {
+            self.0 &= !designation.bit();
+        }
+        before != self.0
+    }
+
+    pub fn iter(self) -> impl Iterator<Item = Designation> {
+        Designation::ALL
+            .into_iter()
+            .filter(move |designation| self.has(*designation))
+    }
+
+    pub fn bits(self) -> u8 {
+        self.0
+    }
+}
+
+impl serde::Serialize for PermanentDesignations {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(None)?;
+        for designation in self.iter() {
+            map.serialize_entry(designation.name(), &true)?;
+        }
+        map.end()
+    }
+}
+
+impl crate::walk::Walk for PermanentDesignations {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct Permanent {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub chosen: Option<std::sync::Arc<EntryChoice>>,
@@ -527,6 +636,23 @@ pub struct Permanent {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub control_differs_from_entry: bool,
     pub tapped: bool,
+    /// Phased out (CR 110.5, 702.26): a status like `tapped`, ended by
+    /// phasing in. The game treats the permanent as though it doesn't exist.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub phased_out: bool,
+    #[serde(flatten)]
+    pub designations: PermanentDesignations,
+    /// Class level (CR 716.2a); `0` is the initial level 1.
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub class_level: u8,
+    /// Mode indices chosen by "choose one that hasn't been chosen" triggers
+    /// (bitmask, `0..8`); kept until the permanent leaves.
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub chosen_modes: u8,
+    /// Mode indices chosen by "hasn't been chosen this turn" triggers; turn
+    /// history like `activated_this_turn`, cleared in cleanup.
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub chosen_modes_this_turn: u8,
     pub summoning_sick: bool,
     pub damage: i32,
     /// Whether a source with deathtouch dealt damage since the last SBA check
@@ -675,6 +801,11 @@ impl Permanent {
             controller: object.owner,
             control_differs_from_entry: false,
             tapped: false,
+            phased_out: false,
+            designations: PermanentDesignations::default(),
+            class_level: 0,
+            chosen_modes: 0,
+            chosen_modes_this_turn: 0,
             // CR 302.6: control since the turn began, whatever the
             // permanent is now; `permanent_can_tap` reads whether it is a
             // creature without haste when that matters.
@@ -747,6 +878,58 @@ impl Permanent {
         self.damage_history.clear_turn();
         self.activated_this_turn.clear();
         self.loyalty_activated_this_turn = false;
+        self.chosen_modes_this_turn = 0;
+    }
+
+    pub fn is_phased_out(&self) -> bool {
+        self.phased_out
+    }
+
+    /// Returns whether the status changed.
+    pub fn set_phased_out(&mut self, phased_out: bool) -> bool {
+        std::mem::replace(&mut self.phased_out, phased_out) != phased_out
+    }
+
+    pub fn has_designation(&self, designation: Designation) -> bool {
+        self.designations.has(designation)
+    }
+
+    /// Returns whether the designation changed.
+    pub fn set_designation(&mut self, designation: Designation, on: bool) -> bool {
+        self.designations.set(designation, on)
+    }
+
+    pub fn class_level(&self) -> u8 {
+        self.class_level.max(1)
+    }
+
+    /// Levels only go up. Returns whether it changed.
+    pub fn set_class_level(&mut self, level: u8) -> bool {
+        if level > self.class_level() {
+            self.class_level = level;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn has_chosen_mode(&self, mode: usize) -> bool {
+        mode < 8 && (self.chosen_modes | self.chosen_modes_this_turn) & (1 << mode) != 0
+    }
+
+    pub fn record_chosen_mode(&mut self, mode: usize, this_turn: bool) {
+        debug_assert!(mode < 8);
+        let bit = 1u8 << (mode & 7);
+        if this_turn {
+            self.chosen_modes_this_turn |= bit;
+        } else {
+            self.chosen_modes |= bit;
+        }
+    }
+
+    pub fn chosen_mode_indices(&self) -> impl Iterator<Item = usize> {
+        let mask = self.chosen_modes | self.chosen_modes_this_turn;
+        (0..8).filter(move |mode| mask & (1 << mode) != 0)
     }
 }
 
@@ -759,4 +942,45 @@ pub struct ActivationLimits {
     pub extra_power_up: u8,
     /// Power-up abilities can't be activated at all.
     pub power_up_barred: bool,
+}
+
+impl crate::walk::Walk for PermanentDamageHistory {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+    }
+}
+
+impl crate::walk::Walk for Counters {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+        for (kind, count) in self.iter() {
+            kind.walk(v);
+            count.walk(v);
+        }
+    }
+}
+
+#[cfg(test)]
+mod designation_tests {
+    use super::*;
+
+    #[test]
+    fn designations_list_names_in_bit_order_and_serialize_only_when_set() {
+        let mut designations = PermanentDesignations::default();
+        assert_eq!(serde_json::to_string(&designations).unwrap(), "{}");
+        assert!(designations.set(Designation::Prepared, true));
+        assert!(!designations.set(Designation::Prepared, true));
+        assert!(designations.set(Designation::Harnessed, true));
+        assert_eq!(
+            designations
+                .iter()
+                .map(Designation::name)
+                .collect::<Vec<_>>(),
+            ["harnessed", "prepared"]
+        );
+        assert_eq!(
+            serde_json::to_string(&designations).unwrap(),
+            r#"{"harnessed":true,"prepared":true}"#
+        );
+    }
 }

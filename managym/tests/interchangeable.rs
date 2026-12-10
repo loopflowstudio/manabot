@@ -361,6 +361,7 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
         x: 0,
         payment: Some(Default::default()),
         cast_from: None,
+        cast_keyword: None,
     });
     let mut receipt_b = managym::state::payment::PaymentReceipt::default();
     receipt_b.pay_life(2);
@@ -369,6 +370,7 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
         x: 0,
         payment: Some(receipt_b),
         cast_from: None,
+        cast_keyword: None,
     });
     entry_game.state.permanents[p0]
         .as_mut()
@@ -389,6 +391,7 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
         x: 0,
         payment: Some(Default::default()),
         cast_from: None,
+        cast_keyword: None,
     }));
     assert!(!entry_game.interchangeable(o0, o1));
 }
@@ -708,6 +711,7 @@ fn graveyard_activations_fold_only_when_readable_history_matches() {
             .state
             .turn
             .graveyard_arrivals
+            .make_mut()
             .iter_mut()
             .find(|(object, _)| *object == discarded)
             .unwrap();
@@ -1881,7 +1885,7 @@ fn declare_blockers_folds_identical_attackers_and_declined_blockers() {
         .state
         .turn
         .attacks_this_turn
-        .retain(|&(obj, _)| obj != first_obj);
+        .retain(|(obj, _)| *obj != first_obj);
     let other_attacker = mixed.state.combat.as_ref().unwrap().attack_targets[1].0;
     let other_obj = mixed.permanent_object(other_attacker).unwrap();
     assert!(mixed.interchangeable(first_obj, other_obj));
@@ -2998,4 +3002,76 @@ fn granted_source_history_reader_distinguishes_combat_damage() {
 
     game.state[grantor].statics.clear();
     assert!(game.interchangeable(left, right));
+}
+
+/// Twelve opponent tokens that differ only by `+1/+1` counters, with every
+/// duplicate beyond index 8, fold exactly as pairwise `interchangeable` says:
+/// first appearance survives and each alias is interchangeable with its rep.
+#[test]
+fn many_targets_with_distinct_counters_fold_like_the_pairwise_predicate() {
+    let entries = [("Mountain", 24), ("Lightning Bolt", 16)];
+    let mut game = position(&["Mountain", "Mountain"], &entries, "Lightning Bolt");
+    let opponent = PlayerId(1);
+    let counts = [0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 8, 8];
+    let mut tokens = Vec::new();
+    for &count in &counts {
+        let id = game.create_token("token.ally", opponent).unwrap();
+        if count > 0 {
+            game.state.permanents[id]
+                .as_mut()
+                .unwrap()
+                .change_counters(CounterKind::PlusOnePlusOne, count);
+        }
+        tokens.push(game.permanent_object(id).unwrap());
+    }
+    game.scenario_refresh_priority().unwrap();
+    cast_first(&mut game);
+    assert_eq!(
+        game.action_space().unwrap().kind,
+        ActionSpaceKind::ChooseTarget
+    );
+
+    let surviving: Vec<(usize, ObjectId)> = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .enumerate()
+        .filter_map(|(i, a)| match *a {
+            Action::ChooseTarget {
+                target: Target::Permanent(perm),
+                ..
+            } => game
+                .permanent_object(perm)
+                .filter(|o| tokens.contains(o))
+                .map(|o| (i, o)),
+            _ => None,
+        })
+        .collect();
+
+    // Brute-force classes: first appearance in emission order represents.
+    let mut reps: Vec<ObjectId> = Vec::new();
+    for &token in &tokens {
+        if !reps.iter().any(|&rep| game.interchangeable(rep, token)) {
+            reps.push(token);
+        }
+    }
+    assert_eq!(reps.len(), 9);
+    let surviving_objects: Vec<ObjectId> = surviving.iter().map(|&(_, o)| o).collect();
+    assert_eq!(surviving_objects.len(), reps.len());
+    for rep in &reps {
+        assert!(surviving_objects.contains(rep));
+    }
+
+    let aliases = game.action_aliases();
+    assert_eq!(aliases.len(), tokens.len() - reps.len());
+    for &(index, alias) in aliases {
+        let rep = surviving
+            .iter()
+            .find(|&&(i, _)| i == index)
+            .map(|&(_, o)| o)
+            .unwrap();
+        assert!(game.interchangeable(rep, alias));
+        assert!(tokens.iter().position(|&t| t == rep) < tokens.iter().position(|&t| t == alias));
+    }
 }

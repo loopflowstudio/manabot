@@ -299,7 +299,7 @@ impl Game {
                         )
                         .is_some()
                 };
-                let reads = self.with_layer_board(|board| board.arithmetic.reads.graveyard);
+                let reads = self.with_layer_board(|board| board.arithmetic.reads().graveyard);
                 let mut answers = FastHashMap::default();
                 candidates = reads
                     .payment_keys(self, &candidates)

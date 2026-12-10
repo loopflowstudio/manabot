@@ -318,9 +318,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         flow::{
             cast_permission::PlayRoute,
             event::GameEvent,
-            game::{AlternativeCost, CastChoices, HybridAnnouncement},
+            game::{CastAlternative, CastChoiceStep, CastChoices, HybridAnnouncement},
             payment::{CostComponent, Help},
-            proposed_event::{CounterProvenance, EventBinding, EventCause},
+            proposed_event::{CandidateEffect, CounterProvenance, EventBinding, EventCause},
             turn::{AdditionalCombat, Bending},
         },
         state::{
@@ -370,6 +370,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     let tap = || TapCost {
         predicate: creature(),
         count: 1,
+        another: true,
     };
     let sacrifice = || SacrificeCost {
         count: 2,
@@ -418,6 +419,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Color,
         CreatureType,
         CardName,
+        NonlandCardName,
         NoncreatureCardType,
         BasicLandType,
         Opponent,
@@ -443,13 +445,14 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &StaticAbility::HexproofFrom(SourceQuality::Everything));
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
     witnesses!(out, StateBasedAction; ZeroLoyalty, LegendRule);
-    witnesses!(out, AlternativeCost; Free, Permission, Cleave, WebSlinging(0), Sneak, AlternativeMana, ExileFromHand, Warp);
+    witnesses!(out, CastAlternative; Free, Permission, Warp, Cleave, Cost(0));
+    witnesses!(out, CastChoiceStep; Alternative(0), Additional);
     witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, Cleaved);
     witnesses!(out, ZoneType; Library, Hand, Battlefield, Graveyard, Stack, Exile, Command);
-    witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld, Blighted);
+    witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld, Blighted, Exerted);
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
-        Forage, Saddle, Station, GraveyardExile, Teamwork, WebSlinging,
+        Forage, Saddle, Station, GraveyardExile, Teamwork, LinkedExile,
     );
     witnesses!(out, Bending; Water, Earth, Fire, Air);
     witnesses!(out, TurnCount;
@@ -587,7 +590,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Normal, OwnManaCost, WithoutPayingManaCost, Mana(ManaCost::parse("{1}")),
         Sneak(Some(ManaCost::parse("{1}"))), WaterbendManaValue, Foretell, PayLifeManaValue,
     );
-    witnesses!(out, LeaveStack; Normal, Exile, ExileInsteadOfGraveyard, AdventureExile);
+    witnesses!(out, LeaveStack; Normal, Exile, ExileInsteadOfGraveyard);
+    register_rules(out, &CandidateEffect::AdventureExile);
     witnesses!(out, ManaSpending; AnyColor, AnyType);
     witnesses!(out, CreatureTypes;
         Listed(vec!["Wizard".into()]),
@@ -648,7 +652,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Discard,
         AnyOf(vec![vec![CostComponent::Life(1)]]),
         Exile { what: this.clone() },
-        Behold(creature()),
+        Behold { predicate: creature(), remaining: 1, exile: false },
         Blight(1),
         Reveal(predicate()),
         DiscardMatching(predicate()),
@@ -686,15 +690,18 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Discard,
         DiscardMatching(predicate()),
         Reveal(creature()),
+        ExileFromHand(predicate()),
         Forage,
         All(vec![PaymentCost::Life(1)]),
         AnyOf(vec![PaymentCost::Life(1)]),
         Sacrifice(sacrifice()),
+        SacrificeX(sacrifice()),
+        ExileFromGraveyardX { predicate: creature() },
         ReturnToHand(sacrifice()),
         RemoveCounters { from: this.clone(), kind: Some(counter), count: 1 },
         RemoveCountersX { kind: counter },
         Exile { what: this.clone() },
-        Behold(creature()),
+        Behold { predicate: creature(), count: 1, exile: false },
         Blight(1),
         Object { what: this, how: How::Tapped },
         Tap(tap(), toward),
@@ -731,15 +738,16 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         SetTypes { types: vec![CardType::Creature], subtypes: vec!["Wizard".into()] },
         SetColors(Default::default()),
         AddColors(Default::default()),
+        SetChosenColor,
         GrantActivated(activated()),
         GrantTriggered(triggered()),
         GrantStatic(static_ability()),
         LoyaltyAtInstantSpeed(predicate()),
         CantCast(predicate()),
+        SpendAnyManaToCast(predicate()),
         SpellCost(CostModification::increase(CostSubject::spells(creature()), 1).into()),
         NextSpellCost(CostModification::reduce(CostSubject::spells(creature()), 1).into()),
         Restriction(Restriction::CantBeBlocked),
-        ClassLevel(2),
         Replacement(Box::new(ReplacementEffect::ModifyDamage {
             source: DamageSource::This,
             recipient: DamageRecipient::This,
@@ -749,22 +757,23 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         // Other modifications are projected as fact rows or their own fields.
         ; omit Copy, StateBasedActionDoesntApply, SetCreatureTypes, SwitchPt, AddSubtypes,
             BecomeCreature, Nonlegendary, Legendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
-            Firebending, SetBasePt, ModifyPt, Saddled, Harnessed, Suspected, LoseKeywords,
+            Firebending, SetBasePt, ModifyPt, Saddled, LoseKeywords,
             ExileIfWouldLeave, KeepUnspentMana,
             MaxHandSize, DamageCantBePrevented, NothingCanBeCountered, EachCreatureAttacksAndAvoidsController,
             AdditionalLandPlay,
             NextCreatureCastFlash, NextSpellFree, CombatRule, CantBeBlockedBy,
             SkipsCombatPhasesNextTurn, LifeTotalCantChange,
             CantActivatePowerUp, CantGainLife, CastOnlyFromHand, CantCastOrActivateNonmana,
+            FirstCoinFlipWins, ReuseExhaustOnceEachTurn, ExtraPowerUpActivation,
+            SeesOpponentsHands, PayLifeForMana,
             CantLoseAndOpponentsCantWin,
-            ProtectionFromEverything, ProtectionFromOpponents, LoseLandTypes, Hexproof, PhasedOut, Control, ModeChosen, Prepared,
+            ProtectionFromEverything, ProtectionFromOpponents, LoseLandTypes, Hexproof, Control,
             HasAbilitiesOfSource, AllCreatureTypes,
     );
     witnesses!(out, ReplacementEffect;
         AsEntersChoose {
             kind: EntryChoiceKind::Color, look_at_opponent_hand: true,
         },
-        AdventureExile,
         ExileIfWouldDie {
             whose,
             predicate: creature(),
@@ -821,8 +830,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             from_prepared: true,
             flash_surcharge: true,
             kicked: true,
-            alternative: Some(AlternativeCost::WebSlinging(1)),
+            alternative: Some(CastAlternative::Cost(1)),
             x: 1,
+            replicate: 1,
             additional_cost: Some(0),
             tiered_mode: Some(0),
             hybrid: Some(hybrid),
@@ -956,7 +966,6 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
     let mut add = |kind, name: &str| out.push(runtime_token(kind, name));
     add(TokenKind::Variant, "EventBinding::SacrificedBy");
     add(TokenKind::Field, "mode");
-    add(TokenKind::Structure, "/Modification::ModeChosen");
     add(TokenKind::Text, "entry type");
     // Older catalogs included closing keys even for unit variants.
     for (owner, variants) in [
@@ -993,6 +1002,7 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
                 "Returned",
                 "Beheld",
                 "Blighted",
+                "Exerted",
             ][..],
         ),
         (
@@ -1011,14 +1021,10 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
                 "Station",
                 "GraveyardExile",
                 "Teamwork",
-                "WebSlinging",
             ][..],
         ),
         ("ManaExpiry", &["Step", "EndOfCombat", "EndOfTurn"][..]),
-        (
-            "LeaveStack",
-            &["Exile", "ExileInsteadOfGraveyard", "AdventureExile"][..],
-        ),
+        ("LeaveStack", &["Exile", "ExileInsteadOfGraveyard"][..]),
     ] {
         for variant in variants {
             add(TokenKind::Structure, &format!("/{owner}::{variant}"));

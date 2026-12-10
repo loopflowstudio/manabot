@@ -1,3 +1,4 @@
 {"id":"14ef4815-3dfe-47b3-ad81-1506925280d3","set":"mpr","layout":"token","name":"Spirit","type_line":"Token Creature — Spirit","mana_cost":"","colors":["W"],"power":"1","toughness":"1","oracle_text":"Flying","keywords":["Flying"]}
 {"id":"61587ac5-0cfe-4e5d-baa2-c9a458e40474","set":"mpr","layout":"token","name":"Saproling","type_line":"Token Creature — Saproling","mana_cost":"","colors":["G"],"power":"1","toughness":"1","oracle_text":"","keywords":[]}
 {"id":"ce45e037-5efb-4735-afee-12d7dc3127d1","set":"mpr","layout":"token","name":"Beast","type_line":"Token Creature — Beast","mana_cost":"","colors":["G"],"power":"4","toughness":"4","oracle_text":"","keywords":[]}
+{"id":"540a3b26-ca61-46c6-9e75-981cae435b2e","set":"mpr","layout":"token","name":"Elephant","type_line":"Token Creature — Elephant","mana_cost":"","colors":["G"],"power":"3","toughness":"3","oracle_text":"","keywords":[]}

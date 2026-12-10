@@ -1154,7 +1154,13 @@ impl Game {
                         frame.waterbend = payment.waterbends();
                         self.project_payment_cost(&mut frame, *player, payment.mana().0);
                     }
-                    CostComponent::Behold(_) => frame.decision = obligation::BEHOLD,
+                    // Several beholds show how many picks are still owed.
+                    CostComponent::Behold { remaining, .. } => {
+                        frame.decision = obligation::BEHOLD;
+                        if *remaining > 1 {
+                            frame.mode = Some(usize::from(*remaining));
+                        }
+                    }
                     CostComponent::Blight(_) => {}
                     // A cost of several taps shows how many are still owed.
                     CostComponent::Tap(cost, _)
@@ -1218,7 +1224,7 @@ impl Game {
             } => {
                 frame.decision = obligation::ANNOUNCE_HYBRID;
                 frame.source = self.object_reference(*object, viewer);
-                frame.kicked = cast.marks_kicked();
+                frame.kicked = cast.kicked;
                 frame.spell_profile = spell_profile_code(cast.profile);
                 frame.x = i32::from(cast.x);
                 let hybrid = cast.hybrid.unwrap_or_default();
@@ -1917,7 +1923,7 @@ mod tests {
                 scope: crate::cards::names::NameScope {
                     start: 0,
                     end: 5,
-                    artifact_only: false,
+                    filter: crate::cards::names::NameFilter::Any,
                 },
                 bid: None,
             },

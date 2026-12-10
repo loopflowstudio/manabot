@@ -1,0 +1,19 @@
+[
+  {
+    "key": "wth.fervor",
+    "scryfall_id": "b4df70ea-2b6b-4e25-a564-655989ef16fa",
+    "name": "Fervor",
+    "mana_cost": "{2}{R}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "keywords": ["haste"]
+      }
+    ],
+    "text_box": "Creatures you control have haste. (They can attack and {T} as soon as they come under your control.)"
+  }
+]

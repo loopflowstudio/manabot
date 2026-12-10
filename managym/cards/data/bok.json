@@ -1,0 +1,90 @@
+[
+  {
+    "key": "bok.orb_of_dreams",
+    "scryfall_id": "5fbe52a3-f85e-4b3a-a345-413b64d69c49",
+    "name": "Orb of Dreams",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "replacement_effects": [{"replace": "EntersTapped", "on": {"Matching": {}}}],
+    "text_box": "Permanents enter tapped."
+  },
+  {
+    "key": "bok.umezawas_jitte",
+    "scryfall_id": "3b6e5956-f795-451b-bb24-56462d1ced27",
+    "notes": [
+      "\"Remove a charge counter from this: Choose one\" is three abilities sharing the counter cost; the mode is the ability the player activates (CR 700.2)."
+    ],
+    "name": "Umezawa's Jitte",
+    "mana_cost": "{2}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "DealsCombatDamage", "subject": "Attached", "per": "Object"},
+          "program": [{"effect": "PutCounters", "on": "This", "kind": "charge", "amount": 2}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "RemoveCounters", "from": "This", "kind": "charge", "count": 1}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Attached",
+            "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "RemoveCounters", "from": "This", "kind": "charge", "count": 1}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+                "modification": {"ModifyPt": {"power": -1, "toughness": -1}},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "RemoveCounters", "from": "This", "kind": "charge", "count": 1}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "GainLife", "amount": 2}]
+      },
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever equipped creature deals combat damage, put two charge counters on Umezawa's Jitte.\nRemove a charge counter from Umezawa's Jitte: Choose one —\n• Equipped creature gets +2/+2 until end of turn.\n• Target creature gets -1/-1 until end of turn.\n• You gain 2 life.\nEquip {2}"
+  }
+]

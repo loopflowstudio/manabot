@@ -1,0 +1,296 @@
+[
+  {
+    "key": "m12.adaptive_automaton",
+    "scryfall_id": "79e42ead-df6e-4181-ae2b-a2abfc3f1d7c",
+    "name": "Adaptive Automaton",
+    "mana_cost": "{3}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 2,
+    "toughness": 2,
+    "statics": [
+      "HasChosenCreatureType",
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"source_relation": "ChosenSubtype", "card_type": "Creature"},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "CreatureType"}],
+    "text_box": "As this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.\nOther creatures you control of the chosen type get +1/+1."
+  },
+  {
+    "key": "m12.angelic_destiny",
+    "scryfall_id": "a0cd7438-fde2-4e26-9c34-52c476a971e9",
+    "name": "Angelic Destiny",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "targeting": [
+      {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "min": 1, "max": 1}
+    ],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "Attached"},
+          "program": [{"effect": "Move", "what": "This", "to": "Hand"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 4, "toughness": 4}},
+          {"AddKeywords": ["flying", "first_strike"]},
+          {"AddSubtypes": ["Angel"]}
+        ]
+      }
+    ],
+    "text_box": "Enchant creature\nEnchanted creature gets +4/+4, has flying and first strike, and is an Angel in addition to its other types.\nWhen enchanted creature dies, return this card to its owner's hand."
+  },
+  {
+    "key": "m12.garruks_horde",
+    "scryfall_id": "563c6959-9131-40a6-97ec-12baf6fb7ca0",
+    "name": "Garruk's Horde",
+    "mana_cost": "{5}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 7,
+    "toughness": 7,
+    "keywords": ["trample"],
+    "statics": [
+      "RevealLibraryTop",
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "LibraryTop", "owner": "You"},
+        "who": "You",
+        "terms": {"predicate": {"card_type": "Creature"}}
+      }
+    ],
+    "text_box": "Trample\nPlay with the top card of your library revealed.\nYou may cast creature spells from the top of your library. (Do this only any time you could cast that creature spell. You still pay the spell's costs.)"
+  },
+  {
+    "key": "m12.jade_mage",
+    "scryfall_id": "32d6c8d3-04a1-4b35-b7d1-18bed82beaf4",
+    "name": "Jade Mage",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Shaman"],
+    "power": 2,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{G}",
+        "effects": [{"effect": "CreateToken", "token": "token.saproling", "count": 1}]
+      }
+    ],
+    "text_box": "{2}{G}: Create a 1/1 green Saproling creature token."
+  },
+  {
+    "key": "m12.master_thief",
+    "scryfall_id": "77c273d3-ef0f-40c6-baf5-e39279d10509",
+    "name": "Master Thief",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "GainControl",
+              "player": "You",
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"},
+              "duration": "WhileYouControlSource"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, gain control of target artifact for as long as you control this creature."
+  },
+  {
+    "key": "m12.rune_scarred_demon",
+    "scryfall_id": "509e0f81-0591-4b28-978e-a2f1c46b7427",
+    "name": "Rune-Scarred Demon",
+    "mana_cost": "{5}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Demon"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, search your library for a card, put it into your hand, then shuffle."
+  },
+  {
+    "key": "m12.rusted_sentinel",
+    "scryfall_id": "cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4",
+    "name": "Rusted Sentinel",
+    "mana_cost": "{4}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Golem"],
+    "power": 3,
+    "toughness": 4,
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This creature enters tapped."
+  },
+  {
+    "key": "m12.sorin_s_thirst",
+    "scryfall_id": "1f14a435-811d-4057-93a9-ce74aa852a09",
+    "name": "Sorin's Thirst",
+    "mana_cost": "{B}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 2,
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {"effect": "GainLife", "amount": 2}
+    ],
+    "text_box": "Sorin's Thirst deals 2 damage to target creature and you gain 2 life."
+  },
+  {
+    "key": "m12.sundial_of_the_infinite",
+    "scryfall_id": "36d3da9c-cb7a-4cea-b6e6-6722bd16c73c",
+    "name": "Sundial of the Infinite",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "restrictions": {"own_turn_only": true},
+        "effects": ["EndTheTurn"]
+      }
+    ],
+    "text_box": "{1}, {T}: End the turn. Activate only during your turn. (Exile all spells and abilities from the stack. Discard down to your maximum hand size. Damage wears off, and \"this turn\" and \"until end of turn\" effects end.)"
+  },
+  {
+    "key": "m12.swiftfoot_boots",
+    "scryfall_id": "8b82753b-284c-44ba-9d48-d28913f02a5f",
+    "name": "Swiftfoot Boots",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"AddKeywords": ["haste", "hexproof"]}]
+      }
+    ],
+    "text_box": "Equipped creature has hexproof and haste. (It can't be the target of spells or abilities your opponents control. It can attack and {T} no matter when it came under your control.)\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
+    "key": "m12.visions_of_beyond",
+    "scryfall_id": "75657d26-b0f8-4892-8684-533c103c921d",
+    "notes": ["The condition is read once, before any card is drawn."],
+    "name": "Visions of Beyond",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {"if": "AnyGraveyardAtLeast", "count": 20},
+        "then": [{"effect": "DrawCards", "count": 3}],
+        "otherwise": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Draw a card. If a graveyard has twenty or more cards in it, draw three cards instead."
+  },
+  {
+    "key": "m12.warstorm_surge",
+    "scryfall_id": "b16443df-52c6-4c9d-a7ff-89a37e593a0a",
+    "notes": ["The creature is the source of the damage, not this enchantment."],
+    "name": "Warstorm Surge",
+    "mana_cost": "{5}{R}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {"value": "Property", "of": "Triggering", "property": "Power"},
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              },
+              "by": "Triggering"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever a creature you control enters, it deals damage equal to its power to any target."
+  }
+]

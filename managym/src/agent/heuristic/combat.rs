@@ -765,7 +765,7 @@ fn returns_next_turn(board: &Board<'_>, p: &PermanentData) -> bool {
                     matches!(
                         e.modification.as_str(),
                         "DoesntUntap" | "CantBecomeUntapped"
-                    ) && e.duration != "EndOfTurn"
+                    ) && !matches!(e.duration.as_str(), "EndOfTurn" | "EndOfCombat")
                 })
                 && !attached_restriction(board, p.id, Restriction::DoesntUntap)
                 && !attached_restriction(board, p.id, Restriction::CantBecomeUntapped)))

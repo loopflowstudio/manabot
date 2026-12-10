@@ -41,7 +41,7 @@ fn tolarian_terror_reduces_the_adjusted_cost_to_no_less_than_blue() {
         play::{cast_card, castable},
     };
     use managym::state::{
-        ability::Condition, card::AdditionalCost, mana::ManaCost, player::ManaPayment,
+        ability::Condition, card::AlternativeCost, mana::ManaCost, player::ManaPayment,
     };
     let mut s = five_color_unfunded_setup(&[
         "Tolarian Terror",
@@ -72,11 +72,11 @@ fn tolarian_terror_reduces_the_adjusted_cost_to_no_less_than_blue() {
         .statics
         .push(CostModification::increase(CostSubject::spells(CardPredicate::creature()), 8).into());
     s.game_mut().state[terror]
-        .additional_costs
-        .push(AdditionalCost::AlternativeMana {
-            cost: ManaCost::parse("{1}{U}"),
-            condition: Condition::YourTurn,
-        });
+        .alternative_costs
+        .push(AlternativeCost::pay_mana(
+            ManaCost::parse("{1}{U}"),
+            Condition::YourTurn,
+        ));
     s.set_player_mana_pool(0, "1U");
     cast_card(&mut s, terror);
     assert_eq!(top_spell(&s).spent.total(), 2);

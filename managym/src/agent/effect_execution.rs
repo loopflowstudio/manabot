@@ -45,7 +45,7 @@ use crate::{
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
         permanent::EntryChoice,
-        stack_object::{CopiableSpell, SpellLki, StackObject},
+        stack_object::{CopiableSpell, Departed, SpellLki, StackObject},
     },
 };
 
@@ -554,7 +554,7 @@ impl<'a> Projection<'a> {
         }
     }
 
-    fn retained_target(&mut self, target: Target, departed: Option<&CopiableSpell>) {
+    fn retained_target(&mut self, target: Target, departed: Option<&Departed>) {
         match target {
             Target::Permanent(id) => {
                 if let Some(lki) = self.visible.game.departed_permanent_lki(id) {
@@ -572,8 +572,22 @@ impl<'a> Projection<'a> {
                     .filter(|_| self.first_object_read(object))
                 {
                     self.spell_lki(spell);
-                    if let Some(copy) = departed.filter(|copy| copy.spell.object == object) {
+                    if let Some(copy) = departed
+                        .and_then(Departed::spell)
+                        .filter(|copy| copy.spell.object == object)
+                    {
                         self.copiable_spell(copy);
+                    }
+                }
+            }
+            // A countered or resolved ability keeps its announced targets.
+            Target::StackAbility(_) => {
+                if let Some(Departed::Ability(ability)) = departed.filter(|copy| {
+                    matches!(copy, Departed::Ability(ability) if ability.as_target() == target)
+                }) {
+                    self.division(ability.targets(), ability.target_divisions());
+                    for target in ability.targets() {
+                        self.target("target", *target);
                     }
                 }
             }
@@ -1632,6 +1646,7 @@ pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribut
         How::Returned => "returned",
         How::Beheld => "beheld",
         How::Blighted => "blighted",
+        How::Exerted => "exerted",
     };
     let toward = match paid.toward {
         Toward::Printed => "",
@@ -1642,12 +1657,12 @@ pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribut
         Toward::Convoke => " to convoke",
         Toward::Improvise => " to improvise",
         Toward::Teamwork => " to teamwork",
-        Toward::WebSlinging => " to web-sling",
         Toward::Delve => " to delve",
         Toward::Bargain => " to bargain",
         Toward::Forage => " to forage",
         Toward::GraveyardExile => " from your graveyard",
         Toward::Station => " to station",
+        Toward::LinkedExile => " to be exiled with this",
     };
     let game = visible.game;
     let object = Projection::label(visible.reference(paid.object));
@@ -1927,7 +1942,7 @@ fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
             .context
             .filter(|_| game.stack_object_reads(object, ContextRead::TriggeringObject))
         {
-            out.retained_target(target, ability.departed_spell.as_deref());
+            out.retained_target(target, ability.departed.as_deref());
         }
     }
     if let StackObject::Spell(spell) = object {
@@ -1959,7 +1974,7 @@ fn project_pending_trigger(
         game.pending_trigger_rule(trigger)
             .is_some_and(|rule| rule.reads(ContextRead::TriggeringObject))
     }) {
-        out.retained_target(target, trigger.departed_spell.as_deref());
+        out.retained_target(target, trigger.departed.as_deref());
     }
 }
 
@@ -2008,8 +2023,7 @@ fn project_frame(
     if let Some(target) = effect.context {
         out.retained_target(
             target,
-            game.frame_departed_spell(effect)
-                .map(std::sync::Arc::as_ref),
+            game.frame_departed(effect).map(std::sync::Arc::as_ref),
         );
     }
     if let Some(attached) = effect.attached {
@@ -3373,7 +3387,7 @@ mod tests {
                 target_req_indices: Vec::new(),
                 target_divisions: Vec::new(),
                 context: None,
-                departed_spell: None,
+                departed: None,
                 player: None,
                 kicked: false,
                 x: 0,

@@ -1,0 +1,67 @@
+[
+  {
+    "key": "psal.frenzied_goblin",
+    "scryfall_id": "f786de73-98ff-4426-abca-dc789f6848ce",
+    "name": "Frenzied Goblin",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Berserker"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "OptionalPayment",
+                  "cost": {"Mana": "{R}"},
+                  "if_paid": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": {
+                        "select": "Target",
+                        "zones": ["Battlefield"],
+                        "card_type": "Creature"
+                      },
+                      "modification": {"Restriction": "CantBlock"},
+                      "duration": "EndOfTurn"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature attacks, you may pay {R}. If you do, target creature can't block this turn."
+  },
+  {
+    "key": "psal.three_dreams",
+    "scryfall_id": "ddd4bbfb-80c9-4bdd-86c6-96fba00d3d12",
+    "name": "Three Dreams",
+    "mana_cost": "{4}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"subtype": "Aura"},
+        "max": 3,
+        "distinct_names": true,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for up to three Aura cards with different names, reveal them, put them into your hand, then shuffle."
+  }
+]

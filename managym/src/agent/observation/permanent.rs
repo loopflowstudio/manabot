@@ -142,6 +142,16 @@ pub struct PermanentData<D: Detail> {
     pub exhausted_abilities: i32,
     /// Number of power-up activations on this permanent, including repeats.
     pub power_up_activations: u32,
+    /// Phased out (CR 110.5, 702.26): treated as though it doesn't exist.
+    pub phased_out: bool,
+    /// Designations it holds (CR 701.60 suspected, 701.64 harnessed, 723.3
+    /// prepared), by lowercase name; an open vocabulary.
+    pub designations: Vec<String>,
+    /// Class level (CR 716.2a); `0` means level 1 or not a Class.
+    pub class_level: u8,
+    /// Indices of the modes a modal trigger already chose on this permanent
+    /// and may not choose again.
+    pub chosen_modes: Vec<usize>,
     /// "Once each turn" abilities this object has used this turn: activated
     /// abilities, once-each-turn triggers that fired and "do this only once
     /// each turn" options taken.
@@ -196,9 +206,12 @@ pub struct PermanentData<D: Detail> {
     pub dealt_damage_this_turn: bool,
     pub entered_this_turn: bool,
     pub attacked_this_turn: bool,
-    /// It was cast with its additional cost paid (kicker, Sneak; CR 400.7d keeps
-    /// the choice on the permanent). Hidden while face down.
+    /// It was cast with an optional additional cost paid (kicker; CR 400.7d
+    /// keeps the choice on the permanent). Hidden while face down.
     pub kicked: bool,
+    /// The keyword whose alternative cost paid for the cast (`Sneak`).
+    /// Hidden while face down.
+    pub cast_with: Option<String>,
     /// Continuous effects on this permanent, in timestamp order; the
     /// effective values above already apply them.
     pub effects: D::Effects,

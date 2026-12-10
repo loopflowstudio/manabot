@@ -134,19 +134,13 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Ward(_)
         | StaticAbility::Vanishing(_)
         | StaticAbility::RevealLibraryTop
-        | StaticAbility::OpponentsRevealHands
         | StaticAbility::LookAtLibraryTop
-        | StaticAbility::SpendAnyManaToCast(_)
-        | StaticAbility::PayLifeForMana { .. }
         | StaticAbility::AttachedHas(_)
         | StaticAbility::AttachedSetsCharacteristics(_)
         | StaticAbility::KeywordGrant(_)
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
-        | StaticAbility::ReuseExhaustOnceEachTurn
-        | StaticAbility::ExtraPowerUpActivation
         | StaticAbility::ActivateAbilitiesAsThoughHaste(_)
-        | StaticAbility::FirstCoinFlipWins
         | StaticAbility::CombatRule { .. }
         | StaticAbility::AttackTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
@@ -155,7 +149,8 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::TriggeredGrant(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
-        | StaticAbility::SpellsHave { .. }
+        | StaticAbility::SpellsHaveAssist { .. }
+        | StaticAbility::SpellsHaveAlternative { .. }
         | StaticAbility::HasChosenCreatureType
         | StaticAbility::HasChosenBasicLandType => FunctionZones::Default,
     }
@@ -235,7 +230,6 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
 /// Exhaustive CR 113.6 / CR 614.12 zone-of-function classification for replacement effects.
 fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
     match effect {
-        ReplacementEffect::AdventureExile => FunctionZones::InZone(ZoneType::Stack),
         ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::This,
             ..
@@ -582,8 +576,7 @@ mod tests {
     }
 
     fn phase_out(game: &mut Game, permanent: PermanentId) {
-        let affected = game.affected_permanent(permanent).unwrap();
-        game.phase_out(None, PlayerId(0), [affected]);
+        game.phase_out([permanent]);
     }
 
     fn install_test_abilities(

@@ -1,0 +1,143 @@
+[
+  {
+    "key": "sth.fling",
+    "scryfall_id": "6b144452-2e91-4e46-abe9-ed76b39f8314",
+    "name": "Fling",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "additional_costs": [{"Pay": {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}}],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": {"value": "Property", "of": {"Paid": "Sacrificed"}, "property": "Power"},
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice a creature.\nFling deals damage equal to the sacrificed creature's power to any target."
+  },
+  {
+    "key": "sth.intruder_alarm",
+    "scryfall_id": "7e55f653-0952-4713-8d43-ca50acff9e3b",
+    "name": "Intruder Alarm",
+    "mana_cost": "{2}{U}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {"Matching": {"predicate": {"card_type": "Creature"}, "another": true}}
+          },
+          "program": [
+            {
+              "effect": "Untap",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": {"Matching": {"predicate": {"card_type": "Creature"}}},
+        "kind": "DoesntUntap"
+      }
+    ],
+    "text_box": "Creatures don't untap during their controllers' untap steps.\nWhenever a creature enters, untap all creatures."
+  },
+  {
+    "key": "sth.mulch",
+    "scryfall_id": "4cf9e9a9-325a-4010-acb8-1406adcaeca9",
+    "name": "Mulch",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "Reveal", "what": {"LibraryTop": 4}},
+      {
+        "effect": "Move",
+        "what": {"select": "Matching", "of": "CardsThisWay", "predicate": {"card_type": "Land"}},
+        "to": "Hand"
+      },
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Matching",
+          "of": "CardsThisWay",
+          "predicate": {"none_of": [{"card_type": "Land"}]}
+        },
+        "to": "Graveyard"
+      }
+    ],
+    "text_box": "Reveal the top four cards of your library. Put all land cards revealed this way into your hand and the rest into your graveyard."
+  },
+  {
+    "key": "sth.shock",
+    "scryfall_id": "f9b2ff2a-6dfe-4635-8da2-22d525e82b94",
+    "name": "Shock",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 2,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      }
+    ],
+    "text_box": "Shock deals 2 damage to any target."
+  },
+  {
+    "key": "sth.wall_of_tears",
+    "scryfall_id": "4638d815-fb86-490c-84d6-777a1c6131d6",
+    "name": "Wall of Tears",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Wall"],
+    "power": 0,
+    "toughness": 4,
+    "keywords": ["defender"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Blocks", "subject": "This", "attacker": {}},
+          "program": [
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "EndOfCombat"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "Triggering",
+              "program": [{"effect": "Move", "what": "Remembered", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Defender (This creature can't attack.)\nWhenever this creature blocks a creature, return that creature to its owner's hand at end of combat."
+  },
+  {
+    "key": "sth.youthful_knight",
+    "scryfall_id": "fcd3b7a7-c5e8-4179-ade3-31625620f3a9",
+    "name": "Youthful Knight",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["first_strike"],
+    "text_box": "First strike"
+  }
+]

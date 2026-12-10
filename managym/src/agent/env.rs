@@ -139,7 +139,7 @@ fn game_step_outcome(game: &Game, agent: PlayerId, done: bool) -> (f64, InfoDict
             insert_info(
                 &mut info,
                 "winner_name",
-                InfoValue::String(game.state.players[winner].name.clone()),
+                InfoValue::String(game.state.players[winner].name.to_string()),
             );
         } else {
             insert_info(
@@ -2146,9 +2146,9 @@ impl Env {
             false,
             |game, hero, world_index| {
                 let world_seed = mix_seed(seed, world_index as u64);
-                let mut world = game.clone();
+                let mut world = game.fork_unobserved();
                 world.determinize_checked(hero, world_seed)?;
-                Ok((world, world_seed))
+                Ok((std::borrow::Cow::Owned(world), world_seed))
             },
         )
     }
@@ -2161,7 +2161,7 @@ impl Env {
         max_steps: usize,
     ) -> Result<FlatMcResult, AgentError> {
         self.flat_mc_scores_prepared(1, rollouts, max_steps, false, |game, _, _| {
-            Ok((game.clone(), seed))
+            Ok((std::borrow::Cow::Borrowed(game), seed))
         })
         .map_err(AgentError::from)
     }
@@ -2222,7 +2222,7 @@ impl Env {
                         MaterializeMode::PreserveViewerRoot,
                     )
                     .map_err(|error| AgentError(format!("flat_mc_scores_for_worlds: {error}")))?;
-                Ok((world, world_seed))
+                Ok((std::borrow::Cow::Owned(world), world_seed))
             },
         )
         .map_err(AgentError::from)
@@ -2237,7 +2237,11 @@ impl Env {
         mut prepare: F,
     ) -> Result<FlatMcResult, DeterminizeError>
     where
-        F: FnMut(&Game, PlayerId, usize) -> Result<(Game, u64), DeterminizeError>,
+        F: FnMut(
+            &Game,
+            PlayerId,
+            usize,
+        ) -> Result<(std::borrow::Cow<'_, Game>, u64), DeterminizeError>,
     {
         let game = self
             .game

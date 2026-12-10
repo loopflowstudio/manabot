@@ -18,7 +18,7 @@ use crate::{
             SelectionDomain, SpendCompletion, SuspendedResolution,
         },
         game::{Game, GameState},
-        proposed_event::{EventBatch, ProposedEvent},
+        proposed_event::{EventBatch, LibraryDeparture, ProposedEvent},
         statics::Asker,
     },
     state::{
@@ -120,6 +120,7 @@ impl VisibleObjects<'_> {
                     }
                 }
             }
+            exposed.extend(game.inspected_library_movers(viewer));
             exposed.retain(|object| library.contains(*object));
         }
         exposed.sort_unstable();
@@ -472,7 +473,7 @@ impl GameState {
             )
     }
 
-    fn trigger_bindings_mut(&mut self) -> impl Iterator<Item = &mut ObjectBinding> {
+    pub(super) fn trigger_bindings_mut(&mut self) -> impl Iterator<Item = &mut ObjectBinding> {
         let placing = self.trigger_placement.iter_mut().flat_map(|placement| {
             placement
                 .remaining
@@ -602,14 +603,19 @@ impl Game {
                 _ => {}
             }
         }
-        for (index, card) in into_main.into_iter().zip(into_sideboard) {
+        if !into_main.is_empty() {
             let player = &mut self.state.players[owner.0];
-            let main = player
-                .deck
-                .iter_mut()
-                .find(|id| **id == card)
-                .expect("main-deck card");
-            std::mem::swap(main, &mut player.sideboard[index]);
+            let mut deck = player.deck.to_vec();
+            let mut sideboard = player.sideboard.to_vec();
+            for (index, card) in into_main.into_iter().zip(into_sideboard) {
+                let main = deck
+                    .iter_mut()
+                    .find(|id| **id == card)
+                    .expect("main-deck card");
+                std::mem::swap(main, &mut sideboard[index]);
+            }
+            player.deck = deck.into();
+            player.sideboard = sideboard.into();
         }
         for (_, to, id, row) in assignments {
             self.assign_sampled_printing(to, id, row);
@@ -720,7 +726,7 @@ impl Game {
             // too, since each consumes one rank before the next move.
             let mut top_ranks = [0; 2];
             for (object, zone, _, entry) in batch.pending_movers() {
-                if zone == ZoneType::Library && entry.library_top_departure {
+                if zone == ZoneType::Library && entry.library_departure == LibraryDeparture::Top {
                     let Ok(record) = self.state.object(object) else {
                         continue;
                     };
@@ -816,6 +822,35 @@ impl Game {
                 ResolutionRef::Frame(frame) => frame.batch.as_ref(),
                 ResolutionRef::Decision(_) => None,
             })
+    }
+
+    /// Library cards a pending batch moves after a private choice from a
+    /// looked-at prefix (`LibraryDeparture::Inspected`) whose chooser shares
+    /// information with `viewer`. They stay exact while replacements resolve.
+    pub(crate) fn inspected_library_movers(&self, viewer: PlayerId) -> Vec<ObjectId> {
+        let Some(suspended) = &self.state.suspended_decision else {
+            return Vec::new();
+        };
+        let mut movers = Vec::new();
+        suspended.for_each_frame(&mut |frame| {
+            let Some(batch) = frame.batch.as_ref() else {
+                return;
+            };
+            if !self.shares_information(viewer, frame.controller) {
+                return;
+            }
+            for (object, from, _, entry) in batch.pending_movers() {
+                if from == ZoneType::Library
+                    && entry.library_departure == LibraryDeparture::Inspected
+                {
+                    movers.push(object);
+                }
+            }
+        });
+        if movers.is_empty() {
+            return movers;
+        }
+        self.live_sorted(movers.into_iter())
     }
 
     /// Objects outside public zones that every player sees: prospective

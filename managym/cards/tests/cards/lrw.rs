@@ -367,3 +367,30 @@ fn crib_swap_does_nothing_against_an_illegal_target() {
         .battlefield_permanents_named(0, "Shapeshifter Token")
         .is_empty());
 }
+
+/// Springleaf Drum taps itself and an untapped creature, even a
+/// summoning-sick one, for one mana.
+#[test]
+fn springleaf_drum_taps_a_summoning_sick_creature_for_mana() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::{card_of, tapped},
+        play::{activate, choose, select_card},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let mut s = five_color_unfunded_setup(&["Springleaf Drum", "Gray Ogre"]);
+    let drum = s.force_permanent_on_battlefield(0, "Springleaf Drum");
+    clear_summoning_sickness(&mut s, drum);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().mana_floats[0] = managym::state::player::ManaFloats::All;
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    activate(&mut s, drum, 0);
+    let ogre_card = card_of(&s, ogre);
+    select_card(&mut s, ogre_card);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    }
+    assert!(tapped(&s, ogre));
+    assert!(tapped(&s, drum));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+}

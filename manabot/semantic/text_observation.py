@@ -601,6 +601,12 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "SkipsCombatPhasesNextTurn": "skips all combat phases of their next turn",
         "LifeTotalCantChange": "life total can't change",
         "CantGainLife": "can't gain life",
+        "FirstCoinFlipWins": "wins the first coin flip each turn",
+        "ReuseExhaustOnceEachTurn": "may reuse an exhaust ability during their turn",
+        "ExtraPowerUpActivation": "may activate each power-up ability one more time",
+        "SeesOpponentsHands": "sees their opponents' hands",
+        "PayLifeForMana": f"may pay 2 life for each {(effect.color or '').lower()} mana",
+        "SpendAnyManaToCast": "may spend mana as though it were any type to cast certain spells",
         "CastOnlyFromHand": "can cast spells only from their hand",
         "CantCastOrActivateNonmana": "can't cast spells or activate nonmana abilities",
         "CantLoseAndOpponentsCantWin": "can't lose the game and their opponents can't win the game",
@@ -1324,6 +1330,16 @@ class _Renderer:
                 optional += (
                     f"; power-up abilities activated {permanent.power_up_activations}"
                 )
+            if permanent.phased_out:
+                optional += "; phased out"
+            for designation in permanent.designations:
+                optional += f"; {designation}"
+            if permanent.class_level:
+                optional += f"; class level {permanent.class_level}"
+            if permanent.chosen_modes:
+                optional += (
+                    f"; modes already chosen {sorted(permanent.chosen_modes)}"
+                )
             if permanent.counters_put_this_turn:
                 kinds = ", ".join(
                     kind.replace("_", " ") for kind in permanent.counters_put_this_turn
@@ -1416,6 +1432,8 @@ class _Renderer:
             parts.append("attacked this turn")
         if permanent.kicked:
             parts.append(self.taken_cost(permanent.registry_key).taken)
+        if permanent.cast_with:
+            parts.append(f"cast with {permanent.cast_with.lower()}")
         if permanent.entered_this_turn:
             parts.append("entered this turn")
         for seat in permanent.combat_damage_to_players:
@@ -1484,7 +1502,9 @@ class _Renderer:
             "UntilEndOfYourNextTurn": "until the end of its controller's next turn: ",
             "UntilSourceCastFromExile": "until its source card is cast from exile: ",
             "ControllersNextUntapStep": "through its controller's next untap step: ",
+            "YourNextUntapStep": "through its record controller's next untap step: ",
             "WhileSourceOnBattlefield": "while its source remains on the battlefield: ",
+            "EndOfCombat": "until end of combat: ",
         }.get(effect.duration, "")
         if effect.duration.startswith("WhileAffectedHasCounter("):
             until = "while it has the counter: "
@@ -1674,6 +1694,8 @@ class _Renderer:
                 details.append(f"spent {item.mana_spent} mana to cast")
             if item.kicked:
                 details.append(self.taken_cost(item.source_card_registry_key).taken)
+            if item.cast_with:
+                details.append(f"cast with {item.cast_with.lower()}")
             if item.sneak_defender is not None:
                 details.append(
                     f"enters attacking {self.name(item.sneak_defender)} if still legal"

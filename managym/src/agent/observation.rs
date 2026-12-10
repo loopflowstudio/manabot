@@ -571,6 +571,8 @@ pub struct StackObjectData {
     pub granted_keywords: Option<KeywordData>,
     /// Whether a spell's kicker cost was paid (CR 702.33).
     pub kicked: bool,
+    /// The keyword whose alternative cost paid for the cast, such as `Sneak`.
+    pub cast_with: Option<String>,
     /// The player or permanent a Sneak spell will enter attacking (CR 702.190b),
     /// in the shared object-reference space; absent for every other spell.
     pub sneak_defender: Option<i32>,
@@ -702,7 +704,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 81] = [
+pub const MODIFICATION_NAMES: [&str; 82] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -734,9 +736,7 @@ pub const MODIFICATION_NAMES: [&str; 81] = [
     "SkipsCombatPhasesNextTurn",
     "LifeTotalCantChange",
     "ProtectionFromEverything",
-    "PhasedOut",
     "Control",
-    "ModeChosen",
     "HasAbilitiesOfSource",
     "Saddled",
     "AdditionalLandPlay",
@@ -753,14 +753,10 @@ pub const MODIFICATION_NAMES: [&str; 81] = [
     "NothingCanBeCountered",
     "ModifyDamage",
     "CantCast",
-    "Prepared",
     "EntersWithCounters",
     "CantActivatePowerUp",
     "ProtectionFromOpponents",
     "LoseLandTypes",
-    "Harnessed",
-    "ClassLevel",
-    "Suspected",
     "CantBecomeUntapped",
     Restriction::CantActivateNonmanaAbilities.name(),
     Restriction::CantAttackOrBlock.name(),
@@ -784,6 +780,13 @@ pub const MODIFICATION_NAMES: [&str; 81] = [
     "CantLoseAndOpponentsCantWin",
     "NextSpellCost",
     "EachCreatureAttacksAndAvoidsController",
+    "SetChosenColor",
+    "FirstCoinFlipWins",
+    "ReuseExhaustOnceEachTurn",
+    "ExtraPowerUpActivation",
+    "SeesOpponentsHands",
+    "PayLifeForMana",
+    "SpendAnyManaToCast",
 ];
 
 impl ContinuousEffectData {
@@ -869,11 +872,13 @@ impl ContinuousEffectData {
             }
             Modification::LoyaltyAtInstantSpeed(_)
             | Modification::CantCast(_)
+            | Modification::SpendAnyManaToCast(_)
             | Modification::SetName(_)
             | Modification::AddTypes(_)
             | Modification::SetTypes { .. }
             | Modification::SetColors(_)
             | Modification::AddColors(_)
+            | Modification::SetChosenColor
             | Modification::GrantActivated(_)
             | Modification::GrantTriggered(_)
             | Modification::GrantStatic(_) => {
@@ -888,9 +893,6 @@ impl ContinuousEffectData {
             Modification::Firebending(amount) => {
                 data.amount = Some(i32::from(*amount));
             }
-            Modification::ClassLevel(level) => {
-                data.amount = Some(i32::from(*level));
-            }
             Modification::SetBasePt { power, toughness } => {
                 (data.power, data.toughness) = (*power, *toughness);
             }
@@ -902,11 +904,8 @@ impl ContinuousEffectData {
                     data.amount = Some(i32::from(*count));
                 }
             }
-            Modification::KeepUnspentMana(color) => {
+            Modification::KeepUnspentMana(color) | Modification::PayLifeForMana(color) => {
                 data.color = Some(format!("{color:?}"));
-            }
-            Modification::ModeChosen { mode } => {
-                data.amount = Some(i32::from(*mode));
             }
             Modification::MaxHandSize(change) => {
                 data.amount = match change {
@@ -952,9 +951,6 @@ impl ContinuousEffectData {
             | Modification::Legendary
             | Modification::LoseAllAbilities
             | Modification::Saddled
-            | Modification::Prepared
-            | Modification::Harnessed
-            | Modification::Suspected
             | Modification::ExileIfWouldLeave
             | Modification::AdditionalLandPlay
             | Modification::NextCreatureCastFlash
@@ -966,12 +962,15 @@ impl ContinuousEffectData {
             | Modification::CantGainLife
             | Modification::CastOnlyFromHand
             | Modification::CantCastOrActivateNonmana
+            | Modification::FirstCoinFlipWins
+            | Modification::ReuseExhaustOnceEachTurn
+            | Modification::ExtraPowerUpActivation
+            | Modification::SeesOpponentsHands
             | Modification::CantLoseAndOpponentsCantWin
             | Modification::CantActivatePowerUp
             | Modification::Hexproof
             | Modification::ProtectionFromEverything
             | Modification::ProtectionFromOpponents
-            | Modification::PhasedOut
             | Modification::Control
             | Modification::HasAbilitiesOfSource
             | Modification::DamageCantBePrevented
@@ -1860,7 +1859,7 @@ impl Observation {
             } else {
                 counts
                     .range(abilities)
-                    .map(|(key, count)| (key.index, *count))
+                    .map(|(key, count)| (key.index, count))
                     .collect()
             }
         };
@@ -1924,6 +1923,14 @@ impl Observation {
             attacking: permanent.attacking,
             exhausted_abilities,
             power_up_activations,
+            phased_out: permanent.phased_out,
+            designations: permanent
+                .designations
+                .iter()
+                .map(|d| d.name().to_string())
+                .collect(),
+            class_level: permanent.class_level,
+            chosen_modes: permanent.chosen_mode_indices().collect(),
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,
             once_each_turn_used: (permanent.activated_this_turn.len()
                 + game
@@ -2027,6 +2034,12 @@ impl Observation {
             face_down,
             dealt_damage_this_turn: permanent.damage_history.taken_this_turn(),
             attacked_this_turn: game.state.turn.attack_count(permanent.object) > 0,
+            cast_with: permanent
+                .spell_entry
+                .as_deref()
+                .filter(|_| !face_down)
+                .and_then(|entry| entry.cast_keyword)
+                .map(|keyword| format!("{keyword:?}")),
             kicked: !face_down
                 && permanent
                     .spell_entry
@@ -2218,7 +2231,6 @@ impl Observation {
                 StackObject::Spell(_) => None,
             }
             .and_then(|key| game.state.turn.ability_resolutions_this_turn.get(&key))
-            .copied()
             .unwrap_or(0),
             description: viewer
                 .and_then(|viewer| match stack_object {
@@ -2308,6 +2320,13 @@ impl Observation {
                     (!crate::state::is_zero(&keywords))
                         .then(|| KeywordData::from_keywords(&keywords))
                 }
+                _ => None,
+            },
+            cast_with: match stack_object {
+                StackObject::Spell(spell) => spell
+                    .spent
+                    .cast_keyword()
+                    .map(|keyword| format!("{keyword:?}")),
                 _ => None,
             },
             kicked: stack_object.kicked(),
@@ -2684,7 +2703,7 @@ impl Observation {
             (Action::ChooseMode { mode, .. }, Some(Decision::NameCard { names, scope, .. })) => {
                 match names.option(*scope, *mode) {
                     Some(NameOption::Group(group)) => {
-                        (None, None, Some(names.bounds(group)), group.artifact_only)
+                        (None, None, Some(names.bounds(group)), group.artifact_only())
                     }
                     Some(NameOption::Name(row)) => (
                         Some(row),
@@ -3642,6 +3661,15 @@ pub(crate) fn visit_visible_cards(
                 add_object(object, ZoneType::Library);
             }
         }
+        for object in game.inspected_library_movers(agent_player) {
+            if game
+                .state
+                .zones
+                .contains(object, ZoneType::Library, perspective)
+            {
+                add_object(object, ZoneType::Library);
+            }
+        }
         if !game.shares_information(agent_player, perspective) {
             continue;
         }
@@ -4025,9 +4053,9 @@ mod tests {
     #[test]
     fn keyword_data_rejects_unknown_and_missing_evergreen_names() {
         let mut value = serde_json::to_value(KeywordData::default()).unwrap();
-        value["wither"] = json!(true);
+        value["not_a_keyword"] = json!(true);
         assert!(serde_json::from_value::<KeywordData>(value.clone()).is_err());
-        value.as_object_mut().unwrap().remove("wither");
+        value.as_object_mut().unwrap().remove("not_a_keyword");
         value.as_object_mut().unwrap().remove("hexproof");
         assert!(serde_json::from_value::<KeywordData>(value).is_err());
     }

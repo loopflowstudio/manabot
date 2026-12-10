@@ -733,7 +733,7 @@ impl Deaths {
             wants_creature_deaths: ctx.player && {
                 let deaths = game.state.turn.history[0].creatures_died;
                 ctx.keyed_needs().any(|(key, need)| {
-                    matches!(need, Need::CreatureDeaths(count) if deaths < *count)
+                    matches!(need, Need::CreatureDeaths(count) if u32::from(deaths) < *count)
                         && (ctx.followup == Some(ZoneType::Battlefield) || ctx.in_graveyard(key))
                 })
             },

@@ -6540,6 +6540,40 @@ fn bolgs_company_mana_ability_reserves_goblin_jointly_and_library_mover_uses_sta
     assert!(!tap_for_green(vec![Effect::mill(1)]).is_mana_ability());
 }
 
+/// CR 602.2a, 113.7a: an activated ability is on the stack before its costs
+/// are paid, so sacrificing its source to Bolg's Company's mana ability while
+/// paying for it leaves the ability on the stack, resolving from last known
+/// information.
+#[test]
+fn an_ability_whose_source_is_sacrificed_for_its_own_mana_still_resolves() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, ready},
+        inspect::{keywords, now, zone_of},
+        play::{activate, choose, select_card, settle},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+    let mut s =
+        five_color_unfunded_setup(&["Bolg's Company", "Dropkick Bomber", "Front Porch Sentries"]);
+    s.force_permanent_on_battlefield(0, "Bolg's Company");
+    let bomber = s.force_permanent_on_battlefield(0, "Dropkick Bomber");
+    let sentries = s.force_permanent_on_battlefield(0, "Front Porch Sentries");
+    ready(&mut s, "Bolg's Company");
+    let bomber_object = s.game().state.permanents[bomber].as_ref().unwrap().object;
+    activate(&mut s, bomber, 0);
+    assert!(s.choose_target(Target::Permanent(sentries)));
+    choose(&mut s, |a| matches!(a, Action::ActivateAbility { .. }));
+    select_card(&mut s, bomber_object);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, now(&s, bomber_object)),
+        Some(ZoneType::Graveyard)
+    );
+    assert!(
+        keywords(&s, sentries).has(Keyword::Flying),
+        "the ability resolved without its source"
+    );
+}
+
 /// Storied Kíli lets its controller pay {0} rather than the whole equip
 /// cost (My Precious's {2} and 2 life) of the first equip ability they
 /// activate each turn; the payer chooses between the two. Later equips pay
@@ -8961,7 +8995,7 @@ fn thranduils_decree_keeps_additional_costs_but_not_another_alternative_or_posit
         agent::action::Action,
         state::{
             ability::{Condition, PaymentCost},
-            card::AdditionalCost,
+            card::{AdditionalCost, AlternativeCost},
             mana::ManaCost,
             player::ManaPayment,
             zone::ZoneType,
@@ -9014,11 +9048,11 @@ fn thranduils_decree_keeps_additional_costs_but_not_another_alternative_or_posit
     let hydra = now(&s, hydra);
     assert_eq!(zone_of(&s, hydra), Some(ZoneType::Exile));
     s.game_mut().state[hydra]
-        .additional_costs
-        .push(AdditionalCost::AlternativeMana {
-            cost: ManaCost::parse("{1}"),
-            condition: Condition::Always,
-        });
+        .alternative_costs
+        .push(AlternativeCost::pay_mana(
+            ManaCost::parse("{1}"),
+            Condition::Always,
+        ));
     s.set_player_mana_pool(0, "5G");
     cast_card(&mut s, hydra);
     assert_eq!(

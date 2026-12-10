@@ -46,7 +46,7 @@ select_path() {
       managym/academy/*) select_jobs academy_integration protocol_v1 ;;
       managym/cards/src/printings/*) select_jobs rust integration ;;
       managym/tests/fixtures/oracle_rulings/*|managym/tests/fixtures/mechanic_rulings/*) select_jobs rust ;;
-      content/*|conformance/*|manabot/managym/*|managym/src/*|managym/state/src/*|managym/cards/src/*|managym/cards/sets/*|managym/cards/shared/*|managym/cards/tokens/*|managym/*.py|managym/*.pyi)
+      content/*|conformance/*|manabot/managym/*|managym/src/*|managym/state/src/*|managym/cards/src/*|managym/cards/data/*|managym/cards/build.rs|managym/*.py|managym/*.pyi)
         all ;;
       tests/semantic/fixtures/elemental/*) select_jobs academy_integration ;;
       protocol/*) select_jobs rust protocol_v1 frontend semantic_conformance ;;
@@ -78,6 +78,8 @@ select_path() {
       manabot/*|tests/semantic/*|tests/llm/*|tests/agent/*|tests/model/*|tests/env/*|tests/eval/*|tests/sim/*|tests/training/*|tests/bench/*|tests/belief/*|tests/verify/*|tests/config/*|tests/test_package_boundaries.py|tests/test_public_api_contract.py|tests/public_api.json|scripts/*|experiments/*|ops/*|docs/experiment-metrics.md|docs/benchmarks/*)
         select_jobs integration ;;
       website/*) select_jobs python_unit ;;
+      # Its authoring snippets and tag tables are checked against the engine.
+      docs/engine.md) select_jobs rust python_unit ;;
       paper/*|scratch/*|.lf/*|docs/*|*.md|LICENSE|.gitignore|.dockerignore) ;;
       *) all ;;
     esac

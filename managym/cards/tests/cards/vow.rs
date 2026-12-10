@@ -1164,7 +1164,7 @@ fn ragged_recluse_transforms_after_a_discard_into_an_attacking_witch() {
         settle(&mut s);
         assert_eq!(
             s.game().state.turn.history[0].cards_discarded,
-            u32::from(discard)
+            u16::from(discard)
         );
         s.advance_to_active_step(0, StepKind::End);
         settle(&mut s);
@@ -1643,8 +1643,7 @@ fn entry_replacements_see_the_face_a_werewolf_enters_with_at_night() {
 fn a_werewolf_phasing_in_is_reconciled_before_the_day_night_check() {
     let mut s = five_color_setup(&["Howlpack Piper", "Gray Ogre"]);
     let piper = s.force_permanent_on_battlefield(1, "Howlpack Piper");
-    let affected = s.game().affected_permanent(piper).unwrap();
-    s.game_mut().phase_out(None, PlayerId(1), [affected]);
+    s.game_mut().phase_out([piper]);
     s.game_mut().scenario_set_day_night(DayNight::Night);
     assert_eq!(name(&s, piper), "Howlpack Piper");
     for _ in 0..2 {
@@ -1670,14 +1669,12 @@ fn a_werewolf_phasing_in_is_reconciled_before_the_day_night_check() {
 fn daybound_takes_precedence_when_both_faces_phase_in_to_neither() {
     let mut s = five_color_setup(&["Fearful Villager", "Gray Ogre"]);
     let daybound = s.force_permanent_on_battlefield(1, "Fearful Villager");
-    let day = s.game().affected_permanent(daybound).unwrap();
-    s.game_mut().phase_out(None, PlayerId(1), [day]);
+    s.game_mut().phase_out([daybound]);
     let nightbound = s.force_permanent_on_battlefield(1, "Fearful Villager");
     s.game_mut().scenario_set_day_night(DayNight::Night);
     assert_eq!(name(&s, daybound), "Fearful Villager");
     assert_eq!(name(&s, nightbound), "Fearsome Werewolf");
-    let night = s.game().affected_permanent(nightbound).unwrap();
-    s.game_mut().phase_out(None, PlayerId(1), [night]);
+    s.game_mut().phase_out([nightbound]);
     // Seed the unusual pre-untap state with neither face on the live board.
     s.game_mut().state.turn.day_night = None;
     // Keep the subsequent untap-step spell-count check from changing it back.
@@ -4236,6 +4233,7 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
         from,
         predicate: CardPredicate::default(),
         max_total_mana_value: None,
+        exact_mana_value: None,
         slots: Vec::new(),
         max_mana_value: None,
         min: 0,

@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "contract_id": "manabot.semantic-kernel-conformance.v1",
-  "content_digest": "09a27dbfa57a92438d562d1969c898f384da779c0a4ff3ea058aef43433da190",
+  "content_digest": "88d9355c8cd57486c5bdee07d7b740866309495caa511c5a37c5b94e1cd3086f",
   "reference": "reference/explicit-step-v1",
   "optimized": "optimized/skip-trivial-v1",
   "limitation": "Both executors share low-level rules/card primitives; this is not a second Comprehensive Rules engine.",
@@ -11,32 +11,32 @@
       "orientation": "ur_lessons_vs_gw_allies",
       "commands": 123,
       "outcome": "terminal",
-      "final_state_hash": "v54:13101d233b1cf3d02478261495ec3a01119d57ceaf25312f58e2e9029c88be5d",
-      "trace_sha256": "558671e430da6c32970fe3e384ca9df02ce9518920bb513db00a5c849f89e318"
+      "final_state_hash": "v54:4059ad1ca4ee160341d637d217b65c85fa1a215bbb429c143b0064074cd5dc26",
+      "trace_sha256": "18bc1d22dbc13ecf560a89b14ba0309b7760d8fe5b3954c33d0e9adbdd65782d"
     },
     {
       "case_id": "gw-vs-ur-5eee",
       "orientation": "gw_allies_vs_ur_lessons",
       "commands": 360,
       "outcome": "terminal",
-      "final_state_hash": "v54:1e375ec70a3daa313fa4cd9008ec8adf23af662dd55254e5ec50958317be15c0",
-      "trace_sha256": "e9933e883b24cdcc1e63775d3672d382aaa71949fff92c6fe58bc0b2972adf12"
+      "final_state_hash": "v54:10cfc4e496593ff6bf3efe20df09ff904c134c6492c95a5ab91c2a337f792023",
+      "trace_sha256": "b3f2de59e8ded6fac90b0f8fb4a12a045c056a65b5f2bf1672b97632d0ade2b0"
     },
     {
       "case_id": "ur-vs-gw-5eef",
       "orientation": "ur_lessons_vs_gw_allies",
       "commands": 97,
       "outcome": "terminal",
-      "final_state_hash": "v54:5d0242b585a41b2ee54c9bacb07058f90760f802539016281e5e392593738b63",
-      "trace_sha256": "4cade6641004f37cd10b2955f881880176467e0b0ee4045395c6f506feb76fb2"
+      "final_state_hash": "v54:a457156717e862e7982745c407fbc5aae7bb7ad50c056a561dfc8e4e670b2e6c",
+      "trace_sha256": "93292340782ebffbfcfb0e459a022049b2d5d6cc6dcaf44fda98fc8923a157d7"
     },
     {
       "case_id": "gw-vs-ur-5ef0",
       "orientation": "gw_allies_vs_ur_lessons",
       "commands": 95,
       "outcome": "terminal",
-      "final_state_hash": "v54:1d3f198c2b792a3e1efa50fc8a279dc6cf8593bf27e822b9813885b4b7165d1e",
-      "trace_sha256": "5e8054b13235589bcc67db88a9b06e32b15efbd1e8c3c107593153d5c54269d0"
+      "final_state_hash": "v54:f1625d0e248ca70090d959c0f913cd056c230f9c4d0820e26aa903fe8debd016",
+      "trace_sha256": "d159145c002186d53c0348de00c146f613f9864280a94844dec1663c96ef8146"
     },
     {
       "case_id": "elemental-161",
@@ -68,7 +68,7 @@
       "commands": 293,
       "outcome": "terminal",
       "final_state_hash": "v54:929a13d632af5417148730d9f323f45464f0a4d5c04b5e336c4bedf6cabe4644",
-      "trace_sha256": "94fdb5716c63d2c85dd2baf7653b649ff60927f194ac420a0d5591617575b4fd"
+      "trace_sha256": "4efdadec342c5ce57a817f4ff39198a366a555fadf9252bf468406b27fe6da10"
     },
     {
       "case_id": "sacrifice-162",

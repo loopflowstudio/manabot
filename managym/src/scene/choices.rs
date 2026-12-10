@@ -23,18 +23,20 @@ use crate::{
             OfferedCards, SelectionDomain, SpendCompletion, SuspendedResolution,
         },
         game::{
-            ActivatedTargeting, ActivationSource, DivisionParent, PendingChoice, SpellTargeting,
+            ActivatedTargeting, ActivationSource, CastChoiceStep, DivisionParent, PendingChoice,
+            SpellTargeting,
         },
         opening::{OpeningChoice, Stage as OpeningStage},
         payment::{
             CostComponent, CostPip, LifePayment, Operation, Payment, PaymentProgress, TapPayment,
         },
+        play::CastCostPrompt,
         retarget::Retargeted,
         trigger::{PendingTrigger, TriggerPlacement},
     },
     state::{
         ability::{Effect, LibraryEnd, ObjectSelector, PaymentCost, TriggerRule},
-        card::{ActivatedAbilityDefinition, AdditionalCost, CastOption, SpellProfile},
+        card::{ActivatedAbilityDefinition, SpellProfile},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost},
         payment::{How, Toward},
@@ -358,7 +360,7 @@ impl<'game> Projection<'game> {
                 let cast = offer
                     .cast_choices(&game.state[*object], profile)
                     .ok_or_else(|| unsupported(action))?;
-                let free = cast.alternative == Some(crate::flow::game::AlternativeCost::Free);
+                let free = cast.alternative == Some(crate::flow::game::CastAlternative::Free);
                 let role = if free {
                     Some(TextTerm::Free.word())
                 } else {
@@ -544,7 +546,7 @@ impl<'game> Projection<'game> {
                 symbols: 0,
             })?;
             self.remaining = Some(i32::from(min_symbols.saturating_sub(*symbols)));
-        } else if matches!(component, CostComponent::ExileFromHand) {
+        } else if matches!(component, CostComponent::ExileFromHand(_)) {
             self.ask_term = Some(AskTerm::ExileFromHand);
         } else {
             self.ask_text = program(component)?;
@@ -591,7 +593,7 @@ impl<'game> Projection<'game> {
             component @ (CostComponent::AnyOf(_)
             | CostComponent::Exile { .. }
             | CostComponent::RemoveCounters { .. }
-            | CostComponent::Behold(_)
+            | CostComponent::Behold { .. }
             | CostComponent::Blight(_)
             | CostComponent::Sacrifice(..)
             | CostComponent::ReturnToHand(..)),
@@ -1818,11 +1820,16 @@ impl<'game> Projection<'game> {
                 self.announce(*object)?;
                 self.ask_term = Some(AskTerm::AdditionalCosts);
                 let price = |choice| {
-                    game.cast_price_after_choices(*player, *object, choice, Some(0))
-                        .as_ref()
-                        .map(pips)
-                        .transpose()
-                        .map(Option::unwrap_or_default)
+                    game.cast_price_after_choices(
+                        *player,
+                        *object,
+                        choice,
+                        CastChoiceStep::Alternative(0),
+                    )
+                    .as_ref()
+                    .map(pips)
+                    .transpose()
+                    .map(Option::unwrap_or_default)
                 };
                 let paid = price(*cast)?;
                 self.ask_text = paid.clone();
@@ -1846,43 +1853,52 @@ impl<'game> Projection<'game> {
                     player,
                     object,
                     cast,
-                    web_slinging_index,
+                    step,
                 }),
                 _,
             ) => {
                 let card = &game.state[*object];
                 self.announce(*object)?;
-                self.ask_term = Some(AskTerm::AdditionalCosts);
-                game.describe_cast_option(*object, *cast, *web_slinging_index, |option| {
-                    let option = option
+                game.describe_cast_cost(*object, *cast, *step, |prompt| {
+                    let prompt = prompt
                         .ok_or_else(|| SceneReadError::projection("missing optional cost"))?;
-                    self.ask_text = match option {
-                        CastOption::WebSlinging(cost) => {
-                            program(&[AdditionalCost::WebSlinging(cost.clone())])?
+                    self.ask_term = Some(match prompt {
+                        CastCostPrompt::Alternative(_) => AskTerm::AlternativeCosts,
+                        CastCostPrompt::Additional(_) => AskTerm::AdditionalCosts,
+                    });
+                    self.ask_text = match prompt {
+                        CastCostPrompt::Alternative(cost) => program(&[cost])?,
+                        CastCostPrompt::Additional(_) => {
+                            program(&cast.spell(card).additional_costs)?
                         }
-                        _ if cast.spell(card).web_slinging().is_some() => {
-                            let costs: Vec<_> = cast
-                                .spell(card)
-                                .additional_costs
-                                .iter()
-                                .filter(|cost| !matches!(cost, AdditionalCost::WebSlinging(_)))
-                                .collect();
-                            program(&costs)?
-                        }
-                        _ => program(&cast.spell(card).additional_costs)?,
                     };
                     self.offers(actions, |_, action| {
-                        let (pay, role) = match action {
-                            Action::PayCost { .. } => (true, Some(TextTerm::PayCost.word())),
-                            Action::Decline { .. } => (false, Some(TextTerm::Decline.word())),
+                        let pay = match action {
+                            Action::PayCost { .. } => true,
+                            Action::Decline { .. } => false,
                             _ => return Err(unsupported(action)),
                         };
-                        let (choice, next) =
-                            cast.answer_cast_option(option, pay, *web_slinging_index);
-                        let cost = if matches!(option, CastOption::WebSlinging(_)) {
-                            game.cast_price_after_choices(*player, *object, choice, next)
+                        let role = Some(if pay {
+                            TextTerm::PayCost.word()
                         } else {
-                            game.effective_spell_cost(*player, *object, choice, None)
+                            TextTerm::Decline.word()
+                        });
+                        let cost = match prompt {
+                            CastCostPrompt::Alternative(_) => {
+                                let CastChoiceStep::Alternative(index) = *step else {
+                                    return Err(unsupported(action));
+                                };
+                                let (choice, next) = cast
+                                    .answer_alternative(index, pay)
+                                    .map_err(|_| unsupported(action))?;
+                                game.cast_price_after_choices(*player, *object, choice, next)
+                            }
+                            CastCostPrompt::Additional(cost) => game.effective_spell_cost(
+                                *player,
+                                *object,
+                                cast.answer_additional(cost, pay),
+                                None,
+                            ),
                         };
                         let mana = cost.as_ref().map(pips).transpose()?.unwrap_or_default();
                         Ok((literal(role, mana), None))
@@ -1965,17 +1981,28 @@ impl<'game> Projection<'game> {
                         self.payment_subject(*player, payment)?;
                         return self.select_cards(actions, Program::new(), None);
                     }
-                    CostComponent::Behold(predicate) => {
+                    CostComponent::Behold {
+                        predicate,
+                        remaining,
+                        exile,
+                    } => {
                         self.ask_term = Some(AskTerm::Behold);
                         self.ask_text = program(predicate)?;
+                        // Distinct picks still owed (CR 701.4a), when several.
+                        if *remaining > 1 {
+                            self.ask_text.extend(program(&u64::from(*remaining))?);
+                        }
                         self.ask_text.extend(pips(payment.mana().0)?);
                         self.payment_subject(*player, payment)?;
                         return self.offers(actions, |view, action| {
                             let Action::SelectCard { object, .. } = action else {
                                 return Err(unsupported(action));
                             };
-                            let role = if game.state.zones.zone_of(*object) == Some(ZoneType::Hand)
-                            {
+                            // An exiled pick is linked to the permanent, not
+                            // revealed (CR 607.2a).
+                            let role = if *exile {
+                                Some(AskTerm::ExileLinked.word())
+                            } else if game.state.zones.zone_of(*object) == Some(ZoneType::Hand) {
                                 Some(TextTerm::Revealed.word())
                             } else {
                                 None
@@ -2003,7 +2030,7 @@ impl<'game> Projection<'game> {
                     component @ (CostComponent::AnyOf(_)
                     | CostComponent::Exile { .. }
                     | CostComponent::Reveal(_)
-                    | CostComponent::ExileFromHand
+                    | CostComponent::ExileFromHand(_)
                     | CostComponent::Forage { .. }
                     | CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::ExileFromGraveyardSymbols { .. }

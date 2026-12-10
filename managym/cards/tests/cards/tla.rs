@@ -7751,6 +7751,196 @@ fn katara_waterbends_x_to_set_your_creatures_base_pt() {
     assert!(!offers_ability(&mut s, katara, 0), "only during your turn");
 }
 
+/// Ozai's unspent-mana reads plus Air Nomad Legacy's flying read couple the
+/// payment search. Every waterbend window must still offer a way forward and
+/// finish under both payment modes.
+fn finish_coupled_waterbend(s: &mut Scenario, spent: usize) {
+    for _ in 0..40 {
+        let space = s.action_space();
+        if space.kind != ActionSpaceKind::Waterbend {
+            return;
+        }
+        assert!(
+            !space.actions.is_empty(),
+            "empty non-terminal action space: Waterbend after {spent} steps"
+        );
+        let pick = space
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::TapForMana { .. }))
+            .or_else(|| {
+                space
+                    .actions
+                    .iter()
+                    .position(|a| matches!(a, Action::WaterbendTap { .. }))
+            })
+            .or_else(|| {
+                space
+                    .actions
+                    .iter()
+                    .position(|a| matches!(a, Action::PayCost { .. }))
+            })
+            .expect("a payment step");
+        s.step_action(pick);
+    }
+    panic!("waterbend payment did not finish");
+}
+
+fn coupled_waterbend_board(names: &[&str], lands: usize, ogres: usize) -> Scenario {
+    let mut s = five_color_unfunded_setup(names);
+    s.force_permanent_on_battlefield(0, "Ozai, the Phoenix King");
+    s.force_permanent_on_battlefield(0, "Air Nomad Legacy");
+    for _ in 0..lands {
+        s.force_permanent_on_battlefield(0, "Island");
+    }
+    for _ in 0..ogres {
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+    }
+    s
+}
+
+#[test]
+fn katara_waterbend_completes_on_a_coupled_board_under_both_payment_modes() {
+    use managym::state::player::ManaPayment;
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        for wanted in [2usize, usize::MAX] {
+            let mut s = coupled_waterbend_board(
+                &[
+                    "Katara, Water Tribe's Hope",
+                    "Ozai, the Phoenix King",
+                    "Air Nomad Legacy",
+                    "Gray Ogre",
+                ],
+                5,
+                7,
+            );
+            let katara = s.force_permanent_on_battlefield(0, "Katara, Water Tribe's Hope");
+            s.game_mut().mana_payment[0] = mode;
+            activate(&mut s, katara, 0);
+            let offered: Vec<usize> = s
+                .action_space()
+                .actions
+                .iter()
+                .filter_map(|a| match a {
+                    Action::ChooseMode { mode, .. } => Some(*mode),
+                    _ => None,
+                })
+                .collect();
+            let x = wanted.min(*offered.iter().max().unwrap());
+            assert!(x >= 2, "{offered:?}");
+            choose_mode(&mut s, x);
+            finish_coupled_waterbend(&mut s, x);
+            settle(&mut s);
+            assert_eq!(s.game().characteristics(katara).pt(), (x as i32, x as i32));
+        }
+    }
+}
+
+#[test]
+fn watery_grasp_waterbend_completes_on_a_coupled_board_under_both_payment_modes() {
+    use managym::state::player::ManaPayment;
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        let mut s = coupled_waterbend_board(
+            &[
+                "Watery Grasp",
+                "Ozai, the Phoenix King",
+                "Air Nomad Legacy",
+                "Gray Ogre",
+            ],
+            4,
+            1,
+        );
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let grasp = enchant(&mut s, "Watery Grasp", "U", theirs);
+        let card = card_of(&s, theirs);
+        s.set_player_mana_pool(0, "");
+        s.game_mut().mana_payment[0] = mode;
+        for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+            permanent.tapped = false;
+        }
+        activate(&mut s, grasp, 0);
+        if mode == ManaPayment::Manual {
+            let space = s.action_space();
+            assert_eq!(space.kind, ActionSpaceKind::Waterbend);
+            assert!(space
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::TapForMana { .. })));
+            assert!(
+                !space.actions.iter().any(|a| matches!(a, Action::WaterbendTap { .. })),
+                "creatures alone cannot pay Waterbend {{5}}, so no WaterbendTap is a legal first step"
+            );
+        }
+        finish_coupled_waterbend(&mut s, 5);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+    }
+}
+
+#[test]
+fn watery_grasp_waterbend_on_an_uncoupled_board_still_offers_creature_taps() {
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_unfunded_setup(&["Watery Grasp", "Gray Ogre"]);
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(0, "Island");
+    }
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+    }
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let grasp = enchant(&mut s, "Watery Grasp", "U", theirs);
+    let card = card_of(&s, theirs);
+    s.set_player_mana_pool(0, "");
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = false;
+    }
+    activate(&mut s, grasp, 0);
+    let space = s.action_space();
+    assert_eq!(space.kind, ActionSpaceKind::Waterbend);
+    assert!(space
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::WaterbendTap { .. })));
+    finish_coupled_waterbend(&mut s, 5);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+}
+
+#[test]
+fn avatar_kuruk_waterbend_completes_on_a_coupled_board_with_distinct_creatures() {
+    use managym::state::player::ManaPayment;
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        let mut s = coupled_waterbend_board(
+            &[
+                "The Legend of Kuruk",
+                "Ozai, the Phoenix King",
+                "Air Nomad Legacy",
+                "Wind Drake",
+                "Gray Ogre",
+            ],
+            12,
+            3,
+        );
+        for _ in 0..3 {
+            s.force_permanent_on_battlefield(0, "Wind Drake");
+        }
+        let kuruk = transformed_saga(&mut s, "The Legend of Kuruk");
+        s.set_player_mana_pool(0, "");
+        s.game_mut().mana_payment[0] = mode;
+        for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+            permanent.tapped = false;
+        }
+        activate(&mut s, kuruk, 0);
+        finish_coupled_waterbend(&mut s, 20);
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.turn.extra_turns,
+            vec![managym::flow::turn::ExtraTurn::plain(PlayerId(0))]
+        );
+    }
+}
+
 #[test]
 fn katara_announces_x_before_paying_with_mana_and_artifact_taps() {
     let mut s = five_color_unfunded_setup(&[
@@ -11092,11 +11282,7 @@ fn suki_counts_a_creature_after_gaining_control_until_it_phases_out() {
     assert_eq!(s.game().characteristics(suki).power, 1);
     until_end_of_turn(&mut s, ogre, Modification::Control);
     assert_eq!(s.game().characteristics(suki).power, 2);
-    let phasing = s
-        .game()
-        .affected_permanent(ogre)
-        .expect("permanent on the battlefield");
-    s.game_mut().phase_out(None, PlayerId(0), [phasing]);
+    s.game_mut().phase_out([ogre]);
     assert_eq!(s.game().characteristics(suki).power, 1);
 }
 
@@ -11942,6 +12128,14 @@ fn rallier_reveals_only_the_selected_card_and_can_decline() {
 /// Cast Waterbending Lesson with `names` in play, refill the pool, and stop at
 /// its optional waterbend payment after it drew three cards.
 fn lesson_payment(names: &[&str], pool: &str) -> (Scenario, ObjectId, usize) {
+    lesson_payment_with(names, pool, |_| {})
+}
+
+fn lesson_payment_with(
+    names: &[&str],
+    pool: &str,
+    before_resolve: impl FnOnce(&mut Scenario),
+) -> (Scenario, ObjectId, usize) {
     let mut s = five_color_setup(names);
     for name in names.iter().filter(|name| **name != "Waterbending Lesson") {
         enter_and_settle(&mut s, name);
@@ -11955,6 +12149,7 @@ fn lesson_payment(names: &[&str], pool: &str) -> (Scenario, ObjectId, usize) {
         choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     }
     spend_colorless(&mut s);
+    before_resolve(&mut s);
     s.set_player_mana_pool(0, pool);
     pass_until(&mut s, ActionSpaceKind::Waterbend);
     assert_eq!(s.zone_size(0, ZoneType::Hand), before + 3);
@@ -12088,21 +12283,23 @@ fn committed_optional_payment_resumes_after_granted_chosen_color_mana() {
         ],
         "0",
     );
-    let prism = permanent_named(&s, "Prophetic Prism");
-    choose(
-        &mut s,
-        |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == prism),
-    );
+    // Mana abilities happen before waterbend taps (CR 608.2g / 601.2g-h).
     activate_named(&mut s, "Great Divide Guide", 0);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
     assert_choice_contract(&s);
     choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 4, .. }));
     assert_eq!(s.action_space().kind, ActionSpaceKind::Waterbend);
+    assert_choice_contract(&s);
+    let prism = permanent_named(&s, "Prophetic Prism");
+    choose(
+        &mut s,
+        |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == prism),
+    );
     assert!(!s
         .action_space()
         .actions
         .iter()
-        .any(|a| matches!(a, Action::Decline { .. })));
+        .any(|a| matches!(a, Action::Decline { .. } | Action::ActivateAbility { .. })));
     assert_choice_contract(&s);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     assert_eq!(s.zone_size(0, ZoneType::Hand), before + 3);
@@ -12168,6 +12365,7 @@ fn waterbend_and_mana_floats_have_distinct_bonus_accounting() {
             .triggered_mana_abilities
             .push(TriggeredManaAbility {
                 who: Actor::You,
+                enchanted: false,
                 predicate: CardPredicate::creature(),
                 output: TriggeredManaOutput::Fixed(Mana::parse("G")),
             });
@@ -12256,11 +12454,11 @@ fn waterbending_lesson_resolution_payment_names_the_creature_tapped() {
 }
 
 /// A mana ability's own cost, paid inside Waterbending Lesson's resolving
-/// payment, suspends a decision of its own; the creature already tapped to
-/// waterbend is still what has paid.
+/// payment, suspends a decision of its own before any waterbend tap
+/// (CR 605.3a, CR 608.2g).
 #[test]
 fn a_mana_ability_paid_inside_a_waterbending_lesson_shows_its_own_cost() {
-    let (mut s, _, _) = lesson_payment(
+    let (mut s, _, _) = lesson_payment_with(
         &[
             "Waterbending Lesson",
             "Prophetic Prism",
@@ -12268,18 +12466,10 @@ fn a_mana_ability_paid_inside_a_waterbending_lesson_shows_its_own_cost() {
             "Tireless Provisioner",
         ],
         "0",
+        |s| {
+            s.game_mut().create_token("token.treasure", PlayerId(0));
+        },
     );
-    s.game_mut().create_token("token.treasure", PlayerId(0));
-    let creature = permanent_named(&s, "Callous Inspector");
-    choose(
-        &mut s,
-        |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == creature),
-    );
-    let context = s.game().decision_context(PlayerId(0)).unwrap();
-    let [paid] = context.paid.as_slice() else {
-        panic!("one tap: {:?}", context.paid)
-    };
-    assert_eq!(paid.phrase, "tapped Callous Inspector to waterbend");
     // The Prism's own {1} is a decision inside the Lesson's payment: its
     // context is the Prism's cost, with nothing of it paid yet (CR 605.3a).
     activate_named(&mut s, "Prophetic Prism", 0);
@@ -12294,11 +12484,27 @@ fn a_mana_ability_paid_inside_a_waterbending_lesson_shows_its_own_cost() {
         Some("Prophetic Prism")
     );
     assert!(context.paid.is_empty(), "{:?}", context.paid);
+    // Paying Prism's {1} with the Treasure resumes the Lesson's payment, and
+    // tapping Callous Inspector to waterbend records the tap and closes mana
+    // abilities (CR 608.2g / 601.2g-h).
+    activate_named(&mut s, "Treasure Token", 0);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 4, .. }));
+    let creature = permanent_named(&s, "Callous Inspector");
+    choose(
+        &mut s,
+        |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == creature),
+    );
+    let context = s.game().decision_context(PlayerId(0)).unwrap();
+    let [paid] = context.paid.as_slice() else {
+        panic!("one tap: {:?}", context.paid)
+    };
+    assert_eq!(paid.phrase, "tapped Callous Inspector to waterbend");
 }
 
 #[test]
 fn committed_optional_payment_resumes_after_two_nested_mana_decisions() {
-    let (mut s, lesson, drawn) = lesson_payment(
+    let (mut s, lesson, drawn) = lesson_payment_with(
         &[
             "Waterbending Lesson",
             "Prophetic Prism",
@@ -12306,21 +12512,11 @@ fn committed_optional_payment_resumes_after_two_nested_mana_decisions() {
             "Tireless Provisioner",
         ],
         "0",
+        |s| {
+            s.game_mut().create_token("token.treasure", PlayerId(0));
+        },
     );
-    s.game_mut().create_token("token.treasure", PlayerId(0));
-    // Inject the extra resource before payment begins. The initial waterbend
-    // offer is already legal from the creatures and Prism; its normal tap
-    // transition publishes the offers that include this Treasure.
-    let creature = permanent_named(&s, "Callous Inspector");
-    choose(
-        &mut s,
-        |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == creature),
-    );
-    assert!(!s
-        .action_space()
-        .actions
-        .iter()
-        .any(|a| matches!(a, Action::Decline { .. })));
+    // Mana abilities happen before waterbend taps (CR 608.2g / 601.2g-h).
     activate_named(&mut s, "Prophetic Prism", 0);
     activate_named(&mut s, "Treasure Token", 0);
     assert_eq!(
@@ -12332,11 +12528,16 @@ fn committed_optional_payment_resumes_after_two_nested_mana_decisions() {
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
     choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 4, .. }));
     assert_eq!(s.action_space().kind, ActionSpaceKind::Waterbend);
+    let creature = permanent_named(&s, "Callous Inspector");
+    choose(
+        &mut s,
+        |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == creature),
+    );
     assert!(!s
         .action_space()
         .actions
         .iter()
-        .any(|a| matches!(a, Action::Decline { .. })));
+        .any(|a| matches!(a, Action::Decline { .. } | Action::ActivateAbility { .. })));
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     assert_eq!(s.zone_size(0, ZoneType::Hand), drawn + 3);
     assert_eq!(zone_of(&s, lesson), Some(ZoneType::Graveyard));
@@ -18724,7 +18925,7 @@ fn koh_the_face_stealer_keeps_independent_resolution_counts_for_each_grant() {
     assert_eq!(counts.len(), 2);
     assert!(counts
         .iter()
-        .all(|(key, &count)| matches!(key.set, AbilitySet::Acquired(_)) && count == 2));
+        .all(|(key, count)| matches!(key.set, AbilitySet::Acquired(_)) && count == 2));
 }
 
 #[test]
@@ -21616,6 +21817,7 @@ fn hog_monkey_activation_trigger_goes_above_the_exhaust_ability() {
                 who: Actor::You,
                 source: CardPredicate::subtype("Monkey"),
                 exhaust_only: false,
+                nonmana_only: false,
             },
             intervening_if: None,
             program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),

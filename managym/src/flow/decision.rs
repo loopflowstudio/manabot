@@ -30,7 +30,7 @@ use crate::{
         payment::{CostComponent, LifeCost, LifePayment, Payment, PaymentProgress},
         proposed_event::{
             BatchProgress, DiscardCause, EntryFace, EventBatch, EventBinding, EventResult,
-            ProposedEvent, ReplacementCandidate, ZoneEntry,
+            LibraryDeparture, ProposedEvent, ReplacementCandidate, ZoneEntry,
         },
         retarget::Retargeted,
         sba::SbaProgress,
@@ -69,6 +69,9 @@ pub struct ManaUpfrontActivation {
     /// and sacrificed with the other costs (CR 601.2h, 605.3b).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) sacrifice: Option<SacrificeCost>,
+    /// Cards of the controller's graveyard exiled with the other costs.
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub(crate) graveyard_exile: u8,
     /// The permanents chosen for counted taps and sacrifices, owed until completion.
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub(crate) chosen: PaymentReceipt,
@@ -88,6 +91,7 @@ impl ManaUpfrontActivation {
             life: raw.life_cost().into(),
             source_departure: raw.source_departure(),
             sacrifice: raw.sacrifice().cloned(),
+            graveyard_exile: raw.mana_graveyard_exile().unwrap_or(0),
             chosen: PaymentReceipt::default(),
             output: output.clone(),
             suffix: suffix.to_vec(),
@@ -909,6 +913,9 @@ pub enum ManaProduction {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct TappedForMana {
     pub matched: Vec<CardPredicate>,
+    /// The permanent tapped, when an attached mana trigger watches it (CR 603.2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub permanent: Option<PermanentId>,
     /// The product of the production replacements that applied to the tap
     /// (CR 614.1): the tapped permanent's mana is multiplied by it.
     #[serde(skip_serializing_if = "is_one")]
@@ -923,6 +930,7 @@ impl Default for TappedForMana {
     fn default() -> Self {
         Self {
             matched: Vec::new(),
+            permanent: None,
             multiplier: 1,
         }
     }
@@ -1749,6 +1757,46 @@ impl SuspendedResolution {
         decision_chain(&self.decision, chain);
     }
 
+    /// Visit every retained `EffectFrame` in the caller chain without allocating.
+    pub(crate) fn for_each_frame<'a>(&'a self, visit: &mut impl FnMut(&'a EffectFrame)) {
+        fn walk_completion<'a>(
+            completion: &'a FrameCompletion,
+            visit: &mut impl FnMut(&'a EffectFrame),
+        ) {
+            match completion {
+                FrameCompletion::Frame(parent)
+                | FrameCompletion::Selection(parent)
+                | FrameCompletion::Pass(parent)
+                | FrameCompletion::ResolutionPayment(parent)
+                | FrameCompletion::Connive { frame: parent, .. }
+                | FrameCompletion::Event { frame: parent, .. } => walk_frame(parent, visit),
+                FrameCompletion::Decision(caller)
+                | FrameCompletion::DiscardDuringResolution(caller) => {
+                    walk_frame(&caller.frame, visit);
+                }
+                FrameCompletion::ManaOutput(output) => {
+                    walk_frame(&output.caller, visit);
+                }
+                FrameCompletion::StateBased { next } => walk_completion(next, visit),
+                FrameCompletion::CostStep { .. }
+                | FrameCompletion::Paid { .. }
+                | FrameCompletion::Activated { .. }
+                | FrameCompletion::EndTurn
+                | FrameCompletion::Priority
+                | FrameCompletion::Ability(_)
+                | FrameCompletion::TurnFaceUp(_)
+                | FrameCompletion::PlayLand { .. }
+                | FrameCompletion::Continue
+                | FrameCompletion::Spell { .. } => {}
+            }
+        }
+        fn walk_frame<'a>(frame: &'a EffectFrame, visit: &mut impl FnMut(&'a EffectFrame)) {
+            walk_completion(&frame.completion, visit);
+            visit(frame);
+        }
+        walk_frame(&self.frame, visit);
+    }
+
     /// A child's chooser does not end the retained caller's inspection rights.
     pub(crate) fn decisions(&self) -> impl DoubleEndedIterator<Item = &Decision> {
         self.continuation()
@@ -1798,12 +1846,7 @@ impl Game {
 
     /// Record that the exact source took its ability's once-each-turn option.
     pub(crate) fn spend_once_each_turn(&mut self, key: crate::state::ability::AbilityKey) {
-        *self
-            .state
-            .turn
-            .ability_triggers_this_turn
-            .entry(key)
-            .or_default() += 1;
+        self.state.record_ability_trigger(key);
     }
 
     pub(crate) fn remaining_selection_mana_value(&self, limit: u8, selected: &[ObjectId]) -> i32 {
@@ -2337,6 +2380,7 @@ impl Game {
                         {
                             ability.source_object = source;
                         }
+                        let ability_id = ability.id;
                         let target = Target::StackAbility(ability.id);
                         let controller = ability.controller;
                         self.emit_targeted(&ability.targets, target, controller);
@@ -2359,7 +2403,7 @@ impl Game {
                                     // CR 702.122d, 702.171c: paying the cost crews or
                                     // saddles the permanent.
                                     if toward == Toward::Crew {
-                                        self.state.turn.record_crew(object, ability.source_object);
+                                        self.state.record_crew(object, ability.source_object);
                                     }
                                     if let Some(creature) = self.state.permanent_of(object) {
                                         self.emit_trigger_event(GameEvent::CrewsOrSaddles {
@@ -2379,7 +2423,12 @@ impl Game {
                         if let Some(event) = loyalty {
                             self.emit(event);
                         }
-                        self.emit_ability_activated(controller, activated_from, |_| exhaust);
+                        self.emit_ability_activated(
+                            controller,
+                            activated_from,
+                            Some(ability_id),
+                            |_| exhaust,
+                        );
                         if let Some(event) = cycled {
                             self.emit_trigger_event(event);
                         }
@@ -2434,7 +2483,9 @@ impl Game {
                                     self.state[object].is_card().then_some(spell.cast_from),
                                     spell.extra_entry_counters.clone(),
                                     spell.sneak_defender,
-                                    spell.sneaked,
+                                    spell.spent.was_cast_with(
+                                        crate::state::permission::PlayKeyword::Sneak,
+                                    ),
                                 )
                             };
                             let (to, entry) = if self.state[object].types.is_permanent() {
@@ -2445,6 +2496,7 @@ impl Game {
                                         .is_card()
                                         .then(|| frame.spent.clone()),
                                     cast_from,
+                                    cast_keyword: frame.spent.cast_keyword(),
                                 };
                                 (
                                     ZoneType::Battlefield,
@@ -2478,11 +2530,8 @@ impl Game {
                                         ZoneType::Graveyard
                                     },
                                     crate::flow::proposed_event::ZoneEntry {
-                                        resolving_adventure: (profile == SpellProfile::Adventure
-                                            || self.spell_on_stack(object).is_some_and(|spell| {
-                                                spell.leave_stack == LeaveStack::AdventureExile
-                                            }))
-                                        .then_some(frame.controller),
+                                        resolving_adventure: (profile == SpellProfile::Adventure)
+                                            .then_some(frame.controller),
                                         ..Default::default()
                                     },
                                 )
@@ -2961,7 +3010,7 @@ impl Game {
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }
-                        | CostComponent::Behold(_)
+                        | CostComponent::Behold { .. }
                         | CostComponent::Blight(_),
                     ) => Some((
                         ActionSpaceKind::LookAndSelect,
@@ -3017,11 +3066,7 @@ impl Game {
                                 .is_some()
                     }
                     Some(CostComponent::Mana { cost, help }) => {
-                        let permissions = crate::flow::payment::CostPermissionContext::for_receipt(
-                            *help,
-                            cost,
-                            &payment.receipt,
-                        );
+                        let permissions = payment.mana_permissions(*help, cost);
                         if self.automatic_mana_payment(player)
                             && payment.can_decline()
                             && !self.offers_life_for_mana(player, cost)
@@ -3876,7 +3921,7 @@ impl Game {
                                 EntryChoice::Parity(crate::state::permanent::Parity::ALL[row])
                             }
                             EntryChoiceKind::Riot => unreachable!("riot answers apply directly"),
-                            EntryChoiceKind::CardName => {
+                            EntryChoiceKind::CardName | EntryChoiceKind::NonlandCardName => {
                                 unreachable!("card naming has its own vocabulary")
                             }
                         };
@@ -3991,7 +4036,7 @@ impl Game {
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }
-                        | CostComponent::Behold(_)
+                        | CostComponent::Behold { .. }
                         | CostComponent::Blight(_)
                 )
             ) =>
@@ -4068,14 +4113,21 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("cannot pay remaining resolution cost".into()));
                 }
-                let tapped = match payment.owed.first_mut() {
-                    Some(CostComponent::Mana { cost, help }) => self.resolution_help_tap(
-                        payment.player,
-                        *permanent,
-                        cost,
-                        *help,
-                        &mut payment.receipt,
-                    ),
+                let permissions = match payment.owed.first() {
+                    Some(CostComponent::Mana { cost, help }) => {
+                        Some(payment.mana_permissions(*help, cost))
+                    }
+                    _ => None,
+                };
+                let tapped = match (payment.owed.first_mut(), permissions) {
+                    (Some(CostComponent::Mana { cost, .. }), Some(permissions)) => self
+                        .resolution_help_tap(
+                            payment.player,
+                            *permanent,
+                            cost,
+                            permissions,
+                            &mut payment.receipt,
+                        ),
                     _ => Err(AgentError("no waterbend payment is pending".into())),
                 };
                 *self.state.suspended_decision_mut() = Some(suspended);
@@ -4447,11 +4499,25 @@ impl Game {
                 if looked.contains(object) =>
             {
                 let player = *player;
-                let manifest = self.manifest_batch(*object, player);
-                suspended.frame.batch = Some(self.graveyard_batch(
-                    EventBinding::None,
-                    looked.iter().copied().filter(|other| other != object),
-                ));
+                let (object, looked_len) = (*object, looked.len());
+                let others: Vec<ObjectId> = looked
+                    .iter()
+                    .copied()
+                    .filter(|other| *other != object)
+                    .collect();
+                self.forget_public_library_prefix(player, looked_len);
+                let manifest = self.manifest_batch(object, player, LibraryDeparture::Inspected);
+                let milled = others.into_iter().map(|other| {
+                    self.zone_move_proposal(
+                        other,
+                        ZoneType::Graveyard,
+                        ZoneEntry {
+                            library_departure: LibraryDeparture::Inspected,
+                            ..ZoneEntry::default()
+                        },
+                    )
+                });
+                suspended.frame.batch = Some(self.event_batch(EventBinding::None, milled));
                 self.run_frame(EffectFrame {
                     batch: Some(manifest),
                     completion: FrameCompletion::Frame(Box::new(suspended.frame)),
@@ -4516,7 +4582,7 @@ impl Game {
                         .filter_map(|object| self.state.permanent_of(*object))
                         .map(Target::Permanent)
                         .collect();
-                    let departed = self.frame_departed_spell(&suspended.frame).cloned();
+                    let departed = self.frame_departed(&suspended.frame).cloned();
                     self.publish_spell_copies(
                         *spell,
                         *player,
@@ -4728,7 +4794,7 @@ impl Game {
                         *object,
                         to,
                         ZoneEntry {
-                            inspected_library_departure: true,
+                            library_departure: LibraryDeparture::Inspected,
                             ..Default::default()
                         },
                     )
@@ -5557,18 +5623,14 @@ impl Game {
         // A private selection can change any position in the inspected prefix.
         // The public suffix still shifts predictably with each actual departure.
         if !graveyard.is_empty() {
-            self.remember_library_decklist(*player);
-            self.state
-                .known_library_mut(*player)
-                .public
-                .retain(|position, _| *position >= looked.len());
+            self.forget_public_library_prefix(*player, looked.len());
         }
         let events = graveyard.iter().map(|object| {
             self.zone_move_proposal(
                 *object,
                 ZoneType::Graveyard,
                 ZoneEntry {
-                    inspected_library_departure: true,
+                    library_departure: LibraryDeparture::Inspected,
                     ..Default::default()
                 },
             )
@@ -5605,14 +5667,9 @@ impl Game {
                     .into_id();
             }
         }
-        let knowledge = self.state.known_library_mut(player);
-        knowledge
-            .public
-            .retain(|position, _| *position >= objects.len());
+        self.forget_public_library_prefix(player, objects.len());
         for object in objects.iter().rev() {
-            self.state
-                .zones
-                .reposition(ZoneType::Library, player, *object, usize::MAX);
+            self.state.reposition_library(player, *object, usize::MAX);
         }
         self.remember_library_objects(player, objects);
         self.assert_library_knowledge();
@@ -5722,9 +5779,7 @@ impl Game {
             order.reverse();
         }
         for object in order {
-            self.state
-                .zones
-                .reposition(ZoneType::Library, player, object, 0);
+            self.state.reposition_library(player, object, 0);
         }
         for (object, before) in placed.iter_mut().zip(before) {
             if self.was_revealed_in_library(player, *object)
@@ -5917,7 +5972,7 @@ mod learn_tests {
             let mut game = game(&[(name, 1)]);
             let card = game.state.players[0].sideboard[0];
             assert!(game.state.live(game.state.object_of(card)).is_none());
-            let deck = game.state.players[0].deck.clone();
+            let deck = game.state.players[0].deck.to_vec();
             assert!(!deck.contains(&card));
             learn(&mut game);
             let before = witness(&game);
@@ -5943,7 +5998,7 @@ mod learn_tests {
             ));
             assert_eq!(game.state[game.state.object_of(card)].name, name);
             assert!(game.state.live(game.state.object_of(card)).is_some());
-            assert_eq!(game.state.players[0].deck, deck);
+            assert_eq!(*game.state.players[0].deck, *deck);
             assert_eq!(
                 game.state
                     .zones
@@ -6374,7 +6429,7 @@ mod learn_tests {
         );
         game.keep_opening_hands();
         // One unknown hand slot, a residual pool of two Lessons and two Islands.
-        let deck = game.state.players[0].deck.clone();
+        let deck = game.state.players[0].deck.to_vec();
         for card in deck {
             game.move_object(game.state.object_of(card), ZoneType::Library);
         }
@@ -6963,6 +7018,165 @@ mod payment_tests {
     }
 
     #[test]
+    fn automatic_resolution_waterbend_activates_mana_before_tapping_creatures() {
+        let player = PlayerId(0);
+        for room_first in [false, true] {
+            let mut game = payment_game_with_deck(
+                PaymentCost::waterbend(2),
+                BTreeMap::from([
+                    ("Island".into(), 20),
+                    ("Airship Engine Room".into(), 10),
+                    ("Gray Ogre".into(), 10),
+                ]),
+            );
+            let mut put = |name: &str| game.scenario_force_battlefield(player, name, true).unwrap();
+            if room_first {
+                put("Airship Engine Room");
+                put("Island");
+            } else {
+                put("Island");
+                put("Airship Engine Room");
+            }
+            put("Gray Ogre");
+            game.mana_payment[0] = crate::state::player::ManaPayment::Auto;
+            game.publish_action_space(game.suspended_decision_action_space().unwrap());
+            let before = game.state.zones.size(ZoneType::Hand, player);
+            apply_payment_action(&mut game, |a| matches!(a, Action::PayCost { .. }));
+            assert!(game.state.suspended_decision.is_none());
+            assert_eq!(game.state.zones.size(ZoneType::Hand, player), before + 5);
+        }
+    }
+
+    /// Attach a payment-relevant mana-reading static so `profile.stateful_tap()`
+    /// forces the coupled payment model (payment-inert keywords alone do not).
+    fn put_stateful_tap_creature(game: &mut Game, player: PlayerId) -> PermanentId {
+        use crate::state::{
+            ability::Condition,
+            card::{Keyword, Keywords, StaticAbility, StaticKeywordGrant, StaticScope},
+        };
+        let creature = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let object = game.live_permanent(creature).object;
+        game.state[object]
+            .statics
+            .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::This,
+                condition: Some(Condition::UnspentManaAtLeast { count: 6 }),
+                keywords: Keywords::of(&[Keyword::Haste]),
+            }));
+        creature
+    }
+
+    #[test]
+    fn coupled_resolution_waterbend_offers_fixed_taps_until_a_waterbend_tap_closes_them() {
+        use crate::state::player::ManaPayment;
+        let player = PlayerId(0);
+        let deck = || BTreeMap::from([("Swamp".into(), 20), ("Gray Ogre".into(), 20)]);
+        for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+            let mut game = payment_game_with_deck(PaymentCost::waterbend(2), deck());
+            put_stateful_tap_creature(&mut game, player);
+            let swamp = game
+                .scenario_force_battlefield(player, "Swamp", true)
+                .unwrap();
+            for _ in 0..2 {
+                game.scenario_force_battlefield(player, "Gray Ogre", true)
+                    .unwrap();
+            }
+            game.mana_payment[0] = mode;
+            game.mana_floats = [ManaFloats::Off; 2];
+            game.publish_action_space(game.suspended_decision_action_space().unwrap());
+            let before = game.state.zones.size(ZoneType::Hand, player);
+            if mode == ManaPayment::Auto {
+                apply_payment_action(&mut game, |a| matches!(a, Action::PayCost { .. }));
+                assert!(game.state.suspended_decision.is_none());
+                assert_eq!(game.state.zones.size(ZoneType::Hand, player), before + 5);
+                assert!(
+                    !game.state.permanents[swamp].as_ref().unwrap().tapped,
+                    "Auto waterbends with the creatures, not the Swamp"
+                );
+                continue;
+            }
+            let offers_swamp = |game: &Game| {
+                game.action_space().unwrap().actions.iter().any(
+                    |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == swamp),
+                )
+            };
+            assert!(offers_swamp(&game));
+            apply_payment_action(&mut game, |a| matches!(a, Action::WaterbendTap { .. }));
+            assert!(!offers_swamp(&game), "CR 601.2h closed mana abilities");
+            assert!(
+                !game
+                    .action_space()
+                    .unwrap()
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, Action::PayCost { .. })),
+                "one waterbend tap leaves {{1}} owed"
+            );
+            apply_payment_action(&mut game, |a| matches!(a, Action::WaterbendTap { .. }));
+            apply_payment_action(&mut game, |a| matches!(a, Action::PayCost { .. }));
+            assert!(game.state.suspended_decision.is_none());
+            assert_eq!(game.state.zones.size(ZoneType::Hand, player), before + 5);
+            assert!(
+                !game.state.permanents[swamp].as_ref().unwrap().tapped,
+                "PayCost after a waterbend tap must not tap the Swamp"
+            );
+        }
+    }
+
+    #[test]
+    fn coupled_resolution_waterbend_needing_a_land_pays_and_unpayable_declines() {
+        use crate::state::player::ManaPayment;
+        let player = PlayerId(0);
+        let deck = || BTreeMap::from([("Swamp".into(), 20), ("Gray Ogre".into(), 20)]);
+        for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+            // Two creatures cover waterbend {3} only with the Swamp.
+            let mut game = payment_game_with_deck(PaymentCost::waterbend(3), deck());
+            put_stateful_tap_creature(&mut game, player);
+            game.scenario_force_battlefield(player, "Gray Ogre", true)
+                .unwrap();
+            let swamp = game
+                .scenario_force_battlefield(player, "Swamp", true)
+                .unwrap();
+            game.mana_payment[0] = mode;
+            game.mana_floats = [ManaFloats::Off; 2];
+            game.publish_action_space(game.suspended_decision_action_space().unwrap());
+            assert!(!game.action_space().unwrap().actions.is_empty());
+            let before = game.state.zones.size(ZoneType::Hand, player);
+            if mode == ManaPayment::Manual {
+                apply_payment_action(
+                    &mut game,
+                    |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == swamp),
+                );
+                for _ in 0..2 {
+                    apply_payment_action(&mut game, |a| matches!(a, Action::WaterbendTap { .. }));
+                }
+            }
+            apply_payment_action(&mut game, |a| matches!(a, Action::PayCost { .. }));
+            assert!(game.state.suspended_decision.is_none());
+            assert_eq!(game.state.zones.size(ZoneType::Hand, player), before + 5);
+            assert!(game.state.permanents[swamp].as_ref().unwrap().tapped);
+
+            // Waterbend {5} with three sources is unpayable: only declining remains.
+            let mut game = payment_game_with_deck(PaymentCost::waterbend(5), deck());
+            put_stateful_tap_creature(&mut game, player);
+            for name in ["Gray Ogre", "Swamp"] {
+                game.scenario_force_battlefield(player, name, true).unwrap();
+            }
+            game.mana_payment[0] = mode;
+            game.mana_floats = [ManaFloats::Off; 2];
+            game.publish_action_space(game.suspended_decision_action_space().unwrap());
+            let actions = &game.action_space().unwrap().actions;
+            assert!(actions.contains(&Action::Decline { player }));
+            assert!(!actions.iter().any(|a| matches!(a, Action::PayCost { .. })));
+            assert!(!actions
+                .iter()
+                .any(|a| matches!(a, Action::TapForMana { .. })));
+        }
+    }
+
+    #[test]
     fn auto_payment_keeps_optional_acceptance_and_funds_the_nested_color() {
         let player = PlayerId(0);
         for accept in [false, true] {
@@ -7068,10 +7282,40 @@ mod payment_tests {
 
         let mut branch = game.clone();
         let outer = branch.clone();
-        apply_payment_action(
-            &mut branch,
-            |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == waterbend),
+        let root_resolution = branch.state.suspended_decision.clone().unwrap();
+        let activate_prism = |a: &Action| matches!(a, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == prism);
+        let waterbend_tap = |a: &Action| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == waterbend);
+        // Mana abilities come first (CR 601.2g): Prism suspends the payment
+        // for its immediate color choice.
+        apply_payment_action(&mut branch, activate_prism);
+        assert_eq!(branch.state.players[0].mana_pool.total(), 0);
+        assert!(branch.state.permanents[prism].as_ref().unwrap().tapped);
+        let modal_resolution = branch.state.suspended_decision.clone().unwrap();
+        let Decision::ManaChoice {
+            resume: Some(resume),
+            ..
+        } = &modal_resolution.decision
+        else {
+            panic!("Prism must suspend the committed payment for its immediate color choice");
+        };
+        assert_eq!(**resume, root_resolution.decision);
+        assert_eq!(modal_resolution.frame, root_resolution.frame);
+        assert_eq!(branch.action_space().unwrap().kind, ActionSpaceKind::Modal);
+        let modal = witness(&branch);
+
+        let color_mark = branch.clone();
+        let choose_blue = |a: &Action| matches!(a, Action::ChooseMode { mode: 1, .. });
+        apply_payment_action(&mut branch, choose_blue);
+        assert_eq!(
+            branch.state.suspended_decision,
+            Some(root_resolution.clone())
         );
+        assert_eq!(branch.state.players[0].mana_pool, Mana::parse("U"));
+        let chosen = witness(&branch);
+
+        // The first waterbend tap is a 601.2h payment: mana abilities close.
+        let inner = branch.clone();
+        apply_payment_action(&mut branch, waterbend_tap);
         let partial = witness(&branch);
         let partial_resolution = branch.state.suspended_decision.clone().unwrap();
         let Decision::Payment(payment) = &partial_resolution.decision else {
@@ -7100,44 +7344,10 @@ mod payment_tests {
             .unwrap()
             .actions
             .iter()
-            .any(|a| matches!(a, Action::Decline { .. })));
-
-        let inner = branch.clone();
-        let activate_prism = |a: &Action| matches!(a, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == prism);
-        apply_payment_action(&mut branch, activate_prism);
-        assert_eq!(branch.state.players[0].mana_pool.total(), 0);
-        assert!(branch.state.permanents[prism].as_ref().unwrap().tapped);
-        let modal_resolution = branch.state.suspended_decision.clone().unwrap();
-        let Decision::ManaChoice {
-            resume: Some(resume),
-            ..
-        } = &modal_resolution.decision
-        else {
-            panic!("Prism must suspend the committed payment for its immediate color choice");
-        };
-        assert_eq!(**resume, partial_resolution.decision);
-        assert_eq!(modal_resolution.frame, partial_resolution.frame);
-        assert_eq!(branch.action_space().unwrap().kind, ActionSpaceKind::Modal);
-        let modal = witness(&branch);
-
-        let color_mark = branch.clone();
-        let choose_blue = |a: &Action| matches!(a, Action::ChooseMode { mode: 1, .. });
-        apply_payment_action(&mut branch, choose_blue);
-        assert_eq!(
-            branch.state.suspended_decision,
-            Some(partial_resolution.clone())
-        );
-        assert_eq!(branch.state.players[0].mana_pool, Mana::parse("U"));
+            .any(|a| { matches!(a, Action::Decline { .. } | Action::ActivateAbility { .. }) }));
         for source in [waterbend, prism] {
             assert!(branch.state.permanents[source].as_ref().unwrap().tapped);
         }
-        assert!(!branch
-            .action_space()
-            .unwrap()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::Decline { .. })));
-        let resumed = witness(&branch);
         apply_payment_action(&mut branch, |a| matches!(a, Action::PayCost { .. }));
         assert!(branch.state.suspended_decision.is_none());
         assert_eq!(
@@ -7151,17 +7361,19 @@ mod payment_tests {
         assert_eq!(witness(&branch), modal);
         assert_eq!(branch.state.suspended_decision, Some(modal_resolution));
         apply_payment_action(&mut branch, choose_blue);
-        assert_eq!(witness(&branch), resumed);
+        assert_eq!(witness(&branch), chosen);
+        apply_payment_action(&mut branch, waterbend_tap);
+        assert_eq!(witness(&branch), partial);
         apply_payment_action(&mut branch, |a| matches!(a, Action::PayCost { .. }));
         assert_eq!(witness(&branch), completed);
 
         branch = inner;
+        assert_eq!(witness(&branch), chosen);
+        assert_eq!(branch.state.suspended_decision, Some(root_resolution));
+        assert!(!branch.state.permanents[waterbend].as_ref().unwrap().tapped);
+        assert_eq!(branch.state.players[0].mana_pool, Mana::parse("U"));
+        apply_payment_action(&mut branch, waterbend_tap);
         assert_eq!(witness(&branch), partial);
-        assert_eq!(branch.state.suspended_decision, Some(partial_resolution));
-        assert!(!branch.state.permanents[prism].as_ref().unwrap().tapped);
-        assert_eq!(branch.state.players[0].mana_pool, Mana::parse("1"));
-        apply_payment_action(&mut branch, activate_prism);
-        assert_eq!(witness(&branch), modal);
         branch = outer;
         assert_eq!(witness(&branch), root);
         assert_eq!(witness(&game), root);

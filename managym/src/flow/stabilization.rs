@@ -109,7 +109,7 @@ impl Game {
                 .filter(|link| !lost(self, link))
                 .cloned()
                 .collect();
-            self.state.exile_links = kept;
+            *self.state.exile_links_mut() = kept;
         }
     }
 }

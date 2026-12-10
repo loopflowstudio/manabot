@@ -1,0 +1,67 @@
+[
+  {
+    "key": "csp.dark_depths",
+    "scryfall_id": "92409c3a-fb1a-4205-9fe1-0f5affc7b21d",
+    "name": "Dark Depths",
+    "supertypes": ["Legendary", "Snow"],
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "NoCounters", "kind": "ice"},
+          "program": [
+            {"effect": "Sacrifice", "what": "This"},
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "then": [{"effect": "CreateToken", "token": "token.marit_lage", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}",
+        "effects": [{"effect": "RemoveCounters", "from": "This", "count": 1, "chosen": "ice"}]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "ice", "count": 10}
+    ],
+    "text_box": "Dark Depths enters with ten ice counters on it.\n{3}: Remove an ice counter from Dark Depths.\nWhen Dark Depths has no ice counters on it, sacrifice it. If you do, create Marit Lage, a legendary 20/20 black Avatar creature token with flying and indestructible."
+  },
+  {
+    "key": "csp.deathmark",
+    "scryfall_id": "e72e8728-d0a0-4ee5-87c3-092ca94225e0",
+    "name": "Deathmark",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "colors_any": ["Green", "White"],
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "text_box": "Destroy target green or white creature."
+  },
+  {
+    "key": "csp.flashfreeze",
+    "scryfall_id": "cefd9955-a195-4855-a00e-3809b96ca92b",
+    "name": "Flashfreeze",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Counter",
+        "what": {"select": "Target", "zones": ["Stack"], "colors_any": ["Red", "Green"]}
+      }
+    ],
+    "text_box": "Counter target red or green spell."
+  }
+]

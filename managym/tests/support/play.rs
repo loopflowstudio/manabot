@@ -369,6 +369,8 @@ pub fn choose_entry_value(s: &mut Scenario, value: &str) {
                 let range = offer
                     .label
                     .strip_prefix("Names ")
+                    .or_else(|| offer.label.strip_prefix("Nonland names "))
+                    .or_else(|| offer.label.strip_prefix("Artifact names "))
                     .or_else(|| offer.label.strip_prefix("Types "));
                 range
                     .and_then(|r| r.split_once(" through "))

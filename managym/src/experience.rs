@@ -526,14 +526,29 @@ pub struct LegacyPermanentView {
     /// Power-up activations this object has used.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub power_up_activations: u32,
+    /// Phased out (CR 110.5, 702.26).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub phased_out: bool,
+    /// Designations held (CR 701.60, 701.64, 723.3), by lowercase name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub designations: Vec<String>,
+    /// Class level (CR 716.2a); `0` is level 1 or not a Class.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub class_level: u8,
+    /// Modes a modal trigger already chose on this permanent.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chosen_modes: Vec<usize>,
     /// "Once each turn" abilities this object has used this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub once_each_turn_used: u32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub loyalty_activated_this_turn: bool,
-    /// Cast with an additional or alternative cost such as kicker or sneak.
+    /// Cast with an optional additional cost such as kicker (CR 118.8).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub kicked: bool,
+    /// The keyword whose alternative cost paid for the cast, such as `Sneak`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cast_with: Option<String>,
     /// Firebending granted until end of turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub granted_firebending: u32,

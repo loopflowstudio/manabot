@@ -1,0 +1,176 @@
+[
+  {
+    "key": "usg.annul",
+    "scryfall_id": "3f8c73ff-be92-41ca-93a7-76f9823adb38",
+    "name": "Annul",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Counter",
+        "what": {
+          "select": "Target",
+          "zones": ["Stack"],
+          "card_types_any": ["Artifact", "Enchantment"]
+        }
+      }
+    ],
+    "text_box": "Counter target artifact or enchantment spell."
+  },
+  {
+    "key": "usg.blanchwood_armor",
+    "scryfall_id": "9b5f3776-74f4-4626-833b-e1b0921d3cbc",
+    "name": "Blanchwood Armor",
+    "mana_cost": "{2}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "targeting": [
+      {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "min": 1, "max": 1}
+    ],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Forest"
+                  }
+                }
+              },
+              "toughness": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Forest"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Enchant creature\nEnchanted creature gets +1/+1 for each Forest you control."
+  },
+  {
+    "key": "usg.chimeric_staff",
+    "scryfall_id": "a27c228b-8339-49d1-af0c-05e7d7ba4c9d",
+    "name": "Chimeric Staff",
+    "mana_cost": "{4}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{X}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddTypes": ["Artifact", "Creature"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetCreatureTypes": ["Construct"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": "X", "toughness": "X"}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "{X}: This artifact becomes an X/X Construct artifact creature until end of turn."
+  },
+  {
+    "key": "usg.confiscate",
+    "scryfall_id": "7cba6d4a-58d0-42d6-b49b-65c72b86007f",
+    "name": "Confiscate",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "targeting": [{"spec": {"zones": ["Battlefield"]}, "min": 1, "max": 1}],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"]}
+      }
+    ],
+    "statics": [{"static": "Continuous", "scope": "Attached", "modifications": ["Control"]}],
+    "text_box": "Enchant permanent\nYou control enchanted permanent."
+  },
+  {
+    "key": "usg.duress",
+    "scryfall_id": "ca367f49-0f4a-4b7f-8104-851893fbcd8a",
+    "name": "Duress",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "RevealHandDiscardChosen",
+        "player": {"Target": {"players": "Opponent"}},
+        "predicate": {"none_of": [{"card_type": "Land"}, {"card_type": "Creature"}]}
+      }
+    ],
+    "text_box": "Target opponent reveals their hand. You choose a noncreature, nonland card from it. That player discards that card."
+  },
+  {
+    "key": "usg.fog_bank",
+    "scryfall_id": "6ade0d30-5a57-439e-95e8-5f865880031f",
+    "name": "Fog Bank",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Wall"],
+    "power": 0,
+    "toughness": 2,
+    "keywords": ["flying", "defender"],
+    "replacement_effects": [
+      {
+        "replace": "ModifyDamage",
+        "source": {"Matching": {}},
+        "recipient": "This",
+        "combat": true,
+        "transform": "PreventAll"
+      },
+      {
+        "replace": "ModifyDamage",
+        "source": "This",
+        "recipient": {"Matching": {"players": "AnyPlayer", "permanents": {}}},
+        "combat": true,
+        "transform": "PreventAll"
+      }
+    ],
+    "text_box": "Defender (This creature can't attack.)\nFlying\nPrevent all combat damage that would be dealt to and dealt by this creature."
+  },
+  {
+    "key": "usg.telepathy",
+    "scryfall_id": "51729f36-0a0c-47fb-a3bf-22afc78df7a4",
+    "name": "Telepathy",
+    "mana_cost": "{U}",
+    "types": ["Enchantment"],
+    "statics": [{"static": "PlayerHas", "modification": "SeesOpponentsHands"}],
+    "text_box": "Your opponents play with their hands revealed."
+  }
+]

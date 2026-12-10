@@ -11,8 +11,8 @@ use crate::{
 
 impl Game {
     /// Set a player's speed to `speed` (CR 702.179b-c), clamped to the maximum.
-    /// Speed reads share the `life` layer slot, so conditions on speed
-    /// invalidate with it.
+    /// Speed has its own revision, so conditions on speed invalidate
+    /// independently of life.
     pub fn set_player_speed(&mut self, player: PlayerId, speed: u8) {
         let speed = speed.min(MAX_SPEED);
         if self.state.players[player.0].speed == speed {

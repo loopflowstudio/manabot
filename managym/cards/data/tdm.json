@@ -1,0 +1,670 @@
+[
+  {
+    "key": "tdm.bloomvine_regent",
+    "scryfall_id": "10e0a9a3-f63a-4f92-a083-9d181580e498",
+    "notes": ["It is a Dragon itself: \"this creature or another Dragon\"."],
+    "name": "Bloomvine Regent",
+    "mana_cost": "{3}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 4,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Dragon"}}
+            }
+          },
+          "program": [{"effect": "GainLife", "amount": 3}]
+        }
+      }
+    ],
+    "inset": {
+      "Omen": {
+        "name": "Claim Territory",
+        "mana_cost": "{2}{G}",
+        "types": ["Sorcery"],
+        "subtypes": ["Omen"],
+        "spell_effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"supertype": "basic", "card_type": "Land", "subtype": "Forest"},
+            "max": 2,
+            "effects": [
+              {
+                "effect": "SelectCards",
+                "from": "Selected",
+                "min": 1,
+                "max": 1,
+                "effects": [
+                  {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true}
+                ]
+              },
+              {"effect": "Move", "what": "Selected", "to": "Hand"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ],
+        "text_box": "Search your library for up to two basic Forest cards, reveal them, put one onto the battlefield tapped and the other into your hand, then shuffle. (Also shuffle this card.)"
+      }
+    },
+    "text_box": "Flying\nWhenever this creature or another Dragon you control enters, you gain 3 life."
+  },
+  {
+    "key": "tdm.dirgur_island_dragon",
+    "scryfall_id": "b1d21a9a-6b0c-4fbc-a427-81be885d326b",
+    "name": "Dirgur Island Dragon",
+    "mana_cost": "{5}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "statics": [{"Ward": {"Mana": "{2}"}}],
+    "inset": {
+      "Omen": {
+        "name": "Skimming Strike",
+        "mana_cost": "{1}{U}",
+        "types": ["Instant"],
+        "subtypes": ["Omen"],
+        "spell_effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 1},
+            "effects": [
+              {
+                "effect": "Tap",
+                "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+              }
+            ]
+          },
+          {"effect": "DrawCards", "count": 1}
+        ],
+        "text_box": "Tap up to one target creature. Draw a card. (Then shuffle this card into its owner's library.)"
+      }
+    },
+    "text_box": "Flying\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)"
+  },
+  {
+    "key": "tdm.disruptive_stormbrood",
+    "scryfall_id": "bd78e8ae-e927-40e7-9580-966c5e81f53c",
+    "name": "Disruptive Stormbrood",
+    "mana_cost": "{4}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Enchantment"]},
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Destroy",
+                  "what": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "card_types_any": ["Artifact", "Enchantment"]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "inset": {
+      "Omen": {
+        "name": "Petty Revenge",
+        "mana_cost": "{1}{B}",
+        "types": ["Sorcery"],
+        "subtypes": ["Omen"],
+        "spell_effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "card_type": "Creature",
+              "max_power": 3
+            }
+          }
+        ],
+        "text_box": "Destroy target creature with power 3 or less. (Then shuffle this card into its owner's library.)"
+      }
+    },
+    "text_box": "Flying\nWhen this creature enters, destroy up to one target artifact or enchantment."
+  },
+  {
+    "key": "tdm.feral_deathgorger",
+    "scryfall_id": "a147b94f-dfcf-44ce-8a73-b2fe6c4efc0e",
+    "name": "Feral Deathgorger",
+    "mana_cost": "{5}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 3,
+    "toughness": 5,
+    "keywords": ["flying", "deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "together": "SameGraveyard",
+                "spec": {"zones": ["Graveyard"]},
+                "max": 2
+              },
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": {"select": "Targets", "zones": ["Graveyard"]},
+                  "to": "Exile"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "inset": {
+      "Omen": {
+        "name": "Dusk Sight",
+        "mana_cost": "{1}{B}",
+        "types": ["Sorcery"],
+        "subtypes": ["Omen"],
+        "spell_effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 1},
+            "effects": [
+              {
+                "effect": "PutCounters",
+                "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+                "kind": "plus_one_plus_one",
+                "amount": 1
+              }
+            ]
+          },
+          {"effect": "DrawCards", "count": 1}
+        ],
+        "text_box": "Put a +1/+1 counter on up to one target creature. Draw a card. (Then shuffle this card into its owner's library.)"
+      }
+    },
+    "text_box": "Flying, deathtouch\nWhen this creature enters, exile up to two target cards from a single graveyard."
+  },
+  {
+    "key": "tdm.marang_river_regent",
+    "scryfall_id": "f890bdc7-32e6-4492-bac7-7cabf54a8bfd",
+    "name": "Marang River Regent",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 6,
+    "toughness": 7,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+                "max": 2,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": {
+                    "select": "Targets",
+                    "zones": ["Battlefield"],
+                    "none_of": [{"card_type": "Land"}]
+                  },
+                  "to": "Hand"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "inset": {
+      "Omen": {
+        "name": "Coil and Catch",
+        "mana_cost": "{3}{U}",
+        "types": ["Instant"],
+        "subtypes": ["Omen"],
+        "spell_effects": [
+          {"effect": "DrawCards", "count": 3},
+          {"effect": "Discard", "what": {"Players": "You"}}
+        ],
+        "text_box": "Draw three cards, then discard a card. (Then shuffle this card into its owner's library.)"
+      }
+    },
+    "text_box": "Flying\nWhen this creature enters, return up to two other target nonland permanents to their owners' hands."
+  },
+  {
+    "key": "tdm.purging_stormbrood",
+    "scryfall_id": "3988dc76-072c-4f43-849d-2e73c6f6ff58",
+    "name": "Purging Stormbrood",
+    "mana_cost": "{4}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "RemoveAllCounters",
+                  "from": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Life": 2}}],
+    "inset": {
+      "Omen": {
+        "name": "Absorb Essence",
+        "mana_cost": "{1}{W}",
+        "types": ["Instant"],
+        "subtypes": ["Omen"],
+        "spell_effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+                "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+                "duration": "EndOfTurn"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+                "modification": {"AddKeywords": ["lifelink", "hexproof"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ],
+        "text_box": "Target creature gets +2/+2 and gains lifelink and hexproof until end of turn. (Then shuffle this card into its owner's library.)"
+      }
+    },
+    "text_box": "Flying\nWard—Pay 2 life.\nWhen this creature enters, remove all counters from up to one target creature."
+  },
+  {
+    "key": "tdm.riling_dawnbreaker",
+    "scryfall_id": "312f7072-3bf8-449f-bfb7-93727ef26c66",
+    "name": "Riling Dawnbreaker",
+    "mana_cost": "{4}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  },
+                  "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "inset": {
+      "Omen": {
+        "name": "Signaling Roar",
+        "mana_cost": "{1}{W}",
+        "types": ["Sorcery"],
+        "subtypes": ["Omen"],
+        "spell_effects": [{"effect": "CreateToken", "token": "token.white_soldier", "count": 1}],
+        "text_box": "Create a 2/2 white Soldier creature token. (Then shuffle this card into its owner's library.)"
+      }
+    },
+    "text_box": "Flying, vigilance\nAt the beginning of combat on your turn, another target creature you control gets +1/+0 until end of turn."
+  },
+  {
+    "key": "tdm.runescale_stormbrood",
+    "scryfall_id": "317744d1-ed78-4b53-a4d8-8c7ecfd9c4ae",
+    "name": "Runescale Stormbrood",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {
+              "any_of": [{"none_of": [{"card_type": "Creature"}]}, {"subtype": "Dragon"}]
+            }
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "inset": {
+      "Omen": {
+        "name": "Chilling Screech",
+        "mana_cost": "{1}{U}",
+        "types": ["Instant"],
+        "subtypes": ["Omen"],
+        "spell_effects": [
+          {
+            "effect": "Counter",
+            "what": {"select": "Target", "zones": ["Stack"], "max_mana_value": 2}
+          }
+        ],
+        "text_box": "Counter target spell with mana value 2 or less. (Then shuffle this card into its owner's library.)"
+      }
+    },
+    "text_box": "Flying\nWhenever you cast a noncreature spell or a Dragon spell, this creature gets +2/+0 until end of turn."
+  },
+  {
+    "key": "tdm.sagu_wildling",
+    "scryfall_id": "d8b43b00-f4d1-436c-bf3f-6d414cd4ce38",
+    "name": "Sagu Wildling",
+    "mana_cost": "{4}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 3}]
+        }
+      }
+    ],
+    "inset": {
+      "Omen": {
+        "name": "Roost Seek",
+        "mana_cost": "{G}",
+        "types": ["Sorcery"],
+        "subtypes": ["Omen"],
+        "spell_effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"supertype": "basic", "card_type": "Land"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ],
+        "text_box": "Search your library for a basic land card, reveal it, put it into your hand, then shuffle. (Also shuffle this card.)"
+      }
+    },
+    "text_box": "Flying\nWhen this creature enters, you gain 3 life."
+  },
+  {
+    "key": "tdm.scavenger_regent",
+    "scryfall_id": "0d4b46a3-847a-44a7-9f68-2cb4657cad61",
+    "name": "Scavenger Regent",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "statics": [{"Ward": "Discard"}],
+    "inset": {
+      "Omen": {
+        "name": "Exude Toxin",
+        "mana_cost": "{X}{B}{B}",
+        "types": ["Sorcery"],
+        "subtypes": ["Omen"],
+        "spell_effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "none_of": [{"subtype": "Dragon"}],
+                "card_type": "Creature"
+              }
+            },
+            "modification": {
+              "ModifyPt": {
+                "power": {"value": "Arithmetic", "op": "Sub", "left": 0, "right": "X"},
+                "toughness": {"value": "Arithmetic", "op": "Sub", "left": 0, "right": "X"}
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ],
+        "text_box": "Each non-Dragon creature gets -X/-X until end of turn. (Then shuffle this card into its owner's library.)"
+      }
+    },
+    "text_box": "Flying\nWard—Discard a card."
+  },
+  {
+    "key": "tdm.stormshriek_feral",
+    "scryfall_id": "0ec92c44-7cf0-48a5-a3ca-bc633496d887",
+    "name": "Stormshriek Feral",
+    "mana_cost": "{4}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying", "haste"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{R}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "inset": {
+      "Omen": {
+        "name": "Flush Out",
+        "mana_cost": "{1}{R}",
+        "types": ["Sorcery"],
+        "subtypes": ["Omen"],
+        "spell_effects": [
+          {"effect": "Discard", "what": {"Players": "You"}},
+          {
+            "effect": "If",
+            "condition": {"if": "CardsThisWayMatch"},
+            "then": [{"effect": "DrawCards", "count": 2}]
+          }
+        ],
+        "text_box": "Discard a card. If you do, draw two cards. (Then shuffle this card into its owner's library.)"
+      }
+    },
+    "text_box": "Flying, haste\n{1}{R}: This creature gets +1/+0 until end of turn."
+  },
+  {
+    "key": "tdm.teval_arbiter_of_virtue",
+    "scryfall_id": "27a93f5b-7b32-49f0-a179-b897828fe49a",
+    "name": "Teval, Arbiter of Virtue",
+    "mana_cost": "{2}{U}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Spirit", "Dragon"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["flying", "lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You"},
+          "program": [
+            {
+              "effect": "LoseLife",
+              "player": "You",
+              "amount": {"value": "Property", "of": "Triggering", "property": "ManaValue"}
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "SpellsHaveAssist", "assist": "Delve"}],
+    "text_box": "Flying, lifelink\nSpells you cast have delve. (Each card you exile from your graveyard while casting those spells pays for {1}.)\nWhenever you cast a spell, you lose life equal to its mana value."
+  },
+  {
+    "key": "tdm.twinmaw_stormbrood",
+    "scryfall_id": "2999e3b1-6510-42b2-9429-28c07a64a44f",
+    "name": "Twinmaw Stormbrood",
+    "mana_cost": "{5}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 5,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 5}]
+        }
+      }
+    ],
+    "inset": {
+      "Omen": {
+        "name": "Charring Bite",
+        "mana_cost": "{1}{R}",
+        "types": ["Sorcery"],
+        "subtypes": ["Omen"],
+        "spell_effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 5,
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "none_of": [{"keyword": "flying"}],
+              "card_type": "Creature"
+            }
+          }
+        ],
+        "text_box": "Charring Bite deals 5 damage to target creature without flying. (Then shuffle this card into its owner's library.)"
+      }
+    },
+    "text_box": "Flying\nWhen this creature enters, you gain 5 life."
+  },
+  {
+    "key": "tdm.whirlwing_stormbrood",
+    "scryfall_id": "56a25eb1-bdb8-4f86-8d9a-3055ad1b2a13",
+    "name": "Whirlwing Stormbrood",
+    "mana_cost": "{4}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 4,
+    "toughness": 3,
+    "keywords": ["flying", "flash"],
+    "statics": [
+      {
+        "static": "CastSpellsAsThoughFlash",
+        "predicate": {"any_of": [{"card_type": "Sorcery"}, {"subtype": "Dragon"}]}
+      }
+    ],
+    "inset": {
+      "Omen": {
+        "name": "Dynamic Soar",
+        "mana_cost": "{2}{G}",
+        "types": ["Sorcery"],
+        "subtypes": ["Omen"],
+        "spell_effects": [
+          {
+            "effect": "PutCounters",
+            "on": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            },
+            "kind": "plus_one_plus_one",
+            "amount": 3
+          }
+        ],
+        "text_box": "Put three +1/+1 counters on target creature you control. (Then shuffle this card into its owner's library.)"
+      }
+    },
+    "text_box": "Flash\nFlying\nYou may cast sorcery spells and Dragon spells as though they had flash."
+  }
+]

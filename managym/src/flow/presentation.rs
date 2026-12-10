@@ -228,7 +228,7 @@ impl Game {
             return;
         }
         // `Game::clone` omits the sink, as for search.
-        let mut position = self.clone();
+        let mut position = self.fork_observed();
         position.clear_published_decision();
         let sink = self.presentation.as_deref_mut().expect("checked above");
         let index = sink.positions.len() as u32;

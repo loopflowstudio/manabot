@@ -850,7 +850,7 @@
     },
     "lethal/undercut_the_blockers": {
       "band": "beyond_heuristic",
-      "digest": "bfd289368c53aeb6b819b6572f0339aa0705cfa4466b7bdc2ff75c867c3e6bb8",
+      "digest": "a838ffc762108b700fb8c48e79994eb53e411bdf684671ab636ac8d2e3690804",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1106,7 +1106,7 @@
     },
     "playing_around/leave_quench_for_the_sweeper": {
       "band": "beyond_heuristic",
-      "digest": "6811dbfd3ca6794a0862e97feaa2e0306160c716bd5ef80dcfdc1f358d59cfdb",
+      "digest": "d8c80d817e7af3a0a9d1a6895bc775d8e6723cfd522324b5c99e8b7b8dae09bc",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1122,7 +1122,7 @@
     },
     "playing_around/pay_for_the_counter": {
       "band": "heuristic_solvable",
-      "digest": "ff36d68491257a60cafe096adec30d464c7e0661e9f5a78189bfc34e60fdc8fd",
+      "digest": "47c14c59e9e8d306602351d3adb22bb02c803faf62529c3fd283a14ea83f42b1",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1554,7 +1554,7 @@
     },
     "stack/counter_ward_not_the_spell": {
       "band": "heuristic_solvable",
-      "digest": "0061d06b7324ee3c653ea3bf59b1eb85a6f4746c35b98a0d17023b79f8363973",
+      "digest": "76db19c6ed0c515143ef26ccaaf265bb19adfc4acaffbbd63b913f8c460b66bd",
       "ladder": {
         "heuristic": {
           "solved": 1,

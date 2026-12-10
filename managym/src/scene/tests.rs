@@ -641,6 +641,82 @@ fn scene_binds_each_force_of_negation_payment_and_keeps_the_hand_private() {
     }
 }
 
+/// A behold-and-exile pick is linked to the permanent, not revealed, and a
+/// multi-behold cost shows how many distinct picks are still owed.
+#[test]
+fn scene_projects_behold_exile_and_remaining_picks() {
+    let mut game = priority_fixture(&[
+        "Champion of the Clachan",
+        "Kindle the Inner Flame",
+        "Changeling Wayfinder",
+    ]);
+    let champion = hand_card(&mut game, PlayerId(0), "Champion of the Clachan");
+    let wayfinder = hand_card(&mut game, PlayerId(0), "Changeling Wayfinder");
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("3W"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == champion),
+    );
+    let scene = project(&game).unwrap().admit().unwrap();
+    assert!(ask_text(&scene).contains(&AskTerm::Behold.word()));
+    assert!(offers(&scene).count() >= 1);
+    assert!(offers(&scene).all(|offer| offer.literal.contains(&AskTerm::ExileLinked.word())));
+    assert!(offers(&scene).all(|offer| !offer.literal.contains(&TextTerm::Revealed.word())));
+    assert!(!ask_text(&scene).contains(&TextTerm::Revealed.word()));
+    let pick = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .find(|a| matches!(a, Action::SelectCard { object, .. } if *object == wayfinder))
+        .unwrap();
+    assert_eq!(
+        game.action_description(pick).as_deref(),
+        Some("Exile Changeling Wayfinder to behold")
+    );
+
+    // Kindle the Inner Flame's flashback owes three distinct picks.
+    let mut game = priority_fixture(&[
+        "Kindle the Inner Flame",
+        "Changeling Wayfinder",
+        "Changeling Wayfinder",
+        "Changeling Wayfinder",
+    ]);
+    for _ in 0..3 {
+        hand_card(&mut game, PlayerId(0), "Changeling Wayfinder");
+    }
+    game.scenario_force_battlefield(PlayerId(0), "Changeling Wayfinder", true)
+        .unwrap();
+    let kindle = hand_card(&mut game, PlayerId(0), "Kindle the Inner Flame");
+    let kindle = game.move_object(kindle, ZoneType::Graveyard);
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("3R"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == kindle),
+    );
+    while game.action_space().is_some_and(|space| {
+        !space
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. }))
+    }) {
+        game.step(0).unwrap();
+    }
+    let scene = project(&game).unwrap().admit().unwrap();
+    let three = (TokenKind::Integer as u16, 3);
+    assert!(
+        ask_text(&scene).contains(&three),
+        "three picks owed: {:?}",
+        ask_text(&scene)
+    );
+}
+
 #[test]
 fn scene_hideaway_shares_the_exiled_card_with_each_controller() {
     use crate::{
@@ -884,6 +960,16 @@ fn scene_boiling_rock_rioter_departed_graveyard_target_has_no_live_binding() {
 }
 
 #[test]
+fn every_designation_has_its_own_flag_word() {
+    use crate::state::permanent::Designation;
+    let words: std::collections::HashSet<_> = Designation::ALL
+        .into_iter()
+        .map(|designation| super::designation_term(designation).word())
+        .collect();
+    assert_eq!(words.len(), Designation::ALL.len());
+}
+
+#[test]
 fn scene_keeps_the_prepared_designation_on_the_phased_out_source() {
     use crate::state::player::PlayerConfig;
     use std::collections::BTreeMap;
@@ -921,28 +1007,27 @@ fn scene_keeps_the_prepared_designation_on_the_phased_out_source() {
             matches!(&node.data, NodeData::Object(data) if data.zone == ZoneType::Exile as i32 + 1 && data.is_token == 1)
         }));
     }
-    game.phase_out(None, owner, [prepared, unprepared].map(Affected::Object));
+    let phased =
+        [prepared, unprepared].map(|object| game.lookup_current_permanent(object).unwrap());
+    game.phase_out(phased);
     game.refresh_priority_actions(owner);
 
     let scene = project(&game).unwrap().admit().unwrap();
-    let affected_by = |name| {
+    let with_flag = |term: TextTerm| {
         scene
-            .edges
+            .nodes
             .iter()
-            .filter(|edge| {
-                edge.kind == EdgeKind::Affects.word()
-                    && scene.nodes[edge.source]
-                        .programs
-                        .iter()
-                        .any(|text| text.contains(&variant(name)))
+            .filter(|node| {
+                matches!(&node.data, NodeData::Object(data) if data.zone == ZoneType::Battlefield as i32 + 1)
+                    && node.programs.iter().any(|text| text == &[term.word()])
             })
-            .map(|edge| scene.nodes[edge.target].definition.unwrap())
+            .map(|node| node.definition.unwrap())
             .collect::<Vec<_>>()
     };
     let glasswright = game.state[prepared].definition_id.0;
     let ogre = game.state[unprepared].definition_id.0;
-    assert_eq!(affected_by("Modification::Prepared"), [glasswright]);
-    let phased = affected_by("Modification::PhasedOut");
+    assert_eq!(with_flag(TextTerm::Prepared), [glasswright]);
+    let phased = with_flag(TextTerm::PhasedOut);
     assert_eq!(phased.len(), 2);
     assert!(phased.contains(&glasswright) && phased.contains(&ogre));
 }
@@ -2033,6 +2118,63 @@ fn mill_replacement_order_projects_in_scene() {
         .any(|line| line == "Pending: player 1 mills 3 cards."));
 }
 
+#[test]
+fn adventure_replacement_order_projects_in_scene() {
+    use crate::state::{card::SpellProfile, permission::LeaveStack, stack_object::StackObject};
+    let (active, opponent) = (PlayerId(0), PlayerId(1));
+    let mut game = priority_fixture(&["Giant Killer", "Steel Hellkite"]);
+    let ogre = game
+        .scenario_force_battlefield(opponent, "Steel Hellkite", true)
+        .unwrap();
+    let killer = hand_card(&mut game, active, "Giant Killer");
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("2W"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, profile: SpellProfile::Adventure, .. } if *object == killer),
+    );
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == ogre),
+    );
+    // A competing stack-departure replacement orders against the Adventure exile (CR 616.1).
+    for item in &mut game.state.stack_objects {
+        if let StackObject::Spell(spell) = item {
+            spell.leave_stack = LeaveStack::ExileInsteadOfGraveyard;
+        }
+    }
+    for _ in 0..2 {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    assert!(matches!(
+        &game.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::OrderReplacement { candidates, .. } if candidates.len() == 2
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+    let scene = project(&game).unwrap().admit().unwrap();
+    assert_eq!(offers(&scene).count(), 2);
+    let viewer = game
+        .state
+        .suspended_decision
+        .as_ref()
+        .unwrap()
+        .decision
+        .player();
+    let mut frames = game.continuation_frames(viewer);
+    game.project_effect_execution(viewer, &mut frames, true)
+        .unwrap();
+    let token = (
+        crate::scene::TokenKind::Variant as u16,
+        crate::cards::tokens::name_value("ReplacementEffect::AdventureExile"),
+    );
+    assert!(frames
+        .iter()
+        .any(|frame| frame.effect_execution.contains(&token)));
+}
+
 pub(crate) fn check_resolving_ability(game: &Game, stack_slot: usize, definition: CardDefId) {
     let scene = project(game).unwrap().admit().unwrap();
     let [edge] = answers(&scene, "ability").collect::<Vec<_>>()[..] else {
@@ -2577,7 +2719,7 @@ fn power_up_counts_both_wonder_man_activations_and_tracks_entry_separately() {
 }
 
 #[test]
-fn harnessed_and_min_blockers_effects_bind_to_their_exact_permanent() {
+fn cant_be_blocked_and_min_blockers_effects_bind_to_their_exact_permanent() {
     let actor = PlayerId(0);
     let ogre = "Gray Ogre";
     let robot = "Relentless X-ATM092";
@@ -2610,8 +2752,8 @@ fn harnessed_and_min_blockers_effects_bind_to_their_exact_permanent() {
         None,
         actor,
         [Affected::Object(target)],
-        Modification::Harnessed,
-        EffectDuration::Indefinite,
+        Modification::Restriction(Restriction::CantBeBlocked),
+        EffectDuration::EndOfTurn,
     );
     let scene = project(&game).unwrap().admit().unwrap();
     assert!(matches!(ogres(&scene).as_slice(), [(_, 1.0), (_, 1.0)]));
@@ -2625,7 +2767,7 @@ fn harnessed_and_min_blockers_effects_bind_to_their_exact_permanent() {
     );
     game.scenario_refresh_priority().unwrap();
     let scene = project(&game).unwrap().admit().unwrap();
-    let harness = effect_target(&scene, variant("Modification::Harnessed"));
+    let harness = effect_target(&scene, variant("Restriction::CantBeBlocked"));
     let minimum = effect_target(&scene, variant("Restriction::MinBlockers"));
     assert_eq!(harness.target, minimum.target);
     assert!(ogres(&scene).iter().any(|&(row, _)| row == harness.target));
@@ -2835,7 +2977,7 @@ fn scene_reads_free_cast_then_kicker_prices() {
 fn scene_prices_each_web_slinging_answer() {
     use crate::{
         flow::{game::PendingChoice, zones::TransformCause},
-        state::{card::AdditionalCost, predicate::CardPredicate},
+        state::{card::AlternativeCost, predicate::CardPredicate},
     };
 
     let player = PlayerId(0);
@@ -2863,9 +3005,9 @@ fn scene_prices_each_web_slinging_answer() {
         if third_price {
             let source = game.permanent_object(ogre).unwrap();
             game.state[source].statics = ["{G}{W}{U}", "{W}"]
-                .map(|price| StaticAbility::SpellsHave {
+                .map(|price| StaticAbility::SpellsHaveAlternative {
                     predicate: CardPredicate::default(),
-                    cost: AdditionalCost::WebSlinging(ManaCost::parse(price)),
+                    cost: Box::new(AlternativeCost::WebSlinging(ManaCost::parse(price))),
                 })
                 .into();
         }
@@ -2877,7 +3019,7 @@ fn scene_prices_each_web_slinging_answer() {
         let check = |game: &Game, web: &str, decline: Option<&str>| {
             let scene = project(game).unwrap().admit().unwrap();
             let web = ManaCost::parse(web);
-            let instructions = program(&[AdditionalCost::WebSlinging(web.clone())]).unwrap();
+            let instructions = program(&[AlternativeCost::WebSlinging(web.clone())]).unwrap();
             assert!(ask_text(&scene)
                 .windows(instructions.len())
                 .any(|w| w == instructions));
@@ -2944,6 +3086,7 @@ fn scene_keeps_the_casting_choices_on_the_permanent_it_became() {
         x: 2,
         payment: Some(Default::default()),
         cast_from: Some(ZoneType::Hand),
+        cast_keyword: Some(crate::state::permission::PlayKeyword::Sneak),
     }));
     game.scenario_refresh_priority().unwrap();
     let scene = project(&game).unwrap().admit().unwrap();
@@ -2960,6 +3103,17 @@ fn scene_keeps_the_casting_choices_on_the_permanent_it_became() {
     };
     assert_eq!(cast(sneaked), (1, 2));
     assert_eq!(cast(plain), (0, 0));
+    let cast_with = |object: ObjectId| {
+        let definition = game.state[object].definition_id.0;
+        scene
+            .nodes
+            .iter()
+            .filter(|node| node.definition == Some(definition))
+            .flat_map(|node| node.programs.iter())
+            .any(|program| program.first() == Some(&TextTerm::CastWith.word()))
+    };
+    assert!(cast_with(sneaked));
+    assert!(!cast_with(plain));
 
     // The Observation record and its tensor row keep the same choice.
     let obs = crate::agent::observation::Observation::new(&game, &[]);
@@ -3566,7 +3720,7 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
         .change(CounterKind::Poison, 2);
     game.state.players[player.0].enduring_story = true;
     game.state.players[player.0].speed = 3;
-    game.state.turn_history_mut(player).speed_trigger_fired = true;
+    game.state.mark_speed_trigger_fired(player);
     game.state
         .turn
         .extra_turns

@@ -111,27 +111,33 @@ fn dragonlords_servant_reduces_alternative_and_additional_generic_costs() {
         play::{cast_card, castable},
     };
     use managym::state::{
-        ability::Condition, card::AdditionalCost, mana::ManaCost, player::ManaPayment,
+        ability::Condition,
+        card::{AdditionalCost, AlternativeCost},
+        mana::ManaCost,
+        player::ManaPayment,
     };
     for kicker in [false, true] {
         let mut s = five_color_unfunded_setup(&["Dragonlord's Servant", "Shivan Dragon"]);
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
         s.force_permanent_on_battlefield(0, "Dragonlord's Servant");
         let dragon = force_new_card_in_hand(&mut s, 0, "Shivan Dragon");
-        let cost = if kicker {
+        if kicker {
             // A purely colored baseline makes the kicker's generic part the
             // only mana the discount could remove.
             s.game_mut().state[dragon].mana_cost = Some(ManaCost::parse("{R}{R}"));
-            AdditionalCost::Kicker(managym::state::ability::PaymentCost::Mana(ManaCost::parse(
-                "{1}",
-            )))
+            s.game_mut().state[dragon]
+                .additional_costs
+                .push(AdditionalCost::Kicker(
+                    managym::state::ability::PaymentCost::Mana(ManaCost::parse("{1}")),
+                ));
         } else {
-            AdditionalCost::AlternativeMana {
-                cost: ManaCost::parse("{1}{R}{R}"),
-                condition: Condition::YourTurn,
-            }
-        };
-        s.game_mut().state[dragon].additional_costs.push(cost);
+            s.game_mut().state[dragon]
+                .alternative_costs
+                .push(AlternativeCost::pay_mana(
+                    ManaCost::parse("{1}{R}{R}"),
+                    Condition::YourTurn,
+                ));
+        }
         s.set_player_mana_pool(0, "5R");
         assert!(!castable(&mut s, dragon));
         s.set_player_mana_pool(0, "RR");

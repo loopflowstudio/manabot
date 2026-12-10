@@ -418,6 +418,7 @@ fn known_decklist_keeps_selected_cards_revealed_then_shuffled_in_one_resolution(
             from: ObjectSelector::LibraryTop(Box::new(2.into())),
             predicate: CardPredicate::default(),
             max_total_mana_value: None,
+            exact_mana_value: None,
             slots: Vec::new(),
             max_mana_value: None,
             min: 2,
@@ -777,6 +778,7 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
             from: ObjectSelector::Zone(ZoneType::Library),
             predicate: CardPredicate::default(),
             max_total_mana_value: None,
+            exact_mana_value: None,
             slots: Vec::new(),
             max_mana_value: None,
             min: 1,
@@ -993,7 +995,7 @@ fn known_decklist_preserves_rosters_when_manifest_backings_cross_them() {
     let cards: BTreeSet<_> = player
         .deck
         .iter()
-        .chain(&player.sideboard)
+        .chain(player.sideboard.iter())
         .copied()
         .collect();
     source.manifest(lesson, OWNER);
@@ -1019,7 +1021,7 @@ fn known_decklist_preserves_rosters_when_manifest_backings_cross_them() {
             player
                 .deck
                 .iter()
-                .chain(&player.sideboard)
+                .chain(player.sideboard.iter())
                 .copied()
                 .collect::<BTreeSet<_>>(),
             cards

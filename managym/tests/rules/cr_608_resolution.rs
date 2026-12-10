@@ -580,6 +580,7 @@ fn cr_608_2c_declining_an_optional_mode_keeps_the_next_mode() {
                 from: ObjectSelector::Zone(ZoneType::Hand),
                 predicate: CardPredicate::card_type(CardType::Land),
                 max_total_mana_value: None,
+                exact_mana_value: None,
                 slots: Vec::new(),
                 max_mana_value: None,
                 min: 1,

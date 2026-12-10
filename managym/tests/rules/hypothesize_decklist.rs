@@ -79,7 +79,7 @@ fn alternate_truth(env: &Env, known: &KnownDecklist) -> Env {
     if !game.is_game_over() && game.action_space().unwrap().player == Some(known.opponent) {
         // Recompute the mutated truth's offers at the same binding revision.
         let (space, aliases) = game.fold_action_space(game.priority_action_space(known.opponent));
-        let published = game.published_decision.as_mut().unwrap();
+        let published = Arc::make_mut(game.published_decision.as_mut().unwrap());
         published.space = space;
         published.aliases = aliases;
     }

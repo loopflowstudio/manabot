@@ -26,6 +26,7 @@ use crate::{
         effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::Color,
+        permanent::Permanent,
     },
 };
 
@@ -34,9 +35,6 @@ use super::turn::StepKind;
 impl Game {
     /// Record a continuous effect with a new timestamp. Every object in a set
     /// fixed at resolution (CR 611.2c) shares that timestamp.
-    ///
-    /// `Modification::PhasedOut` forwards to [`Game::phase_out`] (always
-    /// indefinite, taking attached permanents along).
     pub fn apply_continuous(
         &mut self,
         source: Option<ObjectId>,
@@ -45,9 +43,6 @@ impl Game {
         modification: Modification,
         duration: EffectDuration,
     ) {
-        if modification == Modification::PhasedOut {
-            return self.phase_out(source, controller, affected);
-        }
         self.record_continuous(source, None, controller, affected, modification, duration);
     }
 
@@ -112,8 +107,6 @@ impl Game {
                 _ => None,
             });
         let mut pt_objects = Vec::new();
-        let phasing_out = modification == Modification::PhasedOut;
-        let mut phased_out = Vec::new();
         let keeps_player_source = matches!(
             modification,
             Modification::Replacement(_) | Modification::GrantStatic(_)
@@ -122,9 +115,6 @@ impl Game {
             if let Affected::Object(object) = affected {
                 if pt_delta.is_some() {
                     pt_objects.push(object);
-                }
-                if phasing_out {
-                    phased_out.push(object);
                 }
             }
             ContinuousEffect {
@@ -144,32 +134,8 @@ impl Game {
         if let Some((power, toughness)) = pt_delta {
             self.presentation_pt_changed(&pt_objects, power, toughness);
         }
-        // CR 702.26f: a "for as long as" duration can't see a phased-out
-        // object. The duration ends rather than resuming at phase-in.
-        let ended_for_phasing = !phased_out.is_empty()
-            && self.end_effects(|effect| match effect.duration {
-                EffectDuration::WhileYouControlSource
-                | EffectDuration::WhileSourceOnBattlefield => effect
-                    .source_object
-                    .is_some_and(|id| phased_out.contains(&id)),
-                EffectDuration::WhileAffectedHasCounter(_) => {
-                    matches!(effect.affected, Affected::Object(id) if phased_out.contains(&id))
-                }
-                _ => false,
-            });
-        // CR 506.4, 702.26b: a phased-out permanent leaves combat.
-        for object in phased_out {
-            if let Ok(id) = self.lookup_current_permanent(object) {
-                self.remove_permanent_from_combat(id);
-                if self.is_prepared(object) {
-                    self.remove_prepared_copy(object);
-                }
-            }
-        }
         if changes_control {
             self.refresh_control_with(Some(false), None);
-        } else if ended_for_phasing {
-            self.refresh_control();
         }
     }
 
@@ -224,6 +190,23 @@ impl Game {
             duration: EffectDuration::Indefinite,
             source_object: None,
         }));
+    }
+
+    /// CR 701.39a: the exerted permanent won't untap during `player`'s next
+    /// untap step. Each exert is its own record; all end at that step
+    /// (CR 701.39b).
+    pub(super) fn exert_permanent(&mut self, object: ObjectId, player: PlayerId) {
+        let timestamp = self.state.id_gen_mut().next_id();
+        let source = self.observed_source_definition(object);
+        self.push_effects([ContinuousEffect {
+            timestamp,
+            source,
+            controller: player,
+            affected: Affected::Object(object),
+            modification: Modification::Restriction(Restriction::DoesntUntap),
+            duration: EffectDuration::YourNextUntapStep,
+            source_object: None,
+        }]);
     }
 
     pub(super) fn push_effects(&mut self, records: impl IntoIterator<Item = ContinuousEffect>) {
@@ -337,17 +320,6 @@ impl Game {
                     to: Redirect::Exile,
                 }))
             })
-    }
-
-    /// The modes the permanent's "choose one that hasn't been chosen"
-    /// ability has chosen.
-    pub(crate) fn chosen_modes(&self, permanent_id: PermanentId) -> Vec<usize> {
-        self.effects_on(permanent_id)
-            .filter_map(|effect| match effect.modification {
-                Modification::ModeChosen { mode } => Some(usize::from(mode)),
-                _ => None,
-            })
-            .collect()
     }
 
     /// Whether `player` keeps unspent mana of `color` as steps and phases end.
@@ -509,10 +481,14 @@ impl Game {
             .count()
     }
 
-    pub(super) fn life_budget(&self, player: PlayerId) -> super::mana::LifeBudget {
-        super::mana::LifeBudget {
+    pub(super) fn life_budget(&self, player: PlayerId) -> super::mana::CostBudget {
+        super::mana::CostBudget {
             life: self.state.players[player.0].life,
             cant_change: self.life_total_cant_change(player),
+            graveyard: self
+                .state
+                .zone_cards(crate::state::zone::ZoneType::Graveyard, player)
+                .count() as u32,
         }
     }
 
@@ -525,49 +501,76 @@ impl Game {
     /// Whether the permanent is phased out (CR 702.26b): the one authority
     /// battlefield readers consult. `iter_battlefield_permanents`, the layer
     /// board's sources, the trigger index, targeting and combat skip it; the
-    /// observation keeps its row, marked by the record.
+    /// observation keeps its row with `phased_out: true`.
     #[inline]
     pub fn is_phased_out(&self, permanent_id: PermanentId) -> bool {
-        self.state.effects.any_phased_out()
-            && self.permanent_has_modification(permanent_id, &Modification::PhasedOut)
+        self.state.any_phased_out()
+            && self.state.permanents[permanent_id]
+                .as_ref()
+                .is_some_and(Permanent::is_phased_out)
     }
 
-    /// Phases `affected` out until its controller's next untap step
+    /// Phases `permanents` out until their controllers' next untap steps
     /// (CR 702.26a), taking attached permanents along (CR 702.26g).
-    pub fn phase_out(
-        &mut self,
-        source: Option<ObjectId>,
-        controller: PlayerId,
-        affected: impl IntoIterator<Item = Affected>,
-    ) {
-        let set = self.phase_out_set(affected.into_iter().collect());
-        self.record_continuous(
-            source,
-            None,
-            controller,
-            set,
-            Modification::PhasedOut,
-            EffectDuration::Indefinite,
-        );
+    pub fn phase_out(&mut self, permanents: impl IntoIterator<Item = PermanentId>) {
+        let set = self.phase_out_set(permanents.into_iter().collect());
+        if set.is_empty() {
+            return;
+        }
+        for &id in &set {
+            self.state.set_phased_out(id, true);
+        }
+        self.remove_invalid_defenders();
+        let objects: Vec<ObjectId> = set
+            .iter()
+            .filter_map(|&id| self.permanent_object(id))
+            .collect();
+        // CR 702.26f: a "for as long as" duration can't see a phased-out
+        // object. The duration ends rather than resuming at phase-in.
+        self.end_effects(|effect| match effect.duration {
+            EffectDuration::WhileYouControlSource | EffectDuration::WhileSourceOnBattlefield => {
+                effect.source_object.is_some_and(|id| objects.contains(&id))
+            }
+            EffectDuration::WhileAffectedHasCounter(_) => {
+                matches!(effect.affected, Affected::Object(id) if objects.contains(&id))
+            }
+            _ => false,
+        });
+        // CR 506.4, 702.26b: a phased-out permanent leaves combat.
+        for (&id, &object) in set.iter().zip(&objects) {
+            self.remove_permanent_from_combat(id);
+            if self.is_prepared(object) {
+                self.remove_prepared_copy(object);
+            }
+        }
+        self.refresh_control();
     }
 
-    /// The objects a phase-out of `affected` covers: each permanent and,
-    /// phasing out indirectly, everything attached to one (CR 702.26g).
-    pub(crate) fn phase_out_set(&self, affected: Vec<Affected>) -> Vec<Affected> {
-        let mut set = affected;
+    /// The permanents a phase-out of `permanents` covers: each live,
+    /// phased-in one and, phasing out indirectly, everything attached to one
+    /// (CR 702.26g).
+    pub(crate) fn phase_out_set(&self, permanents: Vec<PermanentId>) -> Vec<PermanentId> {
+        let mut set: Vec<PermanentId> = Vec::new();
+        for id in permanents {
+            if self.state.permanents[id]
+                .as_ref()
+                .is_some_and(|p| !p.phased_out)
+                && !set.contains(&id)
+            {
+                set.push(id);
+            }
+        }
         let mut index = 0;
         while index < set.len() {
-            if let Affected::Object(object) = set[index] {
+            let host = self.state.permanents[set[index]].as_ref().map(|p| p.object);
+            if let Some(host) = host {
                 for (slot, permanent) in self.state.permanents.iter().enumerate() {
                     let Some(permanent) = permanent else { continue };
-                    if permanent.attached_object() != Some(object) {
-                        continue;
-                    }
-                    let Some(attached) = self.affected_permanent(PermanentId(slot)) else {
-                        continue;
-                    };
-                    if !set.contains(&attached) && !self.is_phased_out(PermanentId(slot)) {
-                        set.push(attached);
+                    if permanent.attached_object() == Some(host)
+                        && !permanent.phased_out
+                        && !set.contains(&PermanentId(slot))
+                    {
+                        set.push(PermanentId(slot));
                     }
                 }
             }
@@ -581,49 +584,52 @@ impl Game {
     /// whatever phased out attached to it. Phasing in is no zone change: no
     /// trigger sees it, and counters and attachments stay (CR 702.26d).
     pub(crate) fn phase_in(&mut self, player: PlayerId) {
-        if !self.state.effects.any_phased_out() {
+        if !self.state.any_phased_out() {
             return;
         }
-        let phased: Vec<(ObjectId, PlayerId, Option<ObjectId>)> = self
+        let phased: Vec<(PermanentId, ObjectId, PlayerId, Option<ObjectId>)> = self
             .state
-            .effects
+            .permanents
             .iter()
-            .filter(|effect| effect.modification == Modification::PhasedOut)
-            .filter_map(|effect| match effect.affected {
-                Affected::Object(object) => {
-                    let id = self.lookup_current_permanent(object).ok()?;
-                    let permanent = self.state.permanents[id].as_ref()?;
-                    Some((object, permanent.controller, permanent.attached_object()))
-                }
-                Affected::Player(_) | Affected::NextSpell(_) => None,
+            .enumerate()
+            .filter_map(|(slot, permanent)| {
+                let permanent = permanent.as_ref().filter(|p| p.phased_out)?;
+                Some((
+                    PermanentId(slot),
+                    permanent.object,
+                    permanent.controller,
+                    permanent.attached_object(),
+                ))
             })
             .collect();
-        let is_phased = |object: ObjectId| phased.iter().any(|(other, ..)| *other == object);
-        let mut phasing_in = Vec::new();
-        for &(object, controller, attached) in &phased {
+        let is_phased = |object: ObjectId| phased.iter().any(|(_, other, ..)| *other == object);
+        let mut phasing_in: Vec<(PermanentId, ObjectId)> = Vec::new();
+        for &(id, object, controller, attached) in &phased {
             if controller == player
                 && !attached.is_some_and(is_phased)
-                && !phasing_in.contains(&object)
+                && !phasing_in.iter().any(|(other, _)| *other == id)
             {
-                phasing_in.push(object);
+                phasing_in.push((id, object));
             }
         }
         let mut index = 0;
         while index < phasing_in.len() {
-            let host = phasing_in[index];
-            for (object, _, attached) in &phased {
-                if *attached == Some(host) && !phasing_in.contains(object) {
-                    phasing_in.push(*object);
+            let host = phasing_in[index].1;
+            for &(id, object, _, attached) in &phased {
+                if attached == Some(host) && !phasing_in.iter().any(|(other, _)| *other == id) {
+                    phasing_in.push((id, object));
                 }
             }
             index += 1;
         }
-        self.end_effects(|effect| {
-            effect.modification == Modification::PhasedOut
-                && matches!(effect.affected, Affected::Object(object) if phasing_in.contains(&object))
-        });
+        if phasing_in.is_empty() {
+            return;
+        }
+        for &(id, _) in &phasing_in {
+            self.state.set_phased_out(id, false);
+        }
         self.refresh_control();
-        for object in phasing_in {
+        for (_, object) in phasing_in {
             if self.is_prepared(object) {
                 self.create_prepared_copy(object);
             }
@@ -636,7 +642,9 @@ impl Game {
         self.end_effects(|effect| {
             effect.duration == EffectDuration::UntilYourNextTurn && effect.controller == player
         });
-        self.state.effects.begin_end_of_your_next_turn(player);
+        if self.state.effects.has_end_of_your_next_turn(player) {
+            self.state.effects.begin_end_of_your_next_turn(player);
+        }
         if self.state.delayed_triggers.iter().any(|trigger| {
             trigger.expiry == crate::state::ability::DelayedExpiry::UntilYourNextTurn
                 && trigger.controller == player
@@ -652,6 +660,9 @@ impl Game {
     /// untap step of the controller of a permanent they affect end, whether
     /// or not that permanent would have untapped (CR 502.3).
     pub(crate) fn end_controllers_next_untap_step(&mut self, active: PlayerId) {
+        self.end_effects(|effect| {
+            effect.duration == EffectDuration::YourNextUntapStep && effect.controller == active
+        });
         let controlled_by_active = |object: ObjectId| {
             self.state
                 .permanent_of(object)
@@ -679,8 +690,20 @@ impl Game {
 
     /// CR 514.2: "until end of turn" effects end in the cleanup step.
     pub(crate) fn end_turn_effects(&mut self) {
-        if self.end_effects(|effect| effect.duration == EffectDuration::EndOfTurn) {
+        if self.end_effects(|effect| {
+            matches!(
+                effect.duration,
+                EffectDuration::EndOfTurn | EffectDuration::EndOfCombat
+            )
+        }) {
             self.refresh_control_with(Some(true), Some(PresentationRule::Cleanup));
+        }
+    }
+
+    /// CR 511.3: "until end of combat" effects end as that step ends.
+    pub(crate) fn end_combat_effects(&mut self) {
+        if self.end_effects(|effect| effect.duration == EffectDuration::EndOfCombat) {
+            self.refresh_control_with(Some(true), None);
         }
     }
 

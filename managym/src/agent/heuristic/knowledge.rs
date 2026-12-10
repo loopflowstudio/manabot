@@ -427,8 +427,8 @@ impl Effects {
                     self.mark(what, Polarity::Harmful);
                     self.counter = true;
                 }
-                Effect::CounterUnlessPays { cost, x, .. } => {
-                    self.polarity.include(Polarity::Harmful);
+                Effect::CounterUnlessPays { what, cost, x, .. } => {
+                    self.mark(what, Polarity::Harmful);
                     self.counter = true;
                     self.counter_tax = Some(cost);
                     self.counter_tax_x = x.as_deref();
@@ -472,7 +472,10 @@ impl Effects {
                 }
                 Effect::GainControl { what, duration, .. } => {
                     self.remove(what, Removal::Control);
-                    self.lasting |= *duration != EffectDuration::EndOfTurn;
+                    self.lasting |= !matches!(
+                        duration,
+                        EffectDuration::EndOfTurn | EffectDuration::EndOfCombat
+                    );
                 }
                 Effect::Prepare { what } => self.mark(what, Polarity::Beneficial),
                 Effect::Unprepare { what } => self.mark(what, Polarity::Harmful),
@@ -550,7 +553,10 @@ impl Effects {
                         }
                         _ => (),
                     }
-                    self.lasting |= *duration != EffectDuration::EndOfTurn;
+                    self.lasting |= !matches!(
+                        duration,
+                        EffectDuration::EndOfTurn | EffectDuration::EndOfCombat
+                    );
                 }
                 Effect::Attach { what, .. } => {
                     self.mark(what, Polarity::Beneficial);

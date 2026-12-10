@@ -2018,6 +2018,46 @@ impl PyPermanent {
     fn set_power_up_activations(&mut self, value: u32) {
         self.data.power_up_activations = value;
     }
+
+    #[getter]
+    fn phased_out(&self) -> bool {
+        self.data.phased_out
+    }
+
+    #[setter]
+    fn set_phased_out(&mut self, value: bool) {
+        self.data.phased_out = value;
+    }
+
+    #[getter]
+    fn designations(&self) -> Vec<String> {
+        self.data.designations.clone()
+    }
+
+    #[setter]
+    fn set_designations(&mut self, value: Vec<String>) {
+        self.data.designations = value;
+    }
+
+    #[getter]
+    fn class_level(&self) -> u8 {
+        self.data.class_level
+    }
+
+    #[setter]
+    fn set_class_level(&mut self, value: u8) {
+        self.data.class_level = value;
+    }
+
+    #[getter]
+    fn chosen_modes(&self) -> Vec<usize> {
+        self.data.chosen_modes.clone()
+    }
+
+    #[setter]
+    fn set_chosen_modes(&mut self, value: Vec<usize>) {
+        self.data.chosen_modes = value;
+    }
     #[getter]
     fn loyalty_activated_this_turn(&self) -> bool {
         self.data.loyalty_activated_this_turn
@@ -2180,6 +2220,10 @@ impl PyPermanent {
     #[getter]
     fn kicked(&self) -> bool {
         self.data.kicked
+    }
+    #[getter]
+    fn cast_with(&self) -> Option<String> {
+        self.data.cast_with.clone()
     }
     #[getter]
     fn entered_this_turn(&self) -> bool {
@@ -2654,6 +2698,10 @@ impl PyStackObject {
     #[setter]
     fn set_kicked(&mut self, value: bool) {
         self.data.kicked = value;
+    }
+    #[getter]
+    fn cast_with(&self) -> Option<String> {
+        self.data.cast_with.clone()
     }
     #[getter]
     fn sneak_defender(&self) -> Option<i32> {
