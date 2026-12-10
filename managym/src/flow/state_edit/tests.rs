@@ -132,7 +132,10 @@ fn quiet_entry_installs_static_abilities_and_intrinsic_counters() {
     let host = put_on_board(&mut game, OPPONENT, "Gray Ogre");
     game.process_game_events();
     assert!(game.eligible_attackers(OPPONENT).is_empty());
-    game.state.permanents[host].as_mut().unwrap().summoning_sick = false;
+    game.state.permanents[host]
+        .as_mut()
+        .unwrap()
+        .without_continuous_control = false;
     assert!(game.eligible_attackers(OPPONENT).contains(&host));
     for name in [
         "Pacifism",
@@ -194,9 +197,9 @@ fn quiet_entry_installs_static_abilities_and_intrinsic_counters() {
     }
     let turn = game.state.turn.turn_number;
     let spirit = permanents[spirit].as_ref().unwrap();
-    assert!(!spirit.summoning_sick && !spirit.entered_this_turn(turn));
+    assert!(!spirit.without_continuous_control && !spirit.entered_this_turn(turn));
     let ogre = permanents[ogre].as_ref().unwrap();
-    assert!(ogre.tapped && ogre.summoning_sick && ogre.entered_this_turn(turn));
+    assert!(ogre.tapped && ogre.without_continuous_control && ogre.entered_this_turn(turn));
     assert_eq!(
         permanents[walker]
             .as_ref()
@@ -1181,7 +1184,7 @@ fn scalar_edits_preserve_turn_facts_and_validate_the_entire_batch() {
     assert_eq!(row.damage, 0);
     assert!(!row.tapped);
     assert!(!row.deathtouch_damage);
-    assert!(row.damage_history.taken_this_turn());
+    assert!(row.history.taken_this_turn());
     assert!(row
         .keyword_counter_timestamps
         .contains_key(&CounterKind::Trample));

@@ -296,7 +296,8 @@ fn playing_a_plain_land_for_turn_stays_interchangeable_for_manual_payment() {
         .permanents
         .iter()
         .flatten()
-        .any(|p| p.summoning_sick && p.entered_this_turn(mountains.state.turn.turn_number)));
+        .any(|p| p.without_continuous_control
+            && p.entered_this_turn(mountains.state.turn.turn_number)));
     cast(&mut mountains);
     assert!(mountains.pending_choice.is_none());
     assert_eq!(untapped(&mountains), ["Mountain"]);

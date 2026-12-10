@@ -159,7 +159,7 @@ fn setup_shivan_with_mountains(seed: u64, mountain_count: usize) -> Scenario {
     s.game_mut().state.permanents[shivan]
         .as_mut()
         .expect("shivan should exist")
-        .summoning_sick = false;
+        .without_continuous_control = false;
     for _ in 0..mountain_count {
         let _ = s.force_permanent_on_battlefield(0, "Mountain");
     }

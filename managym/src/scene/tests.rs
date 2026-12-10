@@ -1247,7 +1247,7 @@ fn scene_projects_a_double_faced_permanent_under_a_temporary_token_copy() {
 fn life_payment_scene_keeps_the_highest_payable_amount() {
     use crate::{
         flow::decision::EffectFrame,
-        state::{card::EntryChoiceKind, player::PlayerConfig},
+        state::{card::ValueChoiceKind, player::PlayerConfig},
     };
     use std::collections::BTreeMap;
 
@@ -1266,7 +1266,7 @@ fn life_payment_scene_keeps_the_highest_payable_amount() {
     game.run_frame(EffectFrame::new(
         chooser,
         vec![Effect::ChooseValue {
-            kind: EntryChoiceKind::LifeToPay,
+            kind: ValueChoiceKind::LifeToPay,
             effects: vec![],
         }],
     ));
@@ -2450,7 +2450,7 @@ fn nested_library_selections_show_their_looked_at_pool() {
     let stage = &game.state.suspended_decision.as_ref().unwrap().decision;
     assert!(matches!(
         stage,
-        crate::flow::decision::Decision::SelectCards {
+        crate::flow::decision::Decision::SelectObjects {
             from: Some(crate::flow::decision::SelectionDomain::LibraryPool(_)),
             ..
         }
@@ -2460,7 +2460,7 @@ fn nested_library_selections_show_their_looked_at_pool() {
 
 #[test]
 fn zenos_scene_links_chosen_permanent() {
-    use crate::state::permanent::EntryChoice;
+    use crate::state::permanent::ValueChoice;
     use std::sync::Arc;
 
     let mut game = priority_fixture(&["Zenos yae Galvus", "Gray Ogre"]);
@@ -2485,7 +2485,7 @@ fn zenos_scene_links_chosen_permanent() {
     );
 
     game.state.permanents[zenos].as_mut().unwrap().chosen =
-        Some(Arc::new(EntryChoice::Objects(vec![ogre_obj])));
+        Some(Arc::new(ValueChoice::Objects(vec![ogre_obj])));
     let after = project(&game).unwrap().admit().unwrap();
     let edges: Vec<_> = answers(&after, "chosen").collect();
     assert_eq!(
@@ -2501,7 +2501,7 @@ fn zenos_scene_links_chosen_permanent() {
 fn every_permanent_entry_choice_changes_scene() {
     use crate::state::{
         mana::Color,
-        permanent::{EntryChoice, Parity},
+        permanent::{Parity, ValueChoice},
     };
     use std::sync::Arc;
 
@@ -2524,29 +2524,29 @@ fn every_permanent_entry_choice_changes_scene() {
         .collect();
 
     let witnesses = [
-        EntryChoice::Color(Color::Red),
-        EntryChoice::CreatureType("Ogre".into()),
-        EntryChoice::CardName("Gray Ogre".into()),
-        EntryChoice::Opponent(PlayerId(1)),
-        EntryChoice::Parity(Parity::Odd),
-        EntryChoice::CardType(crate::state::card::CardType::Artifact),
-        EntryChoice::BasicLandType("Island".into()),
-        EntryChoice::Objects(vec![ogre_obj]),
-        EntryChoice::Number(2),
+        ValueChoice::Color(Color::Red),
+        ValueChoice::CreatureType("Ogre".into()),
+        ValueChoice::CardName("Gray Ogre".into()),
+        ValueChoice::Opponent(PlayerId(1)),
+        ValueChoice::Parity(Parity::Odd),
+        ValueChoice::CardType(crate::state::card::CardType::Artifact),
+        ValueChoice::BasicLandType("Island".into()),
+        ValueChoice::Objects(vec![ogre_obj]),
+        ValueChoice::Number(2),
     ];
     for choice in witnesses {
         #[deny(unreachable_patterns)]
         let permanent_carried = match &choice {
-            EntryChoice::Color(_)
-            | EntryChoice::CreatureType(_)
-            | EntryChoice::CardName(_)
-            | EntryChoice::Opponent(_)
-            | EntryChoice::Parity(_)
-            | EntryChoice::CardType(_)
-            | EntryChoice::BasicLandType(_)
-            | EntryChoice::Objects(_) => true,
+            ValueChoice::Color(_)
+            | ValueChoice::CreatureType(_)
+            | ValueChoice::CardName(_)
+            | ValueChoice::Opponent(_)
+            | ValueChoice::Parity(_)
+            | ValueChoice::CardType(_)
+            | ValueChoice::BasicLandType(_)
+            | ValueChoice::Objects(_) => true,
             // Resolution-only answer; never stored on Permanent.chosen.
-            EntryChoice::Number(_) => false,
+            ValueChoice::Number(_) => false,
         };
         if !permanent_carried {
             continue;
@@ -3761,7 +3761,7 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
     game.state.permanents[ogre]
         .as_mut()
         .unwrap()
-        .damage_history
+        .history
         .record_taken();
     game.state.turn.damage_pairs.record(creature, recipient);
     game.state.turn.record_crew(creature, recipient);

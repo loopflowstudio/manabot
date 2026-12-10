@@ -28,10 +28,10 @@ use crate::{
         effect::Modification,
         game_object::{
             BattlefieldFacts, CardId, CopiableValues, Object, ObjectId, ObjectKind, PermanentId,
-            PermanentLki, PlayerId, PublicId,
+            PermanentLki, PlayerId, PublicId, Timestamp,
         },
         mana::{Color, Colors, Mana, ManaCost, SpendingContext, SpendingObject},
-        permanent::{CounterKind, Counters, EntryChoice, Permanent},
+        permanent::{CounterKind, Counters, Permanent, ValueChoice},
         predicate::{CardPredicate, GraveyardArrival, PredicateSource, SourceRelation},
         subtype::{is_creature_type, subtype_category, subtype_corresponds_to, CreatureTypes},
         zone::ZoneType,
@@ -57,7 +57,7 @@ impl Game {
     pub(crate) fn copiable_object_with_timestamp(
         &self,
         object: ObjectId,
-    ) -> (Cow<'_, Object>, Option<PublicId>) {
+    ) -> (Cow<'_, Object>, Option<Timestamp>) {
         let printed = &self.state[object];
         match self.state.effects.copy_on(object) {
             Some((values, timestamp)) => {
@@ -208,12 +208,12 @@ impl Ord for NodeKey {
 /// together without changing the order in which it acquired the abilities.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct EffectTimestamp {
-    effective: PublicId,
-    acquired: PublicId,
+    effective: Timestamp,
+    acquired: Timestamp,
 }
 
 impl EffectTimestamp {
-    fn new(object: PublicId, acquired: PublicId) -> Self {
+    fn new(object: Timestamp, acquired: Timestamp) -> Self {
         Self {
             effective: object.max(acquired),
             acquired,
@@ -591,7 +591,10 @@ impl EnteringPermanent {
                 self.id,
                 &self.permanent,
                 &self.record,
-                EffectTimestamp::new(self.permanent.timestamp, self.permanent.id),
+                EffectTimestamp::new(
+                    self.permanent.timestamp,
+                    Timestamp::entered_at(self.permanent.id),
+                ),
             )
             .view
         })
@@ -882,7 +885,7 @@ pub(super) struct SourceSeed {
     source: Object,
     incarnation: PublicId,
     timestamp: EffectTimestamp,
-    chosen: Option<Arc<crate::state::permanent::EntryChoice>>,
+    chosen: Option<Arc<crate::state::permanent::ValueChoice>>,
     controller: PlayerId,
     view: Arc<Characteristics>,
     statics: Vec<StaticEntry>,
@@ -1553,7 +1556,7 @@ impl DynamicNode {
         source: ObjectId,
         target: PermanentId,
         key: NodeKey,
-        timestamp: PublicId,
+        timestamp: Timestamp,
         layer: Layer,
         operation: Operation<i32>,
     ) -> Self {
@@ -1860,7 +1863,7 @@ struct NodeContext<'a> {
     origin: AbilityOrigin,
     source: NodeSource,
     key: &'a NodeKey,
-    timestamp: PublicId,
+    timestamp: Timestamp,
     is_static: bool,
 }
 
@@ -2113,7 +2116,10 @@ pub(super) fn evaluate_board<T>(
             Some(entrant) => (Cow::Borrowed(&entrant.record), None),
             None => game.copiable_object_with_timestamp(p.object),
         };
-        let timestamp = EffectTimestamp::new(p.timestamp, copy_timestamp.unwrap_or(p.id));
+        let timestamp = EffectTimestamp::new(
+            p.timestamp,
+            copy_timestamp.unwrap_or(Timestamp::entered_at(p.id)),
+        );
         let reusable = seeds[slot].as_ref().is_some_and(|seed| {
             seed.source.shares_definition_with(&source)
                 && seed.incarnation == p.id
@@ -2168,7 +2174,7 @@ pub(super) fn evaluate_board<T>(
                                 p.keyword_counter_timestamps
                                     .get(&kind)
                                     .copied()
-                                    .unwrap_or(p.id),
+                                    .unwrap_or(Timestamp::entered_at(p.id)),
                                 Layer::Ability,
                                 Operation::Modify(Modification::AddKeywords(Keywords::of(&[
                                     keyword,
@@ -2263,7 +2269,10 @@ pub(super) fn evaluate_board<T>(
                     &game.state[source],
                     None,
                     &entry,
-                    EffectTimestamp::new(emblem_id, emblem_id),
+                    EffectTimestamp::new(
+                        Timestamp::entered_at(emblem_id),
+                        Timestamp::entered_at(emblem_id),
+                    ),
                 ) {
                     reads.merge(node.reads().state);
                     active_layers |= node.layers();
@@ -2614,7 +2623,7 @@ fn finish_object(
     statics: &[StaticEntry],
     record: &Object,
     dirty: u8,
-    chosen: Option<&crate::state::permanent::EntryChoice>,
+    chosen: Option<&crate::state::permanent::ValueChoice>,
 ) {
     if dirty & DIRTY_TYPES != 0 {
         let is_animated = view.is_creature() && !record.types.is_creature();
@@ -4739,7 +4748,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
 
 fn build_source_plan(
     object: &Object,
-    chosen: Option<&EntryChoice>,
+    chosen: Option<&ValueChoice>,
     entry: &StaticEntry,
 ) -> Option<SourcePlan> {
     let mut plan = SourcePlan::new();
@@ -4758,11 +4767,11 @@ fn build_source_plan(
                     "continuous static modification {m:?} has no layer"
                 );
                 let m = match (m, chosen) {
-                    (Modification::SetChosenColor, Some(EntryChoice::Color(c))) => {
+                    (Modification::SetChosenColor, Some(ValueChoice::Color(c))) => {
                         Modification::SetColors([*c].into_iter().collect())
                     }
                     (Modification::SetChosenColor, _) => continue,
-                    (Modification::AddChosenCreatureType, Some(EntryChoice::CreatureType(t))) => {
+                    (Modification::AddChosenCreatureType, Some(ValueChoice::CreatureType(t))) => {
                         Modification::AddSubtypes(vec![t.clone()])
                     }
                     (Modification::AddChosenCreatureType, _) => continue,
@@ -4779,13 +4788,13 @@ fn build_source_plan(
             }
         }
         StaticAbility::HasChosenCreatureType => {
-            let Some(crate::state::permanent::EntryChoice::CreatureType(name)) = chosen else {
+            let Some(crate::state::permanent::ValueChoice::CreatureType(name)) = chosen else {
                 return None;
             };
             add(Layer::Type, Modification::AddSubtypes(vec![name.clone()]));
         }
         StaticAbility::HasChosenBasicLandType => {
-            let Some(crate::state::permanent::EntryChoice::BasicLandType(name)) = chosen else {
+            let Some(crate::state::permanent::ValueChoice::BasicLandType(name)) = chosen else {
                 return None;
             };
             plan.parts.push((
@@ -4895,7 +4904,7 @@ fn build_source_plan(
 fn build_dynamic_node(
     source: NodeSource,
     object: &Object,
-    chosen: Option<&EntryChoice>,
+    chosen: Option<&ValueChoice>,
     entry: &StaticEntry,
     timestamp: EffectTimestamp,
 ) -> Option<DynamicNode> {
@@ -5014,7 +5023,7 @@ fn permanent_predicate_view<'a>(
         token: object.kind() == ObjectKind::Token,
         attacking: permanent.attacking,
         tapped: permanent.tapped,
-        dealt_damage_this_turn: permanent.damage_history.taken_this_turn(),
+        dealt_damage_this_turn: permanent.history.taken_this_turn(),
         derived,
         counters: &permanent.counters,
     }
@@ -5154,9 +5163,7 @@ impl DerivedStatus<'_> {
     /// never match.
     fn has_dealt_damage_this_turn(&self) -> bool {
         match self {
-            Self::Live { game, id, .. } => {
-                game.live_permanent(*id).damage_history.dealt_this_turn()
-            }
+            Self::Live { game, id, .. } => game.live_permanent(*id).history.dealt_this_turn(),
             Self::Entering { .. } | Self::Departed { .. } => false,
         }
     }

@@ -3,7 +3,7 @@ use std::{borrow::Cow, sync::LazyLock};
 
 use super::card::{CardType, Keyword, Keywords};
 use super::effect::{CopyException, EffectDuration, Modification};
-use super::game_object::{ObjectId, PermanentId, PlayerId, PublicId};
+use super::game_object::{ObjectId, PermanentId, PlayerId, Timestamp};
 use super::mana::{Color, Colors, Mana, ManaCost, ManaRestriction, ManaSpending};
 use super::payment::{How, Toward};
 use super::permanent::CounterKind;
@@ -260,7 +260,7 @@ impl Ability {
             condition,
         } = self;
         TriggerRule {
-            event: TriggerEvent::Condition(condition),
+            event: TriggerCarrier::Condition(condition),
             program,
             intervening_if: intervening_if.as_ref(),
         }
@@ -398,7 +398,8 @@ impl serde::Serialize for TriggerRuleBody {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
-pub enum TriggerEvent<C = TriggerCondition> {
+#[serde(rename = "TriggerEvent")]
+pub enum TriggerCarrier<C = TriggerCondition> {
     Condition(C),
     Delayed,
     Reflexive,
@@ -406,12 +407,12 @@ pub enum TriggerEvent<C = TriggerCondition> {
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct InlineTrigger {
-    pub event: TriggerEvent,
+    pub event: TriggerCarrier,
     pub body: TriggerRuleBody,
 }
 
 impl InlineTrigger {
-    pub fn new(event: TriggerEvent, program: impl Into<Program>) -> Self {
+    pub fn new(event: TriggerCarrier, program: impl Into<Program>) -> Self {
         Self {
             event,
             body: TriggerRuleBody::new(program),
@@ -421,9 +422,9 @@ impl InlineTrigger {
     pub fn rule(&self) -> TriggerRule<'_> {
         TriggerRule {
             event: match &self.event {
-                TriggerEvent::Condition(condition) => TriggerEvent::Condition(condition),
-                TriggerEvent::Delayed => TriggerEvent::Delayed,
-                TriggerEvent::Reflexive => TriggerEvent::Reflexive,
+                TriggerCarrier::Condition(condition) => TriggerCarrier::Condition(condition),
+                TriggerCarrier::Delayed => TriggerCarrier::Delayed,
+                TriggerCarrier::Reflexive => TriggerCarrier::Reflexive,
             },
             program: &self.body.program,
             intervening_if: self.body.intervening_if.as_ref(),
@@ -434,7 +435,7 @@ impl InlineTrigger {
 /// The rules a trigger occurrence follows, whichever way it is carried.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct TriggerRule<'a> {
-    pub event: TriggerEvent<&'a TriggerCondition>,
+    pub event: TriggerCarrier<&'a TriggerCondition>,
     pub program: &'a Program,
     pub intervening_if: Option<&'a Condition>,
 }
@@ -3436,9 +3437,9 @@ pub enum ObjectSelector {
     /// to, as they still exist ("a creature dealt damage this way");
     /// prevented damage deals none.
     DamagedThisWay,
-    /// Exact objects chosen by the enclosing SelectCards operation.
+    /// Exact objects chosen by the enclosing SelectObjects operation.
     Selected,
-    /// Exact objects from the enclosing `SelectCards`' `from` domain that
+    /// Exact objects from the enclosing `SelectObjects`' `from` domain that
     /// were not chosen (`from` minus `Selected`, still live). Available in
     /// both `effects` and `if_declined`.
     Unselected,
@@ -4351,7 +4352,9 @@ pub enum Effect {
     /// With `random`, nobody chooses: the engine draws `max` of the eligible
     /// cards uniformly ("discard a card at random", "a random creature card
     /// from among them"; CR 701.9a).
-    SelectCards {
+    #[serde(rename = "SelectCards")]
+    #[author(rename = "SelectCards")]
+    SelectObjects {
         from: ObjectSelector,
         predicate: CardPredicate,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -4447,7 +4450,7 @@ pub enum Effect {
         token: String,
     },
     ChooseValue {
-        kind: crate::card::EntryChoiceKind,
+        kind: crate::card::ValueChoiceKind,
         effects: Vec<Effect>,
     },
     /// Reveal the `from` cards; an opponent chooses `count` of them (all of
@@ -6457,7 +6460,7 @@ impl Effect {
             | Self::DrainLife { .. }
             | Self::MillCards { .. }
             | Self::MillUntil { .. }
-            | Self::SelectCards { .. }
+            | Self::SelectObjects { .. }
             | Self::SelectTargetRequirement { .. }
             | Self::Discard { .. }
             | Self::DiscardCards { .. }
@@ -6558,7 +6561,7 @@ impl Effect {
             Self::BecomeCopy { exceptions, .. } | Self::CopySpell { exceptions, .. } => exceptions
                 .iter()
                 .find_map(|exception| exception.find_amount(&mut f)),
-            Self::SelectCards {
+            Self::SelectObjects {
                 max_mana_value,
                 max_total_mana_value,
                 max,
@@ -6738,7 +6741,7 @@ impl Effect {
                 if_declined: otherwise,
                 ..
             }
-            | Self::SelectCards {
+            | Self::SelectObjects {
                 effects: then,
                 if_declined: otherwise,
                 ..
@@ -6891,7 +6894,7 @@ impl Effect {
                 CopyTargets::Each(selector) | CopyTargets::Set(selector) => f(selector),
                 CopyTargets::MayChooseNew => None,
             }),
-            Effect::SelectCards { from: selector, .. }
+            Effect::SelectObjects { from: selector, .. }
             | Effect::PutCounters { on: selector, .. }
             | Effect::AddCounterOfEachKind { what: selector }
             | Effect::AddSpellEntryCounters {
@@ -7082,7 +7085,7 @@ impl Effect {
             | Self::OptionalPayment { .. }
             | Self::CumulativeUpkeep { .. }
             | Self::DrainLife { .. }
-            | Self::SelectCards { .. }
+            | Self::SelectObjects { .. }
             | Self::TargetClause { .. }
             | Self::SelectTargetRequirement { .. }
             | Self::DiscardCards { .. }
@@ -7338,7 +7341,7 @@ impl Effect {
                 },
                 selected_in_library,
             ),
-            Self::SelectCards { from, .. } => (false, in_library(from)),
+            Self::SelectObjects { from, .. } => (false, in_library(from)),
             // Revealed cards stay in the library until a child moves them.
             Self::RevealUntil { .. } => (false, true),
             Self::OptionalPayment { cost, .. } => (cost.moves_library_card(), selected_in_library),
@@ -7675,7 +7678,7 @@ impl Effect {
         effects: Vec<Effect>,
         if_declined: Vec<Effect>,
     ) -> Self {
-        Self::SelectCards {
+        Self::SelectObjects {
             from,
             predicate,
             min,
@@ -7710,7 +7713,7 @@ impl Effect {
         effects: Vec<Effect>,
     ) -> Self {
         let mut search = Self::search_library(predicate, max, effects);
-        if let Effect::SelectCards { distinct_names, .. } = &mut search {
+        if let Effect::SelectObjects { distinct_names, .. } = &mut search {
             *distinct_names = true;
         }
         search
@@ -7765,7 +7768,7 @@ impl Effect {
     /// Discard up to `count` distinct cards at random from the given hand
     /// in one batch (CR 701.9a–b).
     pub fn discard_at_random(from: ObjectSelector, count: impl Into<EffectValue>) -> Self {
-        Effect::SelectCards {
+        Effect::SelectObjects {
             may: false,
             distinct_names: false,
             random: true,
@@ -8390,7 +8393,7 @@ pub fn effect_target_requirements<'a>(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AbilityOrigin {
     Own,
-    Effect(PublicId),
+    Effect(Timestamp),
     Counter,
     Permanent(PermanentId),
     Object(ObjectId),
@@ -8408,7 +8411,7 @@ pub enum AbilityOrigin {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct GrantKey {
     grantor_plus_one: Option<std::num::NonZeroU32>,
-    pub timestamp: crate::game_object::PublicId,
+    pub timestamp: crate::game_object::Timestamp,
     static_slot_plus_one: Option<std::num::NonZeroU32>,
     pub donor: Option<ObjectId>,
 }
@@ -8416,7 +8419,7 @@ pub struct GrantKey {
 impl GrantKey {
     pub fn new(
         grantor: Option<crate::game_object::PermanentId>,
-        timestamp: crate::game_object::PublicId,
+        timestamp: crate::game_object::Timestamp,
         static_slot: Option<usize>,
     ) -> Self {
         let encode = |slot: usize| {
@@ -8811,7 +8814,7 @@ mod tests {
                 max_total_power: None,
                 effects: vec![],
             },
-            Effect::SelectCards {
+            Effect::SelectObjects {
                 from: ObjectSelector::Selected,
                 predicate: CardPredicate::default(),
                 max_mana_value: None,
@@ -9011,7 +9014,7 @@ mod tests {
 
     #[test]
     fn only_selected_trigger_modes_and_the_intervening_condition_read_mana_sources() {
-        use super::{Condition, ContextRead, Effect, Modes, Program, TriggerEvent, TriggerRule};
+        use super::{Condition, ContextRead, Effect, Modes, Program, TriggerCarrier, TriggerRule};
 
         let sources = ContextRead::TriggeringSpellManaSources;
         let condition = Condition::TriggeringSpellManaFrom(Default::default());
@@ -9028,7 +9031,7 @@ mod tests {
         });
         let rule = TriggerRule {
             program: &program,
-            event: TriggerEvent::Delayed,
+            event: TriggerCarrier::Delayed,
             intervening_if: None,
         };
         assert!(rule.reads_for_modes(sources, None));

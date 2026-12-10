@@ -64,7 +64,7 @@ use crate::{
             SpendingContext,
         },
         payment::{How, ManaOrigin, PaymentReceipt, SpentMana, Toward},
-        permanent::{CounterKind, EntryChoice},
+        permanent::{CounterKind, ValueChoice},
         predicate::CardPredicate,
         zone::ZoneType,
     },
@@ -3867,7 +3867,7 @@ impl Game {
         &self,
         effect: &Effect,
         frame: &EffectFrame,
-        chosen: Option<&EntryChoice>,
+        chosen: Option<&ValueChoice>,
     ) -> Option<Effect> {
         match effect {
             Effect::If {
@@ -3958,7 +3958,7 @@ impl Game {
         player: PlayerId,
         source: Option<ObjectId>,
         effect: &Effect,
-        chosen: Option<&EntryChoice>,
+        chosen: Option<&ValueChoice>,
     ) -> Vec<Mana> {
         let mut frame = EffectFrame::new(player, Vec::new());
         frame.bind_source(source, source);
@@ -4407,7 +4407,7 @@ impl Game {
             // A source that lost its abilities offers no zero-mana tap.
             let can_tap = LazyCell::new(|| {
                 !source.tapped
-                    && (!source.summoning_sick
+                    && (!source.without_continuous_control
                         || !self.summoning_sick_for_activation(&board, permanent, raw))
             });
             let prohibited = LazyCell::new(|| self.activations_prohibited_on(&board, permanent));
@@ -7430,7 +7430,7 @@ impl Game {
                     };
                     let output = match &ability.output {
                         TriggeredManaOutput::ChosenColor => {
-                            let Some(EntryChoice::Color(color)) = permanent.chosen.as_deref()
+                            let Some(ValueChoice::Color(color)) = permanent.chosen.as_deref()
                             else {
                                 continue;
                             };
@@ -8087,7 +8087,7 @@ impl Game {
             }
             let view = self.finalized_view(&board, player, source.permanent, raw);
             let can_tap = !permanent.tapped
-                && (!permanent.summoning_sick
+                && (!permanent.without_continuous_control
                     || !self.summoning_sick_for_activation(&board, source.permanent, &view));
             for ability in view.activated_abilities.iter() {
                 if probe.followups.len() == autotapper::FOLLOWUPS {

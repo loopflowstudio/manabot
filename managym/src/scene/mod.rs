@@ -53,7 +53,7 @@ use crate::{
         },
         mana::Color,
         payment::{How, PaymentReceipt, Toward},
-        permanent::{CounterKind, EntryChoice},
+        permanent::{CounterKind, ValueChoice},
         permission::LeaveStack,
         stack_object::StackObject,
         subtype::CreatureTypes,
@@ -590,7 +590,7 @@ impl Projection<'_> {
                     viewer_owns: (object.owner == self.viewer).into(),
                     viewer_controls: (perm.controller == self.viewer).into(),
                     face_down: object.is_face_down().into(),
-                    summoning_sick: (perm.summoning_sick
+                    summoning_sick: (perm.without_continuous_control
                         && view.restricted_by_summoning_sickness())
                     .into(),
                     is_token: (object.kind() == ObjectKind::Token).into(),
@@ -974,7 +974,7 @@ impl Projection<'_> {
                 {
                     self.edge(source, host, (EdgeKind::Attached, None));
                 }
-                if let Some(EntryChoice::Objects(chosen)) = permanent.chosen.as_deref() {
+                if let Some(ValueChoice::Objects(chosen)) = permanent.chosen.as_deref() {
                     self.permanent_edges(source, chosen.iter().copied(), AnswerLabel::Chosen);
                 }
             }

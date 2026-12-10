@@ -258,7 +258,8 @@ impl ExternalPosition {
                         token: record.kind() == ObjectKind::Token,
                         face_down: false,
                         tapped: permanent.is_some_and(|(_, p)| p.tapped),
-                        summoning_sick: permanent.is_some_and(|(_, p)| p.summoning_sick),
+                        summoning_sick: permanent
+                            .is_some_and(|(_, p)| p.without_continuous_control),
                         damage: permanent.map_or(0, |(_, p)| p.damage),
                         counters: record_counters
                             .into_iter()
@@ -277,7 +278,7 @@ impl ExternalPosition {
                             .is_some_and(|_| turn.attack_count(object) != 0),
                         dealt_damage_this_turn: false,
                         dealt_combat_damage_this_turn: permanent
-                            .is_some_and(|(_, p)| p.damage_history.dealt_combat()),
+                            .is_some_and(|(_, p)| p.history.dealt_combat()),
                     });
                 }
             }

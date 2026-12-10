@@ -18,6 +18,23 @@ use super::{
 )]
 pub struct PublicId(pub u32);
 
+/// Where an object or continuous effect falls in timestamp order (CR 613.7).
+/// Drawn from the same clock as [`PublicId`].
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
+)]
+#[repr(transparent)]
+#[serde(transparent)]
+pub struct Timestamp(pub u32);
+
+impl Timestamp {
+    /// The timestamp of an object that has had no later one: it entered with
+    /// this id (CR 613.7).
+    pub fn entered_at(id: PublicId) -> Self {
+        Self(id.0)
+    }
+}
+
 /// One zone appearance of a card, token or copy (CR 109, 400.7). It goes
 /// stale when that object changes zones; only the zone move's returned id
 /// names the successor.
@@ -347,8 +364,8 @@ pub struct BattlefieldFacts {
     pub entry_turn: u32,
     /// It entered as a manifest (CR 701.40), so references to it keep the
     /// permanent alias after it was turned face up and left.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub manifested: bool,
+    #[serde(rename = "manifested", skip_serializing_if = "std::ops::Not::not")]
+    pub entered_face_down: bool,
     /// It was face down when it left (CR 708.2). Distinct from lacking a
     /// catalog definition: a face-up copy of a manifest has none either.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -700,6 +717,10 @@ impl IdGenerator {
         let out = PublicId(self.next_id);
         self.next_id += 1;
         out
+    }
+
+    pub fn next_timestamp(&mut self) -> Timestamp {
+        Timestamp::entered_at(self.next_id())
     }
 
     pub fn watermark(&self) -> u32 {

@@ -26,7 +26,7 @@ use super::{
         PrintedCharacteristics, ReplacementEffect, Restriction, StaticAbility,
     },
     cost_modification::{CostChange, ManaAmount},
-    game_object::{CopiableValues, ObjectId, PlayerId, PublicId},
+    game_object::{CopiableValues, ObjectId, PlayerId, Timestamp},
     mana::{Color, Colors},
 };
 
@@ -963,7 +963,7 @@ pub enum Affected {
 pub struct ContinuousEffect {
     /// From the game's object-id clock, shared with permanents' timestamps
     /// (CR 613.7).
-    pub timestamp: PublicId,
+    pub timestamp: Timestamp,
     /// The definition of the spell or ability's source, kept after the
     /// source leaves (last-known information).
     pub source: Option<CardDefId>,
@@ -1144,7 +1144,7 @@ impl EffectRecords {
 
     /// The latest layer-1 copy on this appearance (CR 613.2a, 613.7).
     #[inline]
-    pub fn copy_on(&self, object: ObjectId) -> Option<(&CopiableValues, PublicId)> {
+    pub fn copy_on(&self, object: ObjectId) -> Option<(&CopiableValues, Timestamp)> {
         if !self.inner.as_ref().is_some_and(|inner| inner.has_copy) {
             return None;
         }
@@ -1284,7 +1284,7 @@ mod effect_records_tests {
 
     fn record(affected: Affected, duration: EffectDuration) -> ContinuousEffect {
         ContinuousEffect {
-            timestamp: PublicId(0),
+            timestamp: Timestamp(0),
             source: None,
             controller: PlayerId(0),
             affected,

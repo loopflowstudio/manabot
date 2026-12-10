@@ -445,7 +445,7 @@ fn entry_choice_each_controller_answers_in_apnap_order() {
                 .unwrap()
                 .chosen
                 .as_deref(),
-            Some(&managym::state::permanent::EntryChoice::Color(color))
+            Some(&managym::state::permanent::ValueChoice::Color(color))
         );
     }
 }

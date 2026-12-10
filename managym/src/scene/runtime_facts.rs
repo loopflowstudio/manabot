@@ -355,7 +355,7 @@ pub(super) fn permanent_programs(
         permanent.loyalty_activated_this_turn,
         TextTerm::LoyaltyActivatedThisTurn,
     );
-    let damage_history = permanent.damage_history;
+    let damage_history = permanent.history;
     if damage_history != Default::default() {
         for history in damage_history.differences(Default::default()) {
             if reads.reads_permanent(history) || view.source_history_reads.reads_permanent(history)

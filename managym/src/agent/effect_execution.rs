@@ -44,7 +44,7 @@ use crate::{
         game_object::{AttachmentTarget, CopiableValues, ObjectId, PermanentLki, PlayerId, Target},
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
-        permanent::EntryChoice,
+        permanent::ValueChoice,
         stack_object::{CopiableSpell, Departed, SpellLki, StackObject},
     },
 };
@@ -1239,7 +1239,7 @@ impl<'a> Projection<'a> {
         if let Some(choice) = &entry.chosen {
             self.field_tokens("chosen on entry", choice);
             self.note(|| match choice {
-                EntryChoice::CardName(name) => format!("chosen on entry: {name}"),
+                ValueChoice::CardName(name) => format!("chosen on entry: {name}"),
                 _ => format!("chosen on entry: {choice:?}"),
             });
         }
@@ -2205,7 +2205,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 SpendCompletion::Upfront(_) => {}
             }
         }
-        Decision::SelectCards {
+        Decision::SelectObjects {
             pool,
             selected,
             min,

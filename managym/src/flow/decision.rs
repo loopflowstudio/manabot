@@ -46,7 +46,7 @@ use crate::{
         knowledge::LibraryKnowledge,
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
-        permanent::{CounterKind, EntryChoice, SpellEntry},
+        permanent::{CounterKind, SpellEntry, ValueChoice},
         permission::{LeaveStack, PlayDuration, PlayTerms},
         predicate::CardPredicate,
         zone::ZoneType,
@@ -117,7 +117,7 @@ pub struct PendingManaOutput {
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub(crate) source: Option<ObjectId>,
     pub(crate) tapped: Option<TappedForMana>,
-    pub(crate) chosen: Option<Arc<EntryChoice>>,
+    pub(crate) chosen: Option<Arc<ValueChoice>>,
     pub(crate) output: Effect,
     pub(crate) suffix: Vec<Effect>,
     pub(crate) caller: EffectFrame,
@@ -398,7 +398,7 @@ pub struct EffectFrame {
     #[serde(rename = "draw_applied", skip_serializing_if = "Option::is_none")]
     pub(crate) applied_replacements: Option<Box<Vec<crate::flow::proposed_event::ReplacementId>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) chosen_value: Option<Box<EntryChoice>>,
+    pub(crate) chosen_value: Option<Box<ValueChoice>>,
     #[serde(skip_serializing_if = "is_no_acceptance")]
     pub(crate) accepting: [bool; 2],
     /// The objects discarded, milled or revealed by the latest such instruction.
@@ -664,7 +664,7 @@ impl EffectFrame {
         }
     }
 
-    fn bind_chosen_value(&mut self, entrant: Option<ObjectId>, value: EntryChoice) {
+    fn bind_chosen_value(&mut self, entrant: Option<ObjectId>, value: ValueChoice) {
         if entrant.is_some() {
             self.batch
                 .as_mut()
@@ -1035,7 +1035,7 @@ pub enum AfterNaming {
 }
 
 /// The rest of an "each player chooses" walk (CR 101.4) around the current
-/// chooser's `Decision::SelectCards`: who chooses next and what earlier
+/// chooser's `Decision::SelectObjects`: who chooses next and what earlier
 /// players chose, so every choice is acted on together.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct SelectionWalk {
@@ -1249,11 +1249,12 @@ pub enum Decision {
         remaining: usize,
     },
     /// Select exact objects without moving them until the subset is complete.
-    SelectCards {
+    #[serde(rename = "SelectCards")]
+    SelectObjects {
         origin: SelectionOrigin,
         player: PlayerId,
         from: Option<SelectionDomain>,
-        /// Complete `from` domain captured when `SelectCards` started, so
+        /// Complete `from` domain captured when `SelectObjects` started, so
         /// `Unselected` names everything in `from` not chosen.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -1449,11 +1450,11 @@ impl Decision {
             let branch: (DecisionBranch, &[Effect]) = match (self, index) {
                 (Self::ChooseObject { effect, .. }, 0) => (Chosen, std::slice::from_ref(effect)),
                 (
-                    Self::SelectCards { effects, .. }
+                    Self::SelectObjects { effects, .. }
                     | Self::OpponentSplitsRevealed { effects, .. },
                     0,
                 ) => (Selected, effects),
-                (Self::SelectCards { if_declined, .. }, 1) => (NoneSelected, if_declined),
+                (Self::SelectObjects { if_declined, .. }, 1) => (NoneSelected, if_declined),
                 (Self::EachPlayerMay { effects, .. }, 0) => (Accepted, effects),
                 (Self::Payment(progress) | Self::Behold(progress), 0) => (Paid, &progress.if_paid),
                 (Self::Payment(progress) | Self::Behold(progress), 1) => {
@@ -1495,7 +1496,7 @@ impl Decision {
             | Decision::ChooseConniver { player, .. }
             | Decision::Retarget { player, .. }
             | Decision::DistributeCounters { player, .. } => *player,
-            Decision::SelectCards { player, .. }
+            Decision::SelectObjects { player, .. }
             | Decision::DiscardFromRevealedHand { player, .. }
             | Decision::CastDuringResolution { player, .. }
             | Decision::ExileLinked { player, .. }
@@ -1549,7 +1550,7 @@ impl Decision {
             | Self::Scry { player, looked, .. }
             | Self::ManifestDread { player, looked }
             | Self::Surveil { player, looked, .. } => Some((*player, looked)),
-            Self::SelectCards { player, pool, .. } if self.library_look().is_some() => {
+            Self::SelectObjects { player, pool, .. } if self.library_look().is_some() => {
                 Some((*player, pool))
             }
             Self::OrderLibrary {
@@ -1588,7 +1589,7 @@ impl Decision {
             | Self::OrderEntryChoices { .. }
             | Self::ChooseEntryValue { .. }
             | Self::EnterAsCopy { .. }
-            | Self::SelectCards { .. }
+            | Self::SelectObjects { .. }
             | Self::DiscardFromRevealedHand { .. }
             | Self::CastDuringResolution { .. }
             | Self::ExileLinked { .. }
@@ -1617,7 +1618,7 @@ impl Decision {
             } => looked,
             Self::ChoosePile { face_up, .. } => face_up,
             Self::OpponentSplitsRevealed { revealed, .. } => revealed,
-            Self::SelectCards { pool, .. }
+            Self::SelectObjects { pool, .. }
                 if self.library_look() == Some(LibraryLook::Revealed) =>
             {
                 pool
@@ -1631,10 +1632,10 @@ impl Decision {
     /// cards looked at or revealed earlier carries its own `look`.
     pub fn library_look(&self) -> Option<LibraryLook> {
         match self {
-            Self::SelectCards {
+            Self::SelectObjects {
                 look: Some(look), ..
             } => Some(*look),
-            Self::SelectCards {
+            Self::SelectObjects {
                 from: Some(SelectionDomain::LibraryTop(_)),
                 ..
             } => Some(LibraryLook::Private),
@@ -1930,7 +1931,7 @@ impl Game {
                 // A power budget is checked per pick against the signed remaining
                 // total (`available_selections`), so the whole pool stays offered:
                 // a negative-power pick can make room for one over the budget.
-                return Some(Decision::SelectCards {
+                return Some(Decision::SelectObjects {
                     origin: if hand_filter.is_some() {
                         SelectionOrigin::Hand
                     } else {
@@ -3311,7 +3312,7 @@ impl Game {
                 focus: source_focus(),
             },
 
-            decision @ Decision::SelectCards {
+            decision @ Decision::SelectObjects {
                 player,
                 selected,
                 min,
@@ -3722,7 +3723,7 @@ impl Game {
             return self.advance_mana_spend(Some(*mode));
         }
         let mut suspended = self.state.suspended_decision_mut().take().unwrap();
-        if let (Decision::SelectCards { selected, max, .. }, Action::SelectCard { object, .. }) =
+        if let (Decision::SelectObjects { selected, max, .. }, Action::SelectCard { object, .. }) =
             (&suspended.decision, action)
         {
             if selected.len() >= *max
@@ -3851,7 +3852,7 @@ impl Game {
                 Action::ChooseMode { mode, .. },
             ) => {
                 use crate::state::{
-                    card::EntryChoiceKind, mana::Color, permanent::EntryChoice,
+                    card::ValueChoiceKind, mana::Color, permanent::ValueChoice,
                     subtype::creature_type_names,
                 };
                 match scope.option(*mode) {
@@ -3907,7 +3908,7 @@ impl Game {
                         }
                     }
                     Some(NameOption::Name(row)) => {
-                        if question.kind == EntryChoiceKind::Riot {
+                        if question.kind == ValueChoiceKind::Riot {
                             suspended
                                 .frame
                                 .batch
@@ -3918,17 +3919,17 @@ impl Game {
                             return Ok(());
                         }
                         let value = match question.kind {
-                            EntryChoiceKind::Color => EntryChoice::Color(Color::COLORS[row]),
-                            EntryChoiceKind::Opponent => {
-                                EntryChoice::Opponent(self.next_player(*player))
+                            ValueChoiceKind::Color => ValueChoice::Color(Color::COLORS[row]),
+                            ValueChoiceKind::Opponent => {
+                                ValueChoice::Opponent(self.next_player(*player))
                             }
-                            EntryChoiceKind::CreatureType => {
-                                EntryChoice::CreatureType(creature_type_names()[row].into())
+                            ValueChoiceKind::CreatureType => {
+                                ValueChoice::CreatureType(creature_type_names()[row].into())
                             }
-                            EntryChoiceKind::Number { min, .. } => {
-                                EntryChoice::Number(u32::from(min) + row as u32)
+                            ValueChoiceKind::Number { min, .. } => {
+                                ValueChoice::Number(u32::from(min) + row as u32)
                             }
-                            EntryChoiceKind::LifeToPay => {
+                            ValueChoiceKind::LifeToPay => {
                                 let life = row as u32;
                                 if !self.can_pay_life(*player, life) {
                                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -3937,19 +3938,19 @@ impl Game {
                                 if life > 0 {
                                     self.change_life(*player, -(life as i32));
                                 }
-                                EntryChoice::Number(life)
+                                ValueChoice::Number(life)
                             }
-                            EntryChoiceKind::NoncreatureCardType => EntryChoice::CardType(
+                            ValueChoiceKind::NoncreatureCardType => ValueChoice::CardType(
                                 crate::state::card::CardType::NONCREATURE[row],
                             ),
-                            EntryChoiceKind::BasicLandType => EntryChoice::BasicLandType(
+                            ValueChoiceKind::BasicLandType => ValueChoice::BasicLandType(
                                 crate::state::subtype::BASIC_LAND_TYPES[row].into(),
                             ),
-                            EntryChoiceKind::Parity => {
-                                EntryChoice::Parity(crate::state::permanent::Parity::ALL[row])
+                            ValueChoiceKind::Parity => {
+                                ValueChoice::Parity(crate::state::permanent::Parity::ALL[row])
                             }
-                            EntryChoiceKind::Riot => unreachable!("riot answers apply directly"),
-                            EntryChoiceKind::CardName | EntryChoiceKind::NonlandCardName => {
+                            ValueChoiceKind::Riot => unreachable!("riot answers apply directly"),
+                            ValueChoiceKind::CardName | ValueChoiceKind::NonlandCardName => {
                                 unreachable!("card naming has its own vocabulary")
                             }
                         };
@@ -4896,7 +4897,7 @@ impl Game {
                 Ok(())
             }
             (
-                Decision::SelectCards {
+                Decision::SelectObjects {
                     selected, min, max, ..
                 },
                 Action::SelectCard {
@@ -4921,7 +4922,7 @@ impl Game {
                 Ok(())
             }
             (
-                Decision::SelectCards {
+                Decision::SelectObjects {
                     selected, min, may, ..
                 },
                 Action::Decline { .. },
@@ -4963,7 +4964,7 @@ impl Game {
                     AfterNaming::Entry { question } => {
                         suspended.frame.bind_chosen_value(
                             question.object,
-                            EntryChoice::CardName(candidate.name.clone()),
+                            ValueChoice::CardName(candidate.name.clone()),
                         );
                     }
                 }
@@ -5181,7 +5182,7 @@ impl Game {
         &'a self,
         decision: &'a Decision,
     ) -> impl Iterator<Item = ObjectId> + 'a {
-        let Decision::SelectCards {
+        let Decision::SelectObjects {
             origin,
             candidates,
             selected,
@@ -5557,7 +5558,7 @@ impl Game {
     }
 
     fn finish_card_selection(&mut self, suspended: SuspendedResolution) {
-        let Decision::SelectCards {
+        let Decision::SelectObjects {
             origin,
             pool,
             selected,

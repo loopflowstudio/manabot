@@ -184,9 +184,9 @@ impl Game {
     pub(crate) fn observed_identity(&self, object: ObjectId) -> Option<ObservedIdentity> {
         let (entity, manifested) = if let Ok(id) = self.lookup_current_permanent(object) {
             let permanent = self.state.permanents[id].as_ref()?;
-            (permanent.id, permanent.manifested)
+            (permanent.id, permanent.entered_face_down)
         } else if let Some(lki) = self.object_lki(object) {
-            (lki.presentation_id, lki.battlefield.manifested)
+            (lki.presentation_id, lki.battlefield.entered_face_down)
         } else {
             (self.state.objects.provenance(object)?.0, false)
         };
@@ -338,14 +338,14 @@ impl Game {
                 tapped: permanent.tapped,
                 modified,
                 entry_turn: permanent.entry_turn,
-                manifested: permanent.manifested,
+                entered_face_down: permanent.entered_face_down,
                 face_down: definition.is_face_down(),
             }),
             attached_to: permanent.attached_to,
             attachments: (!attachments.is_empty()).then(|| Box::new(attachments)),
             meld_partner: None,
             abilities_lost: characteristics.abilities_lost,
-            dealt_damage_this_turn: permanent.damage_history.taken_this_turn(),
+            dealt_damage_this_turn: permanent.history.taken_this_turn(),
             power: characteristics.power,
             toughness: characteristics.toughness,
             counters: permanent.counters.clone(),

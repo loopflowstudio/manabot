@@ -168,7 +168,7 @@ fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
 fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
     let Permanent {
         chosen: _,
-        manifested: _,
+        entered_face_down: _,
 
         transforms: _,
         id: _,
@@ -181,11 +181,11 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
         class_level: _,
         chosen_modes: _,
         chosen_modes_this_turn: _,
-        summoning_sick: _,
+        without_continuous_control: _,
         damage: _,
         deathtouch_damage: _,
         entry_turn: _,
-        damage_history: _,
+        history: _,
         timestamp: _,
         counters: _,
         attacking: _,
@@ -908,14 +908,21 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
 
 // One list drives both the exhaustive match and the witness coverage check.
 macro_rules! effect_variants {
-    ($($variant:ident),+ $(,)?) => {
+    ($($variant:ident $(as $serialized:ident)?),+ $(,)?) => {
         fn effect_token(effect: &Effect) -> &'static str {
             match effect {
-                $(Effect::$variant { .. } => concat!("Effect::", stringify!($variant)),)+
+                $(Effect::$variant { .. } => effect_variants!(@name $variant $($serialized)?),)+
             }
         }
 
-        const EFFECT_TOKENS: &[&str] = &[$(concat!("Effect::", stringify!($variant))),+];
+        const EFFECT_TOKENS: &[&str] = &[$(effect_variants!(@name $variant $($serialized)?)),+];
+    };
+    // Tokens carry the serialized variant name.
+    (@name $variant:ident) => {
+        concat!("Effect::", stringify!($variant))
+    };
+    (@name $variant:ident $serialized:ident) => {
+        concat!("Effect::", stringify!($serialized))
     };
 }
 
@@ -950,7 +957,7 @@ effect_variants! {
     RevealTopCrossLoseLife,
     MillCards,
     MillUntil,
-    SelectCards,
+    SelectObjects as SelectCards,
     TargetClause,
     SelectTargetRequirement,
     Destroy,
@@ -1147,7 +1154,7 @@ fn effect_witnesses() -> Vec<Effect> {
                 ..Default::default()
             },
         },
-        Effect::SelectCards {
+        Effect::SelectObjects {
             may: false,
             distinct_names: false,
             random: false,
@@ -1211,7 +1218,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::EachPlayerMay { effects: draw() },
         Effect::ChooseValue {
-            kind: managym::state::card::EntryChoiceKind::CreatureType,
+            kind: managym::state::card::ValueChoiceKind::CreatureType,
             effects: draw(),
         },
         Effect::OpponentChoosesRevealed {
@@ -3436,14 +3443,16 @@ fn each_permanent_status_moves_its_named_column() {
         "loyalty_activated_this_turn" => permanent.loyalty_activated_this_turn = true,
         "control_differs_from_entry" => permanent.control_differs_from_entry = true,
         "tapped" => permanent.tapped = !permanent.tapped,
-        "summoning_sick" => permanent.summoning_sick = !permanent.summoning_sick,
+        "summoning_sick" => {
+            permanent.without_continuous_control = !permanent.without_continuous_control
+        }
         "damage" => permanent.damage = 1,
         "entered_this_turn" => permanent.entry_turn = base_game.state.turn.turn_number,
         "dealt_damage_this_turn" => {
-            permanent.damage_history.record_taken();
+            permanent.history.record_taken();
         }
         "dealt_combat_damage" => {
-            permanent.damage_history.record_dealt_combat();
+            permanent.history.record_dealt_combat();
         }
         "attacking" => permanent.attacking = true,
         other => panic!("no directed mutation for {other}"),
@@ -7274,7 +7283,7 @@ fn random_selection_and_random_bottom_order_are_distinct_learning_rules() {
         tokens_of(&spell(vec![look(LibraryEnd::BottomRandom)]))
     );
     let mut random = look(LibraryEnd::Bottom);
-    if let Effect::SelectCards { random: flag, .. } = &mut random {
+    if let Effect::SelectObjects { random: flag, .. } = &mut random {
         *flag = true;
     }
     assert_ne!(

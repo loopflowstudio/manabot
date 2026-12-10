@@ -3591,7 +3591,7 @@ fn cat_owl_attack_untaps_artifacts_or_creatures_in_either_control() {
         s.game_mut().state.permanents[owl]
             .as_mut()
             .unwrap()
-            .summoning_sick = false;
+            .without_continuous_control = false;
         let target = s.force_permanent_on_battlefield(
             if artifact { 1 } else { 0 },
             if artifact {
@@ -3950,7 +3950,7 @@ fn dai_li_targets_same_land_twice_then_drains_for_creatures_with_counters() {
     s.game_mut().state.permanents[agents]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
     s.pass_priority();
     s.pass_priority();
@@ -4094,7 +4094,7 @@ fn disciple_targets_another_small_creature_pays_tap_and_survives_source_departur
     s.game_mut().state.permanents[disciple]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     s.game_mut().scenario_refresh_priority().unwrap();
     let index = s
         .action_space()
@@ -4126,7 +4126,7 @@ fn disciple_rechecks_power_and_its_effect_expires() {
         s.game_mut().state.permanents[disciple]
             .as_mut()
             .unwrap()
-            .summoning_sick = false;
+            .without_continuous_control = false;
         activate(&mut s, disciple, 0);
         assert!(!s.choose_target(Target::Permanent(disciple)));
         assert!(s.choose_target(Target::Permanent(target)));
@@ -4158,7 +4158,7 @@ fn dragon_and_soldier_tokens_firebend_their_printed_amount() {
         s.game_mut().state.permanents[token]
             .as_mut()
             .unwrap()
-            .summoning_sick = false;
+            .without_continuous_control = false;
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         choose(
             &mut s,
@@ -4831,7 +4831,7 @@ fn cadets_keep_announced_firebending_after_last_lesson_leaves() {
     s.game_mut().state.permanents[cadets]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     choose(
         &mut s,
@@ -4875,7 +4875,7 @@ fn fire_sages_counter_cost_and_firebending_mana_lifetime() {
     s.game_mut().state.permanents[sages]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     choose(
         &mut s,
@@ -5237,7 +5237,7 @@ fn glider_kids_flies_over_ground_blockers() {
     s.game_mut().state.permanents[kids]
         .as_mut()
         .expect("permanent should exist")
-        .summoning_sick = false;
+        .without_continuous_control = false;
 
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     s.declare_attack();
@@ -5301,7 +5301,7 @@ fn gran_gran_taps_to_loot_mandatorily_and_can_discard_the_drawn_card() {
     s.game_mut().state.permanents[gran]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     let top = *s
         .game()
@@ -7449,7 +7449,7 @@ fn fated_firepower_enters_with_x_fire_counters_and_adds_them_to_damage() {
     s.game_mut().state.permanents[rats]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
 
     s.set_player_mana_pool(0, "RRR2");
     cast(&mut s, "Fated Firepower");
@@ -8503,7 +8503,7 @@ fn honest_work_replaces_a_printed_mana_ability_until_it_leaves() {
 fn set_sick(s: &mut Scenario, id: PermanentId, sick: bool) {
     let permanent = s.game_mut().state.permanents[id].as_mut().unwrap();
     permanent.tapped = false;
-    permanent.summoning_sick = sick;
+    permanent.without_continuous_control = sick;
 }
 
 #[test]
@@ -8675,7 +8675,7 @@ fn secret_tunnel_cannot_be_blocked_once_animated() {
     s.game_mut().state.permanents[tunnel]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     add_counters(&mut s, tunnel, CounterKind::PlusOnePlusOne, 2);
 
     declare_attackers(&mut s, &[tunnel]);
@@ -9910,7 +9910,7 @@ fn june_is_unblockable_after_two_draws() {
         s.game_mut().state.permanents[june]
             .as_mut()
             .unwrap()
-            .summoning_sick = false;
+            .without_continuous_control = false;
         s.game_mut().draw_cards(PlayerId(0), draws);
         s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
         s.declare_attack();
@@ -9986,7 +9986,7 @@ fn master_piandao_reveals_a_selected_ally_and_bottoms_the_rest() {
     s.game_mut().state.permanents[master]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     let top = pin_top(
         &mut s,
         &[
@@ -10037,7 +10037,7 @@ fn piandao_can_take_a_lesson_or_equipment_or_decline_without_revealing_remainder
         s.game_mut().state.permanents[master]
             .as_mut()
             .unwrap()
-            .summoning_sick = false;
+            .without_continuous_control = false;
         let top = pin_top(
             &mut s,
             &["Abandon Attachments", "Prophetic Prism", "Forest", "Island"],
@@ -10149,7 +10149,7 @@ fn spirit_keeper_counts_only_draws_triggers_once_and_waits_for_the_spell() {
     s.game_mut().state.permanents[master]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     let top = pin_top(
         &mut s,
         &["Abandon Attachments", "Forest", "Island", "Swamp"],
@@ -11173,7 +11173,7 @@ fn spirit_tokens_cannot_block_or_be_blocked_by_nonspirits() {
             s.game_mut().state.permanents[id]
                 .as_mut()
                 .unwrap()
-                .summoning_sick = false;
+                .without_continuous_control = false;
         }
         s.advance_to_active_step(0, StepKind::BeginningOfCombat);
         s.pass_priority();
@@ -11371,13 +11371,13 @@ fn tiger_dillo_needs_another_four_power_creature_to_be_an_attacker() {
         s.game_mut().state.permanents[tiger]
             .as_mut()
             .unwrap()
-            .summoning_sick = false;
+            .without_continuous_control = false;
         if enabled {
             let other = s.force_permanent_on_battlefield(0, "Gnarled Professor");
             s.game_mut().state.permanents[other]
                 .as_mut()
                 .unwrap()
-                .summoning_sick = false;
+                .without_continuous_control = false;
         }
         s.advance_to_active_step(0, StepKind::BeginningOfCombat);
         s.pass_priority();
@@ -11411,7 +11411,7 @@ fn tiger_dillo_blocking_needs_another_four_power_creature() {
         s.game_mut().state.permanents[attacker]
             .as_mut()
             .unwrap()
-            .summoning_sick = false;
+            .without_continuous_control = false;
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         s.declare_attack();
         s.advance_to_active_step(0, StepKind::DeclareBlockers);
@@ -11632,7 +11632,7 @@ fn uncle_iroh_firebending_survives_steps_and_expires_after_combat() {
     s.game_mut().state.permanents[iroh]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     choose(
         &mut s,
@@ -11813,7 +11813,7 @@ fn wandering_musicians_pump_all_own_creatures_for_the_turn() {
     s.game_mut().state.permanents[band]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     choose(
         &mut s,
@@ -11893,7 +11893,7 @@ fn wartime_granted_haste_enables_tap_cost_without_erasing_summoning_sickness() {
         s.game().state.permanents[disciple]
             .as_ref()
             .unwrap()
-            .summoning_sick
+            .without_continuous_control
     );
     s.advance_to_active_step(1, StepKind::Main);
     // Model an untap after the grant expires; age has not changed on an
@@ -13366,7 +13366,7 @@ fn qualified_fliers_evade_ground_and_vigilant_attackers_remain_untapped() {
         s.game_mut().state.permanents[attacker]
             .as_mut()
             .unwrap()
-            .summoning_sick = false;
+            .without_continuous_control = false;
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         s.declare_attack();
         assert_eq!(tapped(&s, attacker), !vigilant, "{name}");
@@ -13389,7 +13389,7 @@ fn printed_trample_first_strike_lifelink_and_menace_affect_combat() {
         s.game_mut().state.permanents[attacker]
             .as_mut()
             .unwrap()
-            .summoning_sick = false;
+            .without_continuous_control = false;
         if name == "Earth King's Lieutenant" {
             set_counters(&mut s, attacker, CounterKind::PlusOnePlusOne, 3);
         }
@@ -14281,7 +14281,7 @@ fn sold_out_exiles_and_makes_a_clue_only_for_a_creature_dealt_damage_this_turn()
     assert!(s.choose_target(Target::Permanent(ogre)));
     assert!(s.choose_target(Target::Permanent(wurm)));
     settle(&mut s);
-    assert!(permanent(&s, wurm).damage_history.taken_this_turn());
+    assert!(permanent(&s, wurm).history.taken_this_turn());
     cast(&mut s, "Sold Out");
     assert!(s.choose_target(Target::Permanent(wurm)));
     settle(&mut s);
@@ -14299,10 +14299,10 @@ fn a_permanent_dealt_damage_this_turn_keeps_the_fact_until_cleanup() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     assert!(s.choose_target(Target::Permanent(wurm)));
     settle(&mut s);
-    assert!(permanent(&s, wurm).damage_history.taken_this_turn());
-    assert!(!permanent(&s, ogre).damage_history.taken_this_turn());
+    assert!(permanent(&s, wurm).history.taken_this_turn());
+    assert!(!permanent(&s, ogre).history.taken_this_turn());
     s.advance_to_active_step(1, StepKind::Upkeep);
-    assert!(!permanent(&s, wurm).damage_history.taken_this_turn());
+    assert!(!permanent(&s, wurm).history.taken_this_turn());
 }
 
 #[test]
@@ -17101,7 +17101,10 @@ fn boiling_rock_rioter_exiles_with_itself_and_casts_your_exiled_allies() {
         .unwrap();
     let ty_lee = plant_in_graveyard(&mut s, 0, "Ty Lee, Chi Blocker");
     let theirs = plant_in_graveyard(&mut s, 1, "Ty Lee, Chi Blocker");
-    assert!(permanent(&s, ally).summoning_sick && permanent(&s, rioter).summoning_sick);
+    assert!(
+        permanent(&s, ally).without_continuous_control
+            && permanent(&s, rioter).without_continuous_control
+    );
     for (object_id, payer) in [(ty_lee, ally), (theirs, rioter)] {
         let object = now(&s, object_id);
         activate(&mut s, rioter, 0);

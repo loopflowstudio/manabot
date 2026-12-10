@@ -32,7 +32,7 @@ use crate::{
         effect::{EffectDuration, Modification},
         game_object::{PermanentId, PlayerId, Target},
         mana::{Color, Mana, ManaCost},
-        permanent::{CounterKind, EntryChoice},
+        permanent::{CounterKind, ValueChoice},
         player::{ManaFloats, ManaPayment, PlayerConfig},
         predicate::CardPredicate,
         stack_object::StackObject,
@@ -1704,7 +1704,7 @@ fn mana_sacrifice_cost_commits_before_counting_output() {
         game.scenario_force_battlefield(player, "Gray Ogre", true)
             .unwrap();
         let source = game.state.permanents[permanent].as_mut().unwrap();
-        source.chosen = chosen_color.then(|| Arc::new(EntryChoice::Color(Color::Red)));
+        source.chosen = chosen_color.then(|| Arc::new(ValueChoice::Color(Color::Red)));
         let object = source.object;
         let amount = ObjectSelector::each_you_control(CardPredicate::creature()).count();
         let output = if chosen_color {

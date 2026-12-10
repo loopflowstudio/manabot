@@ -620,7 +620,7 @@ impl SourceClassCache<'_, (), ()> {
             let a = game.live_permanent(other.permanent);
             let b = game.live_permanent(source.permanent);
             let turn = game.state.turn.turn_number;
-            a.summoning_sick == b.summoning_sick
+            a.without_continuous_control == b.without_continuous_control
                 && a.entered_this_turn(turn) == b.entered_this_turn(turn)
                 && game.copiable_printed(source.object).statics.is_empty()
                 && game.interchangeable_permanents(other.permanent, source.permanent)

@@ -2520,7 +2520,7 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
     use crate::state::{
         card::{ActivatedAbilityDefinition, CardType},
         game_object::PlayerId,
-        permanent::EntryChoice,
+        permanent::ValueChoice,
         player::PlayerConfig,
         zone::ZoneType,
     };
@@ -2551,7 +2551,7 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
             .scenario_force_battlefield(player, "Secluded Courtyard", true)
             .unwrap();
         game.state.permanents[id].as_mut().unwrap().chosen =
-            Some(Arc::new(EntryChoice::CreatureType(ty.into())));
+            Some(Arc::new(ValueChoice::CreatureType(ty.into())));
         courtyards.push(id);
     }
     let mut mascots = Vec::new();
@@ -2690,7 +2690,7 @@ fn indexed_filter_fees_and_useful_tap_offers_preserve_exact_semantics() {
     use crate::flow::game::{Game, PendingChoice};
     use crate::flow::payment::{Operation, Payment};
     use crate::state::{
-        game_object::PlayerId, permanent::EntryChoice, player::PlayerConfig, zone::ZoneType,
+        game_object::PlayerId, permanent::ValueChoice, player::PlayerConfig, zone::ZoneType,
     };
     use std::collections::BTreeMap;
 
@@ -2743,7 +2743,7 @@ fn indexed_filter_fees_and_useful_tap_offers_preserve_exact_semantics() {
             .scenario_force_battlefield(player, "Secluded Courtyard", true)
             .unwrap();
         game.state.permanents[id].as_mut().unwrap().chosen =
-            Some(Arc::new(EntryChoice::CreatureType(ty.into())));
+            Some(Arc::new(ValueChoice::CreatureType(ty.into())));
         courtyards.push(id);
     }
     game.scenario_force_card_in_hand(player, "Helpful Hunter")

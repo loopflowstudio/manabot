@@ -31,7 +31,7 @@ use crate::{
     state::{
         ability::{
             single_mode, Actor, DamageRecipientFilter, DelayedExpiry, DelayedFrequency, Effect,
-            Per, Program, SpellTargetFilter, TriggerCondition, TriggerEvent, TriggerRuleBody,
+            Per, Program, SpellTargetFilter, TriggerCarrier, TriggerCondition, TriggerRuleBody,
             TriggerSubject, TurnStep,
         },
         card::CardDefId,
@@ -87,7 +87,7 @@ pub(crate) mod obligation {
     pub(crate) const PROLIFERATE: u8 = 42;
     pub(crate) const EACH_PLAYER_MAY: u8 = 43;
     pub(crate) const ATTACH_ON_ENTRY: u8 = 44;
-    /// A turn in an "each player chooses" walk (`SelectCards` with a walk):
+    /// A turn in an "each player chooses" walk (`SelectObjects` with a walk):
     /// what the chosen objects suffer (exile, sacrifice, keep) is the
     /// resolving effect's, not the code's.
     pub(crate) const EACH_PLAYER_CHOOSES: u8 = 45;
@@ -456,9 +456,9 @@ impl ContinuationFrame {
 
 /// The damage that fired a "whenever this deals damage" trigger, or zero for
 /// any other trigger.
-fn trigger_damage(event: TriggerEvent<&TriggerCondition>, amount: i32) -> i32 {
+fn trigger_damage(event: TriggerCarrier<&TriggerCondition>, amount: i32) -> i32 {
     match event {
-        TriggerEvent::Condition(condition)
+        TriggerCarrier::Condition(condition)
             if matches!(
                 condition.leaf(),
                 TriggerCondition::DealsDamage {
@@ -1479,7 +1479,7 @@ impl Game {
                 // The order's first `next` choices have been committed.
                 frame.mode = Some(*next);
             }
-            Decision::SelectCards {
+            Decision::SelectObjects {
                 selected,
                 min,
                 max,
@@ -1565,8 +1565,8 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::ManaChoice { .. } => 3,
         Decision::ManaSpend { .. } => 31,
         Decision::ChooseObject { .. } => obligation::CHOOSE_OBJECT,
-        Decision::SelectCards { walk: Some(_), .. } => obligation::EACH_PLAYER_CHOOSES,
-        Decision::SelectCards { .. } => 28,
+        Decision::SelectObjects { walk: Some(_), .. } => obligation::EACH_PLAYER_CHOOSES,
+        Decision::SelectObjects { .. } => 28,
         Decision::Scry { .. } => obligation::SCRY,
         Decision::ChooseOption { .. } | Decision::NameCard { .. } => 10,
         Decision::Learn { .. } => 11,
@@ -1939,7 +1939,7 @@ mod tests {
         // new variant fail to compile until it has a code; add it here too.
         let question = crate::flow::proposed_event::EntryQuestion {
             object: game.state.zones.latest().next(),
-            kind: crate::state::card::EntryChoiceKind::Color,
+            kind: crate::state::card::ValueChoiceKind::Color,
         };
         let decisions = [
             Decision::Behold(PaymentProgress::new(player, vec![], vec![], vec![])),
@@ -2063,7 +2063,7 @@ mod tests {
                 kind: CounterKind::PlusOnePlusOne,
                 remaining: 1,
             },
-            Decision::SelectCards {
+            Decision::SelectObjects {
                 look: None,
                 origin: crate::flow::decision::SelectionOrigin::Other,
                 may: false,
@@ -2081,7 +2081,7 @@ mod tests {
                 if_declined: vec![],
                 walk: None,
             },
-            Decision::SelectCards {
+            Decision::SelectObjects {
                 look: None,
                 origin: crate::flow::decision::SelectionOrigin::Other,
                 may: false,

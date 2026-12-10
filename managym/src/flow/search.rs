@@ -107,7 +107,7 @@ impl Game {
                         }
                         let searched = match decision {
                             Decision::SearchNamed { owner, .. } => Some(*owner),
-                            Decision::SelectCards {
+                            Decision::SelectObjects {
                                 from,
                                 candidates,
                                 selected,
@@ -281,7 +281,7 @@ impl Game {
                     || suspended.decision.player() == opponent
                         && matches!(
                             suspended.decision,
-                            Decision::SelectCards { .. }
+                            Decision::SelectObjects { .. }
                                 | Decision::Scry { .. }
                                 | Decision::ManifestDread { .. }
                                 | Decision::PartitionPiles { .. }

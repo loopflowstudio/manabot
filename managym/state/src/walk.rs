@@ -161,3 +161,28 @@ walk_tuple!((A)(A, B)(A, B, C)(A, B, C, D));
 impl Walk for str {
     fn walk(&self, _: &mut dyn Visitor) {}
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(serde::Serialize, Walk)]
+    #[serde(rename = "Wire")]
+    enum Renamed {
+        Value(u32),
+    }
+
+    #[test]
+    fn walk_reports_the_serialized_type_name() {
+        #[derive(Default)]
+        struct Seen(Vec<(&'static str, &'static str)>);
+        impl Visitor for Seen {
+            fn variant(&mut self, ty: &'static str, name: &'static str) {
+                self.0.push((ty, name));
+            }
+        }
+        let mut seen = Seen::default();
+        Renamed::Value(1).walk(&mut seen);
+        assert_eq!(seen.0, [("Wire", "Value")]);
+    }
+}

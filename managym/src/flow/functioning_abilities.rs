@@ -1036,7 +1036,7 @@ mod tests {
         let rioter_def = crate::cards::content_pack::default_content_pack()
             .definition_id("Boiling Rock Rioter")
             .unwrap();
-        let t1 = game.state.id_gen_mut().next_id();
+        let t1 = game.state.id_gen_mut().next_timestamp();
         game.state
             .effects
             .push(crate::state::effect::ContinuousEffect {
@@ -1076,7 +1076,7 @@ mod tests {
         // abilities) and cannot reach exiles from the earlier grant.
         let activated_count_before = view.activated_abilities.len();
         let triggered_count_before = view.triggered_abilities.len();
-        let t2 = game.state.id_gen_mut().next_id();
+        let t2 = game.state.id_gen_mut().next_timestamp();
         game.state
             .effects
             .push(crate::state::effect::ContinuousEffect {

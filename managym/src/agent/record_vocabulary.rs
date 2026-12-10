@@ -339,10 +339,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             binding::ZoneSelection,
             card::{
                 ActivatedAbilityDefinition, CardDefId, CardType, DamageRecipient, DamageSource,
-                DamageTransform, EntryChoiceKind, EntryCopyScope, EntryScope, EntryUnless,
-                GraveyardMover, Keywords, LoyaltyCost, ReplacementEffect, ReplacementZone,
-                Restriction, SacrificeCost, SpellProfile, StateBasedAction, StaticAbility,
-                StaticScope, TapCost, TransformAction,
+                DamageTransform, EntryCopyScope, EntryScope, EntryUnless, GraveyardMover, Keywords,
+                LoyaltyCost, ReplacementEffect, ReplacementZone, Restriction, SacrificeCost,
+                SpellProfile, StateBasedAction, StaticAbility, StaticScope, TapCost,
+                TransformAction, ValueChoiceKind,
             },
             cost_modification::{CostModification, CostSubject},
             effect::{CopyEffect, CopyException, Modification},
@@ -352,7 +352,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 SpendPredicate, SpendPredicates,
             },
             payment::{How, Toward},
-            permanent::{EntryChoice, Parity},
+            permanent::{Parity, ValueChoice},
             permission::{LeaveStack, PlayCost, PlayDuration, PlayFace, PlayTerms},
             predicate::CardPredicate,
             subtype::CreatureTypes,
@@ -405,7 +405,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         }),
     };
 
-    witnesses!(out, EntryChoice;
+    witnesses!(out, ValueChoice;
         Color(Color::Blue),
         CreatureType("Wizard".into()),
         CardName("Mountain".into()),
@@ -421,7 +421,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CreateEmblem { emblem: "emblem.sephiroth".into() },
         ChooseOpponent,
     );
-    witnesses!(out, EntryChoiceKind;
+    witnesses!(out, ValueChoiceKind;
         Color,
         CreatureType,
         CardName,
@@ -790,7 +790,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             effect: Box::new(ReplacementEffect::EntersPrepared),
         },
         AsEntersChoose {
-            kind: EntryChoiceKind::Color, look_at_opponent_hand: true,
+            kind: ValueChoiceKind::Color, look_at_opponent_hand: true,
         },
         AsEntersExileFromGraveyard {
             predicate: creature(),

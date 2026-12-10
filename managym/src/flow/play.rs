@@ -46,7 +46,7 @@ use crate::{
         },
         effect::{CopyException, Modification},
         game_object::{
-            AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, PublicId, Target,
+            AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, Target, Timestamp,
         },
         mana::{Color, ManaCost, ManaSpending, SpellSnapshot, SpendingContext, SpendingObject},
         payment::{How, PaymentReceipt, Toward},
@@ -2174,7 +2174,7 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
-    ) -> impl Iterator<Item = PublicId> + '_ {
+    ) -> impl Iterator<Item = Timestamp> + '_ {
         self.player_effects(player)
             .filter_map(move |effect| match &effect.modification {
                 Modification::NextSpellFree(predicate)

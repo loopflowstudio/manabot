@@ -4,7 +4,7 @@ use crate::state::ability::Modes;
 use crate::state::ability::PaymentCost;
 use crate::state::ability::TriggerCondition;
 use crate::state::ability::TurnStep;
-use crate::state::ability::{EntersUnder, InlineTrigger, Program, TriggerEvent};
+use crate::state::ability::{EntersUnder, InlineTrigger, Program, TriggerCarrier};
 use std::collections::BTreeMap;
 
 use crate::{
@@ -100,7 +100,10 @@ fn fixture() -> (Game, ObjectId, ObjectId, Target, Target) {
 
 fn trigger(source: ObjectId, effects: impl Into<Program>, order: u64) -> PendingTrigger {
     PendingTrigger {
-        inline: Some(Box::new(InlineTrigger::new(TriggerEvent::Delayed, effects))),
+        inline: Some(Box::new(InlineTrigger::new(
+            TriggerCarrier::Delayed,
+            effects,
+        ))),
         ..PendingTrigger::new(
             TriggerId(order),
             PlayerId(0),

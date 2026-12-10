@@ -1434,7 +1434,7 @@ impl TrackedState {
             .permanents
             .get(permanent_id.0)
             .and_then(Option::as_ref)
-            .is_some_and(|permanent| permanent.damage_history.tapped_this_turn())
+            .is_some_and(|permanent| permanent.history.tapped_this_turn())
     }
 
     /// Returns whether the permanent was untapped.
@@ -1595,7 +1595,7 @@ impl TrackedState {
     pub(crate) fn record_damage_dealt(&mut self, permanent: PermanentId) {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent) {
-            if permanent.damage_history.record_dealt() {
+            if permanent.history.record_dealt() {
                 self.log_history(HistoryWrite::object(HistoryReads::DAMAGE_DEALT));
             }
         }
@@ -1604,7 +1604,7 @@ impl TrackedState {
     pub(crate) fn record_combat_damage_dealt(&mut self, permanent: PermanentId) {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent) {
-            if permanent.damage_history.record_dealt_combat() {
+            if permanent.history.record_dealt_combat() {
                 self.log_history(HistoryWrite::object(HistoryReads::SOURCE_COMBAT_DAMAGE));
             }
         }
@@ -1838,7 +1838,7 @@ impl TrackedState {
     pub(crate) fn mark_damage(&mut self, permanent_id: PermanentId, amount: i32, deathtouch: bool) {
         self.note_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
-            let first = amount > 0 && !permanent.damage_history.taken_this_turn();
+            let first = amount > 0 && !permanent.history.taken_this_turn();
             permanent.take_damage(amount);
             if deathtouch && amount > 0 {
                 permanent.deathtouch_damage = true;
@@ -1854,7 +1854,7 @@ impl TrackedState {
     pub(crate) fn mark_wither_damage(&mut self, permanent_id: PermanentId, deathtouch: bool) {
         self.note_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
-            let first = permanent.damage_history.record_taken();
+            let first = permanent.history.record_taken();
             if deathtouch {
                 permanent.deathtouch_damage = true;
             }
@@ -1881,7 +1881,7 @@ impl TrackedState {
     pub(crate) fn mark_dealt_damage(&mut self, permanent_id: PermanentId) {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
-            if permanent.damage_history.record_taken() {
+            if permanent.history.record_taken() {
                 self.log_history(HistoryWrite::object(HistoryReads::DAMAGE_TAKEN));
             }
         }
@@ -1898,7 +1898,7 @@ impl TrackedState {
     ) -> Option<i32> {
         self.note_write();
         let is_keyword = kind.keyword().is_some();
-        let timestamp = (delta > 0 && is_keyword).then(|| self.state.id_gen.next_id());
+        let timestamp = (delta > 0 && is_keyword).then(|| self.state.id_gen.next_timestamp());
         let permanent = self.permanent_untracked(permanent_id)?;
         if !permanent.change_counters(kind, delta) {
             return None;
@@ -1939,7 +1939,7 @@ impl TrackedState {
     pub(crate) fn clear_summoning_sickness(&mut self, permanent_id: PermanentId) {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
-            permanent.summoning_sick = false;
+            permanent.without_continuous_control = false;
         }
     }
 

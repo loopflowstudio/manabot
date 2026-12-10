@@ -367,7 +367,7 @@ impl Effects {
                 Effect::ChooseOne { options } => {
                     self.add_modes(options, kicked);
                 }
-                Effect::SelectCards {
+                Effect::SelectObjects {
                     from,
                     predicate,
                     max,

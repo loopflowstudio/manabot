@@ -439,11 +439,11 @@ impl StackObject {
 
 impl TriggeredAbilityOnStack {
     pub fn ability_key(&self) -> Option<crate::ability::AbilityKey> {
-        use crate::ability::{AbilityKey, AbilitySet, AbilitySlot, TriggerEvent};
+        use crate::ability::{AbilityKey, AbilitySet, AbilitySlot, TriggerCarrier};
         let set = match self.inline.as_deref().map(|inline| &inline.event) {
             None => AbilitySet::Printed(self.source_definition_id?),
-            Some(TriggerEvent::Condition(_)) => AbilitySet::Acquired(self.acquired?),
-            Some(TriggerEvent::Delayed | TriggerEvent::Reflexive) => return None,
+            Some(TriggerCarrier::Condition(_)) => AbilitySet::Acquired(self.acquired?),
+            Some(TriggerCarrier::Delayed | TriggerCarrier::Reflexive) => return None,
         };
         Some(AbilityKey {
             source: self.source_object()?,

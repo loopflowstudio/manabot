@@ -36,7 +36,7 @@ use crate::{
         },
         payment::{How, Toward},
         permanent::CounterKind,
-        permanent::EntryChoice,
+        permanent::ValueChoice,
         permanent::{Permanent, SpellEntry},
         predicate::{CardPredicate, GraveyardArrival},
         stack_object::{CopiableSpell, Departed, SpellLki, SpellOnStack, StackObject},
@@ -73,14 +73,14 @@ impl ZoneEntry {
         object: &Object,
         controller: PlayerId,
         entry_turn: u32,
-        summoning_sick: bool,
+        without_continuous_control: bool,
     ) -> Permanent {
         let mut permanent = Permanent::new(id, object_id, object);
         permanent.chosen = self.chosen.map(std::sync::Arc::new);
-        permanent.manifested = self.face == EntryFace::Manifested;
+        permanent.entered_face_down = self.face == EntryFace::Manifested;
         permanent.controller = controller;
         permanent.entry_turn = entry_turn;
-        permanent.summoning_sick = summoning_sick;
+        permanent.without_continuous_control = without_continuous_control;
         permanent.spell_entry = self.spell;
         permanent.tapped = self.tapped;
         permanent.counters = self.counters;
@@ -905,7 +905,7 @@ impl Game {
         let (source, controller) = (permanent.object, permanent.controller);
         self.state
             .edit_permanent(id, |p| p.set_designation(Designation::Suspected, true));
-        let timestamp = self.state.id_gen_mut().next_id();
+        let timestamp = self.state.id_gen_mut().next_timestamp();
         let record = |modification| ContinuousEffect {
             timestamp,
             source: None,
@@ -1480,18 +1480,18 @@ impl Game {
         controller: PlayerId,
         entry: ZoneEntry,
         entry_turn: u32,
-        summoning_sick: bool,
+        without_continuous_control: bool,
     ) -> PermanentId {
         let id = PermanentId(self.state.permanents.len());
         let target = entry.attack_target;
-        let timestamp = self.state.id_gen_mut().next_id();
+        let public_id = self.state.id_gen_mut().next_id();
         let permanent = entry.permanent(
-            timestamp,
+            public_id,
             object,
             &self.state[object],
             controller,
             entry_turn,
-            summoning_sick,
+            without_continuous_control,
         );
         self.state.permanents.push(Some(permanent));
         self.state.object_to_permanent[object.slot()] = Some(id);
@@ -1941,7 +1941,7 @@ impl Game {
                     self.create_emblem(&emblem, controller);
                 }
                 TransformAction::ChooseOpponent => {
-                    let opponent = EntryChoice::Opponent(self.next_player(controller));
+                    let opponent = ValueChoice::Opponent(self.next_player(controller));
                     if let Some(permanent) = self.state.permanents[id].as_mut() {
                         permanent.chosen = Some(Arc::new(opponent));
                     }
@@ -1958,7 +1958,7 @@ impl Game {
         };
         let mut chosen = match permanent.chosen.as_deref() {
             None => Vec::new(),
-            Some(EntryChoice::Objects(chosen)) => chosen.clone(),
+            Some(ValueChoice::Objects(chosen)) => chosen.clone(),
             Some(_) => return,
         };
         let before = chosen.len();
@@ -1969,7 +1969,7 @@ impl Game {
         }
         if chosen.len() > before {
             if let Some(permanent) = self.state.permanents[id].as_mut() {
-                permanent.chosen = Some(Arc::new(EntryChoice::Objects(chosen)));
+                permanent.chosen = Some(Arc::new(ValueChoice::Objects(chosen)));
             }
         }
     }
@@ -1983,7 +1983,7 @@ impl Game {
             .and_then(|id| self.state.permanents[id].as_ref())
             .and_then(|permanent| permanent.chosen.as_deref())
         {
-            Some(EntryChoice::Objects(chosen)) => chosen,
+            Some(ValueChoice::Objects(chosen)) => chosen,
             _ => &[],
         }
     }
@@ -2018,7 +2018,7 @@ impl Game {
         permanent.control_differs_from_entry = controller != permanent.entry_controller();
         let from = permanent.controller;
         permanent.controller = controller;
-        permanent.summoning_sick = true;
+        permanent.without_continuous_control = true;
         state.place_object(object_id, controller, ZoneType::Battlefield);
         for record in &mut state.cast_permissions.face_down {
             if let Some(FaceDownViewer::Source { source, viewers }) = &mut record.viewer {

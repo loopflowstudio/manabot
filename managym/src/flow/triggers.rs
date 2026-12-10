@@ -26,8 +26,8 @@ use crate::{
             effect_target_requirements, Ability, AbilityKey, AbilitySet, AbilitySlot, Actor,
             AttackSize, AttackedKind, ContextRead, DamageRecipientFilter, DelayedFrequency, Effect,
             EffectiveTrigger, GrantKey, InlineTrigger, KeywordAction, LinkedAbilitySource, Per,
-            Program, SpellTargetFilter, SpellTargetQuantifier, TargetSpec, TriggerCondition,
-            TriggerEvent, TriggerRule, TriggerSubject, TurnStep,
+            Program, SpellTargetFilter, SpellTargetQuantifier, TargetSpec, TriggerCarrier,
+            TriggerCondition, TriggerRule, TriggerSubject, TurnStep,
         },
         binding::ObjectBinding,
         card::{CardDefId, CardType, PrintedCharacteristics},
@@ -97,7 +97,7 @@ impl TriggerAbility {
                 let Ability::Triggered { condition, .. } = &grant.ability;
                 PendingTrigger {
                     inline: Some(Box::new(InlineTrigger {
-                        event: TriggerEvent::Condition(condition.clone()),
+                        event: TriggerCarrier::Condition(condition.clone()),
                         body: grant.ability.trigger_rule().shown(None),
                     })),
                     inherited_from: grant.inherited_from,
@@ -2645,7 +2645,7 @@ impl Game {
             trigger.source_identity,
             trigger.controller,
             InlineTrigger {
-                event: TriggerEvent::Delayed,
+                event: TriggerCarrier::Delayed,
                 body: trigger.effects.body().clone(),
             },
             context,
@@ -2772,7 +2772,7 @@ impl Game {
                         ability_index == grant.ability_index
                             && acquired == grant.acquired
                             && inline.as_deref().is_some_and(|inline| {
-                                matches!(inline.event, TriggerEvent::Condition(_))
+                                matches!(inline.event, TriggerCarrier::Condition(_))
                                     && (grant.acquired.is_some()
                                         || &inline.body.program
                                             == grant.ability.trigger_rule().program)
@@ -2821,7 +2821,7 @@ impl Game {
         }
         self.state.mark_speed_trigger_fired(active);
         let mut speed_trigger = InlineTrigger::new(
-            TriggerEvent::Condition(TriggerCondition::LosesLife {
+            TriggerCarrier::Condition(TriggerCondition::LosesLife {
                 who: Actor::Opponent,
             }),
             vec![Effect::ChangeSpeed {
@@ -2903,7 +2903,7 @@ impl Game {
             self.enqueue_inline_trigger(
                 AbilitySource::exact(origin.object),
                 caster,
-                InlineTrigger::new(TriggerEvent::Delayed, vec![Effect::CopyTriggeringObject]),
+                InlineTrigger::new(TriggerCarrier::Delayed, vec![Effect::CopyTriggeringObject]),
                 Some(Target::StackSpell(object)),
             );
         }
@@ -2918,7 +2918,7 @@ impl Game {
                 source,
                 caster,
                 InlineTrigger::new(
-                    TriggerEvent::Condition(TriggerCondition::YouCastThis),
+                    TriggerCarrier::Condition(TriggerCondition::YouCastThis),
                     vec![copies],
                 ),
                 Some(Target::StackSpell(object)),

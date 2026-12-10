@@ -426,7 +426,7 @@ fn cost_reduction_and_resolution_both_bind_the_source() {
 
 #[test]
 fn only_zone_selections_store_the_predicate_without_its_source() {
-    let select = |from| Effect::SelectCards {
+    let select = |from| Effect::SelectObjects {
         from,
         distinct_names: false,
         random: false,
@@ -1000,7 +1000,7 @@ impl TargetAudit {
                     children("if_paid", if_paid);
                     children("if_declined", if_declined);
                 }
-                Effect::SelectCards {
+                Effect::SelectObjects {
                     effects,
                     if_declined,
                     ..
@@ -2174,7 +2174,7 @@ fn rejects_cost_modification_at_the_wrong_pricing_stage() {
 fn own_player_zone_selectors_must_use_the_frame_free_variants() {
     use managym::state::ability::PlayerSelector;
 
-    let from = |from| Effect::SelectCards {
+    let from = |from| Effect::SelectObjects {
         may: false,
         distinct_names: false,
         random: false,

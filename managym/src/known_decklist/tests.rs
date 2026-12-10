@@ -414,7 +414,7 @@ fn known_decklist_keeps_selected_cards_revealed_then_shuffled_in_one_resolution(
 
     game.run_frame(EffectFrame::new(
         OWNER,
-        vec![Effect::SelectCards {
+        vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
             random: false,
@@ -479,7 +479,7 @@ fn known_decklist_keeps_a_viewers_temporary_opponent_library_inspection() {
     let mut game = game(&[("Island", 30)], &[]);
     let library: Vec<_> = game.library_from_top(OWNER).collect();
     assert!(main(&game).is_empty());
-    game.suspend_rule_decision(Decision::SelectCards {
+    game.suspend_rule_decision(Decision::SelectObjects {
         look: None,
         origin: SelectionOrigin::Library,
         may: false,
@@ -780,7 +780,7 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
     // the captured manifest must be excluded from both pool and fill slots.
     game.run_frame(EffectFrame::new(
         OWNER,
-        vec![Effect::SelectCards {
+        vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
             random: false,
@@ -905,7 +905,7 @@ fn hypothesize_decklist_keeps_the_exact_offers_over_an_exposed_opponent_hand() {
                 optional: false,
             }
         } else {
-            Decision::SelectCards {
+            Decision::SelectObjects {
                 look: None,
                 origin: SelectionOrigin::Hand,
                 may: false,

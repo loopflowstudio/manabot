@@ -8235,7 +8235,7 @@ fn winter_convokes_with_a_summoning_sick_creature() {
 
     let mut s = five_color_unfunded_setup(&["Winter, Team Player", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    assert!(permanent(&s, ogre).summoning_sick);
+    assert!(permanent(&s, ogre).without_continuous_control);
     let winter = move_to_hand(&mut s, "Winter, Team Player");
     s.set_player_mana_pool(0, "CCCC");
     cast_card(&mut s, winter);

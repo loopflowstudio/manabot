@@ -5763,7 +5763,9 @@ fn group_project_flashback_taps_summoning_sick_creatures_and_exiles() {
         .unwrap()
         .tapped = false;
     let helpers = [bears[0], bears[1], spirits[0]];
-    assert!(helpers.iter().all(|&p| permanent(&s, p).summoning_sick));
+    assert!(helpers
+        .iter()
+        .all(|&p| permanent(&s, p).without_continuous_control));
 
     s.game_mut().skip_trivial = false;
     cast_card(&mut s, project_now);

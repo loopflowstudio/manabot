@@ -512,7 +512,7 @@ impl Game {
                     .as_ref()
                     .is_some_and(|suspended| {
                         suspended.decisions().any(|decision| {
-                            matches!(decision, Decision::SelectCards { player, from: Some(SelectionDomain::Zone(source)), .. }
+                            matches!(decision, Decision::SelectObjects { player, from: Some(SelectionDomain::Zone(source)), .. }
                                 if source.owner == owner && source.zone == zone
                                     && self.shares_information(viewer, *player))
                         })
@@ -942,7 +942,7 @@ impl Game {
                     ResolutionRef::Frame(frame) => {
                         retain(frame.selected_from.as_deref(), &frame.selected)
                     }
-                    ResolutionRef::Decision(Decision::SelectCards {
+                    ResolutionRef::Decision(Decision::SelectObjects {
                         from,
                         selected,
                         min,
@@ -1619,7 +1619,7 @@ impl Game {
 
     fn rebind_decision_selection(&self, decision: &mut Decision, rebinding: &Rebinding<'_>) {
         match decision {
-            Decision::SelectCards {
+            Decision::SelectObjects {
                 from,
                 pool,
                 candidates,

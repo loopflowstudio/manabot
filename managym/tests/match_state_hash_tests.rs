@@ -14,7 +14,7 @@ use managym::{
         card::{
             CardDefId, CardDefinition, Keyword, Keywords, PrintedCharacteristics, SpellProfile,
         },
-        game_object::{PlayerId, PublicId},
+        game_object::{PlayerId, PublicId, Timestamp},
         permanent::{CounterKind, Counters},
         predicate::GraveyardArrival,
         stack_object::{SpellOnStack, StackObject},
@@ -516,7 +516,7 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
     };
 
     let object = make_game(23).state.zones.latest().nth(3).unwrap();
-    let key = GrantKey::new(Some(PermanentId(2)), PublicId(9), Some(1));
+    let key = GrantKey::new(Some(PermanentId(2)), Timestamp(9), Some(1));
 
     let mut activated = ActivatedAbilityOnStack {
         effects: Vec::new(),

@@ -263,7 +263,7 @@ impl Projection<'_> {
                         }
                     }
                 }
-                Decision::SelectCards {
+                Decision::SelectObjects {
                     origin: SelectionOrigin::OutsideGame,
                     selected,
                     player,
