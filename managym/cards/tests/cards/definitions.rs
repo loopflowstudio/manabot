@@ -434,6 +434,7 @@ fn only_zone_selections_store_the_predicate_without_its_source() {
         max_mana_value: None,
         effects: Vec::new(),
         if_declined: Vec::new(),
+        slot_per_color: false,
     };
     let definition = PrintedCharacteristics {
         spell_effects: vec![
@@ -1299,6 +1300,7 @@ fn exile_until_and_extra_turn_programs_get_the_effect_audit() {
         predicate: CardPredicate::default(),
         effects,
         linked: false,
+        min_total_mana_value: None,
     };
     let mut audit = TargetAudit::default();
     audit.program(&[exile_until(vec![bad()])], "/x");
@@ -2182,6 +2184,7 @@ fn own_player_zone_selectors_must_use_the_frame_free_variants() {
         max: 1.into(),
         effects: vec![],
         if_declined: vec![],
+        slot_per_color: false,
     };
     let reject = |selector, clauses: &[TargetRequirement], fragment: &str| {
         let mut audit = TargetAudit::default();

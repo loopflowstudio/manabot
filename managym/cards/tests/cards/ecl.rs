@@ -9384,3 +9384,80 @@ fn oko_shadowmoor_scion_emblem_buffs_the_chosen_type() {
         .iter()
         .any(|card| card.chosen_creature_type.as_deref() == Some("Elf")));
 }
+
+/// Aurora Awakener reveals as many permanent cards as the colors among its
+/// controller's permanents and puts any number onto the battlefield.
+#[test]
+fn aurora_awakener_puts_one_permanent_per_color_onto_the_battlefield() {
+    let mut s = five_color_setup(&[
+        "Aurora Awakener",
+        "Savannah Lions",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let top = pin_top(
+        &mut s,
+        &["Gray Ogre", "Lightning Bolt", "Hill Giant", "Hill Giant"],
+    );
+    let aurora = library_card(&s, 0, "Aurora Awakener");
+    crate::support::game::move_card(&mut s, aurora, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert_eq!(offered_cards(&s), [top[0], top[2]], "green and white");
+    select_card(&mut s, top[0]);
+    select_card(&mut s, top[2]);
+    resolve_everything(&mut s);
+    for card in [top[0], top[2]] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    }
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Library));
+}
+
+/// Sanar exiles at most one card of each color among its controller's
+/// permanents, and those may be cast this turn.
+#[test]
+fn sanar_innovative_first_year_exiles_a_card_of_each_color() {
+    let mut s = five_color_setup(&[
+        "Sanar, Innovative First-Year",
+        "Savannah Lions",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Sanar, Innovative First-Year");
+    next_first_main(&mut s);
+    let top = pin_top(&mut s, &["Savannah Lions", "Lightning Bolt"]);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert_eq!(
+        offered_cards(&s),
+        [top[1]],
+        "white is not among blue and red"
+    );
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, top[1]));
+}
+
+/// Dream Harvest stops exiling at total mana value 5 and lets its controller
+/// cast those cards for free.
+#[test]
+fn dream_harvest_exiles_to_total_mana_value_five_and_casts_free() {
+    let mut s = five_color_setup(&["Dream Harvest", "Gray Ogre"]);
+    let top = pin_library_top(&mut s, 1, &["Gray Ogre", "Gray Ogre", "Gray Ogre"]);
+    let harvest = force_new_card_in_hand(&mut s, 0, "Dream Harvest");
+    cast_card(&mut s, harvest);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Library));
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, top[0]) || can_cast(&s, top[1]));
+}

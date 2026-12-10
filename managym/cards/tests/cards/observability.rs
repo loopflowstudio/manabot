@@ -1165,6 +1165,7 @@ fn effect_witnesses() -> Vec<Effect> {
             max: EffectValue::Fixed(2),
             effects: draw(),
             if_declined: draw(),
+            slot_per_color: false,
         },
         Effect::DrainLife { amount: value() },
         Effect::ExchangeLifeTotals {
@@ -1198,6 +1199,7 @@ fn effect_witnesses() -> Vec<Effect> {
             predicate: CardPredicate::creature(),
             linked: false,
             effects: vec![],
+            min_total_mana_value: None,
         },
         Effect::If {
             condition: Condition::YourTurn,

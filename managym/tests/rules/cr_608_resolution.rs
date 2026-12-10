@@ -597,6 +597,7 @@ fn cr_608_2c_declining_an_optional_mode_keeps_the_next_mode() {
                     ZoneType::Battlefield,
                 )],
                 if_declined: vec![],
+                slot_per_color: false,
             }],
             Effect::pump_and_grant_until_end_of_turn(
                 ObjectSelector::each_you_control(CardPredicate::creature()),

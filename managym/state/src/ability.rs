@@ -4372,6 +4372,11 @@ pub enum Effect {
         /// either, never both) and `predicate` is unused (CR 608.2c).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         slots: Vec<CardPredicate>,
+        /// "For each of those colors, a card of that color" (CR 105.2): one
+        /// slot per color among permanents you control, read as the
+        /// selection is made, in place of `slots`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        slot_per_color: bool,
         min: usize,
         max: EffectValue,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -4679,9 +4684,10 @@ pub enum Effect {
         predicate: CardPredicate,
         /// "until you reveal two land cards": that many matches are bound as
         /// `Selected`, or fewer if the library runs out.
-        #[author(default = 1)]
-        #[serde(skip_serializing_if = "is_one_match")]
-        count: u8,
+        /// X is read once, as the instruction starts (CR 608.2h).
+        #[author(default = EffectValue::Fixed(1))]
+        #[serde(skip_serializing_if = "is_fixed_one")]
+        count: EffectValue,
         effects: Vec<Effect>,
     },
     /// "[Player] exiles cards from the top of their library until they
@@ -4697,6 +4703,11 @@ pub enum Effect {
         effects: Vec<Effect>,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         linked: bool,
+        /// "Until they have exiled cards with total mana value N or greater"
+        /// (CR 202.3): stop on that total instead of on a `predicate` match,
+        /// binding every card exiled as `Selected`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min_total_mana_value: Option<Box<EffectValue>>,
     },
     /// The target player reveals their hand (it becomes public knowledge);
     /// the effect's controller chooses a matching card and that player
@@ -7709,6 +7720,7 @@ impl Effect {
             max_total_mana_value: None,
             exact_mana_value: None,
             slots: Vec::new(),
+            slot_per_color: false,
         }
     }
 
@@ -7799,6 +7811,7 @@ impl Effect {
             max: count.into(),
             effects: vec![Self::move_to(ObjectSelector::Selected, ZoneType::Graveyard)],
             if_declined: Vec::new(),
+            slot_per_color: false,
         }
     }
 
@@ -7970,7 +7983,7 @@ impl Effect {
     pub fn reveal_until_to(predicate: CardPredicate, to: ZoneType) -> Self {
         Effect::RevealUntil {
             predicate,
-            count: 1,
+            count: EffectValue::Fixed(1),
             effects: vec![
                 Self::move_to(ObjectSelector::Selected, to),
                 Self::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom),
@@ -8724,6 +8737,7 @@ mod tests {
                 predicate: Default::default(),
                 effects: vec![],
                 linked: false,
+                min_total_mana_value: None,
             },
         ] {
             assert!(effect.reads(ContextRead::TriggeringEventValue));
@@ -8809,6 +8823,7 @@ mod tests {
                 random: false,
                 effects: vec![],
                 if_declined: vec![],
+                slot_per_color: false,
             },
             Effect::CounterUnlessPays {
                 what: ObjectSelector::Triggering,
@@ -9252,8 +9267,4 @@ impl crate::walk::Walk for AbilityKey {
         v.node(self);
         self.set.walk(v);
     }
-}
-
-fn is_one_match(count: &u8) -> bool {
-    *count == 1
 }

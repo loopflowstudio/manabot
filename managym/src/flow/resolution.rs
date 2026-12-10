@@ -3129,6 +3129,7 @@ impl Game {
                 max_total_mana_value,
                 exact_mana_value,
                 slots,
+                slot_per_color,
                 min,
                 max,
                 may,
@@ -3142,6 +3143,25 @@ impl Game {
                 // value bound read now ("less than or equal to the number of
                 // lands you control") joins it, so the offer shows the limit;
                 // a bound below zero admits no card.
+                let color_slots: Vec<CardPredicate>;
+                let slots = if *slot_per_color {
+                    let colors = self.colors_among_permanents(
+                        frame.controller,
+                        &CardPredicate::default(),
+                        Asker::Frame(frame),
+                    );
+                    color_slots = Color::COLORS
+                        .into_iter()
+                        .filter(|color| colors & color.bit() != 0)
+                        .map(|color| CardPredicate {
+                            colors_any: vec![color],
+                            ..CardPredicate::default()
+                        })
+                        .collect();
+                    &color_slots
+                } else {
+                    slots
+                };
                 let mut predicate = self.captured_selection_predicate(predicate, frame);
                 let max_mv = max_mana_value
                     .as_ref()
@@ -3261,6 +3281,10 @@ impl Game {
                         .collect()
                 };
                 let mut max = self.effect_value(max, frame).max(0) as usize;
+                if *slot_per_color && slots.is_empty() {
+                    // No colors among your permanents: no card to choose.
+                    max = 0;
+                }
                 if !slots.is_empty() {
                     max = max.min(self.filled_selection_slots(
                         slots.iter(),
@@ -3932,8 +3956,9 @@ impl Game {
                 count,
                 effects,
             } => {
+                let count = self.effect_value(count, frame).clamp(0, u8::MAX.into()) as u8;
                 let (found, passed) =
-                    self.reveal_until(frame.controller, predicate, *count, Asker::Frame(frame));
+                    self.reveal_until(frame.controller, predicate, count, Asker::Frame(frame));
                 frame.select_scope(found, passed, None, effects.clone());
                 None
             }
@@ -3942,12 +3967,21 @@ impl Game {
                 predicate,
                 effects,
                 linked,
+                min_total_mana_value,
             } => {
                 let players: Vec<_> = self.selected_players(player, frame).collect();
+                let total = min_total_mana_value
+                    .as_ref()
+                    .map(|value| self.effect_value(value, frame));
                 let (mut found, mut exiled) = (None, Vec::new());
                 for player in players {
-                    let (cards, hit) = self.exile_until(player, |game, top| {
-                        game.object_matches_predicate(top, predicate, Asker::Frame(frame))
+                    let mut spent = 0;
+                    let (cards, hit) = self.exile_until(player, |game, top| match total {
+                        Some(total) => {
+                            spent += i32::from(game.object_mana_value(top));
+                            spent >= total
+                        }
+                        None => game.object_matches_predicate(top, predicate, Asker::Frame(frame)),
                     });
                     exiled.extend(cards);
                     found = hit;
@@ -3959,10 +3993,15 @@ impl Game {
                             .link_exile(source.creator, source.set, object, None);
                     }
                 }
-                if found.is_some() {
-                    exiled.pop();
-                }
-                frame.select_scope(found.into_iter().collect(), exiled, None, effects.clone());
+                let (selected, passed) = if total.is_some() {
+                    (exiled, Vec::new())
+                } else {
+                    if found.is_some() {
+                        exiled.pop();
+                    }
+                    (found.into_iter().collect(), exiled)
+                };
+                frame.select_scope(selected, passed, None, effects.clone());
                 None
             }
             Effect::RevealHandDiscardChosen {
@@ -5490,7 +5529,7 @@ impl Game {
     fn exile_until(
         &mut self,
         player: PlayerId,
-        hit: impl Fn(&Self, ObjectId) -> bool,
+        mut hit: impl FnMut(&Self, ObjectId) -> bool,
     ) -> (Vec<ObjectId>, Option<ObjectId>) {
         let mut exiled = Vec::new();
         while let Some(&top) = self

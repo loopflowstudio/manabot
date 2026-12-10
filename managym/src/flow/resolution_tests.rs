@@ -1832,6 +1832,7 @@ fn completed_private_capture(player: PlayerId) -> Game {
             // joint assignment even when their execution lifetimes diverge.
             effects: vec![capture.clone(), capture],
             if_declined: Vec::new(),
+            slot_per_color: false,
         }],
         Vec::new(),
         Vec::new(),
@@ -1998,6 +1999,7 @@ fn hidden_selection_moved_capture_uses_its_new_zone() {
                     program: vec![Effect::exile(ObjectSelector::Remembered)].into(),
                 },
             ],
+            slot_per_color: false,
         }],
         Vec::new(),
         Vec::new(),
@@ -2111,6 +2113,7 @@ fn hidden_selection_from_remembered_keeps_decision_and_child_aliases() {
                 },
                 Effect::exile(ObjectSelector::Selected),
             ],
+            slot_per_color: false,
         }]);
     }
     root.emit(GameEvent::StepStarted {
@@ -3531,6 +3534,7 @@ fn hypothesize_decklist_library_only_search_redraws_unseen_hand_and_manifest() {
                 max: 1.into(),
                 effects: vec![Effect::exile(ObjectSelector::Selected)],
                 if_declined: vec![],
+                slot_per_color: false,
             }],
         );
         search.targets.push(ResolutionTarget {
@@ -4183,6 +4187,7 @@ fn destruction_count_survives_a_child_returning_one_of_the_destroyed_creatures()
                 max: EffectValue::Fixed(1),
                 effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
                 if_declined: vec![],
+                slot_per_color: false,
             },
             Effect::gain_life(ObjectSelector::Moved.count()),
         ],
@@ -4726,6 +4731,7 @@ fn top_exiles_shift_known_library_below_the_exiled_prefix() {
             predicate: CardPredicate::creature(),
             effects: vec![],
             linked: false,
+            min_total_mana_value: None,
         }],
     ));
     let known = &game.state.players[0].known_library;
@@ -4855,6 +4861,7 @@ fn selected_cards_bind_exact_objects_and_keep_the_callers_mill_result() {
             max: EffectValue::Fixed(max),
             effects,
             if_declined: vec![],
+            slot_per_color: false,
         };
         stack(
             &mut game,
@@ -5791,6 +5798,7 @@ fn hidden_selection_child_and_saved_caller_share_one_sampled_binding() {
                     Effect::move_to(ObjectSelector::Selected, ZoneType::Graveyard),
                 ],
                 if_declined: vec![],
+                slot_per_color: false,
             },
             Effect::gain_life(3),
         ],
@@ -6156,6 +6164,7 @@ fn hidden_selection_public_entry_is_pinned_through_both_samplers() {
                     false,
                 )],
                 if_declined: vec![],
+                slot_per_color: false,
             }],
         ));
         root.publish_action_space(root.suspended_decision_action_space().unwrap());
@@ -6651,6 +6660,7 @@ fn hidden_hand_slotted_selection_rereads_candidates_in_a_resampled_hand() {
             max: 2.into(),
             effects: Vec::new(),
             if_declined: Vec::new(),
+            slot_per_color: false,
         }],
     ));
     root.publish_action_space(root.suspended_decision_action_space().unwrap());
@@ -6704,6 +6714,7 @@ fn selection_mana_value_bound_below_zero_admits_no_card() {
                 max: 1.into(),
                 effects: Vec::new(),
                 if_declined: Vec::new(),
+                slot_per_color: false,
             }],
         ));
         let pending = game
@@ -7890,6 +7901,7 @@ fn snapshot_constrained_determinize_retry_preserves_live_capture() {
             max: 1.into(),
             effects: Vec::new(),
             if_declined: Vec::new(),
+            slot_per_color: false,
         }],
     ));
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
@@ -8105,6 +8117,7 @@ fn hidden_selection_manifest_fill_leaves_the_committed_library_cards() {
             max: EffectValue::Fixed(2),
             effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
             if_declined: vec![],
+            slot_per_color: false,
         }],
     ));
     root.publish_action_space(root.suspended_decision_action_space().unwrap());
@@ -8208,6 +8221,7 @@ fn sole_forest_manifest_selecting(card_type: CardType, library: &[&str], picked:
             max: EffectValue::Fixed(2),
             effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
             if_declined: vec![],
+            slot_per_color: false,
         }],
     ));
     root.publish_action_space(root.suspended_decision_action_space().unwrap());
@@ -8502,6 +8516,7 @@ fn constrained_foretold_deals_match_labeled_library_frequencies() {
             max: EffectValue::Fixed(2),
             effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
             if_declined: vec![],
+            slot_per_color: false,
         }],
     ));
     root.publish_action_space(root.suspended_decision_action_space().unwrap());
@@ -10912,7 +10927,7 @@ fn a_replacement_shuffle_retires_a_card_revealed_earlier_in_the_instruction() {
         owner,
         vec![Effect::RevealUntil {
             predicate: CardPredicate::creature(),
-            count: 1,
+            count: crate::state::ability::EffectValue::Fixed(1),
             effects: vec![Effect::move_to(
                 ObjectSelector::Selected,
                 ZoneType::Graveyard,
@@ -11157,6 +11172,7 @@ fn zone_of_library_search_counts_only_the_controllers_own_library() {
                 max: 1.into(),
                 effects: vec![Effect::exile(ObjectSelector::Selected)],
                 if_declined: vec![],
+                slot_per_color: false,
             }],
         );
         if let Some(player) = target {

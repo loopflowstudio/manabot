@@ -447,6 +447,91 @@
     "text_box": "Choose one —\n• Target opponent reveals their hand. You choose a nonland permanent card from it. That player discards that card.\n• Target creature gets -2/-2 until end of turn."
   },
   {
+    "key": "ecl.aurora_awakener",
+    "scryfall_id": "913977c2-73f9-466b-bd01-827c1736e070",
+    "name": "Aurora Awakener",
+    "mana_cost": "{6}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Giant", "Druid"],
+    "power": 7,
+    "toughness": 7,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "RevealUntil",
+              "predicate": {
+                "card_types_any": [
+                  "Artifact",
+                  "Battle",
+                  "Creature",
+                  "Enchantment",
+                  "Land",
+                  "Planeswalker"
+                ]
+              },
+              "count": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                },
+                "property": "Colors",
+                "aggregate": "Distinct"
+              },
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Union": ["Selected", "Unselected"]},
+                  "predicate": {
+                    "card_types_any": [
+                      "Artifact",
+                      "Battle",
+                      "Creature",
+                      "Enchantment",
+                      "Land",
+                      "Planeswalker"
+                    ]
+                  },
+                  "max": {
+                    "value": "Property",
+                    "of": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                    },
+                    "property": "Colors",
+                    "aggregate": "Distinct"
+                  },
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                    {
+                      "effect": "Move",
+                      "library_end": "BottomRandom",
+                      "what": "Unselected",
+                      "to": "Library"
+                    }
+                  ],
+                  "if_declined": [
+                    {
+                      "effect": "Move",
+                      "library_end": "BottomRandom",
+                      "what": "Unselected",
+                      "to": "Library"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Trample\nVivid — When this creature enters, reveal cards from the top of your library until you reveal X permanent cards, where X is the number of colors among permanents you control. Put any number of those permanent cards onto the battlefield, then put the rest of the revealed cards on the bottom of your library in a random order."
+  },
+  {
     "key": "ecl.barbed_bloodletter",
     "scryfall_id": "8ff1a13c-e338-42e9-8eb3-b303fabd67de",
     "name": "Barbed Bloodletter",
@@ -2677,6 +2762,29 @@
       }
     ],
     "text_box": "Return target creature card from your graveyard to the battlefield. Then if it isn't your main phase, blight 2. (Put two -1/-1 counters on a creature you control.)"
+  },
+  {
+    "key": "ecl.dream_harvest",
+    "scryfall_id": "a4ebc0e7-02d7-4d38-9376-a39963e6d3fa",
+    "name": "Dream Harvest",
+    "mana_cost": "{5}{U/B}{U/B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ExileUntil",
+        "player": "EachOpponent",
+        "effects": [
+          {
+            "effect": "GrantPlay",
+            "what": "Selected",
+            "until": "ThisTurn",
+            "terms": {"cost": "WithoutPayingManaCost"}
+          }
+        ],
+        "min_total_mana_value": 5
+      }
+    ],
+    "text_box": "Each opponent exiles cards from the top of their library until they have exiled cards with total mana value 5 or greater this way. Until end of turn, you may cast cards exiled this way without paying their mana costs."
   },
   {
     "key": "ecl.dream_seizer",
@@ -7760,6 +7868,62 @@
     ],
     "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBeBlockedByMoreThanOne"}],
     "text_box": "This creature can't be blocked by more than one creature.\n{5}: Target Elf you control gets +2/+2 until end of turn."
+  },
+  {
+    "key": "ecl.sanar_innovative_first_year",
+    "scryfall_id": "11215561-bbcd-4564-a2e4-a1d77d177a1d",
+    "name": "Sanar, Innovative First-Year",
+    "mana_cost": "{2}{U/R}{U/R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Sorcerer"],
+    "power": 2,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+          "program": [
+            {
+              "effect": "RevealUntil",
+              "predicate": {"none_of": [{"card_type": "Land"}]},
+              "count": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                },
+                "property": "Colors",
+                "aggregate": "Distinct"
+              },
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": "Selected",
+                  "slot_per_color": true,
+                  "max": {
+                    "value": "Property",
+                    "of": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                    },
+                    "property": "Colors",
+                    "aggregate": "Distinct"
+                  },
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Exile"},
+                    {"effect": "GrantPlay", "what": "Moved", "until": "ThisTurn"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Vivid — At the beginning of your first main phase, reveal cards from the top of your library until you reveal X nonland cards, where X is the number of colors among permanents you control. For each of those colors, you may exile a card of that color from among the revealed cards. Then shuffle. You may cast the exiled cards this turn."
   },
   {
     "key": "ecl.sapling_nursery",

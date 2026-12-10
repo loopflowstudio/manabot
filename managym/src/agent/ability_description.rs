@@ -3592,9 +3592,15 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         } => format!(
             "Reveal cards from the top of your library until you reveal {}: {}",
             match count {
-                1 => with_indefinite_article(&predicate_description(predicate, "card")),
-                count => format!("{count} {}s", predicate_description(predicate, "card")),
+                EffectValue::Fixed(1) => with_indefinite_article(&predicate_description(predicate, "card")),
+                count => format!("{} {}s", value_description(triggering, count), predicate_description(predicate, "card")),
             },
+            effects_description_in(triggering, effects)
+        ),
+        ExileUntil { player, effects, min_total_mana_value: Some(total), .. } => format!(
+            "{} exiles cards from the top of their library until they exile cards with total mana value {} or greater: {}",
+            player_description(triggering, player),
+            value_description(triggering, total),
             effects_description_in(triggering, effects)
         ),
         ExileUntil { player, predicate, effects, .. } => format!(
