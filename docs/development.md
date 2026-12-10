@@ -875,8 +875,26 @@ their own and compares a change with the reference commit named in
   even when the winner and simulation count stay the same.
 - `managym/examples/bench_steps.rs`: headless steps per second, 512 seeded
   games of the same matchup with both seats uniformly random over the legal
-  actions and native trivial-decision skipping. Budget lines: steps per
-  second, step count and the digest over every decision.
+  actions and native trivial-decision skipping. One untimed warmup game of the
+  same workload runs before the timer starts and before `--features benchmark`
+  counters reset, so process-wide caches built on first use stay outside the
+  timed window, counts, digests, and `--tail-samples`. Budget lines: steps per
+  second, step count and the digest over every decision. Process startup and
+  catalog initialization are not budgeted here; whole-process counters such as
+  `/usr/bin/time -l` retired instructions still include startup and the warmup
+  game.
+
+```bash
+CARGO_BUILD_JOBS=2 cargo run --release --locked --example bench_steps \
+  --manifest-path managym/Cargo.toml
+```
+
+```json
+{"games":512,"capped":0,"steps":119452,"elapsed_s":4.225055,"steps_per_s":28272.3,"digest":143573614047661880}
+```
+
+The line above illustrates the JSON summary format, not a cross-machine timing
+target.
 
 GitHub-hosted `ubuntu-24.04` runners land on different CPU generations, and
 the same engine measured 6.8k steps/s on an AMD EPYC 7763 and 10.3k on an
@@ -1661,8 +1679,9 @@ Keep the default `bench_steps` (512 curated games) and `bench_search` (seeds
 runs the overlapping-anthem fixture on its own. Search receipts retain every
 reply sample, legal-action count, simulation/cap count and the full BLAKE3 score
 digest beside the budget's historical 64-bit digest. `bench_steps --tail-samples`
-and the dependency fixture retain the first 128 step durations in execution
-order: sample maxima, not population percentiles. The default Engine Budget path
+and the dependency fixture retain the first 128 timed step durations in
+execution order (for `bench_steps`, after the untimed warmup game): sample
+maxima, not population percentiles. The default Engine Budget path
 is unchanged.
 
 **Dependency fixture.** For a genuine same-layer dependency:
