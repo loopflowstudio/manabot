@@ -150,7 +150,10 @@
       {
         "effect": "If",
         "condition": {
-          "AllOf": [{"if": "CastFrom"}, {"Not": {"if": "CastFrom", "zone": "Hand", "owner": "You"}}]
+          "AllOf": [
+            {"if": "CastFrom"},
+            {"Not": {"if": "CastFrom", "zone": "Hand", "owner": "You"}}
+          ]
         },
         "then": [
           {
@@ -221,7 +224,7 @@
     "key": "sos.ark_of_hunger",
     "scryfall_id": "33669848-23ce-4738-9401-469b03f0fd6e",
     "name": "Ark of Hunger",
-    "mana_cost": "{2}{R}{W}",
+    "mana_cost": "{2}{W}{R}",
     "types": ["Artifact"],
     "abilities": [
       {
@@ -271,8 +274,8 @@
               "Matching": {
                 "whose": {"controlled_by": "You"},
                 "predicate": {
-                  "card_type": "Creature",
-                  "any_of": [{"max_power": 1}, {"max_toughness": 1}]
+                  "any_of": [{"max_power": 1}, {"max_toughness": 1}],
+                  "card_type": "Creature"
                 }
               }
             }
@@ -1732,7 +1735,7 @@
     "key": "sos.essenceknit_scholar",
     "scryfall_id": "2a3cba55-3fae-4d45-ae03-4d662ec13718",
     "name": "Essenceknit Scholar",
-    "mana_cost": "{B}{B/G}{G}",
+    "mana_cost": "{B/G}{B}{G}",
     "types": ["Creature"],
     "subtypes": ["Dryad", "Warlock"],
     "power": 3,
@@ -2433,7 +2436,7 @@
     "key": "sos.hardened_academic",
     "scryfall_id": "06c9e8a7-2840-4cff-90af-c6636e598f78",
     "name": "Hardened Academic",
-    "mana_cost": "{R}{W}",
+    "mana_cost": "{W}{R}",
     "types": ["Creature"],
     "subtypes": ["Bird", "Cleric"],
     "power": 2,
@@ -3277,7 +3280,7 @@
     "scryfall_id": "1ceb704a-97a8-49f9-b799-30f001404144",
     "name": "Mage Tower Referee",
     "mana_cost": "{2}",
-    "types": ["Artifact", "Creature"],
+    "types": ["Creature", "Artifact"],
     "subtypes": ["Construct"],
     "power": 2,
     "toughness": 1,
@@ -4269,6 +4272,7 @@
                 "spec": {
                   "zones": ["Graveyard"],
                   "whose": {"owned_by": "You"},
+                  "none_of": [{"card_type": "Land"}],
                   "card_types_any": [
                     "Artifact",
                     "Battle",
@@ -4276,7 +4280,6 @@
                     "Enchantment",
                     "Planeswalker"
                   ],
-                  "none_of": [{"card_type": "Land"}],
                   "max_mana_value": 3
                 },
                 "min": 1,
@@ -5202,7 +5205,7 @@
     "key": "sos.spirit_mascot",
     "scryfall_id": "123f1fde-d8de-4640-baa1-bb3781713168",
     "name": "Spirit Mascot",
-    "mana_cost": "{R}{W}",
+    "mana_cost": "{W}{R}",
     "types": ["Creature"],
     "subtypes": ["Spirit", "Ox"],
     "power": 2,
@@ -6257,7 +6260,7 @@
     "key": "sos.wilt_in_the_heat",
     "scryfall_id": "f63f7209-fc0f-400c-8076-125f3131cb32",
     "name": "Wilt in the Heat",
-    "mana_cost": "{2}{R}{W}",
+    "mana_cost": "{2}{W}{R}",
     "types": ["Instant"],
     "spell_effects": [
       {

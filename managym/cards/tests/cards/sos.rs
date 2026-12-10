@@ -9116,7 +9116,7 @@ fn spell_copy_sparks_copies_an_instant_with_a_new_target() {
 #[test]
 fn spell_copy_sparks_cannot_be_copied() {
     use crate::support::play::{choose_mode, resolve_top};
-    let mut s = granted_spell_setup(&[SPARKS, "Lightning Bolt"]);
+    let mut s = granted_spell_setup(&["Choreographed Sparks", "Lightning Bolt"]);
     let bolt = cast_bolt(&mut s, 0);
     let mut sparks = Vec::new();
     for target in 0..2 {
@@ -9398,7 +9398,7 @@ fn history_ark_mills_a_card_that_may_be_played_this_turn() {
     use crate::support::{
         game::pin_top,
         inspect::{can_play_land, now},
-        play::{activate, play_land},
+        play::{activate, choose},
     };
     let mut s = five_color_setup(&["Ark of Hunger"]);
     let ark = s.force_permanent_on_battlefield(0, "Ark of Hunger");
@@ -9410,7 +9410,10 @@ fn history_ark_mills_a_card_that_may_be_played_this_turn() {
     assert_eq!(zone_of(&s, milled), Some(ZoneType::Graveyard));
     assert!(can_play_land(&s, milled));
     // Playing it takes it out of the graveyard, which the Ark sees.
-    play_land(&mut s, "Mountain");
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == milled),
+    );
     settle(&mut s);
     s.assert_life(0, 21);
     s.assert_life(1, 19);
@@ -9445,10 +9448,10 @@ fn history_burrog_barrage_needs_another_instant_or_sorcery() {
             "Burrog Barrage",
             "Lightning Bolt",
             "Gray Ogre",
-            "Centaur Courser",
+            "Hill Giant",
         ]);
         let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let theirs = s.force_permanent_on_battlefield(1, "Centaur Courser");
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
         let victim = card_of(&s, theirs);
         if another {
             cast(&mut s, "Lightning Bolt");
@@ -9552,11 +9555,10 @@ fn history_living_history_pumps_an_attacker_after_a_graveyard_exit() {
 
 #[test]
 fn history_essenceknit_scholar_draws_after_your_creature_died() {
-    use crate::support::{game::move_card, inspect::hand};
+    use crate::support::{game::move_card, inspect::hand, play::enter_and_settle};
     for died in [false, true] {
         let mut s = five_color_setup(&["Essenceknit Scholar", "Gray Ogre"]);
-        enter_battlefield(&mut s, "Essenceknit Scholar");
-        settle(&mut s);
+        enter_and_settle(&mut s, "Essenceknit Scholar");
         assert_eq!(s.battlefield_permanents_named(0, "Pest Token").len(), 1);
         if died {
             let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");

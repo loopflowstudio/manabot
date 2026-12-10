@@ -2475,6 +2475,18 @@
           "format": "uint32",
           "minimum": 0
         },
+        "cards_left_graveyard": {
+          "description": "Cards that left this player's graveyard.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "cards_put_into_exile": {
+          "description": "Cards this player owns that were put into exile, from any zone.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "combat_damage_taken": {
           "description": "Applied combat damage (CR 510.2), including damage when life totals\ncannot change. With `noncombat_damage_taken`, all damage dealt to\nthis player this turn (CR 120.3).",
           "type": "integer",
@@ -2571,18 +2583,6 @@
         },
         "permanents_sacrificed": {
           "description": "Permanents this player sacrificed (CR 701.21).",
-          "type": "integer",
-          "format": "uint32",
-          "minimum": 0
-        },
-        "cards_left_graveyard": {
-          "description": "Cards that left this player's graveyard.",
-          "type": "integer",
-          "format": "uint32",
-          "minimum": 0
-        },
-        "cards_put_into_exile": {
-          "description": "Cards this player owns that were put into exile, from any zone.",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
