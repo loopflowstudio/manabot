@@ -532,6 +532,7 @@ fn stack(
                 target_divisions: Vec::new(),
                 x: 0,
                 loyalty_change: None,
+                linked_set: None,
                 acquired: None,
                 paid: Default::default(),
             })
@@ -10900,6 +10901,7 @@ fn a_replacement_shuffle_retires_a_card_revealed_earlier_in_the_instruction() {
         owner,
         vec![Effect::RevealUntil {
             predicate: CardPredicate::creature(),
+            count: 1,
             effects: vec![Effect::move_to(
                 ObjectSelector::Selected,
                 ZoneType::Graveyard,

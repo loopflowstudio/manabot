@@ -1012,6 +1012,9 @@ impl SelectionDomain {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum SelectionOrigin {
     OutsideGame,
+    /// A choice made as a permanent enters; it answers the entry in the
+    /// retained event batch.
+    AsEnters,
     Milled,
     Library,
     Hand,
@@ -5574,6 +5577,14 @@ impl Game {
             .into_iter()
             .filter(|object| !selected.contains(object) && self.selection_present(origin, *object))
             .collect();
+        if origin == SelectionOrigin::AsEnters {
+            let mut frame = suspended.frame;
+            let mut batch = frame.batch.take().expect("retained entry");
+            self.choose_entry_exile(&mut batch, selected);
+            frame.batch = Some(batch);
+            self.run_frame(frame);
+            return;
+        }
         if let Some(mut walk) = walk {
             walk.chosen.extend(selected);
             walk.unchosen.extend(unselected);
@@ -5871,19 +5882,23 @@ impl Game {
         &mut self,
         player: PlayerId,
         predicate: &CardPredicate,
+        count: u8,
         asker: Asker<'_>,
-    ) -> (Option<ObjectId>, Vec<ObjectId>) {
-        let mut revealed = Vec::new();
-        let found = self
-            .library_from_top(player)
-            .inspect(|&object| revealed.push(object))
-            .find(|&object| self.object_matches_predicate(object, predicate, asker));
+    ) -> (Vec<ObjectId>, Vec<ObjectId>) {
+        let (mut found, mut revealed) = (Vec::new(), Vec::new());
+        for object in self.library_from_top(player) {
+            if found.len() == usize::from(count) {
+                break;
+            }
+            if self.object_matches_predicate(object, predicate, asker) {
+                found.push(object);
+            }
+            revealed.push(object);
+        }
         self.reveal_cards(&revealed);
         self.reveal_library_objects(player, &revealed);
         self.remember_library_objects(player, &revealed);
-        if found.is_some() {
-            revealed.pop();
-        }
+        revealed.retain(|object| !found.contains(object));
         (found, revealed)
     }
 

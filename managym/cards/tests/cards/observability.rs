@@ -347,6 +347,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         }),
         permanent(Modification::SetColors([Color::Red].into_iter().collect())),
         permanent(Modification::SetChosenColor),
+        permanent(Modification::AddChosenCreatureType),
         permanent(Modification::AddColors([Color::Blue].into_iter().collect())),
         permanent(Modification::GrantActivated(Box::default())),
         permanent(Modification::GrantTriggered(Box::new(Ability::Triggered {
@@ -430,6 +431,8 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::HasAbilitiesOfSource),
         permanent(Modification::SetName("Humble Merchant".into())),
         permanent(Modification::AllCreatureTypes),
+        permanent(Modification::GrantEmbalm),
+        permanent(Modification::NoManaCost),
         (
             true,
             Modification::replacement(ReplacementEffect::MultiplyTokens { multiplier: 2 }),
@@ -1456,6 +1459,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::AdditionalCombatPhase {
             attackers: Some(CardPredicate::creature()),
             followed_by_main: false,
+            after_main: true,
         },
         Effect::AdditionalEndStep,
         Effect::PayLifeBid {
@@ -1590,6 +1594,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Discards { .. } => "TriggerCondition::Discards",
         TriggerCondition::PutIntoGraveyard { .. } => "TriggerCondition::PutIntoGraveyard",
         TriggerCondition::LeavesGraveyard { .. } => "TriggerCondition::LeavesGraveyard",
+        TriggerCondition::PutIntoExile { .. } => "TriggerCondition::PutIntoExile",
         TriggerCondition::SourceDealsDamage => "TriggerCondition::SourceDealsDamage",
         TriggerCondition::SourceDealsCombatDamage => "TriggerCondition::SourceDealsCombatDamage",
         TriggerCondition::DealsCombatDamage { .. } => "TriggerCondition::DealsCombatDamage",
@@ -1665,6 +1670,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             targets: SpellTargetFilter::Any,
             cast_from: None,
             cast_outside_hand: false,
+            not_owned_by_caster: false,
         },
         TriggerCondition::Casts {
             owner: Default::default(),
@@ -1678,6 +1684,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             },
             cast_from: None,
             cast_outside_hand: false,
+            not_owned_by_caster: false,
         },
         TriggerCondition::GainsLife {
             who: Actor::You,
@@ -1736,6 +1743,9 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             whose: Actor::You,
             predicate: CardPredicate::creature(),
             per: Per::Object,
+        },
+        TriggerCondition::PutIntoExile {
+            from: managym::state::zone::ZoneSet::of(&[ZoneType::Graveyard, ZoneType::Battlefield]),
         },
         TriggerCondition::SourceDealsDamage,
         TriggerCondition::SourceDealsCombatDamage,
@@ -1956,6 +1966,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::TriggeringHadCounters => "Condition::TriggeringHadCounters",
         Condition::TriggeringMatches(_) => "Condition::TriggeringMatches",
         Condition::CardsThisWayMatch(_) => "Condition::CardsThisWayMatch",
+        Condition::MovedMatching { .. } => "Condition::MovedMatching",
         Condition::ObjectsShareColor { .. } => "Condition::ObjectsShareColor",
         Condition::AttachedTo { .. } => "Condition::AttachedTo",
         Condition::TriggeringSpellMatches(_) => "Condition::TriggeringSpellMatches",
@@ -2056,6 +2067,10 @@ fn condition_witnesses() -> Vec<Condition> {
             ..CardPredicate::default()
         }),
         Condition::CardsThisWayMatch(CardPredicate::creature()),
+        Condition::MovedMatching {
+            whose: Default::default(),
+            predicate: CardPredicate::creature(),
+        },
         Condition::ObjectsShareColor {
             of: Box::new(ObjectSelector::CardsThisWay),
         },
@@ -2901,6 +2916,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         },
         cast_from: None,
         cast_outside_hand: false,
+        not_owned_by_caster: false,
     });
     expected.push("SpellTargetFilter::Matches".into());
     for attackers in [
@@ -3514,6 +3530,7 @@ fn turn_history_moves_each_players_named_column() {
                     .push(managym::flow::turn::AdditionalCombat {
                         attackers: None,
                         followed_by_main: false,
+                        after_main: false,
                     })
             }
             "additional_end_steps" => turn.additional_end_steps = 1,
@@ -7113,6 +7130,7 @@ fn transforms_and_scheduled_combat_restrictions_reach_policy_facts() {
         .push(managym::flow::turn::AdditionalCombat {
             attackers: Some(CardPredicate::creature()),
             followed_by_main: false,
+            after_main: false,
         });
     let scheduled = encoded(&s, 0);
     assert_ne!(flipped.rows("facts"), scheduled.rows("facts"));

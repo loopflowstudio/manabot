@@ -1162,6 +1162,13 @@ impl Game {
                     "private_search",
                     "Inspect the permitted library candidates. Choose a card, then finish searching when offered.",
                 ),
+                Decision::SelectCards {
+                    origin: crate::flow::decision::SelectionOrigin::AsEnters,
+                    ..
+                } => (
+                    "as_enters_exile",
+                    "Choose cards to exile as this enters, then finish selection.",
+                ),
                 Decision::SelectCards { .. } => (
                     "select_cards",
                     "Choose from the eligible cards, then finish selection when offered.",

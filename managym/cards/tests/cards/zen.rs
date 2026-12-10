@@ -1136,3 +1136,115 @@ mod spell_pierce {
         assert_eq!(crate::support::inspect::offered_targets(&s).len(), 1);
     }
 }
+
+const BLOODGHAST: &str = "Bloodghast";
+
+/// Play a Forest and answer Bloodghast's offer to return.
+fn landfall(accept: bool) -> (crate::support::game::Scenario, ObjectId) {
+    use crate::support::{game::plant_in_graveyard, play::play_land};
+    let mut s = five_color_setup(&[BLOODGHAST, "Forest"]);
+    let ghast = plant_in_graveyard(&mut s, 0, BLOODGHAST);
+    play_land(&mut s, "Forest");
+    answer(&mut s, accept);
+    (s, ghast)
+}
+
+fn answer(s: &mut crate::support::game::Scenario, accept: bool) {
+    for _ in 0..12 {
+        match s.action_space().kind {
+            ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => return,
+            ActionSpaceKind::Priority => s.pass_priority(),
+            _ => {
+                let index = s
+                    .action_space()
+                    .actions
+                    .iter()
+                    .position(|a| matches!(a, Action::Decline { .. }) != accept)
+                    .expect("an answer");
+                s.step_action(index);
+            }
+        }
+    }
+}
+
+/// WotC: the card must already be in the graveyard when the land enters.
+#[test]
+fn bloodghast_returns_from_the_graveyard_only_if_you_choose_to() {
+    for accept in [false, true] {
+        let (s, ghast) = landfall(accept);
+        let zone = s.game().state.zones.zone_of(ghast);
+        assert_eq!(zone == Some(ZoneType::Graveyard), !accept);
+        assert_eq!(
+            s.battlefield_permanents_named(0, BLOODGHAST).len(),
+            usize::from(accept)
+        );
+    }
+    // A land that entered before the card arrived offers nothing.
+    let mut s = five_color_setup(&[BLOODGHAST, "Forest"]);
+    crate::support::play::play_land(&mut s, "Forest");
+    let ghast = crate::support::game::plant_in_graveyard(&mut s, 0, BLOODGHAST);
+    s.pass_priority();
+    assert_eq!(
+        s.game().state.zones.zone_of(ghast),
+        Some(ZoneType::Graveyard)
+    );
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+/// WotC: a land put onto the battlefield by an effect triggers landfall; a
+/// permanent that becomes a land does not.
+#[test]
+fn bloodghast_sees_lands_enter_not_permanents_becoming_lands() {
+    use crate::support::game::{plant_in_graveyard, put_onto_battlefield, until_end_of_turn};
+    use managym::state::{card::CardType, effect::Modification};
+    let mut s = five_color_setup(&[BLOODGHAST, "Gray Ogre", "Forest"]);
+    let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    let ghast = plant_in_graveyard(&mut s, 0, BLOODGHAST);
+    until_end_of_turn(&mut s, ogre, Modification::AddTypes(vec![CardType::Land]));
+    s.pass_priority();
+    assert!(s.game().state.stack_objects.is_empty());
+    put_onto_battlefield(&mut s, 0, "Forest");
+    s.pass_priority();
+    answer(&mut s, true);
+    assert_ne!(
+        s.game().state.zones.zone_of(ghast),
+        Some(ZoneType::Graveyard)
+    );
+}
+
+/// WotC: each landfall ability triggers, and its controller orders them.
+#[test]
+fn bloodghast_landfall_orders_with_another_landfall() {
+    use crate::support::{
+        game::{plant_in_graveyard, put_onto_battlefield},
+        play::play_land,
+    };
+    let mut s = five_color_setup(&[BLOODGHAST, "Lotus Cobra", "Forest"]);
+    put_onto_battlefield(&mut s, 0, "Lotus Cobra");
+    plant_in_graveyard(&mut s, 0, BLOODGHAST);
+    play_land(&mut s, "Forest");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.action_space().actions.len(), 2);
+}
+
+#[test]
+fn bloodghast_has_haste_at_ten_life_and_never_blocks() {
+    use crate::support::game::put_onto_battlefield;
+    use managym::{flow::turn::StepKind, state::card::Keyword};
+    let mut s = five_color_setup(&[BLOODGHAST, "Gray Ogre"]);
+    let ghast = put_onto_battlefield(&mut s, 0, BLOODGHAST);
+    for (life, haste) in [(11, false), (10, true)] {
+        s.game_mut().scenario_set_life(PlayerId(1), life);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(
+            crate::support::inspect::keywords(&s, ghast).has(Keyword::Haste),
+            haste
+        );
+    }
+    let ogre = put_onto_battlefield(&mut s, 1, "Gray Ogre");
+    crate::support::game::clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    crate::support::play::attack_with(&mut s, ogre);
+    s.advance_to_step(StepKind::CombatDamage);
+    assert_eq!(s.life(0), 18);
+}

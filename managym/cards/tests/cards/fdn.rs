@@ -1527,6 +1527,7 @@ fn linden_and_chart_read_the_completed_attack_declaration() {
         .push(managym::flow::turn::AdditionalCombat {
             attackers: None,
             followed_by_main: false,
+            after_main: false,
         });
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -2303,6 +2304,7 @@ fn power_batch_once_each_turn_checks_each_attacker_before_spending_the_grant() {
         .push(AdditionalCombat {
             attackers: None,
             followed_by_main: false,
+            after_main: false,
         });
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);

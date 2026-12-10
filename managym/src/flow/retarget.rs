@@ -125,6 +125,7 @@ impl Game {
                 requirement,
                 &targeting,
                 source,
+                stacked.linked_set(),
                 stacked.x(),
                 stacked.spent(),
                 stacked.follows_departure(),
@@ -141,7 +142,7 @@ impl Game {
                         self.target_candidates(
                             &requirement.spec,
                             controller,
-                            Some(self.linked_to_printed(source.object())),
+                            Some(self.linked_with(source.object(), stacked.linked_set())),
                         )
                         .filter(|&target| {
                             target != *current && Some(target) != live && fits(target, requirement)

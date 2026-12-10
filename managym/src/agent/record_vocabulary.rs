@@ -467,6 +467,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         &AdditionalCombat {
             attackers: Some(CardPredicate::creature()),
             followed_by_main: true,
+            after_main: true,
         },
     );
     register_rules(out, &PLAYER_HISTORY_WITNESS);
@@ -501,7 +502,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, StaticScope;
         Matching { whose, predicate: predicate(), another: true },
         This, Attached, AttachedToThis(predicate()), SpellsYouControl(creature()),
-        AttackingYou(creature()), AttackingEnchantedPlayer,
+        AttackingYou(creature()), AttackingOpponent(creature()), AttackingEnchantedPlayer,
     );
     witnesses!(out, EntryScope;
         This,
@@ -727,6 +728,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         GrantStatic(static_ability()),
         GrantStaticIfAbsent(static_ability()),
         Nonlegendary,
+        NoManaCost,
         SetName("Absorbing Man".into()),
         Legendary,
         AddKeywords(Keywords::of(&[Keyword::Haste])),
@@ -739,6 +741,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         SetColors(Default::default()),
         AddColors(Default::default()),
         SetChosenColor,
+        AddChosenCreatureType,
+        GrantEmbalm,
+        NoManaCost,
         GrantActivated(activated()),
         GrantTriggered(triggered()),
         GrantStatic(static_ability()),
@@ -771,8 +776,17 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             HasAbilitiesOfSource, AllCreatureTypes,
     );
     witnesses!(out, ReplacementEffect;
+        ActiveIf {
+            active_if: Condition::HasMaxSpeed,
+            effect: Box::new(ReplacementEffect::EntersPrepared),
+        },
         AsEntersChoose {
             kind: EntryChoiceKind::Color, look_at_opponent_hand: true,
+        },
+        AsEntersExileFromGraveyard {
+            predicate: creature(),
+            max: EffectValue::X,
+            counters_per_card: Some((CounterKind::PlusOnePlusOne, 3)),
         },
         ExileIfWouldDie {
             whose,

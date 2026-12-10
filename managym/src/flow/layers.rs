@@ -1277,6 +1277,7 @@ impl ReadSet {
             | Condition::CastFrom { .. }
             | Condition::TargetMatches { .. }
             | Condition::AllTargetsLegal { .. }
+            | Condition::MovedMatching { .. }
             | Condition::SourceAttackingAlone { .. }
             | Condition::SourceUnprepared { .. }
             | Condition::SourceHarnessed { .. }
@@ -1303,7 +1304,9 @@ impl ReadSet {
             StaticScope::Matching { predicate, .. } | StaticScope::AttachedToThis(predicate) => {
                 self.predicate(predicate)
             }
-            StaticScope::AttackingYou(p) | StaticScope::SpellsYouControl(p) => self.predicate(p),
+            StaticScope::AttackingYou(p)
+            | StaticScope::AttackingOpponent(p)
+            | StaticScope::SpellsYouControl(p) => self.predicate(p),
             StaticScope::This | StaticScope::Attached | StaticScope::AttackingEnchantedPlayer => {}
         }
     }
@@ -1792,6 +1795,7 @@ impl<N> Operation<N> {
                 Modification::SetName(_) => NAME,
                 Modification::SetCreatureTypes(_)
                 | Modification::AddSubtypes(_)
+                | Modification::AddChosenCreatureType
                 | Modification::LoseLandTypes
                 | Modification::AllCreatureTypes => SUBTYPES,
                 Modification::AddTypes(_) | Modification::BecomeCreature => CARD_TYPES,
@@ -2009,6 +2013,7 @@ fn layer<N>(modification: &Modification<N>) -> Option<Layer> {
         Modification::SetName(_) => Layer::Name,
         Modification::SetCreatureTypes(_)
         | Modification::AddSubtypes(_)
+        | Modification::AddChosenCreatureType
         | Modification::LoseLandTypes
         | Modification::AllCreatureTypes
         | Modification::AddTypes(_)
@@ -3584,6 +3589,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 another,
             } => (predicate, *another, *whose),
             StaticScope::AttackingYou(p) => (p, false, Whose::controlled_by(Actor::Opponent)),
+            // Only the controller's own creatures can attack an opponent.
+            StaticScope::AttackingOpponent(p) => (p, false, Whose::controlled_by(Actor::You)),
         };
         let controller = self.controller_of(source);
         let shared = batch.and_then(|batch| {
@@ -3597,7 +3604,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         }
         // Declarations follow combat order. Mark their slots once so instructions
         // (including dependency probes) still visit recipients in battlefield order.
-        let attacking_you = if matches!(plan.scope, StaticScope::AttackingYou(_)) {
+        let attacking = if matches!(
+            plan.scope,
+            StaticScope::AttackingYou(_) | StaticScope::AttackingOpponent(_)
+        ) {
+            let at_opponent = matches!(plan.scope, StaticScope::AttackingOpponent(_));
             let Some(combat) = self.input.game().state.combat.as_deref() else {
                 return start..start;
             };
@@ -3606,7 +3617,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             }
             let mut attackers = vec![false; self.objects.len()];
             for &(id, defender) in &combat.attack_targets {
-                if defender == Some(AttackTarget::Player(controller)) {
+                if matches!(defender, Some(AttackTarget::Player(player))
+                    if (player != controller) == at_opponent)
+                {
                     attackers[id.0] = true;
                 }
             }
@@ -3621,9 +3634,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     || whose.matches(controller, self.controller(id), || {
                         Some(self.input.record(id).owner)
                     }))
-                && attacking_you
-                    .as_ref()
-                    .is_none_or(|attackers| attackers[id.0])
+                && attacking.as_ref().is_none_or(|attackers| attackers[id.0])
                 && if let Some(types) = &plan.creature_subtypes {
                     let view = self.view(id);
                     view.is_creature()
@@ -4393,9 +4404,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         self.view_mut(id).is_legendary = true;
                     }
                 }
-                // Resolved to `SetColors` from the source's choice before it
-                // reaches a layer; an unresolved one changes nothing.
-                Modification::SetChosenColor => {}
+                // Resolved from the source's choice before it reaches a
+                // layer; an unresolved one changes nothing.
+                Modification::SetChosenColor | Modification::AddChosenCreatureType => {}
                 Modification::SetColors(colors) => {
                     if self.view(id).colors != *colors {
                         self.view_mut(id).details_mut().colors = colors.clone();
@@ -4685,6 +4696,10 @@ fn build_source_plan(
                         Modification::SetColors([*c].into_iter().collect())
                     }
                     (Modification::SetChosenColor, _) => continue,
+                    (Modification::AddChosenCreatureType, Some(EntryChoice::CreatureType(t))) => {
+                        Modification::AddSubtypes(vec![t.clone()])
+                    }
+                    (Modification::AddChosenCreatureType, _) => continue,
                     (m, _) => m.clone(),
                 };
                 if let Some(l) = layer(&m) {
