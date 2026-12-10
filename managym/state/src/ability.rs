@@ -1019,6 +1019,10 @@ pub enum Condition {
     /// "if you've cast a [predicate] spell this turn", read from the
     /// turn's recorded casts as each spell was cast.
     CastThisTurn(CardPredicate),
+    /// "if you've cast another [predicate] spell this turn": a recorded cast
+    /// other than the resolving spell. A copy of a spell was never cast (CR
+    /// 707.10), so for a copy the original counts.
+    CastAnotherThisTurn(CardPredicate),
     /// "if you've done all four this turn": waterbent, earthbent, firebent
     /// and airbent.
     BentAllFourThisTurn,
@@ -1600,6 +1604,7 @@ impl Condition {
             | Self::PermanentLeftThisTurn { .. }
             | Self::WarpedThisTurn { .. }
             | Self::CastThisTurn(_)
+            | Self::CastAnotherThisTurn(_)
             | Self::BentAllFourThisTurn
             | Self::PerformedThisTurn { .. }
             | Self::DealtCombatDamageBy { .. }
@@ -1641,6 +1646,9 @@ impl Condition {
             | Self::SourceDealtCombatDamage
             | Self::PutCounterOnSourceThisTurn { .. }
             | Self::SourceMatches(_) => Needs::SOURCE,
+            Self::CastAnotherThisTurn(predicate) => {
+                Needs::SOURCE.union(Needs::predicate(predicate))
+            }
             Self::CastFrom { .. } => Needs::SOURCE,
             Self::TriggeringHadCounters => Needs::TRIGGERING,
             Self::TriggeringMatches(predicate) => {
@@ -1958,6 +1966,12 @@ pub enum TurnCount {
     /// Lands played and spells cast from anywhere other than the player's
     /// hand (CR 305.1, 601.2a).
     PlaysOutsideHand,
+    /// Cards that left the player's graveyard. Tokens and copies are not cards
+    /// (CR 108.2b).
+    CardsLeftGraveyard,
+    /// Cards the player owns that were put into exile, from any zone
+    /// (CR 406.1).
+    CardsPutIntoExile,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).

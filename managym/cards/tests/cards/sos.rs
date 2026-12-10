@@ -9277,8 +9277,7 @@ fn spell_copy_aziza_and_mica_copy_resolves_even_if_the_spell_is_countered() {
                 crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }));
             } else {
                 // Aziza taps three creatures; Mica sacrifices the artifact.
-                while s.action_space().kind
-                    != managym::agent::action::ActionSpaceKind::ChooseTarget
+                while s.action_space().kind != managym::agent::action::ActionSpaceKind::ChooseTarget
                 {
                     let object = if copier.starts_with("Aziza") {
                         offered_cards(&s)[0]
@@ -9331,4 +9330,331 @@ fn spell_copy_social_snub_copies_only_while_you_control_a_creature() {
     }
     settle(&mut s);
     assert_eq!((s.life(0), s.life(1)), (102, 98));
+}
+
+// Turn event history.
+
+/// Give `source` an ability that exiles every card in its controller's
+/// graveyard at once, activate it and settle.
+fn history_exile_own_graveyard(s: &mut Scenario, source: PermanentId) {
+    use crate::support::play::{activate, resolve_top};
+    use managym::state::{
+        ability::{Actor, Effect, ObjectSelector},
+        card::ActivatedAbilityDefinition,
+        predicate::CardPredicate,
+    };
+    let object = card_of(s, source);
+    let index = s.game().state[object].activated_abilities.len();
+    s.game_mut().state[object]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: vec![Effect::exile(ObjectSelector::graveyard(
+                Actor::You,
+                CardPredicate::default(),
+            ))],
+            ..Default::default()
+        });
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(s, source, index);
+    resolve_top(s);
+    settle(s);
+}
+
+fn history_to_end_step(s: &mut Scenario) {
+    s.advance_to_active_step(0, StepKind::End);
+    settle(s);
+}
+
+#[test]
+fn history_graveyard_exits_trigger_each_watcher_once_per_batch() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{counters, pt_modifications},
+    };
+    let watchers = [
+        "Spirit Mascot",
+        "Garrison Excavator",
+        "Hardened Academic",
+        "Owlin Historian",
+        "Ark of Hunger",
+    ];
+    let mut s = five_color_setup(&[&watchers[..], &["Gray Ogre"]].concat());
+    let ids = watchers.map(|name| s.force_permanent_on_battlefield(0, name));
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    history_exile_own_graveyard(&mut s, ids[0]);
+
+    // One Excavator token, one Mascot counter and one Academic counter.
+    assert_eq!(s.battlefield_permanents_named(0, "Spirit Token").len(), 1);
+    let total: i32 = ids.iter().map(|&id| counters(&s, id)).sum();
+    assert_eq!(total, 2);
+    assert_eq!(pt_modifications(&s, ids[3]), (1, 1));
+    s.assert_life(0, 21);
+    s.assert_life(1, 19);
+}
+
+#[test]
+fn history_ark_mills_a_card_that_may_be_played_this_turn() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{can_play_land, now},
+        play::{activate, play_land},
+    };
+    let mut s = five_color_setup(&["Ark of Hunger"]);
+    let ark = s.force_permanent_on_battlefield(0, "Ark of Hunger");
+    let top = pin_top(&mut s, &["Mountain"])[0];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, ark, 0);
+    settle(&mut s);
+    let milled = now(&s, top);
+    assert_eq!(zone_of(&s, milled), Some(ZoneType::Graveyard));
+    assert!(can_play_land(&s, milled));
+    // Playing it takes it out of the graveyard, which the Ark sees.
+    play_land(&mut s, "Mountain");
+    settle(&mut s);
+    s.assert_life(0, 21);
+    s.assert_life(1, 19);
+}
+
+#[test]
+fn history_antiquities_counts_every_spirit_only_when_cast_outside_hand() {
+    use crate::support::{game::plant_in_graveyard, inspect::counters, play::cast};
+    let mut s = five_color_setup(&["Antiquities on the Loose", "Spirit Mascot"]);
+    let mascot = s.force_permanent_on_battlefield(0, "Spirit Mascot");
+    cast(&mut s, "Antiquities on the Loose");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Spirit Token").len(), 2);
+    assert_eq!(counters(&s, mascot), 0);
+
+    let card = plant_in_graveyard(&mut s, 0, "Antiquities on the Loose");
+    s.set_player_mana_pool(0, "WWWWWW");
+    cast_card(&mut s, card);
+    settle(&mut s);
+    let tokens = s.battlefield_permanents_named(0, "Spirit Token");
+    assert_eq!(tokens.len(), 4);
+    assert!(tokens.iter().all(|&token| counters(&s, token) == 1));
+    // One from its own graveyard trigger, one from Antiquities.
+    assert_eq!(counters(&s, mascot), 2);
+}
+
+#[test]
+fn history_burrog_barrage_needs_another_instant_or_sorcery() {
+    use crate::support::play::cast;
+    for another in [false, true] {
+        let mut s = five_color_setup(&[
+            "Burrog Barrage",
+            "Lightning Bolt",
+            "Gray Ogre",
+            "Centaur Courser",
+        ]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Centaur Courser");
+        let victim = card_of(&s, theirs);
+        if another {
+            cast(&mut s, "Lightning Bolt");
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+            settle(&mut s);
+        }
+        cast(&mut s, "Burrog Barrage");
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        settle(&mut s);
+        let expected = if another {
+            ZoneType::Graveyard
+        } else {
+            ZoneType::Battlefield
+        };
+        assert_eq!(zone_of(&s, victim), Some(expected), "another={another}");
+    }
+}
+
+#[test]
+fn history_ennis_counts_cards_put_into_exile_but_not_prepare_copies() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::counters,
+    };
+    for exile_a_card in [false, true] {
+        let mut s = five_color_setup(&["Ennis, Debate Moderator", "Adventurous Eater"]);
+        let ennis = s.force_permanent_on_battlefield(0, "Ennis, Debate Moderator");
+        // Preparing makes a copy of a spell in exile, which is not a card.
+        enter_battlefield(&mut s, "Adventurous Eater");
+        settle(&mut s);
+        if exile_a_card {
+            // The opponent's card counts too.
+            let card = plant_in_graveyard(&mut s, 1, "Adventurous Eater");
+            move_card(&mut s, card, ZoneType::Exile);
+        }
+        history_to_end_step(&mut s);
+        assert_eq!(counters(&s, ennis), i32::from(exile_a_card));
+    }
+}
+
+#[test]
+fn history_ennis_returns_the_exiled_creature_as_a_new_object() {
+    use crate::support::{game::set_counters, inspect::counters, play::enter_until_target};
+    let mut s = five_color_setup(&["Ennis, Debate Moderator", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    let ennis = enter_until_target(&mut s, "Ennis, Debate Moderator");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    history_to_end_step(&mut s);
+    let returned = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(returned.len(), 1);
+    assert_eq!(counters(&s, returned[0]), 0);
+    let ennis = crate::support::inspect::now(&s, ennis);
+    assert_eq!(counters(&s, permanent_of(&s, ennis).unwrap()), 1);
+}
+
+#[test]
+fn history_primary_research_draws_only_after_a_card_left_your_graveyard() {
+    use crate::support::{game::plant_in_graveyard, inspect::hand, play::enter_and_settle};
+    for leaves in [false, true] {
+        let mut s = five_color_setup(&["Primary Research", "Gray Ogre"]);
+        if leaves {
+            plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            enter_and_settle(&mut s, "Primary Research");
+            assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        } else {
+            s.force_permanent_on_battlefield(0, "Primary Research");
+        }
+        let before = hand(&s, 0).len();
+        history_to_end_step(&mut s);
+        assert_eq!(hand(&s, 0).len() - before, usize::from(leaves));
+    }
+}
+
+#[test]
+fn history_living_history_pumps_an_attacker_after_a_graveyard_exit() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::pt_modifications,
+        play::attack_with,
+    };
+    for leaves in [false, true] {
+        let mut s = five_color_setup(&["Living History", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.force_permanent_on_battlefield(0, "Living History");
+        if leaves {
+            plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            history_exile_own_graveyard(&mut s, ogre);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        settle(&mut s);
+        let expected = if leaves { (2, 0) } else { (0, 0) };
+        assert_eq!(pt_modifications(&s, ogre), expected);
+    }
+}
+
+#[test]
+fn history_essenceknit_scholar_draws_after_your_creature_died() {
+    use crate::support::{game::move_card, inspect::hand};
+    for died in [false, true] {
+        let mut s = five_color_setup(&["Essenceknit Scholar", "Gray Ogre"]);
+        enter_battlefield(&mut s, "Essenceknit Scholar");
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Pest Token").len(), 1);
+        if died {
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let object = card_of(&s, ogre);
+            move_card(&mut s, object, ZoneType::Graveyard);
+        }
+        let before = hand(&s, 0).len();
+        history_to_end_step(&mut s);
+        assert_eq!(hand(&s, 0).len() - before, usize::from(died));
+    }
+}
+
+#[test]
+fn history_arnyn_reads_the_dead_creatures_last_power_and_toughness() {
+    use crate::support::{game::until_end_of_turn, play::target_opponent};
+    for shrunk in [false, true] {
+        let mut s = five_color_setup(&["Arnyn, Deathbloom Botanist", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Arnyn, Deathbloom Botanist");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let object = card_of(&s, ogre);
+        if shrunk {
+            until_end_of_turn(
+                &mut s,
+                ogre,
+                Modification::ModifyPt {
+                    power: -1,
+                    toughness: 0,
+                },
+            );
+        }
+        crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if shrunk {
+            s.pass_priority();
+            if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+                target_opponent(&mut s);
+            }
+        }
+        settle(&mut s);
+        s.assert_life(1, if shrunk { 18 } else { 20 });
+        s.assert_life(0, if shrunk { 22 } else { 20 });
+    }
+}
+
+#[test]
+fn history_mage_tower_referee_grows_before_the_multicolored_spell_resolves() {
+    use crate::support::{
+        inspect::counters,
+        play::{cast, resolve_top},
+    };
+    let mut s = five_color_setup(&["Mage Tower Referee", "Spirit Mascot", "Gray Ogre"]);
+    let referee = s.force_permanent_on_battlefield(0, "Mage Tower Referee");
+    cast(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert_eq!(counters(&s, referee), 0);
+    cast(&mut s, "Spirit Mascot");
+    resolve_top(&mut s);
+    assert_eq!(counters(&s, referee), 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Spirit Mascot")
+        .is_empty());
+}
+
+#[test]
+fn history_wilt_costs_less_after_a_graveyard_exit_and_exiles_the_creature() {
+    use crate::support::{
+        game::{force_new_card_in_hand, plant_in_graveyard},
+        inspect::can_cast,
+    };
+    let mut s = five_color_setup(&["Wilt in the Heat", "Gray Ogre"]);
+    let helper = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let victim = card_of(&s, theirs);
+    let wilt = force_new_card_in_hand(&mut s, 0, "Wilt in the Heat");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "RW");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, wilt));
+    history_exile_own_graveyard(&mut s, helper);
+    s.set_player_mana_pool(0, "RW");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, wilt));
+    cast_card(&mut s, wilt);
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    let on_stack = crate::support::inspect::now(&s, wilt);
+    let cost = s.game().state[on_stack].mana_cost.as_ref().unwrap();
+    assert_eq!(cost.mana_value, 4);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, victim), Some(ZoneType::Exile));
+}
+
+#[test]
+fn history_primary_research_counts_x_as_zero_in_the_graveyard() {
+    use crate::support::{
+        game::plant_in_graveyard, inspect::offered_targets, play::enter_until_target,
+    };
+    let mut s = five_color_setup(&["Primary Research", "Marketback Walker"]);
+    let walker = plant_in_graveyard(&mut s, 0, "Marketback Walker");
+    enter_until_target(&mut s, "Primary Research");
+    assert!(offered_targets(&s).contains(&Target::GraveyardCard(walker)));
 }

@@ -2792,6 +2792,11 @@ impl Game {
             Condition::CastThisTurn(predicate) => self.state.turn.casts.this_turn[controller.0]
                 .iter()
                 .any(|&cast| self.recorded_cast_matches_predicate(cast, predicate, asker)),
+            Condition::CastAnotherThisTurn(predicate) => self.state.turn.casts.this_turn
+                [controller.0]
+                .iter()
+                .filter(|cast| Some(cast.object) != source)
+                .any(|&cast| self.recorded_cast_matches_predicate(cast, predicate, asker)),
             Condition::PermanentEnteredThisTurn(predicate)
                 if *predicate == CardPredicate::land() =>
             {

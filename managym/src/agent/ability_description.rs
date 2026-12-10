@@ -1090,6 +1090,23 @@ fn turn_history_at_least_text(
             "{subject} activated {}",
             amount("a loyalty ability", "loyalty abilities")
         ),
+        TurnCount::CardsLeftGraveyard => format!(
+            "{} left {} graveyard",
+            amount("a card", "cards"),
+            match who {
+                PlayerSelector::You => "your",
+                PlayerSelector::EachPlayer => "a",
+                PlayerSelector::EachOpponent => "an opponent's",
+                _ => "that player's",
+            }
+        ),
+        TurnCount::CardsPutIntoExile => {
+            let cards = amount("a card was", "cards were");
+            match who {
+                PlayerSelector::EachPlayer => format!("{cards} put into exile"),
+                _ => format!("{cards} {subject} owned put into exile"),
+            }
+        }
         TurnCount::PlaysOutsideHand => format!(
             "{subject} played {}",
             amount(
@@ -1182,6 +1199,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::CastThisTurn(predicate) => format!(
             "you've cast {} this turn",
             with_indefinite_article(&predicate_description(predicate, "spell"))
+        ),
+        Condition::CastAnotherThisTurn(predicate) => format!(
+            "you've cast another {} this turn",
+            predicate_description(predicate, "spell")
         ),
         Condition::PermanentEnteredThisTurn(predicate) => format!(
             "{} entered the battlefield under your control this turn",
@@ -1508,6 +1529,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         discarded_this_turn,
         subtypes_any,
         colors_any,
+        multicolored,
         has_mana_symbol,
         has_x_in_mana_cost,
         no_abilities,
@@ -1543,6 +1565,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *modified {
         terms.push("modified".into());
+    }
+    if *multicolored {
+        terms.push("multicolored".into());
     }
     if !colors_any.is_empty() {
         terms.push(
@@ -2685,6 +2710,8 @@ fn turn_history_description(
             by_player("lands played and spells cast from anywhere other than a hand")
         }
         TurnCount::CardsDiscarded => by_player("the number of cards discarded"),
+        TurnCount::CardsLeftGraveyard => by_player("the number of cards that left the graveyard"),
+        TurnCount::CardsPutIntoExile => by_player("the number of cards put into exile"),
         TurnCount::PlusOneCountersPutOnCreatures => {
             by_player("the number of +1/+1 counters put on creatures")
         }

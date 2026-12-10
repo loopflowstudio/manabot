@@ -438,6 +438,8 @@ class PlayerTurnHistoryView(ProtocolModel):
     surveilled: bool = Field(default=False, exclude_if=lambda value: not value)
     flipped_coin: bool = Field(default=False, exclude_if=lambda value: not value)
     plays_outside_hand: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    cards_left_graveyard: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    cards_put_into_exile: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     proliferated: bool = Field(default=False, exclude_if=lambda value: not value)
     plus_one_counters_put_on_creatures: UInt32 = Field(
         default=0, exclude_if=lambda value: not value

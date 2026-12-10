@@ -28,3 +28,5 @@ sos.prismari_charm
 sos.artistic_process
 sos.silverquill_charm
 sos.splatter_technique
+sos.burrog_barrage
+sos.living_history

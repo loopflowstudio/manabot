@@ -237,6 +237,13 @@ impl HistoryFold {
                     self.entered.push((object_id, controller));
                 }
                 history[controller.0].cards_discarded += u16::from(discarded);
+                if game.state.objects[object_id.slot()].is_card()
+                    && from.is_some_and(|zone| zone != to)
+                {
+                    history[controller.0].cards_left_graveyard +=
+                        u16::from(from == Some(ZoneType::Graveyard));
+                    history[controller.0].cards_put_into_exile += u16::from(to == ZoneType::Exile);
+                }
                 if to == ZoneType::Graveyard {
                     self.graveyard.push((
                         object_id,
@@ -507,6 +514,8 @@ impl TurnHistory {
                 end_steps: _,
                 flipped_coin: _,
                 plays_outside_hand: _,
+                cards_left_graveyard: _,
+                cards_put_into_exile: _,
                 // Bound-only.
                 land_entered,
                 plus_one_counters_put_on_creatures,

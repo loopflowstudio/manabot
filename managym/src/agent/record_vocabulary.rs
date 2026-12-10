@@ -302,6 +302,8 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     end_steps: 1,
     flipped_coin: true,
     plays_outside_hand: 1,
+    cards_left_graveyard: 1,
+    cards_put_into_exile: 1,
 };
 
 fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
@@ -465,6 +467,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CardsFromLibraryToGraveyard, CreaturesDied, CardsDrawn, PermanentsSacrificed,
         SpellsCast, PlusOneCountersPutOnCreatures, DamageTaken, CombatDamageTaken,
         NoncombatDamageTaken, PlaysOutsideHand,
+        CardsLeftGraveyard, CardsPutIntoExile,
     );
     witnesses!(out, HistoryTurn; ThisTurn, LastTurn);
     register_rules(

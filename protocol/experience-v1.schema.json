@@ -2575,6 +2575,18 @@
           "format": "uint32",
           "minimum": 0
         },
+        "cards_left_graveyard": {
+          "description": "Cards that left this player's graveyard.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "cards_put_into_exile": {
+          "description": "Cards this player owns that were put into exile, from any zone.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "plays_outside_hand": {
           "description": "Lands played and spells cast this turn from anywhere other than\ntheir player's hand (CR 305.1, 601.2a).",
           "type": "integer",

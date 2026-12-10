@@ -63,6 +63,8 @@ player_history_facts! {
     FlippedCoin,
     SpellsCast,
     PlaysOutsideHand,
+    CardsLeftGraveyard,
+    CardsPutIntoExile,
 }
 
 impl PlayerHistoryFact {
@@ -110,6 +112,8 @@ impl PlayerHistoryFact {
             TurnCount::EquipActivations => Self::EquipActivations,
             TurnCount::SpellsCast => Self::SpellsCast,
             TurnCount::PlaysOutsideHand => Self::PlaysOutsideHand,
+            TurnCount::CardsLeftGraveyard => Self::CardsLeftGraveyard,
+            TurnCount::CardsPutIntoExile => Self::CardsPutIntoExile,
             TurnCount::DamageTaken => {
                 return Self::CombatDamageTaken
                     .bit(turn)
@@ -527,7 +531,7 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
         let reads = match name {
             "Expend" => Player::ManaSpentCasting.bit(ThisTurn),
             "ManaSpentToCast" => HistoryReads::MANA_SPENT,
-            "CastThisTurn" => Player::SpellsCast.bit(ThisTurn),
+            "CastThisTurn" | "CastAnotherThisTurn" => Player::SpellsCast.bit(ThisTurn),
             "WarpedThisTurn" => Player::Warped.bit(ThisTurn),
             "SetDayNight" => Player::SpellsCast.bit(LastTurn),
             "AttackedThisCombat" => HistoryReads::ATTACKS,

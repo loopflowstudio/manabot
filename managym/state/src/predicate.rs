@@ -300,6 +300,10 @@ pub struct CardPredicate {
     /// characteristics are now (layer 5).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub colors_any: Vec<Color>,
+    /// "multicolored": two or more colors (CR 105.2b), as its
+    /// characteristics are now (layer 5).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub multicolored: bool,
     /// Has a mana-cost symbol of this color, including hybrid and Phyrexian.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub has_mana_symbol: Option<Color>,
@@ -440,6 +444,7 @@ impl CardPredicate {
                 discarded_this_turn: false,
                 subtypes_any: _,
                 colors_any,
+                multicolored: false,
                 has_mana_symbol: None,
                 has_x_in_mana_cost: false,
                 no_abilities: false,
@@ -831,6 +836,7 @@ impl CardPredicate {
                 && (!p.token || kind == ObjectKind::Token)
                 && p.matches_subtypes(|s| object.has_subtype(s))
                 && (p.colors_any.is_empty() || p.colors_any.iter().copied().any(has_color))
+                && (!p.multicolored || object.color_bits().count_ones() >= 2)
                 && p.matches_mana_symbols(|| object.mana_cost.as_ref())
                 && p.supertype
                     .as_ref()

@@ -123,8 +123,17 @@ fn earlier_archive_layout(
     layout: &ObservationLayout,
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
-    // The newest writers appended the plays-outside-hand turn column.
+    // The newest writers appended the graveyard-exit and exile turn columns.
     let mut layout = layout.clone();
+    truncate_columns(
+        &mut layout,
+        "player_turn_state",
+        turn_state::CARDS_LEFT_GRAVEYARD,
+    )?;
+    if writer_schema == schema(&layout) {
+        return Ok(layout);
+    }
+    // Before them, writers appended the plays-outside-hand turn column.
     truncate_columns(
         &mut layout,
         "player_turn_state",

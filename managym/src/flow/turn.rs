@@ -296,6 +296,14 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub plays_outside_hand: u16,
+    /// Cards that left this player's graveyard.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub cards_left_graveyard: u16,
+    /// Cards this player owns that were put into exile, from any zone.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub cards_put_into_exile: u16,
 }
 
 impl PlayerTurnHistory {
@@ -318,6 +326,8 @@ impl PlayerTurnHistory {
             TurnCount::CombatDamageTaken => self.combat_damage_taken,
             TurnCount::NoncombatDamageTaken => self.noncombat_damage_taken,
             TurnCount::PlaysOutsideHand => u32::from(self.plays_outside_hand),
+            TurnCount::CardsLeftGraveyard => u32::from(self.cards_left_graveyard),
+            TurnCount::CardsPutIntoExile => u32::from(self.cards_put_into_exile),
         })
     }
 
