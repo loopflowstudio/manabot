@@ -496,11 +496,9 @@ impl Game {
             .flat_map(|&seat| self.iter_battlefield_permanents(seat))
             .filter_map(move |id| {
                 let permanent = self.state.permanents[id].as_ref()?;
-                if self
-                    .copiable_printed(permanent.object)
-                    .replacement_effects
-                    .is_empty()
-                    || board.get(id)?.abilities_lost
+                let face = self.copiable_printed(permanent.object);
+                if face.replacement_effects.is_empty()
+                    || board.get(id)?.printed_replacements(face).is_empty()
                 {
                     return None;
                 }

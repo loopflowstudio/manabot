@@ -1996,6 +1996,12 @@ impl Drop for ScratchGuard {
     }
 }
 
+/// Whether a layer applies `modification`. A printed continuous static may
+/// hold only these; any other variant would silently do nothing.
+pub fn modification_has_layer(modification: &Modification<EffectValue>) -> bool {
+    layer(modification).is_some()
+}
+
 fn layer<N>(modification: &Modification<N>) -> Option<Layer> {
     Some(match modification {
         Modification::Control => Layer::Control,

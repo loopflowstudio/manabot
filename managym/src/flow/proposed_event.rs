@@ -3217,7 +3217,7 @@ impl Game {
             && (self.layer_board().removes_abilities || !face.statics.is_empty())
             && entering
                 .replacement_view()
-                .is_some_and(|(_, view)| view.abilities_lost)
+                .is_some_and(|(_, view)| view.printed_replacements(face).is_empty())
         {
             return &[];
         }

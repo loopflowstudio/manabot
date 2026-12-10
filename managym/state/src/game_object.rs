@@ -8,7 +8,7 @@ use std::{collections::BTreeMap, num::NonZeroU32, sync::Arc};
 
 use super::zone::ZoneType;
 use super::{
-    ability::{Effect, ObjectSelector, TargetSpec},
+    ability::{Ability, Effect, ObjectSelector, TargetSpec},
     card::{CardDefId, PrintedCharacteristics, SpellProfile},
     mana::ManaCost,
 };
@@ -425,6 +425,16 @@ pub struct ObjectLki {
 }
 
 impl ObjectLki {
+    /// The printed triggered abilities it had as it left: none if it had lost
+    /// all abilities.
+    pub fn printed_triggers<'a>(&self, face: &'a PrintedCharacteristics) -> &'a [Ability] {
+        if self.abilities_lost {
+            &[]
+        } else {
+            &face.abilities
+        }
+    }
+
     /// Whether it was a creature immediately before departure (CR 603.10a).
     pub fn was_creature(&self) -> bool {
         self.battlefield.types.is_creature()

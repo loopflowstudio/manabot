@@ -1,3 +1,4 @@
+mod ability_loss_readers;
 pub mod attack_targets;
 pub mod cr_101_golden_rules;
 pub mod cr_103_game_start;

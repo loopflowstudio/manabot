@@ -1879,7 +1879,14 @@ impl Game {
                 _ => None,
             })
             .collect();
-        if actions.is_empty() || self.with_layer_board(|board| board.view(id).abilities_lost) {
+        if actions.is_empty()
+            || self.with_layer_board(|board| {
+                board
+                    .view(id)
+                    .printed_replacements(self.copiable_printed(object))
+                    .is_empty()
+            })
+        {
             return;
         }
         for action in actions {
