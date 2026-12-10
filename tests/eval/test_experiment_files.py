@@ -324,6 +324,7 @@ def test_current_experiment_files_match_inventory() -> None:
         "search_world_sampling",
         "seat_comparison",
         "state_reinjection",
+        "synthetic_limited_corpora",
         "tla_aligned_bf16",
         "tla_compile",
         "tla_fdn_epoch_bracket",
