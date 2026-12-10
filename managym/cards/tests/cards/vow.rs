@@ -6848,7 +6848,7 @@ fn disturb_onto(s: &mut Scenario, card: &str, host: PermanentId) -> ObjectId {
 
 // Disturb (CR 702.146) -----------------------------------------------------
 
-/// CR 702.146a-b, 712.8e, 712.11: disturb casts the back face from the
+/// CR 702.146a-b, 712.6b, 712.8a: disturb casts the back face from the
 /// graveyard for the disturb cost, as an Aura with the front face's mana
 /// value. Only disturb casts that face, and only from the graveyard; a
 /// "spells only from hand" prohibition stops it.

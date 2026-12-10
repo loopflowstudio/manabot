@@ -202,7 +202,7 @@ pub enum DelayedTriggerEvent {
 
 /// A card exiled with an exact `source` object (CR 607.2a). "Until [source]
 /// leaves the battlefield" (Earth Kingdom Jailer): when it leaves, the
-/// exiled card returns immediately — no trigger, no stack (CR 603.6e).
+/// exiled card returns immediately — no trigger, no stack (CR 610.3).
 /// Otherwise ("exiled with this creature", Boiling Rock Rioter) the card
 /// stays linked for abilities of the departed source. A later incarnation of the same physical
 /// card is not the source.

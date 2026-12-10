@@ -941,10 +941,11 @@ and review `git diff -- managym/tests/fixtures/judge_qa_index.json`.
 ### Comprehensive Rules citation check
 
 An offline guard verifies that every `CR <num>` citation under `managym/`
-(`.rs`, `.py`, `.md`, excluding `target/`) and repository `docs/` names a rule
+(`.rs`, `.py`, `.md` and card `notes` in `cards/data/*.json`, excluding
+`target/`) and repository `docs/` names a rule
 in the pinned Comprehensive Rules (`cr_rules` in
 [judge_qa_index.json](tests/fixtures/judge_qa_index.json), effective
-2026-11-06). Run it from the repository root:
+2026-11-06). It proves the number exists, not that it is the right rule. Run it from the repository root:
 
 ```bash
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
@@ -952,8 +953,8 @@ CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
 ```
 
 ```text
-    PASS [   0.04s] managym::rules_tests rules::cr_citations::cr_citations_are_valid
-     Summary [   0.05s] 1 test run: 1 passed, 0 skipped
+    PASS [   0.12s] managym::rules_tests rules::cr_citations::cr_citations_are_valid
+     Summary [   0.13s] 3 tests run: 3 passed, 473 skipped
 ```
 
 The scanner parses single citations (`CR 605.1a`), comma- and slash-separated

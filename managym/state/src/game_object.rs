@@ -604,7 +604,8 @@ pub enum Target {
     /// An activated or triggered ability on the stack, by its stack object id.
     StackAbility(PublicId),
     GraveyardCard(#[serde(serialize_with = "exact")] ObjectId),
-    /// A card in exile, linked to the targeting ability's source (CR 607.2a).
+    /// A card in exile. Whether it must be linked to the targeting source
+    /// (CR 607.2a) is the targeting spec's `exiled_with_source` flag.
     ExiledCard(#[serde(serialize_with = "exact")] ObjectId),
 }
 
@@ -739,7 +740,7 @@ pub type Face = (CardDefId, Arc<PrintedCharacteristics>);
 pub struct TransformingFaces {
     pub front: Face,
     pub back: Face,
-    /// The back face is up (CR 712.8).
+    /// The back face is up (CR 712.6d).
     pub back_up: bool,
 }
 
@@ -775,7 +776,7 @@ impl TransformingFaces {
 pub struct ObjectForm {
     /// The object's own printing while it shows another face (a manifest's
     /// 2/2, a meld result, an entry copy, an inset spell, a modal back face),
-    /// restored by its next zone move (CR 400.7, 707.5, 708.9, 712.4c).
+    /// restored by its next zone move (CR 400.7, 707.5, 708.9, 713.8).
     backing: Option<Face>,
     /// A transforming object's raw faces. A double-faced card that has not
     /// transformed reads them from the catalog instead.
@@ -1054,11 +1055,11 @@ impl Object {
             if let Some(form) = self.form.as_deref_mut() {
                 if let Some((id, definition)) = form.backing.take() {
                     // An entry copy, meld or face-down form ends with its
-                    // appearance (CR 707.5, 708.9, 712.4c).
+                    // appearance (CR 707.5, 708.9, 713.8).
                     self.form = None;
                     self.show(id, definition);
                 } else if let Some(faces) = form.faces.as_ref().filter(|faces| faces.back_up) {
-                    // CR 712.8a. A token made as a copy keeps its inherent
+                    // CR 712.6a. A token made as a copy keeps its inherent
                     // copy exceptions on its front face, just as on a transform.
                     let front = faces.turned_over();
                     self.show_transforming_face(front);
@@ -1121,14 +1122,14 @@ impl Object {
             .map_or(0, |cost| cost.mana_value_at(x))
     }
 
-    /// Whether its back face is up (CR 712.8).
+    /// Whether its back face is up (CR 712.6d).
     pub fn is_transformed(&self) -> bool {
         self.form_faces().is_some_and(|faces| faces.back_up)
     }
 
     /// Show the up face of `faces`, applying the copy effect's exceptions
-    /// once to that raw face (CR 707.8a, 707.9b, 712.8). Whether the object
-    /// may transform at all is the caller's question (CR 712.9, 712.10).
+    /// once to that raw face (CR 707.8a, 707.9b, 712.6). Whether the object
+    /// may transform at all is the caller's question (CR 712.7).
     pub fn show_transforming_face(&mut self, faces: TransformingFaces) {
         let shown = (!self.copy_overrides_faces()).then(|| faces.shown().clone());
         self.form.get_or_insert_with(Default::default).faces = Some(faces);
@@ -1138,7 +1139,7 @@ impl Object {
         self.settle_form();
     }
 
-    /// Show a meld result (CR 712.4c), keeping the primary card's printing
+    /// Show a meld result (CR 713.5c), keeping the primary card's printing
     /// for its next zone move.
     pub fn show_melded(&mut self, id: CardDefId, definition: Arc<PrintedCharacteristics>) {
         self.show_over_backing(id, definition);

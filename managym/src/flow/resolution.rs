@@ -2583,7 +2583,7 @@ impl Game {
                         self.shuffle_library(owner);
                     }
                 }
-                // "Until this leaves the battlefield" (CR 603.6e pragmatics,
+                // "Until this leaves the battlefield" (CR 610.3 pragmatics,
                 // Banisher Priest ruling): the exact source must still be on
                 // the battlefield; a later incarnation of the same card does
                 // not keep the old link alive.
@@ -6280,7 +6280,7 @@ impl Game {
     }
 
     /// The object's mana value: a transformed permanent's front face
-    /// (CR 712.8e), a melded permanent's two cards together (CR 712.8g), 0
+    /// (CR 712.6d), a melded permanent's two cards together (CR 713.5c), 0
     /// face down (CR 708.2), and a spell on the stack counts its announced X
     /// (CR 202.3e). A departed appearance keeps its own mana value (CR 608.2h).
     pub(crate) fn object_mana_value(&self, object: ObjectId) -> u8 {

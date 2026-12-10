@@ -24,6 +24,15 @@ def anchor(n):
     return f'<span class="artanchor" id="q{n}"><b>Q:</b></span>'
 
 
+def test_rule_list_keeps_two_letter_subrules():
+    # 704.5 runs past z: speed's state-based action is 704.5aa.
+    source = (
+        "These rules are effective as of November 6, 2026.\n"
+        "704.5z A role rule.\n704.5aa A speed rule.\n"
+    )
+    assert census.parse_rules(source) == {"704.5z", "704.5aa"}
+
+
 def test_quiz_options_use_question_cards_but_not_answer_analogies():
     column = census.Column(4324, "2024-11-18", "Quiz")
     source = article(

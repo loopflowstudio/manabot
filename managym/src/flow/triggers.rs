@@ -999,7 +999,7 @@ impl Game {
         self.check_state_triggers();
     }
 
-    /// Offer an activation (CR 602.2i, 605.3b) to the abilities watching
+    /// Offer an activation (CR 602.2b, 605.3b) to the abilities watching
     /// for one. Mana abilities activate inside payments, so nothing is
     /// recorded while no ability could trigger, and whether the ability was an
     /// exhaust ability is read only then.

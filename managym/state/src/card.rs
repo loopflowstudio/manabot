@@ -1362,7 +1362,7 @@ pub enum ReplacementEffect {
     /// "As this creature transforms into [this face], ..." (CR 614.1c): part
     /// of the transform of a permanent already on the battlefield, read from
     /// the face it turns to. Nothing uses the stack, and a permanent entering
-    /// transformed has not transformed (CR 712.14a).
+    /// transformed has not transformed (CR 712.11a).
     AsTransforms(TransformAction),
     /// Life gained becomes `gained * multiplier + additional` (CR 614.1a).
     ModifyLifeGain {
@@ -1386,7 +1386,7 @@ pub enum ReplacementEffect {
     SkipExtraTurn {
         who: super::ability::Actor,
     },
-    /// Matching permanents enter the battlefield untapped (CR 614.1c).
+    /// Matching permanents enter the battlefield untapped (CR 614.1d).
     EntersUntapped {
         on: EntryScope,
     },
@@ -1397,7 +1397,7 @@ pub enum ReplacementEffect {
         combat: Option<bool>,
         transform: DamageTransform,
     },
-    /// Matching permanents enter the battlefield tapped (CR 614.1c): `on`
+    /// Matching permanents enter the battlefield tapped (CR 614.1c, 614.1d): `on`
     /// names this object (own entry) or a scope a battlefield source applies
     /// (CR 614.12).
     EntersTapped {
@@ -2941,7 +2941,7 @@ pub enum StaticAbility {
     /// Printed foretell (CR 702.143): during its owner's turn it may be exiled
     /// face down from hand for {2}, then cast on a later turn for this cost.
     Foretell(ManaCost),
-    /// "Skip your [step]" (CR 614.10, 500.10): the controller's turns pass
+    /// "Skip your [step]" (CR 614.10, 500.11): the controller's turns pass
     /// over that step entirely, with no turn-based actions, triggers or
     /// priority in it.
     SkipStep(crate::ability::TurnStep),
@@ -3651,7 +3651,7 @@ pub struct PrintedCharacteristics {
     pub inset: Option<InsetSpell>,
     /// Immutable printed text shared by this face and its observation rows.
     pub text_box: Arc<str>,
-    /// The other catalog face can be cast in its own right (CR 712.11).
+    /// The other catalog face can be cast in its own right (CR 712.8b).
     pub modal_back: bool,
 }
 
@@ -4140,7 +4140,7 @@ impl PrintedCharacteristics {
         effect_target_requirements(&self.spell_effects)
     }
 
-    /// A Saga (CR 714.1): an enchantment with the Saga subtype.
+    /// A Saga (CR 715.1): an enchantment with the Saga subtype.
     pub fn is_saga(&self) -> bool {
         self.types.is_enchantment() && self.subtypes.iter().any(|subtype| subtype == "Saga")
     }
@@ -4264,7 +4264,7 @@ impl PrintedCharacteristics {
             .filter_map(StaticAbility::play_permission)
     }
 
-    /// The front-face permission to cast the back face (CR 712.11): a modal
+    /// The front-face permission to cast the back face (CR 712.8a, 712.8b): a modal
     /// back face, or a transforming back face cast with disturb.
     pub fn casts_back_face(&self) -> bool {
         self.modal_back
