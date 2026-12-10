@@ -151,6 +151,7 @@ class Continuation(CaptureModel):
     mana_progress: ManaProgressView | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    life_cost: int | None = Field(default=None, exclude_if=lambda value: value is None)
     chosen_mode: int | None
     pending: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
     # `source` is a spell or activated ability being announced: on the stack by

@@ -1486,9 +1486,11 @@ class _Renderer:
     def _shared_effect_lines(self) -> list[str]:
         lines: list[str] = []
         for index, record in enumerate(self.state.shared_effects or [], 1):
+            # A source that left the public board joins to nothing; the effect
+            # still names its definition.
             source = (
                 f"; exact source {self._effect_object(record.source)}"
-                if record.source is not None
+                if record.source is not None and record.source.object_id is not None
                 else ""
             )
             members = ", ".join(
