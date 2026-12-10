@@ -1,0 +1,21 @@
+[
+  {
+    "key": "apc.phyrexian_arena",
+    "scryfall_id": "84e19975-e3e1-453b-b902-a1b1fc1d8504",
+    "name": "Phyrexian Arena",
+    "mana_cost": "{1}{B}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {"effect": "LoseLife", "player": "You", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, you draw a card and lose 1 life."
+  }
+]

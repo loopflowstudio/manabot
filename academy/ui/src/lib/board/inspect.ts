@@ -21,7 +21,9 @@ export interface PtProvenance {
 
 const DURATIONS: Record<string, string> = {
   EndOfTurn: 'until end of turn',
+  EndOfCombat: 'until end of combat',
   UntilYourNextTurn: 'until your next turn',
+  YourNextUntapStep: 'through its exerter\'s next untap step',
   WhileYouControlSource: 'while its source is controlled',
   WhileSourceOnBattlefield: 'while its source remains on the battlefield',
 };

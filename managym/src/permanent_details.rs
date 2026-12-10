@@ -33,6 +33,7 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
             )
         }
         PaymentCost::Reveal(_) => "Reveal a card".into(),
+        PaymentCost::ExileFromHand(_) => "Exile a card from your hand".into(),
         PaymentCost::Discard | PaymentCost::DiscardMatching(_) => "Discard a card".into(),
         PaymentCost::Waterbend { .. } => {
             format!("Waterbend {}", cost.waterbend_symbols().unwrap_or_default())
@@ -54,6 +55,8 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
                 ", "
             }),
         PaymentCost::Sacrifice(cost) => format!("Sacrifice {} permanents", cost.count),
+        PaymentCost::SacrificeX(_) => "Sacrifice X permanents".into(),
+        PaymentCost::ExileFromGraveyardX { .. } => "Exile X cards from your graveyard".into(),
         PaymentCost::ReturnToHand(cost) => format!("Return {} permanents to hand", cost.count),
         PaymentCost::RemoveCounters { count, kind, .. } => format!(
             "Remove {count} {} counters",
@@ -70,13 +73,16 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
             crate::agent::ability_description::paid_object_verb(*how),
             crate::agent::ability_description::paid_object_name(what)
         ),
-        PaymentCost::Behold(predicate) => format!(
-            "Behold {}",
-            crate::agent::ability_description::predicate_description(predicate, "a card")
-        ),
+        PaymentCost::Behold {
+            predicate,
+            count,
+            exile,
+        } => crate::agent::ability_description::behold_description(predicate, *count, *exile),
+        PaymentCost::Blight(count) => format!("Blight {count}"),
         PaymentCost::Tap(cost, _) => format!(
-            "Tap {} untapped {}",
+            "Tap {} {}untapped {}",
             cost.count,
+            if cost.another { "other " } else { "" },
             crate::agent::ability_description::predicate_description(&cost.predicate, "permanents")
         ),
         PaymentCost::TapPower { power, .. } => {
@@ -134,6 +140,7 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
             }
         }
         [Effect::CounterUnlessPays {
+            what: crate::state::ability::ObjectSelector::Triggering,
             x: None,
             cost,
             exile_if: None,

@@ -58,6 +58,7 @@ coverage!(PLAYER, PlayerData {
     combat_damage_sources => Term(TextTerm::CombatDamageSource),
     no_maximum_hand_size => EffectNode,
     enduring_story => Term(TextTerm::EnduringStory),
+    speed => Term(TextTerm::Speed),
     hexproof => Derived("effect nodes and player static rules in definitions"),
     known_hand => Node,
     known_library => Node,
@@ -105,6 +106,10 @@ coverage!(PERMANENT, PermanentData {
     dealt_combat_damage => Term(TextTerm::DealtCombatDamage),
     exhausted_abilities => Column("exhausted_abilities"),
     power_up_activations => Term(TextTerm::PowerUpActivations),
+    phased_out => Term(TextTerm::PhasedOut),
+    designations => Derived("one flag word per Designation"),
+    class_level => Term(TextTerm::ClassLevel),
+    chosen_modes => Term(TextTerm::ChosenMode),
     once_each_turn_used => Derived("UsedAbility and AbilityTriggered programs"),
     loyalty_activated_this_turn => Term(TextTerm::LoyaltyActivatedThisTurn),
     granted_firebending => Term(TextTerm::GrantedFirebending),
@@ -127,10 +132,12 @@ coverage!(PERMANENT, PermanentData {
     crewed_vehicles => Edge(EdgeKind::Answers),
     chosen_permanents => Edge(EdgeKind::Answers),
     ability_resolutions => Term(TextTerm::AbilityResolved),
+    activation_resolutions => Term(TextTerm::AbilityResolved),
     dealt_damage_this_turn => Term(TextTerm::DealtDamageThisTurn),
     entered_this_turn => Term(TextTerm::EnteredThisTurn),
     attacked_this_turn => Term(TextTerm::AttackedThisTurn),
     kicked => Column("kicked"),
+    cast_with => Term(TextTerm::CastWith),
     effects => EffectNode,
     timestamp => Omitted("layered characteristics already resolve timestamp order"),
     copy => EffectNode,
@@ -188,6 +195,7 @@ coverage!(STACK_OBJECT, StackObjectData {
     x => Column("x"),
     granted_keywords => Term(TextTerm::EffectiveCharacteristics),
     kicked => Column("kicked"),
+    cast_with => Term(TextTerm::CastWith),
     sneak_defender => Edge(EdgeKind::Attacks),
     from_prepared => Column("from_prepared"),
     flashback => Program,
@@ -274,7 +282,7 @@ fn every_object_history_bit_maps_to_a_scene_fact() {
         state::{ability::HistoryTurn, card::Keyword},
     };
 
-    let mut covered = 0;
+    let mut covered = HistoryReads::EMPTY;
     for &(name, bit) in HistoryReads::OBJECT_FACTS {
         use TextTerm::*;
         let words = match bit {
@@ -313,11 +321,14 @@ fn every_object_history_bit_maps_to_a_scene_fact() {
             .unwrap(),
             _ => panic!("unmapped object history bit {name}"),
         };
-        assert!(bit.is_power_of_two() && covered & bit == 0, "{name}");
+        assert!(!covered.reads(bit), "{name}");
         assert!(!words.is_empty(), "{name}");
         admit_words(words).unwrap_or_else(|error| panic!("{name}: {error}"));
-        covered |= bit;
+        covered = covered.union(bit);
     }
     assert_eq!(covered, HistoryReads::OBJECT_MASK);
-    assert!(covered < (1 << PlayerHistoryFact::offset(HistoryTurn::ThisTurn)));
+    assert_eq!(
+        HistoryReads::OBJECT_COUNT,
+        PlayerHistoryFact::offset(HistoryTurn::ThisTurn) as usize
+    );
 }

@@ -25,6 +25,7 @@ pub mod cr_613_continuous_effects;
 pub mod cr_614_replacement;
 mod cr_700_general;
 pub mod cr_702_keywords;
+mod cr_702_speed;
 pub mod cr_704_sba;
 mod cr_707_copying;
 pub mod cr_712_modal_faces;

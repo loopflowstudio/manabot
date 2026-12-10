@@ -112,8 +112,8 @@ pub fn cast_targets(game: &crate::Game) -> Vec<crate::agent::action::Action> {
     let requirement = &requirements[targeting.targets.clause];
     assert_eq!(
         (
-            requirement.min_for(i32::from(targeting.cast.x), targeting.cast.marks_kicked()),
-            requirement.max_for(i32::from(targeting.cast.x), targeting.cast.marks_kicked()),
+            requirement.min_for(i32::from(targeting.cast.x), targeting.cast.kicked),
+            requirement.max_for(i32::from(targeting.cast.x), targeting.cast.kicked),
         ),
         (1, 1)
     );
@@ -146,6 +146,6 @@ pub fn characteristics(game: &crate::Game) -> usize {
 /// One controlled event, using the ordinary indexed matcher. The caller forks
 /// first: this intentionally leaves the resulting triggers pending.
 pub fn triggers(game: &mut crate::Game, event: crate::flow::event::GameEvent) {
-    game.state.pending_events.push(event);
+    game.state.pending_events_mut().push(event);
     game.process_game_events();
 }

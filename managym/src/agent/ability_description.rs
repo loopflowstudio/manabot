@@ -20,7 +20,7 @@ use crate::state::{
     },
     card::{
         CardType, DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords, Redirect,
-        ReplacementEffect, Restriction, StaticAbility,
+        ReplacementEffect, Restriction, StaticAbility, StaticRestriction, StaticScope,
     },
     cost_modification::{CastOrigin, CostChange, CostModification, CostSubject, ManaAmount},
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
@@ -33,22 +33,42 @@ use crate::state::{
 
 /// Bindings available when describing a particular occurrence of a trigger.
 #[derive(Clone, Copy)]
-struct TriggerText {
+struct TriggerText<'a> {
     noun: &'static str,
     amount: i32,
     x: Option<(&'static str, i32)>,
     /// Bit `n` set: target clause `n` may choose more than one player, so
     /// `PlayerSelector::TargetClause(n)` reads "each target player".
     multi_player_clauses: u64,
+    /// The spec a back-reference such as `ObjectSelector::Target(None)` reads.
+    active_target: Option<&'a TargetSpec>,
 }
 
-impl TriggerText {
+impl TriggerText<'_> {
     fn symbolic(noun: &'static str) -> Self {
         Self {
             noun,
             amount: 0,
             x: None,
             multi_player_clauses: 0,
+            active_target: None,
+        }
+    }
+
+    /// "target creature", whether this use declares it or refers back to it.
+    fn chosen(self, declared: &Option<Box<TargetSpec>>) -> Option<String> {
+        declared
+            .as_deref()
+            .or(self.active_target)
+            .map(target_description)
+    }
+
+    /// The symbolic context for an instruction's amount, which reads the
+    /// enclosing targeting clause and nothing else of the trigger.
+    fn targeting_only(self) -> Self {
+        TriggerText {
+            active_target: self.active_target,
+            ..TriggerText::symbolic("permanent")
         }
     }
 }
@@ -59,8 +79,10 @@ pub(crate) fn pending_trigger_description(
 ) -> Option<String> {
     let chosen = trigger.modes_chosen || !trigger.chosen_modes.is_empty();
     Some(trigger_description(
-        game.pending_trigger_face(trigger)?,
-        game.unnamed_label(trigger.source_object()),
+        game.pending_trigger_face(trigger),
+        trigger
+            .source_object()
+            .map_or("Player", |source| game.unnamed_label(source)),
         game.pending_trigger_rule(trigger)?,
         chosen.then_some(trigger.chosen_modes.as_slice()),
         trigger.x,
@@ -74,7 +96,9 @@ pub(super) fn stacked_trigger_description(
 ) -> String {
     trigger_description(
         crate::flow::resolution::stacked_trigger_face(trigger),
-        game.unnamed_label(trigger.source_object()),
+        trigger
+            .source_object()
+            .map_or("Player", |source| game.unnamed_label(source)),
         crate::flow::resolution::stacked_trigger_rule(trigger),
         Some(&trigger.chosen_modes),
         trigger.x,
@@ -86,21 +110,22 @@ pub(super) fn stacked_trigger_description(
 /// one (`bound_x`). A trigger announces no X (CR 107.3); an entering
 /// permanent's own trigger reads its spell's X (CR 107.3m).
 fn trigger_description(
-    object: &crate::state::card::PrintedCharacteristics,
+    object: Option<&crate::state::card::PrintedCharacteristics>,
     unnamed: &str,
     rule: TriggerRule<'_>,
     chosen_modes: Option<&[usize]>,
     x: i32,
     triggering_amount: i32,
 ) -> String {
-    let name = if object.name.is_empty() {
-        unnamed
-    } else {
-        &object.name
+    let name = match object {
+        Some(object) if !object.name.is_empty() => &object.name,
+        _ => unnamed,
     };
     let (event, triggering) = match rule.event {
         TriggerEvent::Condition(condition) => {
-            let attached = if object.subtypes.iter().any(|subtype| subtype == "Equipment") {
+            let attached = if object
+                .is_some_and(|object| object.subtypes.iter().any(|subtype| subtype == "Equipment"))
+            {
                 "equipped creature"
             } else {
                 "enchanted creature"
@@ -112,6 +137,7 @@ fn trigger_description(
                     amount: triggering_amount,
                     x: bound_x(condition).map(|label| (label, x)),
                     multi_player_clauses: 0,
+                    active_target: None,
                 },
             )
         }
@@ -122,6 +148,7 @@ fn trigger_description(
                 amount: triggering_amount,
                 x: Some(("that many", x)),
                 multi_player_clauses: 0,
+                active_target: None,
             },
         ),
     };
@@ -240,6 +267,12 @@ fn triggering_noun(condition: &TriggerCondition) -> &'static str {
         | TriggerCondition::SpellTargetsOnlyThis { .. } => "spell",
         TriggerCondition::PutIntoGraveyard { .. } => "card",
         TriggerCondition::AnyOf(_) => "object",
+        TriggerCondition::BecomesTargeted { spell: Some(_), .. } => "spell",
+        TriggerCondition::BecomesTargeted {
+            abilities_only: true,
+            ..
+        } => "ability",
+        TriggerCondition::BecomesTargeted { .. } => "spell or ability",
         _ => "permanent",
     }
 }
@@ -359,8 +392,17 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 side(to)
             )
         }
-        TriggerCondition::Crews { subject } => {
-            format!("Whenever {} crews a Vehicle", subject_description(subject, attached))
+        TriggerCondition::CrewsOrSaddles {
+            subject,
+            crew,
+            saddle,
+        } => {
+            let subject = subject_description(subject, attached);
+            match (crew, saddle) {
+                (true, true) => format!("Whenever {subject} saddles a Mount or crews a Vehicle"),
+                (false, true) => format!("Whenever {subject} saddles a Mount"),
+                _ => format!("Whenever {subject} crews a Vehicle"),
+            }
         }
         TriggerCondition::Blocks { subject, attacker } => {
             let subject = subject_description(subject, attached);
@@ -502,9 +544,20 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             kind.map_or_else(String::new, |kind| format!("{} ", counter_description(kind))),
             subject_description(subject, attached)
         ),
-        TriggerCondition::ActivatesAbility { who, source } => format!(
-            "Whenever {} an ability of {}",
+        TriggerCondition::ActivatesAbility {
+            who,
+            source,
+            exhaust_only,
+            nonmana_only,
+        } => format!(
+            "Whenever {} {} of {}",
             actor_does(*who, "activate", "activates"),
+            match (*exhaust_only, *nonmana_only) {
+                (true, true) => "an exhaust ability that isn't a mana ability",
+                (true, false) => "an exhaust ability",
+                (false, true) => "an ability that isn't a mana ability",
+                (false, false) => "an ability",
+            },
             with_indefinite_article(&predicate_description(source, "permanent"))
         ),
         TriggerCondition::Casts {
@@ -1068,10 +1121,12 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             )
         }
         Condition::HasEnduringStory => "you have an enduring story".into(),
+        Condition::HasMaxSpeed => "your speed is 4".into(),
         Condition::DayNight(DayNight::Day) => "it's day".into(),
         Condition::DayNight(DayNight::Night) => "it's night".into(),
         Condition::Always => "always".into(),
         Condition::DuringCombat => "during combat".into(),
+        Condition::DuringMainPhase => "during a main phase".into(),
         Condition::FirstOfTurn(TurnOccurrence::CombatPhase) => {
             "it's the first combat phase of the turn".into()
         }
@@ -1105,6 +1160,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         ),
         Condition::AttackedThisTurn(predicate) => format!(
             "you attacked with {} this turn",
+            with_indefinite_article(&predicate_description(predicate, "creature"))
+        ),
+        Condition::AttackedThisCombat(predicate) => format!(
+            "{} attacked this combat",
             with_indefinite_article(&predicate_description(predicate, "creature"))
         ),
         Condition::BentAllFourThisTurn => {
@@ -1242,7 +1301,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             condition => format!("not ({})", condition_text_in(triggering, condition)),
         },
         Condition::Kicked => "it was kicked".into(),
-        Condition::PaidToward(Toward::WebSlinging) => "it was cast using web-slinging".into(),
+        Condition::PaidToward(Toward::Alternative) => {
+            "it was cast using an alternative cost's payment".into()
+        }
         Condition::PaidToward(toward) => {
             format!("it paid a {} cost", format!("{toward:?}").to_lowercase())
         }
@@ -1388,7 +1449,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         source_relation,
         named,
         keyword,
-        no_counters,
+        counters,
         in_combat,
         attacking_alone,
         token,
@@ -1593,8 +1654,14 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     if let Some(n) = min_mana_value {
         terms.push(format!("with mana value at least {n}"));
     }
-    if *no_counters {
-        terms.push("with no counters on it".into());
+    match counters {
+        crate::state::predicate::CounterPresence::Unconstrained => {}
+        crate::state::predicate::CounterPresence::Absent => {
+            terms.push("with no counters on it".into())
+        }
+        crate::state::predicate::CounterPresence::Present => {
+            terms.push("with one or more counters on it".into())
+        }
     }
     if let Some(kind) = with_counter {
         terms.push(format!(
@@ -1731,6 +1798,7 @@ fn bounded_return_description(
         exact_mana_value: None,
         together: None,
         max_x: false,
+        max_value: None,
         up_to_if_kicked: None,
         total_mana_value_at_most: None,
         opponent_chooses: false,
@@ -1762,7 +1830,9 @@ fn bounded_return_description(
     if !entry_modifications.is_empty() {
         return None;
     }
-    if moved != spec || !spec.accepts_zone(ZoneType::Graveyard) {
+    if moved.as_deref().is_some_and(|moved| moved != spec)
+        || !spec.accepts_zone(ZoneType::Graveyard)
+    {
         return None;
     }
     let another = if *another { "another " } else { "" };
@@ -1909,6 +1979,15 @@ fn zone_phrase(zone: ZoneType) -> &'static str {
     }
 }
 
+/// "you" -> "your"; any other noun phrase takes 's.
+fn possessive(noun: &str) -> String {
+    if noun == "you" {
+        "your".into()
+    } else {
+        format!("{noun}'s")
+    }
+}
+
 fn player_description(triggering: TriggerText, player: &PlayerSelector) -> String {
     match player {
         PlayerSelector::You => "you".into(),
@@ -1927,7 +2006,9 @@ fn player_description(triggering: TriggerText, player: &PlayerSelector) -> Strin
             "each target player".into()
         }
         PlayerSelector::TargetClause(_) => "target player".into(),
-        PlayerSelector::Target(target) => target_description(target),
+        PlayerSelector::Target(target) => triggering
+            .chosen(target)
+            .unwrap_or_else(|| "target player".into()),
         PlayerSelector::Owner => "its owner".into(),
         PlayerSelector::EnchantedPlayer => "enchanted player".into(),
         PlayerSelector::SourceOwner => "this object's owner".into(),
@@ -1966,17 +2047,26 @@ fn describe_selector(
         ObjectSelector::ClauseTarget(index) => format!("the targets of clause {}", index + 1),
         ObjectSelector::This => "this".into(),
         ObjectSelector::Affected => "the affected object".into(),
-        ObjectSelector::Target(target) => target_description(target),
-        ObjectSelector::Targets(target) => format!("each chosen {}", target_description(target)),
-        ObjectSelector::TargetAndSameName(target) => {
-            let (noun, that) = if target.permanent_clause().is_some() {
+        ObjectSelector::Target(target) => triggering
+            .chosen(target)
+            .unwrap_or_else(|| "that target".into()),
+        ObjectSelector::Targets => format!(
+            "each chosen {}",
+            triggering
+                .active_target
+                .map_or_else(|| "target".into(), target_description)
+        ),
+        ObjectSelector::TargetAndSameName(declared) => {
+            let target = declared.as_deref().or(triggering.active_target);
+            let permanent = target.is_some_and(|spec| spec.permanent_clause().is_some());
+            let (noun, that) = if permanent {
                 ("permanents", "permanent")
             } else {
                 ("cards", "card")
             };
             format!(
                 "{} and all other {noun} with the same name as that {that}",
-                target_description(target)
+                target.map_or_else(|| "that target".into(), target_description)
             )
         }
         ObjectSelector::Triggering => format!("that {}", triggering.noun),
@@ -2003,12 +2093,15 @@ fn describe_selector(
         ObjectSelector::Selected => "the selected cards".into(),
         ObjectSelector::Unselected => "the unselected cards".into(),
         ObjectSelector::LibraryTop(count) => {
-            format!("the top {} cards of your library", describe_value(count))
+            format!(
+                "the top {} cards of your library",
+                value_description(triggering.targeting_only(), count)
+            )
         }
         ObjectSelector::LibraryTopOf { player, count } => format!(
-            "the top {} cards of {}'s library",
-            describe_value(count),
-            player_description(triggering, player)
+            "the top {} cards of {} library",
+            value_description(triggering.targeting_only(), count),
+            possessive(&player_description(triggering, player))
         ),
         ObjectSelector::Paid(how) => {
             format!("the permanent {} to pay", format!("{how:?}").to_lowercase())
@@ -2024,14 +2117,9 @@ fn describe_selector(
             format!("cards in your {}", format!("{zone:?}").to_lowercase())
         }
         ObjectSelector::Zone(zone) => format!("your {}", format!("{zone:?}").to_lowercase()),
-        ObjectSelector::TargetPlayersZone { spec, zone } => format!(
-            "{}'s {}",
-            target_description(spec),
-            format!("{zone:?}").to_lowercase()
-        ),
-        ObjectSelector::ClausePlayersZone { clause, zone } => format!(
-            "clause {}'s player's {}",
-            clause + 1,
+        ObjectSelector::ZoneOf { player, zone } => format!(
+            "{} {}",
+            possessive(&player_description(triggering, player)),
             format!("{zone:?}").to_lowercase()
         ),
         ObjectSelector::Union(members) => members
@@ -2236,6 +2324,14 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         EffectValue::SharedCardTypesWithExiledWithSource => {
             "the number of card types it shares with cards exiled with this".into()
         }
+        EffectValue::DistinctPermanentNames(predicate) => format!(
+            "the number of differently named {} you control",
+            predicate_description(predicate, "permanents"),
+        ),
+        EffectValue::PermanentsEnteredThisTurn(predicate) => format!(
+            "the number of {} that entered the battlefield under your control this turn",
+            predicate_description(predicate, "permanents"),
+        ),
         EffectValue::ChosenNumber => "the chosen number".into(),
         EffectValue::GraveyardsAtLeast { cards } => {
             format!("the number of graveyards with {cards} or more cards in them")
@@ -2559,9 +2655,13 @@ fn player_value_description(
     match quantity {
         PlayerQuantity::LifeTotal => format!("{} life total", possessive()),
         PlayerQuantity::StartingLife => format!("{} starting life total", possessive()),
+        PlayerQuantity::Speed => format!("{} speed", possessive()),
         PlayerQuantity::CardsInHand => format!("the number of cards in {} hand", possessive()),
         PlayerQuantity::CardsInLibrary => {
             format!("the number of cards in {} library", possessive())
+        }
+        PlayerQuantity::CardsInGraveyard => {
+            format!("the number of cards in {} graveyard", possessive())
         }
         PlayerQuantity::TurnsTaken => format!("the number of turns {player} has taken"),
         PlayerQuantity::CreaturesAttackedThisTurn if *who == PlayerSelector::You => {
@@ -2664,7 +2764,7 @@ fn describe_mana_classes(mana: &Mana, text: &mut String) {
     }
 }
 
-fn payment_description(cost: &PaymentCost) -> String {
+pub(crate) fn payment_description(cost: &PaymentCost) -> String {
     match cost {
         PaymentCost::Mana(cost) => cost_description(cost),
         PaymentCost::Waterbend { generic, x: 0 } => format!("waterbend {generic}"),
@@ -2692,6 +2792,10 @@ fn payment_description(cost: &PaymentCost) -> String {
         PaymentCost::Reveal(predicate) => {
             format!("Reveal {}", predicate_description(predicate, "card"))
         }
+        PaymentCost::ExileFromHand(predicate) => format!(
+            "exiling {} from your hand",
+            with_indefinite_article(&predicate_description(predicate, "card"))
+        ),
         PaymentCost::DiscardMatching(predicate) => {
             format!(
                 "discarding {}",
@@ -2710,6 +2814,14 @@ fn payment_description(cost: &PaymentCost) -> String {
                 ", "
             }),
         PaymentCost::Sacrifice(cost) => format!("{} sacrificed permanents", cost.count),
+        PaymentCost::SacrificeX(cost) => format!(
+            "X sacrificed {}",
+            predicate_description(&cost.predicate, "permanents")
+        ),
+        PaymentCost::ExileFromGraveyardX { predicate } => format!(
+            "X {} exiled from your graveyard",
+            predicate_description(predicate, "cards")
+        ),
         PaymentCost::ReturnToHand(cost) => format!("{} permanents returned to hand", cost.count),
         PaymentCost::RemoveCounters { kind, count, .. } => {
             format!(
@@ -2724,10 +2836,17 @@ fn payment_description(cost: &PaymentCost) -> String {
         PaymentCost::Object { what, how } => {
             format!("{} {}", paid_object_verb(*how), paid_object_name(what))
         }
-        PaymentCost::Behold(predicate) => {
-            format!("behold {}", predicate_description(predicate, "a card"))
-        }
-        PaymentCost::Tap(cost, _) => format!("{} tapped permanents", cost.count),
+        PaymentCost::Behold {
+            predicate,
+            count,
+            exile,
+        } => behold_description(predicate, *count, *exile).to_lowercase(),
+        PaymentCost::Blight(count) => format!("blight {count}"),
+        PaymentCost::Tap(cost, _) => format!(
+            "{} {}tapped permanents",
+            cost.count,
+            if cost.another { "other " } else { "" }
+        ),
         PaymentCost::TapPower { power, .. } => format!("tapped creatures with power {power}"),
         PaymentCost::AddCounters { kind, count } => {
             format!("{count} added {} counters", counter_description(*kind))
@@ -2748,6 +2867,8 @@ pub(crate) fn paid_object_verb(how: How) -> &'static str {
         How::Discarded => "Discard",
         How::Returned => "Return to hand",
         How::Beheld => "Behold",
+        How::Blighted => "Blight",
+        How::Exerted => "Exert",
     }
 }
 
@@ -2825,6 +2946,16 @@ pub(crate) fn effects_description(effects: &[Effect]) -> String {
     effects_description_in(TriggerText::symbolic("permanent"), effects)
 }
 
+/// [`effects_description`] for instructions cut out of a program whose
+/// targeting clause, declared outside them, chose `target`.
+pub(crate) fn effects_description_for(target: Option<&TargetSpec>, effects: &[Effect]) -> String {
+    let triggering = TriggerText {
+        active_target: target,
+        ..TriggerText::symbolic("permanent")
+    };
+    effects_description_in(triggering, effects)
+}
+
 /// Effect text whose `ObjectSelector::Triggering` reads "that [triggering]"
 /// (see [`triggering_noun`]).
 fn effects_description_in(triggering: TriggerText, effects: &[Effect]) -> String {
@@ -2861,15 +2992,23 @@ fn effects_description_in(triggering: TriggerText, effects: &[Effect]) -> String
 }
 
 /// A list that declares target clauses numbers them in order; nested lists
-/// keep the enclosing numbering.
-fn with_target_clauses(triggering: TriggerText, effects: &[Effect]) -> TriggerText {
+/// keep the enclosing numbering. A list that declares no target of its own
+/// reads the enclosing one.
+fn with_target_clauses<'a>(triggering: TriggerText<'a>, effects: &'a [Effect]) -> TriggerText<'a> {
     let mut clauses = effects.iter().filter_map(|effect| match effect {
         Effect::TargetClause { requirement, .. } => Some(requirement),
         _ => None,
     });
     let Some(first) = clauses.next() else {
-        return triggering;
+        return TriggerText {
+            active_target: effects
+                .iter()
+                .find_map(Effect::declared_target)
+                .or(triggering.active_target),
+            ..triggering
+        };
     };
+    let active_target = Some(&first.spec);
     let multi_player_clauses = std::iter::once(first)
         .chain(clauses)
         .take(64)
@@ -2880,6 +3019,7 @@ fn with_target_clauses(triggering: TriggerText, effects: &[Effect]) -> TriggerTe
         .fold(0, |mask, (index, _)| mask | 1 << index);
     TriggerText {
         multi_player_clauses,
+        active_target,
         ..triggering
     }
 }
@@ -2932,7 +3072,7 @@ fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> Stri
         ),
         CastFrom::LibraryTop => ("Look at the top card of your library. ".into(), "it".into()),
         CastFrom::LookLibraryTop(count) => (
-            format!("Look at the top {} cards of your library. ", describe_value(count)),
+            format!("Look at the top {} cards of your library. ", value_description(triggering.targeting_only(), count)),
             format!("a {spell} from among them"),
         ),
         CastFrom::EachLibraryTop => ("Exile the top card of each library. ".into(), "a spell from among those cards".into()),
@@ -3024,7 +3164,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Connive { what } => format!("{} connives", selector_description(triggering, what)),
         Train => "Put a +1/+1 counter on this creature (training)".into(),
         PutCountersFrom { from, on } => format!("Put the counters of {} on {}", selector_description(triggering, from), selector_description(triggering, on)),
-        MoveCounters { from, to, kind, count } => format!("Move {} {} counters from {} onto {}", describe_value(count), counter_description(*kind), selector_description(triggering, from), selector_description(triggering, to)),
+        MoveCounters { from, to, kind, count } => format!("Move {} {} counters from {} onto {}", value_description(triggering.targeting_only(), count), counter_description(*kind), selector_description(triggering, from), selector_description(triggering, to)),
         Sacrifice { who, what, optional, exploit } => match who {
             PlayerSelector::You => format!("{}{}acrifice {}", if *exploit { "Exploit: " } else { "" }, if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),
             _ => format!("{} sacrifices {} they control", player_description(triggering, who), selector_description(triggering, what)),
@@ -3051,6 +3191,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         SetClassLevel(level) => format!("Level {level}"),
         Suspect { what } => format!("Suspect {}", selector_description(triggering, what)),
         Harness { what } => format!("Harness {}", selector_description(triggering, what)),
+        PhaseOut { what } => format!("Phase out {}", selector_description(triggering, what)),
         Tap { what } => format!("Tap {}", selector_description(triggering, what)),
         Unattach { what } => format!("Unattach {}", selector_description(triggering, what)),
         Untap { what } => format!("Untap {}", selector_description(triggering, what)),
@@ -3059,7 +3200,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         RemoveCounters { count, optional, chosen: None, from } => format!(
             "Remove {}{} counters from {}",
             if *optional { "up to " } else { "" },
-            describe_value(count),
+            value_description(triggering.targeting_only(), count),
             selector_description(triggering, from)
         ),
         RemoveCounters { chosen: Some(kind), from, .. } => format!("Remove a {} counter from {}", counter_description(*kind), selector_description(triggering, from)),
@@ -3068,29 +3209,29 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             let cost = payment_description(cost);
             format!("You may pay {cost}. If paid: {}. Otherwise: {}", effects_description_in(triggering, if_paid), effects_description_in(triggering, if_declined))
         },
-        GivePlayerCounters {player, kind, count} => format!("Give {} {count} {} counters", player_description(triggering, player), kind.name()),
         ExchangeLifeTotals { with } => format!("Exchange life totals with {}",player_description(triggering, with)),
         RevealTopCrossLoseLife { players } => format!("{} each reveal the top card of their library, then each loses life equal to the mana value of the card the other revealed", player_description(triggering, players)),
         DrainLife { amount } => format!("Each opponent loses {0} life and you gain {0} life",value_description(triggering, amount)),
-        MillCards { count, player: Some(player), .. } => format!("{} mills {} cards", player_description(triggering, player), describe_value(count)),
-        MillCards { count, target: None, .. } => format!("Mill {} cards", describe_value(count)),
-        MillCards { count, target: Some(target), .. } => format!("{} mills {} cards", target_description(target), describe_value(count)),
+        MillCards { count, player: PlayerSelector::You } => format!("Mill {} cards", value_description(triggering, count)),
+        MillCards { count, player } => format!("{} mills {} cards", player_description(triggering, player), value_description(triggering, count)),
         MillUntil { player, predicate } => format!("{} reveals cards from the top of their library until they reveal {}, then puts those cards into their graveyard", player_description(triggering, player), predicate_description(predicate, "card")),
-        SelectCards { from: from @ (ObjectSelector::Zone(ZoneType::Hand) | ObjectSelector::TargetPlayersZone { zone: ZoneType::Hand, .. }), predicate, max, random: true, effects, .. } if effects == &[Effect::move_to(ObjectSelector::Selected, ZoneType::Graveyard)] && *predicate == CardPredicate::default() => {
+        SelectCards { from: from @ (ObjectSelector::Zone(ZoneType::Hand) | ObjectSelector::ZoneOf { zone: ZoneType::Hand, .. }), predicate, max, random: true, effects, .. } if effects == &[Effect::move_to(ObjectSelector::Selected, ZoneType::Graveyard)] && *predicate == CardPredicate::default() => {
             let cards = match max {
                 EffectValue::Fixed(1) => "a card".to_string(),
                 max => format!("{} cards", value_description(triggering, max)),
             };
-            if let ObjectSelector::TargetPlayersZone { spec, .. } = from {
-                format!("{} discards {cards} at random", target_description(spec))
-            } else {
-                format!("Discard {cards} at random")
+            match from {
+                ObjectSelector::ZoneOf { player, .. } if *player != PlayerSelector::You => {
+                    format!("{} discards {cards} at random", player_description(triggering, player))
+                }
+                _ => format!("Discard {cards} at random"),
             }
         },
         SelectCards { from, predicate, max, random: true, effects, if_declined, .. } => format!("Choose {} {} at random from {}: {}. If none: {}", value_description(triggering, max), predicate_description(predicate, "cards"), selector_description(triggering, from), effects_description_in(triggering, effects), effects_description_in(triggering, if_declined)),
-        SelectCards { from, predicate, max_mana_value, max_total_mana_value, slots, min, max, distinct_names, effects, if_declined, .. } => {
+        SelectCards { from, predicate, max_mana_value, max_total_mana_value, exact_mana_value, slots, min, max, distinct_names, effects, if_declined, .. } => {
             let predicate_text = if slots.is_empty() { predicate_description(predicate, "cards") } else { slots.iter().map(|slot| predicate_description(slot, "card")).collect::<Vec<_>>().join(" and/or ") };
             let mv = max_mana_value.as_ref().map(|v| format!(" with mana value {} or less", value_description(triggering, v))).unwrap_or_default();
+            let mv = format!("{mv}{}", exact_mana_value.as_ref().map(|v| format!(" with mana value equal to {}", value_description(triggering, v))).unwrap_or_default());
             let mv = format!("{mv}{}", max_total_mana_value.as_ref().map(|v| format!(" with total mana value {} or less", value_description(triggering, v))).unwrap_or_default());
             let names = if *distinct_names { " with different names" } else { "" };
             format!("Choose {min}–{} {}{names}{mv} from {}: {}. If none chosen: {}", value_description(triggering, max), predicate_text, selector_description(triggering, from), effects_description_in(triggering, effects), effects_description_in(triggering, if_declined))
@@ -3098,6 +3239,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         TargetClause { requirement, effects } => bounded_return_description(triggering, requirement, effects).unwrap_or_else(|| {
             let count = if requirement.max_x {
                 format!("{}–X", requirement.min)
+            } else if let Some(bound) = &requirement.max_value {
+                format!("{}–{}", requirement.min, value_description(triggering, bound))
             } else if requirement.max == TargetRequirement::ANY_NUMBER {
                 if requirement.min == 0 {
                     "any number of".to_string()
@@ -3108,7 +3251,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 format!("{}–{}", requirement.min, requirement.max)
             };
             format!(
-                "Choose {count} {}{}{}{}{} for this clause: {}",
+                "Choose {count} {}{}{}{}{}{}",
                 target_description(&requirement.spec),
                 requirement.together.map_or("", together_description),
                 relation_description(requirement.relation),
@@ -3122,7 +3265,18 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                     .as_ref()
                     .map(|total| format!(" dividing {}", value_description(triggering, total)))
                     .unwrap_or_default(),
-                effects_description_in(triggering, effects)
+                if effects.is_empty() {
+                    String::new()
+                } else {
+                    let triggering = TriggerText {
+                        active_target: Some(&requirement.spec),
+                        ..triggering
+                    };
+                    format!(
+                        " for this clause: {}",
+                        effects_description_in(triggering, effects)
+                    )
+                }
             )
         }),
         ChooseValue { kind: crate::state::card::EntryChoiceKind::Number { min, max }, effects } => format!("Choose a number from {min} to {max}. {}", effects_description_in(triggering, effects)),
@@ -3135,7 +3289,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Discard { what: ObjectSelector::Players(PlayerSelector::You), count: EffectValue::Fixed(1) } => "Discard a card".into(),
         Discard { what: ObjectSelector::Selected, .. } => "Discard the chosen cards".into(),
         Discard { what, count: EffectValue::Fixed(1) } => format!("{} discards 1 card", selector_subject(triggering, what)),
-        Discard { what, count } => format!("{} discards {} cards", selector_subject(triggering, what), describe_value(count)),
+        Discard { what, count } => format!("{} discards {} cards", selector_subject(triggering, what), value_description(triggering.targeting_only(), count)),
         Destroy { what } => format!("Destroy {}",selector_description(triggering, what)),
         Airbend { what: what @ ObjectSelector::Each { clause, .. } } if clause.accepts_zone(ZoneType::Battlefield) => format!("Airbend {}. Their owners may cast them from exile for {{2}}", selector_description(triggering, what)),
         Airbend { what } => format!("Airbend {}. Its owner may cast it from exile for {{2}}",selector_description(triggering, what)),
@@ -3145,6 +3299,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 PlayDuration::ThroughYourNextTurn => "until the end of your next turn",
                 PlayDuration::UntilYourNextEndStep => "until your next end step",
                 PlayDuration::WhileInZone => "for as long as they remain exiled",
+                PlayDuration::WhileInExileAfterThisTurn => "on a later turn while they remain exiled",
                 PlayDuration::WhileControllingSource => "for as long as you control this",
                 PlayDuration::WhileSourceOnBattlefield => "for as long as this remains on the battlefield",
                 PlayDuration::WhileSourceFunctions => "for as long as this ability functions",
@@ -3197,18 +3352,18 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             selector_description(triggering, what),
             condition.as_ref().map(|condition| format!(" if {}", condition_text_in(triggering, condition))).unwrap_or_default()
         ),
-        ExileLinked { chooser, zone, predicate, up_to, terms, target, .. } => format!("{} {} {} {} from {}; {}", match chooser { LinkedChooser::Controller => "You exile", LinkedChooser::TargetPlayer => "That player exiles" }, if *up_to { "up to one" } else { "a" }, predicate_description(predicate, "card"), match zone { ZoneType::Battlefield => "they control", ZoneType::Hand => "they reveal from hand", _ => "" }, target_description(target), match &terms.cost { PlayCost::WaterbendManaValue => "for as long as you control this, you may cast it during your turn by waterbending {X}, where X is its mana value", _ if terms.flash => "during your turn, you may cast it as though it had flash, spending mana of any type", _ => "while this permanent’s controller meets its condition, they may cast it spending mana of any type" }),
+        ExileLinked { chooser, zone, predicate, up_to, terms, player, .. } => format!("{} {} {} {} from {}; {}", match chooser { LinkedChooser::Controller => "You exile", LinkedChooser::Owner => "That player exiles" }, if *up_to { "up to one" } else { "a" }, predicate_description(predicate, "card"), match zone { ZoneType::Battlefield => "they control", ZoneType::Hand => "they reveal from hand", _ => "" }, player_description(triggering, player), match &terms.cost { PlayCost::WaterbendManaValue => "for as long as you control this, you may cast it during your turn by waterbending {X}, where X is its mana value", _ if terms.flash => "during your turn, you may cast it as though it had flash, spending mana of any type", _ => "while this permanent’s controller meets its condition, they may cast it spending mana of any type" }),
         CumulativeUpkeep { each } => format!("Sacrifice this unless you pay {} for each age counter on it", cost_description(each)),
         MayCast(window) => cast_window_description(triggering, window),
         Modal(modes) => modes_description(triggering, modes),
         Amass { subtype, count: EffectValue::Fixed(count), .. } => format!("Amass {subtype}s {count}"),
-        Amass { subtype, count, .. } => format!("Amass {subtype}s X, where X is {}", describe_value(count)),
+        Amass { subtype, count, .. } => format!("Amass {subtype}s X, where X is {}", value_description(triggering.targeting_only(), count)),
         ExileMeldPair { partner } => format!("Exile this and {partner}"),
         MeldExiled { result, .. } => format!("Meld them into {result}"),
         Transform { what, may } => format!("{}ransform {}", if *may { "You may t" } else { "T" }, selector_description(triggering, what)),
         SetDayNight(DayNight::Day) => "It becomes day".into(),
         SetDayNight(DayNight::Night) => "It becomes night".into(),
-        ControlPlayer { what, duration } => format!("You control {} during their next {}", selector_description(triggering, what), match duration {
+        ControlPlayer { player, duration } => format!("You control {} during their next {}", player_description(triggering, player), match duration {
             crate::state::ability::PlayerControlDuration::NextCombat => "combat phase",
             crate::state::ability::PlayerControlDuration::NextTurn => "turn",
         }),
@@ -3231,14 +3386,14 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         MayExileTriggeringWithSource => "You may exile it".into(),
         ChooseExiledWithSource { predicate } => format!("Choose a {} exiled with this", predicate_description(predicate, "card")),
         HaveAbilitiesOf { .. } => "This has all activated and triggered abilities of the chosen card".into(),
-        NameAndExileFromTargetPlayer { count, artifact_only } => {
+        NameAndExileFromTargetPlayer { player, count, artifact_only } => {
             let kind = if *artifact_only { "an artifact card" } else { "a card" };
             let limit = count.map_or_else(|| "any number of".into(), |n| format!("up to {n}"));
-            format!("Choose {kind} name. Search target opponent's graveyard, hand, and library for {limit} cards with that name and exile them. Then that player shuffles")
+            format!("Choose {kind} name. Search the graveyard, hand, and library of {} for {limit} cards with that name and exile them. Then that player shuffles", player_description(triggering, player))
         }
-        ExileNamed { name, count } => {
+        ExileNamed { name, player, count } => {
             let limit = count.map_or_else(|| "any number of".into(), |n| format!("up to {n}"));
-            format!("Exile {limit} cards named {name} from that player's graveyard, hand, and library, then they shuffle")
+            format!("Exile {limit} cards named {name} from the graveyard, hand, and library of {}, then that player shuffles", player_description(triggering, player))
         }
         SearchAndExileNamed { player, named } => format!(
             "Search the graveyard, hand, and library of {} for cards with the same name as {}, exile them, then that player shuffles",
@@ -3254,10 +3409,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ),
         EachPlayerChooses { from, own, starting_with_you, chooser, per_chooser, min, max, max_total_power, effects } => format!(
             "{} chooses {}{} from among {}{}{}. Then: {}",
-            match chooser {
-                Some(chooser) => player_description(triggering, chooser),
-                None if *starting_with_you => "Starting with you, each player".into(),
-                None => "Each player".into(),
+            match (chooser, *starting_with_you) {
+                (PlayerSelector::EachPlayer, true) => "Starting with you, each player".into(),
+                (chooser, true) => format!("Starting with you, {}", player_description(triggering, chooser)),
+                (chooser, false) => player_description(triggering, chooser),
             },
             match (min, max) {
                 (_, None) => "any number".to_string(),
@@ -3343,9 +3498,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             predicate_description(predicate, "card"),
             effects_description_in(triggering, effects)
         ),
-        RevealHandDiscardChosen { target, predicate, optional } => format!("{} reveals their hand. You {} a {} from it; that player discards it", target_description(target), if *optional { "may choose" } else { "choose" }, predicate_description(predicate, "card")),
-        OwnerPutsIntoLibrary { target, top: true, .. } => format!("The owner of {} puts it on their choice of the top or bottom of their library", target_description(target)),
-        OwnerPutsIntoLibrary { target, top: false, .. } => format!("The owner of {} puts it into their library second from the top or on the bottom", target_description(target)),
+        RevealHandDiscardChosen { player, predicate, optional } => format!("{} reveals their hand. You {} a {} from it; that player discards it", player_description(triggering, player), if *optional { "may choose" } else { "choose" }, predicate_description(predicate, "card")),
+        OwnerPutsIntoLibrary { target, top: true, .. } => format!("The owner of {} puts it on their choice of the top or bottom of their library", triggering.chosen(target).unwrap_or_else(|| "that target".into())),
+        OwnerPutsIntoLibrary { target, top: false, .. } => format!("The owner of {} puts it into their library second from the top or on the bottom", triggering.chosen(target).unwrap_or_else(|| "that target".into())),
         MayOnceEachTurn { effects } => format!(
             "You may: {}. Do this only once each turn",
             effects_description_in(triggering, effects)
@@ -3368,8 +3523,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
         }
         Counter { what, exile_if } => format!("Counter {}{}", selector_description(triggering, what), countered_exile_description(exile_if.as_ref())),
-        DrawCards { who: PlayerSelector::You, count } => format!("Draw {} cards", describe_value(count)),
-        DrawCards { who, count } => format!("{} draws {} cards", player_description(triggering, who), describe_value(count)),
+        DrawCards { who: PlayerSelector::You, count } => format!("Draw {} cards", value_description(triggering.targeting_only(), count)),
+        DrawCards { who, count } => format!("{} draws {} cards", player_description(triggering, who), value_description(triggering.targeting_only(), count)),
         LoseLife { player, amount } => format!("{} loses {} life",player_description(triggering, player),value_description(triggering, amount)),
         CreateEmblem { key } => {
             let pack = default_content_pack();
@@ -3390,9 +3545,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         }
         CreateToken { base_pt: Some(_), .. } => unreachable!("a sized creation makes one token"),
         CreateToken { token, count: EffectValue::Fixed(count), tapped_and_attacking, tapped, base_pt: None } => token_creation_description(&count.to_string(), *count != 1, token, *tapped, *tapped_and_attacking),
-        CreateToken { token, count, tapped_and_attacking, tapped, base_pt: None } => format!("{}, where X is {}",token_creation_description("X", true, token, *tapped, *tapped_and_attacking),describe_value(count)),
+        CreateToken { token, count, tapped_and_attacking, tapped, base_pt: None } => format!("{}, where X is {}",token_creation_description("X", true, token, *tapped, *tapped_and_attacking),value_description(triggering.targeting_only(), count)),
         GainLife { amount: EffectValue::Fixed(amount) } => format!("You gain {amount} life"),
         GainLife { amount } => format!("You gain life equal to {}", value_description(triggering, amount)),
+        ChangeSpeed { player, delta, .. } if *delta >= 0 => format!("Increase {} speed by {delta}", possessive(&player_description(triggering, player))),
+        ChangeSpeed { player, delta, .. } => format!("Decrease {} speed by {}", possessive(&player_description(triggering, player)), -(*delta as i32)),
         Fight { first, second } => format!("{} fights {}", selector_description(triggering, first), selector_description(triggering, second)),
         ShuffleIntoLibrary { player, what } => format!(
             "{} shuffles {} into their library",
@@ -3405,7 +3562,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             let place = library_placement(&what, *end).replacen("Put", "put", 1);
             format!("Shuffle your library except {what}, then {place}")
         }
-        Repeat { count, effect } => format!("Repeat {} times: {}", describe_value(count), effects_description_in(triggering, std::slice::from_ref(effect))),
+        Repeat { count, effect } => format!("Repeat {} times: {}", value_description(triggering.targeting_only(), count), effects_description_in(triggering, std::slice::from_ref(effect))),
         OnNthResolutionThisTurn { n, effect } => format!("If this is resolution {n} of this ability this turn: {}",effects_description_in(triggering, std::slice::from_ref(effect))),
         Scry { count } => format!("Scry {count}"),
         ManifestDread => "Manifest dread".into(),
@@ -3414,12 +3571,12 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Proliferate => "Proliferate".into(),
         AddCounterOfEachKind { what } => format!("For each kind of counter on {}, give it another counter of that kind", selector_description(triggering, what)),
         FlipCoin => "Flip a coin".into(),
-        Surveil { count } => format!("Surveil {}", describe_value(count)),
+        Surveil { count } => format!("Surveil {}", value_description(triggering.targeting_only(), count)),
         RevealLibraryTop => "Reveal the top card of your library".into(),
         PutTopCardsInHand { count } => format!("Put the top {count} cards of your library into your hand"),
         Learn => "Learn: you may reveal a Lesson you own from outside the game and put it into your hand, or discard a card to draw a card, or decline".into(),
-        CounterUnlessPays { cost, x, exile_if } => format!("Counter the spell unless its controller pays {}{}{}",payment_description(cost), x.as_ref().map_or_else(String::new, |x| format!(", where X is {}", value_description(triggering, x))), countered_exile_description(exile_if.as_ref())),
-        Earthbend { count, what } => { let count = describe_value(count); format!("Earthbend {count} {}: it becomes a 0/0 creature with haste that's still a land; put {count} +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped",selector_description(triggering, what)) },
+        CounterUnlessPays { what, cost, x, exile_if } => format!("Counter {} unless its controller pays {}{}{}",selector_description(triggering, what),payment_description(cost), x.as_ref().map_or_else(String::new, |x| format!(", where X is {}", value_description(triggering, x))), countered_exile_description(exile_if.as_ref())),
+        Earthbend { count, what } => { let count = value_description(triggering.targeting_only(), count); format!("Earthbend {count} {}: it becomes a 0/0 creature with haste that's still a land; put {count} +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped",selector_description(triggering, what)) },
         AddOneColorManaValue { amount, chosen_color, creature_purposes, restriction } => {
             let color = if *chosen_color { "the chosen color" } else { "any one color" };
             let mut description = format!("Add X mana of {color}, where X is {}", value_description(triggering, amount));
@@ -3465,7 +3622,10 @@ fn copy_description(
     let tokens = if *count == EffectValue::Fixed(1) {
         format!("a {entry}token that's a copy")
     } else {
-        format!("{} {entry}tokens that are copies", describe_value(count))
+        format!(
+            "{} {entry}tokens that are copies",
+            value_description(triggering.targeting_only(), count)
+        )
     };
     let mut text = match of {
         ObjectSelector::Each { clause, .. } if clause.accepts_zone(ZoneType::Battlefield) => {
@@ -3555,10 +3715,12 @@ fn duration_text(duration: EffectDuration) -> &'static str {
         EffectDuration::UntilEndOfYourNextTurn => " until the end of your next turn",
         EffectDuration::UntilSourceCastFromExile => " until the source card is cast from exile",
         EffectDuration::ControllersNextUntapStep => " during its controller's next untap step",
+        EffectDuration::YourNextUntapStep => " during your next untap step",
         EffectDuration::WhileSourceOnBattlefield => {
             " for as long as this remains on the battlefield"
         }
         EffectDuration::WhileAffectedHasCounter(_) => " for as long as it has such a counter",
+        EffectDuration::EndOfCombat => " until end of combat",
     }
 }
 
@@ -3682,6 +3844,7 @@ fn continuous_description_in(
                 .collect::<Vec<_>>()
                 .join(" and ")
         ),
+        Modification::SetChosenColor => format!("{subject} becomes the chosen color{until}"),
         Modification::AddColors(colors) => format!(
             "{subject} is also {}{until}",
             colors
@@ -3713,6 +3876,18 @@ fn continuous_description_in(
         }
         Modification::GrantStatic(ability) if **ability == StaticAbility::CantBeCountered => {
             format!("{subject} can't be countered{until}")
+        }
+        Modification::GrantStatic(ability)
+            if matches!(
+                ability.as_ref(),
+                StaticAbility::Restriction(StaticRestriction {
+                    kind: Restriction::CantBlock,
+                    scope: StaticScope::This,
+                    unless: None,
+                })
+            ) =>
+        {
+            format!("{subject} can't block{until}")
         }
         Modification::GrantStatic(ability) => {
             format!("{subject} gains a static ability: {ability:?}{until}")
@@ -3753,6 +3928,9 @@ fn continuous_description_in(
                 format!("{subject}'s nonmana abilities can't be activated{until}")
             }
             Restriction::CantAttackOrBlock => format!("{subject} can't attack or block{until}"),
+            Restriction::DoesntUntap if duration == EffectDuration::YourNextUntapStep => {
+                format!("{subject} doesn't untap during your next untap step")
+            }
             Restriction::DoesntUntap if duration == EffectDuration::ControllersNextUntapStep => {
                 format!("{subject} doesn't untap during its controller's next untap step")
             }
@@ -3791,10 +3969,6 @@ fn continuous_description_in(
             ),
         },
         Modification::Saddled => format!("{subject} becomes saddled{until}"),
-        Modification::Prepared => format!("{subject} becomes prepared{until}"),
-        Modification::Harnessed => format!("{subject} becomes harnessed{until}"),
-        Modification::ClassLevel(level) => format!("{subject} becomes level {level}{until}"),
-        Modification::Suspected => format!("{subject} becomes suspected{until}"),
         Modification::LoseKeywords(keywords) => {
             format!("{subject} loses {}{until}", keywords_description(keywords))
         }
@@ -3862,6 +4036,26 @@ fn continuous_description_in(
         Modification::CantCastOrActivateNonmana => {
             format!("{subject} can't cast spells or activate nonmana abilities{until}")
         }
+        Modification::FirstCoinFlipWins => {
+            format!("The first time {subject} flips a coin each turn, they win the flip{until}")
+        }
+        Modification::ReuseExhaustOnceEachTurn => format!(
+            "During their turn, {subject} may reuse an exhaust ability if they have begun none this turn{until}"
+        ),
+        Modification::ExtraPowerUpActivation => format!(
+            "{subject} may activate each power-up ability of their permanents one more time{until}"
+        ),
+        Modification::SeesOpponentsHands => {
+            format!("{subject} sees their opponents' hands{until}")
+        }
+        Modification::PayLifeForMana(color) => format!(
+            "{subject} may pay 2 life for each {} mana in a cost they pay{until}",
+            format!("{color:?}").to_lowercase()
+        ),
+        Modification::SpendAnyManaToCast(spells) => format!(
+            "{subject} may spend mana as though it were mana of any type to cast {}{until}",
+            predicate_description(spells, "spells")
+        ),
         Modification::CantLoseAndOpponentsCantWin => {
             let possessive = match affected {
                 ObjectSelector::Players(PlayerSelector::You) => "your",
@@ -3880,11 +4074,9 @@ fn continuous_description_in(
         Modification::ProtectionFromOpponents => {
             format!("{subject}: protection from each opponent{until}")
         }
-        Modification::PhasedOut => format!("{subject} phase out{until}"),
         Modification::Control => {
             format!("You control {}{until}", subject.to_lowercase())
         }
-        Modification::ModeChosen { mode } => format!("{subject} has chosen mode {}", mode + 1),
         Modification::HasAbilitiesOfSource => {
             format!("{subject} has all activated and triggered abilities of the chosen card")
         }
@@ -4009,6 +4201,84 @@ mod tests {
     use super::*;
 
     #[test]
+    fn amounts_inside_a_target_clause_name_its_target() {
+        let power = ObjectSelector::Target(None).property(ObjectProperty::Power, Aggregate::Sum);
+        let clause = Effect::TargetClause {
+            requirement: TargetRequirement::one(TargetSpec::creature()),
+            effects: vec![Effect::DrawCards {
+                who: PlayerSelector::You,
+                count: power,
+            }],
+        };
+        let description = effects_description(&[clause]);
+        assert!(
+            description.ends_with("Draw target creature's power cards"),
+            "{description}"
+        );
+    }
+
+    #[test]
+    fn counter_unless_pays_names_what_it_counters() {
+        let counter = |what| {
+            effects_description(&[Effect::CounterUnlessPays {
+                what,
+                cost: PaymentCost::Mana(ManaCost::parse("{1}")),
+                x: None,
+                exile_if: None,
+            }])
+        };
+        let targeted = counter(ObjectSelector::target(TargetSpec::spell()));
+        assert!(
+            targeted.starts_with("Counter target spell unless its controller pays"),
+            "{targeted}"
+        );
+        let triggering = counter(ObjectSelector::Triggering);
+        assert!(triggering.starts_with("Counter that"), "{triggering}");
+    }
+
+    #[test]
+    fn ward_text_names_the_triggering_spell_or_ability() {
+        let becomes_targeted = |spell, abilities_only| TriggerCondition::BecomesTargeted {
+            subject: TriggerSubject::This,
+            by: Actor::Opponent,
+            spell,
+            players: false,
+            abilities_only,
+        };
+        let ward = [Effect::CounterUnlessPays {
+            what: ObjectSelector::Triggering,
+            cost: PaymentCost::Mana(ManaCost::parse("{2}")),
+            x: None,
+            exile_if: None,
+        }];
+        let text = |condition: TriggerCondition| {
+            effects_description_in(TriggerText::symbolic(triggering_noun(&condition)), &ward)
+        };
+        assert!(text(becomes_targeted(None, false))
+            .starts_with("Counter that spell or ability unless its controller pays"),);
+        assert!(text(becomes_targeted(None, true)).starts_with("Counter that ability unless"));
+        assert!(
+            text(becomes_targeted(Some(CardPredicate::default()), false))
+                .starts_with("Counter that spell unless its controller pays")
+        );
+        let Ability::Triggered {
+            condition, program, ..
+        } = Ability::ward(PaymentCost::Mana(ManaCost::parse("{2}")));
+        assert_eq!(program, ward.to_vec().into());
+        assert!(text(condition).starts_with("Counter that spell or ability unless"));
+    }
+
+    #[test]
+    fn exile_named_description_names_its_player() {
+        let text = effects_description(&[Effect::ExileNamed {
+            name: "Bolt".into(),
+            player: PlayerSelector::EachOpponent,
+            count: None,
+        }]);
+        assert!(text.contains("of each opponent"), "{text}");
+    }
+
+    #[test]
     fn loss_protection_description_addresses_the_affected_player() {
         let describe = |affected| {
             continuous_description(
@@ -4093,7 +4363,7 @@ mod tests {
     #[test]
     fn stack_kind_targets_and_random_discard_read_as_printed() {
         let consign = Effect::Counter {
-            what: ObjectSelector::Target(TargetSpec {
+            what: ObjectSelector::target(TargetSpec {
                 objects: crate::state::ability::ObjectClause::spell_matching(
                     CardPredicate::colorless(),
                 ),
@@ -4102,8 +4372,8 @@ mod tests {
             exile_if: None,
         };
         let mind_twist = Effect::discard_at_random(
-            ObjectSelector::TargetPlayersZone {
-                spec: Box::new(TargetSpec::player()),
+            ObjectSelector::ZoneOf {
+                player: PlayerSelector::target(TargetSpec::player()),
                 zone: ZoneType::Hand,
             },
             EffectValue::X,
@@ -4122,6 +4392,28 @@ mod tests {
         ] {
             assert_eq!(effects_description(&[effect]), text);
         }
+    }
+
+    #[test]
+    fn zone_of_and_library_top_of_read_possessively() {
+        let zone = |player| ObjectSelector::ZoneOf {
+            player,
+            zone: ZoneType::Graveyard,
+        };
+        let top = ObjectSelector::LibraryTopOf {
+            player: PlayerSelector::You,
+            count: Box::new(EffectValue::Fixed(2)),
+        };
+        let text = |what| effects_description(&[Effect::exile(what)]);
+        assert_eq!(
+            text(zone(PlayerSelector::TargetClause(0))),
+            "Exile target player's graveyard"
+        );
+        assert_eq!(
+            text(zone(PlayerSelector::EachOpponent)),
+            "Exile each opponent's graveyard"
+        );
+        assert!(text(top).contains("cards of your library"));
     }
 
     #[test]
@@ -4498,6 +4790,8 @@ mod tests {
                 TriggerCondition::ActivatesAbility {
                     who: Actor::You,
                     source: CardPredicate::creature(),
+                    exhaust_only: false,
+                    nonmana_only: false,
                 },
                 "Whenever you activate an ability of a creature",
             ),
@@ -4527,12 +4821,34 @@ mod tests {
     }
 
     #[test]
+    fn counter_and_mill_descriptions_name_the_bound_recipients() {
+        assert_eq!(
+            effects_description(&[Effect::put_counters(
+                ObjectSelector::Players(PlayerSelector::TriggeringPlayer),
+                CounterKind::Poison,
+                2,
+            )]),
+            "Put 2 poison counters on that player"
+        );
+        assert_eq!(effects_description(&[Effect::mill(2)]), "Mill 2 cards");
+        let text = effects_description_in(
+            TriggerText::symbolic("creature"),
+            &[Effect::MillCards {
+                player: PlayerSelector::EachOpponent,
+                count: ObjectSelector::Triggering.property(ObjectProperty::Power, Aggregate::Sum),
+            }],
+        );
+        assert!(text.contains("each opponent mills"), "{text}");
+        assert!(text.contains("that creature"), "{text}");
+    }
+
+    #[test]
     fn descriptions_keep_target_clauses_and_conditional_branches() {
         let description = effects_description(&[
             Effect::TargetClause {
                 requirement: TargetRequirement::up_to(2, TargetSpec::creature_you_control()),
                 effects: vec![Effect::ForEachTarget {
-                    effects: vec![Effect::untap(ObjectSelector::Target(
+                    effects: vec![Effect::untap(ObjectSelector::target(
                         TargetSpec::creature_you_control(),
                     ))],
                 }],
@@ -4561,7 +4877,9 @@ mod tests {
             let description = face
                 .abilities
                 .iter()
-                .map(|ability| trigger_description(face, "", ability.trigger_rule(), None, 0, 0))
+                .map(|ability| {
+                    trigger_description(Some(face), "", ability.trigger_rule(), None, 0, 0)
+                })
                 .collect::<Vec<_>>()
                 .join("\n");
             let expected = format!(
@@ -4624,7 +4942,7 @@ mod tests {
     fn flicker_descriptions_keep_the_moved_object_pronoun() {
         assert_eq!(
             effects_description(&[
-                Effect::exile(ObjectSelector::Target(TargetSpec::creature_you_control())),
+                Effect::exile(ObjectSelector::target(TargetSpec::creature_you_control())),
                 Effect::Move {
                     unrevealed: false,
                     face_down: false,
@@ -4671,7 +4989,7 @@ mod tests {
                 program: vec![
                     Effect::exile(ObjectSelector::Triggering),
                     Effect::ApplyContinuous {
-                        affected: ObjectSelector::Target(TargetSpec::creature_you_control()),
+                        affected: ObjectSelector::target(TargetSpec::creature_you_control()),
                         modification: Modification::GrantTriggered(Box::new(grant)),
                         duration: EffectDuration::EndOfTurn,
                     },
@@ -4680,13 +4998,37 @@ mod tests {
             }],
             ..Default::default()
         };
-        let text = trigger_description(&object, "", object.abilities[0].trigger_rule(), None, 0, 0);
+        let text = trigger_description(
+            Some(&object),
+            "",
+            object.abilities[0].trigger_rule(),
+            None,
+            0,
+            0,
+        );
         assert!(text.contains("Exile that spell"), "{text}");
         assert!(
             text.contains("Return that permanent to its owner's hand"),
             "{text}"
         );
         assert!(!text.contains("that spell to its owner's hand"), "{text}");
+    }
+
+    #[test]
+    fn dynamic_target_bound_reads_as_the_value() {
+        let text = effects_description(&[Effect::TargetClause {
+            requirement: TargetRequirement {
+                min: 0,
+                max: 5,
+                max_value: Some(Box::new(EffectValue::Fixed(2))),
+                ..TargetRequirement::one(TargetSpec::creature())
+            },
+            effects: vec![Effect::untap(ObjectSelector::Targets)],
+        }]);
+        assert!(
+            text.starts_with("Choose 0–2 target creature for this clause:"),
+            "{text}"
+        );
     }
 
     #[test]
@@ -4711,9 +5053,7 @@ mod tests {
                 max: TargetRequirement::ANY_NUMBER,
                 ..TargetRequirement::one(TargetSpec::creature())
             },
-            effects: vec![Effect::untap(ObjectSelector::Targets(
-                TargetSpec::creature(),
-            ))],
+            effects: vec![Effect::untap(ObjectSelector::Targets)],
         }]);
         assert!(
             at_least_one.starts_with("Choose at least 1 target creature for this clause:"),
@@ -4722,19 +5062,37 @@ mod tests {
     }
 }
 
-fn combat_rule_description(rule: crate::state::card::CombatRule) -> &'static str {
+fn combat_rule_description(rule: crate::state::card::CombatRule) -> String {
     match rule {
         crate::state::card::CombatRule::AttacksDespiteDefender => {
-            "can attack as though they didn't have defender"
+            "can attack as though they didn't have defender".into()
         }
         crate::state::card::CombatRule::AssignDamageWithToughnessWhenGreater => {
             "assign combat damage equal to toughness rather than power when toughness is greater"
+                .into()
         }
         crate::state::card::CombatRule::AssignDamageWithAbsolutePower => {
-            "assign combat damage equal to the absolute value of negative power"
+            "assign combat damage equal to the absolute value of negative power".into()
         }
         crate::state::card::CombatRule::StationWithToughnessWhenGreater => {
-            "station with toughness when it is greater"
+            "station with toughness when it is greater".into()
+        }
+        crate::state::card::CombatRule::CrewSaddleWithToughness => {
+            "saddle Mounts and crew Vehicles using toughness rather than power".into()
+        }
+        crate::state::card::CombatRule::CrewSaddlePowerBonus(bonus) => {
+            format!("saddle Mounts and crew Vehicles as though power were {bonus} greater")
         }
     }
+}
+
+/// "Behold a Kithkin and exile it", "Behold 3 Elementals".
+pub(crate) fn behold_description(predicate: &CardPredicate, count: u8, exile: bool) -> String {
+    let what = if count == 1 {
+        predicate_description(predicate, "a card")
+    } else {
+        format!("{count} {}", predicate_description(predicate, "cards"))
+    };
+    let exile = if exile { " and exile it" } else { "" };
+    format!("Behold {what}{exile}")
 }

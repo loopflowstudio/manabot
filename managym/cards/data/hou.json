@@ -1,0 +1,81 @@
+[
+  {
+    "key": "hou.abrade",
+    "scryfall_id": "84319dfb-eaf7-4b98-8c4f-30f5e779591b",
+    "name": "Abrade",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Modal",
+        "modes": [
+          [
+            {
+              "effect": "DealDamage",
+              "amount": 3,
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Artifact"]
+              }
+            }
+          ]
+        ]
+      }
+    ],
+    "text_box": "Choose one —\n• Abrade deals 3 damage to target creature.\n• Destroy target artifact."
+  },
+  {
+    "key": "hou.crash_through",
+    "scryfall_id": "4bdaba76-b98d-4699-9a5f-e59285b09552",
+    "name": "Crash Through",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"AddKeywords": ["trample"]},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Creatures you control gain trample until end of turn. (Each of those creatures can deal excess combat damage to the player or planeswalker it's attacking.)\nDraw a card."
+  },
+  {
+    "key": "hou.firebrand_archer",
+    "scryfall_id": "6ddc6b73-298b-4afa-990a-63706e77dd9f",
+    "name": "Firebrand Archer",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Archer"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [{"effect": "DealDamage", "amount": 1, "what": {"Players": "EachOpponent"}}]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a noncreature spell, this creature deals 1 damage to each opponent."
+  }
+]

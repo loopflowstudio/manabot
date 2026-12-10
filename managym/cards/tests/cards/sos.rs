@@ -8,6 +8,7 @@ use crate::support::{
     inspect::{card_of, permanent, zone_of},
     play::{cast_card, castable, settle},
 };
+use managym::state::permanent::Designation;
 use managym::{
     agent::action::Action,
     flow::turn::StepKind,
@@ -299,9 +300,9 @@ fn only_exiled(s: &Scenario, name: &str) -> ObjectId {
 }
 
 fn is_prepared(s: &Scenario, permanent: PermanentId) -> bool {
-    s.game()
-        .effects_on(permanent)
-        .any(|effect| effect.modification == Modification::Prepared)
+    s.game().state.permanents[permanent]
+        .as_ref()
+        .is_some_and(|p| p.has_designation(Designation::Prepared))
 }
 
 #[test]
@@ -843,8 +844,7 @@ fn prepared_inset_stays_castable_after_type_or_copy_change() {
 }
 
 fn phase_out(s: &mut Scenario, permanent: PermanentId) {
-    let affected = s.game().affected_permanent(permanent).unwrap();
-    s.game_mut().phase_out(None, PlayerId(0), [affected]);
+    s.game_mut().phase_out([permanent]);
     assert!(s.game().is_phased_out(permanent));
 }
 
@@ -2086,7 +2086,7 @@ fn wildgrowth_archaic_twobrid_converge_and_spell_bound_entry_counters() {
         };
         let copy_ability = ActivatedAbilityDefinition {
             effects: vec![Effect::CopySpell {
-                what: ObjectSelector::Target(TargetSpec::spell_matching(CardPredicate::creature())),
+                what: ObjectSelector::target(TargetSpec::spell_matching(CardPredicate::creature())),
                 exceptions: Vec::new(),
                 targets: CopyTargets::MayChooseNew,
             }],
@@ -2253,7 +2253,7 @@ fn spiritcall_enthusiast_scrollboost_batch_etb_suppression_and_targets() {
         .activated_abilities
         .push(ActivatedAbilityDefinition {
             effects: vec![Effect::CreateTokenCopy {
-                of: ObjectSelector::Target(TargetSpec::creature()),
+                of: ObjectSelector::target(TargetSpec::creature()),
                 count: 1.into(),
                 tapped: false,
                 tapped_and_attacking: false,
@@ -4120,14 +4120,13 @@ fn infusion_statics_cache_invalidation_and_tenured_concocter_targeting() {
     let double_target_spell = move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Hand);
     {
         let card = &mut s.game_mut().state[double_target_spell];
-        card.targeting = vec![
+        let declared = managym::state::ability::Effect::declare_target(
             managym::state::ability::TargetRequirement::one(
                 managym::state::ability::TargetSpec::creature(),
             ),
-            managym::state::ability::TargetRequirement::one(
-                managym::state::ability::TargetSpec::creature(),
-            ),
-        ];
+        );
+        card.spell_effects
+            .splice(0..0, [declared.clone(), declared]);
     }
     let hand_before_double = s.zone_size(0, ZoneType::Hand);
     s.pass_priority();

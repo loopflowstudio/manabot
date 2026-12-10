@@ -1,1 +1,2 @@
+dis.spell_snare
 dis.trygon_predator

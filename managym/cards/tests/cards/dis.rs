@@ -1,5 +1,7 @@
 //! Tests for cards filed in `src/dis.rs`, in card order.
-use crate::support::game::{clear_summoning_sickness, five_color_setup};
+use crate::support::game::{
+    clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, move_to_hand,
+};
 use crate::support::inspect::offered_targets;
 use crate::support::play::{attack_with, pass_until, settle};
 use managym::agent::action::{ActionSpaceKind, ActionType};
@@ -404,4 +406,27 @@ fn cytoplast_manipulator_steals_only_while_it_remains() {
     settle(&mut s);
     assert!(s.game().state.permanents[manipulator].is_none());
     assert_eq!(permanent(&s, theirs).controller.0, 1);
+}
+
+/// Spell Snare's target is read from the spell's mana value on the stack, so an
+/// X spell counts its announced X (CR 202.3e): Syncopate with X = 1 is mana
+/// value 2 and a legal target, with X = 2 it is mana value 3 and is not.
+#[test]
+fn spell_snare_counts_announced_x_in_mana_value() {
+    use crate::support::inspect::stack_spell_card;
+    use crate::support::play::{cast, cast_card, castable, choose_mode};
+    for (x, legal) in [(1, true), (2, false)] {
+        let mut s = five_color_unfunded_setup(&["Spell Snare", "Syncopate", "Gray Ogre"]);
+        s.set_player_mana_pool(0, "2R");
+        let ogre = move_to_hand(&mut s, "Gray Ogre");
+        cast_card(&mut s, ogre);
+        let ogre = stack_spell_card(&s, "Gray Ogre");
+        s.set_player_mana_pool(0, &format!("{x}U"));
+        cast(&mut s, "Syncopate");
+        choose_mode(&mut s, x);
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        s.set_player_mana_pool(0, "U");
+        let snare = move_to_hand(&mut s, "Spell Snare");
+        assert_eq!(castable(&mut s, snare), legal, "X = {x}");
+    }
 }

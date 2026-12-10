@@ -7,6 +7,7 @@
 //! frozen semantic observation/digest contract stays intact.
 
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
+use crate::flow::play::CastCostPrompt;
 use crate::{
     agent::{
         ability_description::{cost_description, predicate_description},
@@ -27,7 +28,7 @@ use crate::{
         retarget::Retargeted,
     },
     state::{
-        card::{CastOption, SpellProfile},
+        card::{AdditionalCost, AlternativeCost, SpellProfile},
         game_object::{ObjectId, PlayerId, Target},
         payment::{PaidWith, PaymentReceipt, Toward},
         stack_object::StackObject,
@@ -128,10 +129,10 @@ impl Game {
     pub(crate) fn stack_decision_label(&self, stacked: &StackObject) -> String {
         match stacked {
             StackObject::Spell(spell) => self.state[spell.object].name.clone(),
-            ability => format!(
-                "Ability of {}",
-                self.observed_object_name(ability.source_object())
-            ),
+            ability => match ability.source_object() {
+                Some(source) => format!("Ability of {}", self.observed_object_name(source)),
+                None => "Player ability".to_string(),
+            },
         }
     }
 
@@ -383,7 +384,9 @@ impl Game {
             if matches!(stacked, crate::state::stack_object::StackObject::Spell(_)) {
                 continue;
             }
-            let source = stacked.source_object();
+            let Some(source) = stacked.source_object() else {
+                continue;
+            };
             let public = self
                 .state
                 .zones
@@ -452,7 +455,10 @@ impl Game {
                         "{} was countered.",
                         self.state.source_base(*object).1.name
                     )),
-                    GameEvent::AbilityCountered { source_object, .. } => Some(format!(
+                    GameEvent::AbilityCountered {
+                        source_object: Some(source_object),
+                        ..
+                    } => Some(format!(
                         "An ability of {} was countered.",
                         self.observed_object_name(*source_object)
                     )),
@@ -709,17 +715,20 @@ impl Game {
         // The optional cost choice is named for what the card
         // offers: `CastCostChoice` asks bargain and alternative costs too.
         let cast_option = match &self.pending_choice {
-            Some(PendingChoice::CastCostChoice { object, cast, web_slinging_index, .. }) => self.describe_cast_option(*object, *cast, *web_slinging_index, |option| match option {
-                Some(CastOption::FlashSurcharge(cost)) => format!("Choose whether to pay {} more to cast as though it had flash.", cost_description(cost)),
-                Some(CastOption::ExileFromHand) => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
-                Some(CastOption::WebSlinging(cost)) => format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(cost)),
-                Some(CastOption::AlternativeMana(cost)) => format!("Choose whether to pay {} rather than the mana cost.", cost_description(cost)),
-                Some(CastOption::Bargain) => "Choose whether to bargain: sacrifice an artifact, enchantment or token as you cast this spell.".into(),
-                Some(CastOption::Gift(gift)) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
-                Some(CastOption::Teamwork(power)) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
-                Some(CastOption::Sneak(cost)) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
-                Some(CastOption::Kicker) => "Choose whether to pay the kicker cost.".into(),
-                None => String::new(),
+            Some(PendingChoice::CastCostChoice { object, cast, step, .. }) => self.describe_cast_cost(*object, *cast, *step, |prompt| match prompt {
+                Some(CastCostPrompt::Alternative(cost @ AlternativeCost::Pay { .. })) if cost.exile_from_hand().is_some() => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
+                Some(CastCostPrompt::Alternative(cost @ AlternativeCost::Pay { .. })) => format!("Choose whether to pay {} rather than the mana cost.", cost_description(&cost.mana())),
+                Some(CastCostPrompt::Alternative(AlternativeCost::WebSlinging(cost))) => format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(cost)),
+                Some(CastCostPrompt::Alternative(AlternativeCost::Evoke(cost))) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
+                Some(CastCostPrompt::Alternative(AlternativeCost::Sneak(cost))) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
+                Some(CastCostPrompt::Alternative(AlternativeCost::Cleave(_))) | None => String::new(),
+                Some(CastCostPrompt::Additional(AdditionalCost::FlashSurcharge(cost))) => format!("Choose whether to pay {} more to cast as though it had flash.", cost_description(cost)),
+                Some(CastCostPrompt::Additional(AdditionalCost::Bargain)) => "Choose whether to bargain: sacrifice an artifact, enchantment or token as you cast this spell.".into(),
+                Some(CastCostPrompt::Additional(AdditionalCost::Gift(gift))) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
+                Some(CastCostPrompt::Additional(AdditionalCost::Optional(crate::state::ability::PaymentCost::TapPower { power, toward: Toward::Teamwork }))) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
+                Some(CastCostPrompt::Additional(AdditionalCost::Kicker(_))) => "Choose whether to pay the kicker cost.".into(),
+                Some(CastCostPrompt::Additional(AdditionalCost::Optional(_))) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
+                Some(CastCostPrompt::Additional(AdditionalCost::Pay(_) | AdditionalCost::Replicate(_))) => String::new(),
             }),
             _ => String::new(),
         };
@@ -735,15 +744,27 @@ impl Game {
                     "payment",
                     "Produce mana or finish the announced payment. Produced mana stays in the pool until spending. Unusable and surplus mana remain floating. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. The payment ends once no mana is owed.",
                 ),
-                CostComponent::Behold(_) => (
+                CostComponent::Behold { exile: false, .. } => (
                     "additional_cost",
                     "Choose a permanent you control or reveal an eligible card from your hand.",
+                ),
+                CostComponent::Behold { exile: true, .. } => (
+                    "additional_cost",
+                    "Choose a permanent you control or an eligible card in your hand to exile as a cost.",
+                ),
+                CostComponent::Blight(count) => (
+                    "additional_cost",
+                    if *count == 1 {
+                        "Choose a creature you control to put a -1/-1 counter on as a cost."
+                    } else {
+                        "Choose a creature you control to put all the -1/-1 counters on as a cost."
+                    },
                 ),
                 CostComponent::Exile { .. } => {
                     ("additional_cost", "Choose a card to exile as a cost.")
                 }
                 CostComponent::AnyOf(_) => ("additional_cost", "Choose how to pay the cost."),
-                CostComponent::ExileFromHand => (
+                CostComponent::ExileFromHand(_) => (
                     "additional_cost",
                     "Choose a card in hand to exile instead of paying the spell's mana cost.",
                 ),
@@ -1083,12 +1104,19 @@ impl Game {
                     "resolution_payment",
                     "Choose a legal payment for the resolving effect, or decline when offered. Submitted costs remain committed.",
                 ),
-                Decision::NameCard { scope, .. } if scope.artifact_only && !scope.is_leaf() => (
+                Decision::NameCard { scope, .. } if scope.artifact_only() && !scope.is_leaf() => (
                     "name_card",
                     "Choose the group containing the artifact card name you want. Choosing a group only narrows the prompt.",
                 ),
-                Decision::NameCard { scope, .. } if scope.artifact_only => {
+                Decision::NameCard { scope, .. } if scope.artifact_only() => {
                     ("name_card", "Choose an artifact card name.")
+                }
+                Decision::NameCard { scope, .. } if scope.nonland_only() && !scope.is_leaf() => (
+                    "name_card",
+                    "Choose the group containing the nonland card name you want. Choosing a group only narrows the prompt.",
+                ),
+                Decision::NameCard { scope, .. } if scope.nonland_only() => {
+                    ("name_card", "Choose a nonland card name.")
                 }
                 Decision::NameCard { scope, .. } if !scope.is_leaf() => (
                     "name_card",

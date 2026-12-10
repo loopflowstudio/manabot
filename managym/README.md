@@ -223,11 +223,14 @@ are in the [README](../README.md#contracts-the-code-enforces).
 3. **`state/`**: the `managym-state` crate — rules vocabulary, game-state
    types (cards, zones, mana, effects) and `CardSets`, re-exported here as `managym::state`;
    **`src/state/`** adds players, decks and the canonical match-state hash
-4. **`cards/`** holds first-printing set files in `src/<set>.rs`. Crates under
-   `sets/` compile them in place, individually or in alphabetical groups.
-   `managym-cards` collects the sets, tokens and emblems into its link-time
-   `managym_card_sets() -> CardSets` provider. The engine's `ContentPack`
-   reads the definitions and printing indexes through that provider.
+4. **`cards/`** holds first-printing authoring JSON files in `data/<set>.json`,
+   plus `data/tokens.json`, `data/emblems.json`, and `data/meld_results.json`.
+   At build time, `cards/build.rs` validates every file and compiles a compact
+   binary catalog blob (`OUT_DIR/cards.bin`) embedded via `include_bytes!` and
+   decoded once into `OnceLock`. `managym-cards` exports the link-time
+   `managym_card_sets() -> CardSets` provider alongside `src/printings/` and
+   `src/collation/`. The engine's `ContentPack` reads the definitions and
+   printing indexes through that provider.
    **`src/cards/`** also holds rules fixtures, authored setups, pool support and
    learning tokens
 5. **`src/format/`**: Format construction rules, card selection, and pack
@@ -243,14 +246,16 @@ are in the [README](../README.md#contracts-the-code-enforces).
    methods on engine-owned types stay in the engine behind its `python`
    feature, including **`src/python/deck_bindings.rs`**.
 
-Each card is a function in the file of its first printing's set under
-`cards/src/`, returning the engine's own `CardDefinition` (key, Scryfall id and
-`PrintedCharacteristics`) in its rules types (`Effect`, `Ability`, `ObjectClause`,
-`TargetSpec`, …). Tokens are not cards: each is a `TokenDefinition` in `cards/src/tokens.rs`
-with the same `PrintedCharacteristics`, keyed `token.*` and created by that
-key, with a Scryfall id unless it has no printing. Emblems live in
-`cards/src/emblems.rs` (`emblem.*`), meld results are supplied through
-`CardSets.meld_results`, and rules fixtures live in `src/cards/fixtures.rs`.
+Each card is a JSON object sorted by `key` in the file of its first printing's
+set under `cards/data/<set>.json`, compiled at build time into the engine's own
+`CardDefinition` (key, Scryfall id and `PrintedCharacteristics`) in its rules
+types (`Effect`, `Ability`, `ObjectClause`, `TargetSpec`, …). Tokens are not
+cards: each is a `TokenDefinition` in `cards/data/tokens.json` with the same
+`PrintedCharacteristics`, keyed `token.*` and created by that key, with a
+Scryfall id unless it has no printing. Emblems live in `cards/data/emblems.json`
+(`emblem.*`), meld results live in `cards/data/meld_results.json` (supplied
+through `CardSets.meld_results`), and rules fixtures live in
+`src/cards/fixtures.rs`.
 `ContentPack` registers every catalog row as an `ObjectDefinition` paired with
 its recorded `DefinitionKind` (`Card`, `BackFace`, `MeldResult`, `Token`,
 `Emblem`) and `fixture` flag. Read the row with `row(id)` or iterate `rows()`.
@@ -349,9 +354,12 @@ starts targeting immediately. Spells and abilities choose targets in clause orde
 A divided clause assigns its shares before targeting moves to the next clause.
 Spell and activation payment follow targeting. Independent target
 clauses use `Effect::TargetClause` directly in the spell or ability program,
-or directly in a mode chosen before placement. Effects within a clause share
-its targets. A reflexive or delayed trigger starts its own program and chooses
-its own targets when it goes on the stack.
+or directly in a mode chosen before placement. Each clause declares its
+`TargetSpec` once — on `Effect::TargetClause` or on the first inline
+target-reading selector of an implicit single-target program — and later reads
+in that placement scope are spec-less back-references. Effects within a clause
+share its targets. A reflexive or delayed trigger starts its own program and
+chooses its own targets when it goes on the stack.
 Repeated specs in separate clauses may choose the same object. A resolving
 frame retains its active clause and each chosen slot's resolution-start eligibility
 across suspended decisions (CR 608.2b). All target selectors (`Target`,
@@ -470,10 +478,11 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test
 ```
 
-For a card edit, run these from `managym/`.
+For a card edit in `cards/data/<set>.json`, run these from `managym/`.
 
 ```bash
 cargo check -p managym-cards
+MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog
 CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
 ```
 
@@ -493,7 +502,7 @@ catalog and Oracle text checks.
 
 `Env.state_digest()`, `GameSnapshot.state_digest`, and
 `VectorEnv.state_digests()` all emit canonical match state hashes
-(`MATCH_STATE_HASH_VERSION = 54`), which serialize stable card keys and bind
+(`MATCH_STATE_HASH_VERSION = 56`), which serialize stable card keys and bind
 only the definitions referenced by the state (including runtime-created
 tokens). Adding unrelated cards leaves unaffected state digests, digest-bearing
 recordings, new Academy played games, Academy fixtures, conformance receipts,
@@ -657,7 +666,7 @@ card's rows by `source_file`) and describe the behavior in a one-line
   scenario-local effects; substituting an unauthored vanilla or generic-removal
   dummy is fine when its text is irrelevant, but never weaken an interaction
   with an unauthored mechanic. Fix localized bugs in `src/flow/` or a single
-  card definition in `cards/src/<set>.rs`. For a larger divergence, file one
+  card definition in `cards/data/<set>.json`. For a larger divergence, file one
   Task per root cause, keep the failing assertion, and mark the witness
   `#[ignore = "<task ID>: <reason>"]`.
 - **`needs`** — lists one or more missing mechanics, subsystems or substantive
@@ -1230,9 +1239,15 @@ and the choice focuses the permanent just tapped. The pure solver splits a
 cost's generic mana into what those taps may pay (`help_obligations`).
 Coupled payments keep the whole remaining cost and recalculate legal taps
 and Delve exiles after each step. A direct tap or delve closes the
-mana-ability window. A creature can still tap toward a cost before being
-sacrificed for another part of it. `AdditionalCost::{Convoke, Improvise, Delve}` give
-a spell the keyword and `StaticAbility::SpellsHave` gives it to other spells.
+mana-ability window. On a coupled board, a waterbend payment therefore offers
+legal fixed-source `TapForMana` steps so mana production can finish ahead of
+waterbend taps; uncoupled boards keep waterbend spaces without extra fixed-land
+taps. A creature can still tap toward a cost before being
+sacrificed for another part of it. `PrintedCharacteristics.mana_assists`
+(`ManaPaymentAssists` over `ManaPaymentAssist::{Convoke, Improvise, Delve}`)
+gives a spell those keywords and `StaticAbility::SpellsHaveAssist` gives them
+to other spells; per CR 601.2f–h and 702.51b, payment assists apply only after
+the spell's total cost is determined.
 The same witness reserves a creature tapped for a colored pip, including
 while a nested mana ability is being paid. For example, Airship Engine Room
 can supply generic mana while a white creature remains available to convoke
@@ -1253,52 +1268,92 @@ life on `PaymentReceipt.life` when payment completes. A creature of the
 matching color can also convoke a printed Phyrexian pip.
 [Phyrexian mana and life-for-mana substitution](../docs/engine.md#phyrexian-mana-and-life-for-mana-substitution)
 
+Spell costs on `PrintedCharacteristics` separate the three Comprehensive Rules
+layers:
+
+- **`alternative_costs: Vec<AlternativeCost>` (CR 118.9)** — mutually exclusive
+  replacements for the mana cost (`Pay { cost, condition }`, `Evoke`, `Sneak`,
+  `WebSlinging`, `Cleave`), plus battlefield grants via
+  `StaticAbility::SpellsHaveAlternative`. For example, Force of Negation uses
+  `AlternativeCost::Pay` with `PaymentCost::ExileFromHand` and
+  `Condition::not(Condition::YourTurn)`; Blasphemous Edict uses
+  `AlternativeCost::Pay` with `PaymentCost::Mana({B})` and a 13-creature
+  condition; Leonardo, Leader in Blue uses `AlternativeCost::Sneak({3}{W}{W})`
+  and checks `Condition::CastWithKeyword(PlayKeyword::Sneak)`.
+- **`additional_costs: Vec<AdditionalCost>` (CR 118.8)** — mandatory and
+  optional additive costs (`Pay`, `Kicker`, `Optional`, `FlashSurcharge`,
+  `Replicate`, `Bargain`, `Gift`) that still compose with any chosen
+  alternative (CR 118.9d).
+- **`mana_assists: ManaPaymentAssists` (CR 601.2h)** — 1-byte bitset
+  (`Convoke`, `Improvise`, `Delve`), plus `StaticAbility::SpellsHaveAssist`.
+
 Casting Goblin Bushwhacker under World War Hulk's `NextSpellFree` opens
 `PendingChoice::FreeCastChoice` before X and optional cast costs: choosing the
-waiver records `AlternativeCost::Free`, still asks kicker (`kicked = true`,
-total `{R}`), and rejects any second alternative such as cleave, web-slinging,
-or sneak on spells that offer one (CR 118.9a). `CastChoices` enforces that
-exclusivity with one `alternative: Option<AlternativeCost>` field (`Free`,
-`Permission`, `Cleave`, `WebSlinging(usize)`, `Sneak`, `AlternativeMana`,
-`ExileFromHand`), written only through `CastChoices::choose_alternative`.
-`PendingChoice::CastCostChoice` asks every other optional additional cost and
-alternative cost—printed and granted web-slinging costs first in announcement
-order (keeping its offer cursor on `CastCostChoice.web_slinging_index` rather
-than `CastChoices`), then the spell's remaining option (kicker, optional
-waterbend, bargain via `AdditionalCost::Bargain`, gift, teamwork, sneak,
-conditional alternative mana via `AdditionalCost::AlternativeMana`, or
-exile-from-hand). `CastChoices.kicked` records only optional additional costs;
-`CastChoices::marks_kicked()` combines `kicked` with `Sneak`, `AlternativeMana`,
-and `ExileFromHand` when writing `SpellOnStack.kicked` or checking
-kicked-dependent target and mode rules. The current cast choice supplies its
-instructions and offer labels, and `PrintedCharacteristics::cast_option` names
-the printing's cost choice in catalog metadata. Bargaining adds a `Sacrifice`
-component toward `Bargain` and marks the spell kicked.
-[Casting rules](../docs/engine.md#zone-changes)
+waiver records `CastAlternative::Free`, still asks kicker (`kicked = true`,
+total `{R}`, CR 118.9d), and never offers a second alternative such as cleave,
+web-slinging, or sneak on spells that have one (CR 118.9a). `CastChoices`
+enforces that exclusivity with one `alternative: Option<CastAlternative>` field
+(`Free`, `Permission`, `Warp`, `Cleave`, `Cost(usize)`), written only through
+`CastChoices::choose_alternative`. `Cost(i)` indexes the spell's unified
+alternative-cost list (`Game::alternative_costs(object, cast)`): printed
+`alternative_costs` followed by functioning `SpellsHaveAlternative` grants in
+announcement order, deduplicated by value (CR 702.188b). `PendingChoice::CastCostChoice`
+advances through `CastChoiceStep::Alternative(usize)` over that list (skipping
+closed, unpayable, and face-bound `Cleave` entries; web-slinging prices ordered
+first) — accepting any alternative skips all remaining alternatives and moves
+straight to `CastChoiceStep::Additional`, while declining moves to the next
+alternative and then to additional costs over the base mana cost.
 
-A mandatory additional cost is `AdditionalCost::Pay` with the `PaymentCost`
-an activation uses: "sacrifice a creature" is `Sacrifice`, "discard a card"
-is `Discard` (every card in hand but the spell being cast), "waterbend {X}"
-is `Waterbend { x: 1, .. }` with its {X} announced with the spell's, and
-"pay X life" is `LifeValue(Box::new(EffectValue::X))`. A mana waiver still
-requires announcing and paying that life cost when the printed mana cost
-has no {X}. Life owed and life spent on mana share the same budget. An "or"
-("sacrifice a creature or pay {3}", "pay 5 life or pay {2}", "forage or pay
-{B}") is an `AnyOf` whose way of paying is announced before targets
-(CR 601.2b). The forage branch is one `Forage` component whose step offers
-a Food to sacrifice or the graveyard cards to exile (the first commits to
-three). An activated ability lists its costs in `costs` as `PaymentCost`
-entries, which become these components in a fixed order: {T} is
-`PaymentCost::source(How::Tapped)` and a loyalty symbol is
+`AlternativeCost` answers `mana()`, `nonmana()`, `condition()`, and
+`keyword()` (matching `PlayCost::nonmana()` for permission-granted alternatives
+such as graveyard sneak), so casting flow never branches on printed keyword
+variants. `Game::spell_cost_branches` compiles every non-mana component —
+chosen alternative non-mana costs (`PaymentCost::ExileFromHand`,
+`web_slinging_return()`, `sneak_return()`), permission extras, mandatory
+`AdditionalCost::Pay`, and chosen optional additional costs (`Kicker`,
+`Optional`, `Bargain`) — through `CostComponent::resolving_toward`, keeping a
+single branch when no `AnyOf` component is present and avoiding allocations on
+plain spells. `CastChoices.kicked` records only optional additional costs
+(`Kicker`, `Optional`, `Bargain`, `Gift`), never `FlashSurcharge` or any
+alternative cost (`Sneak`, `Evoke`, `WebSlinging`, `AlternativeCost::Pay`).
+Replicate tracks its replication count separately from announced `{X}`
+(CR 702.56a). Keyword alternatives record their `PlayKeyword` on the payment
+receipt's `cast_with` (propagating through stack copies and
+`SpellEntry.cast_keyword` to `Condition::CastWithKeyword`) and project
+`cast_with` across Scene, `Experience`, and `text_observation` without setting
+`kicked`. Catalog `public["cast_option"]` reads
+`PrintedCharacteristics::kicked_cost` strictly from optional additional costs
+that set `kicked` (never alternative costs or flash surcharges). Optional
+waterbend labels as `"optional cost"` and still feeds frozen `v11`
+`kicker_cost` via `PrintedCharacteristics::optional_cost`.
+[Spell costs](../docs/engine.md#spell-costs) · [Casting rules](../docs/engine.md#zone-changes)
+
+Alternative costs (`AlternativeCost::Pay` and keyword return constructors) and
+mandatory or optional additional costs (`AdditionalCost::Pay`, `Kicker`,
+`Optional`) share the `PaymentCost` vocabulary an activation uses: "sacrifice a
+creature" is `Sacrifice`, "exile a blue card from your hand" is
+`ExileFromHand` (excluding the spell being cast), "discard a
+card" is `Discard` (every card in hand but the spell being cast), "waterbend
+{X}" is `Waterbend { x: 1, .. }` with its {X} announced with the spell's,
+"pay X life" is `LifeValue(Box::new(EffectValue::X))`, owed and announced
+even under a mana waiver and sharing one budget with life spent on mana,
+optional waterbend is `PaymentCost::waterbend(n)`, teamwork is
+`PaymentCost::teamwork(power)`, and an "or" ("sacrifice a creature or pay {3}",
+"pay 5 life or pay {2}", "forage or pay {B}") is an `AnyOf` whose way of paying
+is announced before targets (CR 601.2b). The forage branch is one `Forage`
+component whose step offers a Food to sacrifice or the graveyard cards to exile
+(the first commits to three). An activated ability lists its costs in `costs`
+as `PaymentCost` entries, which become these components in a fixed order: {T}
+is `PaymentCost::source(How::Tapped)` and a loyalty symbol is
 `PaymentCost::Loyalty`. Its mana cost stays the separate `mana_cost`, as a
-spell's does, because it carries the spending purpose, {X} and the
-reductions and increases statics apply. Crew and saddle
-(`PaymentCost::crew`, `saddle`) are the same `TapPower` component, toward
-`Crew` or `Saddle`. The payer can finish after meeting the power
-threshold, or keep choosing contributors. The selected creatures tap
-together, using their power before any of them tapped. A contributing
-creature can trigger a `Crews` ability above the crew activation.
-A saddled Mount carries a `Modification::Saddled` record until end of turn.
+spell's does, because it carries the spending purpose, {X} and the reductions
+and increases statics apply. Crew, saddle, and teamwork (`PaymentCost::crew`,
+`saddle`, `teamwork`) are the same `TapPower` component, toward `Crew`,
+`Saddle`, or `Teamwork`. The payer can finish after meeting the power
+threshold, or keep choosing contributors. The selected creatures tap together,
+using their power before any of them tapped. A contributing creature can
+trigger a `Crews` ability above the crew activation. A saddled Mount carries a
+`Modification::Saddled` record until end of turn.
 Station
 (`PaymentCost::station()`) is a one-creature `Tap` component
 toward `Station` that never offers the source; an activated ability's
@@ -1935,8 +1990,8 @@ Two objects in the same zone (or outside-game sideboard entries for
 - **Same object state.** Same zone, owner, controller, definition, object kind
   and form, neither face down, and — on the battlefield — equal layered
   characteristics and permanent state. A settled permanent's `spell_entry`
-  compares whether it was paid, whether it was kicked, its X value, and the
-  zone it was cast from.
+  compares whether it was paid, whether it was kicked, its X value, the
+  zone it was cast from, and its cast keyword.
   Plain non-creature, non-animating lands ignore summoning sickness; creatures,
   non-lands, and self-animating lands (such as Soulstone Sanctuary) compare it.
   Per-object history facts are checked only when gated in below.
@@ -2125,7 +2180,28 @@ the color modal, because `{G}` leaves a choice between Plains and Forest while
   immediately and ward offers only pay or decline; when there is a real source
   choice, both fixed and simple choice taps are offered alongside pay (and
   non-simple mana abilities such as Treasure remain explicit). On coupled
-  boards, completing choice taps stay available alongside Pay.
+  boards, completing choice taps stay available alongside Pay, and both
+  announced and resolution waterbend payments offer each legal fixed-source
+  `TapForMana` that leaves a complete payment. For example, with Ozai, the
+  Phoenix King and a flying-reading static such as Air Nomad Legacy on the
+  battlefield (so mana state is payment-relevant) alongside an untapped
+  Island, Plains, and Katara, Water Tribe's Hope (0 mana floating), activating
+  Katara for
+  `Waterbend {3}` cannot waterbend Katara first (tapping her would close the
+  mana-ability window on the coupled board) and cannot pay with mana alone, so
+  the `Waterbend` prompt offers both fixed taps first:
+
+  ```text
+  0  TapForMana  Tap Island for {U}
+  1  TapForMana  Tap Plains for {W}
+  ```
+
+  Tapping both lands floats `{U}{W}`, after which `WaterbendTap` for Katara
+  completes the payment. Under `mana_payment="auto"`, an offered
+  `WaterbendTap` still runs when legal; when none is legal yet, the witness's
+  fixed taps, activations and outputs run first, and optional resolution
+  payments still wait for the player. Uncoupled waterbend boards keep their
+  compact action space without extra fixed-land taps.
 
 Cast, activation and resolution payments use the same feasibility check.
 Each offered payment step leaves a way to finish.
@@ -2306,7 +2382,8 @@ A cast offer, or the target that completes it, previews the spell's cost; a
 non-mana activated ability previews its fee; `PayCost` previews the pending
 payment. A fixed source-tap offer previews tapping that source and then paying
 automatically, with the chosen source first; if tapping that source triggers a
-bonus mana choice, the preview reports `needs_choice`. Each source carries its
+bonus mana choice or leaves a waterbend cost that mana alone cannot cover, the
+preview reports `needs_choice`. Each source carries its
 object reference, name and output. Pools carry the six amounts and the restriction, spend-effect and
 combat-expiry classes of the mana in them.
 

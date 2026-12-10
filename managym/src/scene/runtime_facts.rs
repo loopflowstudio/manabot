@@ -71,6 +71,9 @@ pub(super) fn stack_object_programs(
                 programs.push(fact(TextTerm::CastFrom, program(&spell.cast_from)?));
             }
             let spent = &spell.spent;
+            if let Some(keyword) = spent.cast_keyword() {
+                programs.push(fact(TextTerm::CastWith, program(&keyword)?));
+            }
             let units = spent.mana();
             if !units.is_empty()
                 && (reads.reads(HistoryReads::MANA_SPENT)
@@ -79,21 +82,20 @@ pub(super) fn stack_object_programs(
                 programs.push(program(&ManaSpent::of(spent))?);
             }
         }
-        StackObject::ActivatedAbility(_) => {
+        StackObject::ActivatedAbility(ability) => {
             if let Some(paid) = game.stack_paid_amount(item) {
                 programs.push(program(&paid)?);
             }
+            if game.state.permanent_of(ability.source_object()).is_none() {
+                push_resolved(game, ability.ability_key(), programs);
+            }
         }
         StackObject::TriggeredAbility(trigger) => {
-            if game.state.permanent_of(trigger.source_object()).is_none() {
-                let count = trigger
-                    .ability_key()
-                    .and_then(|key| game.state.turn.ability_resolutions_this_turn.get(&key))
-                    .copied()
-                    .unwrap_or(0);
-                if count > 0 {
-                    programs.push(fact(TextTerm::AbilityResolved, number(count as i32)));
-                }
+            if trigger
+                .source_object()
+                .is_some_and(|source| game.state.permanent_of(source).is_none())
+            {
+                push_resolved(game, trigger.ability_key(), programs);
             }
         }
     }
@@ -115,6 +117,14 @@ pub(super) fn player_programs(
         programs.push(program(&counter)?);
     }
     flag(programs, player.enduring_story, TextTerm::EnduringStory);
+    if player.speed > 0 {
+        programs.push(fact(TextTerm::Speed, number(i32::from(player.speed))));
+    }
+    flag(
+        programs,
+        turn.history[seat.0].speed_trigger_fired,
+        TextTerm::SpeedTriggerFired,
+    );
     flag(
         programs,
         turn.last_turn_player() == Some(seat),
@@ -233,7 +243,10 @@ fn player_history(
         };
         ($kind:ident, $member:ident) => {
             if history.$member > 0 && reads.reads_player($kind, when) {
-                emit(vec![field(stringify!($member))], Some(history.$member));
+                emit(
+                    vec![field(stringify!($member))],
+                    Some(u32::from(history.$member)),
+                );
             }
         };
     }
@@ -411,15 +424,27 @@ pub(super) fn permanent_programs(
             continue;
         }
         let start = crate::state::ability::AbilityKey::printed(permanent.object, CardDefId(0), 0);
-        for (key, &count) in counts
+        for (key, count) in counts
             .range(start..)
             .take_while(|(key, _)| key.source == permanent.object)
         {
+            if let AbilitySet::Activated(face) = key.set {
+                let current = game.state[permanent.object].definition_id == face;
+                if let Some(ability) = view
+                    .activated_abilities
+                    .get(key.index)
+                    .filter(|_| current && !game.state[permanent.object].is_face_down())
+                {
+                    ability_use(programs, term, count as i32, &public_activation(ability))?;
+                }
+                continue;
+            }
             let ability = match key.set {
                 AbilitySet::Printed(face) if !game.state[permanent.object].is_face_down() => game
                     .source_face(permanent.object, face)
                     .and_then(|printed| printed.abilities.get(key.index)),
                 AbilitySet::Printed(_) => None,
+                AbilitySet::Activated(_) => unreachable!(),
                 AbilitySet::Acquired(grant) => view
                     .triggered_abilities
                     .iter()
@@ -434,6 +459,19 @@ pub(super) fn permanent_programs(
         }
     }
     Ok(())
+}
+
+fn push_resolved(
+    game: &Game,
+    key: Option<crate::state::ability::AbilityKey>,
+    programs: &mut Vec<Program>,
+) {
+    let count = key
+        .and_then(|key| game.state.turn.ability_resolutions_this_turn.get(&key))
+        .unwrap_or(0);
+    if count > 0 {
+        programs.push(fact(TextTerm::AbilityResolved, number(count as i32)));
+    }
 }
 
 fn ability_use(

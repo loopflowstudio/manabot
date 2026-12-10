@@ -542,7 +542,7 @@ fn granted_targeted_trigger_spends_on_firing_even_if_it_does_not_resolve() {
         effects: vec![Effect::OnNthResolutionThisTurn {
             n: 1,
             effect: Box::new(Effect::put_counters(
-                ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
+                ObjectSelector::target(TargetSpec::creature_opponent_controls()),
                 CounterKind::PlusOnePlusOne,
                 1,
             )),
@@ -583,12 +583,20 @@ fn granted_targeted_trigger_spends_on_firing_even_if_it_does_not_resolve() {
         panic!("expected the granted trigger");
     };
     let key = trigger.ability_key().unwrap();
-    assert_eq!(s.game().state.turn.ability_triggers_this_turn[&key], 1);
+    assert_eq!(
+        s.game().state.turn.ability_triggers_this_turn.get(&key),
+        Some(1)
+    );
     let mut held = s.clone();
     settle(&mut held);
     assert_eq!(counters(&held, target), 1);
     assert_eq!(
-        held.game().state.turn.ability_resolutions_this_turn[&key],
+        held.game()
+            .state
+            .turn
+            .ability_resolutions_this_turn
+            .get(&key)
+            .unwrap(),
         1
     );
 
@@ -596,7 +604,10 @@ fn granted_targeted_trigger_spends_on_firing_even_if_it_does_not_resolve() {
     move_card(&mut s, other, ZoneType::Graveyard);
     settle(&mut s);
     assert_eq!(counters(&s, target), 0);
-    assert_eq!(s.game().state.turn.ability_triggers_this_turn[&key], 1);
+    assert_eq!(
+        s.game().state.turn.ability_triggers_this_turn.get(&key),
+        Some(1)
+    );
     assert!(s.game().state.turn.ability_resolutions_this_turn.is_empty());
 }
 
@@ -637,7 +648,7 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
                             TargetSpec::creature_opponent_controls(),
                         ),
                         effects: vec![Effect::put_counters(
-                            ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
+                            ObjectSelector::target(TargetSpec::creature_opponent_controls()),
                             CounterKind::PlusOnePlusOne,
                             1,
                         )],
@@ -905,7 +916,7 @@ fn attack_trigger_with_no_chosen_target_does_not_fall_back_to_attacker() {
                         3,
                         ObjectSelector::Players(PlayerSelector::TargetController),
                     ),
-                    Effect::exile(ObjectSelector::Target(spec)),
+                    Effect::exile(ObjectSelector::target(spec)),
                 ],
             }]
             .into(),

@@ -146,7 +146,7 @@ impl<'a> TargetContext<'a> {
             identity: Some(AbilitySource::new(object, None)),
             x: i32::from(cast.x),
             spent: PaymentReceipt::none(),
-            kicked: cast.marks_kicked(),
+            kicked: cast.kicked,
             follows_departure: false,
             producer: TargetProducer::Spell { object, cast },
         }
@@ -155,7 +155,7 @@ impl<'a> TargetContext<'a> {
     fn trigger(trigger: &'a PendingTrigger) -> Self {
         Self {
             controller: trigger.controller,
-            identity: Some(trigger.source_identity),
+            identity: trigger.source_identity,
             x: trigger.x,
             spent: &trigger.spent,
             kicked: trigger.kicked,
@@ -520,7 +520,18 @@ impl Game {
         context: TargetContext,
         clause: &TargetRequirement,
     ) -> (usize, Option<i32>) {
-        let max = clause.max_for(context.x, context.kicked);
+        let mut max = clause.max_for(context.x, context.kicked);
+        if let Some(value) = &clause.max_value {
+            let frame = EffectFrame::at_announcement(
+                context.controller,
+                context
+                    .identity
+                    .map(|source| AbilitySource::exact(source.object())),
+                context.x,
+                context.follows_departure,
+            );
+            max = max.min(self.effect_value(value, &frame).max(0) as usize);
+        }
         let division = clause.division.as_ref().map(|amount| {
             let frame = EffectFrame::at_announcement(
                 context.controller,

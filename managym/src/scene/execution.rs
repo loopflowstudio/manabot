@@ -18,7 +18,7 @@ use crate::{
 
 /// These instructions use the target bound before resolution.
 fn uses_target(effects: &[Effect]) -> bool {
-    effects.iter().any(|effect| effect.target_spec().is_some())
+    effects.iter().any(|effect| effect.reads_target())
 }
 
 impl Projection<'_> {

@@ -1,0 +1,51 @@
+[
+  {
+    "key": "ala.death_baron",
+    "scryfall_id": "4d59b5e5-fc16-4f1a-9f17-f42908473531",
+    "notes": [
+      "A Skeleton Zombie receives this bonus once. Baron itself qualifies only as a Skeleton."
+    ],
+    "name": "Death Baron",
+    "mana_cost": "{1}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Skeleton"}}
+        },
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {"AddKeywords": ["deathtouch"]}
+        ]
+      },
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"none_of": [{"subtype": "Skeleton"}], "subtype": "Zombie"},
+            "another": true
+          }
+        },
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {"AddKeywords": ["deathtouch"]}
+        ]
+      }
+    ],
+    "text_box": "Skeletons you control and other Zombies you control get +1/+1 and have deathtouch. (Any amount of damage they deal to a creature is enough to destroy it.)"
+  },
+  {
+    "key": "ala.dragon_fodder",
+    "scryfall_id": "9eab4120-e7d8-4132-a304-30b88e3175e2",
+    "name": "Dragon Fodder",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "CreateToken", "token": "token.goblin_1_1_r", "count": 2}],
+    "text_box": "Create two 1/1 red Goblin creature tokens."
+  }
+]

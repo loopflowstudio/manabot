@@ -1,0 +1,133 @@
+[
+  {
+    "key": "m14.banisher_priest",
+    "scryfall_id": "06823bf8-2fca-49e1-ba40-9b61c9ae55b3",
+    "name": "Banisher Priest",
+    "mana_cost": "{1}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, exile target creature an opponent controls until this creature leaves the battlefield."
+  },
+  {
+    "key": "m14.mindsparker",
+    "scryfall_id": "a94295dc-d078-4f3f-9856-bd0a1899a9ca",
+    "name": "Mindsparker",
+    "mana_cost": "{1}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["first_strike"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "Opponent",
+            "predicate": {
+              "colors_any": ["White", "Blue"],
+              "card_types_any": ["Instant", "Sorcery"]
+            }
+          },
+          "program": [
+            {"effect": "DealDamage", "amount": 2, "what": {"Players": "TriggeringPlayer"}}
+          ]
+        }
+      }
+    ],
+    "text_box": "First strike (This creature deals combat damage before creatures without first strike.)\nWhenever an opponent casts a white or blue instant or sorcery spell, this creature deals 2 damage to that player."
+  },
+  {
+    "key": "m14.primeval_bounty",
+    "scryfall_id": "e750d55d-d5e8-4abe-99cf-f6b8ba86cf16",
+    "name": "Primeval Bounty",
+    "mana_cost": "{5}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"card_type": "Creature"}},
+          "program": [{"effect": "CreateToken", "token": "token.beast_3_3_g", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 3
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [{"effect": "GainLife", "amount": 3}]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a creature spell, create a 3/3 green Beast creature token.\nWhenever you cast a noncreature spell, put three +1/+1 counters on target creature you control.\nLandfall — Whenever a land you control enters, you gain 3 life."
+  },
+  {
+    "key": "m14.rise_of_the_dark_realms",
+    "scryfall_id": "073f81e8-8c0c-4430-bd3e-95ed3625340f",
+    "notes": [
+      "One move of every card: the creatures enter together and see each other enter (CR 603.6a)."
+    ],
+    "name": "Rise of the Dark Realms",
+    "mana_cost": "{7}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Each", "clause": {"zones": ["Graveyard"], "card_type": "Creature"}},
+        "to": "Battlefield"
+      }
+    ],
+    "text_box": "Put all creature cards from all graveyards onto the battlefield under your control."
+  }
+]

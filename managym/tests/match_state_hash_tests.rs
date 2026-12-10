@@ -380,8 +380,8 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
         target_req_indices: Vec::new(),
         target_divisions: Vec::new(),
         kicked: false,
-        sneaked: false,
         x: 0,
+        replicate: 0,
         spent: Default::default(),
         extra_entry_counters: None,
         chosen_modes: Vec::new(),
@@ -391,8 +391,8 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
 
     let typed: CardDefId = spell.source_definition_id;
     assert_eq!(typed, CardDefId(7));
-    assert_eq!(stack_object.source_definition_id(), CardDefId(7));
-    assert_eq!(stack_object.source_card_registry_key(), PublicId(7));
+    assert_eq!(stack_object.source_definition_id(), Some(CardDefId(7)));
+    assert_eq!(stack_object.source_card_registry_key(), Some(PublicId(7)));
 
     let serialized = serde_json::to_value(&spell).expect("stack spell serializes");
     assert_eq!(serialized.get("mode"), Some(&serde_json::Value::Null));
@@ -428,10 +428,11 @@ fn pending_turn_and_combat_schedules_are_part_of_match_identity() {
     first.state.turn.extra_turns = vec![
         managym::flow::turn::ExtraTurn::plain(PlayerId(0)),
         managym::flow::turn::ExtraTurn::plain(PlayerId(1)),
-    ];
+    ]
+    .into();
     assert_ne!(first.state.deterministic_hash(), hash);
     let mut reordered = first.clone();
-    reordered.state.turn.extra_turns.reverse();
+    reordered.state.turn.extra_turns.make_mut().reverse();
     assert_ne!(
         first.state.deterministic_hash(),
         reordered.state.deterministic_hash()
@@ -452,7 +453,7 @@ fn pending_turn_and_combat_schedules_are_part_of_match_identity() {
             followed_by_main: false,
         });
     assert_ne!(combat.state.deterministic_hash(), hash);
-    combat.state.turn.additional_combats[0].attackers =
+    combat.state.turn.additional_combats.make_mut()[0].attackers =
         Some(managym::state::predicate::CardPredicate::creature());
     let restricted = combat.state.deterministic_hash();
     combat.state.turn.combat_attackers = Some(Box::new(
@@ -570,15 +571,15 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
         source_transforms: 0,
         id: PublicId(11),
         controller: PlayerId(0),
-        source_identity: AbilitySource::new(object, Some(object)),
+        source_identity: Some(AbilitySource::new(object, Some(object))),
         source_lki: None,
-        source_definition_id: CardDefId(7),
+        source_definition_id: Some(CardDefId(7)),
         ability_index: 0,
         targets: Vec::new(),
         target_req_indices: Vec::new(),
         target_divisions: Vec::new(),
         context: None,
-        departed_spell: None,
+        departed: None,
         player: None,
         kicked: false,
         x: 0,

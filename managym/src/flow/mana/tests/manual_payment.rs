@@ -1,6 +1,7 @@
 //! Constructed positions for manual mana activations, their callers and their costs.
 mod coupled_boards;
 
+use crate::state::card::{ManaPaymentAssist, ManaPaymentAssists};
 use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::state::{ability::PaymentCost, payment::How};
 use crate::{
@@ -378,15 +379,14 @@ fn counted_sacrifices_offer_only_cards_that_can_fund_delve() {
         game.live_permanent(id).object
     });
     game.state[spell].mana_cost = Some(ManaCost::parse("2"));
-    game.state[spell].additional_costs = vec![
-        AdditionalCost::Delve,
-        AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
+    game.state[spell].mana_assists = ManaPaymentAssists::new([ManaPaymentAssist::Delve]);
+    game.state[spell].additional_costs =
+        vec![AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
             predicate: CardPredicate::creature(),
             another: false,
             count: 2,
             attached_to_source: false,
-        })),
-    ];
+        }))];
     game.scenario_refresh_priority().unwrap();
     let cast = game
         .action_space()
@@ -531,7 +531,7 @@ fn owned_activation_keeps_its_targets_and_effect_when_mana_ends_the_grant() {
             } else {
                 2.into()
             },
-            ObjectSelector::Target(TargetSpec::player()),
+            ObjectSelector::target(TargetSpec::player()),
         );
         let scope = StaticScope::you_control(CardPredicate {
             named: Some("Gray Ogre".into()),
@@ -1001,11 +1001,7 @@ fn mana_triggers_keep_battlefield_order_and_read_delayed_bonuses_at_production()
     assert_eq!(bonuses(&game), [(second, Some(0)), (first, Some(0))]);
     assert_eq!(game.producible_mana(player), Mana::parse("GGG"));
 
-    game.phase_out(
-        None,
-        player,
-        [crate::state::effect::Affected::Object(second)],
-    );
+    game.phase_out([game.lookup_current_permanent(second).unwrap()]);
     assert_eq!(bonuses(&game), [(first, Some(0))]);
     let can_pay_red =
         |game: &Game| game.can_pay_with_mana_abilities(player, &ManaCost::parse("R"), None);
@@ -2348,6 +2344,7 @@ fn active_mana_upfront_decision_context_uses_mana_frame_and_keeps_spell_caller_a
                     ..Default::default()
                 },
                 count: 2,
+                another: false,
             },
             Toward::Printed,
         )],
@@ -2359,7 +2356,7 @@ fn active_mana_upfront_decision_context_uses_mana_frame_and_keeps_spell_caller_a
         game.pending_choice,
         Some(PendingChoice::Pay { .. })
     ));
-    let spell = game.state.stack_objects[0].source_object();
+    let spell = game.state.stack_objects[0].source_object().unwrap();
     step_action(
         game,
         Action::ActivateAbility {

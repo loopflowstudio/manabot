@@ -1,0 +1,29 @@
+[
+  {
+    "key": "pjou.heroes_bane",
+    "scryfall_id": "f4fed10c-74f8-49af-8daa-b9c081f549f8",
+    "name": "Heroes' Bane",
+    "mana_cost": "{3}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Hydra"],
+    "power": 0,
+    "toughness": 0,
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{G}{G}",
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": "This",
+            "kind": "plus_one_plus_one",
+            "amount": {"value": "Property", "of": "This", "property": "Power"}
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": 4}
+    ],
+    "text_box": "This creature enters with four +1/+1 counters on it.\n{2}{G}{G}: Put X +1/+1 counters on this creature, where X is its power."
+  }
+]

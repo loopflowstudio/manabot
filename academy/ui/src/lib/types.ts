@@ -154,6 +154,13 @@ export interface PermanentState {
   exhausted_abilities?: number;
   /** Power-up activations this object has used. */
   power_up_activations?: number;
+  phased_out?: boolean;
+  /** Designations held, by lowercase name: harnessed, suspected, prepared. */
+  designations?: string[];
+  /** Class level; absent is level 1 or not a Class. */
+  class_level?: number;
+  /** Modes a modal trigger already chose on this permanent. */
+  chosen_modes?: number[];
   /** "Once each turn" abilities this object has used this turn. */
   once_each_turn_used?: number;
   /** Firebending granted until end of turn. */
@@ -188,8 +195,10 @@ export interface PermanentState {
   first_strike_participant?: boolean;
   dealt_combat_damage?: boolean;
   attacked_this_turn?: boolean;
-  /** Cast with its additional cost paid (kicker, Sneak). */
+  /** Cast with an optional additional cost such as kicker (CR 118.8). */
   kicked?: boolean;
+  /** The keyword whose alternative cost paid for the cast, such as `Sneak`. */
+  cast_with?: string;
   /** The attacking permanent this one blocks. */
   blocking?: number;
   /** It has lost all abilities. */
@@ -211,6 +220,7 @@ export interface PermanentState {
   /** The permanents it chose, for its linked abilities. */
   chosen_permanents?: number[];
   ability_resolutions?: [number, number][];
+  activation_resolutions?: [number, number][];
   /** It was dealt damage this turn. */
   dealt_damage_this_turn?: boolean;
   entered_this_turn?: boolean;
@@ -251,6 +261,8 @@ export interface PlayerTurnHistory {
   warped_this_turn?: boolean;
   loyalty_abilities_activated?: number;
   exhaust_abilities_activated?: number;
+  /** The inherent speed trigger already fired this turn (CR 702.179d). */
+  speed_trigger_fired?: boolean;
   mana_spent_casting?: number;
   cards_discarded?: number;
   cards_from_library_to_graveyard?: number;
@@ -285,6 +297,8 @@ export interface PlayerState {
   hexproof?: boolean;
   no_maximum_hand_size?: boolean;
   enduring_story?: boolean;
+  /** Speed (CR 702.179); absent means no speed. */
+  speed?: number;
   counters?: Record<string, number>;
   combat_mana?: number;
   inspected?: CardState[];

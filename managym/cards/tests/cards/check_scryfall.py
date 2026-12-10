@@ -118,6 +118,8 @@ def printed_pt(printed: int | None, cda: dict | str | None) -> str | None:
     if cda is None:
         return None if printed is None else str(printed)
     match cda:
+        case {"Fixed": value}:
+            return str(value)
         case {"Arithmetic": {"op": "Add", "left": left, "right": right}}:
             offset = sum(
                 term.get("Fixed", 0) for term in (left, right) if isinstance(term, dict)
@@ -130,14 +132,22 @@ def printed_pt(printed: int | None, cda: dict | str | None) -> str | None:
 def engine_face(definition: dict) -> dict:
     pt = {}
     for static in definition.get("statics", ()):
-        match static:
-            case {
-                "Continuous": {"characteristic_defining": True, "modifications": mods}
-            }:
-                for modification in mods:
-                    match modification:
-                        case {"SetBasePt": values}:
-                            pt.update(values)
+        continuous = static.get("Continuous") if isinstance(static, dict) else None
+        if continuous is None:
+            continue
+        mods = continuous["modifications"]
+        # Station's stat box belongs to the striation, not the base face.
+        striation = (
+            continuous.get("scope") == "This"
+            and continuous.get("condition") is not None
+            and "Spacecraft" in definition.get("subtypes", ())
+            and "BecomeCreature" in mods
+        )
+        if continuous["characteristic_defining"] or striation:
+            for modification in mods:
+                match modification:
+                    case {"SetBasePt": values}:
+                        pt.update(values)
     return {
         "name": definition["name"],
         "type_line": type_line(definition),

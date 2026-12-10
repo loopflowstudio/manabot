@@ -37,7 +37,7 @@ pub(crate) use card_keys::CardKeys;
 /// Increment this when changing the encoding of existing state values or the
 /// digest algorithm. Adding or removing state can keep the version when the
 /// encoding is byte-identical for states that do not use that state.
-pub const MATCH_STATE_HASH_VERSION: u32 = 55;
+pub const MATCH_STATE_HASH_VERSION: u32 = 56;
 
 /// A versioned BLAKE3 digest of canonical mutable match state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -90,8 +90,8 @@ struct CanonicalCard {
 
 #[derive(Serialize)]
 struct CanonicalTurn<'a> {
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    player_controls: Vec<crate::flow::turn::PlayerControl>,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    player_controls: &'a [crate::flow::turn::PlayerControl],
     active_player: PlayerId,
     turn_number: u32,
     lands_played: u32,
@@ -102,20 +102,20 @@ struct CanonicalTurn<'a> {
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     combat_hit_sources: &'a [crate::flow::turn::CombatHitSource],
     #[serde(
-        skip_serializing_if = "Vec::is_empty",
+        skip_serializing_if = "<[_]>::is_empty",
         serialize_with = "crate::state::game_object::exact"
     )]
-    attacks_this_turn: &'a Vec<(ObjectId, u32)>,
+    attacks_this_turn: &'a [(ObjectId, u32)],
     #[serde(
-        skip_serializing_if = "Vec::is_empty",
+        skip_serializing_if = "<[_]>::is_empty",
         serialize_with = "crate::state::game_object::exact"
     )]
-    crewed_this_turn: &'a Vec<(ObjectId, ObjectId)>,
+    crewed_this_turn: &'a [(ObjectId, ObjectId)],
     #[serde(
-        skip_serializing_if = "Vec::is_empty",
+        skip_serializing_if = "<[_]>::is_empty",
         serialize_with = "crate::state::game_object::exact"
     )]
-    counters_put_this_turn: &'a Vec<(ObjectId, PlayerId, crate::state::permanent::CounterKind)>,
+    counters_put_this_turn: &'a [(ObjectId, PlayerId, crate::state::permanent::CounterKind)],
 
     history: [crate::flow::turn::PlayerTurnHistory; 2],
     #[serde(
@@ -143,8 +143,8 @@ struct CanonicalTurn<'a> {
     beginning: Option<&'a crate::flow::turn::ExtraTurn>,
     #[serde(skip_serializing_if = "Option::is_none")]
     resume_with: Option<PlayerId>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    additional_combats: Vec<crate::flow::turn::AdditionalCombat>,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    additional_combats: &'a [crate::flow::turn::AdditionalCombat],
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     additional_end_steps: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -166,15 +166,17 @@ struct CanonicalTurn<'a> {
 
 impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
     fn from(turn: &'a TurnState) -> Self {
-        let counts = |map: &std::collections::BTreeMap<AbilityKey, u32>| {
+        let counts = |map: &crate::flow::turn::TurnAbilityCounts| {
             let mut printed = Vec::new();
             let mut acquired = Vec::new();
-            for (&key, &count) in map {
+            for (&key, count) in map.iter() {
                 match key.set {
                     AbilitySet::Printed(face) => {
                         printed.push((key.source, (face, key.index), count))
                     }
-                    AbilitySet::Acquired(_) => acquired.push((key, count)),
+                    AbilitySet::Acquired(_) | AbilitySet::Activated(_) => {
+                        acquired.push((key, count))
+                    }
                 }
             }
             (printed, acquired)
@@ -184,7 +186,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
         let (ability_resolutions_this_turn, acquired_ability_resolutions) =
             counts(&turn.ability_resolutions_this_turn);
         Self {
-            player_controls: turn.player_controls.clone(),
+            player_controls: &turn.player_controls,
             active_player: turn.active_player,
             turn_number: turn.turn_number,
             lands_played: turn.lands_played,
@@ -205,7 +207,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             extra_turns: &turn.extra_turns,
             beginning: turn.beginning.as_deref(),
             resume_with: turn.resume_with,
-            additional_combats: turn.additional_combats.clone(),
+            additional_combats: &turn.additional_combats,
             additional_end_steps: turn.additional_end_steps,
             combat_attackers: turn.combat_attackers.as_deref().cloned(),
             combat_followed_by_main: turn.combat_followed_by_main,

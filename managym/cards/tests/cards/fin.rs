@@ -242,9 +242,8 @@ fn esper_origins_reveals_a_sorcery_and_only_returns_from_exile_transformed() {
             unreachable!("a zone move")
         };
         *back_face_up = transformed;
-        branch.game_mut().state[instant].targeting = vec![TargetRequirement::one(spec.clone())];
         branch.game_mut().state[instant].spell_effects =
-            vec![Effect::exile(ObjectSelector::Target(spec)), return_card];
+            vec![Effect::exile(ObjectSelector::target(spec)), return_card];
         branch.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut branch, instant);
         assert!(branch.choose_target(Target::Permanent(permanent_id)));
@@ -1507,7 +1506,7 @@ fn vivi_ornitier_mana_ability_is_unavailable_on_the_opponents_turn() {
 fn end_steps(s: &Scenario) -> (u32, u32) {
     let turn = &s.game().state.turn;
     (
-        turn.history[turn.active_player.0].end_steps,
+        turn.history[turn.active_player.0].end_steps.into(),
         turn.additional_end_steps,
     )
 }
@@ -5825,7 +5824,7 @@ fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
             .map(|name| s.force_permanent_on_battlefield(1, name));
         let [first, second, third] = creatures.map(Target::Permanent);
         let targets = TargetSpec::creature_opponent_controls();
-        let recipients = ObjectSelector::Targets(targets.clone());
+        let recipients = ObjectSelector::Targets;
         let plus_one = CounterKind::PlusOnePlusOne;
         let divided = if counters {
             Effect::put_counters(recipients, plus_one, EffectValue::TargetDivision)
@@ -5858,6 +5857,8 @@ fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
                 condition: TriggerCondition::ActivatesAbility {
                     who: Actor::You,
                     source: CardPredicate::subtype("Ogre"),
+                    exhaust_only: false,
+                    nonmana_only: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(1.into())].into(),
@@ -5995,7 +5996,7 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
                                 effects: vec![Effect::OptionalPayment {
                                     cost: PaymentCost::Mana(ManaCost::parse("{1}")),
                                     if_paid: vec![Effect::put_counters(
-                                        ObjectSelector::Target(TargetSpec::creature()),
+                                        ObjectSelector::target(TargetSpec::creature()),
                                         plus_one,
                                         count,
                                     )],
@@ -6106,7 +6107,7 @@ fn gogo_copies_a_chapter_without_breaking_linked_exile() {
     assert_eq!(original.id(), chapter);
     assert_ne!(copy.id(), chapter);
     assert!(matches!(copy, StackObject::TriggeredAbility(_)));
-    assert_eq!(copy.source_object(), now(&s, saga));
+    assert_eq!(copy.source_object(), Some(now(&s, saga)));
 
     resolve_top(&mut s);
     let copied_plains = offered_cards(&s)[0];
@@ -6174,9 +6175,8 @@ fn gogos_ability_cannot_be_copied() {
 
     let spec = TargetSpec::ability();
     let instant = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
-    s.game_mut().state[instant].targeting = vec![TargetRequirement::one(spec.clone())];
     s.game_mut().state[instant].spell_effects = vec![Effect::CopySpell {
-        what: ObjectSelector::Target(spec),
+        what: ObjectSelector::target(spec),
         exceptions: Vec::new(),
         targets: CopyTargets::MayChooseNew,
     }];
@@ -6196,8 +6196,7 @@ fn zenos_does_not_transform_when_the_chosen_creature_phases_out() {
     let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
     let zenos = zenos_enters(&mut s);
     choose_creature(&mut s, wurm);
-    let affected = s.game().affected_permanent(wurm).unwrap();
-    s.game_mut().phase_out(None, PlayerId(0), [affected]);
+    s.game_mut().phase_out([wurm]);
     s.game_mut().scenario_refresh_priority().unwrap();
     settle(&mut s);
     assert!(s.game().is_phased_out(wurm));
@@ -6306,8 +6305,10 @@ fn cast_test_instant(
 ) {
     let instant = force_new_card_in_hand(s, player, "Lightning Bolt");
     let card = &mut s.game_mut().state[instant];
-    card.targeting = vec![TargetRequirement::one(spec.clone())];
-    card.spell_effects = vec![effect(ObjectSelector::Target(spec))];
+    card.spell_effects = vec![
+        Effect::declare_target(TargetRequirement::one(spec)),
+        effect(ObjectSelector::Target(None)),
+    ];
     pass_to_player(s, player);
     s.set_player_mana_pool(player, "R");
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -6453,7 +6454,6 @@ fn an_ordinary_play_grant_does_not_ask_for_a_lore_counter() {
     set_counters(&mut s, saga_permanent, CounterKind::Lore, 1);
     let instant = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
     let top = pin_top(&mut s, &["Lightning Bolt"])[0];
-    s.game_mut().state[instant].targeting = Vec::new();
     s.game_mut().state[instant].spell_effects = vec![
         Effect::exile(ObjectSelector::LibraryTop(Box::new(1.into()))),
         Effect::GrantPlay {
@@ -6934,8 +6934,7 @@ fn clive_counts_an_aura_on_an_opponents_creature() {
 fn clive_counts_no_devotion_from_a_phased_out_permanent() {
     let mut s = five_color_setup(&["Clive, Ifrit's Dominant", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let affected = s.game().affected_permanent(ogre).unwrap();
-    s.game_mut().phase_out(None, PlayerId(0), [affected]);
+    s.game_mut().phase_out([ogre]);
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(s.game().is_phased_out(ogre));
     cast_clive(&mut s, true);
@@ -8609,7 +8608,7 @@ fn esper_terras_fourth_chapter_waits_on_the_stack_before_making_mana() {
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
     assert!(matches!(
         &s.game().state.stack_objects[..],
-        [StackObject::TriggeredAbility(trigger)] if trigger.source_object() == card
+        [StackObject::TriggeredAbility(trigger)] if trigger.source_object() == Some(card)
     ));
 
     let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
@@ -10624,7 +10623,7 @@ fn fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state()
             assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
             s.step_action(0);
             // Resolve the donor's draw first if it is above Firion's trigger.
-            if s.game().state.stack_objects.last().unwrap().source_object() == donor_object {
+            if s.game().state.stack_objects.last().unwrap().source_object() == Some(donor_object) {
                 resolve_top(&mut s);
             }
             resolve_top(&mut s);
@@ -10677,7 +10676,7 @@ fn fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state()
             matches!(
                 s.game().state.stack_objects.last(),
                 Some(StackObject::TriggeredAbility(trigger))
-                    if trigger.source_object() == card_of(&s, copy)
+                    if trigger.source_object() == Some(card_of(&s, copy))
             ),
             "{source}: the copy's own trigger is on the stack"
         );
@@ -11117,7 +11116,7 @@ fn esper_maduin_only_stacks_new_chapters_and_they_survive_changes_to_the_source(
         let [StackObject::TriggeredAbility(ability)] = &s.game().state.stack_objects[..] else {
             panic!("only chapter {chapter} should be on the stack");
         };
-        assert_eq!(ability.source_object(), object);
+        assert_eq!(ability.source_object(), Some(object));
         assert_eq!(ability.ability_index, usize::from(chapter - 1));
         if chapter < 3 {
             settle(&mut s);
@@ -11292,7 +11291,7 @@ fn shiva_retriggers_and_stays_until_every_pending_chapter_leaves_the_stack() {
     let [StackObject::TriggeredAbility(first)] = &s.game().state.stack_objects[..] else {
         panic!("chapter I should trigger again");
     };
-    assert_eq!(first.source_object(), object);
+    assert_eq!(first.source_object(), Some(object));
     assert_eq!(first.ability_index, 0);
     resolve_top(&mut s);
     assert_eq!(counters_of(&s, first_victim, CounterKind::Stun), 2);
@@ -11324,7 +11323,7 @@ fn shiva_retriggers_and_stays_until_every_pending_chapter_leaves_the_stack() {
         };
         tops.push(top.ability_index);
         for ability in [bottom, top] {
-            assert_eq!(ability.source_object(), object);
+            assert_eq!(ability.source_object(), Some(object));
             if ability.ability_index == 1 {
                 assert_eq!(ability.targets, [Target::Permanent(second_victim)]);
             }
@@ -12614,7 +12613,7 @@ fn the_darkness_crystal_blinked_unlinks_exiled_creatures() {
     // The Crystal is a noncreature artifact: blink it with a permanent-targeting Unsummon.
     let spell = crate::support::game::move_to_hand(&mut s, "Unsummon");
     s.game_mut().state[spell].spell_effects = vec![
-        Effect::exile(ObjectSelector::Target(TargetSpec::permanent(
+        Effect::exile(ObjectSelector::target(TargetSpec::permanent(
             CardPredicate::default(),
         ))),
         Effect::return_to_owner(ObjectSelector::Moved, false, None),
@@ -14207,7 +14206,7 @@ fn cloud_midgar_mercenary_doubled_targeted_trigger_chooses_targets_independently
             intervening_if: None,
             program: vec![Effect::deal_damage(
                 5,
-                ObjectSelector::Target(TargetSpec::creature()),
+                ObjectSelector::target(TargetSpec::creature()),
             )]
             .into(),
         });

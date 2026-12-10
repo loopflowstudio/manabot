@@ -24,6 +24,7 @@ from manabot.env.observation import (
 )
 from manabot.infra.config import ObservationConfig
 from manabot.policy.spans import batch_layout
+from manabot.semantic.learning import TOKEN_KINDS
 from manabot.semantic.text_observation import (
     _OBLIGATIONS,
     _STAGES,
@@ -49,6 +50,7 @@ from manabot.verify.text_observation import (
     target_payment_branches,
 )
 import managym
+from managym._managym import _scene
 from managym.academy.attempts import AttemptStore
 from managym.academy.server import GameSession
 from managym.academy.trace import GameConfig
@@ -163,9 +165,8 @@ def test_prepared_designation_reaches_text() -> None:
     for _ in range(400):
         viewer = env.observation_for_player(env.current_agent_index())
         if any(
-            effect.modification == "Prepared"
+            "prepared" in permanent.designations
             for permanent in viewer.agent_permanents
-            for effect in permanent.effects
         ):
             break
         actions = obs.action_space.actions
@@ -178,13 +179,11 @@ def test_prepared_designation_reaches_text() -> None:
     else:
         pytest.fail("no permanent became prepared")
     text = capture_text_decision(env).text
-    assert re.search(
-        r"Effect \d+: prepared;.*affects P\d+ \(Goblin Glasswright\)", text
-    )
+    assert re.search(r"Goblin Glasswright[^\n]*; prepared", text)
 
 
 def test_suspected_creature_reaches_text_without_rust_debug() -> None:
-    """Suspected is one Layer 6 effect; its menace and can't-block static
+    """Suspected is a designation; its menace and can't-block static
     read as rules text, never as `StaticRestriction { .. }`."""
     deck = {"Mountain": 24, "J. Jonah Jameson": 16}
     players = [managym.PlayerConfig(name, deck) for name in ("a", "b")]
@@ -194,9 +193,8 @@ def test_suspected_creature_reaches_text_without_rust_debug() -> None:
     for _ in range(600):
         viewer = env.observation_for_player(env.current_agent_index())
         if any(
-            effect.modification == "Suspected"
+            "suspected" in permanent.designations
             for permanent in (*viewer.agent_permanents, *viewer.opponent_permanents)
-            for effect in permanent.effects
         ):
             break
         actions = obs.action_space.actions
@@ -209,7 +207,8 @@ def test_suspected_creature_reaches_text_without_rust_debug() -> None:
     else:
         pytest.fail("no permanent became suspected")
     text = capture_text_decision(env).text
-    assert "suspected (menace, can't block)" in text
+    assert "; suspected" in text
+    assert "can't block" in text
     assert "StaticRestriction" not in text
 
 
@@ -1595,6 +1594,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "is_summoning_sick": "summoning sick",
         "attacked_this_turn": "attacked this turn",
         "kicked": "kicked",
+        "cast_with": "cast with <keyword>",
         "entered_this_turn": "entered this turn",
         "plus1_counters": "+1/+1 counters",
         "cant_be_blocked_this_turn": "cannot be blocked this turn",
@@ -1617,6 +1617,10 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "first_strike_participant": "participated in the first-strike damage step",
         "exhausted_abilities": "exhaust abilities used",
         "power_up_activations": "power-up abilities activated",
+        "phased_out": "phased out",
+        "designations": "harnessed, suspected, prepared",
+        "class_level": "class level",
+        "chosen_modes": "modes already chosen",
         "once_each_turn_used": "once-each-turn abilities used this turn",
         "granted_firebending": "firebending",
         "blocking": "blocking",
@@ -1624,6 +1628,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "face_down": "face down",
         "back_face_up": "double-faced with front or back face up",
         "ability_resolutions": "ability N resolved",
+        "activation_resolutions": "activated ability N resolved",
         "combat_damage_to_players": "seats dealt combat damage by the source this turn",
         "damaged_permanents": "dealt damage to each named permanent this turn",
         "crewed_vehicles": "crewed each named Vehicle this turn",
@@ -1676,6 +1681,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
     },
     managym.StackObject: {
         "cast_from_graveyard": "cast from graveyard",
+        "cast_with": "cast with <keyword>",
         "combat_damage_to_players": "seats dealt combat damage by the source this turn",
         "mana_spent": "mana spent to cast",
         "source_power": "source power in the ability description",
@@ -1727,6 +1733,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "warped_this_turn": "cast a spell for warp",
         "loyalty_abilities_activated": "activated N loyalty abilities",
         "exhaust_abilities_activated": "began N exhaust activations",
+        "speed_trigger_fired": "already had their speed trigger fire",
         "equip_abilities_activated": "activated N equip abilities",
         "max_attack_batch_power": "attacked with up to N total power at once",
         "combat_phases": "began N combat phases",
@@ -1757,6 +1764,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "hexproof": "Has hexproof",
         "no_maximum_hand_size": "Has no maximum hand size",
         "enduring_story": "Has an enduring story",
+        "speed": "Has speed N",
         "turn_history": "This turn:",
         "noncombat_damage_taken_last_turn": "Took N noncombat damage last turn.",
         "spells_cast": "cast N spells",
@@ -1954,6 +1962,7 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
         "attacking": True,
         "abilities_lost": True,
         "ability_resolutions": [[1, 2]],
+        "activation_resolutions": [[0, 3]],
         "used_abilities": [0],
         "dealt_damage_this_turn": True,
     }
@@ -2013,7 +2022,7 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     assert "dealt damage to P2 (Gray Ogre) this turn" in text
     assert "; attacking;" in text
     assert (
-        "; has lost all abilities; ability 2 resolved 2 times this turn; used-up abilities 1; dealt damage this turn"
+        "; has lost all abilities; ability 2 resolved 2 times this turn; activated ability 1 resolved 3 times this turn; used-up abilities 1; dealt damage this turn"
         in text
     )
     assert "Keeps unspent red mana until end of turn." in text
@@ -3630,6 +3639,166 @@ def test_drake_hatcher_text_and_decision_context_show_pending_damage() -> None:
     pytest.fail("Drake Hatcher did not deal combat damage")
 
 
+def test_live_warp_route_and_exile_gate_reach_text_and_academy() -> None:
+    env = priority_root(("Bygone Colossus",), ("Plains",) * 9)
+    caster = env.current_agent_index()
+    first_turn = env.observation_for_player(caster).turn.turn_number
+    decision = capture_text_decision(env)
+    assert sum(a.description.startswith("Cast ") for a in decision.actions) == 2
+    _choose(env, "with warp for {3}")
+
+    for _ in range(100):
+        obs = env.observation_for_player(caster)
+        card = next((card for card in obs.agent_cards if card.cast_permissions), None)
+        if card is not None and card.cast_permissions[0].after_turn is not None:
+            break
+        decision = capture_text_decision(env)
+        action = next(
+            (a for a in decision.actions if a.description == "Pass priority"),
+            None,
+        )
+        if action is None:
+            action = next(
+                a for a in decision.actions if "Tap Plains for {W}" in a.description
+            )
+        submit_response(env, decision, action.reference)
+    else:
+        pytest.fail("Warp did not exile its permanent")
+
+    assert obs.turn.turn_number == first_turn
+    rows = observation_arrays(ObservationSpace(), obs)["agent_cards"]
+    assert rows[:, column("agent_cards", "permission_not_yet")].sum() == 1
+    for viewer in (caster, 1 - caster):
+        view = decision_surface_view(env, viewer)
+        side = "agent" if viewer == caster else "opponent"
+        (exiled,) = [c for c in view[side]["exile"] if c.get("cast_permission")]
+        assert exiled["cast_permission"]["after_turn"] == first_turn
+    decision = capture_text_decision(env)
+    assert f"cast for {{9}}, only after turn {first_turn}" in decision.text
+    assert not any(
+        a.description.startswith("Cast ") and "Bygone Colossus" in a.description
+        for a in decision.actions
+    )
+
+
+@pytest.mark.parametrize("scanship", [True, False], ids=["scanship", "tannuk"])
+def test_eoe_hand_offers_are_private_to_the_chooser(scanship: bool) -> None:
+    from managym.academy.trace import academy_actions
+    from managym.experience_projection import definition_names
+    from tests.fixtures.scene_nodes import hand_counts, offer_edges, printing
+
+    played = "Uthros Scanship" if scanship else "Tannuk, Steadfast Second"
+    secret = "Hill Giant"
+    land = "Island" if scanship else "Mountain"
+    lands = 4 if scanship else 3
+    env = managym.Env(seed=23, skip_trivial=False)
+    deck = {"Gray Ogre": 40, played: 1, secret: 1, land: lands}
+    actor = reset_to_first_main(
+        env,
+        managym.GameSetup(
+            [
+                managym.PlayerConfig("a", deck),
+                managym.PlayerConfig("b", {"Plains": 40}),
+            ],
+            decklists="closed",
+        ),
+    )
+    assert actor == 0
+    other = 1 - actor
+    env.scenario_clear_hand(actor)
+    env.scenario_force_card_in_hand(actor, secret)
+    for _ in range(lands):
+        env.scenario_force_battlefield(actor, land, ready=True)
+    if scanship:
+        env.scenario_force_card_in_hand(actor, played)
+    else:
+        env.scenario_force_battlefield(actor, played, ready=True)
+    env.scenario_refresh()
+
+    if scanship:
+        _choose(env, "Uthros Scanship")
+        for _ in range(12):
+            decision = capture_text_decision(env)
+            if any("Select " in a.description for a in decision.actions):
+                break
+            action = next(
+                (a for a in decision.actions if a.description == "Pass priority"),
+                None,
+            )
+            if action is None:
+                action = next(
+                    (a for a in decision.actions if a.description.startswith("Tap ")),
+                    None,
+                )
+            assert action is not None, decision.actions
+            submit_response(env, decision, action.reference)
+        else:
+            pytest.fail("Scanship did not reach its discard")
+        wording = "Select "
+    else:
+        wording = "with warp for {2}{R}"
+
+    assert env.current_agent_index() == actor
+    own, opposing = (env.observation_for_player(seat) for seat in (actor, other))
+    decision = capture_text_decision(env)
+    scene = _scene(env)
+    scene_offers = offer_edges(scene)
+    offers = academy_actions(own, actor)
+    private = [
+        offer
+        for offer, action in zip(offers, decision.actions, strict=True)
+        if wording in action.description
+    ]
+    expected = (secret, "Gray Ogre") if scanship else (secret,)
+    assert len(private) == len(expected)
+    names = definition_names(env)
+    assert {
+        printing(names, scene, scene_offers[offer["index"]].target) for offer in private
+    } == set(expected)
+    assert all(offer["focus"] for offer in private)
+    assert not academy_actions(opposing, actor)
+    assert secret in decision.text
+    assert not opposing.action_space.actions
+    assert not any(
+        card.zone == managym.ZoneEnum.HAND for card in opposing.opponent_cards
+    )
+    assert secret not in env.semantic_observation_json(other)
+    with pytest.raises(managym.AgentError, match="no active decision"):
+        env.capture_decision(other, 0)
+
+    own_board = decision_surface_view(env, actor)
+    other_board = decision_surface_view(env, other)
+    assert secret in own_board["definition_names"].values()
+    assert not other_board["opponent"]["hand"]
+    assert secret not in other_board["definition_names"].values()
+    assert "Waiting for Seat" in other_board["decision_context"]["instruction"]
+    assert secret not in json.dumps(other_board["decision_context"])
+    known_before = [env.known_decklist(seat).known_main for seat in (actor, other)]
+    assert secret not in known_before[1]
+    if scanship:
+        for discarded in expected:
+            branch = env.clone_env()
+            _choose(branch, discarded)
+            for seat, side in ((actor, "agent"), (other, "opponent")):
+                board = decision_surface_view(branch, seat)
+                assert discarded in {card["name"] for card in board[side]["graveyard"]}
+            assert branch.known_decklist(actor).known_main == known_before[0]
+            assert branch.known_decklist(other).known_main == {
+                **known_before[1],
+                discarded: 1,
+            }
+            _choose(branch, "Pass priority")
+            assert branch.current_agent_index() == other
+            assert hand_counts(branch, _scene(branch)) == {None: 2}
+    else:
+        # Scene is chooser-only. Pass without revealing the hand to inspect
+        # the other seat's first eligible Scene at the same priority window.
+        _choose(env, "Pass priority")
+        assert env.current_agent_index() == other
+        assert hand_counts(env, _scene(env)) == {None: 1}
+        assert secret not in capture_text_decision(env).text
+
+
 def test_pending_station_amount_reaches_policy_text_and_academy() -> None:
     env = priority_root((), ("Lumen-Class Frigate", "Hill Giant", "Gray Ogre"))
     _choose(env, "Activate ability")
@@ -3645,6 +3814,46 @@ def test_pending_station_amount_reaches_policy_text_and_academy() -> None:
         (entry,) = decision_surface_view(env, viewer)["stack_objects"]
         assert "paid its cost: 3" in entry["label"]
     assert "paid its cost: 3" in capture_text_decision(env, history_capacity=0).text
+
+
+def test_station_charge_loss_removes_colored_funding_from_live_offers() -> None:
+    env = priority_root(
+        ("Serra Angel",), ("The Eternity Elevator",), mana_floats="usable"
+    )
+    viewer = env.current_agent_index()
+    (elevator,) = env.decision_observation().agent_permanents
+    for charge in (19, 20, 19):
+        env.edit_game_state(
+            [managym.GameStateEdit.set_counters(elevator.id, "charge", charge)]
+        )
+        funded = charge == 20
+        obs = env.decision_observation()
+        (permanent,) = obs.agent_permanents
+        assert permanent.counters["charge"] == charge
+        assert (
+            any(
+                a["description"].startswith("Cast Serra Angel")
+                for a in describe_actions(obs)
+            )
+            == funded
+        )
+        text = capture_text_decision(env)
+        assert any("Cast " in a.description for a in text.actions) == funded
+        assert any("for 20 mana" in a.description for a in text.actions) == funded
+        board = decision_surface_view(env, viewer)
+        (projected,) = board["agent"]["battlefield"]
+        assert projected["counters"]["charge"] == charge
+        cast = (
+            TOKEN_KINDS["variant"],
+            managym.catalog_token_value("Action::CastSpell"),
+        )
+        assert (
+            any(
+                edge.offered is not None and cast in edge.literal
+                for edge in _scene(env).edges
+            )
+            == funded
+        )
 
 
 def test_bakersbane_duo_spell_spend_is_public_to_both_viewers() -> None:

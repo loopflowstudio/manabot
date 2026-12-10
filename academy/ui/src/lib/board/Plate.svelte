@@ -82,7 +82,7 @@
     }
     return [...counts].map(([status, count]) => (count > 1 ? `${status} ×${count}` : status));
   });
-  const label = $derived([name, `${player.life} life`, player.hexproof ? 'hexproof' : '', counters, ...statuses, ...grantStatuses]
+  const label = $derived([name, `${player.life} life`, player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', counters, ...statuses, ...grantStatuses]
     .filter(Boolean).join(', ') + (offers.length ? ` — ${offers.map(placed => `${placed.offer.label} (${placed.number})`).join('; ')}` : ''));
 </script>
 
@@ -105,6 +105,7 @@
     <span class="life"><span class="numeral">{player.life}</span><span class="type-caption text-ink-2">life</span>
       {#if damage}{#key damage}<span class="dealt" data-testid="player-damage">−{damage}<span class="sr-only"> since your last move</span></span>{/key}{:else if stopLifeDelta !== 0}{#key stopLifeDelta}<span class="dealt" class:gain={stopLifeDelta > 0} data-testid="stop-delta" data-delta-kind={stopLifeDelta > 0 ? 'gain' : 'damage'}>{stopLifeDelta > 0 ? `+${stopLifeDelta}` : `−${Math.abs(stopLifeDelta)}`}</span>{/key}{/if}</span>
     {#if player.hexproof}<span class="type-caption">Hexproof</span>{/if}
+    {#if player.speed}<span class="type-caption" data-testid="player-speed">Speed {player.speed}</span>{/if}
     {#if counters}<span class="type-caption">{counters}</span>{/if}
     {#each [...statuses, ...grantStatuses] as status (status)}<span class="type-caption effect-status">{status}</span>{/each}
   </button>

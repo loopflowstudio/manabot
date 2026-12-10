@@ -195,9 +195,16 @@ def _serialize_permanent(
                 "power_up_activations",
                 "once_each_turn_used",
                 "granted_firebending",
+                "class_level",
             )
             if getattr(permanent, field)
         },
+        **{
+            field: list(getattr(permanent, field))
+            for field in ("designations", "chosen_modes")
+            if getattr(permanent, field)
+        },
+        **({"phased_out": True} if permanent.phased_out else {}),
         **(
             {"temp_subtypes": list(permanent.temp_subtypes)}
             if permanent.temp_subtypes
@@ -247,9 +254,11 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "crewed_vehicles": list(permanent.crewed_vehicles) or None,
         "chosen_permanents": list(permanent.chosen_permanents) or None,
         "ability_resolutions": list(permanent.ability_resolutions) or None,
+        "activation_resolutions": list(permanent.activation_resolutions) or None,
         "used_abilities": list(permanent.used_abilities) or None,
         "attacked_this_turn": bool(permanent.attacked_this_turn) or None,
         "kicked": bool(permanent.kicked) or None,
+        "cast_with": permanent.cast_with,
         "entered_this_turn": bool(permanent.entered_this_turn) or None,
         "dealt_damage_this_turn": bool(permanent.dealt_damage_this_turn) or None,
         "effects": _effects(permanent.effects) or None,
@@ -280,6 +289,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "warped_this_turn": history.warped_this_turn,
         "loyalty_abilities_activated": history.loyalty_abilities_activated,
         "exhaust_abilities_activated": history.exhaust_abilities_activated,
+        "speed_trigger_fired": history.speed_trigger_fired,
         "cards_discarded": history.cards_discarded,
         "cards_from_library_to_graveyard": history.cards_from_library_to_graveyard,
         "scried": history.scried,
@@ -514,6 +524,7 @@ def _serialize_player(
         **({"hexproof": True} if player.hexproof else {}),
         **({"no_maximum_hand_size": True} if player.no_maximum_hand_size else {}),
         **({"enduring_story": True} if player.enduring_story else {}),
+        **({"speed": player.speed} if player.speed else {}),
         **({"effects": _effects(player.effects)} if player.effects else {}),
         "hand": grouped_cards["HAND"],
         "graveyard": grouped_cards["GRAVEYARD"],

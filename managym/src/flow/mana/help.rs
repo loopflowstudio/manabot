@@ -136,17 +136,17 @@ impl Game {
         }
     }
 
-    pub(super) fn cost_after_delve(
+    pub(super) fn cost_after_delve<'a>(
         &self,
         player: PlayerId,
-        cost: &ManaCost,
+        cost: &'a ManaCost,
         help: Help,
-    ) -> ManaCost {
+    ) -> Cow<'a, ManaCost> {
         let Some(spell) = help.delve else {
-            return cost.clone();
+            return Cow::Borrowed(cost);
         };
         let cards = self.graveyard_payers(player, spell).len();
-        cost.reduced_generic(cards.min(usize::from(u8::MAX)) as u8)
+        Cow::Owned(cost.reduced_generic(cards.min(usize::from(u8::MAX)) as u8))
     }
 
     /// How many cards `spell`'s chosen discards and sacrifices will put into
@@ -299,7 +299,7 @@ impl Game {
                         )
                         .is_some()
                 };
-                let reads = self.with_layer_board(|board| board.arithmetic.reads.graveyard);
+                let reads = self.with_layer_board(|board| board.arithmetic.reads().graveyard);
                 let mut answers = FastHashMap::default();
                 candidates = reads
                     .payment_keys(self, &candidates)

@@ -1,0 +1,11 @@
+[
+  {
+    "key": "dsk.manifest_dread",
+    "scryfall_id": "a649265b-6c32-49e7-b6cb-6086c40d26e8",
+    "name": "Manifest Dread",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": ["ManifestDread"],
+    "text_box": "Manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
+  }
+]

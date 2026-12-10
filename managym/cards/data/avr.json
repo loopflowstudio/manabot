@@ -1,0 +1,52 @@
+[
+  {
+    "key": "avr.driver_of_the_dead",
+    "scryfall_id": "56113cde-4210-46be-bd53-8966c36ef2a3",
+    "name": "Driver of the Dead",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Creature",
+                "max_mana_value": 2
+              },
+              "to": "Battlefield"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, return target creature card with mana value 2 or less from your graveyard to the battlefield."
+  },
+  {
+    "key": "avr.maalfeld_twins",
+    "scryfall_id": "c63dd203-bce9-4ab7-8a0c-059d19d384e9",
+    "name": "Maalfeld Twins",
+    "mana_cost": "{5}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.zombie_2_2_b", "count": 2}]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, create two 2/2 black Zombie creature tokens."
+  }
+]

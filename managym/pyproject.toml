@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "managym"
-version = "0.3.2"
+version = "0.3.3"
 description = "The Magic: The Gathering rules environment for Manabot"
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
@@ -40,10 +40,10 @@ exclude = [
     { path = "**/uv.lock", format = "wheel" },
     { path = "**/pyproject.toml", format = "wheel" },
     { path = "**/state/src/**", format = "wheel" },
+    { path = "**/state/derive/**", format = "wheel" },
     { path = "**/cards/src/**", format = "wheel" },
-    { path = "**/cards/sets/**", format = "wheel" },
-    { path = "**/cards/shared/**", format = "wheel" },
-    { path = "**/cards/tokens/**", format = "wheel" },
+    { path = "**/cards/data/**", format = "wheel" },
+    { path = "**/cards/build.rs", format = "wheel" },
     { path = "{tests,managym/tests}/**", format = "wheel" },
     { path = "{cards/tests,managym/cards/tests}/**", format = "wheel" },
     { path = "**/examples/**", format = "wheel" },

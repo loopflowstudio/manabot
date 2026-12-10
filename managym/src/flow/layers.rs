@@ -8,7 +8,7 @@ use crate::{
     flow::{
         combat::AttackTarget,
         game::Game,
-        history_reads::HistoryReads,
+        history_reads::{HistoryReads, PlayerHistoryFact},
         mana::BoardArithmeticProfile,
         proposed_event::{EntryFace, ZoneEntry},
         statics::{Asker, CharacteristicDetails, Characteristics},
@@ -29,7 +29,7 @@ use crate::{
             BattlefieldFacts, CardId, CopiableValues, Object, ObjectId, ObjectKind, ObjectLki,
             PermanentId, PlayerId, PublicId,
         },
-        mana::{Colors, Mana, ManaCost, SpendingContext, SpendingObject},
+        mana::{Color, Colors, Mana, ManaCost, SpendingContext, SpendingObject},
         permanent::{CounterKind, Counters, EntryChoice, Permanent},
         predicate::{CardPredicate, GraveyardArrival, PredicateSource, SourceRelation},
         subtype::{is_creature_type, subtype_category, subtype_corresponds_to, CreatureTypes},
@@ -356,8 +356,10 @@ pub(super) struct StateReads {
     pub hand: bool,
     pub tapped: bool,
     pub life: bool,
+    pub speed: bool,
     pub counters: bool,
-    pub history: bool,
+    /// History facts the board watches, or facts that changed.
+    pub history: HistoryReads,
     pub graveyard: GraveyardReads,
 }
 
@@ -367,8 +369,9 @@ impl StateReads {
         self.hand |= other.hand;
         self.tapped |= other.tapped;
         self.life |= other.life;
+        self.speed |= other.speed;
         self.counters |= other.counters;
-        self.history |= other.history;
+        self.history.include(other.history);
         self.graveyard.merge(other.graveyard);
     }
 
@@ -377,8 +380,9 @@ impl StateReads {
             || self.hand
             || self.tapped
             || self.life
+            || self.speed
             || self.counters
-            || self.history
+            || !self.history.is_empty()
             || self.graveyard.any
     }
 
@@ -387,8 +391,9 @@ impl StateReads {
             || (self.hand && other.hand)
             || (self.tapped && other.tapped)
             || (self.life && other.life)
+            || (self.speed && other.speed)
             || (self.counters && other.counters)
-            || (self.history && other.history)
+            || self.history.reads(other.history)
             || (self.graveyard.any && other.graveyard.any)
     }
 }
@@ -433,7 +438,10 @@ pub(super) struct EvaluatedBoard<'a> {
     pub removes_abilities: bool,
     pub has_layer_effects: bool,
     pub command_static_sources: [Vec<ObjectId>; 2],
+    /// Reads of every node except those in `keyword_reads`.
     pub reads: StateReads,
+    /// Reads of nodes that only add or remove payment-inert keywords.
+    pub keyword_reads: StateReads,
 }
 
 pub(super) struct EvaluatedSlot<'a> {
@@ -567,7 +575,7 @@ impl EnteringPermanent {
         view: &Characteristics,
     ) -> bool {
         game.with_predicate_source(Asker::Source(source), predicate, |asker| {
-            self.predicate_view(view).matches(predicate, asker)
+            self.predicate_view(view).matches(predicate, asker.as_ref())
         })
     }
 
@@ -714,6 +722,15 @@ struct Eval<'b, 's, I> {
     live: &'b [PermanentId],
     has_attachments: bool,
     reads: StateReads,
+}
+
+/// Predicate inputs shared by all candidates in a layer scan.
+struct LayerPredicate<'a> {
+    predicate: &'a CardPredicate,
+    source: Option<PredicateSource<'a>>,
+    reads_abilities: bool,
+    reads_modified: bool,
+    reads_equipped: bool,
 }
 
 /// Definition-derived static node owned inline by a [`SourceSeed`].
@@ -871,6 +888,8 @@ pub(super) struct SourceSeed {
     nodes: Vec<SeedNode>,
     nodes_layers: u16,
     nodes_reads: StateReads,
+    /// Reads of nodes that only add or remove payment-inert keywords.
+    nodes_keyword_reads: StateReads,
     pub(super) is_aura: bool,
     pub(super) has_dynamic_activations: bool,
     pub(super) arithmetic: BoardArithmeticProfile,
@@ -885,6 +904,11 @@ pub(super) struct ReadSet {
 }
 
 impl ReadSet {
+    /// Whether a keyword or ability another static grants can change the result.
+    pub(super) fn reads_keywords(&self) -> bool {
+        self.fields & (KEYWORDS | ABILITIES) != 0
+    }
+
     pub(super) fn predicate(&mut self, p: &CardPredicate) {
         self.selector_predicate(p, false);
     }
@@ -952,12 +976,22 @@ impl ReadSet {
         }
         self.fields |= fields;
         self.state.tapped |= p.tapped;
-        self.state.counters |= p.no_counters || p.with_counter.is_some() || p.modified;
-        self.state.history |= p.entered_this_turn
-            || p.dealt_damage_this_turn
-            || p.has_dealt_damage_this_turn
-            || p.counter_put_by_you_this_turn.is_some()
-            || p.crewed_source_this_turn;
+        self.state.counters |=
+            !p.counters.is_unconstrained() || p.with_counter.is_some() || p.modified;
+        for (read, fact) in [
+            (p.entered_this_turn, HistoryReads::ENTRY),
+            (p.dealt_damage_this_turn, HistoryReads::DAMAGE_TAKEN),
+            (p.has_dealt_damage_this_turn, HistoryReads::DAMAGE_DEALT),
+            (
+                p.counter_put_by_you_this_turn.is_some(),
+                HistoryReads::COUNTERS_PUT,
+            ),
+            (p.crewed_source_this_turn, HistoryReads::CREWED),
+        ] {
+            if read {
+                self.state.history.include(fact);
+            }
+        }
         self.state.graveyard.any |= matches!(
             p.source_relation,
             Some(
@@ -999,9 +1033,7 @@ impl ReadSet {
                 self.selector_predicate(predicate, changes_on_delve);
                 changes_on_delve
             }
-            ObjectSelector::Zone(zone) | ObjectSelector::TargetPlayersZone { zone, .. } => {
-                self.zone(*zone)
-            }
+            ObjectSelector::Zone(zone) | ObjectSelector::ZoneOf { zone, .. } => self.zone(*zone),
             ObjectSelector::ExiledWithSource => {
                 self.zone(ZoneType::Exile);
                 false
@@ -1057,10 +1089,15 @@ impl ReadSet {
             self.condition(condition);
         }
         if let Some(CostTarget::Matching {
+            whose,
             predicate,
             per_counter,
+            ..
         }) = &modifier.target
         {
+            if !whose.controlled_by.is_any() {
+                self.fields |= CONTROL;
+            }
             self.predicate(predicate);
             self.state.counters |= per_counter.is_some();
         }
@@ -1096,22 +1133,33 @@ impl ReadSet {
             EffectValue::GraveyardsAtLeast { .. } => {
                 self.zone(ZoneType::Graveyard);
             }
+            EffectValue::DistinctPermanentNames(predicate) => {
+                self.distinct_names(predicate);
+            }
+            EffectValue::PermanentsEnteredThisTurn(predicate) => {
+                self.state.history.include(HistoryReads::ENTERED_PERMANENTS);
+                self.predicate(predicate);
+            }
             EffectValue::Devotion { .. } => {
                 self.zone(ZoneType::Battlefield);
             }
-            EffectValue::Player {
-                quantity: PlayerQuantity::CardsInHand,
-                ..
-            } => self.state.hand = true,
-            EffectValue::Player {
-                quantity: PlayerQuantity::LifeTotal | PlayerQuantity::StartingLife,
-                ..
-            } => self.state.life = true,
-            EffectValue::TurnHistory { .. }
-            | EffectValue::Player {
-                quantity: PlayerQuantity::CreaturesAttackedThisTurn | PlayerQuantity::TurnsTaken,
-                ..
-            } => self.state.history = true,
+            EffectValue::Player { quantity, .. } => match quantity {
+                PlayerQuantity::CardsInHand => self.state.hand = true,
+                PlayerQuantity::LifeTotal => self.state.life = true,
+                PlayerQuantity::CardsInGraveyard => self.state.graveyard.any = true,
+                PlayerQuantity::Speed => self.state.speed = true,
+                PlayerQuantity::CreaturesAttackedThisTurn => {
+                    self.state.history.include(HistoryReads::ATTACKS)
+                }
+                // Immutable, rolled over with the turn, or never read by a layer.
+                PlayerQuantity::StartingLife
+                | PlayerQuantity::TurnsTaken
+                | PlayerQuantity::CardsInLibrary => {}
+            },
+            EffectValue::TurnHistory { count, turn, .. } => self
+                .state
+                .history
+                .include(PlayerHistoryFact::count_reads(*count, *turn)),
             _ => {}
         }
     }
@@ -1142,6 +1190,22 @@ impl ReadSet {
         }
     }
 
+    fn distinct_names(&mut self, predicate: &CardPredicate) {
+        self.predicate(predicate);
+        self.fields |= NAME | CONTROL;
+    }
+
+    /// Facts a history-reading condition watches; one the scan cannot name
+    /// watches every fact.
+    fn condition_history(&mut self, condition: &Condition) {
+        let facts = HistoryReads::program(condition);
+        self.state.history.include(if facts.is_empty() {
+            HistoryReads::ALL
+        } else {
+            facts
+        });
+    }
+
     pub(super) fn condition(&mut self, condition: &Condition) {
         match condition {
             Condition::Compare { left, right, .. } => {
@@ -1149,8 +1213,7 @@ impl ReadSet {
                 self.value(right);
             }
             Condition::ControlsDistinctNamesAtLeast { predicate, .. } => {
-                self.predicate(predicate);
-                self.fields |= NAME;
+                self.distinct_names(predicate);
             }
             Condition::SourceMatches(predicate) => self.predicate(predicate),
             Condition::AttachedTo {
@@ -1173,8 +1236,10 @@ impl ReadSet {
             Condition::SourceTapped => self.state.tapped = true,
             Condition::PermanentEnteredThisTurn(predicate)
             | Condition::PermanentsEnteredThisTurnAtLeast { predicate, .. }
-            | Condition::AttackedThisTurn(predicate) => {
-                self.state.history = true;
+            | Condition::AttackedThisTurn(predicate)
+            | Condition::AttackedThisCombat(predicate)
+            | Condition::CastThisTurn(predicate) => {
+                self.condition_history(condition);
                 self.predicate(predicate);
             }
             Condition::BentAllFourThisTurn
@@ -1183,12 +1248,13 @@ impl ReadSet {
             | Condition::DealtCombatDamageBy { .. }
             | Condition::PerformedThisTurn { .. }
             | Condition::FirstOfTurn(_)
-            | Condition::SourceDealtCombatDamage => self.state.history = true,
+            | Condition::SourceDealtCombatDamage => self.condition_history(condition),
             Condition::PutCounterOnSourceThisTurn { .. } => {
                 self.state.counters = true;
-                self.state.history = true;
+                self.condition_history(condition);
             }
             Condition::UnspentManaAtLeast { .. } => self.state.mana = true,
+            Condition::HasMaxSpeed => self.state.speed = true,
             Condition::AnyGraveyardAtLeast { .. } => self.state.graveyard.any = true,
             Condition::ObjectsShareColor { of } => {
                 if self.selector(of) {
@@ -1196,7 +1262,36 @@ impl ReadSet {
                 }
                 self.fields |= COLORS;
             }
-            _ => {}
+            // Phase, global, and resolution-context conditions: no layer
+            // board reads them, so none is a `StateReads` flag.
+            Condition::DayNight { .. }
+            | Condition::OwnsMeldPair { .. }
+            | Condition::YourTurn { .. }
+            | Condition::DuringCombat { .. }
+            | Condition::DuringMainPhase { .. }
+            | Condition::Always { .. }
+            | Condition::HasEnduringStory { .. }
+            | Condition::Kicked { .. }
+            | Condition::PaidToward { .. }
+            | Condition::CastWithKeyword { .. }
+            | Condition::CastFrom { .. }
+            | Condition::TargetMatches { .. }
+            | Condition::AllTargetsLegal { .. }
+            | Condition::SourceAttackingAlone { .. }
+            | Condition::SourceUnprepared { .. }
+            | Condition::SourceHarnessed { .. }
+            | Condition::SourceSaddled { .. }
+            | Condition::SourceClassLevel { .. }
+            | Condition::SourceClassLevelAtLeast { .. }
+            | Condition::TriggeringHadCounters { .. }
+            | Condition::TriggeringMatches { .. }
+            | Condition::CardsThisWayMatch { .. }
+            | Condition::TriggeringSpellMatches { .. }
+            | Condition::TriggeringSpellManaFrom { .. }
+            | Condition::TargetCardExiled { .. }
+            | Condition::Moved { .. }
+            | Condition::WonFlip { .. }
+            | Condition::CountersPut { .. } => {}
         }
     }
 
@@ -1239,6 +1334,10 @@ impl ReadSet {
 /// Reads by a mana ability are evaluated at its actual payment step, outside
 /// the layer plans that build its source's characteristics.
 pub(super) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> Option<StateReads> {
+    mana_ability_read_set(ability).map(|reads| reads.state)
+}
+
+pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Option<ReadSet> {
     fn effect_reads(reads: &mut ReadSet, effect: &Effect) {
         match effect {
             Effect::If {
@@ -1293,7 +1392,7 @@ pub(super) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> Option
     for effect in &ability.effects {
         effect_reads(&mut reads, effect);
     }
-    Some(reads.state)
+    Some(reads)
 }
 
 impl SourcePlan {
@@ -1307,6 +1406,21 @@ impl SourcePlan {
             parts: Vec::new(),
             reads: ReadSet::default(),
         }
+    }
+
+    /// Whether every part only adds or removes payment-inert keywords, so its
+    /// reads matter to payment only through a keyword predicate.
+    fn writes_only_inert_keywords(&self) -> bool {
+        !self.cda
+            && !self.parts.is_empty()
+            && self.parts.iter().all(|(_, operation)| {
+                matches!(
+                    operation,
+                    Operation::Modify(
+                        Modification::AddKeywords(keywords) | Modification::LoseKeywords(keywords)
+                    ) if crate::flow::mana::keywords_payment_inert(*keywords)
+                )
+            })
     }
 
     /// Whether this plan's `layer` part removes abilities from permanents a
@@ -1603,17 +1717,14 @@ impl EvalNode {
             else {
                 unreachable!();
             };
-            return (
-                operation.writes(),
-                matches!(operation, Operation::Modify(Modification::GrantStatic(_))),
-            );
+            return (operation.writes(), operation.grants_same_layer_static());
         };
         let mut writes = 0;
         let mut grants_static = false;
         for (part_layer, op) in &plan.parts {
             if *part_layer == layer {
                 writes |= op.writes();
-                grants_static |= matches!(op, Operation::Modify(Modification::GrantStatic(_)));
+                grants_static |= op.grants_same_layer_static();
             }
         }
         (writes, grants_static)
@@ -1645,7 +1756,8 @@ enum Operation<N = EffectValue> {
 }
 // Intermediate fields that instructions can read or change. State-only reads
 // (zones, counters, mana, printed mana value) cannot change during
-// a layer pass. ABILITIES includes a generating static's continued existence.
+// a layer pass. ABILITIES is the set of abilities an object has (written by
+// grants and removals); ABILITY_LOSS is only the removal of a generating static.
 const CONTROL: u16 = 256;
 const NAME: u16 = 1;
 const CARD_TYPES: u16 = 2;
@@ -1655,17 +1767,26 @@ const COLORS: u16 = 16;
 const KEYWORDS: u16 = 32;
 const POWER: u16 = 64;
 const ABILITIES: u16 = 128;
+/// Can delete a generating static from `statics_override`; read by an unbound
+/// instruction's `!is_bound()` existence check. Granting never writes it.
+const ABILITY_LOSS: u16 = 1024;
 const OBJECT_KIND: u16 = 512;
 
 impl<N> Operation<N> {
+    /// A granted static with a layer-6 part must be rediscovered in that pass.
+    fn grants_same_layer_static(&self) -> bool {
+        matches!(self, Self::Modify(Modification::GrantStatic(a)) if static_acts_in_layer_ability(a))
+    }
+
     fn writes(&self) -> u16 {
         match self {
             Self::Control(_) => CONTROL,
+            Self::LandType { strips: true, .. } => SUBTYPES | ABILITIES | ABILITY_LOSS | KEYWORDS,
             Self::LandType { .. } => SUBTYPES | ABILITIES | KEYWORDS,
             Self::Inherit
             | Self::CatalogTrigger(_)
             | Self::AttachedActivated { .. }
-            | Self::InheritedActivated { .. } => 0,
+            | Self::InheritedActivated { .. } => ABILITIES,
             Self::Modify(m) => match m {
                 Modification::Control => CONTROL,
                 Modification::SetName(_) => NAME,
@@ -1676,24 +1797,25 @@ impl<N> Operation<N> {
                 Modification::AddTypes(_) | Modification::BecomeCreature => CARD_TYPES,
                 Modification::SetTypes { .. } => CARD_TYPES | SUBTYPES,
                 Modification::Nonlegendary | Modification::Legendary => SUPERTYPES,
-                Modification::SetColors(_) | Modification::AddColors(_) => COLORS,
+                Modification::SetColors(_)
+                | Modification::AddColors(_)
+                | Modification::SetChosenColor => COLORS,
                 Modification::LoseKeywords(keywords) if keywords.has(Keyword::Hexproof) => {
-                    ABILITIES | KEYWORDS
+                    ABILITIES | ABILITY_LOSS | KEYWORDS
                 }
                 Modification::AddKeywords(_) | Modification::LoseKeywords(_) => KEYWORDS,
                 Modification::LoseAllAbilities | Modification::LoseNonManaAbilities => {
-                    ABILITIES | KEYWORDS
+                    ABILITIES | ABILITY_LOSS | KEYWORDS
                 }
                 Modification::GrantStatic(_) => ABILITIES,
-                Modification::Suspected => ABILITIES | KEYWORDS,
                 Modification::SetBasePt { .. }
                 | Modification::ModifyPt { .. }
                 | Modification::SwitchPt => POWER,
                 Modification::Firebending(_)
                 | Modification::GrantActivated(_)
                 | Modification::GrantTriggered(_)
-                | Modification::HasAbilitiesOfSource
-                | Modification::StateBasedActionDoesntApply(_) => 0,
+                | Modification::HasAbilitiesOfSource => ABILITIES,
+                Modification::StateBasedActionDoesntApply(_) => 0,
                 // Future rules payloads remain conservative until classified.
                 _ => u16::MAX,
             },
@@ -1888,7 +2010,9 @@ fn layer<N>(modification: &Modification<N>) -> Option<Layer> {
         | Modification::BecomeCreature
         | Modification::Nonlegendary
         | Modification::Legendary => Layer::Type,
-        Modification::SetColors(_) | Modification::AddColors(_) => Layer::Color,
+        Modification::SetColors(_) | Modification::AddColors(_) | Modification::SetChosenColor => {
+            Layer::Color
+        }
         Modification::AddKeywords(_)
         | Modification::LoseNonManaAbilities
         | Modification::LoseAllAbilities
@@ -1897,7 +2021,6 @@ fn layer<N>(modification: &Modification<N>) -> Option<Layer> {
         | Modification::GrantActivated(_)
         | Modification::GrantTriggered(_)
         | Modification::GrantStatic(_)
-        | Modification::Suspected
         | Modification::HasAbilitiesOfSource
         | Modification::StateBasedActionDoesntApply(_) => Layer::Ability,
         Modification::SetBasePt { .. } => Layer::BasePower,
@@ -1940,6 +2063,7 @@ pub(super) fn evaluate_board<T>(
     nodes.clear();
     let mut removes_abilities = false;
     let mut reads = StateReads::default();
+    let mut keyword_reads = StateReads::default();
     let mut command_static_sources: [Vec<ObjectId>; 2] = Default::default();
     let mut active_layers = 0u16;
     let mut has_pt_counters = false;
@@ -1995,6 +2119,7 @@ pub(super) fn evaluate_board<T>(
             && (input.entry(id).is_some() || game.permanent_abilities_function(id))
         {
             reads.merge(seed.nodes_reads);
+            keyword_reads.merge(seed.nodes_keyword_reads);
             active_layers |= seed.nodes_layers;
             for node_index in 0..seed.nodes.len() {
                 nodes.push(EvalNode::Seed {
@@ -2208,6 +2333,10 @@ pub(super) fn evaluate_board<T>(
                             discovered_this_layer |= added & layer_bit != 0;
                         }
                     }
+                    debug_assert!(
+                        pass.pending.len() <= 1 || !all_applied || !discovered_this_layer,
+                        "batched layer pass discovered a same-layer node"
+                    );
                     if all_applied && !discovered_this_layer {
                         debug_assert!(nodes.iter().enumerate().all(|(i, node)| {
                             pass.applied.get(i).copied().unwrap_or(false)
@@ -2327,6 +2456,7 @@ pub(super) fn evaluate_board<T>(
         has_layer_effects: active_layers != 0 || has_pt_counters,
         command_static_sources,
         reads,
+        keyword_reads,
     })
 }
 
@@ -2418,9 +2548,14 @@ fn build_seed(
         .collect();
     let mut nodes_layers = 0u16;
     let mut nodes_reads = StateReads::default();
+    let mut nodes_keyword_reads = StateReads::default();
     for node in &nodes {
         nodes_layers |= node.plan.layers;
-        nodes_reads.merge(node.plan.reads.state);
+        if node.plan.writes_only_inert_keywords() {
+            nodes_keyword_reads.merge(node.plan.reads.state);
+        } else {
+            nodes_reads.merge(node.plan.reads.state);
+        }
     }
     let has_dynamic_activations = view.has_dynamic_activations();
     let arithmetic = BoardArithmeticProfile::of(&view, &source.replacement_effects);
@@ -2436,6 +2571,7 @@ fn build_seed(
         nodes,
         nodes_layers,
         nodes_reads,
+        nodes_keyword_reads,
         has_dynamic_activations,
         arithmetic,
     }
@@ -2878,6 +3014,12 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
     ) -> Option<i32> {
         let eval = self.eval;
         let game = eval.input.game();
+        if super::value::color_count_predicate(of, property, aggregate).is_some() {
+            let colors = eval
+                .controlled(self.controller)
+                .fold(0, |colors, id| colors | Color::bits(&eval.view(id).colors));
+            return Some(colors.count_ones() as i32);
+        }
         aggregate.read(|add| {
             self.for_each_object(of, |object, permanent| {
                 let value = if let Some(id) = permanent {
@@ -2917,10 +3059,9 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
         if let (None, Some(predicate)) = (zone, of.as_each_you_control()) {
             let scan = || {
                 let eval = self.eval;
-                let source = eval.predicate_source(predicate, self.source);
-                let reads_abilities = predicate.reads_abilities();
+                let query = eval.layer_predicate(predicate, self.source);
                 eval.controlled(self.controller)
-                    .filter(|&id| eval.matches_in_layer(id, predicate, source, reads_abilities))
+                    .filter(|&id| eval.matches_in_layer(id, &query))
                     .count() as i32
             };
             if let Some(counts) = self.counts.filter(|_| !predicate.reads_source()) {
@@ -2964,8 +3105,34 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
         }
     }
 
-    fn atom(&self, _: &EffectValue) -> Option<i32> {
-        None
+    fn distinct_permanent_names(&self, predicate: &CardPredicate) -> usize {
+        self.eval
+            .distinct_permanent_names(self.controller, predicate, self.source, usize::MAX)
+    }
+
+    fn entered_permanents(&self, predicate: &CardPredicate) -> usize {
+        let Some(source) = self.source else { return 0 };
+        self.eval
+            .input
+            .game()
+            .state
+            .turn
+            .entered_this_turn
+            .iter()
+            .filter(|&&(object, entered_under)| {
+                entered_under == self.controller
+                    && self.eval.matches_history_object(object, predicate, source)
+            })
+            .count()
+    }
+
+    fn atom(&self, value: &EffectValue) -> Option<i32> {
+        match value {
+            EffectValue::ManaSpentToCast { .. } | EffectValue::ColorsSpentToCast => {
+                Some(self.game().source_spent_to_cast(self.source?.object, value))
+            }
+            _ => None,
+        }
     }
 }
 
@@ -3071,7 +3238,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         // before/after semantic comparison. Granted statics force rediscovery.
         let read_fields = |node: &EvalNode| {
             // An unbound instruction also reads whether its ability still exists.
-            node.reads(seeds).fields | if node.is_bound() { 0 } else { ABILITIES }
+            node.reads(seeds).fields | if node.is_bound() { 0 } else { ABILITY_LOSS }
         };
         writes.clear();
         let mut batch_reads = 0;
@@ -3378,11 +3545,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             StaticScope::AttachedToThis(predicate) => {
                 if let Some(src) = source.permanent.filter(|&id| self.get(id).is_some()) {
                     let controller = self.controller_of(source);
-                    let pred_source = self.predicate_source(predicate, Some(source));
-                    let reads_abilities = predicate.reads_abilities();
+                    let query = self.layer_predicate(predicate, Some(source));
                     for &id in self.targets {
-                        if self.input.attached(id) == Some(src)
-                            && self.matches_in_layer(id, predicate, pred_source, reads_abilities)
+                        if self.input.attached(id) == Some(src) && self.matches_in_layer(id, &query)
                         {
                             push_target(controller, id, out);
                         }
@@ -3443,8 +3608,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         } else {
             None
         };
-        let pred_source = self.predicate_source(predicate, Some(source));
-        let reads_abilities = predicate.reads_abilities();
+        let query = self.layer_predicate(predicate, Some(source));
         for &id in self.targets {
             if (!another || Some(id) != source.permanent)
                 && (whose.is_any()
@@ -3460,7 +3624,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         && ((types.includes_creature_type && view.has_all_creature_types())
                             || view.subtypes.iter().any(|name| types.contains(name)))
                 } else {
-                    self.matches_in_layer(id, predicate, pred_source, reads_abilities)
+                    self.matches_in_layer(id, &query)
                 }
             {
                 push_target(controller, id, out);
@@ -3509,6 +3673,20 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             power.map_or(printed.0, read),
             toughness.map_or(printed.1, read),
         )
+    }
+
+    fn distinct_permanent_names(
+        &self,
+        controller: PlayerId,
+        predicate: &CardPredicate,
+        source: Option<NodeSource>,
+        limit: usize,
+    ) -> usize {
+        let matching =
+            self.live.iter().copied().filter(|&id| {
+                self.controller(id) == controller && self.matches(id, predicate, source)
+            });
+        super::statics::count_distinct_names(matching.map(|id| self.view(id).name.as_str()), limit)
     }
 
     fn layer_value(
@@ -3568,8 +3746,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         .permanent
                         .spell_entry
                         .as_ref()
-                        .and_then(|spell| spell.payment.as_ref())
-                        .is_some_and(|paid| paid.was_cast_with(*keyword))
+                        .is_some_and(|spell| spell.was_cast_with(*keyword))
                 }
                 Condition::Kicked => {
                     return entry
@@ -3589,12 +3766,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             }
             Condition::ControlsDistinctNamesAtLeast { count, predicate } => {
                 let controller = self.controller_of(source);
-                let matching = self.live.iter().copied().filter(|&id| {
-                    self.controller(id) == controller && self.matches(id, predicate, Some(source))
-                });
-                super::statics::distinct_name_threshold(matching, *count, |id| {
-                    self.view(id).name.as_str()
-                })
+                self.distinct_permanent_names(controller, predicate, Some(source), *count) == *count
             }
             Condition::AttachedTo {
                 attachment,
@@ -3649,6 +3821,16 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         .attacks_this_turn
                         .iter()
                         .any(|&(object, _)| self.matches_history_object(object, predicate, source))
+            }
+            Condition::AttackedThisCombat(predicate) => {
+                let game = self.input.game();
+                game.state.turn.active_player == self.controller_of(source)
+                    && game.state.combat.as_ref().is_some_and(|combat| {
+                        combat
+                            .attacked
+                            .iter()
+                            .any(|&object| self.matches_history_object(object, predicate, source))
+                    })
             }
             Condition::PermanentEnteredThisTurn(predicate)
                 if *predicate != CardPredicate::land() =>
@@ -3735,31 +3917,34 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         predicate: &CardPredicate,
         source: Option<NodeSource>,
     ) -> bool {
-        self.matches_in_layer(
-            id,
-            predicate,
-            self.predicate_source(predicate, source),
-            predicate.reads_abilities(),
-        )
+        self.matches_in_layer(id, &self.layer_predicate(predicate, source))
     }
 
-    fn matches_in_layer(
-        &self,
-        id: PermanentId,
-        predicate: &CardPredicate,
-        source: Option<PredicateSource<'_>>,
-        reads_abilities: bool,
-    ) -> bool {
+    fn layer_predicate<'a>(
+        &'a self,
+        predicate: &'a CardPredicate,
+        source: Option<NodeSource>,
+    ) -> LayerPredicate<'a> {
+        LayerPredicate {
+            predicate,
+            source: self.predicate_source(predicate, source),
+            reads_abilities: predicate.reads_abilities(),
+            reads_modified: predicate.reads_modified(),
+            reads_equipped: predicate.reads_equipped(),
+        }
+    }
+
+    fn matches_in_layer(&self, id: PermanentId, query: &LayerPredicate<'_>) -> bool {
         let view = self.view(id);
         let subject = match self.input.entry(id) {
             Some(entry) => Some(entry.predicate_view(view)),
             None => live_predicate_view(self.input.game(), id, view),
         };
         subject.is_some_and(|mut view| {
-            if reads_abilities {
+            if query.reads_abilities {
                 view.statics_present = Some(!self.statics(id).is_empty());
             }
-            if predicate.reads_modified() {
+            if query.reads_modified {
                 // Read attachments' in-progress views: a live query would
                 // re-enter this evaluation (CR 613.8).
                 let game = self.input.game();
@@ -3775,7 +3960,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             }),
                 );
             }
-            if predicate.reads_equipped() {
+            if query.reads_equipped {
                 let game = self.input.game();
                 view.equipped = Some(
                     self.has_attachments
@@ -3787,7 +3972,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         }),
                 );
             }
-            view.matches(predicate, source)
+            view.matches(query.predicate, query.source.as_ref())
         })
     }
     fn apply(
@@ -4202,6 +4387,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         self.view_mut(id).is_legendary = true;
                     }
                 }
+                // Resolved to `SetColors` from the source's choice before it
+                // reaches a layer; an unresolved one changes nothing.
+                Modification::SetChosenColor => {}
                 Modification::SetColors(colors) => {
                     if self.view(id).colors != *colors {
                         self.view_mut(id).details_mut().colors = colors.clone();
@@ -4291,26 +4479,6 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             ability: (**ability).clone(),
                             program: true,
                         });
-                }
-                Modification::Suspected => {
-                    // CR 701.60c: menace and can't block.
-                    let view = self.view_mut(id);
-                    if !view.keywords.has(Keyword::Menace) {
-                        if origin != AbilityOrigin::Own {
-                            view.keyword_grants.push((Keyword::Menace, origin));
-                        }
-                        view.keywords = view.keywords.union(Keywords::of(&[Keyword::Menace]));
-                    }
-                    self.object_mut(id).dirty |= DIRTY_STATICS;
-                    let entry = StaticEntry {
-                        origin,
-                        key: ctx.key.extended(id.0, ordinal),
-                        ability: StaticAbility::restriction(
-                            StaticScope::This,
-                            crate::state::card::Restriction::CantBlock,
-                        ),
-                    };
-                    self.statics_mut(id).push(entry);
                 }
                 Modification::GrantStatic(ability) => {
                     self.object_mut(id).dirty |= DIRTY_STATICS;
@@ -4436,6 +4604,56 @@ impl<I: LayerInput> Eval<'_, '_, I> {
     }
 }
 
+/// Whether a static contributes a `Layer::Ability` part (mirrors
+/// `build_source_plan`; checked there in debug builds).
+fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
+    match ability {
+        StaticAbility::Continuous(effect) => effect
+            .modifications
+            .iter()
+            .any(|m| layer(m) == Some(Layer::Ability)),
+        StaticAbility::KeywordGrant(_)
+        | StaticAbility::AttachedSetsCharacteristics(_)
+        | StaticAbility::AttachedHas(_)
+        | StaticAbility::TriggeredGrant(_)
+        | StaticAbility::GrantsAnyColorManaAbility(_)
+        | StaticAbility::HasActivatedAbilitiesOf { .. } => true,
+        StaticAbility::ActivateAbilitiesAsThoughHaste(_)
+        | StaticAbility::HasChosenCreatureType
+        | StaticAbility::HasChosenBasicLandType
+        | StaticAbility::BeginOnBattlefield
+        | StaticAbility::AnyNumberInDeck
+        | StaticAbility::HexproofFrom(_)
+        | StaticAbility::Protection(_)
+        | StaticAbility::PlayerHas { .. }
+        | StaticAbility::SpellsCantBeCountered(_)
+        | StaticAbility::PlayPermission(_)
+        | StaticAbility::CastSpellsAsThoughFlash { .. }
+        | StaticAbility::BlockRestriction(_)
+        | StaticAbility::CostModification(_)
+        | StaticAbility::CantBeCountered
+        | StaticAbility::FlashIf(_)
+        | StaticAbility::CastOnlyIf(_)
+        | StaticAbility::Foretell(_)
+        | StaticAbility::SkipStep(_)
+        | StaticAbility::Ward(_)
+        | StaticAbility::Vanishing(_)
+        | StaticAbility::LookAtLibraryTop
+        | StaticAbility::RevealLibraryTop
+        | StaticAbility::Restriction(_)
+        | StaticAbility::TypeGrant(_)
+        | StaticAbility::CombatRule { .. }
+        | StaticAbility::AttackTax { .. }
+        | StaticAbility::SuppressEntersTriggers(_)
+        | StaticAbility::KeepMarkedDamage
+        | StaticAbility::SetsLandType(_)
+        | StaticAbility::TriggersAdditionalTime(_)
+        | StaticAbility::UntapsDuringOtherUntapSteps
+        | StaticAbility::SpellsHaveAssist { .. }
+        | StaticAbility::SpellsHaveAlternative { .. } => false,
+    }
+}
+
 fn build_source_plan(
     object: &Object,
     chosen: Option<&EntryChoice>,
@@ -4456,13 +4674,20 @@ fn build_source_plan(
                     layer(m).is_some(),
                     "continuous static modification {m:?} has no layer"
                 );
-                if let Some(l) = layer(m) {
+                let m = match (m, chosen) {
+                    (Modification::SetChosenColor, Some(EntryChoice::Color(c))) => {
+                        Modification::SetColors([*c].into_iter().collect())
+                    }
+                    (Modification::SetChosenColor, _) => continue,
+                    (m, _) => m.clone(),
+                };
+                if let Some(l) = layer(&m) {
                     let layer = if plan.cda && l == Layer::BasePower {
                         Layer::CharacteristicPower
                     } else {
                         l
                     };
-                    add(layer, m.clone());
+                    add(layer, m);
                 }
             }
         }
@@ -4568,8 +4793,15 @@ fn build_source_plan(
                 },
             ));
         }
-        _ => return None,
+        _ => {
+            debug_assert!(!static_acts_in_layer_ability(&entry.ability));
+            return None;
+        }
     }
+    debug_assert_eq!(
+        plan.parts.iter().any(|(l, _)| *l == Layer::Ability),
+        static_acts_in_layer_ability(&entry.ability)
+    );
     Some(plan.summarize())
 }
 
@@ -4635,7 +4867,7 @@ pub(super) fn matches_view(
     view: &Characteristics,
     source: Option<PredicateSource<'_>>,
 ) -> bool {
-    live_predicate_view(game, id, view).is_some_and(|view| view.matches(p, source))
+    live_predicate_view(game, id, view).is_some_and(|view| view.matches(p, source.as_ref()))
 }
 
 /// Test the tapped status a mana trigger will see. Layered characteristics
@@ -4649,7 +4881,7 @@ pub(super) fn matches_view_after_tap(
 ) -> bool {
     live_predicate_view(game, id, view).is_some_and(|mut view| {
         view.tapped = true;
-        view.matches(p, source)
+        view.matches(p, source.as_ref())
     })
 }
 
@@ -4882,7 +5114,7 @@ pub(super) fn matches_departure(
         derived: DerivedStatus::Departed { facts, turn },
         counters: &lki.counters,
     }
-    .matches(p, source)
+    .matches(p, source.as_ref())
 }
 
 impl CharacteristicView<'_> {
@@ -4891,7 +5123,7 @@ impl CharacteristicView<'_> {
             || (self.all_creature_types && is_creature_type(subtype))
     }
 
-    fn matches(&self, p: &CardPredicate, source: Option<PredicateSource<'_>>) -> bool {
+    fn matches(&self, p: &CardPredicate, source: Option<&PredicateSource<'_>>) -> bool {
         p.matches(source, |p| {
             // A permanent is on the battlefield, never a graveyard card.
             !p.from_battlefield_this_turn
@@ -4901,7 +5133,11 @@ impl CharacteristicView<'_> {
                 && p.keyword.is_none_or(|k| self.keywords.has(k))
                 && !p.has_flashback
                 && (!p.no_abilities || !self.derived.has_abilities(self.statics_present))
-                && (!p.no_counters || self.counters.is_empty())
+                && match p.counters {
+                    crate::state::predicate::CounterPresence::Unconstrained => true,
+                    crate::state::predicate::CounterPresence::Absent => self.counters.is_empty(),
+                    crate::state::predicate::CounterPresence::Present => !self.counters.is_empty(),
+                }
                 && (!p.in_combat || self.derived.in_combat())
                 && (!p.attacking_alone || self.derived.attacking_alone())
                 && (!p.equipped || self.equipped.unwrap_or_else(|| self.derived.equipped()))
@@ -5111,4 +5347,48 @@ fn prepared_subtype_scope_matches_exact_names_and_keeps_other_restrictions() {
     let noncreature = CreatureSubtypeMatch::new(&["Food".into(), "Equipment".into()]);
     assert!(!noncreature.includes_creature_type);
     assert!(noncreature.contains("Equipment"));
+}
+
+#[cfg(test)]
+#[test]
+fn ability_writes_separate_loss_from_grants() {
+    use crate::state::card::StaticAbility;
+
+    let lose = Operation::<EffectValue>::Modify(Modification::LoseAllAbilities);
+    assert_eq!(lose.writes() & ABILITY_LOSS, ABILITY_LOSS);
+    let strip = Operation::<EffectValue>::LandType {
+        subtype: "Swamp".into(),
+        strips: true,
+    };
+    assert_eq!(strip.writes() & ABILITY_LOSS, ABILITY_LOSS);
+
+    let grant_static = Operation::<EffectValue>::Modify(Modification::GrantStatic(Box::new(
+        StaticAbility::CantBeCountered,
+    )));
+    assert_eq!(grant_static.writes() & ABILITY_LOSS, 0);
+    assert!(!grant_static.grants_same_layer_static());
+    let same_layer = Operation::<EffectValue>::Modify(Modification::GrantStatic(Box::new(
+        StaticAbility::KeywordGrant(crate::state::card::StaticKeywordGrant {
+            scope: StaticScope::This,
+            condition: None,
+            keywords: Default::default(),
+        }),
+    )));
+    assert!(same_layer.grants_same_layer_static());
+
+    // Non-static grants change which abilities exist but never delete a
+    // generating static, so a `!is_bound()` reader depends only on removal.
+    for op in [
+        Operation::<EffectValue>::Inherit,
+        Operation::Modify(Modification::HasAbilitiesOfSource),
+    ] {
+        assert_eq!(op.writes(), ABILITIES);
+    }
+    assert_eq!(
+        Operation::<EffectValue>::Modify(Modification::StateBasedActionDoesntApply(
+            crate::state::card::StateBasedAction::LegendRule
+        ))
+        .writes(),
+        0
+    );
 }

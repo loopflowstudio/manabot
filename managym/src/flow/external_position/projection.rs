@@ -295,12 +295,15 @@ impl ExternalPosition {
                     StackObject::ActivatedAbility(_) => StackKind::Ability,
                     StackObject::TriggeredAbility(_) => StackKind::Trigger,
                 };
-                let source_object = game.state.object(item.source_object()).ok();
+                let source_object = item
+                    .source_object()
+                    .and_then(|source| game.state.object(source).ok());
                 let source = source_object
                     .map(Ref::card)
                     .filter(|source| visible_objects.contains(&source.id));
-                let has_catalog_source = source_object
-                    .is_some_and(|object| object.definition_id == item.source_definition_id());
+                let has_catalog_source = source_object.is_some_and(|object| {
+                    Some(object.definition_id) == item.source_definition_id()
+                });
                 let modes = match item {
                     StackObject::Spell(spell) => spell.chosen_modes.clone(),
                     StackObject::TriggeredAbility(trigger) => trigger.chosen_modes.clone(),

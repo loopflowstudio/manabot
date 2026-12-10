@@ -339,6 +339,15 @@ pub(crate) fn variant(name: &str) -> Word {
     (TokenKind::Variant as u16, name_value(name))
 }
 
+fn designation_term(designation: crate::state::permanent::Designation) -> TextTerm {
+    use crate::state::permanent::Designation;
+    match designation {
+        Designation::Harnessed => TextTerm::Harnessed,
+        Designation::Suspected => TextTerm::Suspected,
+        Designation::Prepared => TextTerm::Prepared,
+    }
+}
+
 fn answer(label: AnswerLabel) -> Relation {
     (EdgeKind::Answers, Some(label))
 }
@@ -595,6 +604,14 @@ impl Projection<'_> {
             for counter in perm.counters.iter() {
                 self.nodes[node].programs.push(program(&counter)?);
             }
+            if let Some(keyword) = cast
+                .filter(|_| !object.is_face_down())
+                .and_then(|entry| entry.cast_keyword)
+            {
+                self.nodes[node]
+                    .programs
+                    .push(fact(TextTerm::CastWith, program(&keyword)?));
+            }
             // CR 122.6: kinds its controller put on this appearance this turn.
             for kind in game
                 .state
@@ -614,6 +631,29 @@ impl Projection<'_> {
                 self.nodes[node].programs.push(vec![
                     TextTerm::PowerUpActivations.word(),
                     (TokenKind::Integer as u16, power_up_activations as i32),
+                ]);
+            }
+            // CR 110.5 status and CR 701/716/723 designations: sparse flags and
+            // numbers, so permanents differing only here never share a node.
+            if perm.phased_out {
+                self.nodes[node]
+                    .programs
+                    .push(vec![TextTerm::PhasedOut.word()]);
+            }
+            for designation in perm.designations.iter() {
+                let term = designation_term(designation);
+                self.nodes[node].programs.push(vec![term.word()]);
+            }
+            if perm.class_level > 0 {
+                self.nodes[node].programs.push(vec![
+                    TextTerm::ClassLevel.word(),
+                    (TokenKind::Integer as u16, i32::from(perm.class_level())),
+                ]);
+            }
+            for mode in perm.chosen_mode_indices() {
+                self.nodes[node].programs.push(vec![
+                    TextTerm::ChosenMode.word(),
+                    (TokenKind::Integer as u16, mode as i32),
                 ]);
             }
             // The owner can have a definition link behind a face-down object.
@@ -836,7 +876,7 @@ impl Projection<'_> {
             }
             StackObject::TriggeredAbility(t) => self.node(
                 NodeData::Effect(ability),
-                Some(t.source_definition_id),
+                t.source_definition_id,
                 program(&stacked_trigger_rule(t).shown(Some(&t.chosen_modes)))?,
             ),
             StackObject::ActivatedAbility(a) => self.node(
@@ -874,7 +914,9 @@ impl Projection<'_> {
                 }
             }
             StackObject::TriggeredAbility(t) => {
-                self.object_edge(node, t.source_object(), (EdgeKind::Source, None));
+                if let Some(source) = t.source_object() {
+                    self.object_edge(node, source, (EdgeKind::Source, None));
+                }
                 self.triggering_edge(node, t.context);
             }
             StackObject::ActivatedAbility(a) => {
@@ -961,6 +1003,7 @@ impl Projection<'_> {
                 ) => answer(AnswerLabel::Tapped),
                 (How::Discarded, _) => answer(AnswerLabel::Discarded),
                 (How::Beheld, _) => answer(AnswerLabel::Beheld),
+                (How::Blighted, _) => answer(AnswerLabel::Blighted),
                 _ => continue,
             };
             // The receipt names the card in hand that was chosen. Once the

@@ -509,7 +509,7 @@ fn shapeshifter_copies_both_triggers_then_returns_to_one() {
             .state
             .stack_objects
             .iter()
-            .filter(|ability| ability.source_object() == host)
+            .filter(|ability| ability.source_object() == Some(host))
             .count(),
         2,
     );

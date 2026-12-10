@@ -1,0 +1,142 @@
+[
+  {
+    "key": "bfz.felidar_cub",
+    "scryfall_id": "ea76a183-e15c-4968-b29d-91c074aa8681",
+    "name": "Felidar Cub",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Cat", "Beast"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Enchantment"}
+          }
+        ]
+      }
+    ],
+    "text_box": "Sacrifice this creature: Destroy target enchantment."
+  },
+  {
+    "key": "bfz.hedron_archive",
+    "scryfall_id": "2519149c-f8a3-413f-b7b2-cd596970be4c",
+    "name": "Hedron Archive",
+    "mana_cost": "{4}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 2}]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}{C}"}],
+    "text_box": "{T}: Add {C}{C}.\n{2}, {T}, Sacrifice this artifact: Draw two cards."
+  },
+  {
+    "key": "bfz.stasis_snare",
+    "scryfall_id": "ff820544-f4a3-40c4-a48e-84b5e2d06caa",
+    "name": "Stasis Snare",
+    "mana_cost": "{1}{W}{W}",
+    "types": ["Enchantment"],
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nWhen this enchantment enters, exile target creature an opponent controls until this enchantment leaves the battlefield."
+  },
+  {
+    "key": "bfz.sure_strike",
+    "scryfall_id": "074dd176-4608-42ca-8fc3-c7040cd7b32e",
+    "name": "Sure Strike",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 3, "toughness": 0}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddKeywords": ["first_strike"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Target creature gets +3/+0 and gains first strike until end of turn. (It deals combat damage before creatures without first strike.)"
+  },
+  {
+    "key": "bfz.vampiric_rites",
+    "scryfall_id": "3416309a-5824-48f5-876e-00e0f180acf9",
+    "name": "Vampiric Rites",
+    "mana_cost": "{B}",
+    "types": ["Enchantment"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}],
+        "mana_cost": "{1}{B}",
+        "effects": [{"effect": "GainLife", "amount": 1}, {"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "{1}{B}, Sacrifice a creature: You gain 1 life and draw a card."
+  },
+  {
+    "key": "bfz.void_winnower",
+    "scryfall_id": "8cbedb0a-34ca-4d42-bb43-cbea0f3c6d02",
+    "name": "Void Winnower",
+    "mana_cost": "{9}",
+    "types": ["Creature"],
+    "subtypes": ["Eldrazi"],
+    "power": 11,
+    "toughness": 9,
+    "statics": [
+      {
+        "static": "PlayerHas",
+        "who": "Opponent",
+        "modification": {"CantCast": {"even_mana_value": true}}
+      },
+      {
+        "static": "Restriction",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "Opponent"},
+            "predicate": {"even_mana_value": true, "card_type": "Creature"}
+          }
+        },
+        "kind": "CantBlock"
+      }
+    ],
+    "text_box": "Your opponents can't cast spells with even mana values. (Zero is even.)\nYour opponents can't block with creatures with even mana values."
+  }
+]

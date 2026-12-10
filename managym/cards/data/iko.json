@@ -1,0 +1,227 @@
+[
+  {
+    "key": "iko.aegis_turtle",
+    "scryfall_id": "e433e7f0-7417-4dfe-a7a4-3f222b0a835f",
+    "name": "Aegis Turtle",
+    "mana_cost": "{U}",
+    "types": ["Creature"],
+    "subtypes": ["Turtle"],
+    "power": 0,
+    "toughness": 5
+  },
+  {
+    "key": "iko.bastion_of_remembrance",
+    "scryfall_id": "2dd354dd-939e-4b1a-8ed6-fe89a7fd64bf",
+    "name": "Bastion of Remembrance",
+    "mana_cost": "{2}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.human_soldier", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            }
+          },
+          "program": [{"effect": "DrainLife", "amount": 1}]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, create a 1/1 white Human Soldier creature token.\nWhenever a creature you control dies, each opponent loses 1 life and you gain 1 life."
+  },
+  {
+    "key": "iko.drannith_magistrate",
+    "scryfall_id": "98b0a4a8-9319-451b-9b79-b0bca7a41e91",
+    "name": "Drannith Magistrate",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 1,
+    "toughness": 3,
+    "statics": [{"static": "PlayerHas", "who": "Opponent", "modification": "CastOnlyFromHand"}],
+    "text_box": "Your opponents can't cast spells from anywhere other than their hands."
+  },
+  {
+    "key": "iko.fiend_artisan",
+    "scryfall_id": "6cd9d800-6d31-42e2-87d2-772db0ff95ed",
+    "name": "Fiend Artisan",
+    "mana_cost": "{B/G}{B/G}",
+    "types": ["Creature"],
+    "subtypes": ["Nightmare"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}, "another": true}
+        ],
+        "mana_cost": "{X}{B/G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"card_type": "Creature"},
+            "max_mana_value": "X",
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              },
+              "toughness": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "This creature gets +1/+1 for each creature card in your graveyard.\n{X}{B/G}, {T}, Sacrifice another creature: Search your library for a creature card with mana value X or less, put it onto the battlefield, then shuffle. Activate only as a sorcery."
+  },
+  {
+    "key": "iko.kinnan_bonder_prodigy",
+    "scryfall_id": "63cda4a0-0dff-4edb-ae67-a2b7e2971350",
+    "name": "Kinnan, Bonder Prodigy",
+    "mana_cost": "{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Druid"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "mana_cost": "{5}{U}{G}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"LibraryTop": 5},
+            "predicate": {"none_of": [{"subtype": "Human"}], "card_type": "Creature"},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              {
+                "effect": "Move",
+                "library_end": "BottomRandom",
+                "what": "Unselected",
+                "to": "Library"
+              }
+            ],
+            "if_declined": [
+              {
+                "effect": "Move",
+                "library_end": "BottomRandom",
+                "what": "Unselected",
+                "to": "Library"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "triggered_mana_abilities": [
+      {
+        "who": "You",
+        "predicate": {"none_of": [{"card_type": "Land"}]},
+        "output": "OneProducedType"
+      }
+    ],
+    "text_box": "Whenever you tap a nonland permanent for mana, add one mana of any type that permanent produced.\n{5}{G}{U}: Look at the top five cards of your library. You may put a non-Human creature card from among them onto the battlefield. Put the rest on the bottom of your library in a random order."
+  },
+  {
+    "key": "iko.voracious_greatshark",
+    "scryfall_id": "1400155f-8911-45fd-aab2-998c8a28292c",
+    "name": "Voracious Greatshark",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Shark"],
+    "power": 5,
+    "toughness": 4,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Counter",
+              "what": {
+                "select": "Target",
+                "zones": ["Stack"],
+                "card_types_any": ["Artifact", "Creature"]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nWhen this creature enters, counter target artifact or creature spell."
+  },
+  {
+    "key": "iko.weaponize_the_monsters",
+    "scryfall_id": "68bba622-a0ab-4c0e-88b1-9120690ea5a0",
+    "name": "Weaponize the Monsters",
+    "mana_cost": "{R}",
+    "types": ["Enchantment"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 2,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{2}, Sacrifice a creature: This enchantment deals 2 damage to any target."
+  }
+]

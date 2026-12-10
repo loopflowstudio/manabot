@@ -3216,6 +3216,9 @@
           "ability_resolutions": {
             "kind": "attribute"
           },
+          "activation_resolutions": {
+            "kind": "attribute"
+          },
           "attached_to": {
             "kind": "attribute"
           },
@@ -3246,7 +3249,13 @@
           "chosen": {
             "kind": "attribute"
           },
+          "chosen_modes": {
+            "kind": "attribute"
+          },
           "chosen_permanents": {
+            "kind": "attribute"
+          },
+          "class_level": {
             "kind": "attribute"
           },
           "colors": {
@@ -3283,6 +3292,9 @@
             "kind": "attribute"
           },
           "dealt_damage_this_turn": {
+            "kind": "attribute"
+          },
+          "designations": {
             "kind": "attribute"
           },
           "effects": {
@@ -3352,6 +3364,9 @@
             "kind": "attribute"
           },
           "owner_id": {
+            "kind": "attribute"
+          },
+          "phased_out": {
             "kind": "attribute"
           },
           "plus1_counters": {
@@ -3495,6 +3510,9 @@
           "sideboard_counts": {
             "kind": "attribute"
           },
+          "speed": {
+            "kind": "attribute"
+          },
           "spells_cast": {
             "kind": "attribute"
           },
@@ -3624,6 +3642,9 @@
             "kind": "attribute"
           },
           "searched_library": {
+            "kind": "attribute"
+          },
+          "speed_trigger_fired": {
             "kind": "attribute"
           },
           "surveilled": {

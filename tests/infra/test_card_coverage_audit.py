@@ -4,6 +4,7 @@ import gzip
 from itertools import combinations
 import json
 import os
+from pathlib import Path
 import sys
 from uuid import UUID
 
@@ -788,3 +789,36 @@ def test_first_owner_reproduces_december_cube_metrics():
         }.items(),
         {"c"},
     ) == {"a": "vow", "b": "fdn", "c": "main", "d": "elemental"}
+
+
+def test_refresh_printings_resolve_bulk_downloads_caches_and_reuses(
+    tmp_path, monkeypatch
+):
+    cache = tmp_path / "scryfall/default-cards.jsonl.gz"
+    explicit = tmp_path / "explicit.jsonl.gz"
+    assert refresh_printings.resolve_bulk(explicit, cache=cache) == explicit
+
+    downloads: list[str] = []
+
+    def fake_check_output(cmd):
+        assert cmd[-1] == refresh_printings.DEFAULT_BULK_URL
+        return json.dumps({"jsonl_download_uri": "https://example.invalid/dc.jsonl.gz"}).encode()
+
+    def fake_run(cmd, *, check):
+        assert check is True
+        downloads.append(cmd[cmd.index("-o") - 1])
+        Path(cmd[cmd.index("-o") + 1]).write_bytes(b"gz-payload")
+
+    monkeypatch.setattr(refresh_printings.subprocess, "check_output", fake_check_output)
+    monkeypatch.setattr(refresh_printings.subprocess, "run", fake_run)
+
+    assert refresh_printings.resolve_bulk(None, cache=cache) == cache
+    assert cache.read_bytes() == b"gz-payload"
+    assert downloads == ["https://example.invalid/dc.jsonl.gz"]
+    assert list(cache.parent.glob("*.tmp")) == []
+
+    # Cached file is reused without a second download unless refresh_cache=True.
+    assert refresh_printings.resolve_bulk(None, cache=cache) == cache
+    assert len(downloads) == 1
+    assert refresh_printings.resolve_bulk(None, refresh_cache=True, cache=cache) == cache
+    assert len(downloads) == 2

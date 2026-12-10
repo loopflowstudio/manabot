@@ -821,7 +821,7 @@ fn cr_704_3_legend_choice_keeps_waiting_entry_and_death_triggers_together() {
             panic!("both triggers should be put on the stack together");
         };
         let order = [bottom.source_object(), top.source_object()];
-        assert!(order.contains(&doomed) && order.contains(&hunter));
+        assert!(order.contains(&Some(doomed)) && order.contains(&Some(hunter)));
         settle(&mut branch);
         branch.assert_life(0, 23);
         branch.assert_zone_size(0, ZoneType::Hand, hand_before + 1);

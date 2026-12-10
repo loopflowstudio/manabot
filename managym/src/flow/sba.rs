@@ -140,7 +140,7 @@ impl Game {
         // CR 704.5b considers draws only since the previous check.
         for seat in 0..2 {
             if self.state.players[seat].drew_when_empty {
-                self.state.players[seat].drew_when_empty = false;
+                self.state.set_drew_when_empty(PlayerId(seat), false);
             }
         }
         if losses.iter().any(|causes| causes.any()) {
@@ -240,6 +240,9 @@ impl Game {
         // Candidate discovery uses exact object identities. The mutable
         // storage slot is resolved only while inspecting the current object;
         // no later commit can accidentally follow a re-entered card.
+        // CR 704.5aa joins this batch: it applies even to a permanent that
+        // dies in the same check.
+        let started_engines = self.start_engines(board);
         let mut has_non_aura_attachments = false;
         let mut has_opposing_counters = false;
         let mut has_deathtouch_damage = false;
@@ -279,8 +282,7 @@ impl Game {
                 {
                     PresentationRule::UnattachedAura
                 } else if creature
-                    && permanent.damage > 0
-                    && (permanent.damage >= characteristics.toughness
+                    && ((permanent.damage > 0 && permanent.damage >= characteristics.toughness)
                         || permanent.deathtouch_damage)
                     && !characteristics.keywords.has(Keyword::Indestructible)
                 {
@@ -344,7 +346,7 @@ impl Game {
         let canceled = has_opposing_counters && self.annihilate_opposing_counters();
         // Canceling counters can change an attachment's layered subtypes.
         let detached = (has_non_aura_attachments || canceled) && self.detach_illegal_attachments();
-        if self.remove_transient_objects() || detached || canceled {
+        if self.remove_transient_objects() || detached || canceled || started_engines {
             SbaProgress::Changed
         } else {
             SbaProgress::Stable
@@ -368,9 +370,10 @@ impl Game {
             })
             .collect();
         for &(id, pairs) in &pairs {
-            let permanent = self.state.permanents[id].as_mut().expect("present");
-            permanent.change_counters(CounterKind::PlusOnePlusOne, -pairs);
-            permanent.change_counters(CounterKind::MinusOneMinusOne, -pairs);
+            self.state
+                .change_counters(id, CounterKind::PlusOnePlusOne, -pairs);
+            self.state
+                .change_counters(id, CounterKind::MinusOneMinusOne, -pairs);
         }
         !pairs.is_empty()
     }
@@ -499,7 +502,7 @@ impl Game {
     fn chapter_ability_pending(&self, saga: ObjectId) -> bool {
         let object = self.state.live(saga);
         let is_chapter = |object_id, source_ref, inline: &Option<_>, index: usize| {
-            object_id == saga
+            object_id == Some(saga)
                 && source_ref == object
                 && inline.is_none()
                 && matches!(
@@ -639,7 +642,7 @@ mod tests {
                 (object, owner, definition)
             });
             let phased = game.lookup_current_permanent(manifests[2].0).unwrap();
-            game.phase_out(None, seats[1], [game.affected_permanent(phased).unwrap()]);
+            game.phase_out([phased]);
             let hidden = seats.map(|owner| {
                 let top = game.library_from_top(owner).next().unwrap();
                 let exile = game
@@ -1139,8 +1142,7 @@ mod tests {
         assert!(game.state.permanents[walker].is_some());
 
         // Phasing out Sanctum Lurker removes its static ability from layers.
-        let affected_lurker = game.affected_permanent(lurker).unwrap();
-        game.phase_out(None, PlayerId(0), [affected_lurker]);
+        game.phase_out([lurker]);
         assert!(!game
             .characteristics(walker)
             .exempt_sbas

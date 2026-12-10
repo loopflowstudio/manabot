@@ -13,7 +13,9 @@ use super::{
     mana::ManaCost,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
+)]
 pub struct PublicId(pub u32);
 
 /// One zone appearance of a card, token or copy (CR 109, 400.7). It goes
@@ -149,7 +151,7 @@ impl<T: ExactIds, U: serde::Serialize, V: serde::Serialize> ExactIds for (T, U, 
 /// One source identity and whether its creator captured an exact reference.
 /// Presence remains recorded even for spell and graveyard sources; it is not
 /// inferred from the source's zone at serialization time.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, crate::walk::Walk)]
 pub struct AbilitySource {
     object: ObjectId,
     captured: bool,
@@ -296,7 +298,7 @@ impl std::ops::Index<CardId> for CardVec {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum ObjectLookupError {
     /// No object was ever stored there.
     Missing,
@@ -306,7 +308,7 @@ pub enum ObjectLookupError {
 }
 
 /// The values copied from one exact appearance, before new exceptions apply.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct CopiableValues {
     pub definition_id: Option<CardDefId>,
     pub definition: crate::card::ObjectDefinition,
@@ -321,7 +323,7 @@ pub struct CopiableValues {
 }
 
 /// Effective characteristics and permanent status used by battlefield predicates.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct BattlefieldFacts {
     pub types: crate::card::CardTypes,
     pub subtypes: Vec<String>,
@@ -365,7 +367,7 @@ impl BattlefieldFacts {
 ///
 /// Ordinary copiable values resolve through the immutable catalog. A departure
 /// with a distinct form retains its shared definition and copy exceptions.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct ObjectLki {
     /// Ordinary appearances use their immutable catalog row directly.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -515,18 +517,30 @@ impl ObjectLkiLog {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
+)]
 pub struct PermanentId(pub usize);
 
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 pub struct PlayerId(pub usize);
 
 /// What an Aura or Equipment is attached to (CR 301.5, 303.4): an exact
 /// battlefield object, or a player for an Aura with enchant player (CR
 /// 303.4, 702.5d). A 32-bit seat keeps the permanent row compact.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, crate::walk::Walk)]
 pub enum AttachmentTarget {
     Permanent(ObjectId),
     Player(u32),
@@ -570,7 +584,9 @@ impl ExactIds for AttachmentTarget {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
+)]
 pub enum Target {
     Player(PlayerId),
     Permanent(PermanentId),
@@ -584,7 +600,7 @@ pub enum Target {
 
 // Typed index wrappers — prevent accidental cross-collection indexing.
 
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize, crate::walk::Walk)]
 pub struct ObjectVec<T>(pub Vec<T>);
 
 impl<T> Default for ObjectVec<T> {
@@ -626,7 +642,7 @@ impl ObjectVec<Object> {
     }
 }
 
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize, crate::walk::Walk)]
 pub struct PermanentVec<T>(pub Vec<T>);
 
 impl<T> Default for PermanentVec<T> {
@@ -664,7 +680,7 @@ impl<T> std::ops::IndexMut<PermanentId> for PermanentVec<T> {
     }
 }
 
-#[derive(Debug, Default, Clone, serde::Serialize)]
+#[derive(Debug, Default, Clone, serde::Serialize, crate::walk::Walk)]
 pub struct IdGenerator {
     next_id: u32,
 }
@@ -687,7 +703,7 @@ impl IdGenerator {
 /// The kind of object a runtime object is (CR 109.1). An object keeps its
 /// kind for its whole life. A copy of a permanent spell resolves into a new
 /// token appearance (CR 111.12, 608.3f); the zone mint sets that successor kind.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 pub enum ObjectKind {
     /// A Magic card (CR 108.2), from a card definition.
     Card,
@@ -709,7 +725,7 @@ pub type Face = (CardDefId, Arc<PrintedCharacteristics>);
 /// transforming double-faced card, or a transforming token made as a copy of
 /// one (CR 707.8a). Copy exceptions are never written into these faces; each
 /// face transition applies them to the face it shows (CR 707.9b).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct TransformingFaces {
     pub front: Face,
     pub back: Face,
@@ -1201,6 +1217,7 @@ impl Object {
     }
 
     /// The shared characteristics used to announce, pay for and stack a spell.
+    #[inline]
     pub fn front_or_inset(&self, profile: SpellProfile) -> Option<&Arc<PrintedCharacteristics>> {
         if profile.is_front() {
             Some(&self.definition)
@@ -1249,7 +1266,7 @@ impl PrintedCharacteristics {
                 attachment: ObjectSelector::This,
                 what,
                 ..
-            } => what.target_spec(),
+            } => what.declared_target(),
             _ => None,
         })
     }
@@ -1279,8 +1296,22 @@ impl std::fmt::Display for Object {
 }
 
 /// CR 508.1b. A permanent defender is bound to its battlefield appearance.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, serde::Serialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, serde::Serialize, crate::walk::Walk,
+)]
 pub enum AttackTarget {
     Player(PlayerId),
     Permanent(#[serde(serialize_with = "exact")] ObjectId),
+}
+
+impl crate::walk::Walk for ObjectId {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+    }
+}
+
+impl crate::walk::Walk for CardId {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+    }
 }

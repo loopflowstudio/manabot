@@ -1649,7 +1649,10 @@ fn copy_of_a_sneaked_spell_keeps_sneak_and_defender() {
     let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
     assert_eq!(observation.stack_objects.len(), 2);
     for object in &observation.stack_objects {
-        assert!(object.kicked, "sneak cost paid on both");
+        assert!(
+            !object.kicked,
+            "an alternative cost is not an additional cost"
+        );
         assert_eq!(
             object.sneak_defender,
             Some(s.game().state.players[1].id.0 as i32)
@@ -4466,21 +4469,7 @@ fn cool_but_rude_levels_up_and_tutors_at_level_three() {
 }
 
 fn class_level(s: &Scenario, class: PermanentId) -> u8 {
-    let mut levels = s
-        .game()
-        .state
-        .effects
-        .on(card_of(s, class))
-        .filter_map(|effect| match effect.modification {
-            managym::state::effect::Modification::ClassLevel(level) => Some(level),
-            _ => None,
-        });
-    let level = levels.next().unwrap_or(1);
-    assert!(
-        levels.next().is_none(),
-        "a Class has at most one level record"
-    );
-    level
+    s.game().class_level(card_of(s, class))
 }
 
 /// CR 716.2a: level up is a sorcery-speed ability, and the next level's

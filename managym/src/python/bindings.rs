@@ -1025,6 +1025,8 @@ pub struct PyPlayer {
     #[pyo3(get, set)]
     pub enduring_story: bool,
     #[pyo3(get, set)]
+    pub speed: u8,
+    #[pyo3(get, set)]
     pub hexproof: bool,
     #[pyo3(get, set)]
     pub combat_mana: i32,
@@ -1292,6 +1294,7 @@ impl From<PlayerData> for PyPlayer {
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
             enduring_story: value.enduring_story,
+            speed: value.speed,
             combat_mana: value.combat_mana,
             mana: value.mana,
             lesson_mana: value.lesson_mana,
@@ -1342,6 +1345,7 @@ impl From<PyPlayer> for PlayerData {
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
             enduring_story: value.enduring_story,
+            speed: value.speed,
             combat_mana: value.combat_mana,
             mana: value.mana,
             lesson_mana: value.lesson_mana,
@@ -2014,6 +2018,46 @@ impl PyPermanent {
     fn set_power_up_activations(&mut self, value: u32) {
         self.data.power_up_activations = value;
     }
+
+    #[getter]
+    fn phased_out(&self) -> bool {
+        self.data.phased_out
+    }
+
+    #[setter]
+    fn set_phased_out(&mut self, value: bool) {
+        self.data.phased_out = value;
+    }
+
+    #[getter]
+    fn designations(&self) -> Vec<String> {
+        self.data.designations.clone()
+    }
+
+    #[setter]
+    fn set_designations(&mut self, value: Vec<String>) {
+        self.data.designations = value;
+    }
+
+    #[getter]
+    fn class_level(&self) -> u8 {
+        self.data.class_level
+    }
+
+    #[setter]
+    fn set_class_level(&mut self, value: u8) {
+        self.data.class_level = value;
+    }
+
+    #[getter]
+    fn chosen_modes(&self) -> Vec<usize> {
+        self.data.chosen_modes.clone()
+    }
+
+    #[setter]
+    fn set_chosen_modes(&mut self, value: Vec<usize>) {
+        self.data.chosen_modes = value;
+    }
     #[getter]
     fn loyalty_activated_this_turn(&self) -> bool {
         self.data.loyalty_activated_this_turn
@@ -2158,6 +2202,10 @@ impl PyPermanent {
         self.data.ability_resolutions.clone()
     }
     #[getter]
+    fn activation_resolutions(&self) -> Vec<(usize, u32)> {
+        self.data.activation_resolutions.clone()
+    }
+    #[getter]
     fn used_abilities(&self) -> Vec<usize> {
         self.data.used_abilities.clone()
     }
@@ -2172,6 +2220,10 @@ impl PyPermanent {
     #[getter]
     fn kicked(&self) -> bool {
         self.data.kicked
+    }
+    #[getter]
+    fn cast_with(&self) -> Option<String> {
+        self.data.cast_with.clone()
     }
     #[getter]
     fn entered_this_turn(&self) -> bool {
@@ -2646,6 +2698,10 @@ impl PyStackObject {
     #[setter]
     fn set_kicked(&mut self, value: bool) {
         self.data.kicked = value;
+    }
+    #[getter]
+    fn cast_with(&self) -> Option<String> {
+        self.data.cast_with.clone()
     }
     #[getter]
     fn sneak_defender(&self) -> Option<i32> {

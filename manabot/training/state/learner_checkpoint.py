@@ -113,6 +113,8 @@ def export_learner_milestone(
         "source": policy_record["source"],
         "update": str(counts.updates),
     }
+    if ema is not None:
+        header["ema_updates"] = str(counts.ema_updates())
     if settings.scene is None:
         header["model"] = canonical_json(
             settings.v11_model.checkpoint_payload()
@@ -181,6 +183,7 @@ class AdmittedLearner:
     ema: dict[str, np.ndarray]
     adam: AdamState
     learning: LearningFork
+    ema_updates: int
 
 
 def read_pretrained_learner(
@@ -220,6 +223,17 @@ def read_pretrained_learner(
         ]
         parent_learning = mapping.validate_json(header["learning"])
         has_ema = TypeAdapter(bool).validate_json(header["has_ema"], strict=True)
+        update = TypeAdapter(int).validate_json(header["update"], strict=True)
+        # Milestones written before the key existed carry the EMA from update zero.
+        ema_updates = (
+            TypeAdapter(int).validate_json(header["ema_updates"], strict=True)
+            if "ema_updates" in header
+            else update
+        )
+        if not has_ema:
+            ema_updates = 0
+        if update < 0 or ema_updates < 0:
+            raise ValueError("milestone update counts must be nonnegative")
         buffers = take_checkpoint_buffers(arrays)
         if is_scene and buffers:
             raise ValueError("Scene learner milestones cannot contain lookup buffers")
@@ -286,7 +300,9 @@ def read_pretrained_learner(
             parent_learning, settings.learning.model_dump(mode="json")
         ),
     )
-    return AdmittedLearner(pretrained, checkpoint, tensors.ema, adam, learning)
+    return AdmittedLearner(
+        pretrained, checkpoint, tensors.ema, adam, learning, ema_updates
+    )
 
 
 def restore_pretrained_learner(
@@ -296,7 +312,7 @@ def restore_pretrained_learner(
     ema: ActorCritic | ScenePolicy | None,
     counts: Counts,
 ) -> LearningFork | None:
-    """Install the admitted parent state, carrying only the optimizer clock."""
+    """Install the admitted parent state, carrying the optimizer and EMA clocks."""
     if fork is None:
         return None
     # create() already installed the bound raw policy and copied it into EMA.
@@ -312,6 +328,8 @@ def restore_pretrained_learner(
     except (KeyError, ValueError) as error:
         raise learner_fork_error(fork.source, error) from error
     counts.optimizer_updates = fork.adam.step
+    if ema is not None and fork.ema and fork.ema_updates > 0:
+        counts.ema_update_offset = fork.ema_updates
     return fork.learning
 
 

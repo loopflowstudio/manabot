@@ -444,8 +444,8 @@ pub(super) fn stack_receipt(object: &StackObject) -> Option<&PaymentReceipt> {
     };
     super::effect_execution::receipt_matters(
         spent,
-        Some(object.source_definition_id()),
-        Some(object.source_object()),
+        object.source_definition_id(),
+        object.source_object(),
     )
     .then_some(spent)
 }
@@ -553,7 +553,10 @@ impl<'a> VisibleObjects<'a> {
             Target::StackSpell(_) | Target::StackAbility(_) => match stack {
                 Some(entry) => VisibleReference {
                     object: Some(entry.id().0 as i32),
-                    definition: entry.source_definition_id().catalog_id().map(|id| id.0),
+                    definition: entry
+                        .source_definition_id()
+                        .and_then(|id| id.catalog_id())
+                        .map(|id| id.0),
                     player: None,
                 },
                 // A departed spell keeps its public definition (CR 608.2h).
@@ -1073,7 +1076,7 @@ impl Game {
         }
         // Stack definitions remain public after the original source departs;
         // a face-down source's ability records none (CR 708.2).
-        if let Some(definition) = object.source_definition_id().catalog_id() {
+        if let Some(definition) = object.source_definition_id().and_then(|id| id.catalog_id()) {
             frame.source.definition = Some(definition.0);
         }
         frame.targets = self.clause_targets(
@@ -1151,7 +1154,14 @@ impl Game {
                         frame.waterbend = payment.waterbends();
                         self.project_payment_cost(&mut frame, *player, payment.mana().0);
                     }
-                    CostComponent::Behold(_) => frame.decision = obligation::BEHOLD,
+                    // Several beholds show how many picks are still owed.
+                    CostComponent::Behold { remaining, .. } => {
+                        frame.decision = obligation::BEHOLD;
+                        if *remaining > 1 {
+                            frame.mode = Some(usize::from(*remaining));
+                        }
+                    }
+                    CostComponent::Blight(_) => {}
                     // A cost of several taps shows how many are still owed.
                     CostComponent::Tap(cost, _)
                         if cost.count
@@ -1214,7 +1224,7 @@ impl Game {
             } => {
                 frame.decision = obligation::ANNOUNCE_HYBRID;
                 frame.source = self.object_reference(*object, viewer);
-                frame.kicked = cast.marks_kicked();
+                frame.kicked = cast.kicked;
                 frame.spell_profile = spell_profile_code(cast.profile);
                 frame.x = i32::from(cast.x);
                 let hybrid = cast.hybrid.unwrap_or_default();
@@ -1236,11 +1246,18 @@ impl Game {
                 self.fill_activated_targeting(targeting, viewer, &mut frame);
             }
             PendingChoice::ActivationX {
-                permanent,
+                source,
                 ability_index,
                 ..
             } => {
-                frame.source = self.target_reference(Target::Permanent(*permanent), viewer);
+                frame.source = match *source {
+                    ActivationSource::Permanent(permanent) => {
+                        self.target_reference(Target::Permanent(permanent), viewer)
+                    }
+                    ActivationSource::Card(card) => {
+                        self.object_reference(self.state.object_of(card), viewer)
+                    }
+                };
                 frame.ability = Some(*ability_index);
             }
         }
@@ -1906,7 +1923,7 @@ mod tests {
                 scope: crate::cards::names::NameScope {
                     start: 0,
                     end: 5,
-                    artifact_only: false,
+                    filter: crate::cards::names::NameFilter::Any,
                 },
                 bid: None,
             },

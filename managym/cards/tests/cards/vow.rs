@@ -1164,7 +1164,7 @@ fn ragged_recluse_transforms_after_a_discard_into_an_attacking_witch() {
         settle(&mut s);
         assert_eq!(
             s.game().state.turn.history[0].cards_discarded,
-            u32::from(discard)
+            u16::from(discard)
         );
         s.advance_to_active_step(0, StepKind::End);
         settle(&mut s);
@@ -1643,8 +1643,7 @@ fn entry_replacements_see_the_face_a_werewolf_enters_with_at_night() {
 fn a_werewolf_phasing_in_is_reconciled_before_the_day_night_check() {
     let mut s = five_color_setup(&["Howlpack Piper", "Gray Ogre"]);
     let piper = s.force_permanent_on_battlefield(1, "Howlpack Piper");
-    let affected = s.game().affected_permanent(piper).unwrap();
-    s.game_mut().phase_out(None, PlayerId(1), [affected]);
+    s.game_mut().phase_out([piper]);
     s.game_mut().scenario_set_day_night(DayNight::Night);
     assert_eq!(name(&s, piper), "Howlpack Piper");
     for _ in 0..2 {
@@ -1670,14 +1669,12 @@ fn a_werewolf_phasing_in_is_reconciled_before_the_day_night_check() {
 fn daybound_takes_precedence_when_both_faces_phase_in_to_neither() {
     let mut s = five_color_setup(&["Fearful Villager", "Gray Ogre"]);
     let daybound = s.force_permanent_on_battlefield(1, "Fearful Villager");
-    let day = s.game().affected_permanent(daybound).unwrap();
-    s.game_mut().phase_out(None, PlayerId(1), [day]);
+    s.game_mut().phase_out([daybound]);
     let nightbound = s.force_permanent_on_battlefield(1, "Fearful Villager");
     s.game_mut().scenario_set_day_night(DayNight::Night);
     assert_eq!(name(&s, daybound), "Fearful Villager");
     assert_eq!(name(&s, nightbound), "Fearsome Werewolf");
-    let night = s.game().affected_permanent(nightbound).unwrap();
-    s.game_mut().phase_out(None, PlayerId(1), [night]);
+    s.game_mut().phase_out([nightbound]);
     // Seed the unusual pre-untap state with neither face on the live board.
     s.game_mut().state.turn.day_night = None;
     // Keep the subsequent untap-step spell-count check from changing it back.
@@ -3036,7 +3033,7 @@ fn magma_pummeler_returns_only_the_counters_lost_to_noncombat_damage() {
         let spell = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
         s.game_mut().state[spell].spell_effects = vec![Effect::deal_damage(
             damage,
-            ObjectSelector::Target(TargetSpec::any_target()),
+            ObjectSelector::target(TargetSpec::any_target()),
         )];
         cast_card(&mut s, spell);
         assert!(s.choose_target(Target::Permanent(pummeler)));
@@ -4128,7 +4125,7 @@ fn returning_attacking_outside_combat_just_enters() {
                     unrevealed: false,
                     face_down: false,
                     library_end: None,
-                    what: ObjectSelector::Target(spec),
+                    what: ObjectSelector::target(spec),
                     to: ZoneType::Battlefield,
                     tapped: true,
                     transformed: false,
@@ -4237,6 +4234,7 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
         from,
         predicate: CardPredicate::default(),
         max_total_mana_value: None,
+        exact_mana_value: None,
         slots: Vec::new(),
         max_mana_value: None,
         min: 0,
@@ -8598,7 +8596,7 @@ fn voice_of_the_blessed_dies_before_its_life_gain_trigger_resolves() {
         s.assert_life(0, 21);
         assert!(matches!(
             s.game().state.stack_objects.last(),
-            Some(trigger @ StackObject::TriggeredAbility(_)) if trigger.source_object() == voice_card
+            Some(trigger @ StackObject::TriggeredAbility(_)) if trigger.source_object() == Some(voice_card)
         ));
         if lethal {
             assert_eq!(zone_of(&s, voice_card), Some(ZoneType::Graveyard));

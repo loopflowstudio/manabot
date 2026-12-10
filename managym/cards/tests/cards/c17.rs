@@ -287,9 +287,7 @@ fn phased_out_blocker_leaves_combat_while_attacker_stays_blocked() {
         s.step_action(block_index);
         pass_until(&mut s, ActionSpaceKind::Priority);
 
-        let blocker_affected = s.game().affected_permanent(blocker).unwrap();
-        s.game_mut()
-            .phase_out(None, PlayerId(1), [blocker_affected]);
+        s.game_mut().phase_out([blocker]);
 
         let view = Observation::for_player(s.game(), PlayerId(0));
         let attacker_row = view
@@ -811,13 +809,14 @@ fn teferis_protection_prevents_damage_and_player_targeting_and_ends_enchantment(
 
 #[test]
 fn teferis_protection_blocks_life_gain_before_replacement_choice() {
-    use crate::support::play::{enter_and_settle, resolve_top};
+    use crate::support::play::{choose_mode, enter_and_settle, resolve_top};
     use managym::state::player::ManaPayment;
 
     for locked in [false, true] {
         let mut s = five_color_setup(&[
             "Teferi's Protection",
             "Angel of Vitality",
+            "The Wind Crystal",
             "Inspiring Overseer",
         ]);
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
@@ -825,15 +824,26 @@ fn teferis_protection_blocks_life_gain_before_replacement_choice() {
             cast(&mut s, "Teferi's Protection");
             settle(&mut s);
         }
-        for _ in 0..2 {
-            enter_and_settle(&mut s, "Angel of Vitality");
-        }
+        enter_and_settle(&mut s, "Angel of Vitality");
+        enter_and_settle(&mut s, "The Wind Crystal");
         cast(&mut s, "Inspiring Overseer");
         resolve_top(&mut s);
         resolve_top(&mut s);
         assert_eq!(s.action_space().kind == ActionSpaceKind::Modal, !locked);
-        settle(&mut s);
-        s.assert_life(0, if locked { 20 } else { 23 });
+        if locked {
+            settle(&mut s);
+            s.assert_life(0, 20);
+        } else {
+            let mut lives = Vec::new();
+            for mode in 0..2 {
+                let mut branch = s.clone();
+                choose_mode(&mut branch, mode);
+                settle(&mut branch);
+                lives.push(branch.game().state.players[0].life);
+            }
+            lives.sort_unstable();
+            assert_eq!(lives, [23, 24]);
+        }
     }
 }
 
@@ -854,8 +864,7 @@ fn teferis_protection_ends_a_theft_bound_to_a_phased_source() {
         assert!(s.choose_target(Target::Permanent(ring)));
         if before_theft {
             let thief = permanent_of(&s, thief).unwrap();
-            let affected = s.game().affected_permanent(thief).unwrap();
-            s.game_mut().phase_out(None, PlayerId(0), [affected]);
+            s.game_mut().phase_out([thief]);
         } else {
             settle(&mut s);
             assert_eq!(permanent(&s, ring).controller, PlayerId(0));

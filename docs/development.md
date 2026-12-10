@@ -218,19 +218,19 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo nextest run --test-threads 2   # or cargo test -- --test-threads 2
 ```
 
-For a card edit, run these from `managym/`.
+For a card edit in `managym/cards/data/<set>.json`, run these from `managym/`.
 
 ```bash
 export CARGO_BUILD_JOBS=2
 cargo check -p managym-cards
+MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog
 cargo test -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
 ```
 
 Pass every affected `--test <root>` in one invocation. Add directed rules,
 conformance or scenario tests when `state/` or `src/` changes. CI runs the
 full debug suite. The `dev` and `test` profiles use `incremental = false` so
-ordinary builds reuse `sccache` entries across worktrees. The
-`managym-cards` catalog crate enables incremental compilation for tests.
+ordinary builds reuse `sccache` entries across worktrees.
 [Card test workflow and test roots](../managym/cards/tests/cards/README.md) ·
 [Card rebuild measurements](benchmarks/card-rebuild.md) ·
 [Test-profile and Python binding rebuild measurements](benchmarks/engine-rebuild.md)
@@ -489,11 +489,13 @@ records (`managym/cards/src/printings/<set>.tsv`) and the line-per-printing Scry
 Scryfall, and rulings checks:
 
 ```bash
-uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>
-uv run python scripts/refresh_card_fixture.py --bulk <default-cards.jsonl.gz>
+uv run python scripts/cards/refresh_printings.py
+uv run python scripts/refresh_card_fixture.py --bulk .cache/scryfall/default-cards.jsonl.gz
 ```
 
-(Omit `--bulk` on `refresh_card_fixture.py` to fetch live via batched Scryfall
+(`refresh_printings.py` downloads `.cache/scryfall/default-cards.jsonl.gz` when
+absent; pass a path explicitly to override, or omit `--bulk` on
+`refresh_card_fixture.py` to fetch live via batched Scryfall
 `/cards/collection`.) Printing records, the Scryfall snapshot and rulings
 ledgers use per-set files. The printing refresh appends newly admitted cards.
 Local `lf sync` union-merges additions within a set. GitHub can require
@@ -507,7 +509,7 @@ Run the Rust commands in `managym/` so Cargo picks up the workspace configuratio
 ```bash
 (cd managym && cargo test --test conformance_tests)
 (cd managym && cargo test -p managym-cards --lib printings::)
-(cd managym && cargo test -p managym-cards --test catalog scryfall::)
+(cd managym && cargo test -p managym-cards --test catalog)
 (cd managym && cargo test --test rules_tests oracle_rulings)
 (cd managym && cargo test --test rules_tests mechanic_rulings -- --nocapture)
 (cd managym && cargo test -p managym-engine --lib state_edit)
@@ -805,11 +807,21 @@ prefix the model reads, including columns that were zero throughout this game.
 The save/load regression in `tests/model/test_checkpoint_binding.py` also
 checks that appended card, stack, action, history and decklist columns preserve the
 saved pilot’s logits and value after it is loaded and exported again. The
-champion regression binds the checkpoint's token keys against the running
-catalog and checks that its record-name keys remain live or classified in
+vocabulary regression (`test_checkpoint_token_vocabulary_binds`) loads every
+`tests/fixtures/checkpoint-vocabulary-*.json` file, binds its
+`record_token_keys` against the running catalog, and checks that its
+`record_name_keys` remain live or classified in
 [`managym/src/cards/token_renames.rs`](../managym/src/cards/token_renames.rs).
-When a new champion takes over, add its key tables to the regression alongside the
-[TLA champion u800 fixture](../tests/fixtures/checkpoint-vocabulary-tla-fdn-champion-u800.json).
+Whenever a current experiment reads a checkpoint — a champion, warm-fork
+anchor, or evaluation baseline — add its key tables under
+`tests/fixtures/checkpoint-vocabulary-*.json` alongside the
+[TLA champion u800 fixture](../tests/fixtures/checkpoint-vocabulary-tla-fdn-champion-u800.json),
+recording `checkpoint`, `writer_revision`, `decision_memory`,
+`record_token_keys`, and `record_name_keys`, then verify it binds:
+
+```bash
+uv run python -m pytest tests/model/test_checkpoint_binding.py -k vocabulary -q
+```
 
 Probabilities agree within 1e-5 and the chosen action keeps its rank; bit
 equality across Linux and macOS is not claimed.

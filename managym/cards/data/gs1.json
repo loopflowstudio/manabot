@@ -1,0 +1,43 @@
+[
+  {
+    "key": "gs1.ancestor_dragon",
+    "scryfall_id": "9ba9d1f0-a864-490c-b258-6bf9de251c4b",
+    "name": "Ancestor Dragon",
+    "mana_cost": "{4}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 5,
+    "toughness": 6,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Batch",
+            "attackers": "Any"
+          },
+          "program": [
+            {
+              "effect": "GainLife",
+              "amount": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"}
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever one or more creatures you control attack, you gain 1 life for each attacking creature."
+  }
+]

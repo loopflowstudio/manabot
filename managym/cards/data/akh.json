@@ -1,0 +1,136 @@
+[
+  {
+    "key": "akh.anointed_procession",
+    "scryfall_id": "9a52c265-6920-4929-ba0a-70da08df01f1",
+    "name": "Anointed Procession",
+    "mana_cost": "{3}{W}",
+    "types": ["Enchantment"],
+    "replacement_effects": [{"replace": "MultiplyTokens", "multiplier": 2}],
+    "text_box": "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead."
+  },
+  {
+    "key": "akh.dispossess",
+    "scryfall_id": "4eb88be3-f790-45d7-a6d1-c78f6ba00208",
+    "name": "Dispossess",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "NameAndExileFromTargetPlayer",
+        "player": {"Target": {"players": "Opponent"}},
+        "artifact_only": true
+      }
+    ],
+    "text_box": "Choose an artifact card name. Search target opponent's graveyard, hand, and library for any number of cards with the chosen name and exile them. Then that player shuffles."
+  },
+  {
+    "key": "akh.doomed_dissenter",
+    "scryfall_id": "a1c0b645-de43-46d0-84c1-03f295def217",
+    "name": "Doomed Dissenter",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.zombie", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, create a 2/2 black Zombie creature token."
+  },
+  {
+    "key": "akh.enigma_drake",
+    "scryfall_id": "66286631-c16e-410c-b963-25cfe8005d8f",
+    "name": "Enigma Drake",
+    "mana_cost": "{1}{U}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Drake"],
+    "toughness": 4,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_types_any": ["Instant", "Sorcery"]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nEnigma Drake's power is equal to the number of instant and sorcery cards in your graveyard."
+  },
+  {
+    "key": "akh.regal_caracal",
+    "scryfall_id": "cd349f95-3eae-4ef2-abf8-e911bb8e93e5",
+    "name": "Regal Caracal",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Cat"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.cat_1_1_w_lifelink", "count": 2}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"subtype": "Cat"},
+            "another": true
+          }
+        },
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {"AddKeywords": ["lifelink"]}
+        ]
+      }
+    ],
+    "text_box": "Other Cats you control get +1/+1 and have lifelink.\nWhen this creature enters, create two 1/1 white Cat creature tokens with lifelink."
+  },
+  {
+    "key": "akh.vizier_of_the_menagerie",
+    "scryfall_id": "ca204351-7a7e-4e4b-8c2b-f90fa0f9d724",
+    "name": "Vizier of the Menagerie",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Snake", "Cleric"],
+    "power": 3,
+    "toughness": 4,
+    "statics": [
+      "LookAtLibraryTop",
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "LibraryTop", "owner": "You"},
+        "who": "You",
+        "terms": {"predicate": {"card_type": "Creature"}}
+      },
+      {"static": "PlayerHas", "modification": {"SpendAnyManaToCast": {"card_type": "Creature"}}}
+    ],
+    "text_box": "You may look at the top card of your library any time.\nYou may cast creature spells from the top of your library.\nYou can spend mana of any type to cast creature spells."
+  }
+]

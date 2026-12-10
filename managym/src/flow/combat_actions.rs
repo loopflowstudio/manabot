@@ -7,6 +7,7 @@ use crate::{
         combat::{AttackTarget, CombatState, DeclarationKind},
         decision::{Decision, EffectFrame, FrameCompletion, SuspendedResolution},
         event::{BlockAssignment, BlockerStatus, GameEvent},
+        functioning_abilities::StaticSource,
         game::{CombatDamagePass, Game},
         proposed_event::{EventBinding, ProposedDamageTarget, ProposedEvent},
         statics::{Asker, Characteristics, LayerBoard},
@@ -47,49 +48,116 @@ impl Game {
         controller: PlayerId,
         wanted: CombatRule,
     ) -> bool {
-        if self.player_has(
+        self.player_has(
             controller,
             &crate::state::effect::Modification::CombatRule(wanted),
-        ) {
-            return true;
-        }
-        if !self.layer_board().static_kinds.combat_rules {
-            return false;
-        }
-        self.try_for_each_functioning_static(None, |source, ability| {
+        ) || self
+            .try_combat_rules(id, view, controller, |rule| {
+                if rule == wanted {
+                    std::ops::ControlFlow::Break(())
+                } else {
+                    std::ops::ControlFlow::Continue(())
+                }
+            })
+            .is_break()
+    }
+
+    /// Visits every functioning static combat rule that applies to `id`.
+    fn try_combat_rules(
+        &self,
+        id: PermanentId,
+        view: &Characteristics,
+        controller: PlayerId,
+        mut visit: impl FnMut(CombatRule) -> std::ops::ControlFlow<()>,
+    ) -> std::ops::ControlFlow<()> {
+        let board = self.layer_board();
+        let kinds = &board.static_kinds;
+        let mut visit_rule = |source: StaticSource, ability: &StaticAbility| {
             if let StaticAbility::CombatRule {
                 scope,
                 rule,
                 condition,
             } = ability
             {
-                if *rule == wanted
-                    && self.matches_static_scope(
-                        scope,
-                        source.permanent,
+                if self.matches_static_scope(
+                    scope,
+                    source.permanent,
+                    source.controller,
+                    id,
+                    controller,
+                    |predicate| super::layers::matches_view(self, id, predicate, view, None),
+                ) && condition.as_ref().is_none_or(|condition| {
+                    // "As long as this creature has three or more
+                    // judgment counters on it" reads its own source.
+                    self.condition_holds(
+                        condition,
                         source.controller,
-                        id,
-                        controller,
-                        |predicate| super::layers::matches_view(self, id, predicate, view, None),
+                        None,
+                        Some(source.object),
+                        None,
                     )
-                    && condition.as_ref().is_none_or(|condition| {
-                        // "As long as this creature has three or more
-                        // judgment counters on it" reads its own source.
-                        self.condition_holds(
-                            condition,
-                            source.controller,
-                            None,
-                            Some(source.object),
-                            None,
-                        )
-                    })
-                {
-                    return std::ops::ControlFlow::Break(());
+                }) {
+                    return visit(*rule);
                 }
             }
             std::ops::ControlFlow::Continue(())
-        })
-        .is_break()
+        };
+        if kinds.shared_combat_rules {
+            return self.try_for_each_functioning_static(None, visit_rule);
+        }
+        if !kinds.self_combat_rules {
+            return std::ops::ControlFlow::Continue(());
+        }
+        // Only "this creature" rules function, and those reach only their
+        // own source: read `id`'s statics instead of every source's.
+        let (Some(permanent), Some(own)) = (self.state.permanents[id].as_ref(), board.get(id))
+        else {
+            return std::ops::ControlFlow::Continue(());
+        };
+        for (index, ability) in
+            self.functioning_battlefield_statics(permanent.object, &own.static_abilities)
+        {
+            let source = StaticSource {
+                object: permanent.object,
+                permanent: Some(id),
+                controller: permanent.controller,
+                index,
+            };
+            visit_rule(source, ability)?;
+        }
+        std::ops::ControlFlow::Continue(())
+    }
+
+    /// What tapping `id` contributes to a crew or saddle cost (CR 702.122a,
+    /// 702.171a): power, or toughness and a bonus when static rules say so.
+    /// Teamwork and every other tap cost read plain power.
+    pub(crate) fn crew_saddle_contribution(
+        &self,
+        id: PermanentId,
+        view: &Characteristics,
+        toward: crate::state::payment::Toward,
+    ) -> i64 {
+        use crate::state::payment::Toward;
+        if !matches!(toward, Toward::Crew | Toward::Saddle) {
+            return i64::from(view.power);
+        }
+        let controller = self.live_permanent(id).controller;
+        let mut toughness = false;
+        let mut bonus = 0i64;
+        let _ = self.try_combat_rules(id, view, controller, |rule| {
+            match rule {
+                CombatRule::CrewSaddleWithToughness => toughness = true,
+                CombatRule::CrewSaddlePowerBonus(more) => bonus += i64::from(more),
+                _ => {}
+            }
+            std::ops::ControlFlow::Continue(())
+        });
+        let base = if toughness {
+            view.toughness
+        } else {
+            view.power
+        };
+        i64::from(base) + bonus
     }
 
     pub(crate) fn attacks_despite_defender(
@@ -341,7 +409,8 @@ impl Game {
         target: Option<AttackTarget>,
     ) -> Option<AttackCompletion> {
         if self.attack_needs_completion(attacker, target) {
-            self.clone().complete_attack_declaration(attacker, target)
+            self.fork_unobserved()
+                .complete_attack_declaration(attacker, target)
         } else {
             Some(AttackCompletion::new())
         }
@@ -432,11 +501,7 @@ impl Game {
         let Some(owed) = self.declared_attack_tax() else {
             return false;
         };
-        self.state
-            .combat
-            .as_mut()
-            .expect("declaration in progress")
-            .attack_tax_charged = true;
+        self.state.mark_attack_tax_charged();
         let mut payment = crate::flow::payment::PaymentProgress::new(
             active,
             vec![crate::flow::payment::CostComponent::mana(owed)],
@@ -671,7 +736,7 @@ impl Game {
             if first_strikers.is_empty() {
                 CombatDamagePass::Normal
             } else {
-                self.state.combat.as_mut().unwrap().first_strikers = first_strikers;
+                self.state.set_first_strikers(first_strikers);
                 CombatDamagePass::FirstStrike
             }
         };

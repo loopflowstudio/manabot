@@ -28,7 +28,7 @@ use crate::{
         ability::TargetRequirement,
         effect::CopyException,
         game_object::{Object, PlayerId, Target},
-        stack_object::{CopiableSpell, StackObject},
+        stack_object::{Departed, StackObject},
     },
 };
 
@@ -106,7 +106,8 @@ impl Game {
         };
         let requirements = self.stack_target_requirements(stacked, face);
         let controller = stacked.controller();
-        let source = stacked.effect_source();
+        // A retargetable object always has a source; only an inherent player ability lacks one.
+        let source = stacked.effect_source()?;
         let targeting = face.map_or_else(
             || self.targeting_source(controller, source.object()),
             |face| TargetingSource::printed(controller, face),
@@ -365,7 +366,7 @@ impl Game {
         object: Target,
         controller: PlayerId,
         exceptions: &[CopyException],
-        departed: Option<&CopiableSpell>,
+        departed: Option<&Departed>,
     ) -> Option<Decision> {
         let copy = self.prepare_copy(object, controller, exceptions, departed)?;
         self.next_retarget(
@@ -382,7 +383,7 @@ impl Game {
             .stack_index_of(object)
             .expect("retargeted stack object");
         let controller = self.state.stack_objects[index].controller();
-        let slots = self.state.stack_objects[index].targets_mut();
+        let slots = self.state.stack_objects_mut()[index].targets_mut();
         let targeted: Vec<Target> = targets
             .iter()
             .copied()
@@ -406,10 +407,8 @@ impl Game {
         Some(self.publish_copy(copy, targets))
     }
 
-    pub(crate) fn frame_departed_spell(&self, frame: &EffectFrame) -> Option<&Arc<CopiableSpell>> {
-        let context @ Target::StackSpell(_) = frame.context? else {
-            return None;
-        };
+    pub(crate) fn frame_departed(&self, frame: &EffectFrame) -> Option<&Arc<Departed>> {
+        let context = frame.context?;
         let id = frame.completion.resolving_ability()?;
         let index = self.stack_index_of(Target::StackAbility(id))?;
         let StackObject::TriggeredAbility(trigger) = &self.state.stack_objects[index] else {
@@ -418,7 +417,7 @@ impl Game {
         if trigger.context != Some(context) {
             return None;
         }
-        trigger.departed_spell.as_ref()
+        trigger.departed.as_ref()
     }
 
     fn prepare_copy(
@@ -426,7 +425,7 @@ impl Game {
         original: Target,
         controller: PlayerId,
         exceptions: &[CopyException],
-        departed: Option<&CopiableSpell>,
+        departed: Option<&Departed>,
     ) -> Option<PendingCopy> {
         let (mut stacked, mut face) = match self.stack_index_of(original) {
             Some(index) => {
@@ -437,18 +436,24 @@ impl Game {
                 };
                 (stacked.clone(), source)
             }
-            None => {
-                let Target::StackSpell(object) = original else {
-                    return None;
-                };
-                let saved = departed.filter(|copy| copy.spell.object == object)?;
-                let source = Object::from_copiable_values(
-                    saved.spell.id,
-                    saved.spell.controller,
-                    &saved.values,
-                );
-                (StackObject::Spell(saved.spell.clone()), Some(source))
-            }
+            None => match (original, departed?) {
+                (Target::StackSpell(object), Departed::Spell(saved))
+                    if saved.spell.object == object =>
+                {
+                    let source = Object::from_copiable_values(
+                        saved.spell.id,
+                        saved.spell.controller,
+                        &saved.values,
+                    );
+                    (StackObject::Spell(saved.spell.clone()), Some(source))
+                }
+                (Target::StackAbility(_), Departed::Ability(ability))
+                    if ability.as_target() == original =>
+                {
+                    (ability.clone(), None)
+                }
+                _ => return None,
+            },
         };
         match &mut stacked {
             StackObject::ActivatedAbility(ability) if ability.cant_be_copied => return None,
@@ -462,6 +467,9 @@ impl Game {
                 // it was never cast (CR 707.10) and does not inherit flashback's
                 // exit replacement (CR 702.34a) or spell-bound entry counters.
                 spell.spent = spell.spent.without_mana();
+                spell
+                    .spent
+                    .clear_cast_keyword(crate::state::permission::PlayKeyword::Warp);
                 spell.extra_entry_counters = None;
                 spell.leave_stack = crate::state::permission::LeaveStack::Normal;
                 spell.controller = controller;
@@ -510,7 +518,7 @@ impl Game {
         controller: PlayerId,
         exceptions: &[CopyException],
         targets: impl IntoIterator<Item = Target>,
-        departed: Option<&CopiableSpell>,
+        departed: Option<&Departed>,
     ) {
         for target in targets {
             let Some(copy) = self.prepare_copy(spell, controller, exceptions, departed) else {
@@ -529,7 +537,7 @@ impl Game {
         controller: PlayerId,
         exceptions: &[CopyException],
         candidates: impl IntoIterator<Item = Target>,
-        departed: Option<&CopiableSpell>,
+        departed: Option<&Departed>,
     ) -> Vec<Target> {
         let Some(PendingCopy {
             stacked,

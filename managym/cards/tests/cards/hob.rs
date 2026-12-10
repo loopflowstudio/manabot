@@ -3097,7 +3097,12 @@ fn old_fat_spider_draws_once_above_a_spell_that_targets_it_twice() {
     let spider = s.force_permanent_on_battlefield(1, "Old Fat Spider");
     let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
     // Two independent target clauses may name the same object (CR 115.3).
-    s.game_mut().state[bolt].targeting = vec![TargetRequirement::one(TargetSpec::creature()); 2];
+    let declared = managym::state::ability::Effect::declare_target(TargetRequirement::one(
+        TargetSpec::creature(),
+    ));
+    s.game_mut().state[bolt]
+        .spell_effects
+        .splice(0..0, [declared.clone(), declared]);
     let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
     let before = hand(&s, 1).len();
     cast_card(&mut s, bolt);
@@ -3830,9 +3835,7 @@ fn bard_doubles_created_tokens_but_not_permanent_spell_copies() {
         inspect::{card_of, now, offered_cards_with_aliases, permanent_of},
         play::{cast, cast_card, resolve_top, spend_colorless},
     };
-    use managym::state::ability::{
-        CopyTargets, Effect, ObjectSelector, TargetRequirement, TargetSpec,
-    };
+    use managym::state::ability::{CopyTargets, Effect, ObjectSelector, TargetSpec};
 
     let mut s = five_color_setup(&[
         "Bard, King of Dale",
@@ -3843,9 +3846,8 @@ fn bard_doubles_created_tokens_but_not_permanent_spell_copies() {
     enter_and_settle(&mut s, "Bard, King of Dale");
     let copier = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
     let spec = TargetSpec::spell();
-    s.game_mut().state[copier].targeting = vec![TargetRequirement::one(spec.clone())];
     s.game_mut().state[copier].spell_effects = vec![Effect::CopySpell {
-        what: ObjectSelector::Target(spec),
+        what: ObjectSelector::target(spec),
         exceptions: Vec::new(),
         targets: CopyTargets::MayChooseNew,
     }];
@@ -6537,12 +6539,41 @@ fn bolgs_company_mana_ability_reserves_goblin_jointly_and_library_mover_uses_sta
     };
     assert!(tap_for_green(vec![]).is_mana_ability());
     assert!(!tap_for_green(vec![Effect::draw_cards(EffectValue::Fixed(1))]).is_mana_ability());
-    assert!(!tap_for_green(vec![Effect::MillCards {
-        count: EffectValue::Fixed(1),
-        target: None,
-        player: None,
-    }])
-    .is_mana_ability());
+    assert!(!tap_for_green(vec![Effect::mill(1)]).is_mana_ability());
+}
+
+/// CR 602.2a, 113.7a: an activated ability is on the stack before its costs
+/// are paid, so sacrificing its source to Bolg's Company's mana ability while
+/// paying for it leaves the ability on the stack, resolving from last known
+/// information.
+#[test]
+fn an_ability_whose_source_is_sacrificed_for_its_own_mana_still_resolves() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, ready},
+        inspect::{keywords, now, zone_of},
+        play::{activate, choose, select_card, settle},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+    let mut s =
+        five_color_unfunded_setup(&["Bolg's Company", "Dropkick Bomber", "Front Porch Sentries"]);
+    s.force_permanent_on_battlefield(0, "Bolg's Company");
+    let bomber = s.force_permanent_on_battlefield(0, "Dropkick Bomber");
+    let sentries = s.force_permanent_on_battlefield(0, "Front Porch Sentries");
+    ready(&mut s, "Bolg's Company");
+    let bomber_object = s.game().state.permanents[bomber].as_ref().unwrap().object;
+    activate(&mut s, bomber, 0);
+    assert!(s.choose_target(Target::Permanent(sentries)));
+    choose(&mut s, |a| matches!(a, Action::ActivateAbility { .. }));
+    select_card(&mut s, bomber_object);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, now(&s, bomber_object)),
+        Some(ZoneType::Graveyard)
+    );
+    assert!(
+        keywords(&s, sentries).has(Keyword::Flying),
+        "the ability resolved without its source"
+    );
 }
 
 /// Storied Kíli lets its controller pay {0} rather than the whole equip
@@ -8966,7 +8997,7 @@ fn thranduils_decree_keeps_additional_costs_but_not_another_alternative_or_posit
         agent::action::Action,
         state::{
             ability::{Condition, PaymentCost},
-            card::AdditionalCost,
+            card::{AdditionalCost, AlternativeCost},
             mana::ManaCost,
             player::ManaPayment,
             zone::ZoneType,
@@ -9019,11 +9050,11 @@ fn thranduils_decree_keeps_additional_costs_but_not_another_alternative_or_posit
     let hydra = now(&s, hydra);
     assert_eq!(zone_of(&s, hydra), Some(ZoneType::Exile));
     s.game_mut().state[hydra]
-        .additional_costs
-        .push(AdditionalCost::AlternativeMana {
-            cost: ManaCost::parse("{1}"),
-            condition: Condition::Always,
-        });
+        .alternative_costs
+        .push(AlternativeCost::pay_mana(
+            ManaCost::parse("{1}"),
+            Condition::Always,
+        ));
     s.set_player_mana_pool(0, "5G");
     cast_card(&mut s, hydra);
     assert_eq!(
@@ -10717,7 +10748,7 @@ fn bolg_has_separate_response_windows_and_only_its_own_sacrifice_triggers_damage
     let initial = s.game().state.stack_objects.last().unwrap().clone();
     assert_eq!(
         initial.source_object(),
-        crate::support::inspect::now(&s, bolg)
+        Some(crate::support::inspect::now(&s, bolg))
     );
     assert!(initial.targets().is_empty());
     cast(&mut s, "Altar's Reap");

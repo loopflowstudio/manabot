@@ -166,16 +166,17 @@ pub enum GameEvent {
     /// source.
     AbilityCountered {
         ability: PublicId,
-        #[serde(rename = "source_card")]
-        source_object: ObjectId,
+        #[serde(rename = "source_card", skip_serializing_if = "Option::is_none")]
+        source_object: Option<ObjectId>,
         controller: PlayerId,
         by: Option<ObjectId>,
     },
     /// A triggered ability was put on the stack as `ability`; `attacker` is
     /// the attacking creature whose attack triggered its own ability.
     AbilityTriggered {
-        #[serde(rename = "source_card")]
-        source_object: ObjectId,
+        /// `None` for a player's inherent ability (CR 702.179d).
+        #[serde(rename = "source_card", skip_serializing_if = "Option::is_none")]
+        source_object: Option<ObjectId>,
         controller: PlayerId,
         ability: PublicId,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -198,6 +199,12 @@ pub enum GameEvent {
     AbilityActivated {
         player: PlayerId,
         source_object: ObjectId,
+        /// An exhaust ability (CR 702.177a).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        exhaust: bool,
+        /// The activation on the stack; `None` for a mana ability (CR 605.3b).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stack_ability: Option<PublicId>,
     },
     /// A player drew a card; `nth_this_turn` counts that player's draws
     /// this turn (resets each turn).
@@ -408,10 +415,12 @@ pub enum GameEvent {
     PermanentsDied {
         objects: Vec<ObjectEventRef>,
     },
-    /// A creature paid a crew cost (CR 702.122b), before the ability resolves.
-    Crews {
+    /// A creature paid a crew or saddle cost (CR 702.122b, 702.171c), before the
+    /// ability resolves; `toward` is `Toward::Crew` or `Toward::Saddle`.
+    CrewsOrSaddles {
         creature: PermanentId,
-        vehicle: PermanentId,
+        target: PermanentId,
+        toward: crate::state::payment::Toward,
     },
     /// A permanent turned over without changing appearance identity (CR 701.27).
     PermanentTransformed {
@@ -443,6 +452,9 @@ pub enum GameEvent {
         #[serde(serialize_with = "crate::state::game_object::exact")]
         object: ObjectId,
         player: PlayerId,
+        /// The announced X of cycling {X}; 0 for fixed costs.
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        x: u8,
     },
 }
 
@@ -502,7 +514,7 @@ pub enum EventKind {
     PermanentTransformed,
     ControlChanged,
     DayNightChanged,
-    Crews,
+    CrewsOrSaddles,
     LastCounterRemoved,
 }
 
@@ -567,7 +579,7 @@ impl GameEvent {
             GameEvent::CombatDamageToPlayers { .. } => EventKind::CombatDamageToPlayers,
             GameEvent::CombatDamageTotals { .. } => EventKind::CombatDamageTotals,
             GameEvent::PermanentsDied { .. } => EventKind::PermanentsDied,
-            GameEvent::Crews { .. } => EventKind::Crews,
+            GameEvent::CrewsOrSaddles { .. } => EventKind::CrewsOrSaddles,
             GameEvent::TurnStarted { .. } => EventKind::TurnStarted,
             GameEvent::StepStarted { .. } => EventKind::StepStarted,
         }

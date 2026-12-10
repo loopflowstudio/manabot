@@ -39,7 +39,7 @@ use crate::{
 };
 
 /// The rule chosen to play one exact object. A grant keeps its key when other grants expire.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
 pub enum PlayRoute {
     Hand,
     Grant(usize),
@@ -142,8 +142,10 @@ impl PlayGrant {
     }
 
     pub(crate) fn after_turn(&self) -> Option<u32> {
-        self.granted_turn
-            .filter(|_| self.is_keyword(PlayKeyword::Foretold))
+        self.granted_turn.filter(|_| {
+            self.is_keyword(PlayKeyword::Foretold)
+                || self.until == PlayDuration::WhileInExileAfterThisTurn
+        })
     }
 }
 
@@ -464,7 +466,7 @@ impl Game {
         }
         if let Some(record) = self
             .state
-            .cast_permissions
+            .cast_permissions_mut()
             .face_down
             .iter_mut()
             .find(|record| record.object == object)
@@ -522,8 +524,11 @@ impl Game {
         PlayGrant {
             fixed_cost: (terms.cost == PlayCost::WaterbendManaValue)
                 .then(|| ManaCost::default().with_generic(self.object_mana_value(object))),
-            granted_turn: (until == PlayDuration::ThroughYourNextTurn)
-                .then_some(self.state.turn.turn_number),
+            granted_turn: matches!(
+                until,
+                PlayDuration::ThroughYourNextTurn | PlayDuration::WhileInExileAfterThisTurn
+            )
+            .then_some(self.state.turn.turn_number),
             ..PlayGrant::new(object, player, until, terms)
         }
     }
@@ -554,7 +559,7 @@ impl Game {
         {
             return;
         }
-        self.state.cast_permissions.grant(grant(object_id));
+        self.state.cast_permissions_mut().grant(grant(object_id));
     }
 
     /// "This turn" grants end in the cleanup step (CR 514.2), and "until the
@@ -562,22 +567,40 @@ impl Game {
     /// turn.
     pub(crate) fn expire_turn_cast_grants(&mut self) {
         let (active, turn) = (self.active_player(), self.state.turn.turn_number);
-        let state = &mut *self.state;
-        state.cast_permissions.spent_types.clear();
-        state
-            .cast_permissions
+        let keeps = |grant: &PlayGrant| match grant.until {
+            PlayDuration::ThisTurn => false,
+            PlayDuration::ThroughYourNextTurn => !grant
+                .granted_turn
+                .is_some_and(|granted| grant.player == active && turn > granted),
+            _ => true,
+        };
+        let stale = |game: &Self, record: &FaceDownExile| {
+            game.state.zones.zone_of(record.object) != Some(ZoneType::Exile)
+        };
+        let permissions = &self.state.cast_permissions;
+        // Cleanup with nothing to expire writes nothing, so warmed caches
+        // survive every ordinary turn boundary.
+        if permissions.spent_types.is_empty()
+            && permissions.grants.iter().all(keeps)
+            && !permissions
+                .face_down
+                .iter()
+                .any(|record| stale(self, record))
+        {
+            return;
+        }
+        let live: Vec<bool> = permissions
             .face_down
-            .retain(|record| state.zones.zone_of(record.object) == Some(ZoneType::Exile));
-        state
-            .cast_permissions
-            .grants
-            .retain(|grant| match grant.until {
-                PlayDuration::ThisTurn => false,
-                PlayDuration::ThroughYourNextTurn => !grant
-                    .granted_turn
-                    .is_some_and(|granted| grant.player == active && turn > granted),
-                _ => true,
-            });
+            .iter()
+            .map(|record| !stale(self, record))
+            .collect();
+        let permissions = self.state.cast_permissions_mut();
+        permissions.spent_types.clear();
+        let mut live = live.into_iter();
+        permissions
+            .face_down
+            .retain(|_| live.next().unwrap_or(true));
+        permissions.grants.retain(keeps);
     }
 
     /// "For as long as you control [source]" ends the moment that stops being
@@ -603,7 +626,7 @@ impl Game {
                 .collect();
             let mut kept = kept.into_iter();
             self.state
-                .cast_permissions
+                .cast_permissions_mut()
                 .grants
                 .retain(|_| kept.next().unwrap_or(true));
         }
@@ -620,7 +643,7 @@ impl Game {
         };
         if self.state.cast_permissions.grants.iter().any(expires) {
             self.state
-                .cast_permissions
+                .cast_permissions_mut()
                 .grants
                 .retain(|grant| !expires(grant));
         }
@@ -667,6 +690,7 @@ impl Game {
             | PlayDuration::ThroughYourNextTurn
             | PlayDuration::UntilYourNextEndStep
             | PlayDuration::WhileInZone
+            | PlayDuration::WhileInExileAfterThisTurn
             | PlayDuration::UntilAnotherExiledWithSource => Some(grant.player),
             PlayDuration::WhileControllingSource
             | PlayDuration::WhileSourceOnBattlefield
@@ -867,7 +891,7 @@ mod tests {
                                 zone: ZoneType::Hand,
                                 ..
                             },
-                            None,
+                            None | Some(PlayKeyword::Warp),
                             PlayLimit::Unlimited,
                         ) => 2,
                         (PlayScope::LibraryTop { .. }, None, PlayLimit::Unlimited) => 3,
@@ -897,6 +921,11 @@ mod tests {
                         (
                             PlayScope::ThisCard(ZoneType::Graveyard),
                             None | Some(PlayKeyword::Mayhem),
+                            PlayLimit::Unlimited,
+                        ) => 9,
+                        (
+                            PlayScope::ThisCard(ZoneType::Hand | ZoneType::Graveyard),
+                            Some(PlayKeyword::Warp),
                             PlayLimit::Unlimited,
                         ) => 9,
                         (

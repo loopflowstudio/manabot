@@ -1356,3 +1356,142 @@ fn smugglers_copter_loots_when_it_blocks() {
     select_card(&mut s, offered[0]);
     assert_eq!(hand(&s, 1).len(), before);
 }
+
+/// Gearseeker Serpent's affinity lowers its cost to the {U}{U} floor.
+#[test]
+fn gearseeker_serpent_affinity_stops_at_the_colored_floor() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::castable,
+    };
+    for (artifacts, cheap) in [(4, false), (5, true), (7, true)] {
+        let mut s = five_color_unfunded_setup(&[
+            "Gearseeker Serpent",
+            "Phoenix Fleet Airship",
+            "Smuggler's Copter",
+        ]);
+        for i in 0..artifacts {
+            s.force_permanent_on_battlefield(
+                0,
+                if i < 4 {
+                    "Phoenix Fleet Airship"
+                } else {
+                    "Smuggler's Copter"
+                },
+            );
+        }
+        let serpent = move_to_hand(&mut s, "Gearseeker Serpent");
+        s.set_player_mana_pool(0, "UU");
+        s.allow_priority_floats();
+        assert_eq!(castable(&mut s, serpent), cheap, "{artifacts} artifacts");
+    }
+}
+
+/// Blossoming Defense gives +2/+2 and hexproof until end of turn, so an
+/// opposing targeted spell can no longer pick the creature.
+#[test]
+fn blossoming_defense_pumps_and_grants_hexproof() {
+    use crate::support::{game::force_new_card_in_hand, play::cast_card};
+    use managym::state::{card::Keyword, game_object::Target};
+    let mut s = five_color_setup(&["Blossoming Defense", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Blossoming Defense");
+    cast_card(&mut s, spell);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    settle(&mut s);
+    let c = s.game().characteristics(ogre);
+    assert_eq!((c.power, c.toughness), (4, 4));
+    assert!(c.keywords.has(Keyword::Hexproof));
+}
+
+#[test]
+fn blossoming_defense_hexproof_stops_an_opposing_removal_spell() {
+    use crate::support::{game::force_new_card_in_hand, inspect::offered_targets, play::cast_card};
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Blossoming Defense", "Lightning Bolt", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let other = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Blossoming Defense");
+    cast_card(&mut s, spell);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    settle(&mut s);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    if s.action_space().player != Some(PlayerId(1)) {
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    s.set_player_mana_pool(1, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    let offered = offered_targets(&s);
+    assert!(!offered.contains(&Target::Permanent(ogre)), "hexproof");
+    assert!(offered.contains(&Target::Permanent(other)));
+}
+
+/// Gearseeker Serpent's total cost is locked in before payment: sacrificing a
+/// Treasure for mana while paying does not raise it, and the serpent is on the
+/// stack once paid. After being blocked, its unblockable ability does not
+/// remove the blocker.
+#[test]
+fn gearseeker_serpent_locks_its_cost_before_paying_and_cannot_unblock() {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, combat_priority_setup, five_color_unfunded_setup,
+            move_to_hand,
+        },
+        play::{activate, attack_with, cast_card},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::game_object::PlayerId,
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Gearseeker Serpent",
+        "Phoenix Fleet Airship",
+        "Smuggler's Copter",
+    ]);
+    s.force_permanent_on_battlefield(0, "Phoenix Fleet Airship");
+    s.force_permanent_on_battlefield(0, "Smuggler's Copter");
+    s.game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .expect("treasure");
+    let serpent = move_to_hand(&mut s, "Gearseeker Serpent");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.set_player_mana_pool(0, "UU1");
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, serpent);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Gearseeker Serpent")
+            .len(),
+        1
+    );
+
+    let mut s = combat_priority_setup(&["Gearseeker Serpent", "Gray Ogre"]);
+    let serpent = s.force_permanent_on_battlefield(0, "Gearseeker Serpent");
+    clear_summoning_sickness(&mut s, serpent);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, serpent);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    s.set_player_mana_pool(0, "5U");
+    activate(&mut s, serpent, 0);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(
+        s.battlefield_permanents_named(1, "Gray Ogre").is_empty(),
+        "the blocked serpent still dealt damage to its blocker"
+    );
+    let _ = Action::PassPriority {
+        player: PlayerId(0),
+    };
+}

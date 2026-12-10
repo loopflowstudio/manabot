@@ -1472,6 +1472,27 @@
             ]
           }
         },
+        "activation_resolutions": {
+          "description": "Resolutions this turn of counted activated abilities, by activated-ability index.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              }
+            ]
+          }
+        },
         "attached_to": {
           "description": "The permanent or player this Aura or Equipment is attached to (CR 303.4).",
           "type": [
@@ -1524,11 +1545,27 @@
           "format": "uint32",
           "minimum": 0
         },
+        "cast_with": {
+          "description": "The keyword whose alternative cost paid for the cast, such as `Sneak`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "chosen": {
           "type": [
             "string",
             "null"
           ]
+        },
+        "chosen_modes": {
+          "description": "Modes a modal trigger already chose on this permanent.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          }
         },
         "chosen_permanents": {
           "description": "The permanents this one chose, for its linked abilities.",
@@ -1538,6 +1575,13 @@
             "format": "uint32",
             "minimum": 0
           }
+        },
+        "class_level": {
+          "description": "Class level (CR 716.2a); `0` is level 1 or not a Class.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
         },
         "combat_damage_to_players": {
           "type": "array",
@@ -1616,6 +1660,13 @@
         "dealt_damage_this_turn": {
           "description": "It was dealt damage this turn.",
           "type": "boolean"
+        },
+        "designations": {
+          "description": "Designations held (CR 701.60, 701.64, 723.3), by lowercase name.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "effects": {
           "description": "Continuous effects on it, in timestamp order.",
@@ -1703,7 +1754,7 @@
           }
         },
         "kicked": {
-          "description": "Cast with an additional or alternative cost such as kicker or sneak.",
+          "description": "Cast with an optional additional cost such as kicker (CR 118.8).",
           "type": "boolean"
         },
         "loyalty_activated_this_turn": {
@@ -1717,6 +1768,10 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "phased_out": {
+          "description": "Phased out (CR 110.5, 702.26).",
+          "type": "boolean"
         },
         "plus1_counters": {
           "type": "integer",
@@ -2063,6 +2118,13 @@
             "format": "uint32",
             "minimum": 0
           }
+        },
+        "speed": {
+          "description": "Speed (CR 702.179); `0` is no speed.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
         },
         "spells_cast": {
           "description": "Spells this player cast this turn.",
@@ -2528,6 +2590,10 @@
           "type": "boolean"
         },
         "searched_library": {
+          "type": "boolean"
+        },
+        "speed_trigger_fired": {
+          "description": "The inherent speed trigger already fired this turn (CR 702.179d \"only once each turn\"); a countered trigger still counts.",
           "type": "boolean"
         },
         "surveilled": {

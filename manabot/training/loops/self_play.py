@@ -106,6 +106,7 @@ from manabot.training.learning import (
     DampedPolicyLearning,
     Learning,
     Precision,
+    ema_decay,
 )
 from manabot.training.rollout.collection import (
     Collector,
@@ -583,6 +584,10 @@ class Counts(BaseModel):
     idle_stream_steps: int = 0
     optimizer_updates: int = 0
     optimizer_exposures: int = 0
+    # Updates the restored parent EMA already averaged over; set only by a warm fork.
+    ema_update_offset: int | None = Field(
+        default=None, ge=0, exclude_if=lambda value: value is None
+    )
     # compatibility: remove in 0.4.0 (implicit training saves)
     # Before the admitted setup carried the contract, counts held the readings.
     readings: dict[str, list[str]] | None = Field(
@@ -620,8 +625,13 @@ class Counts(BaseModel):
                 "snapshot_bank",
                 "teacher_sha256",
                 "search_exit_sha256",
+                "ema_update_offset",
             }
         )
+
+    def ema_updates(self) -> int:
+        """Updates the EMA has lived through, including a forked parent's."""
+        return self.updates + (self.ema_update_offset or 0)
 
 
 def clocks(counts: Counts) -> dict[str, float]:
@@ -983,11 +993,7 @@ def learn(
             targets=targets,
         )
     if ema is not None and metrics.get("skipped") != "zero sample weight":
-        assert settings.learning.ema is not None
-        decay = settings.learning.ema
-        if settings.learning.ema_warmup:
-            decay = min(decay, (1 + counts.updates) / (10 + counts.updates))
-        update_ema(ema, learner.agent, decay)
+        update_ema(ema, learner.agent, ema_decay(settings.learning, counts.ema_updates()))
     return metrics
 
 

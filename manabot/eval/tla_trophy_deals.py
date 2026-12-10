@@ -180,9 +180,8 @@ def scoring_sources() -> list[Path]:
         "managym/state/src",
         "managym/cards/Cargo.toml",
         "managym/cards/src",
-        "managym/cards/sets",
-        "managym/cards/shared",
-        "managym/cards/tokens",
+        "managym/cards/data",
+        "managym/cards/build.rs",
     )
     engine_python = "managym/*.py"
     if (ROOT / ".git").exists():

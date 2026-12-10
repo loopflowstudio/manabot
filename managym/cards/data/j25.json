@@ -1,0 +1,41 @@
+[
+  {
+    "key": "j25.frontline_heroism",
+    "scryfall_id": "e78eda51-255a-4421-9b6f-025a432e9df9",
+    "name": "Frontline Heroism",
+    "mana_cost": "{2}{R}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.soldier_haste", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "targets": {
+              "Matches": {
+                "quantifier": "Only",
+                "permanent": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Creature"}
+                  }
+                }
+              }
+            }
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.soldier_haste", "count": 1},
+            {"effect": "CopySpell", "what": "Triggering", "targets": {"Set": "CreatedThisWay"}}
+          ]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, create a 1/1 red Soldier creature token with haste.\nWhenever you cast a spell that targets only a single creature you control, create a 1/1 red Soldier creature token with haste, then copy that spell. The copy targets that token."
+  }
+]

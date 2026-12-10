@@ -120,7 +120,7 @@ fn cr_202_3b_insectile_aberration_copying_ravager_keeps_its_physical_face() {
             intervening_if: None,
             program: vec![Effect::BecomeCopy {
                 what: ObjectSelector::This,
-                of: ObjectSelector::Target(TargetSpec::creature()),
+                of: ObjectSelector::target(TargetSpec::creature()),
                 exceptions: vec![],
                 retain_ability: false,
                 duration: None,

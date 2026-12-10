@@ -422,6 +422,9 @@ impl Serialize for StackObjectJson<'_> {
         if value.kicked {
             map.serialize_entry("kicked", &true)?;
         }
+        if let Some(keyword) = &value.cast_with {
+            map.serialize_entry("cast_with", keyword)?;
+        }
         if let Some(defender) = value.sneak_defender {
             map.serialize_entry("sneak_defender", &defender)?;
         }
@@ -1037,6 +1040,14 @@ pub(super) struct WirePermanentData {
     pub exhausted_abilities: i32,
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub power_up_activations: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub phased_out: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub designations: Vec<String>,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub class_level: u8,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chosen_modes: Vec<usize>,
     /// "Once each turn" abilities this object has used this turn: activated
     /// abilities, once-each-turn triggers that fired and "do this only once
     /// each turn" options taken.
@@ -1103,6 +1114,8 @@ pub(super) struct WirePermanentData {
     pub chosen_permanents: Vec<i32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ability_resolutions: Vec<(usize, u32)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub activation_resolutions: Vec<(usize, u32)>,
     /// It was dealt damage this turn, whether or not that damage is still
     /// marked.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1113,6 +1126,8 @@ pub(super) struct WirePermanentData {
     pub attacked_this_turn: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub kicked: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cast_with: Option<String>,
     /// Continuous effects on this permanent, in timestamp order; the
     /// effective values above already apply them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1174,6 +1189,8 @@ pub(super) struct WireStackObjectData {
     /// Whether a spell's kicker cost was paid (CR 702.33).
     #[serde(default)]
     pub kicked: bool,
+    #[serde(default)]
+    pub cast_with: Option<String>,
     #[serde(default)]
     pub sneak_defender: Option<i32>,
     #[serde(default)]
@@ -1256,6 +1273,10 @@ impl From<WirePermanentData> for PermanentData {
             attacking: w.attacking,
             exhausted_abilities: w.exhausted_abilities,
             power_up_activations: w.power_up_activations,
+            phased_out: w.phased_out,
+            designations: w.designations,
+            class_level: w.class_level,
+            chosen_modes: w.chosen_modes,
             once_each_turn_used: w.once_each_turn_used,
             loyalty_activated_this_turn: w.loyalty_activated_this_turn,
             granted_firebending: w.granted_firebending,
@@ -1277,10 +1298,12 @@ impl From<WirePermanentData> for PermanentData {
             crewed_vehicles: w.crewed_vehicles,
             chosen_permanents: w.chosen_permanents,
             ability_resolutions: w.ability_resolutions,
+            activation_resolutions: w.activation_resolutions,
             used_abilities: w.used_abilities,
             entered_this_turn: w.entered_this_turn,
             attacked_this_turn: w.attacked_this_turn,
             kicked: w.kicked,
+            cast_with: w.cast_with,
             dealt_damage_this_turn: w.dealt_damage_this_turn,
             effects: w.effects,
             timestamp: w.timestamp,
@@ -1348,6 +1371,10 @@ impl Serialize for PermanentData {
             attacking: self.attacking,
             exhausted_abilities: self.exhausted_abilities,
             power_up_activations: self.power_up_activations,
+            phased_out: self.phased_out,
+            designations: self.designations.clone(),
+            class_level: self.class_level,
+            chosen_modes: self.chosen_modes.clone(),
             once_each_turn_used: self.once_each_turn_used,
             loyalty_activated_this_turn: self.loyalty_activated_this_turn,
             granted_firebending: self.granted_firebending,
@@ -1369,10 +1396,12 @@ impl Serialize for PermanentData {
             crewed_vehicles: self.crewed_vehicles.clone(),
             chosen_permanents: self.chosen_permanents.clone(),
             ability_resolutions: self.ability_resolutions.clone(),
+            activation_resolutions: self.activation_resolutions.clone(),
             used_abilities: self.used_abilities.clone(),
             entered_this_turn: self.entered_this_turn,
             attacked_this_turn: self.attacked_this_turn,
             kicked: self.kicked,
+            cast_with: self.cast_with.clone(),
             dealt_damage_this_turn: self.dealt_damage_this_turn,
             effects: self.effects.clone(),
             timestamp: self.timestamp,
@@ -1406,6 +1435,7 @@ impl From<WireStackObjectData> for StackObjectData {
             x: w.x,
             granted_keywords: w.granted_keywords,
             kicked: w.kicked,
+            cast_with: w.cast_with,
             sneak_defender: w.sneak_defender,
             from_prepared: w.from_prepared,
             flashback: w.flashback,

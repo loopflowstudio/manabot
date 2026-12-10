@@ -3793,7 +3793,7 @@ fn offered_permanents(s: &Table) -> Vec<PermanentId> {
 #[test]
 fn the_mind_stone_lacks_infinity_ability_until_harnessed() {
     use crate::support::game::move_card;
-    use managym::state::{effect::Modification, zone::ZoneType};
+    use managym::state::zone::ZoneType;
     let (mut s, stone, _) = mind_stone_board(false);
     assert!(s
         .game()
@@ -3818,12 +3818,7 @@ fn the_mind_stone_lacks_infinity_ability_until_harnessed() {
         let mut s = harnessed.clone();
         let moved = move_card(&mut s, object, zone);
         assert_eq!(s.game().state.zones.zone_of(moved), Some(zone));
-        assert!(!s
-            .game()
-            .state
-            .effects
-            .on(moved)
-            .any(|effect| effect.modification == Modification::Harnessed));
+        assert!(s.game().state.permanent_of(moved).is_none());
         s.advance_to_step(StepKind::End);
         assert_eq!(s.action_space().kind, ActionSpaceKind::Priority, "{zone:?}");
         assert!(s.game().state.stack_objects.is_empty(), "{zone:?}");
@@ -3911,7 +3906,7 @@ fn the_mind_stone_loses_harnessed_when_blinked() {
         managym::state::card::CardType::Artifact,
     ));
     s.game_mut().state[spell].spell_effects = vec![
-        Effect::exile(ObjectSelector::Target(artifact)),
+        Effect::exile(ObjectSelector::target(artifact)),
         Effect::return_to_owner(ObjectSelector::Moved, false, None),
     ];
     cast_card(&mut s, spell);
@@ -4112,7 +4107,7 @@ fn super_intelligence_draws_after_the_aura_and_creature_leave() {
         .battlefield_permanents_named(0, "Super Intelligence")
         .is_empty());
     assert_eq!(s.game().state.stack_objects.len(), 1);
-    assert_eq!(s.game().state.stack_objects[0].source_object(), aura);
+    assert_eq!(s.game().state.stack_objects[0].source_object(), Some(aura));
     let (mine, theirs) = (hand(&s, 0).len(), hand(&s, 1).len());
     settle(&mut s);
     assert_eq!(hand(&s, 1).len(), theirs + 1);
@@ -9148,6 +9143,25 @@ fn epic_fight_doubles_before_fighting_when_both_modes_are_chosen() {
 }
 
 #[test]
+fn epic_fight_fight_mode_pits_your_creature_against_the_opponents() {
+    use crate::support::game::five_color_setup;
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Epic Fight", "Gray Ogre", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    crate::support::play::cast(&mut s, "Epic Fight");
+    choose_graveyard_modes_and_targets(
+        &mut s,
+        &[1],
+        &[Target::Permanent(ogre), Target::Permanent(giant)],
+    );
+    // The 2/2 Ogre dies to the Giant, whose 2 damage taken is not lethal.
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant"), [giant]);
+}
+
+#[test]
 fn avengers_disassembled_damages_creatures_and_replaces_a_destroyed_land() {
     use crate::support::game::five_color_setup;
     use managym::state::game_object::Target;
@@ -12470,4 +12484,234 @@ fn cloak_and_dagger_leaving_before_the_trigger_resolves_exiles_nothing() {
         .zones
         .zone_objects(ZoneType::Exile, PlayerId(1))
         .is_empty());
+}
+
+/// Take every legal choice from here to the end of the payment: no choice may
+/// be empty and every path must put the spell on the stack.
+fn assert_every_payment_completes(s: &Table, stack: usize) {
+    if s.game().pending_choice.is_none() && s.game().state.suspended_decision.is_none() {
+        assert_eq!(s.game().state.stack_objects.len(), stack + 1);
+        return;
+    }
+    let actions = s.action_space().actions.len();
+    assert!(actions > 0, "no choice left: {:?}", s.action_space());
+    for index in 0..actions {
+        let mut branch = s.clone();
+        branch.step_action(index);
+        assert_every_payment_completes(&branch, stack);
+    }
+}
+
+/// Cast `name` with teamwork at `target` from a board that `arrange` finishes,
+/// under both payment modes. The first teamwork choice must offer exactly the
+/// creatures `arrange` returns, and every payment from there must complete.
+fn check_teamwork_payment(
+    name: &str,
+    pool: &str,
+    extra_names: &[&str],
+    arrange: impl Fn(&mut Table, ObjectId) -> Vec<PermanentId>,
+) {
+    use managym::state::player::ManaPayment;
+    for mode in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut names = vec![name, "Gray Ogre"];
+        names.extend(extra_names);
+        let mut s = five_color_unfunded_setup(&names);
+        s.game_mut().mana_payment[0] = mode;
+        let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, name);
+        let offered = arrange(&mut s, spell);
+        // Helicarrier Strike only targets a creature in combat.
+        let attacker = s
+            .game()
+            .state
+            .combat
+            .as_deref()
+            .and_then(|combat| combat.attackers().next());
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let stack = s.game().state.stack_objects.len();
+        cast_card(&mut s, spell);
+        assert!(offers_teamwork(&s), "{mode:?}: teamwork is on offer");
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        let target = attacker.unwrap_or(foe);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == target),
+        );
+        let offered: Vec<_> = offered.iter().map(|&id| card_of(&s, id)).collect();
+        assert_eq!(
+            crate::support::inspect::offered_cards(&s),
+            offered,
+            "{mode:?}"
+        );
+        assert_every_payment_completes(&s, stack);
+    }
+}
+
+fn ready_creature(s: &mut Table, name: &str) -> PermanentId {
+    let id = s.force_permanent_on_battlefield(0, name);
+    ready(s, id);
+    id
+}
+
+#[test]
+fn repulsor_blast_teamwork_pays_with_a_pay_life_land() {
+    check_teamwork_payment("Repulsor Blast", "2W", &["Starting Town"], |s, _| {
+        s.force_permanent_on_battlefield(0, "Starting Town");
+        vec![ready_creature(s, "Gray Ogre")]
+    });
+}
+
+#[test]
+fn repulsor_blast_teamwork_pays_with_a_treasure() {
+    check_teamwork_payment("Repulsor Blast", "3", &[], |s, _| {
+        s.game_mut().create_token("token.treasure", PlayerId(0));
+        vec![ready_creature(s, "Gray Ogre")]
+    });
+}
+
+/// A creature that changes the land type when tapped couples the payment.
+#[test]
+fn repulsor_blast_teamwork_pays_with_a_pay_life_land_on_a_coupled_board() {
+    use managym::state::{
+        ability::Condition,
+        card::{CardType, StaticAbility, StaticLandType},
+        predicate::CardPredicate,
+    };
+    check_teamwork_payment(
+        "Repulsor Blast",
+        "3",
+        &["Starting Town", "Hill Giant"],
+        |s, _| {
+            s.force_permanent_on_battlefield(0, "Starting Town");
+            let giant = ready_creature(s, "Hill Giant");
+            let object = card_of(s, giant);
+            s.game_mut().state[object]
+                .statics
+                .push(StaticAbility::SetsLandType(StaticLandType {
+                    predicate: CardPredicate::card_type(CardType::Land),
+                    subtype: "Mountain".into(),
+                    condition: Condition::SourceTapped,
+                }));
+            vec![giant]
+        },
+    );
+}
+
+fn attack_with_a_giant(s: &mut Table) {
+    let attacker = ready_creature(s, "Hill Giant");
+    s.advance_to_step(managym::flow::turn::StepKind::DeclareAttackers);
+    crate::support::play::attack_with(s, attacker);
+}
+
+#[test]
+fn helicarrier_strike_teamwork_pays_with_a_pay_life_land() {
+    check_teamwork_payment(
+        "Helicarrier Strike",
+        "",
+        &["Starting Town", "Hill Giant"],
+        |s, _| {
+            s.force_permanent_on_battlefield(0, "Starting Town");
+            let ogre = ready_creature(s, "Gray Ogre");
+            attack_with_a_giant(s);
+            vec![ogre]
+        },
+    );
+}
+
+/// Springleaf Drum needs one creature left untapped, so either of the other
+/// two may pay teamwork but not both.
+#[test]
+fn helicarrier_strike_teamwork_leaves_a_creature_for_springleaf_drum() {
+    check_teamwork_payment(
+        "Helicarrier Strike",
+        "",
+        &["Springleaf Drum", "Hill Giant", "Savannah Lions"],
+        |s, _| {
+            s.force_permanent_on_battlefield(0, "Springleaf Drum");
+            let offered = vec![
+                ready_creature(s, "Gray Ogre"),
+                ready_creature(s, "Savannah Lions"),
+            ];
+            attack_with_a_giant(s);
+            offered
+        },
+    );
+}
+
+/// A mana ability that may tap only a legendary creature keeps that creature,
+/// the strongest teamwork candidate, for the mana.
+#[test]
+fn teamwork_leaves_the_creature_a_restricted_tap_cost_needs() {
+    use managym::state::{ability::PaymentCost, predicate::CardPredicate};
+    let legend = "Kalakscion, Hunger Tyrant";
+    check_teamwork_payment(
+        "Repulsor Blast",
+        "3",
+        &["Springleaf Drum", legend],
+        |s, _| {
+            let drum = s.force_permanent_on_battlefield(0, "Springleaf Drum");
+            let drum = card_of(s, drum);
+            for cost in &mut s.game_mut().state[drum].activated_abilities[0].costs {
+                if let PaymentCost::Tap(cost, _) = cost {
+                    cost.predicate = CardPredicate::supertype("Legendary");
+                }
+            }
+            ready_creature(s, legend);
+            vec![ready_creature(s, "Gray Ogre")]
+        },
+    );
+}
+
+/// Grant `spell` an assist and keep its teamwork cost.
+fn grant_assist(s: &mut Table, spell: ObjectId, assist: managym::state::card::ManaPaymentAssist) {
+    s.game_mut().state[spell].mana_assists =
+        managym::state::card::ManaPaymentAssists::new([assist]);
+}
+
+#[test]
+fn teamwork_leaves_the_creature_convoke_needs_for_its_color() {
+    use managym::state::card::ManaPaymentAssist;
+    check_teamwork_payment(
+        "Repulsor Blast",
+        "3",
+        &["Hill Giant", "Savannah Lions"],
+        |s, spell| {
+            grant_assist(s, spell, ManaPaymentAssist::Convoke);
+            // Only the red Giant, the strongest creature, convokes {R}.
+            ready_creature(s, "Hill Giant");
+            vec![ready_creature(s, "Savannah Lions")]
+        },
+    );
+}
+
+#[test]
+fn teamwork_leaves_the_artifact_creature_improvise_needs() {
+    use managym::state::card::ManaPaymentAssist;
+    check_teamwork_payment("Repulsor Blast", "2R", &["Steel Hellkite"], |s, spell| {
+        grant_assist(s, spell, ManaPaymentAssist::Improvise);
+        ready_creature(s, "Steel Hellkite");
+        vec![ready_creature(s, "Gray Ogre")]
+    });
+}
+
+#[test]
+fn teamwork_leaves_a_creature_to_waterbend() {
+    use managym::state::{ability::PaymentCost, card::AdditionalCost};
+    check_teamwork_payment(
+        "Helicarrier Strike",
+        "W",
+        &["Hill Giant", "Savannah Lions"],
+        |s, spell| {
+            s.game_mut().state[spell]
+                .additional_costs
+                .push(AdditionalCost::Pay(PaymentCost::waterbend(1)));
+            let offered = vec![
+                ready_creature(s, "Gray Ogre"),
+                ready_creature(s, "Savannah Lions"),
+            ];
+            attack_with_a_giant(s);
+            offered
+        },
+    );
 }

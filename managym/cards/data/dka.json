@@ -1,0 +1,288 @@
+[
+  {
+    "key": "dka.afflicted_deserter",
+    "scryfall_id": "a2c044c0-3625-4bdf-9445-b462394cecae",
+    "name": "Afflicted Deserter",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Werewolf"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "TurnHistory",
+              "who": "EachPlayer",
+              "count": "SpellsCast",
+              "turn": "LastTurn"
+            },
+            "op": "Eq",
+            "right": 0
+          },
+          "program": [{"effect": "Transform", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "At the beginning of each upkeep, if no spells were cast last turn, transform this creature.",
+    "back_face": {
+      "name": "Werewolf Ransacker",
+      "color_override": ["Red"],
+      "types": ["Creature"],
+      "subtypes": ["Werewolf"],
+      "power": 5,
+      "toughness": 4,
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {
+              "when": "Transforms",
+              "subject": "This",
+              "into": {"named": "Werewolf Ransacker"}
+            },
+            "program": [
+              {
+                "effect": "TargetClause",
+                "requirement": {
+                  "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+                  "min": 1,
+                  "max": 1
+                },
+                "effects": [
+                  {
+                    "effect": "Modal",
+                    "modes": [
+                      [
+                        {"effect": "Destroy", "what": "Target"},
+                        {
+                          "effect": "If",
+                          "condition": {
+                            "if": "Compare",
+                            "left": {"value": "Objects", "of": "Moved", "in_zone": "Graveyard"},
+                            "op": "Gt",
+                            "right": 0
+                          },
+                          "then": [
+                            {
+                              "effect": "DealDamage",
+                              "amount": 3,
+                              "what": {"Players": "TargetController"}
+                            }
+                          ]
+                        }
+                      ],
+                      []
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "Triggered": {
+            "condition": {"when": "BeginningOf", "step": "Upkeep"},
+            "intervening_if": {
+              "if": "Compare",
+              "left": {
+                "value": "TurnHistory",
+                "who": "EachPlayer",
+                "count": "SpellsCast",
+                "turn": "LastTurn",
+                "aggregate": "Max"
+              },
+              "op": "Ge",
+              "right": 2
+            },
+            "program": [{"effect": "Transform", "what": "This"}]
+          }
+        }
+      ],
+      "text_box": "Whenever this creature transforms into Werewolf Ransacker, you may destroy target artifact. If that artifact is put into a graveyard this way, this creature deals 3 damage to that artifact's controller.\nAt the beginning of each upkeep, if a player cast two or more spells last turn, transform this creature."
+    }
+  },
+  {
+    "key": "dka.drogskol_reaver",
+    "scryfall_id": "af2d9e0b-6433-40a2-9847-9fa4e3c008c4",
+    "name": "Drogskol Reaver",
+    "mana_cost": "{5}{W}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Spirit"],
+    "power": 3,
+    "toughness": 5,
+    "keywords": ["flying", "double_strike", "lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "GainsLife", "who": "You"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Flying\nDouble strike (This creature deals both first-strike and regular combat damage.)\nLifelink (Damage dealt by this creature also causes you to gain that much life.)\nWhenever you gain life, draw a card."
+  },
+  {
+    "key": "dka.huntmaster_of_the_fells",
+    "scryfall_id": "aae6fb12-b252-453b-bca7-1ea2a0d6c8dc",
+    "name": "Huntmaster of the Fells",
+    "mana_cost": "{2}{R}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Werewolf"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Transforms",
+            "subject": "This",
+            "into": {"named": "Huntmaster of the Fells"},
+            "or_enters": true
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.wolf", "count": 1},
+            {"effect": "GainLife", "amount": 2}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "TurnHistory",
+              "who": "EachPlayer",
+              "count": "SpellsCast",
+              "turn": "LastTurn"
+            },
+            "op": "Eq",
+            "right": 0
+          },
+          "program": [{"effect": "Transform", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature enters or transforms into Huntmaster of the Fells, create a 2/2 green Wolf creature token and you gain 2 life.\nAt the beginning of each upkeep, if no spells were cast last turn, transform this creature.",
+    "back_face": {
+      "name": "Ravager of the Fells",
+      "color_override": ["Red", "Green"],
+      "types": ["Creature"],
+      "subtypes": ["Werewolf"],
+      "power": 4,
+      "toughness": 4,
+      "keywords": ["trample"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {
+              "when": "Transforms",
+              "subject": "This",
+              "into": {"named": "Ravager of the Fells"}
+            },
+            "program": [
+              {
+                "effect": "TargetClause",
+                "requirement": {
+                  "spec": {
+                    "players": "Opponent",
+                    "zones": ["Battlefield"],
+                    "card_type": "Planeswalker"
+                  },
+                  "min": 1,
+                  "max": 1
+                }
+              },
+              {
+                "effect": "TargetClause",
+                "requirement": {
+                  "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                  "max": 1,
+                  "relation": {"SameControllerAs": 0}
+                }
+              },
+              {"effect": "DealDamage", "amount": 2, "what": "AllTargets"}
+            ]
+          }
+        },
+        {
+          "Triggered": {
+            "condition": {"when": "BeginningOf", "step": "Upkeep"},
+            "intervening_if": {
+              "if": "Compare",
+              "left": {
+                "value": "TurnHistory",
+                "who": "EachPlayer",
+                "count": "SpellsCast",
+                "turn": "LastTurn",
+                "aggregate": "Max"
+              },
+              "op": "Ge",
+              "right": 2
+            },
+            "program": [{"effect": "Transform", "what": "This"}]
+          }
+        }
+      ],
+      "text_box": "Trample\nWhenever this creature transforms into Ravager of the Fells, it deals 2 damage to target opponent or planeswalker and 2 damage to up to one target creature that player or that planeswalker's controller controls.\nAt the beginning of each upkeep, if a player cast two or more spells last turn, transform this creature."
+    }
+  },
+  {
+    "key": "dka.predator_ooze",
+    "scryfall_id": "73c71457-f7c9-4ab4-b89d-e235e3f15e16",
+    "name": "Predator Ooze",
+    "mana_cost": "{G}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Ooze"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["indestructible"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "CreatureDamagedByThis"},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Indestructible (Damage and effects that say \"destroy\" don't destroy this creature.)\nWhenever this creature attacks, put a +1/+1 counter on it.\nWhenever a creature dealt damage by this creature this turn dies, put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "dka.thalia_guardian_of_thraben",
+    "scryfall_id": "824423ff-6441-4be6-b754-810adf9ca6a2",
+    "name": "Thalia, Guardian of Thraben",
+    "mana_cost": "{1}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["first_strike"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"none_of": [{"card_type": "Creature"}]},
+          "origin": "Any"
+        },
+        "who": "AnyPlayer",
+        "change": {"Increase": {"Mana": "{1}"}}
+      }
+    ],
+    "text_box": "First strike\nNoncreature spells cost {1} more to cast."
+  }
+]
