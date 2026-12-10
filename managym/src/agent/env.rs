@@ -21,6 +21,7 @@ use crate::{
         Command as SemanticCommand, DecisionFrame, Observation as SemanticObservation,
         SemanticTransition,
     },
+    decision_view::DecisionView,
     flow::{
         card_capture::CaptureMode,
         event::GameEvent,
@@ -100,10 +101,10 @@ fn scalar_view(game: &Game, events: &[GameEvent]) -> Result<Observation, AgentEr
 fn chooser_view<T>(
     external: Option<usize>,
     project: impl Fn(&Game, &[GameEvent]) -> Result<T, AgentError>,
-) -> impl Fn(&Game, &[GameEvent]) -> Result<ControlFlow<T, Observation>, AgentError> {
+) -> impl Fn(&Game, &[GameEvent]) -> Result<ControlFlow<T, PlayerId>, AgentError> {
     move |game, events| {
         if !game.is_game_over() && external.is_some_and(|seat| seat != game.agent_player().0) {
-            scalar_view(game, events).map(ControlFlow::Continue)
+            Ok(ControlFlow::Continue(game.agent_player()))
         } else {
             project(game, events).map(ControlFlow::Break)
         }
@@ -853,8 +854,7 @@ impl Env {
                     "built-in chooser requires action=None (vector: -1)".into(),
                 ));
             }
-            let obs = self.observation_for_player_with_events(chooser)?;
-            policy.select_for_step(self, &obs)?
+            policy.select_for_step(self, chooser)?
         };
         let result = self.step_and_settle(chooser, action, project)?;
         if let Some(trace) = &mut self.provenance {
@@ -900,17 +900,16 @@ impl Env {
     /// or the game ends, crediting each reward to the external seat.
     fn settle_players<T>(
         &mut self,
-        mut result: Step<ControlFlow<T, Observation>>,
-        project: impl Fn(&Game, &[GameEvent]) -> Result<ControlFlow<T, Observation>, AgentError>,
+        mut result: Step<ControlFlow<T, PlayerId>>,
+        project: impl Fn(&Game, &[GameEvent]) -> Result<ControlFlow<T, PlayerId>, AgentError>,
     ) -> Result<Step<T>, AgentError> {
         for _ in 0..10_000 {
             let (view, reward, terminated, truncated, info) = result;
             match view {
                 ControlFlow::Break(view) => return Ok((view, reward, terminated, truncated, info)),
-                ControlFlow::Continue(obs) => {
-                    let chooser = obs.agent.player_index as usize;
+                ControlFlow::Continue(PlayerId(chooser)) => {
                     self.gameplay_seat = Some(chooser);
-                    let action = self.player_policies[chooser].select_for_step(self, &obs)?;
+                    let action = self.player_policies[chooser].select_for_step(self, chooser)?;
                     result = self.step_once(action, &project)?;
                     result.1 = -result.1;
                 }
@@ -971,6 +970,18 @@ impl Env {
             self.add_profiler_info(&mut result.4);
         }
         Ok(result)
+    }
+
+    pub(crate) fn heuristic(&mut self, seat: usize) -> &mut Heuristic {
+        self.heuristics[seat].get_or_insert_with(Default::default)
+    }
+
+    /// The current decision as `viewer` may read it. See [`DecisionView`].
+    pub fn decision_view(&self, viewer: usize) -> Result<DecisionView, AgentError> {
+        self.game
+            .as_ref()
+            .ok_or_else(|| AgentError("env.decision_view called before reset".to_string()))?
+            .try_decision_view(PlayerId(viewer))
     }
 
     /// Current chooser view preserving the last step's emitted events, matching

@@ -1711,6 +1711,7 @@ pub struct SuspendedResolution {
 }
 
 /// A borrowed part of the retained caller chain, not a separate rules program.
+#[derive(Clone, Copy)]
 pub(crate) enum ResolutionRef<'a> {
     Frame(&'a EffectFrame),
     Decision(&'a Decision),

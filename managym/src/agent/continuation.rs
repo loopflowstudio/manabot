@@ -6,6 +6,8 @@
 use crate::state::permission::{PlayDuration, PlayTerms};
 use crate::state::stack_object::TargetAnswers;
 
+pub use crate::decision_view::{ClauseTarget, VisibleReference};
+
 use super::observation_layout::relation;
 use super::{
     observation_encoder::{check_capacity, ObservationEncodeError},
@@ -35,7 +37,6 @@ use crate::{
             Per, Program, SpellTargetFilter, TriggerCarrier, TriggerCondition, TriggerRuleBody,
             TriggerSubject, TurnStep,
         },
-        card::CardDefId,
         game_object::{ObjectId, PlayerId, PublicId, Target},
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
@@ -104,50 +105,11 @@ pub(crate) mod opening {
     pub(crate) const ENTRY: u8 = 5;
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "python", pyo3::pyclass(get_all, frozen))]
-#[serde(deny_unknown_fields)]
-pub struct VisibleReference {
-    pub object: Option<i32>,
-    pub definition: Option<u32>,
-    pub player: Option<usize>,
-}
-
-impl VisibleReference {
-    pub(crate) fn definition(definition: Option<CardDefId>) -> Self {
-        Self {
-            definition: definition.and_then(CardDefId::catalog_id).map(|id| id.0),
-            ..Self::default()
-        }
-    }
-
-    pub(crate) fn player(player: usize) -> Self {
-        Self {
-            player: Some(player),
-            ..Self::default()
-        }
-    }
-}
-
 /// A target's exact viewer reference. A stack entry carries its own ID;
 /// its source remains available independently through the entry.
 pub(crate) struct VisibleTarget<'a> {
     pub(crate) reference: VisibleReference,
     pub(crate) stack: Option<&'a StackObject>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "python", pyo3::pyclass(get_all, frozen))]
-#[serde(deny_unknown_fields)]
-pub struct ClauseTarget {
-    pub reference: VisibleReference,
-    pub clause: usize,
-    /// Retained CR 608.2b result, not current presence. Missing historical data is unknown.
-    #[serde(default)]
-    pub legal_at_resolution_start: Option<bool>,
-    /// Announced divided share (CR 601.2d, 602.2b); zero when undivided.
-    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
-    pub division: i32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -415,13 +377,6 @@ impl<'a> FramePrograms<'a> {
 }
 
 impl ContinuationFrame {
-    pub(super) fn ability_definition(&self) -> Option<i32> {
-        self.inherited_from
-            .and_then(|donor| donor.definition)
-            .or(self.source.definition)
-            .map(|definition| definition as i32)
-    }
-
     /// v11 can join one printed mode by index. Several modes need their selected program.
     fn spell_modes(
         &mut self,
@@ -706,25 +661,6 @@ impl Game {
         self.visible_objects(viewer).target(target)
     }
 
-    fn clause_targets(
-        &self,
-        targets: &[Target],
-        clauses: &[usize],
-        divisions: &[i32],
-        viewer: PlayerId,
-    ) -> Vec<ClauseTarget> {
-        targets
-            .iter()
-            .enumerate()
-            .map(|(index, target)| ClauseTarget {
-                reference: self.target_reference(*target, viewer),
-                clause: clauses.get(index).copied().unwrap_or(0),
-                legal_at_resolution_start: None,
-                division: divisions.get(index).copied().unwrap_or(0),
-            })
-            .collect()
-    }
-
     /// The native observation owns the result. Nonacting viewers receive only
     /// public stack facts, never another player's announced private choices.
     pub fn continuation_frames(&self, viewer: PlayerId) -> Vec<ContinuationFrame> {
@@ -926,7 +862,7 @@ impl Game {
             .collect()
     }
 
-    pub(super) fn viewer_pending_triggers(
+    pub(crate) fn viewer_pending_triggers(
         &self,
         viewer: PlayerId,
     ) -> impl Iterator<Item = &crate::flow::trigger::PendingTrigger> {

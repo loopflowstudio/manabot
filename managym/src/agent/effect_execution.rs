@@ -22,7 +22,7 @@ use crate::{
     },
     cards::{
         content_pack::{default_content_pack, spell_face},
-        tokens::{name_value, TokenKind, TokenWriter},
+        tokens::TokenWriter,
     },
     flow::{
         decision::{
@@ -57,7 +57,9 @@ const CHOSEN_MODES: &str = "chosen modes";
 
 /// Printed indices in the selected spell program. A single mode already has
 /// a catalog join in the frame header.
+#[cfg(test)]
 pub(crate) fn chosen_spell_modes(frame: &ContinuationFrame) -> impl Iterator<Item = usize> + '_ {
+    use crate::cards::tokens::{name_value, TokenKind};
     let label = (TokenKind::Text as u16, name_value(CHOSEN_MODES));
     let tokens = &frame.effect_execution;
     let list = (TokenKind::Structure as u16, name_value("["));
@@ -68,62 +70,6 @@ pub(crate) fn chosen_spell_modes(frame: &ContinuationFrame) -> impl Iterator<Ite
         .flat_map(|start| &tokens[start + 2..])
         .take_while(|(kind, _)| *kind == TokenKind::Integer as u16)
         .filter_map(|&(_, value)| usize::try_from(value).ok())
-}
-
-#[cfg(test)]
-pub(super) fn project_target_modes(
-    game: &Game,
-    viewer: PlayerId,
-    frame: &mut ContinuationFrame,
-    chosen: &[usize],
-) {
-    let visible = game.visible_objects(viewer);
-    let mut out = Projection::new(&visible, false);
-    out.spell_modes(chosen);
-    out.finish(frame);
-}
-
-/// Visible cards already kept during this scry, in selection order.
-pub(crate) fn scry_kept_on_top(frame: &ContinuationFrame) -> impl Iterator<Item = i32> + '_ {
-    let label = (TokenKind::Text as u16, name_value(KEPT_ON_TOP));
-    frame
-        .effect_execution
-        .windows(2)
-        .filter(move |pair| pair[0] == label)
-        .skip(1) // The writer places the count before the one-based reference slots.
-        .filter_map(|pair| {
-            let (kind, slot) = pair[1];
-            if kind != TokenKind::Integer as u16 {
-                return None;
-            }
-            let index = usize::try_from(slot).ok()?.checked_sub(1)?;
-            frame.effect_execution_references.get(index)?.object
-        })
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ChosenObjectAction {
-    Untap,
-    Prepare,
-    Other,
-}
-
-/// Interpret the single projected instruction waiting for a chosen object.
-pub(crate) fn chosen_object_action(frame: &ContinuationFrame) -> ChosenObjectAction {
-    let label = (TokenKind::Text as u16, name_value(CHOSEN_INSTRUCTION));
-    let list = (TokenKind::Structure as u16, name_value("["));
-    let effect = frame.effect_execution.windows(3).find_map(|tokens| {
-        let (kind, effect) = tokens[2];
-        (tokens[0] == label && tokens[1] == list && kind == TokenKind::Variant as u16)
-            .then_some(effect)
-    });
-    if effect == Some(name_value("Effect::Untap")) {
-        ChosenObjectAction::Untap
-    } else if effect == Some(name_value("Effect::Prepare")) {
-        ChosenObjectAction::Prepare
-    } else {
-        ChosenObjectAction::Other
-    }
 }
 
 /// Names emitted by the retained-execution projection, including its return points.
@@ -3463,54 +3409,6 @@ mod tests {
         game.project_effect_execution(viewer, &mut frames, true)
             .unwrap();
         assert!(frames[0].effect_execution_summary[0].starts_with("Last known Mountain:"));
-    }
-
-    #[test]
-    fn chosen_object_action_reads_the_projected_instruction() {
-        let game = mountain_game(0);
-        let player = PlayerId(0);
-        let predicate = CardPredicate::creature();
-        let what = ObjectSelector::chosen(predicate.clone());
-        assert_eq!(
-            chosen_object_action(&ContinuationFrame::default()),
-            ChosenObjectAction::Other
-        );
-        for (effect, expected) in [
-            (
-                Effect::Untap { what: what.clone() },
-                ChosenObjectAction::Untap,
-            ),
-            (
-                Effect::Prepare { what: what.clone() },
-                ChosenObjectAction::Prepare,
-            ),
-            (
-                Effect::Sacrifice {
-                    who: crate::state::ability::PlayerSelector::You,
-                    what,
-                    optional: false,
-                    exploit: false,
-                },
-                ChosenObjectAction::Other,
-            ),
-        ] {
-            let frame = projected_frame(&game, |out| {
-                project_decision(
-                    out,
-                    &Decision::ChooseObject {
-                        player,
-                        clause: crate::state::ability::ObjectClause::permanent_you_control(
-                            predicate.clone(),
-                        ),
-                        excluded: Vec::new(),
-                        optional: false,
-                        effect: Box::new(effect),
-                    },
-                )
-                .unwrap();
-            });
-            assert_eq!(chosen_object_action(&frame), expected);
-        }
     }
 
     #[test]

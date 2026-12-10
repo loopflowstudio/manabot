@@ -4,6 +4,7 @@ use crate::{
         action::{Action, ActionSpace, ActionSpaceKind, AgentError},
         continuation::{kind, opening, ContinuationFrame},
     },
+    decision_view::OpeningStep,
     flow::game::{Game, GameProcedure},
     state::{
         game_object::{ObjectId, PlayerId},
@@ -50,6 +51,23 @@ impl OpeningHands {
             opening.kept = [true; 2];
         }
         opening
+    }
+
+    /// What `seat` must do now; nothing once it has kept or while it waits.
+    pub(crate) fn step(&self, seat: usize) -> Option<OpeningStep> {
+        if seat != usize::from(self.seat) {
+            return None;
+        }
+        match self.stage {
+            Stage::Enter => Some(OpeningStep::Entry),
+            _ if self.kept[seat] => None,
+            Stage::Bottom => Some(OpeningStep::Bottom {
+                remaining: usize::from(self.remaining_to_bottom()),
+            }),
+            Stage::Declare => Some(OpeningStep::KeepOrMulligan {
+                mulligans: usize::from(self.mulligans[seat]),
+            }),
+        }
     }
 
     pub(crate) fn instruction(&self) -> (&'static str, &'static str) {

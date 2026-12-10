@@ -1,0 +1,867 @@
+//! One viewer-safe, structured reading of the current decision, built from
+//! `Game`: the board, the legal offers, and the engine holder the chooser is
+//! deciding inside, as typed values. A viewer who is not choosing gets no
+//! offers and none of the chooser's private facts.
+
+use crate::{
+    agent::{
+        action::{ActionSpaceKind, AgentError},
+        observation::{
+            ActionOption, CardData, Observation, PermanentData, PlayerData, SideboardCardData,
+            StackObjectData, TurnData,
+        },
+        shared_effects::SharedEffectData,
+    },
+    flow::{
+        decision::{Decision, DecisionBranch, ResolutionRef},
+        game::{ActivationSource, DivisionParent, Game, PendingChoice},
+        payment::{CostComponent, Operation},
+    },
+    state::{
+        ability::{single_mode, Effect},
+        card::CardDefId,
+        game_object::{ObjectId, PlayerId, Target},
+        mana::ManaCost,
+        stack_object::{StackObject, TargetAnswers},
+    },
+};
+use serde::{Deserialize, Serialize};
+
+use crate::agent::observation::spell_profile_code;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "python", pyo3::pyclass(get_all, frozen))]
+#[serde(deny_unknown_fields)]
+pub struct VisibleReference {
+    pub object: Option<i32>,
+    pub definition: Option<u32>,
+    pub player: Option<usize>,
+}
+
+impl VisibleReference {
+    pub(crate) fn definition(definition: Option<CardDefId>) -> Self {
+        Self {
+            definition: definition.and_then(CardDefId::catalog_id).map(|id| id.0),
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn player(player: usize) -> Self {
+        Self {
+            player: Some(player),
+            ..Self::default()
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "python", pyo3::pyclass(get_all, frozen))]
+#[serde(deny_unknown_fields)]
+pub struct ClauseTarget {
+    pub reference: VisibleReference,
+    pub clause: usize,
+    /// Retained CR 608.2b result, not current presence. Missing historical data is unknown.
+    #[serde(default)]
+    pub legal_at_resolution_start: Option<bool>,
+    /// Announced divided share (CR 601.2d, 602.2b); zero when undivided.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub division: i32,
+}
+
+/// Everything one viewer may read about the current decision.
+#[derive(Clone, Debug)]
+pub struct DecisionView {
+    pub board: DecisionBoard,
+    pub space: ActionSpaceKind,
+    /// Legal offers, aligned with `ActionSpace.actions`; empty for a viewer
+    /// who is not choosing.
+    pub offers: Vec<ActionOption>,
+    pub focus: Vec<i32>,
+    pub holder: DecisionHolder,
+    pub pending: PendingPrograms,
+}
+
+/// The viewer-safe records a v11 `Observation` also carries, from one builder.
+#[derive(Clone, Debug)]
+pub struct DecisionBoard {
+    pub decklists_closed: bool,
+    pub shared_effects: Option<Vec<SharedEffectData>>,
+    pub game_over: bool,
+    pub won: bool,
+    pub turn: TurnData,
+    pub agent: PlayerData,
+    pub agent_cards: Vec<CardData>,
+    pub agent_sideboard: Vec<SideboardCardData>,
+    pub agent_permanents: Vec<PermanentData>,
+    pub opponent: PlayerData,
+    pub opponent_cards: Vec<CardData>,
+    pub opponent_permanents: Vec<PermanentData>,
+    pub stack_objects: Vec<StackObjectData>,
+}
+
+/// What the chooser is in the middle of, mirroring the engine's own holders.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DecisionHolder {
+    pub step: HolderStep,
+    /// The innermost spell or ability program the chooser is deciding inside.
+    pub program: Option<DecisionProgram>,
+    /// The innermost suspended payment's cost (CR 601.2g).
+    pub owed: Option<OwedMana>,
+    /// Damage or counters still to divide (CR 601.2d, 602.2b).
+    pub division: Option<Division>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum HolderStep {
+    Opening(OpeningStep),
+    /// `PendingChoice`: a spell or ability is being announced or paid for.
+    Announcement,
+    /// `SuspendedResolution`: the resolution waits on this decision.
+    Obligation(Obligation),
+    /// `TriggerPlacement`: ordering waiting triggers.
+    TriggerOrdering,
+    /// `TriggerPlacement`: choosing for the trigger being put on the stack.
+    TriggerPlacing,
+    /// Priority and combat declarations; the action space says which.
+    #[default]
+    Open,
+    /// Another player is choosing.
+    Waiting,
+    GameOver,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OpeningStep {
+    KeepOrMulligan { mulligans: usize },
+    Bottom { remaining: usize },
+    Entry,
+}
+
+/// A suspended `Decision`, named after its variant.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Obligation {
+    AssignCombatDamage,
+    ChooseObject(ChosenObjectAction),
+    /// Cards already kept on top, in selection order.
+    Scry {
+        kept_on_top: Vec<i32>,
+    },
+    Surveil,
+    OrderLibrary,
+    DiscardFromRevealedHand,
+    ExileLinked,
+    /// `SelectObjects` with an "each player chooses" walk.
+    EachPlayerChooses,
+    DistributeCounters,
+    Payment,
+    ManaUpfront,
+    /// A decision whose offers say everything a reader needs so far.
+    Other,
+}
+
+/// The instruction waiting for the chosen object.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChosenObjectAction {
+    Untap,
+    Prepare,
+    Other,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProgramHolder {
+    Announcement,
+    Resolution,
+    PlacingTrigger,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DecisionProgram {
+    pub holder: ProgramHolder,
+    pub source: VisibleReference,
+    pub ability: Option<usize>,
+    /// The definition that lent the ability.
+    pub inherited_from: Option<u32>,
+    pub mode: Option<usize>,
+    /// Printed indices of a spell's modes, when several are chosen.
+    pub chosen_modes: Vec<usize>,
+    pub spell_profile: u8,
+    pub kicked: bool,
+    pub x: i32,
+    pub active_clause: Option<usize>,
+    /// Targets already chosen, or still held by the resolving instructions.
+    pub targets: Vec<ClauseTarget>,
+    /// The announcement shows a mana cost being paid.
+    pub paying_mana: bool,
+}
+
+impl DecisionProgram {
+    pub(crate) fn new(holder: ProgramHolder) -> Self {
+        Self {
+            holder,
+            source: VisibleReference::default(),
+            ability: None,
+            inherited_from: None,
+            mode: None,
+            chosen_modes: Vec::new(),
+            spell_profile: 0,
+            kicked: false,
+            x: 0,
+            active_clause: None,
+            targets: Vec::new(),
+            paying_mana: false,
+        }
+    }
+
+    /// The definition whose abilities `ability` indexes.
+    pub fn ability_definition(&self) -> Option<i32> {
+        self.inherited_from
+            .or(self.source.definition)
+            .map(|id| id as i32)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwedMana {
+    pub cost: ManaCost,
+    pub waterbend: bool,
+    /// The spell or permanent being paid for, which is no follow-up play.
+    pub paying_object: Option<i32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Division {
+    pub remaining: i32,
+    /// The target receiving the next share.
+    pub current: Option<VisibleReference>,
+    pub active_clause: usize,
+    pub targets: Vec<ClauseTarget>,
+}
+
+/// Programs that are pending but not the current holder.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PendingPrograms {
+    /// Each stack entry's ability definition, top first like the board's
+    /// `stack_objects`.
+    pub stack_definitions: Vec<Option<i32>>,
+    /// The waiting trigger each offer would place, aligned with the offers;
+    /// empty when none is offered.
+    pub offered_triggers: Vec<Option<OfferedTrigger>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OfferedTrigger {
+    pub definition: Option<i32>,
+    pub ability: usize,
+    pub x: i32,
+}
+
+impl Game {
+    /// The decision as `viewer` may read it. Builds no v11 continuation
+    /// frames, event history or decision memory, and no display strings
+    /// beyond the board records'.
+    pub fn try_decision_view(&self, viewer: PlayerId) -> Result<DecisionView, AgentError> {
+        if viewer.0 >= self.state.players.len() {
+            return Err(AgentError("viewer must name a player".into()));
+        }
+        let board = Observation::try_board(self, viewer)?;
+        let (holder, pending) = self.try_decision_holder(viewer)?;
+        let space = board.action_space;
+        Ok(DecisionView {
+            board: DecisionBoard {
+                decklists_closed: board.decklists_closed,
+                shared_effects: board.shared_effects,
+                game_over: board.game_over,
+                won: board.won,
+                turn: board.turn,
+                agent: board.agent,
+                agent_cards: board.agent_cards,
+                agent_sideboard: board.agent_sideboard,
+                agent_permanents: board.agent_permanents,
+                opponent: board.opponent,
+                opponent_cards: board.opponent_cards,
+                opponent_permanents: board.opponent_permanents,
+                stack_objects: board.stack_objects,
+            },
+            space: space.action_space_type,
+            offers: space.actions,
+            focus: space.focus,
+            holder,
+            pending,
+        })
+    }
+
+    pub(crate) fn try_decision_holder(
+        &self,
+        viewer: PlayerId,
+    ) -> Result<(DecisionHolder, PendingPrograms), AgentError> {
+        let mut holder = DecisionHolder::default();
+        let mut pending = PendingPrograms {
+            stack_definitions: self
+                .state
+                .stack_objects
+                .iter()
+                .rev()
+                .map(|object| self.stack_ability_definition(object, viewer))
+                .collect(),
+            offered_triggers: Vec::new(),
+        };
+        let chooser = self.action_space().and_then(|space| space.player);
+        let choosing = chooser == Some(viewer) && !self.is_game_over();
+        if choosing {
+            self.read_chooser(viewer, &mut holder)?;
+            pending.offered_triggers = self.offered_triggers(viewer);
+        } else {
+            holder.step = if self.is_game_over() {
+                HolderStep::GameOver
+            } else {
+                HolderStep::Waiting
+            };
+        }
+        // Opening hands are public and take precedence over the chooser's step.
+        if let Some(opening) = self.state.opening() {
+            if let Some(step) = opening.step(viewer.0) {
+                holder.step = HolderStep::Opening(step);
+            }
+        }
+        Ok((holder, pending))
+    }
+
+    /// Fill the chooser's private reading, outermost holder first so the
+    /// innermost one wins.
+    fn read_chooser(
+        &self,
+        viewer: PlayerId,
+        holder: &mut DecisionHolder,
+    ) -> Result<(), AgentError> {
+        // The source of the previous suspended part, which a payment with no
+        // source of its own is paying for.
+        let mut parent_source = None;
+        let caller = self.state.cast_caller.as_deref();
+        let caller_step = caller
+            .and_then(|suspended| {
+                let mut step = None;
+                for part in suspended.continuation() {
+                    parent_source = self.read_suspended(part, viewer, holder, parent_source);
+                    if let ResolutionRef::Decision(decision) = part {
+                        step = Some(HolderStep::Obligation(self.obligation(decision, viewer)));
+                    }
+                }
+                step
+            })
+            .unwrap_or_default();
+        holder.step = caller_step;
+
+        if let Some(choice) = &self.pending_choice {
+            holder.step = HolderStep::Announcement;
+            let program = self.announced_program(choice, viewer)?;
+            parent_source = program.source.object;
+            if program.controller == viewer {
+                holder.program = Some(program.program);
+            }
+            holder.division = self.division(choice, viewer);
+        }
+
+        if let Some(suspended) = &self.state.suspended_decision {
+            for part in suspended.continuation() {
+                parent_source = self.read_suspended(part, viewer, holder, parent_source);
+                if let ResolutionRef::Decision(decision) = part {
+                    holder.step = HolderStep::Obligation(self.obligation(decision, viewer));
+                }
+            }
+        }
+
+        if let Some(placement) = &self.state.trigger_placement {
+            holder.step = HolderStep::TriggerOrdering;
+            let placing = self.viewer_pending_triggers(viewer).find(|trigger| {
+                placement
+                    .placing
+                    .as_ref()
+                    .is_some_and(|placing| placing.id == trigger.id)
+            });
+            if let Some(trigger) = placing {
+                holder.step = HolderStep::TriggerPlacing;
+                if trigger.controller == viewer {
+                    let mut program = DecisionProgram::new(ProgramHolder::PlacingTrigger);
+                    program.source = trigger
+                        .source_ref()
+                        .map(|r| self.visible_reference(r, viewer))
+                        .unwrap_or_default();
+                    program.source.definition = self
+                        .pending_trigger_definition(trigger)
+                        .catalog_id()
+                        .map(|id| id.0);
+                    program.ability = Some(trigger.ability_index);
+                    program.inherited_from = trigger.inherited_from.map(|id| id.0);
+                    program.kicked = trigger.kicked;
+                    program.x = trigger.x;
+                    program.mode = trigger.final_modes().and_then(single_mode);
+                    program.active_clause = Some(trigger.targets.clause);
+                    program.targets = self.clause_targets(
+                        &trigger.targets.answers.chosen,
+                        &trigger.targets.answers.clauses,
+                        &[],
+                        viewer,
+                    );
+                    holder.program = Some(program);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Read one suspended part's program and owed mana; returns its source
+    /// object.
+    fn read_suspended(
+        &self,
+        part: ResolutionRef<'_>,
+        viewer: PlayerId,
+        holder: &mut DecisionHolder,
+        parent_source: Option<i32>,
+    ) -> Option<i32> {
+        match part {
+            ResolutionRef::Frame(effect) => {
+                let source = effect
+                    .source_ref()
+                    .map(|r| self.visible_reference(r, viewer))
+                    .unwrap_or_else(|| {
+                        effect
+                            .source()
+                            .map(|object| self.object_reference(object, viewer))
+                            .unwrap_or_default()
+                    });
+                if effect.controller == viewer {
+                    let mut program = DecisionProgram::new(ProgramHolder::Resolution);
+                    program.source = source;
+                    program.ability = effect
+                        .inherited_from
+                        .and(effect.ability_key)
+                        .map(|key| key.slot.index());
+                    program.inherited_from = effect.inherited_from.map(|id| id.0);
+                    program.kicked = effect.kicked;
+                    program.x = effect.x;
+                    program.active_clause = Some(effect.active_requirement);
+                    program.targets = effect
+                        .targets
+                        .iter()
+                        .map(|slot| ClauseTarget {
+                            reference: self.target_reference(slot.target, viewer),
+                            clause: slot.requirement,
+                            legal_at_resolution_start: Some(slot.legal),
+                            division: slot.division,
+                        })
+                        .collect();
+                    holder.program = Some(program);
+                }
+                source.object
+            }
+            ResolutionRef::Decision(decision) => {
+                let (cost, waterbend, source) = match decision {
+                    Decision::Payment(progress) => {
+                        let cost = match progress.current() {
+                            Some(CostComponent::Mana { cost, .. }) => Some(cost),
+                            _ => None,
+                        };
+                        (cost, progress.waterbends(), None)
+                    }
+                    Decision::ManaUpfront {
+                        permanent,
+                        activation,
+                        ..
+                    } => (
+                        Some(&activation.mana_cost),
+                        false,
+                        self.target_reference(Target::Permanent(*permanent), viewer)
+                            .object,
+                    ),
+                    Decision::ManaSpend { cost, .. } => (Some(cost), false, None),
+                    Decision::Behold(progress) => (
+                        None,
+                        false,
+                        progress
+                            .entry
+                            .and_then(|object| self.object_reference(object, viewer).object),
+                    ),
+                    _ => (None, false, None),
+                };
+                if let Some(cost) = cost {
+                    holder.owed = Some(OwedMana {
+                        cost: cost.clone(),
+                        waterbend,
+                        paying_object: source.or(parent_source),
+                    });
+                }
+                source
+            }
+        }
+    }
+
+    fn obligation(&self, decision: &Decision, viewer: PlayerId) -> Obligation {
+        match decision {
+            Decision::AssignCombatDamage { .. } => Obligation::AssignCombatDamage,
+            Decision::ChooseObject { .. } => {
+                let chosen = decision
+                    .instructions()
+                    .into_iter()
+                    .find(|(branch, _)| matches!(branch, DecisionBranch::Chosen))
+                    .and_then(|(_, effects)| effects.first());
+                Obligation::ChooseObject(match chosen {
+                    Some(Effect::Untap { .. }) => ChosenObjectAction::Untap,
+                    Some(Effect::Prepare { .. }) => ChosenObjectAction::Prepare,
+                    _ => ChosenObjectAction::Other,
+                })
+            }
+            Decision::Scry { top, .. } => Obligation::Scry {
+                kept_on_top: top
+                    .iter()
+                    .filter_map(|&object| self.visible_reference(object, viewer).object)
+                    .collect(),
+            },
+            Decision::Surveil { .. } => Obligation::Surveil,
+            Decision::OrderLibrary { .. } => Obligation::OrderLibrary,
+            Decision::DiscardFromRevealedHand { .. } => Obligation::DiscardFromRevealedHand,
+            Decision::ExileLinked { .. } => Obligation::ExileLinked,
+            Decision::SelectObjects { walk: Some(_), .. } => Obligation::EachPlayerChooses,
+            Decision::DistributeCounters { .. } => Obligation::DistributeCounters,
+            Decision::Payment(_) => Obligation::Payment,
+            Decision::ManaUpfront { .. } => Obligation::ManaUpfront,
+            _ => Obligation::Other,
+        }
+    }
+
+    fn announced_program(
+        &self,
+        choice: &PendingChoice,
+        viewer: PlayerId,
+    ) -> Result<Announced, AgentError> {
+        let controller = self
+            .action_space()
+            .and_then(|space| space.actions.first())
+            .ok_or_else(|| AgentError("announcement has no offers".into()))?
+            .player();
+        let mut program = DecisionProgram::new(ProgramHolder::Announcement);
+        match choice {
+            PendingChoice::Pay { payment, .. } => {
+                match &payment.operation {
+                    Operation::Spell { object, .. } => {
+                        self.read_spell(*object, viewer, &mut program)?;
+                    }
+                    Operation::Activation {
+                        source,
+                        ability_index,
+                        answers,
+                        x,
+                        ..
+                    } => {
+                        program.targets = self.answered_targets(answers, viewer);
+                        program.source = self.activation_source(*source, viewer);
+                        program.ability = Some(*ability_index);
+                        program.x = *x;
+                    }
+                }
+                program.paying_mana = matches!(
+                    payment.owed.first(),
+                    Some(CostComponent::Mana { .. } | CostComponent::TapPays { .. })
+                );
+            }
+            PendingChoice::ChooseTargets { targeting, .. } => {
+                program.active_clause = Some(targeting.targets.clause);
+                self.read_spell(targeting.object, viewer, &mut program)?;
+            }
+            PendingChoice::DivideAmount { parent, .. } => match parent.as_ref() {
+                DivisionParent::Spell(targeting) => {
+                    program.active_clause = Some(targeting.targets.clause);
+                    self.read_spell(targeting.object, viewer, &mut program)?;
+                }
+                DivisionParent::Activation(targeting) => {
+                    self.read_activation(targeting, viewer, &mut program);
+                }
+                DivisionParent::Trigger { .. } => {
+                    program.targets = self
+                        .division(choice, viewer)
+                        .map(|division| division.targets)
+                        .unwrap_or_default();
+                }
+            },
+            PendingChoice::SpellMode { object, .. } => {
+                self.read_spell(*object, viewer, &mut program)?;
+            }
+            PendingChoice::AnnounceHybrid {
+                player,
+                object,
+                cast,
+            } => {
+                program.source = self.object_reference(*object, viewer);
+                program.kicked = cast.kicked;
+                program.spell_profile = spell_profile_code(cast.profile);
+                program.x = i32::from(cast.x);
+                program.mode = Some(cast.hybrid.unwrap_or_default().count());
+                program.paying_mana = self
+                    .spell_cost_after_hybrid_choices(*player, *object, *cast)
+                    .is_some();
+            }
+            PendingChoice::AdditionalCost { object, cast, .. }
+            | PendingChoice::FreeCastChoice { object, cast, .. }
+            | PendingChoice::CastCostChoice { object, cast, .. }
+            | PendingChoice::AnnounceX { object, cast, .. } => {
+                program.source = self.object_reference(*object, viewer);
+                program.spell_profile = spell_profile_code(cast.profile);
+            }
+            PendingChoice::ActivatedTarget(targeting) => {
+                self.read_activation(targeting, viewer, &mut program);
+            }
+            PendingChoice::ActivationX {
+                source,
+                ability_index,
+                ..
+            } => {
+                program.source = self.activation_source(*source, viewer);
+                program.ability = Some(*ability_index);
+            }
+        }
+        Ok(Announced {
+            controller,
+            source: program.source,
+            program,
+        })
+    }
+
+    fn read_spell(
+        &self,
+        object: ObjectId,
+        viewer: PlayerId,
+        program: &mut DecisionProgram,
+    ) -> Result<(), AgentError> {
+        let spell = self.announced_spell(object)?;
+        program.source = self.object_reference(object, viewer);
+        program.kicked = spell.kicked;
+        program.spell_profile = spell_profile_code(spell.profile);
+        program.x = i32::from(spell.x);
+        program.mode = single_mode(&spell.chosen_modes);
+        program.targets = self.answered_targets(&spell.answers, viewer);
+        if spell.chosen_modes.len() > 1 {
+            program.chosen_modes.clone_from(&spell.chosen_modes);
+        }
+        Ok(())
+    }
+
+    fn read_activation(
+        &self,
+        targeting: &crate::flow::game::ActivatedTargeting,
+        viewer: PlayerId,
+        program: &mut DecisionProgram,
+    ) {
+        program.source = self.activation_source(targeting.source, viewer);
+        program.x = targeting.x;
+        program.ability = Some(targeting.ability_index);
+        program.active_clause = Some(targeting.targets.clause);
+        program.targets = self.answered_targets(&targeting.targets.answers, viewer);
+    }
+
+    fn activation_source(&self, source: ActivationSource, viewer: PlayerId) -> VisibleReference {
+        match source {
+            ActivationSource::Permanent(permanent) => {
+                self.target_reference(Target::Permanent(permanent), viewer)
+            }
+            ActivationSource::Card(card) => {
+                self.object_reference(self.state.object_of(card), viewer)
+            }
+        }
+    }
+
+    fn division(&self, choice: &PendingChoice, viewer: PlayerId) -> Option<Division> {
+        let PendingChoice::DivideAmount {
+            slots,
+            next,
+            remaining,
+            parent,
+            ..
+        } = choice
+        else {
+            return None;
+        };
+        if *remaining <= 0 {
+            return None;
+        }
+        let (answers, clauses, active_clause) = match parent.as_ref() {
+            DivisionParent::Spell(targeting) => {
+                let answers = &self.announced_spell(targeting.object).ok()?.answers;
+                (answers, &answers.clauses, targeting.targets.clause)
+            }
+            DivisionParent::Activation(targeting) => (
+                &targeting.targets.answers,
+                &targeting.targets.answers.clauses,
+                targeting.targets.clause,
+            ),
+            // The placing trigger holds the clauses; the division holds the shares.
+            DivisionParent::Trigger { targets, .. } => (
+                &targets.answers,
+                &self
+                    .state
+                    .trigger_placement
+                    .as_ref()?
+                    .placing
+                    .as_ref()?
+                    .targets
+                    .answers
+                    .clauses,
+                0,
+            ),
+        };
+        Some(Division {
+            remaining: *remaining,
+            current: parent
+                .chosen()
+                .get(slots[*next])
+                .map(|target| self.target_reference(*target, viewer)),
+            active_clause,
+            targets: self.clause_targets(&answers.chosen, clauses, &answers.divisions, viewer),
+        })
+    }
+
+    fn answered_targets(&self, answers: &TargetAnswers, viewer: PlayerId) -> Vec<ClauseTarget> {
+        self.clause_targets(
+            &answers.chosen,
+            &answers.clauses,
+            &answers.divisions,
+            viewer,
+        )
+    }
+
+    pub(crate) fn clause_targets(
+        &self,
+        targets: &[Target],
+        clauses: &[usize],
+        divisions: &[i32],
+        viewer: PlayerId,
+    ) -> Vec<ClauseTarget> {
+        targets
+            .iter()
+            .enumerate()
+            .map(|(index, target)| ClauseTarget {
+                reference: self.target_reference(*target, viewer),
+                clause: clauses.get(index).copied().unwrap_or(0),
+                legal_at_resolution_start: None,
+                division: divisions.get(index).copied().unwrap_or(0),
+            })
+            .collect()
+    }
+
+    /// Stack definitions remain public after the original source departs.
+    fn stack_ability_definition(&self, object: &StackObject, viewer: PlayerId) -> Option<i32> {
+        let inherited = match object {
+            StackObject::Spell(_) => None,
+            StackObject::ActivatedAbility(ability) => ability.inherited_from,
+            StackObject::TriggeredAbility(ability) => ability.inherited_from,
+        };
+        inherited
+            .map(|id| id.0)
+            .or_else(|| {
+                object
+                    .source_definition_id()
+                    .and_then(|id| id.catalog_id())
+                    .map(|id| id.0)
+            })
+            .or_else(|| {
+                match object {
+                    StackObject::Spell(spell) => self.object_reference(spell.object, viewer),
+                    StackObject::ActivatedAbility(ability) => {
+                        self.visible_reference(ability.source_object(), viewer)
+                    }
+                    StackObject::TriggeredAbility(ability) => ability
+                        .source_ref()
+                        .map(|r| self.visible_reference(r, viewer))
+                        .unwrap_or_default(),
+                }
+                .definition
+            })
+            .map(|id| id as i32)
+    }
+
+    fn offered_triggers(&self, viewer: PlayerId) -> Vec<Option<OfferedTrigger>> {
+        use crate::agent::action::Action;
+        let (Some(space), Some(placement)) = (self.action_space(), &self.state.trigger_placement)
+        else {
+            return Vec::new();
+        };
+        if !space
+            .actions
+            .iter()
+            .any(|action| matches!(action, Action::ChooseTrigger { .. }))
+        {
+            return Vec::new();
+        }
+        space
+            .actions
+            .iter()
+            .map(|action| {
+                let Action::ChooseTrigger { trigger_id, player } = action else {
+                    return None;
+                };
+                if *player != viewer {
+                    return None;
+                }
+                let trigger = placement.remaining.iter().find(|t| {
+                    t.id == *trigger_id && self.decision_controller(t.controller) == viewer
+                })?;
+                Some(OfferedTrigger {
+                    definition: trigger
+                        .inherited_from
+                        .map(|id| id.0)
+                        .or_else(|| {
+                            self.pending_trigger_definition(trigger)
+                                .catalog_id()
+                                .map(|id| id.0)
+                        })
+                        .map(|id| id as i32),
+                    ability: trigger.ability_index,
+                    x: trigger.x,
+                })
+            })
+            .collect()
+    }
+}
+
+struct Announced {
+    controller: PlayerId,
+    source: VisibleReference,
+    program: DecisionProgram,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agent::{env::Env, player_policy::PlayerPolicy};
+
+    #[test]
+    fn decision_view_gives_only_the_chooser_offers_and_private_facts() {
+        let setup = crate::cards::setups::authored_setup("elemental-world-v2").unwrap();
+        let players = ["elemental_ur", "elemental_gw"]
+            .map(|key| setup.player_config(key, key).unwrap())
+            .to_vec();
+        let mut env = Env::new(213, true, false)
+            .with_player_policies([PlayerPolicy::Heuristic { max_actions: None }; 2]);
+        env.reset(players).unwrap();
+        let mut programs = 0;
+        for _ in 0..256 {
+            let chooser = env.current_agent_index().unwrap();
+            let own = env.decision_view(chooser).unwrap();
+            let other = env.decision_view(1 - chooser).unwrap();
+            assert!(!own.offers.is_empty());
+            programs += usize::from(own.holder.program.is_some());
+            assert!(other.offers.is_empty() && other.focus.is_empty());
+            assert_eq!(other.holder.program, None);
+            assert_eq!(other.holder.owed, None);
+            assert_eq!(other.holder.division, None);
+            assert!(other.pending.offered_triggers.is_empty());
+            assert!(matches!(
+                other.holder.step,
+                HolderStep::Waiting | HolderStep::Opening(_)
+            ));
+            if env.step(-1).unwrap().2 {
+                break;
+            }
+        }
+        assert!(programs > 0, "the game announced or resolved something");
+        assert!(env.decision_view(2).is_err());
+    }
+}

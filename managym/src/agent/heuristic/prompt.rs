@@ -1,9 +1,12 @@
-//! Classify legal offers using their live continuation before the coarse space.
+//! Classify legal offers using their live holder before the coarse space.
 
-use crate::agent::{
-    action::{ActionSpaceKind as Space, ActionType as Action},
-    continuation::{kind, obligation, opening, ContinuationFrame},
-    observation::{ActionOption, Observation},
+use super::Board;
+use crate::{
+    agent::{
+        action::{ActionSpaceKind as Space, ActionType as Action},
+        observation::ActionOption,
+    },
+    decision_view::{ChosenObjectAction, HolderStep, Obligation, OpeningStep},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,7 +23,7 @@ pub(super) enum Prompt<'a> {
     DivideDamage,
     AssignCombatDamage,
     Declare(Declaration),
-    ChooseObject(&'a ContinuationFrame),
+    ChooseObject(ChosenObjectAction),
     SelectForLoss,
     TapForCost,
     Stun,
@@ -32,7 +35,7 @@ pub(super) enum Prompt<'a> {
     Learn,
     Discard,
     SelectCard,
-    Scry(Option<&'a ContinuationFrame>),
+    Scry(&'a [i32]),
     Surveil,
     OrderLibrary,
     KeepLegend,
@@ -41,41 +44,26 @@ pub(super) enum Prompt<'a> {
 }
 
 impl<'a> Prompt<'a> {
-    pub(super) fn read(obs: &'a Observation, actions: &[ActionOption]) -> Self {
-        let seat = obs.agent.player_index as usize;
-        if let Some(opening) = obs
-            .continuation
-            .iter()
-            .find(|f| f.kind == kind::OPENING && f.controller == seat)
-        {
-            match opening.decision {
-                opening::KEEP_OR_MULLIGAN => {
-                    return Self::OpeningKeep {
-                        mulligans: opening.mode.unwrap_or(0),
-                    }
-                }
-                opening::BOTTOM => {
-                    return Self::OpeningBottom {
-                        remaining: opening.active_clause.unwrap_or(1),
-                    }
-                }
-                opening::ENTRY => return Self::OpeningEntry,
-                _ => (),
-            }
+    pub(super) fn read(board: &Board<'a>) -> Self {
+        let actions = board.actions;
+        let step = &board.holder.step;
+        if let HolderStep::Opening(opening) = step {
+            return match *opening {
+                OpeningStep::KeepOrMulligan { mulligans } => Self::OpeningKeep { mulligans },
+                OpeningStep::Bottom { remaining } => Self::OpeningBottom { remaining },
+                OpeningStep::Entry => Self::OpeningEntry,
+            };
         }
 
-        let space = obs.action_space.action_space_type;
-        let current = obs.continuation.iter().rev().find(|f| {
-            matches!(
-                f.kind,
-                kind::ANNOUNCEMENT
-                    | kind::OBLIGATION
-                    | kind::TRIGGER_PLACEMENT
-                    | kind::PLACING_TRIGGER
-            )
-        });
-        let obligation = current.filter(|f| f.kind == kind::OBLIGATION);
-        let code = obligation.map(|f| f.decision);
+        let space = board.space;
+        let obligation = match step {
+            HolderStep::Obligation(obligation) => Some(obligation),
+            _ => None,
+        };
+        let paying = matches!(
+            obligation,
+            Some(Obligation::Payment | Obligation::ManaUpfront)
+        );
 
         if actions.iter().any(|a| a.announces_x) {
             return Self::AnnounceX;
@@ -88,33 +76,31 @@ impl<'a> Prompt<'a> {
         }
         if actions.iter().any(|a| a.pays_directly)
             || actions.iter().all(|a| a.is_mana_ability)
-            || space == Space::LookAndSelect && code == Some(obligation::MANA_UPFRONT)
+            || space == Space::LookAndSelect && obligation == Some(&Obligation::ManaUpfront)
             || matches!(space, Space::PayOrNot | Space::Waterbend)
-                && matches!(code, Some(obligation::PAYMENT | obligation::MANA_UPFRONT))
+                && paying
                 && actions.iter().any(|a| a.is_mana_ability)
         {
             return Self::TapForCost;
         }
         if space == Space::LookAndSelect
-            && current.is_some_and(|f| f.kind == kind::ANNOUNCEMENT)
+            && *step == HolderStep::Announcement
             && actions.iter().any(|a| a.action_type == Action::SelectCard)
         {
             return Self::SelectForLoss;
         }
-        if let Some(frame) = obligation {
-            match frame.decision {
-                obligation::ASSIGN_COMBAT_DAMAGE => return Self::AssignCombatDamage,
-                obligation::CHOOSE_OBJECT => return Self::ChooseObject(frame),
-                obligation::SCRY => return Self::Scry(Some(frame)),
-                obligation::SURVEIL => return Self::Surveil,
-                obligation::ORDER_LIBRARY_BOTTOM | obligation::ORDER_LIBRARY_TOP => {
-                    return Self::OrderLibrary
-                }
-                obligation::DISCARD_FROM_REVEALED_HAND
-                | obligation::EXILE_LINKED
-                | obligation::EACH_PLAYER_CHOOSES => return Self::SelectForLoss,
-                obligation::DISTRIBUTE_COUNTERS => return Self::Stun,
-                _ => (),
+        if let Some(obligation) = obligation {
+            match obligation {
+                Obligation::AssignCombatDamage => return Self::AssignCombatDamage,
+                Obligation::ChooseObject(action) => return Self::ChooseObject(*action),
+                Obligation::Scry { kept_on_top } => return Self::Scry(kept_on_top),
+                Obligation::Surveil => return Self::Surveil,
+                Obligation::OrderLibrary => return Self::OrderLibrary,
+                Obligation::DiscardFromRevealedHand
+                | Obligation::ExileLinked
+                | Obligation::EachPlayerChooses => return Self::SelectForLoss,
+                Obligation::DistributeCounters => return Self::Stun,
+                Obligation::Payment | Obligation::ManaUpfront | Obligation::Other => (),
             }
         }
 
@@ -128,7 +114,7 @@ impl<'a> Prompt<'a> {
             Space::Learn => Self::Learn,
             Space::Discard => Self::Discard,
             Space::LookAndSelect => Self::SelectCard,
-            Space::Scry => Self::Scry(None),
+            Space::Scry => Self::Scry(&[]),
             Space::Waterbend => Self::TapForCost,
             Space::LegendRule => Self::KeepLegend,
             Space::OrderTriggers => Self::OrderTriggers,
