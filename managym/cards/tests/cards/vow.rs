@@ -23,7 +23,7 @@ use crate::support::{
     },
 };
 use managym::state::ability::DamageKind;
-use managym::state::ability::TriggerProgram;
+use managym::state::ability::Program;
 use managym::state::card::{DamageRecipient, DamageSource, DamageTransform};
 use managym::{
     agent::action::{Action, ActionSpaceKind, ActionType},
@@ -3035,7 +3035,8 @@ fn magma_pummeler_returns_only_the_counters_lost_to_noncombat_damage() {
         s.game_mut().state[spell].spell_effects = vec![Effect::deal_damage(
             damage,
             ObjectSelector::target(TargetSpec::any_target()),
-        )];
+        )]
+        .into();
         cast_card(&mut s, spell);
         assert!(s.choose_target(Target::Permanent(pummeler)));
         resolve_top(&mut s);
@@ -3976,7 +3977,8 @@ fn olivias_distinct_grants_survive_a_choice_restore_and_ability_loss() {
             controlled_permanents_named("Gray Ogre"),
             Modification::LoseAllAbilities,
         ),
-    ];
+    ]
+    .into();
     s.set_player_mana_pool(0, "2WW");
     cast_card(&mut s, spell);
     spend_colorless(&mut s);
@@ -5384,7 +5386,10 @@ fn blood_from_a_targeted_spell_requires_at_least_one_legal_target() {
 
     // VOW has no Blood-making spell with two required targets. Add a second
     // clause so this cast can exercise partial resolution with the same effect.
-    let effects = &mut s.game_mut().state[ritual].spell_effects;
+    let effects = s.game_mut().state[ritual]
+        .spell_effects
+        .effects_mut()
+        .unwrap();
     effects[0] = Effect::TargetClause {
         requirement: TargetRequirement::one(TargetSpec::permanent(
             CardPredicate::creature_or_planeswalker(),
@@ -7630,7 +7635,7 @@ fn radiant_restraints_returned_without_an_attachment_chooses_a_player() {
         let aura = permanent_of(&s, grace).expect("Radiant Grace resolves");
         let object = permanent(&s, aura).object;
         for Ability::Triggered { program, .. } in &mut s.game_mut().state[object].abilities {
-            let TriggerProgram::Effects(effects) = program else {
+            let Program::Effects(effects) = program else {
                 panic!("expected a non-modal trigger");
             };
             for effect in effects {

@@ -16,7 +16,7 @@
         "predicate": {"card_type": "Creature"},
         "max": 1,
         "effects": [
-          {"effect": "Move", "what": "Selected", "to": "Battlefield", "under": "You"},
+          {"effect": "Move", "what": "Selected", "to": "Battlefield"},
           {"effect": "ForPlayer", "player": "Target", "effects": ["ShuffleLibrary"]}
         ],
         "if_declined": [{"effect": "ForPlayer", "player": "Target", "effects": ["ShuffleLibrary"]}]

@@ -51,7 +51,8 @@ fn destroy_permanent_types(s: &mut Scenario, card_types_any: Vec<CardType>) {
             card_types_any,
             ..Default::default()
         }),
-    ))];
+    ))]
+    .into();
     cast_card(s, spell);
     spend_colorless(s);
     resolve_top(s);
@@ -91,7 +92,8 @@ fn tap_spell(s: &mut Scenario, name: &str, source: PermanentId, tap: bool) {
         Effect::tap(target)
     } else {
         Effect::untap(target)
-    }];
+    }]
+    .into();
     cast_card(s, spell);
     assert!(s.choose_target(Target::Permanent(source)));
     resolve_top(s);
@@ -393,7 +395,8 @@ fn cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness() {
             who: PlayerSelector::You,
         },
         Effect::draw_cards(ObjectSelector::CardsThisWay.count()),
-    ];
+    ]
+    .into();
     cast_card(&mut discard, spell);
     spend_colorless(&mut discard);
     discard.assert_zone_size(0, ZoneType::Hand, 1);
@@ -554,7 +557,8 @@ fn cr_603_10a_sacrifice_during_resolution_queues_the_departed_sources_trigger() 
             TargetSpec::creature(),
         ))],
         if_declined: vec![],
-    }];
+    }]
+    .into();
 
     cast_card(&mut s, spell);
     resolve_top(&mut s);

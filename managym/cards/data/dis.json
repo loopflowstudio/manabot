@@ -11,8 +11,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{B}"}],
               [{"effect": "AddMana", "mana": "{R}"}]
             ]
@@ -125,8 +125,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}]
             ]
@@ -191,7 +191,7 @@
         }
       },
       {"effect": "Move", "what": "Targets", "to": "Hand"},
-      {"effect": "Discard", "what": {"Players": "You"}}
+      {"effect": "Discard"}
     ],
     "text_box": "Return up to two target creature cards from your graveyard to your hand, then discard a card."
   },

@@ -285,8 +285,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{R}"}],
               [{"effect": "AddMana", "mana": "{W}"}]
             ]

@@ -516,7 +516,8 @@ fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
     let spell = move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::target(
         TargetSpec::creature(),
-    ))];
+    ))]
+    .into();
     cast_card(&mut s, spell);
     assert!(s.choose_target(Target::Permanent(creature)));
     spend_colorless(&mut s);
@@ -644,7 +645,8 @@ fn return_permanents_together(s: &mut Scenario) {
     s.game_mut().state[spell].spell_effects = vec![Effect::put_onto_battlefield(
         ObjectSelector::graveyard(Actor::You, CardPredicate::default()),
         false,
-    )];
+    )]
+    .into();
     cast_card(s, spell);
     resolve_top(s);
 }
@@ -773,7 +775,8 @@ fn cr_614_1a_finality_stops_only_a_graveyard_move_while_the_counter_remains() {
     s.game_mut().state[remove].spell_effects = vec![Effect::remove_counter(
         ObjectSelector::target(TargetSpec::creature()),
         CounterKind::Finality,
-    )];
+    )]
+    .into();
     cast_card(&mut s, remove);
     settle(&mut s);
     assert_eq!(counters_of(&s, victim, CounterKind::Finality), 0);
@@ -796,7 +799,8 @@ fn resolve_damage_with_death_replacement(s: &mut Scenario) {
             ObjectSelector::DamagedThisWay,
             Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
         ),
-    ];
+    ]
+    .into();
     cast_card(s, spell);
     settle(s);
 }

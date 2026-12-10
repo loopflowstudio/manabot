@@ -72,9 +72,8 @@
     "name": "Slagstorm",
     "mana_cost": "{1}{R}{R}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -89,7 +88,7 @@
           [{"effect": "DealDamage", "amount": 3, "what": {"Players": "EachPlayer"}}]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Slagstorm deals 3 damage to each creature.\n• Slagstorm deals 3 damage to each player."
   }
 ]

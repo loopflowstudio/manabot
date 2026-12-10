@@ -185,9 +185,8 @@
     "mana_cost": "{3}{U}{R}",
     "types": ["Instant", "Kindred"],
     "subtypes": ["Elemental"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -251,7 +250,7 @@
         "min": 2,
         "up_to": 2
       }
-    ],
+    },
     "text_box": "Choose two —\n• Create a token that's a copy of target Elemental you control.\n• Target player draws two cards.\n• Ashling's Command deals 2 damage to each creature target player controls.\n• Target player creates two Treasure tokens."
   },
   {
@@ -305,9 +304,8 @@
     "name": "Auntie's Sentence",
     "mana_cost": "{1}{B}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -346,7 +344,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Target opponent reveals their hand. You choose a nonland permanent card from it. That player discards that card.\n• Target creature gets -2/-2 until end of turn."
   },
   {
@@ -872,8 +870,8 @@
           "mana_cost": "{0}",
           "effects": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {
                     "effect": "AddMana",
@@ -925,9 +923,8 @@
     "mana_cost": "{1}{W}{G}",
     "types": ["Sorcery", "Kindred"],
     "subtypes": ["Kithkin"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -1024,7 +1021,7 @@
         "min": 2,
         "up_to": 2
       }
-    ],
+    },
     "text_box": "Choose two —\n• Create a token that's a copy of target Kithkin you control.\n• Target player creates a 1/1 green and white Kithkin creature token.\n• Target creature you control gets +3/+3 until end of turn.\n• Target creature you control fights target creature an opponent controls."
   },
   {
@@ -2058,7 +2055,7 @@
                 {
                   "effect": "ForPlayer",
                   "player": "EachOpponent",
-                  "effects": [{"effect": "Discard", "what": {"Players": "You"}}]
+                  "effects": [{"effect": "Discard"}]
                 }
               ]
             }
@@ -2778,8 +2775,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -2824,8 +2821,8 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [
                 {
                   "effect": "AddMana",
@@ -3366,9 +3363,8 @@
     "name": "Giantfall",
     "mana_cost": "{1}{R}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -3415,7 +3411,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Target creature you control deals damage equal to its power to target creature an opponent controls.\n• Destroy target artifact."
   },
   {
@@ -3757,7 +3753,7 @@
         "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"Blight": 1}],
         "mana_cost": "{0}",
         "effects": [
-          {"effect": "Discard", "what": {"Players": "You"}},
+          {"effect": "Discard"},
           {
             "effect": "If",
             "condition": {"if": "CardsThisWayMatch"},
@@ -3880,9 +3876,8 @@
     "mana_cost": "{3}{B}{R}",
     "types": ["Sorcery", "Kindred"],
     "subtypes": ["Goblin"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -3966,7 +3961,7 @@
         "min": 2,
         "up_to": 2
       }
-    ],
+    },
     "text_box": "Choose two —\n• Create a token that's a copy of target Goblin you control.\n• Creatures target player controls get +1/+1 and gain haste until end of turn.\n• Destroy target artifact or creature.\n• Target player mills five cards, then puts each Goblin card milled this way into their hand."
   },
   {
@@ -5054,8 +5049,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": {
+            "when": "While",
+            "holds": {
               "if": "Compare",
               "left": {
                 "value": "Property",
@@ -5342,8 +5337,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": {"Not": "YourTurn"},
+            "when": "While",
+            "holds": {"Not": "YourTurn"},
             "condition": {"when": "Casts", "who": "You"}
           },
           "program": [
@@ -5423,9 +5418,8 @@
     "name": "Perfect Intimidation",
     "mana_cost": "{3}{B}",
     "types": ["Sorcery"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -5463,7 +5457,7 @@
         "min": 1,
         "up_to": 2
       }
-    ],
+    },
     "text_box": "Choose one or both —\n• Target opponent exiles two cards from their hand.\n• Remove all counters from target creature."
   },
   {
@@ -5706,9 +5700,8 @@
     "mana_cost": "{2}{W}",
     "types": ["Instant"],
     "additional_costs": [{"Optional": {"Blight": 2}}],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -5735,7 +5728,7 @@
         ],
         "when_kicked": "ChooseAll"
       }
-    ],
+    },
     "text_box": "As an additional cost to cast this spell, you may blight 2. (You may put two -1/-1 counters on a creature you control.)\nChoose one. If this spell's additional cost was paid, choose both instead.\n• Destroy target artifact or enchantment.\n• Destroy target creature with mana value 3 or greater."
   },
   {
@@ -6969,9 +6962,8 @@
     "mana_cost": "{1}{W}{U}",
     "types": ["Sorcery", "Kindred"],
     "subtypes": ["Merfolk"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -7037,7 +7029,7 @@
         "min": 2,
         "up_to": 2
       }
-    ],
+    },
     "text_box": "Choose two —\n• Create a token that's a copy of target Merfolk you control.\n• Creatures target player controls gain lifelink until end of turn.\n• Target player draws a card.\n• Tap target creature. Put a stun counter on it."
   },
   {
@@ -7092,7 +7084,7 @@
       {
         "effect": "OptionalPayment",
         "cost": {"cost": "DiscardMatching", "card_type": "Creature"},
-        "if_declined": [{"effect": "Discard", "what": {"Players": "You"}, "count": 2}]
+        "if_declined": [{"effect": "Discard", "count": 2}]
       }
     ],
     "text_box": "Draw three cards. Then discard two cards unless you discard a creature card."
@@ -7358,9 +7350,8 @@
     "mana_cost": "{4}{B}{G}",
     "types": ["Sorcery", "Kindred"],
     "subtypes": ["Elf"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -7440,7 +7431,7 @@
         "min": 2,
         "up_to": 2
       }
-    ],
+    },
     "text_box": "Choose two —\n• Create a token that's a copy of target Elf you control.\n• Return one or two target permanent cards from your graveyard to your hand.\n• Destroy target creature or enchantment.\n• Creatures target player controls get +3/+3 until end of turn. Untap them."
   },
   {
@@ -7473,9 +7464,8 @@
     "name": "Unbury",
     "mana_cost": "{1}{B}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -7510,7 +7500,7 @@
           ]
         ]
       }
-    ],
+    },
     "text_box": "Choose one —\n• Return target creature card from your graveyard to your hand.\n• Return two target creature cards that share a creature type from your graveyard to your hand."
   },
   {
@@ -7520,10 +7510,7 @@
     "mana_cost": "{3}{U}{U}",
     "types": ["Instant"],
     "mana_assists": ["Convoke"],
-    "spell_effects": [
-      {"effect": "DrawCards", "count": 3},
-      {"effect": "Discard", "what": {"Players": "You"}}
-    ],
+    "spell_effects": [{"effect": "DrawCards", "count": 3}, {"effect": "Discard"}],
     "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nDraw three cards, then discard a card."
   },
   {
@@ -7540,8 +7527,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": {"Not": "YourTurn"},
+            "when": "While",
+            "holds": {"Not": "YourTurn"},
             "condition": {"when": "Casts", "who": "You"}
           },
           "program": [{"effect": "Surveil", "count": 2}]
@@ -7675,8 +7662,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": {"Not": "YourTurn"},
+            "when": "While",
+            "holds": {"Not": "YourTurn"},
             "condition": {"when": "Casts", "who": "You"}
           },
           "program": [
@@ -7928,10 +7915,7 @@
             "op": "Ge",
             "right": 2
           },
-          "program": [
-            {"effect": "DrawCards", "count": 2},
-            {"effect": "Discard", "what": {"Players": "You"}}
-          ]
+          "program": [{"effect": "DrawCards", "count": 2}, {"effect": "Discard"}]
         }
       },
       {

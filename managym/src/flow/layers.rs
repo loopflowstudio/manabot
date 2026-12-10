@@ -1285,6 +1285,7 @@ impl ReadSet {
             | Condition::AllTargetsLegal { .. }
             | Condition::MovedMatching { .. }
             | Condition::SourceAttackingAlone { .. }
+            | Condition::SourceAttacking { .. }
             | Condition::SourceUnprepared { .. }
             | Condition::SourceHarnessed { .. }
             | Condition::SourceSaddled { .. }
@@ -1375,8 +1376,8 @@ pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Opt
                     reads.selector(source);
                 }
             }
-            Effect::Modal(rule) => {
-                for effect in rule.modes.iter().flatten() {
+            Effect::ChooseOne { options } => {
+                for effect in options.iter().flatten() {
                     effect_reads(reads, effect);
                 }
             }

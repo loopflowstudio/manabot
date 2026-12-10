@@ -1023,7 +1023,8 @@ pub fn flicker_permanent(s: &mut Scenario, target: PermanentId) {
     s.game_mut().state[spell].spell_effects = vec![
         Effect::exile(ObjectSelector::target(TargetSpec::creature())),
         Effect::return_to_owner(ObjectSelector::Moved, false, None),
-    ];
+    ]
+    .into();
     cast_card(s, spell);
     if s.action_space().kind == ActionSpaceKind::ChooseTarget {
         assert!(s.choose_target(Target::Permanent(target)));

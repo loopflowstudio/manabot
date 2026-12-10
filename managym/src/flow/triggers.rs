@@ -26,8 +26,8 @@ use crate::{
             effect_target_requirements, Ability, AbilityKey, AbilitySet, Actor, AttackSize,
             AttackedKind, ContextRead, DamageRecipientFilter, DelayedFrequency, Effect,
             EffectiveTrigger, GrantKey, InlineTrigger, KeywordAction, LinkedAbilitySource, Per,
-            SpellTargetFilter, SpellTargetQuantifier, TargetSpec, TriggerCondition, TriggerEvent,
-            TriggerProgram, TriggerRule, TriggerSubject, TurnStep,
+            Program, SpellTargetFilter, SpellTargetQuantifier, TargetSpec, TriggerCondition,
+            TriggerEvent, TriggerRule, TriggerSubject, TurnStep,
         },
         binding::ObjectBinding,
         card::{CardDefId, CardType, PrintedCharacteristics},
@@ -1352,7 +1352,7 @@ impl Game {
                 // A wholly optional once-per-turn ability stops triggering
                 // after its option is taken. Unlike "triggers only once,"
                 // matching the event does not itself spend the use.
-                let once_on_use = matches!(program, TriggerProgram::Effects(effects)
+                let once_on_use = matches!(program, Program::Effects(effects)
                     if matches!(effects.as_slice(), [Effect::MayOnceEachTurn { .. }]));
                 if (once || once_on_use) && self.once_each_turn_spent(key) {
                     continue;
@@ -3455,11 +3455,6 @@ impl Game {
         let mut once = false;
         let mut entry_filter = BatchEntryFilter::default();
         let is_enter_batch = matches!(event, GameEvent::Simultaneous { .. });
-        let permanent = || {
-            self.state
-                .permanent_of(object)
-                .and_then(|id| self.state.permanents[id].as_ref())
-        };
         loop {
             let (inner, enabled) = match condition {
                 TriggerCondition::WasCast { condition } => (
@@ -3495,15 +3490,9 @@ impl Game {
                     matches!(event, GameEvent::SpellCast { object_id, .. }
                         if self.spell_on_stack(*object_id).is_some_and(|spell| spell.from_prepared)),
                 ),
-                TriggerCondition::WhileSourceAttacking { condition } => {
-                    (condition, permanent().is_some_and(|p| p.attacking))
-                }
-                TriggerCondition::ActiveIf {
-                    active_if,
+                TriggerCondition::While { holds, condition } => (
                     condition,
-                } => (
-                    condition,
-                    self.check_source_condition(active_if, controller, object),
+                    self.check_source_condition(holds, controller, object),
                 ),
                 TriggerCondition::OnceEachTurn { condition } => {
                     once = true;

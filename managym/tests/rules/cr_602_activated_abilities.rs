@@ -541,7 +541,7 @@ fn cr_115_1a_a_cycling_trigger_targets_independently_of_its_sorcery() {
     let mut s = five_color_setup(&["Day of Judgment", "Bear Cub"]);
     let sorcery = move_to_hand(&mut s, "Day of Judgment");
     let definition = &mut s.game_mut().state[sorcery];
-    definition.spell_effects = vec![Effect::draw_cards(2.into())];
+    definition.spell_effects = vec![Effect::draw_cards(2.into())].into();
     definition
         .activated_abilities
         .push(ActivatedAbilityDefinition {

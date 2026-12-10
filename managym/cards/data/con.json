@@ -17,8 +17,8 @@
         "player": "TargetController",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [
                 {
                   "effect": "SelectCards",

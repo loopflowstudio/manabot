@@ -3895,17 +3895,17 @@ impl Game {
                 )
             }
             // "Add X {G} or X {W}": each side reads the board on its own.
-            Effect::Modal(rule) => {
-                let mut rule = rule.clone();
-                for mode in &mut rule.modes {
-                    let [effect] = mode.as_mut_slice() else {
+            Effect::ChooseOne { options } => {
+                let mut options = options.clone();
+                for option in &mut options {
+                    let [effect] = option.as_mut_slice() else {
                         return None;
                     };
                     if let Some(output) = self.current_mana_output(effect, frame, chosen) {
                         *effect = output;
                     }
                 }
-                Some(Effect::Modal(rule))
+                Some(Effect::ChooseOne { options })
             }
             Effect::AddMana {
                 mana,
@@ -7458,8 +7458,7 @@ impl Game {
             else {
                 continue;
             };
-            let crate::state::ability::TriggerProgram::Effects(effects) =
-                &trigger.effects.body().program
+            let crate::state::ability::Program::Effects(effects) = &trigger.effects.body().program
             else {
                 panic!("expected an effect list")
             };

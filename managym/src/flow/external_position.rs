@@ -33,8 +33,7 @@ use crate::{
     },
     state::{
         ability::{
-            Effect, EffectValue, InlineTrigger, Modes, ObjectSelector, PaymentCost, PlayerSelector,
-            TriggerEvent,
+            Effect, InlineTrigger, Modes, ObjectSelector, PaymentCost, PlayerSelector, TriggerEvent,
         },
         card::{
             CardDefId, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics, Restriction,
@@ -844,9 +843,9 @@ impl Game {
                     },
                 ),
             ) if ability_match::mana_matches(mana, cost) => effect,
-            (None, Some(effect @ Effect::Modal(modes)))
+            (None, Some(effect @ Effect::ChooseOne { options }))
                 if matches!(
-                    modes.modes.as_slice(),
+                    options.as_slice(),
                     [yes, no] if no.is_empty()
                         && matches!(yes.as_slice(), [Effect::SelectCards {
                             from: ObjectSelector::Zone(ZoneType::Library), ..
@@ -1527,9 +1526,8 @@ impl Game {
                             (
                                 SelectionOrigin::Hand,
                                 ZoneType::Hand,
-                                Effect::Discard {
+                                Effect::DiscardCards {
                                     what: ObjectSelector::Selected,
-                                    count: EffectValue::Fixed(1),
                                 },
                             )
                         } else {

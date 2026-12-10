@@ -1,4 +1,4 @@
-use managym::state::ability::{TriggerProgram, TriggerRuleBody};
+use managym::state::ability::{Program, TriggerRuleBody};
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::{
@@ -16,7 +16,7 @@ use managym::{
 use crate::support::game::*;
 use crate::support::inspect::{card_of, counters, now, owned_card, permanent_of, tapped, zone_of};
 use crate::support::play::{
-    bolt, cast, cast_card, choose, earthbend_forest, pass_until, resolve_top, settle,
+    bolt, cast, cast_card, cast_clone_as, choose, earthbend_forest, pass_until, resolve_top, settle,
 };
 
 /// CR 603.7c, 700.4: the watcher still fires if the same permanent becomes
@@ -396,7 +396,7 @@ fn trigger_mode_needs_as_many_legal_targets_as_its_clause_minimum() {
     s.game_mut().state[object].abilities = vec![Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
         intervening_if: None,
-        program: TriggerProgram::Modes(Modes {
+        program: Program::Modes(Modes {
             modes: vec![
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement {
@@ -451,7 +451,7 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
             ObjectSelector::each_you_control(CardPredicate::creature()).count(),
             2,
         )),
-        program: TriggerProgram::Modes(Modes {
+        program: Program::Modes(Modes {
             modes: vec![vec![Effect::gain_life(1)], vec![Effect::gain_life(2)]],
             min: 0,
             up_to: None,
@@ -639,7 +639,7 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
         controller: PlayerId(0),
         source_identity: AbilitySource::new(object, Some(object)),
         remembered: Vec::new(),
-        effects: DelayedEffects::new(TriggerProgram::Modes(Modes {
+        effects: DelayedEffects::new(Program::Modes(Modes {
             modes: vec![
                 vec![Effect::gain_life(1)],
                 vec![
@@ -702,15 +702,15 @@ fn catalog_placement_choices_belong_to_the_program_on_the_stack() {
     use serde_json::Value;
 
     #[derive(Clone, Copy, PartialEq, Eq)]
-    enum Program {
+    enum Placement {
         Spell,
         Trigger,
         Stack,
         Resolution,
     }
-    use Program::{Resolution, Spell, Stack, Trigger};
+    use Placement::{Resolution, Spell, Stack, Trigger};
 
-    fn check_program_field(value: &Value, field: &str, program: Program, name: &str) {
+    fn check_program_field(value: &Value, field: &str, program: Placement, name: &str) {
         for (key, child) in value.as_object().expect("program fields") {
             check(child, if key == field { program } else { Resolution }, name);
         }
@@ -718,7 +718,7 @@ fn catalog_placement_choices_belong_to_the_program_on_the_stack() {
 
     // Walk the serialized rules so buried grants and trigger creators begin
     // their own programs, even inside a resolution-only instruction.
-    fn check(value: &Value, program: Program, name: &str) {
+    fn check(value: &Value, program: Placement, name: &str) {
         match value {
             Value::Array(items) => {
                 for item in items {
@@ -737,10 +737,7 @@ fn catalog_placement_choices_belong_to_the_program_on_the_stack() {
                             check_program_field(child, "effects", Trigger, name);
                         }
                         "spell_effects" => check(child, Spell, name),
-                        "Modes" if program == Trigger => {
-                            check_program_field(child, "modes", Stack, name);
-                        }
-                        "Modal" if program == Spell => {
+                        "Modes" if matches!(program, Trigger | Spell) => {
                             check_program_field(child, "modes", Stack, name);
                         }
                         "activated_abilities" => {
@@ -1155,9 +1152,8 @@ fn ordeal_of_nylea_checks_counters_only_when_its_attack_trigger_resolves() {
 /// CR 113.3d, 717.2a — "as long as ..., this has [a triggered ability]" is a
 /// static ability, so the object has no such ability while the gate is false.
 #[test]
-#[ignore = "be72cb: possession gates are TriggerCondition::ActiveIf, so the ability is always had"]
 fn cr_113_3d_unmet_possession_gate_grants_no_triggered_ability() {
-    let mut s = five_color_setup(&["Fire Nation Cadets", "Leader's Talent"]);
+    let mut s = five_color_setup(&["Fire Nation Cadets", "Leader's Talent", "It'll Quench Ya!"]);
     let cadets = s.force_permanent_on_battlefield(0, "Fire Nation Cadets");
     let talent = s.force_permanent_on_battlefield(0, "Leader's Talent");
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -1165,4 +1161,77 @@ fn cr_113_3d_unmet_possession_gate_grants_no_triggered_ability() {
     let had = |id| s.game().characteristics(id).triggered_abilities.len();
     // No Lesson in the graveyard; a level 1 Class has only its first ability.
     assert_eq!((had(cadets), had(talent)), (0, 1));
+
+    // Gates met: both objects have the granted abilities.
+    let lesson = crate::support::inspect::owned_card(&s, 0, "It'll Quench Ya!");
+    s.game_mut()
+        .state
+        .place_object(lesson, PlayerId(0), ZoneType::Graveyard);
+    s.game_mut().state.permanents[talent]
+        .as_mut()
+        .unwrap()
+        .class_level = 3;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let had = |s: &Scenario, id| s.game().characteristics(id).triggered_abilities.len();
+    assert_eq!((had(&s, cadets), had(&s, talent)), (1, 3));
+
+    // They are abilities of the object, so losing all abilities removes them.
+    for id in [cadets, talent] {
+        let affected = s.game().affected_permanent(id).unwrap();
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(0),
+            [affected],
+            managym::state::effect::Modification::LoseAllAbilities,
+            managym::state::effect::EffectDuration::Indefinite,
+        );
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!((had(&s, cadets), had(&s, talent)), (0, 0));
+
+    // CR 707.2 + 113.3d: copying a permanent whose gate is met copies the
+    // static ability, not the layer-6 granted trigger — a copy whose controller
+    // lacks a Lesson in their graveyard has no triggered ability.
+    let mut copy_s = five_color_setup(&["Fire Nation Cadets", "Clone", "It'll Quench Ya!"]);
+    let opp_cadets = copy_s.force_permanent_on_battlefield(1, "Fire Nation Cadets");
+    let opp_lesson = owned_card(&copy_s, 1, "It'll Quench Ya!");
+    copy_s
+        .game_mut()
+        .state
+        .place_object(opp_lesson, PlayerId(1), ZoneType::Graveyard);
+    copy_s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(
+        copy_s
+            .game()
+            .characteristics(opp_cadets)
+            .triggered_abilities
+            .len(),
+        1
+    );
+
+    let clone_obj = cast_clone_as(&mut copy_s, opp_cadets);
+    let clone_perm = permanent_of(&copy_s, clone_obj).unwrap();
+    assert_eq!(
+        copy_s
+            .game()
+            .characteristics(clone_perm)
+            .triggered_abilities
+            .len(),
+        0
+    );
+
+    let my_lesson = owned_card(&copy_s, 0, "It'll Quench Ya!");
+    copy_s
+        .game_mut()
+        .state
+        .place_object(my_lesson, PlayerId(0), ZoneType::Graveyard);
+    copy_s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(
+        copy_s
+            .game()
+            .characteristics(clone_perm)
+            .triggered_abilities
+            .len(),
+        1
+    );
 }

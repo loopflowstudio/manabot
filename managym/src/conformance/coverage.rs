@@ -27,8 +27,8 @@ use crate::{
         ability::{
             Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, DamageKind,
             DamageRecipientFilter, Effect, EffectValue, HistoryTurn, KeywordAction, ObjectProperty,
-            ObjectSelector, PaymentCost, PlayerQuantity, PlayerSelector, SpellTargetFilter,
-            TriggerCondition, TriggerProgram, TriggerSubject, TurnCount, TurnStep,
+            ObjectSelector, PaymentCost, PlayerQuantity, PlayerSelector, Program,
+            SpellTargetFilter, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
         },
         card::{
             AbilityRating, CardDefId, CardType, EntryChoiceKind, InsetSpell, Keyword,
@@ -494,7 +494,10 @@ fn combat_trigger(condition: &TriggerCondition) -> bool {
             | TriggerCondition::SourceDealsCombatDamage
             | TriggerCondition::DealsCombatDamage { .. }
             | TriggerCondition::DealsDamage { .. }
-            | TriggerCondition::WhileSourceAttacking { .. }
+            | TriggerCondition::While {
+                holds: Condition::SourceAttacking,
+                ..
+            }
     )
 }
 
@@ -608,7 +611,7 @@ fn transforming_chapter(front: &PrintedCharacteristics) -> Option<u8> {
         .filter_map(|ability| {
             let Ability::Triggered {
                 condition: TriggerCondition::Chapter { chapter },
-                program: TriggerProgram::Effects(effects),
+                program: Program::Effects(effects),
                 ..
             } = ability
             else {
@@ -774,11 +777,12 @@ enum CastWindow {
 impl CastWindow {
     fn for_trigger(trigger: &TriggerCondition) -> Option<Self> {
         let (window, event) = match trigger {
-            TriggerCondition::WhileSourceAttacking { condition } => {
-                (Self::SourceAttacking, condition)
-            }
-            TriggerCondition::ActiveIf {
-                active_if: Condition::Not(turn),
+            TriggerCondition::While {
+                holds: Condition::SourceAttacking,
+                condition,
+            } => (Self::SourceAttacking, condition),
+            TriggerCondition::While {
+                holds: Condition::Not(turn),
                 condition,
             } if **turn == Condition::YourTurn => (Self::OpponentsTurn, condition),
             _ => return None,
@@ -1711,8 +1715,8 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 {
                     needs.push(Need::AnimateVehicle);
                 }
-                TriggerCondition::ActiveIf { active_if, .. } => {
-                    visit_condition(active_if, &mut |condition| {
+                TriggerCondition::While { holds, .. } => {
+                    visit_condition(holds, &mut |condition| {
                         if *condition == Condition::SourceSaddled {
                             needs.push(Need::SaddleSource);
                         }
