@@ -4,6 +4,7 @@ cef5361a-a189-4e05-a8b8-fc764aed73b9	1	All-Fates Scroll
 da9ec010-8b42-4927-b602-4e96bced4e99	1	All-Fates Stalker
 e4be4071-7910-460f-90f3-6c4d8cc9db65	1	Alpharael, Dreaming Acolyte
 ed43f1f9-ef96-47bc-8a54-e59154319f9d	1	Alpharael, Stonechosen
+23467047-6dba-4498-b783-1ebc4f74b8c2	1	Ancient Tomb
 d08e9784-75f7-4164-ac48-d06160f8c56b	1	Annul
 aceea999-90ab-472c-86a7-48af1542cbcf	1	Anticausal Vestige
 edcb0248-e7c9-4df9-8dba-982048654fd2	1	Archenemy's Charm
@@ -19,12 +20,19 @@ b395925b-2456-454e-9262-3b55c9f2799a	1	Biomechan Engineer
 3abd2342-f783-4871-ac78-1a54b35722c2	1	Biosynthic Burst
 78de77ef-c325-4342-869f-042921229577	1	Biotech Specialist
 33042d12-f08b-4b3e-b106-c424ef868c13	1	Blade of the Swarm
+393a254f-be31-431a-9341-a51286f8cbce	1	Blast Zone
+40d45c02-6416-4e19-8fe3-0ddadf5ba627	1	Blinkmoth Nexus
 ab282bb1-900e-40b8-9821-8e2de88927bc	1	Blooming Stinger
 c0899c12-5462-4ff1-a9e5-d99cffa7c6cc	1	Bombard
+f33ce38a-34ec-4b65-a0fc-160484a02007	1	Bonders' Enclave
 20283c4a-f1f0-42f0-bc08-6da87474426b	1	Breeding Pool
 31a0c9a2-c9bd-47f7-872b-a43fb64d873c	1	Brightspear Zealot
 c90da077-de8c-4402-abfc-b63dd15853da	1	Broodguard Elite
+88cf4c1a-5863-45fc-b76d-7ad33b175b2b	1	Burgeoning
 1bd584d5-4e11-428c-b51e-462e4292b07f	1	Bygone Colossus
+d98b4250-3492-4864-9c4c-42db09b3ccd4	1	Cascading Cataracts
+5ff647e4-730a-498f-8f2c-5bd64d5a9780	1	Cathedral of War
+876ac6f6-74de-4666-84c6-83d81f054723	1	Celestial Colonnade
 f27889b9-40d9-4cc7-b8af-8716c53c44f5	1	Cerebral Download
 cd50bff0-c461-4023-b62a-6746eaaeab0e	1	Chorale of the Void
 1ac6fabb-71db-442f-8c14-ba9e659f906c	1	Chrome Companion
@@ -34,19 +42,25 @@ ae791b61-5825-4987-a8c2-80813758d3f7	1	Codecracker Hound
 0c1b6305-8863-43e0-b50d-ae1c5e31be55	1	Comet Crawler
 87c8e1ed-258a-4a89-bcc6-211405e49692	1	Command Bridge
 e921839f-9d91-41a9-bc89-016af3c757aa	1	Consult the Star Charts
+ed73de2b-d7f4-48d9-9be2-aa9d111b7aa7	1	Contested War Zone
 99d8c5f9-ad8f-450e-9a7c-51a4c0ca5043	1	Cosmogoyf
 e2cd65f6-7cbc-497c-bdc9-698ff17da31e	1	Cosmogrand Zenith
+250cb58b-2924-4dff-92fe-ac0ebbbeb218	1	Creeping Tar Pit
 106e9c0d-67a2-4db7-97d9-03e1ea1b40b5	1	Cryogen Relic
 865715e9-6759-4e01-803d-702c959e386e	1	Cryoshatter
+ca68648f-fe3a-4770-9842-a3dc2310f099	1	Crystal Quarry
 cf3234f2-09d7-4d8b-b871-3bf0fcb75b6d	1	Cut Propulsion
 ded4009d-be23-4e36-a7a3-9e07230712ee	1	Dark Endurance
+932708ae-9d5c-4561-aa8b-0d2222d37fdc	1	Darkness
 b75ca527-4494-4957-b2e3-8c590df42e95	1	Dauntless Scrapbot
 afc9436b-8cad-4916-929d-ff33a37b42d5	1	Dawnsire, Sunstar Dreadnought
 69892dc7-4087-447c-a41c-99cf3d5c0c12	1	Dawnstrike Vanguard
+6284ef01-d17d-4584-aecb-1b841ae638e5	1	Deafening Silence
 db0894e1-2644-48d4-8de4-8cc43e940bc1	1	Debris Field Crusher
 42510758-6167-420b-bb70-65f914b7a259	1	Decode Transmissions
 abcb5321-c295-4abf-8622-7de79679d27a	1	Depressurize
 2d80ee9c-55d4-4115-8a58-63e8460f9795	1	Desculpting Blast
+9f12bf9a-6e1a-4377-b4af-e8cabd3ee58a	1	Deserted Temple
 2e17cd4c-ebf0-40d0-b52d-b4d84bbcf7b3	1	Devastating Onslaught
 57b75be4-9229-4a48-a59e-a0f812f38637	1	Diplomatic Relations
 76fdbc2c-d2b1-466f-9230-06e187bcc9e6	1	Divert Disaster
@@ -56,12 +70,16 @@ aa704b26-729a-4d0f-b92d-56aadb1e20b9	1	Dockworker Drone
 155e01a1-5809-4be9-ad38-c11553a4a723	1	Dual-Sun Adepts
 89ec0f03-47d0-4657-8987-95e680404f24	1	Dual-Sun Technique
 697b8045-0edb-4f7b-a933-4d41ec2b53d5	1	Dubious Delicacy
+d3df7128-31dd-4d71-90be-87e2e9ff51b4	1	Dust Bowl
 618a2272-62e0-4d0e-834d-7b81719eba12	1	Dyadrine, Synthesis Amalgam
+2ef88214-f46d-473e-a55b-795a647e2f03	1	Echoing Deeps
 b907d375-b715-446b-8966-79959feb9f58	1	Edge Rover
+7fab8d65-af51-47d3-8f10-2676bf6e8ba3	1	Eldrazi Temple
 f7d52eac-edc9-464b-a163-07c136aa6e4c	1	Elegy Acolyte
 0fad5713-c09c-43d3-9cc0-10c65aead488	1	Embrace Oblivion
 da363da1-aecf-4d49-8e77-8dc56981a741	1	Emergency Eject
 7d8b53f4-bdb5-4ba1-b6c0-f4846d8d3565	1	Emissary Escort
+c4033d97-769f-4811-8b11-f85b8817b7a2	1	Endless Sands
 90c5ea2b-d004-4219-b60c-d51bc1a5ee6b	1	Entropic Battlecruiser
 92226fd2-ad93-4722-89a0-ca88ea03e1b4	1	Eumidian Terrabotanist
 2f3f5a1c-8b88-4080-bd80-14db4d6c8c50	1	Eusocial Engineering
@@ -80,6 +98,7 @@ e7f53928-a4cc-41ed-877d-b72d786e77d9	1	Famished Worldsire
 ce25dd89-dcc7-4576-b148-ef4c1cd5290c	1	Fungal Colossus
 86746a84-3e8a-44b4-8494-60cbee9816b5	1	Galactic Wayfarer
 dfe8f77a-cc26-438b-92ae-2ca7a91f813b	1	Galvanizing Sawship
+c0adbddc-b070-4c5f-afe0-0474c72a9251	1	Gemstone Caverns
 0a356d04-2e86-435b-9766-27b93b468a61	1	Gene Pollinator
 bf3a0585-3976-4078-8beb-6afa79f97027	1	Genemorph Imago
 8735c62d-1508-4bdc-a5d0-f7c68d892a5e	1	Germinating Wurm
@@ -89,11 +108,15 @@ ef06e10c-553b-45b8-abf0-1d2e87c22128	1	Gigastorm Titan
 67821712-e58f-4fee-81af-021059ac72ea	1	Gravblade Heavy
 15c6837c-775b-4b4a-a2f7-9fd79215fa05	1	Gravkill
 9c009b3f-6580-4ab8-84e8-d4cf7a456a02	1	Gravpack Monoist
+0d96b60b-a060-48ee-bb83-93f1c4a10669	1	Green Sun's Zenith
+d33c3fbb-8306-4c2d-b0dd-88f12639da94	1	Grove of the Burnwillows
 6846448b-d5a0-4ae0-bb11-ea7fa6ed2558	1	Haliya, Ascendant Cadet
 9b0af3ad-1b4d-4480-af91-fe9baee5d1c5	1	Haliya, Guided by Light
 8054092a-1940-4f4b-991d-81f4d384cdb1	1	Hardlight Containment
 0ebec97e-3cb1-41e2-a693-0febb5623016	1	Harmonious Grovestrider
 103e0b63-fbde-4054-91f7-dd04b40b59ef	1	Hemosymbic Mite
+86fb3749-37d6-48a6-8524-71e996850307	1	High Market
+7fff5224-c002-4a32-86fe-9a4b18d78b50	1	Hissing Quagmire
 48c0cd06-465d-4901-bf23-948a003afc0b	1	Honor
 69741d3b-1259-43f5-897f-6f4c3ca0844b	1	Honored Knight-Captain
 931c2153-e5e5-4642-bff0-f9dadcc24c9a	1	Hullcarver
@@ -106,10 +129,12 @@ d6273621-c36c-491b-85ca-37445ed30097	1	Illvoi Galeblade
 cbc0b136-544d-45a6-be3e-cd21a573bf19	1	Illvoi Light Jammer
 2e0b225a-d4b4-4f53-8fea-8c6c37102920	1	Illvoi Operative
 cda39514-86c9-483e-8d95-fd08138ce33a	1	Infinite Guideline Station
+675281ff-b81f-4e5e-9f85-9f8cd202b50b	1	Inkmoth Nexus
 69a68dec-4b01-4528-81fc-a3c5f5097f72	1	Insatiable Skittermaw
 ded2b1b7-8c12-4f6f-a3be-a8f7b62b0819	1	Interceptor Mechan
 94023b23-339a-426e-85cc-cc361ef68754	1	Intrepid Tenderfoot
 4c376349-1a50-4215-8a40-f702da81eb7b	1	Invasive Maneuvers
+91d4a5fe-fd6d-4b14-a63f-61b4d0ecd9c4	1	Inventors' Fair
 528fe479-dab9-4cf8-bda0-1d226a644366	1	Kav Landseeker
 1972e0db-e595-4ec2-b97c-902561bb275b	1	Kavaron Harrier
 c1f1ba17-b5e8-4bb3-a767-befd52e2db72	1	Kavaron Skywarden
@@ -118,13 +143,18 @@ c1f1ba17-b5e8-4bb3-a767-befd52e2db72	1	Kavaron Skywarden
 11809d9b-30f3-49d5-9119-e45b4de044c8	1	Knight Luminary
 b3f3d55c-a3f6-441b-a380-60c0734dc514	1	Larval Scoutlander
 56035e66-e730-436d-8de2-4ded7fd1b51e	1	Lashwhip Predator
+340de307-982a-4b26-9dc0-99113dc766cd	1	Lavaclaw Reaches
 b162ccf8-e0c2-46ae-84e7-dff2b6fceec1	1	Lightless Evangel
 57012049-06d7-4354-8125-9ea9e742f14d	1	Lightstall Inquisitor
 118c4be1-2204-4133-a80e-990ef96c7e35	1	Lithobraking
 16156274-8dc0-439c-94c4-e8c89bbb5687	1	Loading Zone
 cec95b9f-9d1e-4988-befe-d0c9e20e428d	1	Lost in Space
+134d5b82-7940-4b33-a922-7f9d1f403e50	1	Lotus Field
+c2878f4e-3044-4d60-8ec1-b325edfca397	1	Lumbering Falls
 3aa0cda4-fb2d-4fd4-84f6-482089a85547	1	Lumen-Class Frigate
 e0a508b5-0896-4620-a93e-60b958829703	1	Luxknight Breacher
+6800d01c-345d-4932-a2a4-8df0fb1902f2	1	Magus of the Moon
+d0ee5bdc-2b69-4b73-9a20-ffcc18783b29	1	Mana Confluence
 2c2ef1ed-2f93-48c5-bf86-e46318599aeb	1	Mechan Assembler
 fa72c607-7eb4-41b7-9af1-f3d6c69abf09	1	Mechan Navigator
 d0025d29-d652-4af8-b367-13142d5532df	1	Mechan Shieldmate
@@ -136,7 +166,9 @@ d0025d29-d652-4af8-b367-13142d5532df	1	Mechan Shieldmate
 c71d3775-0c71-4e37-979d-35e319f357f0	1	Memorial Team Leader
 10dda10f-2549-47e5-9a8b-fb414cf38d3f	1	Memorial Vault
 448d9391-9d15-4aa1-87b3-a1d755666c03	1	Mental Modulation
+ebddf68c-1b22-4313-83e1-13a5c1aec19e	1	Meteor Crater
 8e025cda-71c5-4d06-8436-decd408667af	1	Mightform Harmonizer
+57b86d5c-3269-44bc-a838-3c5439d820d9	1	Mirrorpool
 de58fa4b-eeeb-4dc8-aab9-6521b15678cc	1	Mm'menon, the Right Hand
 6c05b882-51d9-43d8-93b8-c3317590f76a	1	Mm'menon, Uthros Exile
 d0e58b8e-2c41-4602-a905-c2a6086ecf70	1	Molecular Modifier
@@ -144,33 +176,45 @@ de70a6bb-32ed-4a89-a522-c2a71f08fb02	1	Monoist Circuit-Feeder
 0b4cb111-ecf7-4ff7-a9e3-c944054f3370	1	Monoist Sentry
 df702b0c-e011-497f-ae29-9876efac4a4c	1	Moonlit Meditation
 832fbb1f-0ff5-4d6c-b1ee-2231923a6f64	1	Mouth of the Storm
+6b3cc59a-7ea5-4eb5-9bf9-5a9c07f80e2b	1	Mutavault
 9fdd445a-c8e1-4309-9d74-374676fcac1d	1	Mutinous Massacre
+58bd67a8-1833-4827-aa33-1c141568f481	1	Mystifying Maze
 07155470-c5ab-41ae-ade3-bdc06d357379	1	Nanoform Sentinel
 724b4a59-9c69-4f2b-a436-72183c62f1ff	1	Nebula Dragon
+e7bb8160-0a4b-4e46-b196-7a19fb388d8e	1	Needle Spires
+d27bb97d-286b-4947-8d7b-443e4df93319	1	Nesting Grounds
+6c1d22d4-f28e-4041-a9b6-1575e8929b61	1	Nexus of Fate
 9635d79e-62ec-4d80-ae37-2793489cc13b	1	Nova Hellkite
 04a0382f-7e4e-4450-ae70-18999379d875	1	Nutrient Block
 4f10b164-6d36-4935-92e7-53be73ac4c8a	1	Orbital Plunge
 72e8c978-f66d-42e1-ac5f-d1c307d7b93c	1	Oreplate Pangolin
 50d6fd91-23d3-4d32-804f-6233e4386904	1	Ouroboroid
 4eedf21c-0ad1-48da-a9fe-2ffdbf8371e9	1	Pain for All
+daff0e7b-08f2-435f-97b9-9b000e94ffa8	1	Paradox Haze
 e0a35a44-e56d-434e-8043-43d5031b2e84	1	Perigee Beckoner
+c4bc5bc4-e589-42c5-91fa-2ebc96448e85	1	Petrified Field
 522e8db5-857e-492f-afed-d60cd2ce3dcd	1	Pinnacle Emissary
 ad556aee-3dbf-4c8b-9f3a-31947e26c6f5	1	Pinnacle Kill-Ship
 10e0b563-4dfc-4530-a010-0ba40bdf02ac	1	Pinnacle Starcage
 ac5258c1-5b46-4892-a445-bfd56875f039	1	Plasma Bolt
+9c58d241-4d9f-4b46-b8ee-f4587f9acfd6	1	Plaza of Heroes
 ebbf84f7-d142-4de5-bfc1-ea86f082d733	1	Possibility Technician
+64687880-03f9-4f38-985b-1027c797e33f	1	Power Depot
 37bd9e54-c93e-4fec-9b21-6940da75ab7a	1	Pull Through the Weft
 8019e879-cfea-40a2-ac0d-86b47ec02b48	1	Pulsar Squadron Ace
 58582fac-4c42-4a1c-9ab1-4a892b500da4	1	Quantum Riddler
 186efd85-83d4-40cc-b617-76f32dbe99ce	1	Radiant Strike
+8d38194e-b607-4ff4-9c19-0e8636d463bf	1	Raging Ravine
 76f5445a-5193-4794-8593-b44f961334b6	1	Ragost, Deft Gastronaut
 792da586-a687-428c-a10e-75431249df5b	1	Rayblade Trooper
 94c9aea7-564d-4fc8-ae14-7b22cba18b95	1	Red Tiger Mechan
+67f43ac6-2a58-4b53-b5d7-0330e2a252e2	1	Reflecting Pool
 69e8333a-bddf-49e2-9c39-3dc46fec81e0	1	Remnant Elemental
 13a8b19b-23bd-4e45-81ff-23371665e4fc	1	Requiem Monolith
 26d2762b-4346-40d0-b93d-b0dbfeb6e2bc	1	Reroute Systems
 112aaaf0-3301-4f79-9640-d36c75a0fb30	1	Rescue Skiff
 05bbd557-e2c0-4855-8fe6-00527fa39878	1	Rig for War
+416f49e2-feb1-43e7-befc-b0e02181b202	1	Robe of Stars
 78ac1e6c-2704-4844-9e87-642324c23997	1	Roving Actuator
 5020628c-5e47-4a83-89c3-7bf5726e69ad	1	Ruinous Rampage
 9ad956c8-71d3-436f-961e-e2dfc1d2ca70	1	Rust Harvester
@@ -178,6 +222,7 @@ ebbf84f7-d142-4de5-bfc1-ea86f082d733	1	Possibility Technician
 5f532b7f-cb76-4be7-b361-0106c561dcb2	1	Sami's Curiosity
 470c16c5-b078-47f5-89b0-42991e1f7157	1	Sami, Ship's Engineer
 c4175a34-70bb-47e5-8406-efdc4d2cd079	1	Sami, Wildcat Captain
+5ece7d03-9ee7-4953-a06e-9d8e41874903	1	Scavenger Grounds
 da422b3e-1092-47ad-97d6-a7a3ef060a53	1	Scour for Scrap
 5a367c9c-9a7f-4587-aa05-c0fba46ed838	1	Scout for Survivors
 71982b17-1d9a-4f98-b8b5-d232e3a8cf1d	1	Scrounge for Eternity
@@ -187,12 +232,14 @@ dfd5939e-a71a-4e16-9b93-752162be4ccd	1	Seam Rip
 15c994b9-901a-46d6-804b-24560a14a481	1	Seedship Broodtender
 c6d89c4a-351f-4d63-ba57-b978a695191e	1	Seedship Impact
 4ba4cb4b-f421-4abd-8fcf-a01174447790	1	Selfcraft Mechan
+4725abd4-06bc-464a-bc5b-c9e0f71ec079	1	Shambling Vent
 709b9f76-0ea5-456c-b1db-2cf517370fde	1	Shattered Wings
 e1976b6c-7e43-4f4a-b082-f95495a1b260	1	Singularity Rupture
 be3038ff-b39e-4d2e-97ee-85de074ccfd3	1	Sinister Cryologist
 6bb7419b-e085-4616-8e5c-4ed08cb2b4c1	1	Skystinger
 7f1edf4c-46a1-426d-8ce9-757a4c27367d	1	Slagdrill Scrapper
 bcd086ce-de5c-4b34-92a1-ece22055e479	1	Sledge-Class Seedship
+762d864b-69bc-43ac-af2f-e18186010169	1	Sliver Overlord
 760ede92-a826-4144-9de8-84ba9b8743d1	1	Sothera, the Supervoid
 241117a0-8305-48bb-9cb9-9b01e86e08f7	1	Space-Time Anomaly
 fb84b94c-dc8c-4182-9b96-abd092b20981	1	Specimen Freighter
@@ -205,7 +252,10 @@ fd6afb5e-d99a-44a7-9af4-9f064da95d63	1	Starfighter Pilot
 face2dc0-37ba-4efe-b900-b5521567c943	1	Starwinder
 94e8791b-e72f-4aed-b761-826779337168	1	Station Monitor
 770b2097-5178-42d2-be6c-393b4bfe3727	1	Steelswarm Operator
+e900f211-dc8b-40f7-a217-1b1462b15c26	1	Stirring Wildwood
 16052b52-ade1-406f-a06b-ce7ea607fb63	1	Stomping Ground
+d21a89eb-7c5b-459a-acc7-12b20b13bf79	1	Strip Mine
+508189e1-9cef-4f9c-8ff1-078c99a0f603	1	Sunken Citadel
 c3731735-2b78-4a15-bff4-4d8559401f68	1	Sunset Saboteur
 de6b26e4-8700-490f-9df2-dac430463274	1	Sunstar Chaplain
 944a91ab-c217-4c1d-b920-2e5503c34546	1	Sunstar Expansionist
@@ -215,6 +265,7 @@ de6b26e4-8700-490f-9df2-dac430463274	1	Sunstar Chaplain
 f1d826d1-d2da-46ce-b1db-81393c88d865	1	Susurian Dirgecraft
 4f754f11-3b6d-4a4e-86d7-7495e475ef74	1	Susurian Voidborn
 a6c28bde-10d9-471b-acd0-32a1c6195805	1	Swarm Culler
+4b508087-99da-4eb1-8b12-29162f2ec85d	1	Swarmyard
 a37314cf-bbbd-4003-b94d-0e6e60edfc15	1	Synthesizer Labship
 9e597063-c077-4236-a9e4-b0721b24677f	1	Syr Vondam, Sunstar Exemplar
 28225bae-2d96-4352-b256-0c2ff4ef65e9	1	Syr Vondam, the Lucent
@@ -224,6 +275,7 @@ b5ae8016-92ed-4ae8-83a8-65068defc616	1	Tannuk, Steadfast Second
 981138d0-bf61-406a-85be-68cc5e58796c	1	Tapestry Warden
 5e8a2416-e311-41ac-a3cd-be1c2441d542	1	Temporal Intervention
 cdda2f04-d59e-4ef8-a26d-964d80750940	1	Terminal Velocity
+a949c96c-362c-45a3-bd5c-ce5ce153ee9e	1	Terrain Generator
 c08e0958-8fa2-49c7-ab17-a70dfc1ef33a	1	Terrapact Intimidator
 4ac94586-3ac7-4ade-af31-ad0d0e3ffc4a	1	Terrasymbiosis
 03f04c2c-1036-497e-8b13-06c61b0b0ba6	1	Territorial Bruntar
@@ -234,6 +286,7 @@ c017f8ae-9103-4965-a07a-f259f44a157d	1	The Dominion Bracelet
 57ee0730-3ac5-4f17-ac82-bd4a6673c2bb	1	The Endstone
 11323af4-b8b8-4ca9-932f-377c7fd77dea	1	The Eternity Elevator
 a6bcec1f-f515-4e63-9e84-8eb04cc582ff	1	The Seriema
+b01e698b-608a-4fc7-8073-b01d044743ec	1	Thespian's Stage
 04ea21b3-084b-4746-9b49-99b6ef4f0885	1	Thrumming Hivepool
 3c307122-bc18-41f1-87d5-ae6b3ca9b8b9	1	Timeline Culler
 ed99a0b8-d82d-4c80-af97-cabd333620df	1	Tractor Beam
@@ -248,7 +301,9 @@ e15c78d4-6fb1-4bd3-8219-c66b83fcaba1	1	Vaultguard Trooper
 e1e489f6-37e5-469e-bca3-0e9d3fc3fa95	1	Virus Beetle
 f7afe534-fbb0-4f8b-9e98-aa49d4005465	1	Voidforged Titan
 7efe9fe5-d93c-46a6-afbd-9655a902c6bc	1	Vote Out
+741c51f1-cfbe-4c29-ac8f-ca6bcd2652f9	1	Wandering Fumarole
 c947171b-ed9e-4b83-af45-bd595a8d84ee	1	Warmaker Gunship
+c8b9fa02-0a0c-4a87-9a00-3c1c7e2f4bfd	1	Warping Wail
 fc9ec820-4245-4a96-b009-5308a818ca58	1	Watery Grave
 e48a8160-cffe-4e00-a3e9-a59d7fc7b3a2	1	Weapons Manufacturing
 03259ab0-caa8-4620-b070-127e2c712252	1	Wedgelight Rammer
