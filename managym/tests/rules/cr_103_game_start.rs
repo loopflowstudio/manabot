@@ -151,3 +151,46 @@ fn cr_103_kept_player_waits_while_opponent_mulligans_to_zero() {
     );
     assert_eq!(s.game().state.turn.turn_number, 1);
 }
+
+/// CR 103.8a, 500.11 — the player who plays first proceeds past their first
+/// draw step as though it didn't exist: no priority, no step triggers.
+#[test]
+#[ignore = "3c1d61: CR 103.8a skip still runs the draw step and its priority"]
+fn cr_103_8a_starting_player_skips_the_whole_first_draw_step() {
+    use crate::support::inspect::card_of;
+    use managym::{
+        flow::turn::StepKind,
+        state::ability::{Ability, Actor, Effect, TriggerCondition, TurnStep},
+    };
+
+    let mut s = five_color_setup_at_first_upkeep(&["Gray Ogre"]);
+    let watcher = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let object = card_of(&s, watcher);
+    inject_ability(
+        &mut s,
+        object,
+        Ability::Triggered {
+            condition: TriggerCondition::beginning_of(TurnStep::Draw, Actor::You),
+            intervening_if: None,
+            program: vec![Effect::gain_life(1)].into(),
+        },
+    );
+
+    while s.current_step() != StepKind::Main {
+        assert_ne!(s.current_step(), StepKind::Draw);
+        s.advance_default_action();
+    }
+    assert!(s.game().state.stack_objects.is_empty());
+    s.assert_life(0, 20);
+}
+
+fn five_color_setup_at_first_upkeep(names: &[&str]) -> Scenario {
+    let mut cards = deck(&[("Mountain", 36)]);
+    for name in names {
+        cards.insert((*name).into(), 4);
+    }
+    let s = Scenario::new(cards.clone(), cards, 103);
+    assert_eq!(s.game().state.turn.turn_number, 1);
+    assert_eq!(s.current_step(), managym::flow::turn::StepKind::Upkeep);
+    s
+}

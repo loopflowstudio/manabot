@@ -829,3 +829,32 @@ fn cr_704_3_legend_choice_keeps_waiting_entry_and_death_triggers_together() {
     });
     assert_eq!(first_order, [second_order[1], second_order[0]]);
 }
+
+/// CR 704.5g, 122.1c — a shield counter replaces destruction by an effect,
+/// not the state-based destruction for lethal damage already marked.
+#[test]
+fn cr_704_5g_shield_counter_does_not_replace_lethal_damage() {
+    use crate::support::inspect::{card_of, counters_of, zone_of};
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
+    let shielded = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let sturdy = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let (dying, surviving) = (card_of(&s, shielded), card_of(&s, sturdy));
+    set_counters(&mut s, shielded, CounterKind::Shield, 1);
+    set_counters(&mut s, sturdy, CounterKind::Shield, 1);
+    until_end_of_turn(
+        &mut s,
+        sturdy,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+    );
+    for (id, damage) in [(shielded, 2), (sturdy, 3)] {
+        s.game_mut().state.permanents[id].as_mut().unwrap().damage = damage;
+    }
+    // State-based actions are checked before the next player gets priority.
+    s.pass_priority();
+
+    assert_eq!(zone_of(&s, dying), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, surviving), Some(ZoneType::Battlefield));
+    assert_eq!(counters_of(&s, sturdy, CounterKind::Shield), 1);
+}
