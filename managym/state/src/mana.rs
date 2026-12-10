@@ -923,6 +923,8 @@ pub struct ManaCost {
     #[serde(skip_serializing_if = "SpendingContext::is_resolving")]
     pub purpose: SpendingContext,
     pub cost: [u8; 7],
+    /// The total of these symbols. It is the object's mana value (CR 202.3)
+    /// only for a printed mana cost, not for an adjusted or resolving cost.
     pub mana_value: u8,
     /// Each two-color hybrid pip is paid with exactly one of its colors.
     /// Omission keeps frozen ordinary-cost manifests byte-for-byte stable.

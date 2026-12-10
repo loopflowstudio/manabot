@@ -105,7 +105,7 @@ ANSWER = re.compile(
 NUMBERED_HEADING = re.compile(r"<b>Question #[0-9]+:</b>", re.I)
 SEPARATOR = re.compile(r"<hr\b[^>]*>", re.I)
 QUIZ_CHOICES = re.compile(r"<blockquote\b[^>]*>(.*?)</blockquote>", re.I | re.S)
-RULE = r"[1-9][0-9]{2}\.[1-9][0-9]*[a-z]?"
+RULE = r"[1-9][0-9]{2}\.[1-9][0-9]*[a-z]{0,2}"
 CITE = re.compile(rf"(?<![\w.]){RULE}(?!\w|\.\d)")
 CR_ENTRY = re.compile(rf"^({RULE})(?:\. | )", re.M)
 

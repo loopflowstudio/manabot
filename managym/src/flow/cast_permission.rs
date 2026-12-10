@@ -701,11 +701,7 @@ impl Game {
                     PlayDuration::WhileControllingSource => {
                         (controller == grant.player).then_some(controller)
                     }
-                    PlayDuration::WhileSourceFunctions
-                        if self.is_phased_out(id) || self.layer_view(id).abilities_lost =>
-                    {
-                        None
-                    }
+                    PlayDuration::WhileSourceFunctions if !self.source_keeps_abilities(id) => None,
                     _ => Some(controller),
                 }
             }

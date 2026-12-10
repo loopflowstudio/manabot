@@ -139,7 +139,7 @@ def test_unmapped_shared_inputs_select_both_fallbacks(
     (
         ("README.md", ()),
         (".lf/skills/implement.md", ()),
-        ("docs/development.md", ()),
+        ("paper/draft.tex", ()),
         ("scratch/plan.md", ()),
         ("academy/ui/src/app.css", ("frontend",)),
         ("managym/perf/baseline.json", ("engine_budget",)),
@@ -1794,26 +1794,35 @@ def test_judge_qa_ledger_selects_focused_offline_checks(path, python):
 
 
 @pytest.mark.parametrize(
-    ("path", "other_tests"),
+    ("path", "other_tests", "rust_checks", "jobs"),
     [
-        ("managym/tests/fixtures/judge_qa_index.json", ()),
-        ("scripts/judge_qa_census.py", ()),
+        (
+            "managym/tests/fixtures/judge_qa_index.json",
+            (),
+            (verify_plan.CR_CITATIONS,),
+            ("rust", "python_unit"),
+        ),
+        ("scripts/judge_qa_census.py", (), (), ("python_unit",)),
         (
             "scripts/external_census.py",
             (
                 "tests/infra/test_external_census.py",
                 "tests/infra/test_rulings_census.py",
             ),
+            (),
+            ("python_unit",),
         ),
     ],
 )
-def test_judge_qa_inputs_select_the_census_without_native_build(path, other_tests):
+def test_judge_qa_inputs_select_the_census_without_native_build(
+    path, other_tests, rust_checks, jobs
+):
     plan = verify_plan.build_plan(ROOT, (path,))
     assert plan.python == tuple(
         sorted(("tests/infra/test_judge_qa_census.py", *other_tests))
     )
-    assert not plan.rust
-    assert plan.gate_jobs == {path: ("python_unit",)}
+    assert plan.rust == rust_checks
+    assert plan.gate_jobs == {path: jobs}
     assert plan.extension_command() is None
 
 
@@ -2554,6 +2563,16 @@ def test_build_managym_extension_falls_back_to_uv_extra_play(
 def test_engine_doc_selects_its_snippet_and_table_guards() -> None:
     plan = verify_plan.build_plan(ROOT, ("docs/engine.md",))
 
-    assert plan.rust == (verify_plan.ENGINE_DOC_SNIPPETS,)
+    assert set(plan.rust) == {verify_plan.ENGINE_DOC_SNIPPETS, verify_plan.CR_CITATIONS}
     assert plan.python == (verify_plan.CONTEXT_DOCS,)
+    assert plan.extension_command() is None
+
+
+@pytest.mark.parametrize("path", ("docs/development.md", "managym/README.md"))
+def test_cr_citation_docs_select_focused_rust_guard(path: str) -> None:
+    plan = verify_plan.build_plan(ROOT, (path,))
+
+    assert plan.rust == (verify_plan.CR_CITATIONS,)
+    assert plan.python == ()
+    assert plan.gate_jobs == {path: ("rust",)}
     assert plan.extension_command() is None

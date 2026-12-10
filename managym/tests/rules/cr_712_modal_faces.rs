@@ -1,4 +1,4 @@
-//! CR 712.12 — a modal double-faced card is played or cast as the face its
+//! CR 712.8b, 712.9 — a modal double-faced card is played or cast as the face its
 //! player chooses. One `(object, profile, route)` names each play: the zone
 //! and permissions open routes, and the selected face decides which route
 //! permits it. The rules fixtures `Tidal Errand // Tidal Haven` (sorcery //

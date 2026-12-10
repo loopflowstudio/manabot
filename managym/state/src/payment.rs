@@ -62,7 +62,7 @@ pub enum How {
     /// A creature that took `-1/-1` counters to pay a blight cost (CR 701.68a);
     /// one contribution per counter.
     Blighted,
-    /// A permanent exerted to pay an ability cost (CR 701.39a).
+    /// A permanent exerted to pay an ability cost (CR 701.43a).
     Exerted,
 }
 

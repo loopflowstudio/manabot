@@ -36,8 +36,10 @@ select_path() {
         select_jobs python_unit ;;
       managym/tests/fixtures/scryfall_cards/*.jsonl) select_jobs rust python_unit semantic_conformance ;;
       managym/tests/fixtures/judge_qa.jsonl) select_jobs rust python_unit ;;
-      managym/tests/fixtures/judge_qa_index.json) select_jobs python_unit ;;
+      managym/tests/fixtures/judge_qa_index.json) select_jobs rust python_unit ;;
       manabot/README.md) select_jobs integration ;;
+      # The CR citation guard reads engine docs as well as engine code.
+      managym/*README.md) select_jobs rust ;;
       content/DECKS.md|README.md|WORLDS.md|*/README.md|academy/ui/DESIGN.md) ;;
       managym/academy/packs/*) select_jobs rust integration academy_integration protocol_v1 frontend semantic_conformance clean_machine_play ;;
       managym/academy/fixtures/*|managym/academy/server.py|managym/academy/presentation.py|managym/academy/play_demo.py|managym/academy/curated_pack.py|managym/academy/villain.py|managym/academy/presets.py)
@@ -80,6 +82,7 @@ select_path() {
       website/*) select_jobs python_unit ;;
       # Its authoring snippets and tag tables are checked against the engine.
       docs/engine.md) select_jobs rust python_unit ;;
+      docs/*.md) select_jobs rust ;;
       paper/*|scratch/*|.lf/*|docs/*|*.md|LICENSE|.gitignore|.dockerignore) ;;
       *) all ;;
     esac

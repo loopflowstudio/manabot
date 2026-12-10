@@ -1,3 +1,4 @@
+mod ability_loss_readers;
 pub mod attack_targets;
 pub mod cr_101_golden_rules;
 pub mod cr_103_game_start;
@@ -31,6 +32,7 @@ mod cr_707_copying;
 pub mod cr_712_modal_faces;
 mod cr_716_adventures;
 mod cr_725_end_turn;
+mod cr_citations;
 mod cr_examples_ledger;
 pub mod decision_group;
 pub mod decklist_disclosure;

@@ -633,7 +633,7 @@ impl Projection<'_> {
                     (TokenKind::Integer as u16, power_up_activations as i32),
                 ]);
             }
-            // CR 110.5 status and CR 701/716/723 designations: sparse flags and
+            // CR 110.5 status and CR 701/717/723 designations: sparse flags and
             // numbers, so permanents differing only here never share a node.
             if perm.phased_out {
                 self.nodes[node]

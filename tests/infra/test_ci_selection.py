@@ -49,7 +49,7 @@ def selected(
 @pytest.mark.parametrize(
     ("path", "expected"),
     [
-        ("docs/design.md", set()),
+        ("docs/design.md", {"rust"}),
         ("docs/engine.md", {"rust", "python_unit"}),
         ("AGENTS.md", {"python_unit"}),
         ("CLAUDE.md", {"python_unit"}),
@@ -72,7 +72,7 @@ def selected(
         ("managym/cards/tests/cards/check_scryfall.py", {"python_unit"}),
         ("managym/tests/fixtures/scryfall_exceptions.json", {"python_unit"}),
         ("managym/tests/fixtures/judge_qa.jsonl", {"rust", "python_unit"}),
-        ("managym/tests/fixtures/judge_qa_index.json", {"python_unit"}),
+        ("managym/tests/fixtures/judge_qa_index.json", {"rust", "python_unit"}),
         ("scripts/refresh_card_fixture.py", {"python_unit"}),
         (
             "managym/tests/fixtures/scryfall_cards/msh.jsonl",
@@ -208,7 +208,7 @@ def test_renames_and_mixed_changes_select_both_consumers() -> None:
         "integration",
         "frontend",
     }
-    assert selected(["docs/notes.md", "website/app.py"]) == {"python_unit"}
+    assert selected(["docs/notes.md", "website/app.py"]) == {"rust", "python_unit"}
 
 
 def test_empty_diff_and_manual_dispatch_run_all_jobs() -> None:

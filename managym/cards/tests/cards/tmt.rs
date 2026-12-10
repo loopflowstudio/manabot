@@ -4452,7 +4452,7 @@ fn omni_cheese_pizza_draws_then_sacrifices_for_mana() {
     assert_eq!(s.game().state.players[0].mana_pool.total(), pool);
 }
 
-/// CR 716.2: a Class levels up one level at a time as a sorcery, and its
+/// CR 717.2a: a Class levels up one level at a time as a sorcery, and its
 /// level-3 trigger tutors a card then discards one at random.
 #[test]
 fn cool_but_rude_levels_up_and_tutors_at_level_three() {
@@ -4472,7 +4472,7 @@ fn class_level(s: &Scenario, class: PermanentId) -> u8 {
     s.game().class_level(card_of(s, class))
 }
 
-/// CR 716.2a: level up is a sorcery-speed ability, and the next level's
+/// CR 717.2a: level up is a sorcery-speed ability, and the next level's
 /// ability is the only one offered.
 #[test]
 fn class_level_up_is_sorcery_speed() {
@@ -4486,7 +4486,7 @@ fn class_level_up_is_sorcery_speed() {
     assert!(!crate::support::inspect::can_activate(&s, class));
 }
 
-/// CR 716.2: the level-up ability uses the stack, each Class permanent tracks
+/// CR 717.2a: the level-up ability uses the stack, each Class permanent tracks
 /// its own level, and no level ability is offered once the Class is at level 3.
 #[test]
 fn class_levels_use_the_stack_and_track_each_permanent() {

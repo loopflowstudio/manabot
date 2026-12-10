@@ -4369,7 +4369,7 @@ fn jailer_killed_in_response_exiles_nothing() {
     assert_eq!(
         zone_of(&s, ogre_card),
         Some(ZoneType::Battlefield),
-        "nothing is exiled when the Jailer left first (CR 603.6e)"
+        "nothing is exiled when the Jailer left first (CR 610.3a)"
     );
     assert!(s.game().state.exile_links.is_empty());
 }
@@ -17302,7 +17302,7 @@ fn boiling_rock_rioter_pays_for_the_only_eligible_ally_with_firebending() {
 }
 
 // ---------------------------------------------------------------------------
-// T6: Sagas (CR 714) and transforming double-faced cards (CR 712).
+// T6: Sagas (CR 715) and transforming double-faced cards (CR 712).
 
 /// Reach player 0's next precombat main phase, where the lore counter goes on.
 fn next_main_phase(s: &mut Scenario) {
@@ -17389,7 +17389,7 @@ fn leaves_from_the_vine_reads_one_chapter_per_lore_counter_then_is_sacrificed() 
     assert_eq!(
         s.game().state.turn.history[0].permanents_sacrificed,
         1,
-        "CR 714.4 sacrifices it"
+        "CR 715.4 sacrifices it"
     );
 }
 
@@ -17480,7 +17480,7 @@ fn leaves_from_the_vine_draws_on_its_last_chapter_with_a_creature_card_in_the_gr
 }
 
 /// The Saga stays until its last chapter ability has left the stack
-/// (CR 714.4), even when a fourth lore counter arrives meanwhile.
+/// (CR 715.4), even when a fourth lore counter arrives meanwhile.
 #[test]
 fn the_cave_of_two_lovers_is_sacrificed_only_after_its_final_chapter_resolves() {
     let mut s = five_color_setup(&["The Cave of Two Lovers", "Mountain"]);
@@ -17598,7 +17598,7 @@ fn the_legend_of_kuruk_returns_transformed_as_avatar_kuruk() {
         "the creature is not sacrificed"
     );
 
-    // Leaving the battlefield turns it front face up (CR 712.8a).
+    // Leaving the battlefield turns it front face up (CR 712.6a).
     let kuruk_card = move_card(&mut s, kuruk_card, ZoneType::Hand);
     assert!(!s.game().state[kuruk_card].is_transformed());
     assert_eq!(s.game().state[kuruk_card].name, "The Legend of Kuruk");
@@ -18981,7 +18981,7 @@ fn koh_the_face_stealer_spends_earth_kingdom_generals_allowance_per_grant() {
     assert_eq!(observed(&s, koh).once_each_turn_used, 1);
 
     put_counter(&mut s);
-    // Only Seismic Sense remains. The spent grant no longer triggers (CR 603.2i).
+    // Only Seismic Sense remains. The spent grant no longer triggers (CR 603.2h).
     assert!(matches!(
         s.game().state.stack_objects.as_slice(),
         [StackObject::Spell(_)]
@@ -21798,7 +21798,7 @@ fn beneath_a_waterbend_payment_mana_sources_cannot_also_contribute_a_tap() {
     );
 }
 
-// Release notes: tla/exhaust #3 (CR 602.2i, 603.3)
+// Release notes: tla/exhaust #3 (CR 602.2b, 603.3)
 #[test]
 fn hog_monkey_activation_trigger_goes_above_the_exhaust_ability() {
     use managym::state::{
