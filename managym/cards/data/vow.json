@@ -11066,7 +11066,7 @@
               "effect": "If",
               "condition": {
                 "if": "Compare",
-                "left": {"value": "Player", "who": "You", "quantity": "CreaturesAttackedThisTurn"},
+                "left": {"value": "AttackedThisTurn"},
                 "op": "Ge",
                 "right": 2
               },

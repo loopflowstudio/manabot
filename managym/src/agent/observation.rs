@@ -723,7 +723,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 90] = [
+pub const MODIFICATION_NAMES: [&str; 88] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -757,7 +757,6 @@ pub const MODIFICATION_NAMES: [&str; 90] = [
     "NextCreatureCastFlash",
     "Skip",
     "LifeTotalCantChange",
-    "ProtectionFromEverything",
     "Control",
     "HasAbilitiesOfSource",
     "Saddled",
@@ -777,7 +776,6 @@ pub const MODIFICATION_NAMES: [&str; 90] = [
     "CantCast",
     "EntersWithCounters",
     "CantActivatePowerUp",
-    "ProtectionFromOpponents",
     "LoseLandTypes",
     "CantBecomeUntapped",
     Restriction::CantActivateNonmanaAbilities.name(),
@@ -828,6 +826,16 @@ impl ContinuousEffectData {
             (&effect.modification, effect.affected)
         {
             data.description = Some(format!("{action:?} does not apply to this permanent"));
+        }
+        // A player's granted static is described by its holder, not as a
+        // permanent's ("This").
+        if matches!(effect.affected, Affected::Player(_))
+            && matches!(effect.modification, Modification::GrantStatic(_))
+        {
+            data.describe_program(
+                &effect.modification,
+                &crate::state::ability::ObjectSelector::you(),
+            );
         }
         if matches!(effect.affected, Affected::NextSpell(_)) {
             let selector = crate::state::ability::ObjectSelector::NextSpellYouCast;
@@ -998,8 +1006,6 @@ impl ContinuousEffectData {
             | Modification::CantLoseAndOpponentsCantWin
             | Modification::CantActivatePowerUp
             | Modification::Hexproof
-            | Modification::ProtectionFromEverything
-            | Modification::ProtectionFromOpponents
             | Modification::Control
             | Modification::HasAbilitiesOfSource
             | Modification::DamageCantBePrevented(_)

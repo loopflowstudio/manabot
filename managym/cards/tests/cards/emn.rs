@@ -1,10 +1,11 @@
 //! Tests for cards filed in `src/emn.rs`, in card order.
 
 use crate::support::{
-    game::{clear_summoning_sickness, five_color_setup},
+    game::{clear_summoning_sickness, five_color_setup, protection},
     inspect::observed,
     play::{cast, settle, target_opponent},
 };
+use managym::state::card::SourceQuality;
 use managym::state::{card::CardType, game_object::Target};
 
 #[test]
@@ -475,7 +476,7 @@ fn harmless_offering_requires_both_targets_to_remain_legal() {
         play::spend_colorless,
     };
     use managym::state::{
-        effect::{Affected, EffectDuration, Modification},
+        effect::{Affected, EffectDuration},
         game_object::PlayerId,
         zone::ZoneType,
     };
@@ -503,7 +504,7 @@ fn harmless_offering_requires_both_targets_to_remain_legal() {
         None,
         PlayerId(1),
         [Affected::Player(PlayerId(1))],
-        Modification::ProtectionFromEverything,
+        protection(SourceQuality::Everything),
         EffectDuration::EndOfTurn,
     );
     settle(&mut protected);

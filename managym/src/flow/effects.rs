@@ -17,7 +17,7 @@
 
 use crate::{
     experience::PresentationRule,
-    flow::game::Game,
+    flow::{game::Game, resolution::TargetingSource},
     state::{
         ability::DamageKind,
         card::{
@@ -115,7 +115,7 @@ impl Game {
         let keeps_player_source = matches!(
             modification,
             Modification::Replacement(_) | Modification::GrantStatic(_)
-        ) || modification.is_player_protection();
+        );
         self.push_effects(affected.into_iter().map(|affected| {
             if let Affected::Object(object) = affected {
                 if pt_delta.is_some() {
@@ -484,15 +484,11 @@ impl Game {
             .any(|effect| effect.modification == Modification::LifeTotalCantChange)
     }
 
-    /// Whether `player` is protected from a source `source_controller`
-    /// controls (CR 702.16j-k): from everything, or from their opponents.
-    pub(crate) fn player_protected_from(
-        &self,
-        player: PlayerId,
-        source_controller: Option<PlayerId>,
-    ) -> bool {
-        let protects = |modification: &Modification| {
-            modification.protects_player_from(player, source_controller)
+    /// Whether `player` has protection from `source` (CR 702.16b, 702.16j-k).
+    pub(crate) fn player_protected_from(&self, player: PlayerId, source: &TargetingSource) -> bool {
+        let protects = |modification: &Modification| match modification {
+            Modification::GrantStatic(ability) => source.is_warded_off_by(ability, player),
+            _ => false,
         };
         self.player_effects(player)
             .any(|effect| protects(&effect.modification))

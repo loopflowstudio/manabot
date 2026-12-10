@@ -804,7 +804,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             FirstCoinFlipWins, ReuseExhaustOnceEachTurn, ExtraPowerUpActivation,
             SeesOpponentsHands, PayLifeForMana,
             CantLoseAndOpponentsCantWin,
-            ProtectionFromEverything, ProtectionFromOpponents, LoseLandTypes, Hexproof, Control,
+            LoseLandTypes, Hexproof, Control,
             HasAbilitiesOfSource, AllCreatureTypes,
     );
     use crate::state::card::TokenReplacement;
