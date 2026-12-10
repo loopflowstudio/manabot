@@ -32,8 +32,8 @@ class AdmittedRollout(AdmittedRows):
 
     Bootstrap reads admit one execution chunk at a time. `admit_rows` admits the learner
     rows an update will train, in chunks of at most one minibatch of rows so
-    host memory stays bounded (model forwards may split these further); rows filtered out never enter a model and are not
-    admitted. Minibatches then re-read admitted rows from the unchanged batch
+    host memory stays bounded (model forwards may split these further); rows
+    filtered out never enter a model and are not admitted. Minibatches then re-read admitted rows from the unchanged batch
     without checks, so epochs add no admission work. Any model with the
     admitting configuration (a target or bootstrap copy) reads them. The batch
     must not change afterwards.

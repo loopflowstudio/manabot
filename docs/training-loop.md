@@ -80,34 +80,19 @@ Torch primitives and how MLX Metal evaluation shares the checkpoint container.
 
 ### Execution budgets and micro-batching
 
-`Learner` separates the optimizer's logical minibatch size (`minibatch_rows`)
-from per-forward execution limits:
+`Learner` separates the optimizer's logical minibatch (`minibatch_rows`) from
+what one forward pass may hold. `execution_rows` limits rows and defaults to
+`None` (no limit); `execution_nodes` (`32_768`) and `execution_edges`
+(`131_072`) limit Scene graph size. None of them changes `learner_digest` or
+checkpoint compatibility.
 
-```python
-from manabot.backends.torch.learner import Learner
-from manabot.training.learning import DampedPolicyLearning
-from manabot.training.updates.damped_policy import update_damped_iteration
-
-# Default Scene graph caps are 32,768 nodes and 131,072 edges; tighten as needed.
-learner = Learner(
-    scene_policy,
-    "cuda",
-    minibatch_rows=256,
-    precision="bf16",
-    execution_nodes=16_384,
-    execution_edges=65_536,
-)
-learning = DampedPolicyLearning(gradient="damped_policy", minibatch_rows=256)
-diagnostics = update_damped_iteration(learner, batch, learning, iteration=1)
-# diagnostics["optimizer_steps"] counts logical 256-row minibatches: Adam still
-# takes one step per logical minibatch even when huge boards split into chunks.
-```
-
-`execution_rows` and `bootstrap_rows` default to `None` (run each group whole),
-while `execution_nodes` (`32_768`) and `execution_edges` (`131_072`) are
-positive integers that bound Scene graph activations per forward pass; passing
-any limit below `1` raises `ValueError`. None of these execution limits change
-`learner_digest` or checkpoint compatibility.
+`update_damped_iteration` splits each logical minibatch greedily into contiguous
+chunks within all three limits. A row over a graph limit runs alone rather than
+being dropped. Each chunk backpropagates its row-weighted share of the actor and
+critic objectives, and Adam clips and steps once per logical minibatch. Epochs
+reuse the same chunks. A nonfinite loss or gradient in any chunk clears the
+accumulated gradients and raises `NumericalError` without stepping Adam.
+`update_iteration` (PPO) chunks by `execution_rows` only.
 
 Peak CUDA allocation under the default graph caps, replaying 256-row minibatches
 of about 266k nodes and 800k edges with SwiGLU and BF16 (RTX PRO 6000,
@@ -121,21 +106,6 @@ of about 266k nodes and 800k edges with SwiGLU and BF16 (RTX PRO 6000,
 
 The caps bound each learner separately, so learners packed on one GPU can each
 reach these peaks.
-
-In `update_damped_iteration`, each logical minibatch is partitioned greedily
-into contiguous micro-batch spans: a span closes before the next row would
-exceed `execution_rows`, `execution_nodes`, or `execution_edges`, and always
-takes at least one row so an oversized decision still trains alone rather than
-dropping data. When a logical minibatch fits within budget, it runs in one
-forward and backward pass without accumulation overhead; when it splits, each
-span backpropagates its exact row-weighted contribution to the logical actor
-and critic objectives, and Adam clips and steps once at the logical minibatch
-boundary. Multi-epoch updates reuse the same spans across epochs, and a
-nonfinite loss or gradient on any span clears accumulated gradients and raises
-`NumericalError` without stepping Adam.
-
-Non-Scene updates ignore `execution_nodes` and `execution_edges`.
-`update_iteration` (PPO) chunks by `execution_rows` only.
 
 ## The player's pieces
 

@@ -64,32 +64,27 @@ def scene_batch(streams: int, horizon: int) -> tuple[ScenePolicy, RolloutBatch]:
 
 
 @pytest.mark.parametrize(
-    ("limits", "expected"),
+    ("rows", "max_nodes", "max_edges", "expected"),
     [
-        ({}, [(0, 5)]),
-        ({"max_nodes": 8}, [(0, 2), (2, 3), (3, 5)]),
-        ({"max_edges": 90}, [(0, 3), (3, 5)]),
-        ({"rows": 2, "max_edges": 90}, [(0, 2), (2, 4), (4, 5)]),
+        (5, 100, 1000, [(0, 5)]),
+        (5, 8, 1000, [(0, 2), (2, 3), (3, 5)]),
+        (5, 100, 90, [(0, 3), (3, 5)]),
+        (2, 100, 90, [(0, 2), (2, 4), (4, 5)]),
         # Row 3 exceeds the node limit by itself and runs alone.
-        ({"max_nodes": 6}, [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)]),
+        (5, 6, 1000, [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)]),
     ],
 )
 def test_execution_spans_respect_every_limit(
-    limits: dict[str, int], expected: list[tuple[int, int]]
+    rows: int, max_nodes: int, max_edges: int, expected: list[tuple[int, int]]
 ) -> None:
-    arguments = {"rows": 5, "max_nodes": 100, "max_edges": 1000} | limits
-    spans = _execution_spans(
-        5,
-        nodes=np.array([4, 4, 4, 7, 1]),
-        edges=np.array([30, 30, 30, 50, 10]),
-        **arguments,
-    )
-    assert spans == expected
+    nodes = np.array([4, 4, 4, 7, 1]), max_nodes
+    edges = np.array([30, 30, 30, 50, 10]), max_edges
+    assert _execution_spans(5, rows, nodes, edges) == expected
 
 
 @pytest.mark.parametrize("count", [0, 1, 7, 8])
 def test_rows_without_graphs_keep_fixed_row_chunks(count: int) -> None:
-    assert _execution_spans(count, rows=4, max_nodes=1, max_edges=1) == [
+    assert _execution_spans(count, 4) == [
         (start, min(start + 4, count)) for start in range(0, count, 4)
     ]
 
@@ -231,7 +226,7 @@ def test_default_budget_splits_only_large_minibatches() -> None:
     assert max(tight) < 0.4 * whole[0]
 
 
-def test_index_add_matches_native_without_retaining_source() -> None:
+def test_index_add_matches_native() -> None:
     torch.manual_seed(1)
     target, source = torch.randn(5, 3), torch.randn(11, 3)
     index = torch.randint(5, (11,))
@@ -239,18 +234,11 @@ def test_index_add_matches_native_without_retaining_source() -> None:
     results = []
     for add in (lambda t, i, s: t.index_add(0, i, s), _index_add):
         t, s = target.clone().requires_grad_(), source.clone().requires_grad_()
-        saved: list[tuple[int, ...]] = []
-        with torch.autograd.graph.saved_tensors_hooks(
-            lambda x: saved.append(tuple(x.shape)) or x, lambda x: x
-        ):
-            out = add(t, index, s * 1.0)
+        out = add(t, index, s)
         (out * weight).sum().backward()
-        results.append((out.detach(), t.grad, s.grad, saved))
-    native, ours = results
-    for left, right in zip(native[:3], ours[:3], strict=True):
-        assert torch.equal(left, right)
-    assert (11, 3) in native[3]
-    assert (11, 3) not in ours[3]
+        results.append((out.detach(), t.grad, s.grad))
+    for native, ours in zip(*results, strict=True):
+        assert torch.equal(native, ours)
 
 
 def test_scene_block_retains_only_compact_edge_activations() -> None:

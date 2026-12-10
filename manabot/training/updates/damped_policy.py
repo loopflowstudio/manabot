@@ -156,37 +156,24 @@ def _teacher_targets(
 
 
 def _execution_spans(
-    count: int,
-    *,
-    rows: int,
-    nodes: np.ndarray | None = None,
-    edges: np.ndarray | None = None,
-    max_nodes: int,
-    max_edges: int,
+    count: int, rows: int, *budgets: tuple[np.ndarray, int]
 ) -> list[tuple[int, int]]:
-    """Greedy contiguous [start, stop) chunks of `count` rows within every limit.
+    """Greedy contiguous [start, stop) chunks of at most `rows` of `count` rows.
 
-    `nodes` and `edges` are per-row graph sizes, both absent for rows without a
-    graph. A chunk always takes one row, so an oversized row runs alone.
+    Each budget is (per-row sizes, limit per chunk). A chunk always takes one
+    row, so an oversized row runs alone.
     """
-    if nodes is None or edges is None:
-        return [(start, min(start + rows, count)) for start in range(0, count, rows)]
+    totals = [(np.cumsum(np.r_[0, sizes]), limit) for sizes, limit in budgets]
     spans: list[tuple[int, int]] = []
-    start, node_total, edge_total = 0, 0, 0
-    for index, (node_count, edge_count) in enumerate(
-        zip(nodes.tolist(), edges.tolist(), strict=True)
-    ):
-        if index > start and (
-            index - start >= rows
-            or node_total + node_count > max_nodes
-            or edge_total + edge_count > max_edges
-        ):
-            spans.append((start, index))
-            start, node_total, edge_total = index, 0, 0
-        node_total += node_count
-        edge_total += edge_count
-    if count:
-        spans.append((start, count))
+    start = 0
+    while start < count:
+        stop = min(start + rows, count)
+        for total, limit in totals:
+            fits = np.searchsorted(total, total[start] + limit, side="right") - 1
+            stop = min(stop, int(fits))
+        stop = max(stop, start + 1)
+        spans.append((start, stop))
+        start = stop
     return spans
 
 
@@ -361,8 +348,14 @@ def update_damped_iteration(
         {} if teacher_admitted is not None and learning.epochs > 1 else None
     )
     graphs = batch.observation_selection
-    if not isinstance(graphs, SceneRows):
-        graphs = None
+    graph_budgets = (
+        (
+            (graphs.node_counts, learner.execution_nodes),
+            (graphs.edge_counts, learner.execution_edges),
+        )
+        if isinstance(graphs, SceneRows)
+        else ()
+    )
     with track("Minibatches"):
         chunk_rows = min(width, learner.execution_rows or width)
         admitted.admit_rows(training_rows, chunk_rows)
@@ -387,11 +380,8 @@ def update_damped_iteration(
         batch_spans = [
             _execution_spans(
                 len(rows),
-                rows=learner.execution_rows or len(rows),
-                nodes=None if graphs is None else graphs.node_counts[rows],
-                edges=None if graphs is None else graphs.edge_counts[rows],
-                max_nodes=learner.execution_nodes,
-                max_edges=learner.execution_edges,
+                learner.execution_rows or len(rows),
+                *((sizes[rows], limit) for sizes, limit in graph_budgets),
             )
             for rows in batches
         ]
