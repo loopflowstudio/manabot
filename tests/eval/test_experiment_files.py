@@ -60,6 +60,7 @@ from experiments import (
     mana_taps,
     opponent_memory,
     seat_comparison,
+    small_exit,
     tla_aligned_bf16,
     tla_compile,
     tla_fdn_epoch_bracket,
@@ -261,6 +262,7 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         ),
     ),
     (mana_taps, (), {"mana-taps-w64-off": 3, "mana-taps-w64-usable": 3}),
+    (small_exit, (), {"anchor-u400": 2}),
 ]
 
 
@@ -324,6 +326,7 @@ def test_current_experiment_files_match_inventory() -> None:
         "search_u1868_meta",
         "search_world_sampling",
         "seat_comparison",
+        "small_exit",
         "state_reinjection",
         "tla_aligned_bf16",
         "tla_compile",

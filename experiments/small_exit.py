@@ -1,0 +1,778 @@
+"""Small-model Scene ExIt vs pure-RL on closed-deck TLA trophy self-play.
+
+Design and run a four-stage trial on a compact `w160l8-p4` RMSNorm+SwiGLU
+Transformer Scene policy (5.78M params, 5x32 BF16-aligned heads, `ema=0.99`
+with warmup):
+
+1. `anchor`: Train two independent warm `u400` anchors (`81001`, `81002`)
+   packed on one RunPod L40S, exporting raw, EMA, and learner milestones.
+2. `probe`: Measure throughput (labels/s, updates/hr, phase breakdown, RSS,
+   VRAM, GPU util) and compare `rp-l40s-s6` vs `rp-pro6000-s8` across stream
+   counts (`64/128/192/256`) and rollout mana (`auto` vs `manual`).
+3. `train`: Run 6 active hours of matched equal-wall-time and equal-dollar
+   training across 3 arms (`pure-rl`, `exit-hybrid`, `exit-pure`) x 2 seeds
+   packed onto one GPU, saving hourly active-time milestones (`1h..6h`).
+4. `evaluate`: Score `0h..6h` curves vs `native-v4` and `2h/4h/6h` direct
+   head-to-head on held-out closed-deck TLA deals (64 deals/pair; 128 deals
+   at the 6h endpoint).
+
+Execution of Stages 2-3 requires sibling task `15c5b2` (Scene search parity)
+and the ExIt throughput prerequisites from `04d456` (persistent rollout
+`VectorEnv`, Rust parallel determinization, `rollout_mana_payment="auto"`,
+`checkpoint_every_seconds`) to land on `main` first.
+
+    uv run etude check experiments/small_exit.py
+    uv run etude check experiments/small_exit.py --stage probe --fixture
+    uv run etude check experiments/small_exit.py --stage train --fixture
+"""
+
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Literal, get_args
+
+from etude import Resources
+from etude.checkpoints import CheckpointRef
+from etude.eval.records import (
+    Benchmark,
+    CheckpointPlayer,
+    Code,
+    Environment,
+    Line,
+    Seating,
+)
+from etude.jobs import EvalJob, ExperimentState, TrainingJob
+from etude.records import ArtifactRef
+from etude.report import Curve, Matches, Report, Score, Series, markdown_file
+from etude.spec import Input, Variable
+from etude.train.tracking import track
+from pydantic import Field
+
+from manabot.eval import tla_trophy_deals
+from manabot.eval.card_metrics import CARD_ROLLUPS
+from manabot.eval.tla_control import DEFAULT_EVAL_RESOURCES
+from manabot.experiment.setup import machine_setup
+from manabot.infra.config import validate_training_head_width
+from manabot.recipes import tla_trophy
+from manabot.recipes.builders import gray_ogre_self_play
+from manabot.scene.config import SceneConfig
+from manabot.sim.heuristic import HEURISTIC_VERSION
+from manabot.training.learning import DampedPolicyLearning
+from manabot.training.loops.search_exit import SearchExit, SearchTeacher, search_exit
+from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
+from manabot.training.panels import ML, PERF
+from manabot.training.state.game_errors import GameErrorPolicy
+from manabot.training.updates.search_target import SearchTargetLearning
+
+Stage = Literal["anchor", "probe", "train", "evaluate"]
+Arm = Literal["pure-rl", "exit-pure", "exit-hybrid"]
+ARMS: tuple[Arm, ...] = get_args(Arm)
+SEEDS: tuple[int, ...] = (81001, 81002)
+PROBE_SEED = 81001
+
+# Compact BF16-eligible Scene architecture: 5.78M params (4.9x smaller than
+# v11-w384l8), sitting right at BF16_MIN_HIDDEN_DIM=160 with 5x32 FlashAttention
+# heads, RoPE, card_frames=False, and RMSNorm + SwiGLU.
+MODEL = SceneConfig(
+    width=160,
+    heads=5,
+    depth=8,
+    encoder="transformer",
+    card_frames=False,
+    program_depth=4,
+    mlp_mult=4,
+    backbone="rmsnorm_swiglu",
+)
+validate_training_head_width(MODEL.width, MODEL.heads)
+
+ANCHOR_UPDATE = 400
+ANCHOR_CHECKPOINT_EVERY = 200
+HOUR = 3600
+ACTIVE_HOURS = 6
+ACTIVE_SECONDS = ACTIVE_HOURS * HOUR
+
+# Locked ExIt teacher carried forward from #913 / 04d456: flat_mirror with
+# end-of-turn horizon (48-ply cap), 16 CRN worlds/offer, acting beta=0.05,
+# alpha=0.02, prior_floor=0.01, committed mana-payment gate, and auto rollout mana.
+TEACHER = SearchTeacher(
+    worlds=16,
+    depth=48,
+    turn_horizon=1,
+    gate="no_mana_payment",
+    alpha=0.02,
+    beta=0.05,
+    prior_floor=0.01,
+)
+DEFAULT_SEARCH_PROBABILITY = 0.50
+DEFAULT_SEARCH_STREAMS = 128
+DEFAULT_FORWARD_ROWS = 1024
+DEFAULT_BATCH_ROOTS = 2048
+DEFAULT_TARGET_BETA = 0.10
+DEFAULT_ROLLOUT_MANA_PAYMENT: Literal["auto", "manual"] = "auto"
+
+# Stage 1 (anchor): 2 seeds packed on 1 rp-l40s-s6 ($1.09/hr), dollar-only cap
+# so Etude pools 2 x $1.80 = $3.60 (~3.3h shared wall window for ~2.2h active).
+ANCHOR_RESOURCES = Resources(vram_gb=8, ram_gb=12, vcpus=6)
+ANCHOR_MAX_USD = Decimal("1.80")
+
+# Stage 2 (probe): exclusive host timing probe (~15-25 min actual; 2h min window).
+PROBE_MAX_HOURS = 2.0
+PROBE_L40S_MAX_USD = Decimal("2.45")
+PROBE_BLACKWELL_MAX_USD = Decimal("5.60")
+
+# Stage 3 (train): Plan A packs all 6 runs (2 seeds x 3 arms) onto 1 rp-l40s-s6
+# ($1.09/hr): 6 x $1.30 = $7.80 pooled (~7.15h shared wall window for 6.0h active).
+# Switch to Plan B (2 x rp-l40s-s6, 3 arms/pod, 4 vCPUs/arm, $2.50/run) or
+# Plan C (1 x rp-pro6000-s8, 6 arms/pod, 9 GiB RAM/arm) if Stage 2 telemetry
+# warrants more vCPUs or RAM per arm.
+TRAIN_RESOURCES_PLAN_A = Resources(vram_gb=6, ram_gb=7, vcpus=2)
+TRAIN_MAX_USD_PLAN_A = Decimal("1.30")
+TRAIN_RESOURCES_PLAN_B = Resources(vram_gb=12, ram_gb=14, vcpus=4)
+TRAIN_MAX_USD_PLAN_B = Decimal("2.50")
+
+# Stage 4 (evaluate): closed-deck TLA trophy deals in BF16.
+CURVE_DEALS = range(64)
+ENDPOINT_DEALS = range(128)
+H2H_HOURS = (2, 4, 6)
+EVAL_SHARD_USD = Decimal("0.20")
+
+
+@dataclass(frozen=True)
+class ProbeCell:
+    kind: Literal["pure-rl", "exit-pure"]
+    search_streams: int
+    forward_rows: int
+    rollout_mana_payment: Literal["auto", "manual"]
+
+
+PROBE_CELLS: tuple[ProbeCell, ...] = (
+    ProbeCell("pure-rl", 256, 512, "manual"),
+    ProbeCell("exit-pure", 64, 512, "auto"),
+    ProbeCell("exit-pure", 128, 1024, "auto"),
+    ProbeCell("exit-pure", 192, 1024, "auto"),
+    ProbeCell("exit-pure", 256, 2048, "auto"),
+    ProbeCell("exit-pure", 128, 1024, "manual"),
+)
+
+
+def anchor_ref(seed: int, sha256: str, size_bytes: int) -> CheckpointRef:
+    name = f"out/policies/{ANCHOR_UPDATE:08d}-raw.safetensors"
+    return CheckpointRef(
+        experiment="small_exit",
+        job="anchor-u400",
+        seed=seed,
+        name=name,
+        at={"updates": ANCHOR_UPDATE},
+        artifact=ArtifactRef(
+            uri=f"r2://manabot/jobs/small_exit/anchor-u400@{seed}/{name}",
+            sha256=sha256,
+            size_bytes=size_bytes,
+        ),
+    )
+
+
+# Populate after Stage 1 (`--stage anchor`) delivers both u400 raw milestones:
+#   ANCHORS = {
+#       81001: anchor_ref(81001, "<sha256>", <size_bytes>),
+#       81002: anchor_ref(81002, "<sha256>", <size_bytes>),
+#   }
+ANCHORS: dict[int, CheckpointRef] = {}
+
+
+def anchor_input(seed: int) -> Input:
+    if seed not in ANCHORS:
+        raise ValueError(
+            f"Stage 1 u400 anchor for seed {seed} is not pinned in ANCHORS yet. "
+            "Run `--stage anchor` first and record its delivered SHA-256 and byte size."
+        )
+    ref = ANCHORS[seed]
+    artifact = ref.artifact
+    assert artifact.sha256 is not None and artifact.size_bytes is not None
+    return Input(
+        name="anchor.safetensors",
+        key=f"sha256/{artifact.sha256}",
+        sha256=artifact.sha256,
+        size_bytes=artifact.size_bytes,
+        uri=artifact.uri,
+    )
+
+
+class Config(tla_trophy.Config):
+    stage: Literal["anchor", "probe", "train"] = "anchor"
+    arm: Arm = "pure-rl"
+    fixture: bool = False
+    scene: SceneConfig = MODEL
+    # Combat edits require legacy v11 observation columns; keep disabled for Scene.
+    combat_probe_every: int = 0
+    updates: int = Field(default=ANCHOR_UPDATE, ge=1)
+    checkpoint_every: int = Field(default=ANCHOR_CHECKPOINT_EVERY, ge=1)
+    checkpoint_every_seconds: float | None = Field(default=None, gt=0)
+    max_training_seconds: float | None = Field(
+        default=None, gt=0, allow_inf_nan=False
+    )
+    teacher: SearchTeacher = TEACHER
+    rollout_mana_payment: Literal["auto", "manual"] = DEFAULT_ROLLOUT_MANA_PAYMENT
+    search_probability: float = Field(default=DEFAULT_SEARCH_PROBABILITY, gt=0, le=1)
+    search_streams: int = Field(default=DEFAULT_SEARCH_STREAMS, ge=1)
+    forward_rows: int = Field(default=DEFAULT_FORWARD_ROWS, ge=1)
+    batch_roots: int = Field(default=DEFAULT_BATCH_ROOTS, ge=1)
+    target_beta: float = Field(default=DEFAULT_TARGET_BETA, gt=0, allow_inf_nan=False)
+    hybrid_rl_steps: int = Field(default=1, ge=1)
+
+
+def _fork_rates(base: SelfPlay) -> tuple[float, float]:
+    """Hold the parent's standing LR and tau at ANCHOR_UPDATE + 1 across all arms."""
+    learning = base.learning
+    assert isinstance(learning, DampedPolicyLearning)
+    return learning.rates(ANCHOR_UPDATE + 1)
+
+
+def settings(config: Config) -> SelfPlay:
+    if config.fixture:
+        base = gray_ogre_self_play(horizon=2)
+        assert base.match is not None
+        return base.model_copy(
+            update={
+                "model": None,
+                "scene": SceneConfig(
+                    width=32,
+                    heads=2,
+                    depth=2,
+                    encoder="transformer",
+                    card_frames=False,
+                    program_depth=2,
+                    mlp_mult=2,
+                    backbone="rmsnorm_swiglu",
+                ),
+                "match": base.match.model_copy(update={"decklists": "closed"}),
+                "learning": DampedPolicyLearning(
+                    gradient="damped_policy",
+                    minibatch_rows=4,
+                    learning_rate_min=1e-4,
+                    learning_rate_max=1e-4,
+                    tau_scale=0.01,
+                    tau_power=0.0,
+                ),
+                "transitions": 1,
+                "streams": config.streams,
+                "workers": config.workers,
+                "threads": config.threads,
+                "checkpoint_every": config.checkpoint_every,
+                "checkpoint_weights": "raw",
+                "checkpoint_learner": config.stage == "anchor",
+                "game_errors": GameErrorPolicy(recover_capacity=True),
+                "run_settings": config.run_settings,
+            }
+        )
+
+    base = tla_trophy.settings(config, scene=config.scene)
+    if config.stage == "anchor":
+        # Full standing tla-v3 schedule (4,000-step IterationSchedule, ema=0.99
+        # with warmup). Export learner milestones so raw, EMA, and Adam are archived.
+        return base.model_copy(
+            update={
+                "checkpoint_weights": "raw",
+                "checkpoint_learner": True,
+            }
+        )
+
+    # Stage 2/3 arms fork from the u400 raw milestone with fresh Adam, 5-step LR
+    # warmup, and constant standing u400 rate (lr=1.0e-4, tau=0.01259) so pure-RL
+    # keeps its natural mid-ramp speed and all arms share identical optimizer setup.
+    parent_lr, parent_tau = _fork_rates(base)
+    learning = base.learning
+    assert isinstance(learning, DampedPolicyLearning)
+    return base.model_copy(
+        update={
+            "learning": learning.model_copy(
+                update={
+                    "iteration_schedule": None,
+                    "learning_rate_min": parent_lr,
+                    "learning_rate_max": parent_lr,
+                    "warmup_updates": 5,
+                    "tau_scale": parent_tau,
+                    "tau_power": 0.0,
+                }
+            ),
+            "checkpoint_every": config.checkpoint_every,
+            "checkpoint_weights": "raw",
+            # Keep learner milestone on pure-rl so its 6h endpoint (~u1200-1600)
+            # doubles as a free mature Scene anchor for optional follow-up cohorts.
+            "checkpoint_learner": config.arm == "pure-rl",
+        }
+    )
+
+
+def _require_scene_exit_prerequisites() -> None:
+    """Fail fast with an actionable message if called before 15c5b2 + 04d456 land."""
+    missing = []
+    if "rollout_mana_payment" not in SearchTeacher.model_fields:
+        missing.append("SearchTeacher.rollout_mana_payment (04d456 throughput PR)")
+    if "forward_rows" not in SearchExit.model_fields:
+        missing.append("SearchExit.forward_rows (04d456 throughput PR)")
+    if "checkpoint_every_seconds" not in SelfPlay.model_fields:
+        missing.append("SelfPlay.checkpoint_every_seconds (04d456 throughput PR)")
+    if missing:
+        raise NotImplementedError(
+            "Scene ExIt execution waits for sibling task 15c5b2 (Scene search parity) "
+            "and the ExIt throughput prerequisites: " + ", ".join(missing)
+        )
+
+
+def train(config: Config) -> None:
+    from manabot.backends.torch.runtime import admit_execution
+
+    admit_execution(config.device)
+    if config.stage == "anchor":
+        with track(clocks=CLOCKS, config=config, strict=True) as run:
+            self_play(settings(config), run, updates=config.updates)
+        return
+
+    if config.stage == "probe" or config.arm != "pure-rl":
+        _require_scene_exit_prerequisites()
+
+    with track(clocks=CLOCKS, config=config, strict=True) as run:
+        base = settings(config)
+        if not config.fixture:
+            base = base.model_copy(update={"pretrained": run.input("anchor.safetensors")})
+        if (
+            config.checkpoint_every_seconds is not None
+            and "checkpoint_every_seconds" in SelfPlay.model_fields
+        ):
+            base = base.model_copy(
+                update={"checkpoint_every_seconds": config.checkpoint_every_seconds}
+            )
+        time_cap = config.max_training_seconds
+        if config.arm == "pure-rl":
+            self_play(base, run, updates=config.updates, max_training_seconds=time_cap)
+        else:
+            teacher = config.teacher.model_copy(
+                update={"rollout_mana_payment": config.rollout_mana_payment}
+            )
+            parent_tau = base.learning.tau_scale
+            assert isinstance(base.learning, DampedPolicyLearning)
+            search_exit(
+                SearchExit(
+                    self_play=base,
+                    teacher=teacher,
+                    search_probability=config.search_probability,
+                    search_streams=config.search_streams,
+                    forward_rows=config.forward_rows,
+                    batch_roots=config.batch_roots,
+                    target_learning=SearchTargetLearning(
+                        target_beta=config.target_beta,
+                        tau=parent_tau,
+                    ),
+                    hybrid_rl_steps=(
+                        config.hybrid_rl_steps if config.arm == "exit-hybrid" else 0
+                    ),
+                ),
+                run,
+                updates=config.updates,
+                max_training_seconds=time_cap,
+            )
+
+
+def _env_vars(threads: int, *, fixture: bool) -> tuple[Variable, ...]:
+    root = str(tla_trophy.ROOT)
+    base = tuple(
+        Variable(name=name, value=str(threads))
+        for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS")
+    )
+    if fixture:
+        return (
+            Variable(name="UV_WORKING_DIR", value=root),
+            Variable(name="UV_NO_SYNC", value="1"),
+            *base,
+        )
+    return (Variable(name="TORCHINDUCTOR_COMPILE_THREADS", value="2"), *base)
+
+
+def training_jobs(
+    revision: str | None = None,
+    stage: Stage = "anchor",
+    fixture: bool = False,
+    placement: Literal["l40s-6arm", "l40s-3arm", "blackwell"] = "l40s-6arm",
+) -> list[TrainingJob[Config]]:
+    """Declare Stage 1 warm anchors, Stage 2 hardware probe, or Stage 3 6h trial."""
+    from experiments.small_exit import Config, train
+
+    if stage == "evaluate":
+        return []
+
+    root = str(tla_trophy.ROOT)
+    if stage == "anchor":
+        smoke = tla_trophy.smoke_config(
+            Config,
+            stage="anchor",
+            arm="pure-rl",
+            fixture=True,
+            updates=1,
+            checkpoint_every=1,
+        )
+        full = Config(
+            stage="anchor",
+            arm="pure-rl",
+            updates=ANCHOR_UPDATE,
+            checkpoint_every=ANCHOR_CHECKPOINT_EVERY,
+            workers=4,
+            threads=2,
+        )
+        return [
+            TrainingJob(
+                name="anchor-u400",
+                train=train,
+                config=smoke if fixture else full,
+                smoke=smoke,
+                seeds=(SEEDS[0],) if fixture else SEEDS,
+                repo=None if fixture else root,
+                revision=revision,
+                setup=None if fixture else machine_setup(" --extra artifacts"),
+                inputs=() if fixture else (tla_trophy.corpus_input(),),
+                extras=() if fixture else ("artifacts",),
+                environment=_env_vars(1 if fixture else full.threads, fixture=fixture),
+                resources=None if fixture else ANCHOR_RESOURCES,
+                max_hours=None,
+                max_usd=ANCHOR_MAX_USD,
+                max_attempts=1,
+            )
+        ]
+
+    if stage == "probe":
+        smoke = tla_trophy.smoke_config(
+            Config,
+            stage="probe",
+            arm="exit-pure",
+            fixture=True,
+            updates=1,
+            checkpoint_every=1,
+            teacher=SearchTeacher(worlds=2, depth=2),
+            search_probability=1.0,
+            search_streams=2,
+            forward_rows=16,
+            batch_roots=6,
+        )
+        full = Config(
+            stage="probe",
+            arm="exit-pure",
+            updates=len(PROBE_CELLS) + 1,
+            checkpoint_every=len(PROBE_CELLS) + 1,
+            workers=4,
+            threads=2,
+        )
+        probe_cap = (
+            PROBE_BLACKWELL_MAX_USD if placement == "blackwell" else PROBE_L40S_MAX_USD
+        )
+        probe_name = (
+            "throughput-probe-blackwell"
+            if placement == "blackwell"
+            else "throughput-probe-l40s"
+        )
+        return [
+            TrainingJob(
+                name=probe_name,
+                train=train,
+                config=smoke if fixture else full,
+                smoke=smoke,
+                seeds=(PROBE_SEED,),
+                repo=None if fixture else root,
+                revision=revision,
+                setup=None if fixture else machine_setup(" --extra artifacts"),
+                inputs=(
+                    ()
+                    if fixture
+                    else (tla_trophy.corpus_input(), anchor_input(PROBE_SEED))
+                ),
+                extras=() if fixture else ("artifacts",),
+                environment=_env_vars(1 if fixture else full.threads, fixture=fixture),
+                resources=None,
+                max_hours=PROBE_MAX_HOURS,
+                max_usd=probe_cap,
+                max_attempts=1,
+            )
+        ]
+
+    # Stage 3: matched 6-hour equal-wall-time and equal-dollar trial (2 seeds x 3 arms).
+    if placement == "l40s-3arm":
+        resources = TRAIN_RESOURCES_PLAN_B
+        cap = TRAIN_MAX_USD_PLAN_B
+        workers = 4
+    elif placement == "blackwell":
+        resources = Resources(vram_gb=8, ram_gb=9, vcpus=2)
+        cap = Decimal("2.95")
+        workers = 2
+    else:
+        resources = TRAIN_RESOURCES_PLAN_A
+        cap = TRAIN_MAX_USD_PLAN_A
+        workers = 2
+
+    jobs: list[TrainingJob[Config]] = []
+    for seed in SEEDS:
+        for arm in ARMS:
+            smoke = tla_trophy.smoke_config(
+                Config,
+                stage="train",
+                arm=arm,
+                fixture=True,
+                updates=2 if arm == "exit-hybrid" else 1,
+                checkpoint_every=1,
+                checkpoint_every_seconds=None,
+                max_training_seconds=None,
+                teacher=SearchTeacher(worlds=2, depth=2),
+                search_probability=1.0,
+                search_streams=2,
+                forward_rows=16,
+                batch_roots=6,
+            )
+            full = Config(
+                stage="train",
+                arm=arm,
+                updates=10_000,
+                checkpoint_every=10_000,
+                checkpoint_every_seconds=float(HOUR),
+                max_training_seconds=float(ACTIVE_SECONDS),
+                workers=workers,
+                threads=2,
+            )
+            jobs.append(
+                TrainingJob(
+                    name=f"s{seed}-u400-{arm}",
+                    train=train,
+                    config=smoke if fixture else full,
+                    smoke=smoke,
+                    seeds=(seed,),
+                    repo=None if fixture else root,
+                    revision=revision,
+                    setup=None if fixture else machine_setup(" --extra artifacts"),
+                    inputs=(
+                        ()
+                        if fixture
+                        else (tla_trophy.corpus_input(), anchor_input(seed))
+                    ),
+                    extras=() if fixture else ("artifacts",),
+                    environment=_env_vars(
+                        1 if fixture else full.threads, fixture=fixture
+                    ),
+                    resources=None if fixture else resources,
+                    max_hours=None,
+                    max_usd=cap,
+                    max_attempts=1,
+                )
+            )
+    return jobs
+
+
+def checkpoint_at_hour(line: Line, hour: int) -> CheckpointRef | None:
+    """Select the first checkpoint crossing `hour` active hours within `[h, h+1)`."""
+    if not line.ended:
+        return None
+    return min(
+        (
+            ref
+            for ref in line.checkpoints
+            if ref.at.get("updates", 0) > 0
+            and hour * HOUR <= ref.at.get("training_seconds", -1) < (hour + 1) * HOUR
+        ),
+        key=lambda ref: (ref.at["training_seconds"], ref.at["updates"]),
+        default=None,
+    )
+
+
+def _ended_lines(state: ExperimentState) -> dict[tuple[str, int], Line]:
+    found: dict[tuple[str, int], Line] = {}
+    for line in state.lines:
+        if line.role != "policy" or not line.ended:
+            continue
+        key = (line.launch, line.seed)
+        if key in found:
+            raise ValueError(
+                f"multiple ended lines for {line.launch}@{line.seed}; "
+                "scope --source to one matched cohort"
+            )
+        found[key] = line
+    return found
+
+
+def _shard_eval(
+    name: str,
+    seatings: list[Seating[tla_trophy_deals.Deal]],
+    *,
+    pools: Input,
+    environment: Environment,
+) -> EvalJob:
+    return EvalJob(
+        play_batch=tla_trophy_deals.play_batch,
+        workers=1,
+        tournament=Benchmark(
+            name=name,
+            environment=environment,
+            seatings=tuple(seatings),
+            rollups=CARD_ROLLUPS,
+        ),
+        inputs=(pools,),
+        environment=(
+            Variable(name="MANABOT_EVAL_DEVICE", value="cuda"),
+            Variable(name="MANABOT_TORCH_COMPILE", value="0"),
+            Variable(name="OMP_NUM_THREADS", value="1"),
+            Variable(name="MKL_NUM_THREADS", value="1"),
+        ),
+        setup=machine_setup(" --extra artifacts --extra evaluation"),
+        extras=("artifacts", "evaluation"),
+        max_usd=EVAL_SHARD_USD,
+        max_attempts=1,
+        resources=DEFAULT_EVAL_RESOURCES,
+    )
+
+
+def eval_jobs(state: ExperimentState) -> list[EvalJob]:
+    """Schedule closed-deck TLA curves vs native-v4 and 2h/4h/6h direct H2H."""
+    lines = _ended_lines(state)
+    if not lines:
+        return []
+    pools = tla_trophy.corpus_input()
+    environment = tla_trophy_deals.trophy_environment(pools.sha256)
+    native = tla_trophy_deals.trophy_heuristic(HEURISTIC_VERSION)
+    jobs: list[EvalJob] = []
+
+    for seed in SEEDS:
+        if seed in ANCHORS:
+            anchor = CheckpointPlayer(name="anchor-u400", checkpoint=ANCHORS[seed])
+            seats = [
+                Seating(
+                    name=f"anchor-vs-native-deal-{i}",
+                    players=(anchor, native),
+                    config=tla_trophy_deals.held_out_deal(i, "bf16"),
+                    games=1,
+                    tags=(f"s{seed}-0h-native", "0h-native"),
+                )
+                for i in CURVE_DEALS
+            ]
+            jobs.append(
+                _shard_eval(
+                    f"small-exit-0h-s{seed}-agents-v1",
+                    seats,
+                    pools=pools,
+                    environment=environment,
+                )
+            )
+
+        arm_lines = {
+            arm: lines[(f"s{seed}-u400-{arm}", seed)]
+            for arm in ARMS
+            if (f"s{seed}-u400-{arm}", seed) in lines
+        }
+        if len(arm_lines) != len(ARMS):
+            continue
+
+        for hour in range(1, ACTIVE_HOURS + 1):
+            refs = {
+                arm: ref
+                for arm, line in arm_lines.items()
+                if (ref := checkpoint_at_hour(line, hour)) is not None
+            }
+            if len(refs) != len(ARMS):
+                continue
+            players = {
+                arm: CheckpointPlayer(name=arm, checkpoint=refs[arm]) for arm in ARMS
+            }
+            deals = ENDPOINT_DEALS if hour == ACTIVE_HOURS else CURVE_DEALS
+            pairs: list[tuple[CheckpointPlayer, CheckpointPlayer | Code]] = [
+                (players[arm], native) for arm in ARMS
+            ]
+            if hour in H2H_HOURS:
+                pairs.extend(
+                    (
+                        (players["exit-hybrid"], players["pure-rl"]),
+                        (players["exit-pure"], players["pure-rl"]),
+                        (players["exit-hybrid"], players["exit-pure"]),
+                    )
+                )
+            seats = []
+            for first, second in pairs:
+                label = f"{first.name}-vs-{second.name}"
+                seats.extend(
+                    Seating(
+                        name=f"{label}-deal-{i}",
+                        players=(first, second),
+                        config=tla_trophy_deals.held_out_deal(i, "bf16"),
+                        games=1,
+                        tags=(
+                            f"{hour}h-{label}",
+                            f"s{seed}-{hour}h-{label}",
+                            "endpoint-h2h"
+                            if hour == ACTIVE_HOURS and second != native
+                            else f"{hour}h-native"
+                            if second == native
+                            else f"{hour}h-h2h",
+                        ),
+                    )
+                    for i in deals
+                )
+            jobs.append(
+                _shard_eval(
+                    f"small-exit-{hour}h-s{seed}-agents-v1",
+                    seats,
+                    pools=pools,
+                    environment=environment,
+                )
+            )
+    return jobs
+
+
+def report() -> Report:
+    return Report(
+        title="Small-model Scene ExIt vs pure-RL on TLA",
+        summary=(
+            "Pre-launch design for a 2-seed, 6-hour equal-wall-time and equal-dollar "
+            "comparison of pure-RL, exit-hybrid, and exit-pure on a compact w160l8-p4 "
+            "RMSNorm+SwiGLU Scene policy (5.78M params, ema=0.99 with warmup)."
+        ),
+        tier="experiment",
+        tags=("scene", "search", "expert-iteration", "tla"),
+        revisit=(
+            "mature u1200+ anchor once u400 results land",
+            "Scene Value Lens split-half GapMSE once value_lens supports Scene",
+            "w256l8-p4 scale-up if small-model ExIt beats pure-RL",
+        ),
+        body=markdown_file("reports/small_exit.md"),
+        clock="training_seconds",
+        baseline=f"s{SEEDS[0]}-u400-pure-rl",
+        score=Score(
+            table="plays", value="score", unit="games", reference=0.5, range=(0, 1)
+        ),
+        evals=(
+            Curve(
+                title="Held-out TLA vs native-v4 (hourly active time)",
+                matches=Matches(tag="6h-native"),
+            ),
+            Curve(
+                title="6h endpoint direct head-to-head (128 paired deals/seed)",
+                matches=Matches(tag="endpoint-h2h"),
+            ),
+        ),
+        ml=(
+            *ML,
+            Series(
+                title="ExIt label quality",
+                keys=(
+                    "labels/held_out_q_gain",
+                    "labels/split_half_agreement",
+                    "labels/override_rate",
+                    "labels/kl_search_to_raw",
+                ),
+                unit="score",
+            ),
+        ),
+        perf=(
+            *PERF,
+            Series(
+                title="ExIt throughput and search counts",
+                keys=(
+                    "exit/roots",
+                    "exit/searched",
+                    "exit/search_fallbacks",
+                    "exit/gate_skipped",
+                ),
+                unit="count",
+            ),
+        ),
+    )
