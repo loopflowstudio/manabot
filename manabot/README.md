@@ -1458,9 +1458,22 @@ Each game keeps its own attention sequence and legal action slots. Unreadable
 decisions retain their layout for replay.
 [Game failure ledger](../docs/training.md#game-failures)
 
-The learner packs each minibatch's card rules on the host, then encodes them
-in one differentiable pass. Inference packs card rules on demand.
+The learner packs each execution chunk's card rules on the host, then encodes
+them in one differentiable pass. Inference packs card rules on demand.
 `SceneInference` caches one vector per definition and encodes all misses together.
+
+Damped-policy Scene updates (`update_damped_iteration`, including `self_play`)
+bound per-forward graph activations by `Learner`'s `execution_nodes` (`32_768`)
+and `execution_edges` (`131_072`) limits alongside `execution_rows`. Normal
+minibatches within budget run unsplit in one forward and backward pass; when a
+logical minibatch exceeds the budget (for example, on large late-game boards),
+it splits greedily into contiguous micro-batches, accumulates exact
+row-weighted gradients, and steps Adam once per logical minibatch without
+changing recipe configs, `learner_digest`, or checkpoints. A single decision
+over budget still runs alone as a one-row micro-batch. Override the defaults
+directly on `Learner` (`execution_nodes`, `execution_edges`); non-Scene updates
+ignore them, and PPO (`update_iteration`) chunks by `execution_rows` only.
+[Execution budgets and micro-batching](../docs/training-loop.md#execution-budgets-and-micro-batching)
 
 CUDA BF16 self-play compiles Scene board scoring during collection and
 Transformer program encoding during both collection and learning. This
