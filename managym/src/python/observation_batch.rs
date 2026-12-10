@@ -48,6 +48,8 @@ impl ObservationBatch {
     /// Reload a complete v11 batch after checking its physical layout and native joins.
     #[staticmethod]
     fn from_bytes(py: Python<'_>, data: &[u8]) -> PyResult<Self> {
+        // compatibility: remove in 0.4.0 (retire-v11-flat)
+        crate::agent::observation_limits::warn_retire_v11(py, "ObservationBatch")?;
         archive::decode(py, data)
     }
 
@@ -421,6 +423,8 @@ fn encode_observation_batch(
     layout: Py<ObservationLayout>,
     action_overflow: &str,
 ) -> PyResult<ObservationBatch> {
+    // compatibility: remove in 0.4.0 (retire-v11-flat)
+    crate::agent::observation_limits::warn_retire_v11(py, "encode_observation_batch")?;
     let config = config(&layout.borrow(py), action_overflow)?;
     batch(
         py,

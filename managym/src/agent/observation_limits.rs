@@ -79,9 +79,21 @@ impl ObservationLimits {
     }
 }
 
+/// Warn the Python caller of a v11 flat policy input entry point.
+// compatibility: remove in 0.4.0 (retire-v11-flat)
+#[cfg(feature = "python")]
+pub fn warn_retire_v11(py: pyo3::Python<'_>, name: &str) -> pyo3::PyResult<()> {
+    pyo3::PyErr::warn_bound(
+        py,
+        &py.get_type_bound::<pyo3::exceptions::PyDeprecationWarning>(),
+        &format!("{name} is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0"),
+        1,
+    )
+}
+
 #[cfg(feature = "python")]
 mod python {
-    use super::ObservationLimits;
+    use super::{warn_retire_v11, ObservationLimits};
     use pyo3::{exceptions::PyValueError, prelude::*, types::PyTuple};
     use std::{
         collections::{hash_map::DefaultHasher, BTreeMap},
@@ -95,7 +107,9 @@ mod python {
                 #[new]
                 #[pyo3(signature = (*, $($field=$default),+))]
                 #[allow(clippy::too_many_arguments)] // One keyword per native limit.
-                fn new($($field: usize),+) -> PyResult<Self> {
+                fn new(py: Python<'_>, $($field: usize),+) -> PyResult<Self> {
+                    // compatibility: remove in 0.4.0 (retire-v11-flat)
+                    warn_retire_v11(py, "ObservationLimits")?;
                     let limits = Self { $($field,)+ };
                     limits.validate().map_err(PyValueError::new_err)?;
                     Ok(limits)
