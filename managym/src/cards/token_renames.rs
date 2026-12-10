@@ -1248,6 +1248,20 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "Modification::Prepared", None),
     (Variant, "Modification::ModeChosen", None),
     (Structure, "/Modification::ModeChosen", None),
+    // Crewing and saddling share one trigger.
+    (
+        Variant,
+        "TriggerCondition::Crews",
+        Some("TriggerCondition::CrewsOrSaddles"),
+    ),
+    (
+        Structure,
+        "/TriggerCondition::Crews",
+        Some("/TriggerCondition::CrewsOrSaddles"),
+    ),
+    // `CastChoices.alternative` carries the web-slinging choice.
+    (Field, "web_slinging", None),
+    (Field, "web_slinging_index", None),
 ];
 
 pub const RECORDS: &[(&str, &str, Option<&str>)] = &[

@@ -604,12 +604,14 @@ def test_program_keeps_retired_cost_vectors_and_adds_a_new_modifier_row() -> Non
     assert report.new_tokens == 1
 
 
-def test_champion_checkpoint_token_vocabulary_binds() -> None:
-    fixture = (
-        Path(__file__).parents[1]
-        / "fixtures"
-        / "checkpoint-vocabulary-tla-fdn-champion-u800.json"
-    )
+@pytest.mark.parametrize(
+    "fixture",
+    sorted(
+        (Path(__file__).parents[1] / "fixtures").glob("checkpoint-vocabulary-*.json")
+    ),
+    ids=lambda path: path.stem.removeprefix("checkpoint-vocabulary-"),
+)
+def test_checkpoint_token_vocabulary_binds(fixture: Path) -> None:
     writer = json.loads(fixture.read_text())
     catalog = catalog_tables(
         managym.WORLD_SETUP, records=True, decision_memory=writer["decision_memory"]
@@ -632,12 +634,19 @@ def test_champion_checkpoint_token_vocabulary_binds() -> None:
         {},
     )
 
+    # Renames whose learned vector must follow, where this writer has the old key.
     for writer_name, running_name in [
         ("Condition::Always", "Condition::Always"),
         ("StaticAbility::Flashback", "PlayKeyword::Flashback"),
+        ("TriggerCondition::Crews", "TriggerCondition::CrewsOrSaddles"),
     ]:
         old_key = catalog_key(TOKEN_KINDS["variant"], writer_name)
         live_key = catalog_key(TOKEN_KINDS["variant"], running_name)
+        # A writer that learned both spellings keeps the live one's vector.
+        if old_key not in token_keys or (
+            old_key != live_key and live_key in token_keys
+        ):
+            continue
         learned_row = saved["record_token_rows"][token_keys == old_key].item()
         live_row = running["record_token_rows"][
             running["record_token_keys"] == live_key
