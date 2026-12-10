@@ -44,6 +44,31 @@ from manabot.scene.rows import SceneRow, SceneRows, SceneSpace
 from managym._managym import _Scene
 
 
+class _IndexAdd(torch.autograd.Function):
+    """`index_add` that retains only `index` for backward.
+
+    Native `IndexAddBackward0` also keeps the [E,W] float32 source, which its
+    unit-alpha gradient never reads.
+    """
+
+    @staticmethod
+    def forward(ctx, target: Tensor, index: Tensor, source: Tensor) -> Tensor:
+        ctx.save_for_backward(index)
+        return target.index_add(0, index, source)
+
+    @staticmethod
+    def backward(ctx, grad: Tensor) -> tuple[Tensor, None, Tensor]:
+        (index,) = ctx.saved_tensors
+        return grad, None, grad.index_select(0, index)
+
+
+def _index_add(target: Tensor, index: Tensor, source: Tensor) -> Tensor:
+    # Compiled inference runs without gradients and traces the native op.
+    if not torch.is_grad_enabled():
+        return target.index_add(0, index, source)
+    return _IndexAdd.apply(target, index, source)
+
+
 class Edges(NamedTuple):
     source: Tensor
     target: Tensor
@@ -243,14 +268,14 @@ class SceneBlock(SceneAttention):
         nodes = nodes + self.output(attention[..., :head_width].reshape_as(nodes))
         state = self.message_norm(nodes)
         message = F.gelu(
-            self.source(state[edges.source])
-            + self.target(state[edges.target])
+            self.source(state)[edges.source]
+            + self.target(state)[edges.target]
             + self.binding(edges.binding)
         )
         incoming = self.forward_message(message) * edges.forward_weight
         outgoing = self.reverse_message(message) * edges.reverse_weight
-        nodes = nodes.index_add(0, edges.target, incoming.to(nodes.dtype))
-        nodes = nodes.index_add(0, edges.source, outgoing.to(nodes.dtype))
+        nodes = _index_add(nodes, edges.target, incoming.to(nodes.dtype))
+        nodes = _index_add(nodes, edges.source, outgoing.to(nodes.dtype))
         return nodes + self.mlp(self.mlp_norm(nodes))
 
 
