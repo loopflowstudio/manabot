@@ -479,6 +479,7 @@ pub enum PermanentRestriction {
     CantAttack,
     CantBecomeUntapped,
     MinBlockers,
+    CantHaveCountersPutOnIt,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, JsonSchema, Serialize)]

@@ -531,6 +531,11 @@ impl Game {
         self.run_frame(frame);
     }
 
+    /// CR 101.2, 121.3: whether `player` can draw at all.
+    pub(crate) fn can_draw_cards(&self, player: PlayerId) -> bool {
+        !self.player_has(player, &Modification::CantDraw)
+    }
+
     /// The next of `owed` draws, one proposal per batch so each draw sees the
     /// replacements that apply to it (CR 121.2, 616.1). The draws a
     /// replacement's instructions make start with that event's `applied`
@@ -547,7 +552,9 @@ impl Game {
             let Some((player, count)) = owed.pop_front() else {
                 break None;
             };
-            if count == 0 {
+            // CR 121.3, 614.17c: a prohibited draw is never proposed, so it
+            // can't be replaced or lose the game from an empty library.
+            if count == 0 || !self.can_draw_cards(player) {
                 continue;
             }
             if count > 1 {

@@ -3500,11 +3500,14 @@ impl Game {
             | ProposedEvent::LifeChange { player, delta, .. } => {
                 *delta != 0 && self.state.players.get(player.0).is_some()
             }
-            ProposedEvent::Destroy { target }
-            | ProposedEvent::Sacrifice { target }
-            | ProposedEvent::CounterChange { target, .. } => {
+            ProposedEvent::Destroy { target } | ProposedEvent::Sacrifice { target } => {
                 self.lookup_current_permanent(*target).is_ok()
             }
+            // CR 614.17c: a prohibited placement never happens, so nothing
+            // is offered the chance to replace it.
+            ProposedEvent::CounterChange { target, delta, .. } => self
+                .lookup_current_permanent(*target)
+                .is_ok_and(|id| *delta <= 0 || self.can_have_counters_put_on(id)),
             ProposedEvent::ZoneMove {
                 object_id,
                 from,

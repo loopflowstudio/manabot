@@ -2551,6 +2551,11 @@ impl Game {
                 if from_id == to_id {
                     return None;
                 }
+                // CR 122.5: counters that can't be put on the destination
+                // are not removed from the source.
+                if !self.can_have_counters_put_on(*to_id) {
+                    return None;
+                }
                 let available = self.state.permanents[*from_id]
                     .as_ref()
                     .map_or(0, |permanent| permanent.counter_count(*kind));

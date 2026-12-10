@@ -1155,6 +1155,8 @@ impl Game {
     fn blight_candidates(&self, player: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
         self.iter_battlefield_permanents(player)
             .filter(|&id| self.characteristics(id).is_creature())
+            // CR 118.3: a creature that can't receive the counters can't pay.
+            .filter(|&id| self.can_have_counters_put_on(id))
             .filter_map(|id| self.permanent_object(id))
     }
 
@@ -1500,6 +1502,9 @@ impl Game {
                     >= usize::from(*remaining)
             }
             CostComponent::Blight(_) => self.blight_candidates(player).next().is_some(),
+            CostComponent::AddCounters(..) => source
+                .and_then(|object| self.state.permanent_of(object))
+                .is_none_or(|id| self.can_have_counters_put_on(id)),
             CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
                 self.cost_objects(player, source, frame, component, receipt)
                     .len()

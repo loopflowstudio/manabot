@@ -296,6 +296,11 @@ impl Game {
         self.has_restriction(permanent_id, Restriction::CantBecomeUntapped)
     }
 
+    /// CR 101.2, 122.6: whether counters can be put on this permanent.
+    pub fn can_have_counters_put_on(&self, permanent_id: PermanentId) -> bool {
+        !self.has_restriction(permanent_id, Restriction::CantHaveCountersPutOnIt)
+    }
+
     /// "Its activated abilities can't be activated this turn", mana
     /// abilities and fixed mana taps included.
     pub fn activations_prohibited(&self, permanent_id: PermanentId) -> bool {

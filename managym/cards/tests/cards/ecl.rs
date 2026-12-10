@@ -2,7 +2,7 @@
 
 use crate::support::{
     game::{
-        clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
+        clear_summoning_sickness, enter_battlefield, five_color_setup, five_color_unfunded_setup,
         force_new_card_in_hand, Scenario,
     },
     inspect::{
@@ -5033,4 +5033,210 @@ fn kindle_the_inner_flame_flashback_beholds_three_distinct_elementals() {
         2,
         "beholding exiles nothing"
     );
+}
+
+/// Cast Blossombind from player 0's hand onto `target` and resolve its
+/// enters trigger.
+fn blossombind(s: &mut Scenario, target: PermanentId) {
+    let aura = force_new_card_in_hand(s, 0, "Blossombind");
+    cast_card(s, aura);
+    assert!(s.choose_target(Target::Permanent(target)));
+    resolve_everything(s);
+}
+
+/// Cast `name` from player 0's hand at `target` and resolve it.
+fn cast_at(s: &mut Scenario, name: &str, target: PermanentId) {
+    let spell = force_new_card_in_hand(s, 0, name);
+    cast_card(s, spell);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+    resolve_everything(s);
+}
+
+/// Blossombind taps on entry, keeps the counters already there, and stops
+/// every later counter of any kind (ruling: existing counters remain).
+#[test]
+fn blossombind_taps_and_prohibits_new_counters() {
+    use crate::support::game::set_counters;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Blossombind", "Blight Rot", "Honor", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 1);
+    blossombind(&mut s, giant);
+
+    assert!(tapped(&s, giant));
+    assert!(s.game().cant_become_untapped(giant));
+    cast_at(&mut s, "Blight Rot", giant);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast_at(&mut s, "Honor", giant);
+    assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 0);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand + 1,
+        "Honor still draws"
+    );
+}
+
+/// CR 614.17c: a prohibited placement is not offered to counter doublers.
+#[test]
+fn blossombind_leaves_a_counter_doubler_nothing_to_replace() {
+    let mut s = five_color_setup(&["Blossombind", "Doubling Season", "Honor", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    blossombind(&mut s, giant);
+    cast_at(&mut s, "Honor", giant);
+    assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// CR 118.3 ruling: a blight cost can't choose the enchanted creature, so with
+/// no other creature the cost can't be paid.
+#[test]
+fn blossombind_creature_cannot_pay_a_blight_cost() {
+    let mut s = five_color_setup(&["Blossombind", "Sting-Slinger", "Hill Giant"]);
+    let slinger = s.force_permanent_on_battlefield(0, "Sting-Slinger");
+    clear_summoning_sickness(&mut s, slinger);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    blossombind(&mut s, giant);
+    assert!(can_activate(&s, slinger), "Sting-Slinger can blight itself");
+    activate(&mut s, slinger, 0);
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        assert!(!crate::support::inspect::offered_cards(&s).contains(&card_of(&s, giant)));
+        let own = card_of(&s, slinger);
+        select_card(&mut s, own);
+    }
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, slinger, CounterKind::MinusOneMinusOne), 1);
+    assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 0);
+
+    let mut s = five_color_setup(&["Blossombind", "Sting-Slinger"]);
+    let slinger = s.force_permanent_on_battlefield(0, "Sting-Slinger");
+    clear_summoning_sickness(&mut s, slinger);
+    blossombind(&mut s, slinger);
+    assert!(!can_activate(&s, slinger));
+}
+
+/// CR 122.5: counters that can't be put on the destination stay on the source.
+#[test]
+fn blossombind_keeps_moved_counters_on_their_source() {
+    use crate::support::play::activate_named;
+
+    let mut s = five_color_setup(&["Blossombind", "Costume Closet", "Hill Giant"]);
+    let closet = enter_battlefield(&mut s, "Costume Closet");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    blossombind(&mut s, giant);
+    let before = counters_of(&s, closet, CounterKind::PlusOnePlusOne);
+    assert!(before > 0);
+    activate_named(&mut s, "Costume Closet", 0);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(giant)));
+    }
+    resolve_everything(&mut s);
+    assert!(tapped(&s, closet), "the ability was activated");
+    assert_eq!(counters_of(&s, closet, CounterKind::PlusOnePlusOne), before);
+    assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// CR 120.3d ruling: wither damage to the enchanted creature is still dealt
+/// (lifelink gains life) but places no counters and marks no damage.
+#[test]
+fn blossombind_takes_wither_damage_without_counters_or_marked_damage() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+
+    let mut s = five_color_setup(&["Blossombind", "Bite Down", "Hill Giant"]);
+    let biter = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let bound = s.force_permanent_on_battlefield(1, "Hill Giant");
+    blossombind(&mut s, bound);
+    until_end_of_turn(
+        &mut s,
+        biter,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Wither, Keyword::Lifelink])),
+    );
+    let spell = force_new_card_in_hand(&mut s, 0, "Bite Down");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(biter)));
+    assert!(s.choose_target(Target::Permanent(bound)));
+    resolve_everything(&mut s);
+
+    s.assert_life(0, 23);
+    let bound_now = s.game().state.permanents[bound]
+        .as_ref()
+        .expect("no damage is marked");
+    assert_eq!(bound_now.damage, 0);
+    assert_eq!(counters_of(&s, bound, CounterKind::MinusOneMinusOne), 0);
+}
+
+/// Mornsong Aria stops spell draws and life gain for both players; the rest of
+/// the instruction still happens, and an empty library loses nobody the game.
+#[test]
+fn mornsong_aria_stops_draws_and_life_gain() {
+    use crate::support::game::until_end_of_turn;
+    use crate::support::play::attack_with;
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            card::{Keyword, Keywords},
+            effect::Modification,
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["Mornsong Aria", "Divination", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Mornsong Aria");
+    let spell = force_new_card_in_hand(&mut s, 0, "Divination");
+    let library = s.zone_size(0, ZoneType::Library);
+    cast_card(&mut s, spell);
+    resolve_everything(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    assert_eq!(s.zone_size(1, ZoneType::Hand), 0);
+
+    // A lifelink attacker still deals its damage and gains nothing.
+    let attacker = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, attacker);
+    until_end_of_turn(
+        &mut s,
+        attacker,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Lifelink])),
+    );
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, attacker);
+    s.advance_to_step(StepKind::EndOfCombat);
+    s.assert_life(1, 17);
+    s.assert_life(0, 20);
+}
+
+/// CR 603.2, 701.23b: in each draw step that player loses 3 life and must take
+/// one card, which the opponent doesn't see; no card is drawn.
+#[test]
+fn mornsong_aria_searches_in_each_draw_step() {
+    use crate::support::inspect::offered_cards;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Mornsong Aria"]);
+    s.force_permanent_on_battlefield(0, "Mornsong Aria");
+    for player in [1, 0] {
+        let hand = s.zone_size(player, ZoneType::Hand);
+        let library = s.zone_size(player, ZoneType::Library);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+            "the draw-step search".to_string(),
+        );
+        assert_eq!(s.action_space().player, Some(PlayerId(player)));
+        assert!(!has_action(&s, |a| matches!(a, Action::Decline { .. })));
+        let card = offered_cards(&s)[0];
+        select_card(&mut s, card);
+        resolve_everything(&mut s);
+        assert_eq!(s.zone_size(player, ZoneType::Hand), hand + 1);
+        assert_eq!(s.zone_size(player, ZoneType::Library), library - 1);
+        s.assert_life(player, 17);
+    }
 }

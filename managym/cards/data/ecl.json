@@ -293,6 +293,34 @@
     "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nChoose a creature type. Return all creature cards of the chosen type from your graveyard to the battlefield."
   },
   {
+    "key": "ecl.blossombind",
+    "scryfall_id": "382b83c0-bbbc-4db8-bc04-cfea79aed1b3",
+    "name": "Blossombind",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Tap", "what": "Attached"}]
+        }
+      }
+    ],
+    "statics": [
+      {"static": "Restriction", "scope": "Attached", "kind": "CantBecomeUntapped"},
+      {"static": "Restriction", "scope": "Attached", "kind": "CantHaveCountersPutOnIt"}
+    ],
+    "text_box": "Enchant creature\nWhen this Aura enters, tap enchanted creature.\nEnchanted creature can't become untapped and can't have counters put on it."
+  },
+  {
     "key": "ecl.boggart_mischief",
     "scryfall_id": "aaeb9c9c-0f15-49dc-ae6d-2a958680f327",
     "name": "Boggart Mischief",
@@ -3124,6 +3152,46 @@
       }
     ],
     "text_box": "Other Elves you control get +1/+1.\nWhen this creature dies, return another target Elf card from your graveyard to your hand."
+  },
+  {
+    "key": "ecl.mornsong_aria",
+    "scryfall_id": "9985c554-8338-46b1-ac36-526d2eb61570",
+    "name": "Mornsong Aria",
+    "mana_cost": "{1}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Draw"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringPlayer",
+              "effects": [
+                {"effect": "LoseLife", "player": "You", "amount": 3},
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "min": 1,
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {"static": "PlayerHas", "who": "AnyPlayer", "modification": "CantDraw"},
+      {"static": "PlayerHas", "who": "AnyPlayer", "modification": "CantGainLife"}
+    ],
+    "text_box": "Players can't draw cards or gain life.\nAt the beginning of each player's draw step, that player loses 3 life, searches their library for a card, puts it into their hand, then shuffles."
   },
   {
     "key": "ecl.mudbutton_cursetosser",

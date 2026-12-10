@@ -776,6 +776,9 @@ pub enum Restriction {
     /// It can't be declared as a defender (CR 508.1b-c). A creature already
     /// attacking it, or put onto the battlefield attacking, is unaffected.
     CantBeAttacked,
+    /// "Can't have counters put on it" (CR 101.2, 122.6): placing, moving and
+    /// paying with counters all fail; counters already there stay.
+    CantHaveCountersPutOnIt,
 }
 
 impl Restriction {
@@ -799,6 +802,7 @@ impl Restriction {
         Self::MustBeBlocked,
         Self::MustBeBlockedByAllAble,
         Self::CantBeAttacked,
+        Self::CantHaveCountersPutOnIt,
     ];
 
     pub const fn name(self) -> &'static str {

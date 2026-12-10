@@ -3995,6 +3995,9 @@ fn continuous_description_in(
                 format!("{subject} can't be attacked by more than one creature each combat{until}")
             }
             Restriction::CantBeAttacked => format!("{subject} can't be attacked{until}"),
+            Restriction::CantHaveCountersPutOnIt => {
+                format!("{subject} can't have counters put on it{until}")
+            }
             Restriction::AttacksEachCombat => {
                 format!("{subject} attacks each combat if able{until}")
             }
@@ -4077,6 +4080,7 @@ fn continuous_description_in(
             format!("{subject}: life total can't change{until}")
         }
         Modification::CantGainLife => format!("{subject} can't gain life{until}"),
+        Modification::CantDraw => format!("{subject} can't draw cards{until}"),
         Modification::CastOnlyFromHand => {
             format!("{subject} can cast spells only from their hand{until}")
         }
