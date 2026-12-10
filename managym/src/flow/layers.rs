@@ -1280,6 +1280,7 @@ impl ReadSet {
             | Condition::AllTargetsLegal { .. }
             | Condition::MovedMatching { .. }
             | Condition::SourceAttackingAlone { .. }
+            | Condition::SourceAttacking { .. }
             | Condition::SourceUnprepared { .. }
             | Condition::SourceHarnessed { .. }
             | Condition::SourceSaddled { .. }

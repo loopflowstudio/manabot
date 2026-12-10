@@ -2979,6 +2979,9 @@ impl Game {
             Condition::SourceAttackingAlone => {
                 source_id().is_some_and(|id| self.is_attacking_alone(id))
             }
+            Condition::SourceAttacking => {
+                source_permanent().is_some_and(|permanent| permanent.attacking)
+            }
             Condition::SourceTapped => source_permanent()
                 .map(|permanent| permanent.tapped)
                 .or_else(|| {

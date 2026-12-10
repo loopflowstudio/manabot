@@ -3908,7 +3908,8 @@ fn the_mind_stone_loses_harnessed_when_blinked() {
     s.game_mut().state[spell].spell_effects = vec![
         Effect::exile(ObjectSelector::target(artifact)),
         Effect::return_to_owner(ObjectSelector::Moved, false, None),
-    ];
+    ]
+    .into();
     cast_card(&mut s, spell);
     assert!(s.choose_target(Target::Permanent(stone)));
     resolve_top(&mut s);
@@ -10573,9 +10574,10 @@ fn vision_quest_puts_an_artifact_creature_onto_the_battlefield_with_x_counters()
         s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut s, card);
         choose_mode(&mut s, x);
-        // Mode 0 searches the graveyard only; mode 1 the library, then the graveyard.
-        choose_mode(&mut s, usize::from(buried == 0));
         resolve_top(&mut s);
+        // Chosen on resolution (CR 608.2d): option 0 searches the graveyard
+        // only; option 1 the library, then the graveyard.
+        choose_mode(&mut s, usize::from(buried == 0));
         if s.action_space().kind == ActionSpaceKind::LookAndSelect {
             choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
         }
@@ -10612,8 +10614,8 @@ fn vision_quest_graveyard_search_leaves_the_library_order() {
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, card);
     choose_mode(&mut s, 4);
-    choose_mode(&mut s, 0);
     resolve_top(&mut s);
+    choose_mode(&mut s, 0);
     if s.action_space().kind == ActionSpaceKind::LookAndSelect {
         choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
     }

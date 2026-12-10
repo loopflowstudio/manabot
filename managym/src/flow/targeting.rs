@@ -165,7 +165,7 @@ impl<'a> TargetContext<'a> {
     }
 
     fn chooser(self, clause: &TargetRequirement) -> PlayerId {
-        if clause.opponent_chooses && matches!(self.producer, TargetProducer::Activation { .. }) {
+        if clause.opponent_chooses {
             PlayerId(1 - self.controller.0)
         } else {
             self.controller
@@ -664,7 +664,7 @@ impl Game {
         // A populated cache already proves that the clause has room for a target.
         let can_decline = targeting.targets.current_count() >= context.minimum(clause);
         Some(target_actions(
-            targeting.player,
+            context.chooser(clause),
             legal.iter().copied(),
             can_decline,
             vec![self.state[targeting.object].id],

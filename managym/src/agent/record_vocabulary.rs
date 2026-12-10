@@ -305,10 +305,10 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
 };
 
 fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
-    use crate::state::ability::{TriggerProgram, TriggerRuleBody};
+    use crate::state::ability::{Program, TriggerRuleBody};
     for program in [
-        TriggerProgram::Effects(Vec::new()),
-        TriggerProgram::Modes(Default::default()),
+        Program::Effects(Vec::new()),
+        Program::Modes(Default::default()),
     ] {
         register_rules(
             out,

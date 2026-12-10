@@ -244,7 +244,7 @@ fn esper_origins_reveals_a_sorcery_and_only_returns_from_exile_transformed() {
         };
         *back_face_up = transformed;
         branch.game_mut().state[instant].spell_effects =
-            vec![Effect::exile(ObjectSelector::target(spec)), return_card];
+            vec![Effect::exile(ObjectSelector::target(spec)), return_card].into();
         branch.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut branch, instant);
         assert!(branch.choose_target(Target::Permanent(permanent_id)));
@@ -5948,7 +5948,7 @@ fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
 
 fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
     use managym::state::{
-        ability::{Ability, Modes, PaymentCost, TriggerProgram, TriggerSubject},
+        ability::{Ability, Modes, PaymentCost, Program, TriggerSubject},
         mana::ManaCost,
     };
 
@@ -5982,7 +5982,7 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
             .abilities
             .push(Ability::when_enters(
                 TriggerSubject::you_control(CardPredicate::creature()),
-                TriggerProgram::Modes(Modes {
+                Program::Modes(Modes {
                     min: 1,
                     up_to: Some(1.into()),
                     unchosen: false,
@@ -6180,7 +6180,8 @@ fn gogos_ability_cannot_be_copied() {
         what: ObjectSelector::target(spec),
         exceptions: Vec::new(),
         targets: CopyTargets::MayChooseNew,
-    }];
+    }]
+    .into();
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, instant);
     assert!(s.choose_target(Target::StackAbility(mimicry)));
@@ -6309,7 +6310,8 @@ fn cast_test_instant(
     card.spell_effects = vec![
         Effect::declare_target(TargetRequirement::one(spec)),
         effect(ObjectSelector::Target(None)),
-    ];
+    ]
+    .into();
     pass_to_player(s, player);
     s.set_player_mana_pool(player, "R");
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -6462,7 +6464,8 @@ fn an_ordinary_play_grant_does_not_ask_for_a_lore_counter() {
             until: PlayDuration::WhileInZone,
             terms: Box::new(PlayTerms::default()),
         },
-    ];
+    ]
+    .into();
     s.set_player_mana_pool(0, "R");
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, instant);
@@ -12618,7 +12621,8 @@ fn the_darkness_crystal_blinked_unlinks_exiled_creatures() {
             CardPredicate::default(),
         ))),
         Effect::return_to_owner(ObjectSelector::Moved, false, None),
-    ];
+    ]
+    .into();
     s.set_player_mana_pool(0, "U");
     crate::support::play::cast_card(&mut s, spell);
     assert!(s.choose_target(Target::Permanent(crystal)));
@@ -15935,7 +15939,7 @@ fn hope_estheim_mills_gross_life_gained_calculated_at_resolution() {
     s.game_mut().state[bonus].types =
         managym::state::card::CardTypes::new([managym::state::card::CardType::Instant]);
     s.game_mut().state[bonus].mana_cost = Some(managym::state::mana::ManaCost::parse("{0}"));
-    s.game_mut().state[bonus].spell_effects = vec![Effect::gain_life(3)];
+    s.game_mut().state[bonus].spell_effects = vec![Effect::gain_life(3)].into();
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, bonus);
     resolve_everything(&mut s);
@@ -18170,7 +18174,8 @@ fn zidane_triggers_when_opponent_steals_zidane_and_other_permanents() {
             )
         }),
         duration: EffectDuration::EndOfTurn,
-    }];
+    }]
+    .into();
     s.set_player_mana_pool(1, "U");
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, steal_all);

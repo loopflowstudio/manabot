@@ -1005,7 +1005,7 @@ pub(crate) fn capture(
                 }
                 Some(
                     Decision::OrderEntryChoices { .. }
-                    | Decision::Modal { .. }
+                    | Decision::ChooseOption { .. }
                     | Decision::ManaChoice { .. }
                     | Decision::ManaSpend { .. }
                     | Decision::ChoosePaymentX { .. },

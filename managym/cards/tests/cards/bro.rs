@@ -520,7 +520,12 @@ fn giant_cindermaw_prevents_life_gain_but_not_the_rest_of_the_spell() {
             // CR 119.5: setting life to 25 means gaining the difference.
             let life = EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal);
             let gain = Effect::gain_life(EffectValue::Fixed(25).minus(life));
-            let gain_instruction = s.game_mut().state[thirst].spell_effects.last_mut().unwrap();
+            let gain_instruction = s.game_mut().state[thirst]
+                .spell_effects
+                .effects_mut()
+                .unwrap()
+                .last_mut()
+                .unwrap();
             assert!(matches!(gain_instruction, Effect::GainLife { .. }));
             *gain_instruction = gain;
         }

@@ -4,10 +4,10 @@
 //! Two objects are interchangeable when they have identical object/permanent
 //! state (modulo unique ids, settled `spell_entry` payment receipts, and plain
 //! non-animating land summoning sickness / turn of entry), neither is face
-//! down, neither has a layer-ordering timestamp (static ability or keyword
-//! counter), and neither is referenced anywhere in live rules state outside its
-//! own zone slot, its own permanent record, or the current decision's candidate
-//! list.
+//! down, neither has a layer-ordering timestamp (keyword counter, or a static
+//! ability other than a grant of its own triggered ability), and neither is
+//! referenced anywhere in live rules state outside its own zone slot, its own
+//! permanent record, or the current decision's candidate list.
 //!
 //! Fail-closed by construction: the reference census and permanent comparator
 //! destructure every live rules struct without `..`, so adding a new
@@ -37,19 +37,21 @@ use crate::{
             DiscardCause, EntryFace, EntryQuestion, EventBatch, EventBinding, PendingEvent,
             ProposedDamageTarget, ProposedEvent, ReplacementId, ZoneEntry,
         },
-        statics::Characteristics,
+        statics::{CharacteristicDetails, Characteristics},
         trigger::{
             DelayedTrigger, DelayedTriggerEvent, ExileLink, PendingTrigger, TriggerPlacement,
         },
         turn::{RecordedCast, TurnState},
     },
     state::{
-        ability::{AbilitySet, ContextRead, Effect, GrantKey, LinkedAbilitySource},
+        ability::{
+            AbilitySet, ContextRead, Effect, EffectiveTrigger, GrantKey, LinkedAbilitySource,
+        },
         binding::ObjectBinding,
-        card::{AbilityGrant, CardType, SpellProfile, StaticAbility},
+        card::{AbilityGrant, CardType, SpellProfile, StaticAbility, StaticScope},
         effect::{Affected, ContinuousEffect, Modification},
         game_object::{
-            AttachmentTarget, CardId, ObjectId, ObjectLki, PermanentId, PlayerId, Target,
+            AttachmentTarget, CardId, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
         },
         permanent::{EntryChoice, Permanent, PermanentDamageHistory, SpellEntry},
         player::Player,
@@ -1847,7 +1849,7 @@ impl<'a> ReferenceCensus<'a> {
             | Decision::SearchNamed { .. }
             | Decision::DistributeCounters { .. }
             | Decision::DiscardFromRevealedHand { .. }
-            | Decision::Modal { .. }
+            | Decision::ChooseOption { .. }
             | Decision::Learn { .. } => {}
             Decision::Discard { selected, .. } => {
                 for &object in selected {
@@ -2253,6 +2255,154 @@ fn distinguishes_damage_history(
         && left
             .differences(right)
             .any(|flag| reads.reads_permanent(flag))
+}
+
+/// A possession gate such as "as long as ..., this creature has [trigger]".
+fn grants_only_own_triggers(ability: &StaticAbility) -> bool {
+    matches!(
+        ability,
+        StaticAbility::Continuous(continuous)
+            if continuous.scope == StaticScope::This
+                && continuous
+                    .modifications
+                    .iter()
+                    .all(|modification| matches!(modification, Modification::GrantTriggered(_)))
+    )
+}
+
+fn normalize_own_grant_key(key: GrantKey, id: PermanentId) -> GrantKey {
+    if key.grantor() == Some(id) {
+        let mut normalized = GrantKey::new(None, PublicId(0), key.static_slot());
+        normalized.donor = key.donor;
+        normalized
+    } else {
+        key
+    }
+}
+
+/// Compare two layered views in place, masking `GrantKey`s each permanent
+/// granted itself so two copies behind the same possession gate compare equal
+/// without cloning `Characteristics`. Destructured without `..` to stay
+/// fail-closed if new fields are added.
+fn same_characteristics_ignoring_own_grantor(
+    left: &Characteristics,
+    left_id: PermanentId,
+    right: &Characteristics,
+    right_id: PermanentId,
+) -> bool {
+    let Characteristics {
+        name_set: l_name_set,
+        creature_types_set: l_ct_set,
+        is_legendary: l_legendary,
+        is_animated: l_animated,
+        keywords: l_keywords,
+        keyword_grants: l_keyword_grants,
+        firebending: l_firebending,
+        abilities_lost: l_abilities_lost,
+        exempt_sbas: l_exempt_sbas,
+        power: l_power,
+        toughness: l_toughness,
+        source_history_reads: l_history_reads,
+        details: l_details,
+    } = left;
+    let Characteristics {
+        name_set: r_name_set,
+        creature_types_set: r_ct_set,
+        is_legendary: r_legendary,
+        is_animated: r_animated,
+        keywords: r_keywords,
+        keyword_grants: r_keyword_grants,
+        firebending: r_firebending,
+        abilities_lost: r_abilities_lost,
+        exempt_sbas: r_exempt_sbas,
+        power: r_power,
+        toughness: r_toughness,
+        source_history_reads: r_history_reads,
+        details: r_details,
+    } = right;
+    if l_name_set != r_name_set
+        || l_ct_set != r_ct_set
+        || l_legendary != r_legendary
+        || l_animated != r_animated
+        || l_keywords != r_keywords
+        || l_keyword_grants != r_keyword_grants
+        || l_firebending != r_firebending
+        || l_abilities_lost != r_abilities_lost
+        || l_exempt_sbas != r_exempt_sbas
+        || l_power != r_power
+        || l_toughness != r_toughness
+        || l_history_reads != r_history_reads
+    {
+        return false;
+    }
+    if Arc::ptr_eq(l_details, r_details) {
+        return true;
+    }
+    let CharacteristicDetails {
+        mana_abilities: l_mana,
+        triggered_mana_abilities: l_trig_mana,
+        colors: l_colors,
+        static_abilities: l_statics,
+        triggered_abilities: l_triggers,
+        name: l_name,
+        subtypes: l_subtypes,
+        added_subtypes: l_added_subtypes,
+        creature_types: l_creature_types,
+        types: l_types,
+        ward: l_ward,
+        activated_abilities: l_activated,
+    } = l_details.as_ref();
+    let CharacteristicDetails {
+        mana_abilities: r_mana,
+        triggered_mana_abilities: r_trig_mana,
+        colors: r_colors,
+        static_abilities: r_statics,
+        triggered_abilities: r_triggers,
+        name: r_name,
+        subtypes: r_subtypes,
+        added_subtypes: r_added_subtypes,
+        creature_types: r_creature_types,
+        types: r_types,
+        ward: r_ward,
+        activated_abilities: r_activated,
+    } = r_details.as_ref();
+    l_mana == r_mana
+        && l_trig_mana == r_trig_mana
+        && l_colors == r_colors
+        && l_statics == r_statics
+        && l_name == r_name
+        && l_subtypes == r_subtypes
+        && l_added_subtypes == r_added_subtypes
+        && l_creature_types == r_creature_types
+        && l_types == r_types
+        && l_ward == r_ward
+        && l_activated == r_activated
+        && l_triggers.len() == r_triggers.len()
+        && l_triggers.iter().zip(r_triggers.iter()).all(|(lt, rt)| {
+            let EffectiveTrigger {
+                origin: l_origin,
+                inherited_from: l_inherited,
+                acquired: l_acquired,
+                ability_index: l_index,
+                ability: l_ability,
+                program: l_program,
+            } = lt;
+            let EffectiveTrigger {
+                origin: r_origin,
+                inherited_from: r_inherited,
+                acquired: r_acquired,
+                ability_index: r_index,
+                ability: r_ability,
+                program: r_program,
+            } = rt;
+            l_origin == r_origin
+                && l_inherited == r_inherited
+                && l_acquired.map(|k| normalize_own_grant_key(k, left_id))
+                    == r_acquired.map(|k| normalize_own_grant_key(k, right_id))
+                && l_index == r_index
+                && l_ability == r_ability
+                && l_program == r_program
+        })
 }
 
 fn can_become_creature(view: &Characteristics) -> bool {
@@ -2892,14 +3042,19 @@ impl Game {
     }
 
     /// Layered characteristics for a battlefield permanent eligible to fold.
-    /// Permanents with any layered (printed or granted) static ability have
-    /// layer-ordering timestamps (CR 613.7) and never fold.
+    /// A static ability that reaches beyond granting its bearer a triggered
+    /// ability orders itself among other effects by its permanent's timestamp
+    /// (CR 613.7), so that permanent never folds. A self-grant does not: an
+    /// effect that removes it applies first whatever the timestamps (CR 613.8).
     fn foldable_permanent_view(&self, id: PermanentId) -> Option<Arc<Characteristics>> {
         let view = self.characteristics(id);
-        view.static_abilities.is_empty().then_some(view)
+        view.static_abilities
+            .iter()
+            .all(grants_only_own_triggers)
+            .then_some(view)
     }
 
-    /// Post-census layered characteristics, timestamp/static rule, summoning
+    /// Post-census layered characteristics, static-ability rule, summoning
     /// sickness, and `power_up` turn-of-entry check for two unnamed battlefield
     /// permanents that already passed `same_object_pair_cheap`.
     fn post_census_permanents_equivalent(
@@ -2911,7 +3066,16 @@ impl Game {
         let Some(right_view) = self.foldable_permanent_view(right_id) else {
             return false;
         };
-        if !Arc::ptr_eq(left_view, &right_view) && left_view != &right_view {
+        if !Arc::ptr_eq(left_view, &right_view)
+            && left_view != &right_view
+            && (left_view.static_abilities.is_empty()
+                || !same_characteristics_ignoring_own_grantor(
+                    left_view,
+                    left_id,
+                    &right_view,
+                    right_id,
+                ))
+        {
             return false;
         }
         let left = self.state.permanents[left_id].as_ref().unwrap();
@@ -3034,7 +3198,7 @@ impl Game {
             | Decision::PartitionPiles { .. }
             | Decision::ChoosePile { .. }
             | Decision::OpponentSplitsRevealed { .. }
-            | Decision::Modal { .. }
+            | Decision::ChooseOption { .. }
             | Decision::Learn { .. }
             | Decision::Retarget { .. } => false,
         }

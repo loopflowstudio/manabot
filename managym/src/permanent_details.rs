@@ -1,6 +1,6 @@
 //! Academy reads effective battlefield abilities from the same layered objects
 //! as combat. Public permanent ids join these details to either viewer's rows.
-use crate::state::ability::TriggerProgram;
+use crate::state::ability::Program;
 use std::{collections::BTreeMap, sync::LazyLock};
 
 use crate::{
@@ -11,8 +11,8 @@ use crate::{
     },
     state::{
         ability::{
-            Ability, AbilityOrigin, Condition, Effect, EffectValue, PaymentCost, Per,
-            TriggerCondition, TriggerSubject,
+            Ability, AbilityOrigin, Effect, EffectValue, PaymentCost, Per, TriggerCondition,
+            TriggerSubject,
         },
         card::{Keywords, Restriction},
         game_object::PlayerId,
@@ -101,9 +101,9 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
     }
 }
 
-/// A keyword trigger's public name. ActiveIf is evaluated for its controller;
-/// intervening "if" and other trigger shapes are distinct rules.
-fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> Option<String> {
+/// A keyword trigger's public name. Intervening "if" and other trigger shapes
+/// are distinct rules.
+fn keyword_label(ability: &Ability) -> Option<String> {
     static PROWESS: LazyLock<Ability> = LazyLock::new(Ability::prowess);
     if ability == &*PROWESS {
         return Some("Prowess".into());
@@ -111,22 +111,10 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
     let Ability::Triggered {
         condition,
         intervening_if: None,
-        program: TriggerProgram::Effects(effects),
+        program: Program::Effects(effects),
     } = ability
     else {
         return None;
-    };
-    let condition = match condition {
-        TriggerCondition::ActiveIf {
-            active_if,
-            condition,
-        } => {
-            if !active(active_if) {
-                return None;
-            }
-            condition.as_ref()
-        }
-        other => other,
     };
     match effects.as_slice() {
         [Effect::AddMana {
@@ -209,9 +197,7 @@ impl Game {
                     .triggered_abilities
                     .iter()
                     .filter_map(|trigger| {
-                        let label = keyword_label(&trigger.ability, |condition| {
-                            self.check_static_condition(condition, controller)
-                        })?;
+                        let label = keyword_label(&trigger.ability)?;
                         let origin = grant(trigger.origin);
                         Some(KeywordAbilityView {
                             label,
@@ -294,14 +280,35 @@ impl Game {
 mod tests {
     use super::*;
     use crate::cards::content_pack::default_content_pack;
+    use crate::state::{
+        card::{StaticAbility, StaticContinuous, StaticScope},
+        effect::Modification,
+    };
 
     #[test]
     fn permanent_details_recognize_keyword_declarations_on_every_face_and_token() {
         for face in default_content_pack().definitions() {
+            // A gated keyword ("firebending 2 as long as ...") is a static
+            // grant to this object.
+            let gated = face.statics.iter().filter_map(|printed| match printed {
+                StaticAbility::Continuous(StaticContinuous {
+                    scope: StaticScope::This,
+                    modifications,
+                    ..
+                }) => Some(modifications),
+                _ => None,
+            });
+            let granted = gated
+                .flatten()
+                .filter_map(|modification| match modification {
+                    Modification::GrantTriggered(ability) => Some(ability.as_ref()),
+                    _ => None,
+                });
             let labels: Vec<_> = face
                 .abilities
                 .iter()
-                .filter_map(|ability| keyword_label(ability, |_| true))
+                .chain(granted)
+                .filter_map(keyword_label)
                 .collect();
             // Keyword lines can be comma-separated and followed by reminder
             // text. A spell naming a token or granting an ability isn't a declaration.

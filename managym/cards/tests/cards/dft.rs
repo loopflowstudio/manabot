@@ -814,7 +814,8 @@ mod exhaust {
         s.game_mut().state[instant].spell_effects = vec![Effect::Counter {
             what: ObjectSelector::target(TargetSpec::ability()),
             exile_if: None,
-        }];
+        }]
+        .into();
         s.set_player_mana_pool(0, "R");
         s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut s, instant);
@@ -7178,7 +7179,7 @@ fn far_fortune_without_abilities_adds_nothing() {
 /// order, and return the cards drawn and whether an order was asked.
 fn draw(s: &mut Scenario, count: i32) -> (usize, bool) {
     let card = force_new_card_in_hand(s, 0, "Divination");
-    s.game_mut().state[card].spell_effects = vec![Effect::draw_cards(count.into())];
+    s.game_mut().state[card].spell_effects = vec![Effect::draw_cards(count.into())].into();
     s.set_player_mana_pool(0, "2U");
     let before = s.zone_size(0, ZoneType::Hand) - 1;
     cast_card(s, card);
@@ -7269,7 +7270,7 @@ const OGRE: &str = "Gray Ogre";
 /// Cast a Bolt rewritten to resolve `effects`, as `player`.
 fn resolve_effects(s: &mut Scenario, player: usize, effects: Vec<Effect>) {
     let card = force_new_card_in_hand(s, player, "Lightning Bolt");
-    s.game_mut().state[card].spell_effects = effects;
+    s.game_mut().state[card].spell_effects = effects.into();
     s.set_player_mana_pool(player, "R");
     s.game_mut().scenario_refresh_priority().unwrap();
     if s.action_space().player != Some(PlayerId(player)) {
@@ -7517,7 +7518,10 @@ fn full_throttle_untaps_attackers_at_each_later_combat() {
 fn full_throttle_counts_the_resolving_phase_and_the_turn_owner() {
     let mut s = five_color_setup(&[THROTTLE, OGRE, "Lightning Bolt"]);
     let card = force_new_card_in_hand(&mut s, 0, THROTTLE);
-    let effects = s.game().state[card].spell_effects.clone();
+    let effects = s.game().state[card]
+        .spell_effects
+        .selected(&[])
+        .into_owned();
     let ogre = put_onto_battlefield(&mut s, 0, OGRE);
     s.advance_to_step(StepKind::Upkeep);
     resolve_effects(&mut s, 0, effects.clone());

@@ -7445,8 +7445,7 @@ impl Game {
             else {
                 continue;
             };
-            let crate::state::ability::TriggerProgram::Effects(effects) =
-                &trigger.effects.body().program
+            let crate::state::ability::Program::Effects(effects) = &trigger.effects.body().program
             else {
                 panic!("expected an effect list")
             };
