@@ -6990,6 +6990,13 @@ fn cast_lightstall_inquisitor_taxes_and_taps_what_it_exiles() {
         let angel = s.battlefield_permanents_named(0, "Lightstall Inquisitor")[0];
         let angel = card_of(&s, angel);
         move_card(&mut s, angel, ZoneType::Graveyard);
+        // The permission waits for the normal timing.
+        s.set_player_mana_pool(1, "RRRR");
+        s.pass_priority();
+        assert!(!has_action(&s, |a| matches!(
+            a,
+            Action::CastSpell { .. } | Action::PlayLand { .. }
+        )));
         s.advance_to_active_step(1, StepKind::Main);
         if is_land {
             choose(
@@ -7488,6 +7495,7 @@ fn result_kav_landseeker_sacrifices_its_lander_on_your_next_turn() {
     let mut s = cohort(&["Kav Landseeker", "Forest"]);
     enter_and_settle(&mut s, "Kav Landseeker");
     assert_eq!(named(&s, 0, "Lander Token"), 1);
+    let forests = named(&s, 0, "Forest");
     s.advance_to_step(StepKind::End);
     settle(&mut s);
     assert_eq!(named(&s, 0, "Lander Token"), 1);
@@ -7497,6 +7505,8 @@ fn result_kav_landseeker_sacrifices_its_lander_on_your_next_turn() {
     s.advance_to_active_step(0, StepKind::End);
     settle(&mut s);
     assert_eq!(named(&s, 0, "Lander Token"), 0);
+    // Not sacrificed through its own ability: no search.
+    assert_eq!(named(&s, 0, "Forest"), forests);
 }
 
 /// CR 615.12: a shield counter comes off but combat damage is still dealt.
@@ -7879,6 +7889,7 @@ fn artifact_ragost_makes_artifacts_foods_and_untaps_after_life_gain() {
     let ring = on_board(&mut s, "Sol Ring");
     artifact_mana(&mut s);
     // The granted Food ability is the Ring's second, after its mana ability.
+    // It keeps its mana ability beside the Food one.
     assert!(offers_ability(&mut s, ring, 0) || offers_ability(&mut s, ring, 1));
     activate(&mut s, ragost, 0);
     settle(&mut s);
@@ -7886,6 +7897,7 @@ fn artifact_ragost_makes_artifacts_foods_and_untaps_after_life_gain() {
     assert!(tapped(&s, ragost));
     // No life gained: Ragost stays tapped through this end step.
     s.advance_to_step(StepKind::End);
+    assert!(s.game().state.stack_objects.is_empty(), "no trigger at all");
     settle(&mut s);
     assert!(tapped(&s, ragost));
     // A Food eaten on the opponent's turn untaps Ragost at that end step.
@@ -8304,4 +8316,1005 @@ fn artifact_nanoform_sentinel_untaps_another_permanent_once() {
     cost_target(&mut s, ring);
     settle(&mut s);
     assert!(!tapped(&s, ring));
+}
+
+// Oracle rulings for the third cohort.
+
+fn ruling_pass_to_stack_empty(s: &mut Scenario) {
+    for _ in 0..40 {
+        if s.game().state.stack_objects.is_empty() {
+            return;
+        }
+        s.step_action(0);
+    }
+    panic!("stack did not empty");
+}
+
+/// Pass until a card selection is pending.
+fn ruling_until_cards(s: &mut Scenario) {
+    for _ in 0..40 {
+        if !offered_cards(s).is_empty() {
+            return;
+        }
+        s.step_action(0);
+    }
+    panic!("no cards offered");
+}
+
+/// A shockland played from a Lightstall exile enters tapped even if 2 life
+/// is paid.
+#[test]
+fn ruling_shockland_paid_still_enters_tapped() {
+    for name in [
+        "Breeding Pool",
+        "Godless Shrine",
+        "Sacred Foundry",
+        "Stomping Ground",
+        "Watery Grave",
+    ] {
+        let mut s = cohort(&["Lightstall Inquisitor", name]);
+        clear_hand(&mut s, 1);
+        let held = force_new_card_in_hand(&mut s, 1, name);
+        tokens_cast(&mut s, "Lightstall Inquisitor");
+        settle(&mut s);
+        let exiled = s.game().state.zones.successor(held).unwrap();
+        s.advance_to_active_step(1, StepKind::Main);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == exiled),
+        );
+        for _ in 0..10 {
+            if has_action(&s, |a| matches!(a, Action::Decline { .. })) {
+                choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+                break;
+            }
+            s.step_action(0);
+        }
+        settle(&mut s);
+        let land = s.battlefield_permanents_named(1, name)[0];
+        assert!(tapped(&s, land), "{name}");
+        assert_eq!(life(&s, 1), 18, "{name}");
+    }
+}
+
+/// Two basic land types and no basic supertype: a basic land search passes it
+/// by.
+#[test]
+fn ruling_shocklands_have_basic_types_but_are_not_basic() {
+    for (name, types) in [
+        ("Breeding Pool", ["Forest", "Island"]),
+        ("Godless Shrine", ["Plains", "Swamp"]),
+        ("Sacred Foundry", ["Mountain", "Plains"]),
+        ("Stomping Ground", ["Mountain", "Forest"]),
+        ("Watery Grave", ["Island", "Swamp"]),
+    ] {
+        let mut s = cohort(&["Biotech Specialist", name, "Forest"]);
+        enter_and_settle(&mut s, "Biotech Specialist");
+        let lander = s.battlefield_permanents_named(0, "Lander Token")[0];
+        let land = force_new_card_in_hand(&mut s, 0, name);
+        for subtype in types {
+            assert!(
+                s.game().state[land]
+                    .subtypes
+                    .iter()
+                    .any(|held| held.to_string() == subtype),
+                "{name} is a {subtype}"
+            );
+        }
+        let shock = move_card(&mut s, land, ZoneType::Library);
+        artifact_mana(&mut s);
+        activate(&mut s, lander, 0);
+        ruling_until_cards(&mut s);
+        assert!(!offered_cards(&s).contains(&shock), "{name}");
+    }
+}
+
+/// Lands and creatures that enter beside the permanent are not yet there to
+/// be counted or modified.
+#[test]
+fn ruling_bioengineered_future_misses_creatures_entering_with_it() {
+    let mut s = cohort(&[
+        "Brought Back",
+        "Bioengineered Future",
+        "Gray Ogre",
+        "Forest",
+    ]);
+    enter_and_settle(&mut s, "Forest");
+    let mut dead = Vec::new();
+    for name in ["Bioengineered Future", "Gray Ogre"] {
+        let permanent = on_board(&mut s, name);
+        let card = card_of(&s, permanent);
+        dead.push(move_card(&mut s, card, ZoneType::Graveyard));
+    }
+    result_cast(&mut s, "Brought Back", "WW");
+    for card in dead {
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+    }
+    settle(&mut s);
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert_eq!(named(&s, 0, "Bioengineered Future"), 1);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 0);
+}
+
+#[test]
+fn ruling_luxknight_ignores_permanents_entering_with_it() {
+    let mut s = cohort(&[
+        "Brought Back",
+        "Luxknight Breacher",
+        "Gray Ogre",
+        "Sol Ring",
+    ]);
+    let mut dead = Vec::new();
+    for name in ["Luxknight Breacher", "Gray Ogre"] {
+        let permanent = on_board(&mut s, name);
+        let card = card_of(&s, permanent);
+        dead.push(move_card(&mut s, card, ZoneType::Graveyard));
+    }
+    on_board(&mut s, "Sol Ring");
+    result_cast(&mut s, "Brought Back", "WW");
+    for card in dead {
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+    }
+    settle(&mut s);
+    let knight = s.battlefield_permanents_named(0, "Luxknight Breacher")[0];
+    // Only the Sol Ring that was already there.
+    assert_eq!(counters_of(&s, knight, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// "The value of X is calculated only once": what is taken or offered does not
+/// follow the board afterwards.
+#[test]
+fn ruling_cerebral_download_x_is_fixed_as_it_resolves() {
+    let mut s = cohort(&["Cerebral Download", "Sol Ring"]);
+    let rings = [on_board(&mut s, "Sol Ring"), on_board(&mut s, "Sol Ring")];
+    result_cast(&mut s, "Cerebral Download", "UUUUU");
+    ruling_until_cards(&mut s);
+    assert_eq!(offered_cards(&s).len(), 2);
+    let card = card_of(&s, rings[0]);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    assert_eq!(offered_cards(&s).len(), 2);
+}
+
+#[test]
+fn ruling_famished_worldsire_x_is_fixed_as_the_trigger_resolves() {
+    let mut s = cohort(&["Famished Worldsire", "Forest"]);
+    let land = on_board(&mut s, "Forest");
+    let land = card_of(&s, land);
+    tokens_cast(&mut s, "Famished Worldsire");
+    select_card(&mut s, land);
+    for _ in 0..40 {
+        if s.battlefield_permanents_named(0, "Famished Worldsire")
+            .len()
+            == 1
+            && !offered_cards(&s).is_empty()
+        {
+            break;
+        }
+        s.step_action(0);
+    }
+    assert_eq!(offered_cards(&s).len(), 3);
+    let giant = s.battlefield_permanents_named(0, "Famished Worldsire")[0];
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 9);
+    assert_eq!(offered_cards(&s).len(), 3);
+}
+
+#[test]
+fn ruling_famished_worldsire_may_sacrifice_no_lands() {
+    let mut s = cohort(&["Famished Worldsire", "Forest"]);
+    on_board(&mut s, "Forest");
+    tokens_cast(&mut s, "Famished Worldsire");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Forest"), 1);
+    assert_eq!(named(&s, 0, "Famished Worldsire"), 0);
+}
+
+/// X counts the board as Focus Fire resolves, not as it was cast.
+#[test]
+fn ruling_focus_fire_x_is_read_at_resolution() {
+    let mut s = cohort(&["Focus Fire", "Hill Giant", "Gray Ogre"]);
+    let attacker = on_board(&mut s, "Hill Giant");
+    set_counters(&mut s, attacker, CounterKind::PlusOnePlusOne, 4);
+    attack(&mut s, attacker);
+    artifact_mana(&mut s);
+    let card = force_new_card_in_hand(&mut s, 0, "Focus Fire");
+    cast_card(&mut s, card);
+    cost_target(&mut s, attacker);
+    on_board(&mut s, "Gray Ogre");
+    settle(&mut s);
+    on_board(&mut s, "Gray Ogre");
+    // 2 + the Giant + the Ogre that arrived before resolution.
+    assert_eq!(
+        s.game().state.permanents[attacker].as_ref().unwrap().damage,
+        4
+    );
+}
+
+#[test]
+fn ruling_monoist_circuit_feeder_x_is_fixed_as_it_resolves() {
+    let mut s = cohort(&[
+        "Monoist Circuit-Feeder",
+        "Hill Giant",
+        "Craw Wurm",
+        "Sol Ring",
+    ]);
+    let mine = on_board(&mut s, "Hill Giant");
+    let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enter_until_target(&mut s, "Monoist Circuit-Feeder");
+    artifact_until_target(&mut s);
+    cost_target(&mut s, mine);
+    artifact_until_target(&mut s);
+    cost_target(&mut s, theirs);
+    settle(&mut s);
+    on_board(&mut s, "Sol Ring");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(result_pt(&s, mine), (4, 3));
+    assert_eq!(result_pt(&s, theirs), (6, 3));
+}
+
+#[test]
+fn ruling_monoist_circuit_feeder_keeps_the_legal_target() {
+    let mut s = cohort(&["Monoist Circuit-Feeder", "Hill Giant", "Craw Wurm"]);
+    let mine = on_board(&mut s, "Hill Giant");
+    let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enter_until_target(&mut s, "Monoist Circuit-Feeder");
+    artifact_until_target(&mut s);
+    cost_target(&mut s, mine);
+    artifact_until_target(&mut s);
+    cost_target(&mut s, theirs);
+    let card = card_of(&s, mine);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(result_pt(&s, theirs), (6, 3));
+}
+
+/// With no opposing creature there is no second target, so nothing happens.
+#[test]
+fn ruling_monoist_circuit_feeder_needs_both_targets() {
+    let mut s = cohort(&["Monoist Circuit-Feeder", "Hill Giant"]);
+    let mine = on_board(&mut s, "Hill Giant");
+    enter_and_settle(&mut s, "Monoist Circuit-Feeder");
+    assert_eq!(result_pt(&s, mine), (3, 3));
+}
+
+#[test]
+fn ruling_invasive_maneuvers_checks_spacecraft_at_resolution() {
+    let mut s = cohort(&["Invasive Maneuvers", "Wurmwall Sweeper", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let sweeper = on_board(&mut s, "Wurmwall Sweeper");
+    result_cast(&mut s, "Invasive Maneuvers", "RR");
+    cost_target(&mut s, wurm);
+    let card = card_of(&s, sweeper);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.game().state.permanents[wurm].as_ref().unwrap().damage, 3);
+}
+
+#[test]
+fn ruling_cosmogoyf_counts_itself_in_exile() {
+    let mut s = cohort(&["Cosmogoyf"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Cosmogoyf");
+    let exiled = move_card(&mut s, card, ZoneType::Exile);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(s.game().object_pt(exiled), (1, 2));
+}
+
+#[test]
+fn ruling_emissary_escort_has_no_power_off_the_battlefield() {
+    let mut s = cohort(&["Emissary Escort", "Hedron Archive"]);
+    on_board(&mut s, "Hedron Archive");
+    let card = force_new_card_in_hand(&mut s, 0, "Emissary Escort");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(s.game().object_pt(card).0, 0);
+}
+
+/// Food named by Ragost is any Food artifact, including these two cards.
+#[test]
+fn ruling_ragost_eats_food_cards() {
+    for food in ["Dubious Delicacy", "Nutrient Block"] {
+        let mut s = cohort(&["Ragost, Deft Gastronaut", food]);
+        let ragost = on_board(&mut s, "Ragost, Deft Gastronaut");
+        clear_summoning_sickness(&mut s, ragost);
+        on_board(&mut s, food);
+        artifact_mana(&mut s);
+        activate(&mut s, ragost, 0);
+        settle(&mut s);
+        assert_eq!((life(&s, 1), named(&s, 0, food)), (17, 0), "{food}");
+    }
+}
+
+/// One Food pays one cost: eating it for its own ability leaves Ragost none.
+#[test]
+fn ruling_one_food_pays_one_cost() {
+    for (food, index) in [("Dubious Delicacy", 1), ("Nutrient Block", 0)] {
+        let mut s = cohort(&["Ragost, Deft Gastronaut", food]);
+        let ragost = on_board(&mut s, "Ragost, Deft Gastronaut");
+        clear_summoning_sickness(&mut s, ragost);
+        let held = on_board(&mut s, food);
+        artifact_mana(&mut s);
+        assert!(offers_ability(&mut s, ragost, 0));
+        activate(&mut s, held, index);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+        }
+        assert_eq!(named(&s, 0, food), 0, "{food} is paid on activation");
+        ruling_pass_to_stack_empty(&mut s);
+        assert!(!offers_ability(&mut s, ragost, 0), "{food}");
+    }
+}
+
+/// Ragost that is also an artifact is a Food, with the Food ability.
+#[test]
+fn ruling_ragost_as_an_artifact_is_a_food() {
+    let mut s = cohort(&["Ragost, Deft Gastronaut"]);
+    let ragost = on_board(&mut s, "Ragost, Deft Gastronaut");
+    clear_summoning_sickness(&mut s, ragost);
+    artifact_mana(&mut s);
+    assert!(!offers_ability(&mut s, ragost, 0));
+    until_end_of_turn(
+        &mut s,
+        ragost,
+        Modification::AddTypes(vec![managym::state::card::CardType::Artifact]),
+    );
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(offers_ability(&mut s, ragost, 0), "it can eat itself");
+    assert!(
+        offers_ability(&mut s, ragost, 1),
+        "and has the Food ability"
+    );
+}
+
+#[test]
+fn ruling_frenzied_baloth_beats_protection() {
+    let mut s = cohort(&["Frenzied Baloth", "Progenitus"]);
+    let baloth = on_board(&mut s, "Frenzied Baloth");
+    let hydra = s.force_permanent_on_battlefield(1, "Progenitus");
+    clear_summoning_sickness(&mut s, baloth);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, baloth);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::DeclareBlocker {
+                attacker: Some(_),
+                ..
+            }
+        )
+    });
+    s.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(s.game().state.permanents[hydra].as_ref().unwrap().damage, 3);
+}
+
+/// A redirection never says "prevent", so it still takes the combat damage.
+#[test]
+fn ruling_frenzied_baloth_leaves_redirection_alone() {
+    let mut s = cohort(&["Frenzied Baloth", "With Great Power . . .", "Craw Wurm"]);
+    let baloth = on_board(&mut s, "Frenzied Baloth");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    s.pass_priority();
+    s.set_player_mana_pool(1, "20WWWWUUUUBBBBRRRRGGGG");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "WWWWWW");
+    let aura = force_new_card_in_hand(&mut s, 1, "With Great Power . . .");
+    cast_card(&mut s, aura);
+    cost_target(&mut s, wurm);
+    settle(&mut s);
+    clear_summoning_sickness(&mut s, baloth);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, baloth);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.step_action(
+        s.action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::DeclareBlocker { attacker: None, .. }))
+            .unwrap(),
+    );
+    s.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(life(&s, 1), 20);
+    assert_eq!(s.game().state.permanents[wurm].as_ref().unwrap().damage, 3);
+}
+
+/// Countering still does its other work against an uncounterable spell.
+#[test]
+fn ruling_frenzied_baloth_counter_keeps_its_other_effects() {
+    let mut s = cohort(&["Frenzied Baloth", "Divert Disaster"]);
+    s.set_player_mana_pool(0, "GG");
+    let card = force_new_card_in_hand(&mut s, 0, "Frenzied Baloth");
+    cast_card(&mut s, card);
+    let spell = top_spell(&s).object;
+    choose(&mut s, |a| matches!(a, Action::PassPriority { .. }));
+    s.set_player_mana_pool(1, "UU");
+    let disaster = force_new_card_in_hand(&mut s, 1, "Divert Disaster");
+    s.set_player_mana_pool(0, "RR");
+    cast_card(&mut s, disaster);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    for _ in 0..20 {
+        if has_action(&s, |a| matches!(a, Action::PayCost { .. })) {
+            break;
+        }
+        s.step_action(0);
+    }
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Frenzied Baloth"), 1);
+    assert_eq!(named(&s, 1, "Lander Token"), 1);
+}
+
+#[test]
+fn ruling_hardlight_leaving_first_exiles_nothing() {
+    let mut s = cohort(&["Hardlight Containment", "Sol Ring", "Gray Ogre"]);
+    let ring = on_board(&mut s, "Sol Ring");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    result_cast(&mut s, "Hardlight Containment", "W");
+    cost_target(&mut s, ring);
+    artifact_until_target(&mut s);
+    cost_target(&mut s, ogre);
+    let aura = s.battlefield_permanents_named(0, "Hardlight Containment")[0];
+    let aura = card_of(&s, aura);
+    move_card(&mut s, aura, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(named(&s, 1, "Gray Ogre"), 1);
+}
+
+/// The graveyard permission changes neither timing nor what a card there can
+/// do.
+#[test]
+fn ruling_icetill_explorer_keeps_land_timing_and_graveyard_abilities() {
+    let mut s = cohort(&["Icetill Explorer", "Forest", "Night Market"]);
+    on_board(&mut s, "Icetill Explorer");
+    clear_hand(&mut s, 0);
+    let buried = plant_in_graveyard(&mut s, 0, "Forest");
+    plant_in_graveyard(&mut s, 0, "Night Market");
+    artifact_mana(&mut s);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let plays = |s: &Scenario| {
+        has_action(
+            s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == buried),
+        )
+    };
+    assert!(plays(&s));
+    assert!(
+        !has_action(&s, |a| matches!(a, Action::ActivateAbility { .. })),
+        "no cycling from the graveyard"
+    );
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    assert!(!plays(&s), "not outside a main phase");
+}
+
+/// Two Explorers give two additional land plays.
+#[test]
+fn ruling_icetill_explorer_land_plays_add_up() {
+    let mut s = cohort(&["Icetill Explorer", "Forest"]);
+    on_board(&mut s, "Icetill Explorer");
+    on_board(&mut s, "Icetill Explorer");
+    clear_hand(&mut s, 0);
+    for index in 0..4 {
+        let land = force_new_card_in_hand(&mut s, 0, "Forest");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let offered = has_action(
+            &s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == land),
+        );
+        assert_eq!(offered, index < 3, "land {index}");
+        if offered {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::PlayLand { object, .. } if *object == land),
+            );
+            settle(&mut s);
+        }
+    }
+}
+
+#[test]
+fn ruling_memorial_vault_play_keeps_timing() {
+    let mut s = cohort(&["Memorial Vault", "Sol Ring", "Forest"]);
+    let vault = on_board(&mut s, "Memorial Vault");
+    on_board(&mut s, "Sol Ring");
+    pin_top(&mut s, &["Forest", "Forest"]);
+    clear_hand(&mut s, 0);
+    activate(&mut s, vault, 0);
+    settle(&mut s);
+    let plays = |s: &Scenario| has_action(s, |a| matches!(a, Action::PlayLand { .. }));
+    assert!(plays(&s));
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    assert!(!plays(&s));
+}
+
+#[test]
+fn ruling_mental_modulation_illegal_target_draws_nothing() {
+    let mut s = cohort(&["Mental Modulation", "Gray Ogre"]);
+    let ogre = on_board(&mut s, "Gray Ogre");
+    let held = hand_size(&s, 0);
+    result_cast(&mut s, "Mental Modulation", "UU");
+    cost_target(&mut s, ogre);
+    let card = card_of(&s, ogre);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(hand_size(&s, 0), held);
+}
+
+#[test]
+fn ruling_moonlit_copies_of_a_legend_keep_one() {
+    let mut s = cohort(&[
+        "Moonlit Meditation",
+        "Alpharael, Stonechosen",
+        "Dragon Fodder",
+    ]);
+    let host = on_board(&mut s, "Alpharael, Stonechosen");
+    meditate(&mut s, host);
+    tokens_cast(&mut s, "Dragon Fodder");
+    accept_replacement(&mut s);
+    for _ in 0..10 {
+        if s.game().state.suspended_decision.is_some() {
+            s.step_action(0);
+        }
+    }
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Alpharael, Stonechosen"), 1);
+    assert_eq!(named(&s, 0, "Goblin Token"), 0);
+}
+
+/// The copy is made first, so it takes Harrier's "tapped and attacking".
+#[test]
+fn ruling_moonlit_applies_before_tapped_and_attacking() {
+    let mut s = cohort(&["Moonlit Meditation", "Kavaron Harrier", "Hill Giant"]);
+    let host = on_board(&mut s, "Hill Giant");
+    meditate(&mut s, host);
+    let harrier = on_board(&mut s, "Kavaron Harrier");
+    attack(&mut s, harrier);
+    artifact_mana(&mut s);
+    artifact_pay(&mut s);
+    for _ in 0..10 {
+        if replacement_offered(&s) {
+            break;
+        }
+        s.step_action(0);
+    }
+    accept_replacement(&mut s);
+    settle(&mut s);
+    let giants = s.battlefield_permanents_named(0, "Hill Giant");
+    assert_eq!(giants.len(), 2);
+    let copy = giants.into_iter().find(|&giant| giant != host).unwrap();
+    assert!(tapped(&s, copy));
+    s.advance_to_step(StepKind::Main);
+    settle(&mut s);
+    // Harrier's 2 and the copy's 3.
+    assert_eq!(life(&s, 1), 15);
+}
+
+#[test]
+fn ruling_mutinous_massacre_untaps_and_hastes_your_own() {
+    let mut s = cohort(&["Mutinous Massacre", "Hill Giant"]);
+    // Mana value 4 survives "odd".
+    let mine = on_board(&mut s, "Hill Giant");
+    s.game_mut().state.permanents[mine].as_mut().unwrap().tapped = true;
+    result_cast(&mut s, "Mutinous Massacre", "BBBRRRR");
+    for _ in 0..20 {
+        if has_action(&s, |a| matches!(a, Action::ChooseMode { .. })) {
+            break;
+        }
+        s.step_action(0);
+    }
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    settle(&mut s);
+    assert!(!tapped(&s, mine));
+    assert!(keywords(&s, mine).has(Keyword::Haste));
+}
+
+#[test]
+fn ruling_selfcraft_reflexive_illegal_target_draws_nothing() {
+    let mut s = cohort(&["Selfcraft Mechan", "Sol Ring", "Gray Ogre"]);
+    let ogre = on_board(&mut s, "Gray Ogre");
+    on_board(&mut s, "Sol Ring");
+    let held = hand_size(&s, 0);
+    artifact_enter(&mut s, "Selfcraft Mechan");
+    artifact_until_target(&mut s);
+    cost_target(&mut s, ogre);
+    let card = card_of(&s, ogre);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Sol Ring"), 0);
+    assert_eq!(hand_size(&s, 0), held);
+}
+
+#[test]
+fn ruling_singularity_rupture_with_an_illegal_player_does_nothing() {
+    let mut s = cohort(&["Singularity Rupture", "Gray Ogre", "Crystal Barricade"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let before = library_size(&s, 1);
+    result_cast(&mut s, "Singularity Rupture", "UBBBBB");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    s.force_permanent_on_battlefield(1, "Crystal Barricade");
+    settle(&mut s);
+    assert_eq!(named(&s, 1, "Gray Ogre"), 1);
+    // Only the Barricade left the library.
+    assert_eq!(library_size(&s, 1), before - 1);
+}
+
+/// Sothera, animated, is destroyed along with another creature: its first
+/// ability triggers for each of them.
+#[test]
+fn ruling_sothera_triggers_when_it_leaves_with_the_creature() {
+    let mut s = cohort(&[
+        "Zero Point Ballad",
+        "Sothera, the Supervoid",
+        "Gray Ogre",
+        "Craw Wurm",
+    ]);
+    let sothera = on_board(&mut s, "Sothera, the Supervoid");
+    on_board(&mut s, "Gray Ogre");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(1, "Craw Wurm");
+    }
+    until_end_of_turn(
+        &mut s,
+        sothera,
+        Modification::AddTypes(vec![managym::state::card::CardType::Creature]),
+    );
+    set_counters(&mut s, sothera, CounterKind::PlusOnePlusOne, 1);
+    result_cast(&mut s, "Zero Point Ballad", "BBBB");
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == 3),
+    );
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Sothera, the Supervoid"), 0);
+    assert_eq!(named(&s, 0, "Gray Ogre"), 0);
+    assert_eq!(named(&s, 1, "Craw Wurm"), 1);
+}
+
+#[test]
+fn ruling_sothera_end_step_needs_a_creatureless_player() {
+    let mut s = cohort(&["Sothera, the Supervoid", "Gray Ogre"]);
+    on_board(&mut s, "Sothera, the Supervoid");
+    on_board(&mut s, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_step(StepKind::End);
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+#[test]
+fn ruling_sunstar_chaplain_end_step_needs_two_tapped_creatures() {
+    let mut s = cohort(&["Sunstar Chaplain", "Gray Ogre"]);
+    let chaplain = on_board(&mut s, "Sunstar Chaplain");
+    let ogre = on_board(&mut s, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    s.advance_to_step(StepKind::End);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(
+        counters_of(&s, chaplain, CounterKind::PlusOnePlusOne)
+            + counters_of(&s, ogre, CounterKind::PlusOnePlusOne),
+        0
+    );
+}
+
+/// The emblem's animation sets base 0/0, which neither crewing nor station
+/// overwrites, and takes nothing away.
+#[test]
+fn ruling_tezzeret_emblem_sets_base_size_that_stays() {
+    for (name, station) in [("Smuggler's Copter", false), ("Wurmwall Sweeper", true)] {
+        let mut s = cohort(&["Tezzeret, Cruel Captain", name, "Hill Giant"]);
+        let tezzeret = enter_and_settle(&mut s, "Tezzeret, Cruel Captain");
+        let tezzeret = s.game().state.permanent_of(tezzeret).unwrap();
+        set_counters(&mut s, tezzeret, CounterKind::Loyalty, 7);
+        let artifact = on_board(&mut s, name);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, tezzeret, 2);
+        settle(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        cost_target(&mut s, artifact);
+        settle(&mut s);
+        assert_eq!(result_pt(&s, artifact), (3, 3), "{name}");
+        if station {
+            set_counters(&mut s, artifact, CounterKind::Charge, 4);
+            s.game_mut().scenario_refresh_priority().unwrap();
+        } else {
+            let crew = on_board(&mut s, "Hill Giant");
+            clear_summoning_sickness(&mut s, crew);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            activate(&mut s, artifact, 0);
+            for _ in 0..4 {
+                if s.action_space().kind == ActionSpaceKind::Priority {
+                    break;
+                }
+                s.step_action(0);
+            }
+            settle(&mut s);
+        }
+        assert_eq!(result_pt(&s, artifact), (3, 3), "{name}");
+        let view = s.game().characteristics(artifact);
+        assert!(view.keywords.has(Keyword::Flying) || station, "{name}");
+    }
+}
+
+#[test]
+fn ruling_endstone_draws_above_a_spell_even_if_it_is_countered() {
+    let mut s = cohort(&["The Endstone", "Gray Ogre", "Counterspell"]);
+    on_board(&mut s, "The Endstone");
+    clear_hand(&mut s, 0);
+    result_cast(&mut s, "Gray Ogre", "RRR");
+    let spell = top_spell(&s).object;
+    choose(&mut s, |a| matches!(a, Action::PassPriority { .. }));
+    s.set_player_mana_pool(1, "UU");
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Gray Ogre"), 0);
+    assert_eq!(hand_size(&s, 0), 1);
+}
+
+/// Setting a life total is a gain, which replacements see.
+#[test]
+fn ruling_endstone_gain_is_replaceable() {
+    let mut s = cohort(&["The Endstone", "Angel of Vitality"]);
+    on_board(&mut s, "The Endstone");
+    on_board(&mut s, "Angel of Vitality");
+    set_life(&mut s, 0, 4);
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    // 6 gained, plus the Angel's 1.
+    assert_eq!(life(&s, 0), 11);
+}
+
+#[test]
+fn ruling_uthros_psionicist_counts_its_own_cast() {
+    let mut s = cohort(&["Uthros Psionicist", "Gray Ogre"]);
+    result_cast(&mut s, "Uthros Psionicist", "UUUU");
+    settle(&mut s);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    assert!(affordable(&mut s, 0, ogre, "R"));
+}
+
+#[test]
+fn ruling_requiem_monolith_triggers_on_lethal_damage() {
+    let mut s = cohort(&["Requiem Monolith", "Gray Ogre", "Lightning Bolt"]);
+    let monolith = on_board(&mut s, "Requiem Monolith");
+    let ogre = on_board(&mut s, "Gray Ogre");
+    activate(&mut s, monolith, 0);
+    cost_target(&mut s, ogre);
+    for _ in 0..20 {
+        if has_action(&s, |a| matches!(a, Action::PayCost { .. })) {
+            break;
+        }
+        s.step_action(0);
+    }
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    let held = hand_size(&s, 0);
+    result_cast(&mut s, "Lightning Bolt", "R");
+    cost_target(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Gray Ogre"), 0);
+    assert_eq!((hand_size(&s, 0), life(&s, 0)), (held + 3, 17));
+}
+
+/// Two blockers deal damage at once: one trigger for the total.
+#[test]
+fn ruling_requiem_monolith_triggers_once_for_the_total() {
+    let mut s = cohort(&["Requiem Monolith", "Craw Wurm", "Gray Ogre"]);
+    let monolith = on_board(&mut s, "Requiem Monolith");
+    let wurm = on_board(&mut s, "Craw Wurm");
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+    }
+    activate(&mut s, monolith, 0);
+    cost_target(&mut s, wurm);
+    for _ in 0..20 {
+        if has_action(&s, |a| matches!(a, Action::PayCost { .. })) {
+            break;
+        }
+        s.step_action(0);
+    }
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    let held = hand_size(&s, 0);
+    clear_summoning_sickness(&mut s, wurm);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, wurm);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    for _ in 0..2 {
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        });
+    }
+    s.advance_to_step(StepKind::Main);
+    settle(&mut s);
+    assert_eq!((hand_size(&s, 0), life(&s, 0)), (held + 4, 16));
+}
+
+/// The free copy's X is 0: Mind Twist takes nothing and asks for no X.
+#[test]
+fn ruling_roving_actuator_free_cast_has_x_zero() {
+    let mut s = cohort(&["Roving Actuator", "Mind Twist", "Sol Ring"]);
+    let ring = on_board(&mut s, "Sol Ring");
+    let ring = card_of(&s, ring);
+    move_card(&mut s, ring, ZoneType::Graveyard);
+    let twist = plant_in_graveyard(&mut s, 0, "Mind Twist");
+    let held = hand_size(&s, 1);
+    enter_until_target(&mut s, "Roving Actuator");
+    assert!(s.choose_target(Target::GraveyardCard(twist)));
+    let mut cast = false;
+    for _ in 0..40 {
+        assert!(
+            !has_action(&s, |a| matches!(a, Action::ChooseMode { .. })),
+            "no X to choose"
+        );
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+            cast = true;
+        } else if cast && s.game().state.stack_objects.is_empty() {
+            break;
+        } else {
+            s.step_action(0);
+        }
+    }
+    assert!(cast);
+    assert_eq!(hand_size(&s, 1), held);
+}
+
+#[test]
+fn ruling_roving_actuator_copy_may_be_declined() {
+    let mut s = cohort(&["Roving Actuator", "Lightning Bolt", "Sol Ring"]);
+    let ring = on_board(&mut s, "Sol Ring");
+    let ring = card_of(&s, ring);
+    move_card(&mut s, ring, ZoneType::Graveyard);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    enter_until_target(&mut s, "Roving Actuator");
+    assert!(s.choose_target(Target::GraveyardCard(bolt)));
+    artifact_decline(&mut s);
+    settle(&mut s);
+    assert_eq!(life(&s, 1), 20);
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+/// A free cast cannot take another alternative cost but still owes its
+/// additional costs.
+#[test]
+fn ruling_free_cast_still_pays_additional_costs() {
+    let mut s = cohort(&["Weftwalking", "Embrace Oblivion", "Sol Ring", "Gray Ogre"]);
+    on_board(&mut s, "Weftwalking");
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Embrace Oblivion");
+    assert!(!affordable(&mut s, 0, spell, ""), "nothing to sacrifice");
+    on_board(&mut s, "Sol Ring");
+    s.set_player_mana_pool(0, "");
+    cast_card(&mut s, spell);
+    cost_target(&mut s, victim);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Sol Ring"), 0);
+    assert_eq!(named(&s, 1, "Gray Ogre"), 0);
+}
+
+#[test]
+fn ruling_rust_harvester_illegal_target_gets_no_counter() {
+    let mut s = cohort(&["Rust Harvester", "Sol Ring", "Gray Ogre"]);
+    let robot = on_board(&mut s, "Rust Harvester");
+    clear_summoning_sickness(&mut s, robot);
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Sol Ring");
+    s.set_player_mana_pool(0, "RR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(&mut s, |a| matches!(a, Action::ActivateAbility { .. }));
+    cost_target(&mut s, victim);
+    let card = card_of(&s, victim);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, robot, CounterKind::PlusOnePlusOne), 0);
+}
+
+#[test]
+fn ruling_rust_harvester_deals_last_known_power_after_leaving() {
+    let mut s = cohort(&["Rust Harvester", "Sol Ring"]);
+    let robot = on_board(&mut s, "Rust Harvester");
+    clear_summoning_sickness(&mut s, robot);
+    set_counters(&mut s, robot, CounterKind::PlusOnePlusOne, 2);
+    plant_in_graveyard(&mut s, 0, "Sol Ring");
+    s.set_player_mana_pool(0, "RR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let power = result_pt(&s, robot).0;
+    choose(&mut s, |a| matches!(a, Action::ActivateAbility { .. }));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    for _ in 0..10 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            break;
+        }
+        s.step_action(0);
+    }
+    let card = card_of(&s, robot);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(life(&s, 1), 20 - power);
+}
+
+#[test]
+fn ruling_two_samis_each_grant_affinity() {
+    let mut s = cohort(&["Sami, Wildcat Captain", "Sol Ring", "Craw Wurm"]);
+    let wurm = force_new_card_in_hand(&mut s, 0, "Craw Wurm");
+    on_board(&mut s, "Sol Ring");
+    on_board(&mut s, "Sol Ring");
+    on_board(&mut s, "Sami, Wildcat Captain");
+    on_board(&mut s, "Sami, Wildcat Captain");
+    // {4}{G}{G} less 2 + 2.
+    assert!(affordable(&mut s, 0, wurm, "GG"));
+}
+
+/// A Food by Ragost's grant is still an artifact with its own mana ability.
+#[test]
+fn ruling_ragost_foods_keep_their_abilities() {
+    let mut s = cohort(&["Ragost, Deft Gastronaut", "Sol Ring", "Gray Ogre"]);
+    on_board(&mut s, "Ragost, Deft Gastronaut");
+    on_board(&mut s, "Sol Ring");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    // {2} comes from the Ring.
+    assert!(affordable(&mut s, 0, ogre, "R"));
+}
+
+/// The token that enters attacking may attack a planeswalker its source is
+/// not attacking.
+#[test]
+fn ruling_kavaron_harrier_token_picks_what_it_attacks() {
+    let mut s = cohort(&["Kavaron Harrier", "Tezzeret, Cruel Captain"]);
+    let harrier = on_board(&mut s, "Kavaron Harrier");
+    let walker = s.force_permanent_on_battlefield(1, "Tezzeret, Cruel Captain");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+    clear_summoning_sickness(&mut s, harrier);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(managym::flow::combat::AttackTarget::Player(_)), .. } if *permanent == harrier),
+    );
+    artifact_mana(&mut s);
+    artifact_pay(&mut s);
+    assert!(offered_targets(&s).contains(&Target::Player(PlayerId(1))));
+    cost_target(&mut s, walker);
+    settle(&mut s);
+    s.advance_to_step(StepKind::EndOfCombat);
+    // Harrier's 2 hits the player, the Robot's 2 the planeswalker.
+    assert_eq!(life(&s, 1), 18);
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 2);
+}
+
+#[test]
+fn ruling_chorale_creature_picks_what_it_attacks() {
+    let mut s = cohort(&[
+        "Chorale of the Void",
+        "Gray Ogre",
+        "Hill Giant",
+        "Tezzeret, Cruel Captain",
+    ]);
+    let host = on_board(&mut s, "Gray Ogre");
+    clear_summoning_sickness(&mut s, host);
+    let walker = s.force_permanent_on_battlefield(1, "Tezzeret, Cruel Captain");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+    let theirs = plant_in_graveyard(&mut s, 1, "Hill Giant");
+    result_cast(&mut s, "Chorale of the Void", "BBBB");
+    cost_target(&mut s, host);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(managym::flow::combat::AttackTarget::Player(_)), .. } if *permanent == host),
+    );
+    artifact_until_target(&mut s);
+    assert!(s.choose_target(Target::GraveyardCard(theirs)));
+    artifact_until_target(&mut s);
+    cost_target(&mut s, walker);
+    s.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(life(&s, 1), 18);
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 1);
 }
