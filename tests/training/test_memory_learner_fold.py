@@ -78,8 +78,6 @@ def test_learner_fold_matches_stateless_policy_and_gradients(
     assert sum(sum(level.schedule.sizes) for level in actual.memory.fold.levels) == len(
         actual.memory.numbers
     )
-    # Unequal row contributions detect accidental tail sorting, duplicate
-    # suppression or averaging instead of summed shared gradients.
     gradients = assert_same_function(model, expected, actual, weighted=True, steps=2)
     assert any(
         g.abs().sum() > 0

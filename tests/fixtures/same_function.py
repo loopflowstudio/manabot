@@ -6,16 +6,19 @@ kink and flip its derivative, or lose a small entry to cancellation.
 """
 
 from copy import deepcopy
-from dataclasses import is_dataclass, replace
+from functools import partial
 from typing import Any
 
 import numpy as np
 import torch
 from torch import Tensor
 
-from manabot.backends.torch.arrays import device_fields, on_device
+from manabot.backends.torch.arrays import _replace_arrays, cpu_input, on_device
 from manabot.backends.torch.policy import ActorCritic
 from manabot.policy.prepare import Prepared
+
+# Logits are float32 even from a float64 model: the policy casts its scores.
+_assert_outputs_close = partial(torch.testing.assert_close, atol=2e-6, rtol=2e-5)
 
 
 def assert_same_function(
@@ -37,7 +40,7 @@ def assert_same_function(
         reference = model.forward_distribution(inputs[0])
     model.zero_grad(set_to_none=True)
     logits, values = model.forward_distribution(inputs[1])
-    _assert_outputs_close(reference, (logits, values))
+    _assert_outputs_close((logits, values), reference)
     (logits.sum() + values.sum()).backward()
     for name, parameter in model.named_parameters():
         if parameter.grad is not None:
@@ -45,16 +48,19 @@ def assert_same_function(
     model.zero_grad(set_to_none=True)
 
     exact = deepcopy(model).double()
-    inputs = [_float64(prepared) for prepared in inputs]
+    inputs = [_float64(prepared) for prepared in (expected, actual)]
     gradients: dict[str, Tensor] = {}
     for _ in range(steps):
         results = [_gradients(exact, prepared, weighted) for prepared in inputs]
         (outputs_a, gradients_a), (outputs_b, gradients) = results
-        _assert_outputs_close(outputs_a, outputs_b)
-        _assert_exact(outputs_a[1], outputs_b[1], "values")
-        assert gradients_a.keys() == gradients.keys()
-        for name in gradients_a:
-            _assert_exact(gradients_a[name], gradients[name], name)
+        _assert_outputs_close(outputs_b, outputs_a)
+        # A failure names the parameter; item [0] is the values.
+        torch.testing.assert_close(
+            (outputs_b[1], gradients),
+            (outputs_a[1], gradients_a),
+            atol=1e-11,
+            rtol=1e-10,
+        )
         with torch.no_grad():
             for name, parameter in exact.named_parameters():
                 if name in gradients:
@@ -78,31 +84,8 @@ def _gradients(
     }
 
 
-def _assert_outputs_close(
-    expected: tuple[Tensor, Tensor], actual: tuple[Tensor, Tensor]
-) -> None:
-    # Logits are float32 even from a float64 model: the policy casts its scores.
-    for a, b in zip(expected, actual, strict=True):
-        torch.testing.assert_close(a, b, atol=2e-6, rtol=2e-5)
-
-
-def _assert_exact(expected: Tensor, actual: Tensor, name: str) -> None:
-    torch.testing.assert_close(
-        actual,
-        expected,
-        atol=1e-11,
-        rtol=1e-10,
-        msg=lambda message: f"{name}: {message}",
+def _float64(prepared: Prepared[np.ndarray]) -> Any:
+    return _replace_arrays(
+        prepared,
+        lambda a: cpu_input(a.astype(np.float64) if a.dtype.kind == "f" else a),
     )
-
-
-def _float64(value: Any) -> Any:
-    if isinstance(value, Tensor):
-        return value.double() if value.is_floating_point() else value
-    if is_dataclass(value) and not isinstance(value, type):
-        names = device_fields(type(value))
-        return replace(value, **{n: _float64(getattr(value, n)) for n in names})
-    if isinstance(value, tuple):
-        items = [_float64(item) for item in value]
-        return type(value)(*items) if hasattr(value, "_fields") else tuple(items)
-    return value
