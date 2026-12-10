@@ -229,6 +229,27 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "Effect::TransformSource",
         Some("Effect::Transform"),
     ),
+    // Event windows are one wrapper; the first learned row supplies it.
+    (
+        Variant,
+        "TriggerCondition::ActiveIf",
+        Some("TriggerCondition::While"),
+    ),
+    (
+        Structure,
+        "/TriggerCondition::ActiveIf",
+        Some("/TriggerCondition::While"),
+    ),
+    (
+        Variant,
+        "TriggerCondition::WhileSourceAttacking",
+        Some("TriggerCondition::While"),
+    ),
+    (
+        Structure,
+        "/TriggerCondition::WhileSourceAttacking",
+        Some("/TriggerCondition::While"),
+    ),
     (
         Variant,
         "Effect::TriggerModes",
@@ -1987,6 +2008,16 @@ mod tests {
                 let key = (kind as u16, name_value(new));
                 assert!(PROGRAM_VOCABULARY.contains(&key), "{old} -> {new}");
             }
+        }
+    }
+
+    #[test]
+    fn event_window_wrappers_rename_to_while() {
+        for old in ["ActiveIf", "WhileSourceAttacking"] {
+            let successor = Some("TriggerCondition::While");
+            let old = format!("TriggerCondition::{old}");
+            assert!(token_renames()
+                .any(|(kind, from, to)| kind == Variant && from == old && to == successor));
         }
     }
 

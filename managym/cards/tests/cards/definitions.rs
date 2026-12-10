@@ -6,8 +6,7 @@ use managym::state::{
     ability::{
         effect_target_requirements, Ability, Actor, Aggregate, CastWindow, Condition, Effect,
         EffectValue, EntryCounters, Modes, ObjectClause, ObjectProperty, ObjectSelector,
-        TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerProgram, TurnStep,
-        ValueNeeds,
+        TargetRelation, TargetRequirement, TriggerCondition, TriggerProgram, TurnStep, ValueNeeds,
     },
     card::{
         ActivatedAbilityDefinition, CardType, DamageTransform, EntryCopyScope,
@@ -109,8 +108,8 @@ fn walk_values(
                     ) => Needs::SOURCE,
                     (
                         _,
-                        "active_if" | "CostModification" | "cost_modifications" | "TypeGrant"
-                        | "SetsLandType",
+                        "active_if" | "holds" | "CostModification" | "cost_modifications"
+                        | "TypeGrant" | "SetsLandType",
                     ) => Needs::SOURCE,
                     ("CostModification", "change")
                         if fields.get("subject").is_some_and(|subject| {
@@ -152,6 +151,7 @@ fn walk_values(
                     "condition"
                     | "intervening_if"
                     | "active_if"
+                    | "holds"
                     | "State"
                     | "unless"
                     | "Condition"
@@ -1558,7 +1558,7 @@ fn values_and_conditions_read_only_the_context_available_to_them() {
 }
 
 #[test]
-fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
+fn the_check_rejects_a_resolution_only_intervening_if_and_while() {
     let compares_x = Condition::at_least(EffectValue::X.plus(1), 2);
     let allowed = PrintedCharacteristics {
         name: "Witness".into(),
@@ -1589,8 +1589,8 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
     let active = PrintedCharacteristics {
         name: "Witness".into(),
         abilities: vec![Ability::Triggered {
-            condition: TriggerCondition::ActiveIf {
-                active_if: Condition::AnyOf(vec![Condition::Kicked, compares_x]),
+            condition: TriggerCondition::While {
+                holds: Condition::AnyOf(vec![Condition::Kicked, compares_x]),
                 condition: Box::new(TriggerCondition::beginning_of(TurnStep::End, Actor::You)),
             },
             intervening_if: None,
@@ -1600,7 +1600,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
     };
     assert_eq!(
         misplaced_value_reads(&active),
-        ["/abilities/0/Triggered/condition/ActiveIf/active_if"]
+        ["/abilities/0/Triggered/condition/While/holds"]
     );
 
     let source_intervening = PrintedCharacteristics {
@@ -1617,8 +1617,8 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
     let source_active = PrintedCharacteristics {
         name: "Witness".into(),
         abilities: vec![Ability::Triggered {
-            condition: TriggerCondition::ActiveIf {
-                active_if: Condition::SourceTapped,
+            condition: TriggerCondition::While {
+                holds: Condition::SourceTapped,
                 condition: Box::new(TriggerCondition::beginning_of(TurnStep::End, Actor::You)),
             },
             intervening_if: None,
@@ -2288,35 +2288,15 @@ enum ModesReader {
     Trigger,
 }
 
-/// The kind of ability a target clause is announced by.
-#[derive(Clone, Copy, PartialEq)]
-enum Announcer {
-    Activation,
-    Trigger,
-}
-
 /// Authored fields the engine accepts and then ignores. A typed node is keyed
 /// by its address; the walk visits an owner before what it owns.
 #[derive(Default)]
 struct SilentFields {
     modes: HashMap<*const Modes, ModesReader>,
-    announcers: HashMap<*const TargetRequirement, Announcer>,
     findings: Vec<String>,
 }
 
 impl SilentFields {
-    fn announce(&mut self, ability: &dyn Walk, announcer: Announcer) {
-        struct Clauses<'a>(&'a mut SilentFields, Announcer);
-        impl Visitor for Clauses<'_> {
-            fn node(&mut self, node: &dyn Any) {
-                if let Some(clause) = node.downcast_ref::<TargetRequirement>() {
-                    self.0.announcers.insert(clause, self.1);
-                }
-            }
-        }
-        ability.walk(&mut Clauses(self, announcer));
-    }
-
     fn modes(&mut self, rule: &Modes) {
         let reader = self.modes.get(&std::ptr::from_ref(rule)).copied();
         let spell = reader == Some(ModesReader::Spell);
@@ -2348,17 +2328,8 @@ impl Visitor for SilentFields {
             if let TriggerProgram::Modes(rule) = program {
                 self.modes.insert(rule, ModesReader::Trigger);
             }
-            self.announce(program, Announcer::Trigger);
-        } else if let Some(ability) = node.downcast_ref::<ActivatedAbilityDefinition>() {
-            self.announce(ability, Announcer::Activation);
         } else if let Some(rule) = node.downcast_ref::<Modes>() {
             self.modes(rule);
-        } else if let Some(clause) = node.downcast_ref::<TargetRequirement>() {
-            let announcer = self.announcers.get(&std::ptr::from_ref(clause));
-            if clause.opponent_chooses && announcer != Some(&Announcer::Activation) {
-                self.findings
-                    .push("only an activated ability honors opponent_chooses".into());
-            }
         } else if let Some(printed) = node.downcast_ref::<StaticContinuous>() {
             for modification in &printed.modifications {
                 if !modification_has_layer(modification) {
@@ -2444,35 +2415,4 @@ fn rejects_modes_headers_their_position_ignores() {
         silent_fields(&second),
         ["ignored Modes.unchosen", "ignored Modes.costs"]
     );
-}
-
-#[test]
-fn only_an_activation_may_give_an_opponent_the_target_choice() {
-    let effects = || {
-        vec![Effect::declare_target(TargetRequirement {
-            opponent_chooses: true,
-            ..TargetRequirement::one(TargetSpec::creature())
-        })]
-    };
-    let mut activation = PrintedCharacteristics::default();
-    activation.activated_abilities = vec![ActivatedAbilityDefinition {
-        effects: effects(),
-        ..ActivatedAbilityDefinition::default()
-    }];
-    assert_eq!(silent_fields(&activation), Vec::<String>::new());
-
-    let mut spell = PrintedCharacteristics::default();
-    spell.spell_effects = effects();
-    let mut trigger = PrintedCharacteristics::default();
-    trigger.abilities = vec![Ability::Triggered {
-        condition: TriggerCondition::Chapter { chapter: 1 },
-        intervening_if: None,
-        program: effects().into(),
-    }];
-    for definition in [spell, trigger] {
-        assert_eq!(
-            silent_fields(&definition),
-            ["only an activated ability honors opponent_chooses"]
-        );
-    }
 }

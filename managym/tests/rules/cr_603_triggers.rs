@@ -1155,9 +1155,8 @@ fn ordeal_of_nylea_checks_counters_only_when_its_attack_trigger_resolves() {
 /// CR 113.3d, 717.2a — "as long as ..., this has [a triggered ability]" is a
 /// static ability, so the object has no such ability while the gate is false.
 #[test]
-#[ignore = "be72cb: possession gates are TriggerCondition::ActiveIf, so the ability is always had"]
 fn cr_113_3d_unmet_possession_gate_grants_no_triggered_ability() {
-    let mut s = five_color_setup(&["Fire Nation Cadets", "Leader's Talent"]);
+    let mut s = five_color_setup(&["Fire Nation Cadets", "Leader's Talent", "It'll Quench Ya!"]);
     let cadets = s.force_permanent_on_battlefield(0, "Fire Nation Cadets");
     let talent = s.force_permanent_on_battlefield(0, "Leader's Talent");
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -1165,4 +1164,31 @@ fn cr_113_3d_unmet_possession_gate_grants_no_triggered_ability() {
     let had = |id| s.game().characteristics(id).triggered_abilities.len();
     // No Lesson in the graveyard; a level 1 Class has only its first ability.
     assert_eq!((had(cadets), had(talent)), (0, 1));
+
+    // Gates met: both objects have the granted abilities.
+    let lesson = crate::support::inspect::owned_card(&s, 0, "It'll Quench Ya!");
+    s.game_mut()
+        .state
+        .place_object(lesson, PlayerId(0), ZoneType::Graveyard);
+    s.game_mut().state.permanents[talent]
+        .as_mut()
+        .unwrap()
+        .class_level = 3;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let had = |s: &Scenario, id| s.game().characteristics(id).triggered_abilities.len();
+    assert_eq!((had(&s, cadets), had(&s, talent)), (1, 3));
+
+    // They are abilities of the object, so losing all abilities removes them.
+    for id in [cadets, talent] {
+        let affected = s.game().affected_permanent(id).unwrap();
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(0),
+            [affected],
+            managym::state::effect::Modification::LoseAllAbilities,
+            managym::state::effect::EffectDuration::Indefinite,
+        );
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!((had(&s, cadets), had(&s, talent)), (0, 0));
 }

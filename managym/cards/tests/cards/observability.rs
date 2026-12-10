@@ -1580,7 +1580,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::TappedForMana { .. } => "TriggerCondition::TappedForMana",
         TriggerCondition::BecomesTargeted { .. } => "TriggerCondition::BecomesTargeted",
         TriggerCondition::LeavesTheBattlefield { .. } => "TriggerCondition::LeavesTheBattlefield",
-        TriggerCondition::ActiveIf { .. } => "TriggerCondition::ActiveIf",
+        TriggerCondition::While { .. } => "TriggerCondition::While",
         TriggerCondition::InGraveyard { .. } => "TriggerCondition::InGraveyard",
         TriggerCondition::YourAttackingCreatureTriggers => {
             "TriggerCondition::YourAttackingCreatureTriggers"
@@ -1610,7 +1610,6 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::IsDealtDamage { .. } => "TriggerCondition::IsDealtDamage",
         TriggerCondition::PlaysExiledWithThis { .. } => "TriggerCondition::PlaysExiledWithThis",
         TriggerCondition::PlaysLand { .. } => "TriggerCondition::PlaysLand",
-        TriggerCondition::WhileSourceAttacking { .. } => "TriggerCondition::WhileSourceAttacking",
     }
 }
 
@@ -1867,8 +1866,8 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             subject: TriggerSubject::This,
             to: None,
         },
-        TriggerCondition::ActiveIf {
-            active_if: Condition::YourTurn,
+        TriggerCondition::While {
+            holds: Condition::YourTurn,
             condition: enters(),
         },
         TriggerCondition::SpellTargetsOnlyThis {
@@ -1911,12 +1910,6 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
                 .property(ObjectProperty::Counters(CounterKind::Page), Aggregate::Sum),
             4,
         )),
-        TriggerCondition::WhileSourceAttacking {
-            condition: Box::new(TriggerCondition::casts(
-                Actor::You,
-                CardPredicate::default(),
-            )),
-        },
     ]
 }
 
@@ -1969,6 +1962,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::SourceHarnessed => "Condition::SourceHarnessed",
         Condition::SourceTapped => "Condition::SourceTapped",
         Condition::SourceAttackingAlone => "Condition::SourceAttackingAlone",
+        Condition::SourceAttacking => "Condition::SourceAttacking",
         Condition::SourceSaddled => "Condition::SourceSaddled",
         Condition::TargetCardExiled(_) => "Condition::TargetCardExiled",
         Condition::TriggeringHadCounters => "Condition::TriggeringHadCounters",
@@ -2063,6 +2057,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::SourceUnprepared,
         Condition::SourceTapped,
         Condition::SourceAttackingAlone,
+        Condition::SourceAttacking,
         Condition::SourceSaddled,
         Condition::SourceMatches(CardPredicate {
             modified: true,

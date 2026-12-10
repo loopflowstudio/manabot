@@ -1043,8 +1043,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": {
+            "when": "While",
+            "holds": {
               "if": "Compare",
               "left": {
                 "value": "Objects",
@@ -3620,8 +3620,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "YourTurn",
+            "when": "While",
+            "holds": "YourTurn",
             "condition": {
               "when": "DealsCombatDamage",
               "subject": {

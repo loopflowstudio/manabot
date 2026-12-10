@@ -2779,8 +2779,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "YourTurn",
+            "when": "While",
+            "holds": "YourTurn",
             "condition": {
               "when": "DealsCombatDamage",
               "subject": {"Matching": {}},

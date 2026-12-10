@@ -3387,7 +3387,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "WhileSourceAttacking",
+            "when": "While",
+            "holds": "SourceAttacking",
             "condition": {"when": "Casts", "who": "You"}
           },
           "program": ["CopyTriggeringObject"]
@@ -3504,38 +3505,6 @@
     "subtypes": ["Human", "Soldier"],
     "power": 1,
     "toughness": 2,
-    "abilities": [
-      {
-        "Triggered": {
-          "condition": {
-            "when": "ActiveIf",
-            "active_if": {
-              "if": "Compare",
-              "left": {
-                "value": "Objects",
-                "of": {
-                  "select": "Each",
-                  "clause": {
-                    "zones": ["Graveyard"],
-                    "whose": {"owned_by": "You"},
-                    "subtype": "Lesson"
-                  }
-                }
-              },
-              "op": "Ge",
-              "right": 1
-            },
-            "condition": {
-              "when": "Attacks",
-              "subject": "This",
-              "per": "Object",
-              "attackers": "Any"
-            }
-          },
-          "program": [{"effect": "AddMana", "mana": "{R}{R}", "until_end_of_combat": true}]
-        }
-      }
-    ],
     "activated_abilities": [
       {
         "mana_cost": "{2}",
@@ -3545,6 +3514,39 @@
             "affected": "This",
             "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
             "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "subtype": "Lesson"}
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "Attacks",
+                  "subject": "This",
+                  "per": "Object",
+                  "attackers": "Any"
+                },
+                "program": [{"effect": "AddMana", "mana": "{R}{R}", "until_end_of_combat": true}]
+              }
+            }
           }
         ]
       }
@@ -8726,8 +8728,8 @@
           "condition": {
             "when": "OnceEachTurn",
             "condition": {
-              "when": "ActiveIf",
-              "active_if": "YourTurn",
+              "when": "While",
+              "holds": "YourTurn",
               "condition": {
                 "when": "LeavesTheBattlefield",
                 "subject": {"Matching": {"whose": {"controlled_by": "You"}, "another": true}}
@@ -10047,8 +10049,8 @@
           "condition": {
             "when": "OnceEachTurn",
             "condition": {
-              "when": "ActiveIf",
-              "active_if": "YourTurn",
+              "when": "While",
+              "holds": "YourTurn",
               "condition": {
                 "when": "Sacrificed",
                 "subject": {"Matching": {"whose": {"controlled_by": "You"}}}

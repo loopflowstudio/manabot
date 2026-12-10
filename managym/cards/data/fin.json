@@ -5565,8 +5565,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "YourTurn",
+            "when": "While",
+            "holds": "YourTurn",
             "condition": {
               "when": "Dies",
               "subject": {

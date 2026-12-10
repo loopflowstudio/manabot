@@ -956,9 +956,8 @@ fn creature_chosen_by_an_opponent() -> managym::state::ability::Effect {
 /// CR 601.2c — a spell that says an opponent chooses a target offers that
 /// choice to the opponent.
 #[test]
-#[ignore = "be72cb: opponent_chooses is honored only for activated abilities"]
 fn cr_601_2c_an_opponent_chooses_a_spell_target() {
-    use crate::support::play::cast;
+    use crate::support::play::{cast_card, resolve_top};
     use managym::{agent::action::ActionSpaceKind, state::game_object::PlayerId};
 
     let mut s = five_color_setup(&["Lightning Bolt", "Gray Ogre", "Hill Giant"]);
@@ -967,17 +966,24 @@ fn cr_601_2c_an_opponent_chooses_a_spell_target() {
     s.force_card_in_hand(0, "Lightning Bolt");
     let spell = crate::support::inspect::owned_card(&s, 0, "Lightning Bolt");
     s.game_mut().state[spell].spell_effects = vec![creature_chosen_by_an_opponent()];
-    cast(&mut s, "Lightning Bolt");
+    // `cast` by name could pick an unmodified copy.
+    cast_card(&mut s, spell);
 
     assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
+
+    // The opponent's choice completes the announcement, and "you" is still
+    // the controller as it resolves.
+    s.choose_target_named("Hill Giant");
+    resolve_top(&mut s);
+    s.assert_life(0, 21);
+    s.assert_life(1, 20);
 }
 
 /// CR 603.3d — the same instruction on a triggered ability.
 #[test]
-#[ignore = "be72cb: opponent_chooses is honored only for activated abilities"]
 fn cr_603_3d_an_opponent_chooses_a_trigger_target() {
-    use crate::support::inspect::card_of;
+    use crate::support::{inspect::card_of, play::resolve_top};
     use managym::{
         agent::action::ActionSpaceKind,
         state::{
@@ -1003,4 +1009,11 @@ fn cr_603_3d_an_opponent_chooses_a_trigger_target() {
 
     assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
+
+    // The opponent's choice completes the announcement, and "you" is still
+    // the controller as it resolves.
+    s.choose_target_named("Hill Giant");
+    resolve_top(&mut s);
+    s.assert_life(0, 21);
+    s.assert_life(1, 20);
 }

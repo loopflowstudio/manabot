@@ -494,7 +494,10 @@ fn combat_trigger(condition: &TriggerCondition) -> bool {
             | TriggerCondition::SourceDealsCombatDamage
             | TriggerCondition::DealsCombatDamage { .. }
             | TriggerCondition::DealsDamage { .. }
-            | TriggerCondition::WhileSourceAttacking { .. }
+            | TriggerCondition::While {
+                holds: Condition::SourceAttacking,
+                ..
+            }
     )
 }
 
@@ -774,11 +777,12 @@ enum CastWindow {
 impl CastWindow {
     fn for_trigger(trigger: &TriggerCondition) -> Option<Self> {
         let (window, event) = match trigger {
-            TriggerCondition::WhileSourceAttacking { condition } => {
-                (Self::SourceAttacking, condition)
-            }
-            TriggerCondition::ActiveIf {
-                active_if: Condition::Not(turn),
+            TriggerCondition::While {
+                holds: Condition::SourceAttacking,
+                condition,
+            } => (Self::SourceAttacking, condition),
+            TriggerCondition::While {
+                holds: Condition::Not(turn),
                 condition,
             } if **turn == Condition::YourTurn => (Self::OpponentsTurn, condition),
             _ => return None,
@@ -1711,8 +1715,8 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 {
                     needs.push(Need::AnimateVehicle);
                 }
-                TriggerCondition::ActiveIf { active_if, .. } => {
-                    visit_condition(active_if, &mut |condition| {
+                TriggerCondition::While { holds, .. } => {
+                    visit_condition(holds, &mut |condition| {
                         if *condition == Condition::SourceSaddled {
                             needs.push(Need::SaddleSource);
                         }

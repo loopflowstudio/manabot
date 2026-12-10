@@ -3386,11 +3386,6 @@ impl Game {
         let mut once = false;
         let mut entry_filter = BatchEntryFilter::default();
         let is_enter_batch = matches!(event, GameEvent::Simultaneous { .. });
-        let permanent = || {
-            self.state
-                .permanent_of(object)
-                .and_then(|id| self.state.permanents[id].as_ref())
-        };
         loop {
             let (inner, enabled) = match condition {
                 TriggerCondition::WasCast { condition } => (
@@ -3426,15 +3421,9 @@ impl Game {
                     matches!(event, GameEvent::SpellCast { object_id, .. }
                         if self.spell_on_stack(*object_id).is_some_and(|spell| spell.from_prepared)),
                 ),
-                TriggerCondition::WhileSourceAttacking { condition } => {
-                    (condition, permanent().is_some_and(|p| p.attacking))
-                }
-                TriggerCondition::ActiveIf {
-                    active_if,
+                TriggerCondition::While { holds, condition } => (
                     condition,
-                } => (
-                    condition,
-                    self.check_source_condition(active_if, controller, object),
+                    self.check_source_condition(holds, controller, object),
                 ),
                 TriggerCondition::OnceEachTurn { condition } => {
                     once = true;

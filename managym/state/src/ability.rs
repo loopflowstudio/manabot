@@ -530,11 +530,6 @@ pub enum TriggerCondition {
     YouCycleThis,
     /// Spend the threshold mana on spells during one turn.
     Expend(u32),
-    /// The inner condition only while the source permanent is attacking
-    /// ("whenever you cast a spell while Fire Lord Azula is attacking").
-    WhileSourceAttacking {
-        condition: Box<TriggerCondition>,
-    },
     /// "Whenever a player casts a [predicate] spell that targets only this
     /// [permanent]": every target of the spell is this permanent. The spell
     /// is the context and its caster "that player".
@@ -918,13 +913,13 @@ pub enum TriggerCondition {
     InGraveyard {
         condition: Box<TriggerCondition>,
     },
-    /// The inner condition only fires while `active_if` holds for the
-    /// ability's controller: a conditionally granted triggered ability
-    /// ("has firebending 2 as long as there's a Lesson card in your
-    /// graveyard") or a trigger event limited to a game state ("during your
-    /// turn"). Intervening-if clauses are `Ability::Triggered::intervening_if`.
-    ActiveIf {
-        active_if: Condition,
+    /// The inner condition only while `holds` is true for the ability's
+    /// controller as the event happens ("attacks while saddled", "during
+    /// your turn"). A possession gate ("as long as ..., has [ability]") is a
+    /// static grant instead (CR 113.3d); intervening-if clauses are
+    /// `Ability::Triggered::intervening_if`.
+    While {
+        holds: Condition,
         condition: Box<TriggerCondition>,
     },
 }
@@ -1091,6 +1086,8 @@ pub enum Condition {
     /// creature is (CR 506.5), read from live combat so a partner removed
     /// from combat leaves it attacking alone.
     SourceAttackingAlone,
+    /// The source permanent is an attacking creature.
+    SourceAttacking,
     SourceUnprepared,
     /// "∞ —": the source is harnessed (CR 702.186a).
     SourceHarnessed,
@@ -1574,7 +1571,8 @@ impl Condition {
             Self::SourceTapped | Self::SourceMatches(_) => read == ContextRead::SourceLki,
             Self::OwnsMeldPair { .. }
             | Self::SourceDealtCombatDamage
-            | Self::SourceAttackingAlone => read == ContextRead::SourceObject,
+            | Self::SourceAttackingAlone
+            | Self::SourceAttacking => read == ContextRead::SourceObject,
             Self::SourceUnprepared
             | Self::SourceHarnessed
             | Self::SourceSaddled
@@ -1635,6 +1633,7 @@ impl Condition {
             | Self::SourceHarnessed
             | Self::SourceTapped
             | Self::SourceAttackingAlone
+            | Self::SourceAttacking
             | Self::SourceSaddled
             | Self::SourceClassLevel(_)
             | Self::SourceClassLevelAtLeast(_)
@@ -8470,11 +8469,10 @@ impl TriggerCondition {
             Self::WasCast { condition }
             | Self::WasCreated { condition }
             | Self::OnceEachTurn { condition }
-            | Self::WhileSourceAttacking { condition }
             | Self::FromZone { condition, .. }
             | Self::Prepared { condition }
             | Self::InGraveyard { condition }
-            | Self::ActiveIf { condition, .. } => Some(condition),
+            | Self::While { condition, .. } => Some(condition),
             Self::AnyOf(_)
             | Self::Sacrificed { .. }
             | Self::Exploits { .. }

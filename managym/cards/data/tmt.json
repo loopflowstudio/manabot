@@ -810,21 +810,6 @@
       },
       {
         "Triggered": {
-          "condition": {
-            "when": "ActiveIf",
-            "active_if": {"SourceClassLevelAtLeast": 2},
-            "condition": {
-              "when": "Discards",
-              "who": "You",
-              "per": "Object",
-              "card": {"Matching": {}}
-            }
-          },
-          "program": [{"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}}]
-        }
-      },
-      {
-        "Triggered": {
           "condition": {"BecomesClassLevel": 3},
           "program": [
             {
@@ -856,6 +841,30 @@
         "mana_cost": "{1}{R}",
         "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 2}},
         "effects": [{"SetClassLevel": 3}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceClassLevelAtLeast": 2},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "Discards",
+                  "who": "You",
+                  "per": "Object",
+                  "card": {"Matching": {}}
+                },
+                "program": [
+                  {"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}}
+                ]
+              }
+            }
+          }
+        ]
       }
     ],
     "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhenever you attack, you may discard a card. If you do, draw a card.\n{1}{R}: Level 2\nWhenever you discard a card, this Class deals 2 damage to each opponent.\n{1}{R}: Level 3\nWhen this Class becomes level 3, search your library for a card, put it into your hand, shuffle, then discard a card at random."
@@ -1145,58 +1154,6 @@
             }
           ]
         }
-      },
-      {
-        "Triggered": {
-          "condition": {
-            "when": "ActiveIf",
-            "active_if": {"SourceClassLevelAtLeast": 3},
-            "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"}
-          },
-          "program": [
-            {
-              "effect": "TargetClause",
-              "requirement": {
-                "spec": {
-                  "zones": ["Battlefield"],
-                  "whose": {"controlled_by": "You"},
-                  "card_type": "Artifact"
-                },
-                "min": 1,
-                "max": 1
-              },
-              "effects": [
-                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 3},
-                {
-                  "effect": "If",
-                  "condition": {
-                    "Not": {"if": "TargetMatches", "predicate": {"card_type": "Creature"}}
-                  },
-                  "then": [
-                    {
-                      "effect": "ApplyContinuous",
-                      "affected": "Target",
-                      "modification": "BecomeCreature",
-                      "duration": "Indefinite"
-                    },
-                    {
-                      "effect": "ApplyContinuous",
-                      "affected": "Target",
-                      "modification": {"AddSubtypes": ["Robot"]},
-                      "duration": "Indefinite"
-                    },
-                    {
-                      "effect": "ApplyContinuous",
-                      "affected": "Target",
-                      "modification": {"SetBasePt": {"power": 0, "toughness": 0}},
-                      "duration": "Indefinite"
-                    }
-                  ]
-                }
-              ]
-            }
-          ]
-        }
       }
     ],
     "activated_abilities": [
@@ -1209,6 +1166,70 @@
         "mana_cost": "{4}{U}",
         "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 2}},
         "effects": [{"SetClassLevel": 3}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceClassLevelAtLeast": 3},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+                "program": [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Artifact"
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [
+                      {
+                        "effect": "PutCounters",
+                        "on": "Target",
+                        "kind": "plus_one_plus_one",
+                        "amount": 3
+                      },
+                      {
+                        "effect": "If",
+                        "condition": {
+                          "Not": {"if": "TargetMatches", "predicate": {"card_type": "Creature"}}
+                        },
+                        "then": [
+                          {
+                            "effect": "ApplyContinuous",
+                            "affected": "Target",
+                            "modification": "BecomeCreature",
+                            "duration": "Indefinite"
+                          },
+                          {
+                            "effect": "ApplyContinuous",
+                            "affected": "Target",
+                            "modification": {"AddSubtypes": ["Robot"]},
+                            "duration": "Indefinite"
+                          },
+                          {
+                            "effect": "ApplyContinuous",
+                            "affected": "Target",
+                            "modification": {"SetBasePt": {"power": 0, "toughness": 0}},
+                            "duration": "Indefinite"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
       }
     ],
     "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhen this Class enters, mill two cards, draw two cards, then discard two cards.\n{1}{U}: Level 2\nWhen this Class becomes level 2, return up to two target artifact cards from your graveyard to your hand.\n{4}{U}: Level 3\nAt the beginning of combat on your turn, put three +1/+1 counters on target artifact you control. If it isn't a creature, it becomes a 0/0 Robot creature in addition to its other types."
@@ -2928,48 +2949,6 @@
             }
           ]
         }
-      },
-      {
-        "Triggered": {
-          "condition": {
-            "when": "ActiveIf",
-            "active_if": {"SourceClassLevelAtLeast": 2},
-            "condition": {
-              "when": "LeavesTheBattlefield",
-              "subject": {
-                "Matching": {
-                  "whose": {"controlled_by": "You"},
-                  "predicate": {"none_of": [{"counters": "Absent"}], "card_type": "Creature"}
-                }
-              }
-            }
-          },
-          "program": [{"effect": "GainLife", "amount": 2}]
-        }
-      },
-      {
-        "Triggered": {
-          "condition": {
-            "when": "ActiveIf",
-            "active_if": {"SourceClassLevelAtLeast": 3},
-            "condition": {"when": "Casts", "who": "You"}
-          },
-          "program": [
-            {
-              "effect": "PutCounters",
-              "on": {
-                "select": "Each",
-                "clause": {
-                  "zones": ["Battlefield"],
-                  "whose": {"controlled_by": "You"},
-                  "card_type": "Creature"
-                }
-              },
-              "kind": "plus_one_plus_one",
-              "amount": 1
-            }
-          ]
-        }
       }
     ],
     "activated_abilities": [
@@ -2982,6 +2961,60 @@
         "mana_cost": "{3}{W}",
         "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 2}},
         "effects": [{"SetClassLevel": 3}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceClassLevelAtLeast": 2},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "LeavesTheBattlefield",
+                  "subject": {
+                    "Matching": {
+                      "whose": {"controlled_by": "You"},
+                      "predicate": {"none_of": [{"counters": "Absent"}], "card_type": "Creature"}
+                    }
+                  }
+                },
+                "program": [{"effect": "GainLife", "amount": 2}]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceClassLevelAtLeast": 3},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {"when": "Casts", "who": "You"},
+                "program": [
+                  {
+                    "effect": "PutCounters",
+                    "on": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      }
+                    },
+                    "kind": "plus_one_plus_one",
+                    "amount": 1
+                  }
+                ]
+              }
+            }
+          }
+        ]
       }
     ],
     "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhenever you attack, put a +1/+1 counter on target attacking creature.\n{2}{W}: Level 2\nWhenever a creature you control leaves the battlefield, if it had a counter on it, you gain 2 life.\n{3}{W}: Level 3\nWhenever you cast a spell, put a +1/+1 counter on each creature you control."
@@ -4734,62 +4767,6 @@
             }
           ]
         }
-      },
-      {
-        "Triggered": {
-          "condition": {
-            "when": "ActiveIf",
-            "active_if": {"SourceClassLevelAtLeast": 2},
-            "condition": {
-              "when": "Dies",
-              "subject": {
-                "Matching": {
-                  "whose": {"controlled_by": "Opponent"},
-                  "predicate": {"card_type": "Artifact"}
-                }
-              }
-            }
-          },
-          "program": [{"effect": "DrawCards", "count": 1}]
-        }
-      },
-      {
-        "Triggered": {
-          "condition": {
-            "when": "ActiveIf",
-            "active_if": {"SourceClassLevelAtLeast": 3},
-            "condition": {
-              "when": "Attacks",
-              "subject": {"Matching": {"predicate": {"card_type": "Creature"}}},
-              "per": "Batch",
-              "attackers": "Any",
-              "attacked": "Opponent",
-              "attacked_kind": "Player"
-            }
-          },
-          "program": [
-            {
-              "effect": "TargetClause",
-              "requirement": {
-                "spec": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"},
-                "max": 1
-              },
-              "effects": [
-                {
-                  "effect": "ApplyContinuous",
-                  "affected": "Target",
-                  "modification": {
-                    "ModifyPt": {
-                      "power": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
-                      "toughness": {"value": "Player", "who": "You", "quantity": "CardsInHand"}
-                    }
-                  },
-                  "duration": "EndOfTurn"
-                }
-              ]
-            }
-          ]
-        }
       }
     ],
     "activated_abilities": [
@@ -4802,6 +4779,82 @@
         "mana_cost": "{4}{G}",
         "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 2}},
         "effects": [{"SetClassLevel": 3}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceClassLevelAtLeast": 2},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "Dies",
+                  "subject": {
+                    "Matching": {
+                      "whose": {"controlled_by": "Opponent"},
+                      "predicate": {"card_type": "Artifact"}
+                    }
+                  }
+                },
+                "program": [{"effect": "DrawCards", "count": 1}]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceClassLevelAtLeast": 3},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "Attacks",
+                  "subject": {"Matching": {"predicate": {"card_type": "Creature"}}},
+                  "per": "Batch",
+                  "attackers": "Any",
+                  "attacked": "Opponent",
+                  "attacked_kind": "Player"
+                },
+                "program": [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "attacking": true,
+                        "card_type": "Creature"
+                      },
+                      "max": 1
+                    },
+                    "effects": [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {
+                          "ModifyPt": {
+                            "power": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+                            "toughness": {
+                              "value": "Player",
+                              "who": "You",
+                              "quantity": "CardsInHand"
+                            }
+                          }
+                        },
+                        "duration": "EndOfTurn"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
       }
     ],
     "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhen this Class enters, each player creates a Food token.\n{1}{G}: Level 2\nWhenever an artifact an opponent controls is put into a graveyard from the battlefield, draw a card.\n{4}{G}: Level 3\nWhenever one or more of your opponents are attacked, up to one target attacking creature gets +X/+X until end of turn, where X is the number of cards in your hand."

@@ -344,8 +344,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",
@@ -515,8 +515,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",
@@ -927,8 +927,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",
@@ -983,8 +983,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",
@@ -1170,8 +1170,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",
@@ -1366,8 +1366,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": {"AllOf": ["YourTurn", "DuringMainPhase"]},
+            "when": "While",
+            "holds": {"AllOf": ["YourTurn", "DuringMainPhase"]},
             "condition": {
               "when": "CrewsOrSaddles",
               "subject": "This",
@@ -2461,8 +2461,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",
@@ -2592,8 +2592,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",
@@ -3574,8 +3574,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",
@@ -3639,8 +3639,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",
@@ -3945,8 +3945,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",
@@ -4627,8 +4627,8 @@
           "condition": {
             "when": "OnceEachTurn",
             "condition": {
-              "when": "ActiveIf",
-              "active_if": "YourTurn",
+              "when": "While",
+              "holds": "YourTurn",
               "condition": {"when": "BecomesTapped", "subject": "This"}
             }
           },
@@ -4733,8 +4733,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "YourTurn",
+            "when": "While",
+            "holds": "YourTurn",
             "condition": {"when": "PutIntoExile", "from": ["Battlefield", "Graveyard"]}
           },
           "program": [
@@ -4897,8 +4897,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",
@@ -6979,8 +6979,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": {"AllOf": ["YourTurn", "DuringMainPhase"]},
+            "when": "While",
+            "holds": {"AllOf": ["YourTurn", "DuringMainPhase"]},
             "condition": {
               "when": "CrewsOrSaddles",
               "subject": "This",
@@ -8823,25 +8823,6 @@
     "types": ["Planeswalker", "Artifact"],
     "subtypes": ["Equipment"],
     "loyalty": 4,
-    "abilities": [
-      {
-        "Triggered": {
-          "condition": {
-            "when": "ActiveIf",
-            "active_if": "YourTurn",
-            "condition": {"when": "DealsCombatDamage", "subject": "Attached", "per": "Object"}
-          },
-          "program": [
-            {
-              "effect": "PutCounters",
-              "on": "This",
-              "kind": "loyalty",
-              "amount": "TriggeringAmount"
-            }
-          ]
-        }
-      }
-    ],
     "activated_abilities": [
       {
         "costs": [{"Loyalty": {"Fixed": 1}}],
@@ -8883,6 +8864,40 @@
         "unless": {
           "Not": {"if": "AttachedTo", "attachment": "This", "predicate": {"card_type": "Creature"}}
         }
+      },
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "AttachedTo",
+          "attachment": "This",
+          "predicate": {"card_type": "Creature"}
+        },
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "While",
+                  "holds": "YourTurn",
+                  "condition": {
+                    "when": "DealsCombatDamage",
+                    "subject": "Attached",
+                    "per": "Object"
+                  }
+                },
+                "program": [
+                  {
+                    "effect": "PutCounters",
+                    "on": "This",
+                    "kind": "loyalty",
+                    "amount": "TriggeringAmount"
+                  }
+                ]
+              }
+            }
+          }
+        ]
       }
     ],
     "text_box": "As long as The Aetherspark is attached to a creature, The Aetherspark can't be attacked and has \"Whenever equipped creature deals combat damage during your turn, put that many loyalty counters on The Aetherspark.\"\n+1: Attach The Aetherspark to up to one target creature you control. Put a +1/+1 counter on that creature.\n−5: Draw two cards.\n−10: Add ten mana of any one color."
@@ -9376,8 +9391,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",
@@ -9520,8 +9535,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": "SourceSaddled",
+            "when": "While",
+            "holds": "SourceSaddled",
             "condition": {
               "when": "Attacks",
               "subject": "This",

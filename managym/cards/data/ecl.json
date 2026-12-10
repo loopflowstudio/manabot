@@ -3184,8 +3184,8 @@
       {
         "Triggered": {
           "condition": {
-            "when": "ActiveIf",
-            "active_if": {"Not": "YourTurn"},
+            "when": "While",
+            "holds": {"Not": "YourTurn"},
             "condition": {"when": "Casts", "who": "You"}
           },
           "program": [

@@ -1902,8 +1902,8 @@ fn attack_batch_each_doubled_occurrence_keeps_its_attacker() {
     let mut s = five_color_setup(&["Katara, the Fearless", "Gray Ogre"]);
     let katara = s.force_permanent_on_battlefield(0, "Katara, the Fearless");
     let listener = Ability::Triggered {
-        condition: TriggerCondition::ActiveIf {
-            active_if: Condition::YourTurn,
+        condition: TriggerCondition::While {
+            holds: Condition::YourTurn,
             condition: Box::new(TriggerCondition::attacks(
                 TriggerSubject::you_control(CardPredicate::creature()),
                 Per::Object,
@@ -2270,8 +2270,8 @@ fn power_batch_once_each_turn_checks_each_attacker_before_spending_the_grant() {
     }
     set_counters(&mut s, angel, CounterKind::PlusOnePlusOne, 1);
     let listener = Ability::Triggered {
-        condition: TriggerCondition::ActiveIf {
-            active_if: Condition::YourTurn,
+        condition: TriggerCondition::While {
+            holds: Condition::YourTurn,
             condition: Box::new(TriggerCondition::OnceEachTurn {
                 condition: Box::new(TriggerCondition::attacks(
                     TriggerSubject::you_control(CardPredicate::creature()),
@@ -2339,8 +2339,8 @@ fn power_batch_wrapped_hits_keep_the_creature_and_damage_of_each_hit() {
         &mut s,
         katara,
         Modification::GrantTriggered(Box::new(Ability::Triggered {
-            condition: TriggerCondition::ActiveIf {
-                active_if: Condition::YourTurn,
+            condition: TriggerCondition::While {
+                holds: Condition::YourTurn,
                 condition: Box::new(TriggerCondition::DealsCombatDamage {
                     subject: TriggerSubject::you_control(CardPredicate::creature()),
                     to: Some(Actor::Opponent),

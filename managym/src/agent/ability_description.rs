@@ -311,13 +311,10 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::OnceEachTurn { condition } => {
             format!("{} (once each turn)", condition_description(condition, attached))
         }
-        TriggerCondition::ActiveIf {
-            active_if,
-            condition,
-        } => format!(
+        TriggerCondition::While { holds, condition } => format!(
             "{} (while {})",
             condition_description(condition, attached),
-            condition_text(triggering_noun(condition), active_if)
+            condition_text(triggering_noun(condition), holds)
         ),
         TriggerCondition::Sacrificed { subject } => {
             format!("Whenever {} is sacrificed", subject_description(subject, attached))
@@ -519,10 +516,6 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             )
         }
         TriggerCondition::YourAttackingCreatureTriggers => "Whenever a creature you control attacking causes a triggered ability of that creature to trigger".into(),
-        TriggerCondition::WhileSourceAttacking { condition } => format!(
-            "{} while this is attacking",
-            condition_description(condition, attached)
-        ),
         TriggerCondition::BecomesClassLevel(level) => format!("When this Class becomes level {level}"),
         TriggerCondition::LastCounterRemoved { subject, kind } => format!(
             "When the last {} counter is removed from {}",
@@ -1361,6 +1354,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::SourceHarnessed => "this is harnessed".into(),
         Condition::SourceTapped => "this is tapped".into(),
         Condition::SourceAttackingAlone => "it's attacking alone".into(),
+        Condition::SourceAttacking => "it's attacking".into(),
         Condition::SourceSaddled => "this is saddled".into(),
         Condition::SourceClassLevel(level) => format!("this Class is level {level}"),
         Condition::SourceClassLevelAtLeast(level) => {
