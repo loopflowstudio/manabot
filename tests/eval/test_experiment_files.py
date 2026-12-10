@@ -305,6 +305,7 @@ def test_current_experiment_files_match_inventory() -> None:
         "elemental",
         "etude_execution",
         "fdn_vs_fdn_tla",
+        "forge_champion_search_eval",
         "forge_external_eval_pilot",
         "four_set_curriculum",
         "fra_vow_curriculum",
@@ -648,6 +649,7 @@ def test_four_set_report_explores_the_native_v4_curves() -> None:
 def test_self_play_experiments_and_recipes_report_the_combat_probe() -> None:
     non_self_play = {
         "cross_set_deck_belief",
+        "forge_champion_search_eval",
         "forge_external_eval_pilot",
         "search_sweep",
         "tla_scene_l4_parity",
