@@ -5,7 +5,7 @@
 #[cfg(test)]
 use crate::state::permission::{PlayDuration, PlayTerms};
 
-pub use crate::decision_view::{ClauseTarget, VisibleReference};
+pub use crate::decision_view::{ClauseTarget, ManaOutput, VisibleReference};
 use crate::decision_view::{
     DecisionProgram, DelayedProgram, OpeningSeat, OpeningStatus, WaitingEvent,
 };
@@ -17,13 +17,14 @@ use super::{
 };
 
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
+#[cfg(test)]
 use crate::state::ability::LibraryEnd;
 use serde::{Deserialize, Serialize};
 
 use crate::{
     agent::{action::AgentError, observation::KEYWORD_COUNT},
     flow::{
-        decision::{Decision, ManaProduction, ResolutionRef, SuspendedResolution},
+        decision::{Decision, ResolutionRef, SuspendedResolution},
         game::{DivisionParent, Game, PendingChoice},
         payment::{CostComponent, Operation},
         selection_sampling::VisibleObjects,
@@ -124,16 +125,6 @@ fn opening_frame(seat: usize, facts: OpeningSeat) -> ContinuationFrame {
 pub(crate) struct VisibleTarget<'a> {
     pub(crate) reference: VisibleReference,
     pub(crate) stack: Option<&'a StackObject>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "python", pyo3::pyclass(get_all, frozen))]
-#[serde(deny_unknown_fields)]
-pub struct ManaOutput {
-    pub mode: usize,
-    pub mana: [u8; 6],
-    /// Spend-restricted output by color, whatever its restriction.
-    pub lesson: [u8; 6],
 }
 
 /// Public stack entries precede the viewer's private announcement/resolution
@@ -1005,128 +996,23 @@ impl Game {
         decision: &Decision,
         viewer: PlayerId,
     ) -> ContinuationFrame {
+        let suspended = self.suspended_decision(decision, viewer);
         let mut frame = ContinuationFrame {
             kind: kind::OBLIGATION,
-            controller: decision.player().0,
+            decision: decision_code(decision),
+            controller: suspended.player.0,
+            source: suspended.source,
+            context: suspended.context,
+            ability: suspended.ability,
+            mode: suspended.count,
+            can_decline: suspended.can_decline,
+            waterbend: suspended.waterbend,
+            mana_outputs: suspended.mana_outputs,
             ..ContinuationFrame::default()
         };
-        frame.decision = decision_code(decision);
-        match decision {
-            Decision::ChoosePaymentX { .. } => {
-                frame.can_decline = true;
-            }
-            Decision::SearchNamed {
-                owner,
-                name,
-                remaining,
-                any_number,
-                ..
-            } => {
-                frame.can_decline =
-                    self.can_stop_named_search(*owner, name.as_deref(), *remaining, *any_number);
-                frame.mode = *remaining;
-                frame.context = Some(self.target_reference(Target::Player(*owner), viewer));
-            }
-            Decision::Behold(progress) => {
-                frame.source = progress
-                    .entry
-                    .map(|object| self.object_reference(object, viewer))
-                    .unwrap_or_default();
-                frame.can_decline = progress.can_decline();
-            }
-            Decision::Payment(progress) => {
-                if let Some(CostComponent::Mana { cost, .. }) = progress.current() {
-                    self.project_payment_cost(&mut frame, decision.player(), cost);
-                }
-                frame.waterbend = progress.waterbends();
-                frame.can_decline = progress.can_decline();
-            }
-            Decision::ManaUpfront {
-                permanent,
-                ability_index,
-                activation,
-                tap_remaining,
-                sacrifice_remaining,
-                ..
-            } => {
-                frame.source = self.target_reference(Target::Permanent(*permanent), viewer);
-                frame.ability = Some(*ability_index);
-                // Taps are chosen before sacrifices; the count is the current one.
-                let remaining = if *tap_remaining > 0 {
-                    *tap_remaining
-                } else {
-                    *sacrifice_remaining
-                };
-                if remaining > 0 {
-                    frame.mode = Some(remaining);
-                }
-                self.project_payment_cost(&mut frame, decision.player(), &activation.mana_cost);
-            }
-            Decision::ManaSpend { player, cost, .. } => {
-                self.project_payment_cost(&mut frame, *player, cost);
-            }
-            Decision::ManaChoice {
-                choices,
-                production,
-                ..
-            } => {
-                // The output choice names the mana ability's source; a
-                // triggered mana ability's type choice names that ability's
-                // source, with the permanent tapped for mana as context.
-                match production {
-                    ManaProduction::Output { source, .. } => {
-                        if let Some(source) = source {
-                            frame.source = self.visible_reference(*source, viewer);
-                        }
-                    }
-                    ManaProduction::Bonus { source, tapped, .. } => {
-                        frame.source = self.visible_reference(*source, viewer);
-                        frame.context = Some(self.visible_reference(*tapped, viewer));
-                    }
-                }
-                frame.mana_outputs = choices
-                    .iter()
-                    .enumerate()
-                    .map(|(mode, output)| ManaOutput {
-                        mode,
-                        mana: output.unrestricted_colors(),
-                        lesson: output.restricted_colors(),
-                    })
-                    .collect();
-            }
-            Decision::OrderLibrary {
-                next,
-                end: LibraryEnd::Top,
-                ..
-            } => {
-                // The order's first `next` choices have been committed.
-                frame.mode = Some(*next);
-            }
-            Decision::SelectObjects {
-                selected,
-                min,
-                max,
-                may,
-                ..
-            } => {
-                frame.can_decline = selected.len() >= *min || (*may && selected.is_empty());
-                frame.mode = Some(max.saturating_sub(selected.len()));
-            }
-            Decision::Proliferate { .. } | Decision::EachPlayerMay { .. } => {
-                frame.can_decline = true
-            }
-            Decision::Discard {
-                remaining,
-                selected,
-                ..
-            } if *remaining > 1 || !selected.is_empty() => {
-                frame.mode = Some(*remaining);
-            }
-            Decision::ChooseObject { optional, .. } => {
-                frame.can_decline = *optional;
-            }
-            _ => {}
-        };
+        if let Some(cost) = &suspended.cost {
+            self.project_payment_cost(&mut frame, suspended.player, cost);
+        }
         frame
     }
 }
@@ -1392,6 +1278,7 @@ fn relation_rows(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flow::decision::ManaProduction;
     use crate::{
         flow::decision::{EffectFrame, SpendCompletion},
         state::payment::How,

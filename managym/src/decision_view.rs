@@ -13,7 +13,7 @@ use crate::{
         shared_effects::SharedEffectData,
     },
     flow::{
-        decision::{Decision, DecisionBranch, EffectFrame, ResolutionRef},
+        decision::{Decision, DecisionBranch, EffectFrame, ManaProduction, ResolutionRef},
         game::{ActivationSource, DivisionParent, Game, PendingChoice},
         payment::{CostComponent, Operation},
         trigger::{DelayedTrigger, DelayedTriggerEvent, PendingTrigger},
@@ -21,8 +21,8 @@ use crate::{
     },
     state::{
         ability::{
-            single_mode, Actor, DelayedExpiry, DelayedFrequency, Effect, Per, SpellTargetFilter,
-            TriggerCondition, TriggerSubject, TurnStep,
+            single_mode, Actor, DelayedExpiry, DelayedFrequency, Effect, LibraryEnd, Per,
+            SpellTargetFilter, TriggerCondition, TriggerSubject, TurnStep,
         },
         card::CardDefId,
         game_object::{ObjectId, PlayerId, Target},
@@ -35,6 +35,16 @@ use crate::{
 use serde::{Deserialize, Serialize};
 
 use crate::agent::{continuation::trigger_damage, observation::spell_profile_code};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "python", pyo3::pyclass(get_all, frozen))]
+#[serde(deny_unknown_fields)]
+pub struct ManaOutput {
+    pub mode: usize,
+    pub mana: [u8; 6],
+    /// Spend-restricted output by color, whatever its restriction.
+    pub lesson: [u8; 6],
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "python", pyo3::pyclass(get_all, frozen))]
@@ -113,13 +123,21 @@ pub struct DecisionHolder {
     /// The spell and ability programs the chooser is deciding inside,
     /// outermost first, in resolution, announcement, placement order.
     pub programs: Vec<DecisionProgram>,
-    /// The innermost suspended payment's cost (CR 601.2g).
-    pub owed: Option<OwedMana>,
+    /// The decisions suspended resolutions wait on, callers first.
+    pub suspended: Vec<SuspendedDecision>,
     /// Damage or counters still to divide (CR 601.2d, 602.2b).
     pub division: Option<Division>,
 }
 
 impl DecisionHolder {
+    /// The innermost suspended decision that costs mana (CR 601.2g).
+    pub fn payment(&self) -> Option<&SuspendedDecision> {
+        self.suspended
+            .iter()
+            .rev()
+            .find(|suspended| suspended.cost.is_some())
+    }
+
     /// The innermost program the viewer controls; a viewer controlling
     /// another player's turn also decides inside that player's programs.
     pub fn program(&self) -> Option<&DecisionProgram> {
@@ -281,13 +299,26 @@ impl DecisionProgram {
     }
 }
 
+/// What a suspended `Decision` holds beyond its offers.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OwedMana {
-    pub payer: PlayerId,
-    pub cost: ManaCost,
+pub struct SuspendedDecision {
+    pub player: PlayerId,
+    pub kind: Obligation,
+    pub source: VisibleReference,
+    pub ability: Option<usize>,
+    /// The player whose cards a named search takes, or the permanent a
+    /// triggered mana ability saw tapped.
+    pub context: Option<VisibleReference>,
+    pub can_decline: bool,
+    /// Picks, cards or tap costs the decision still counts.
+    pub count: Option<usize>,
+    /// The mana this decision pays.
+    pub cost: Option<ManaCost>,
     pub waterbend: bool,
     /// The spell or permanent being paid for, which is no follow-up play.
     pub paying_object: Option<i32>,
+    /// What each offer of a mana output choice produces.
+    pub mana_outputs: Vec<ManaOutput>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -577,8 +608,7 @@ impl Game {
         Ok(())
     }
 
-    /// Read one suspended part's program and owed mana; returns its source
-    /// object.
+    /// Read one suspended part; returns its source object.
     fn read_suspended(
         &self,
         part: ResolutionRef<'_>,
@@ -594,45 +624,145 @@ impl Game {
                 source
             }
             ResolutionRef::Decision(decision) => {
-                let (cost, waterbend, source) = match decision {
-                    Decision::Payment(progress) => {
-                        let cost = match progress.current() {
-                            Some(CostComponent::Mana { cost, .. }) => Some(cost),
-                            _ => None,
-                        };
-                        (cost, progress.waterbends(), None)
-                    }
-                    Decision::ManaUpfront {
-                        permanent,
-                        activation,
-                        ..
-                    } => (
-                        Some(&activation.mana_cost),
-                        false,
-                        self.target_reference(Target::Permanent(*permanent), viewer)
-                            .object,
-                    ),
-                    Decision::ManaSpend { cost, .. } => (Some(cost), false, None),
-                    Decision::Behold(progress) => (
-                        None,
-                        false,
-                        progress
-                            .entry
-                            .and_then(|object| self.object_reference(object, viewer).object),
-                    ),
-                    _ => (None, false, None),
+                let mut suspended = self.suspended_decision(decision, viewer);
+                // Only a cost paid on entry or activation names what it pays for.
+                let source = match decision {
+                    Decision::ManaUpfront { .. } | Decision::Behold(_) => suspended.source.object,
+                    _ => None,
                 };
-                if let Some(cost) = cost {
-                    holder.owed = Some(OwedMana {
-                        payer: decision.player(),
-                        cost: cost.clone(),
-                        waterbend,
-                        paying_object: source.or(parent_source),
-                    });
-                }
+                suspended.paying_object = source.or(parent_source);
+                holder.suspended.push(suspended);
                 source
             }
         }
+    }
+
+    /// One suspended decision's own facts, without what encloses it.
+    pub(crate) fn suspended_decision(
+        &self,
+        decision: &Decision,
+        viewer: PlayerId,
+    ) -> SuspendedDecision {
+        let mut suspended = SuspendedDecision {
+            player: decision.player(),
+            kind: self.obligation(decision, viewer),
+            source: VisibleReference::default(),
+            ability: None,
+            context: None,
+            can_decline: false,
+            count: None,
+            cost: None,
+            waterbend: false,
+            paying_object: None,
+            mana_outputs: Vec::new(),
+        };
+        match decision {
+            Decision::ChoosePaymentX { .. }
+            | Decision::Proliferate { .. }
+            | Decision::EachPlayerMay { .. } => suspended.can_decline = true,
+            Decision::SearchNamed {
+                owner,
+                name,
+                remaining,
+                any_number,
+                ..
+            } => {
+                suspended.can_decline =
+                    self.can_stop_named_search(*owner, name.as_deref(), *remaining, *any_number);
+                suspended.count = *remaining;
+                suspended.context = Some(self.target_reference(Target::Player(*owner), viewer));
+            }
+            Decision::Behold(progress) => {
+                suspended.source = progress
+                    .entry
+                    .map(|object| self.object_reference(object, viewer))
+                    .unwrap_or_default();
+                suspended.can_decline = progress.can_decline();
+            }
+            Decision::Payment(progress) => {
+                if let Some(CostComponent::Mana { cost, .. }) = progress.current() {
+                    suspended.cost = Some(cost.clone());
+                }
+                suspended.waterbend = progress.waterbends();
+                suspended.can_decline = progress.can_decline();
+            }
+            Decision::ManaUpfront {
+                permanent,
+                ability_index,
+                activation,
+                tap_remaining,
+                sacrifice_remaining,
+                ..
+            } => {
+                suspended.source = self.target_reference(Target::Permanent(*permanent), viewer);
+                suspended.ability = Some(*ability_index);
+                // Taps are chosen before sacrifices; the count is the current one.
+                let remaining = if *tap_remaining > 0 {
+                    *tap_remaining
+                } else {
+                    *sacrifice_remaining
+                };
+                suspended.count = (remaining > 0).then_some(remaining);
+                suspended.cost = Some(activation.mana_cost.clone());
+            }
+            Decision::ManaSpend { player, cost, .. } => {
+                suspended.player = *player;
+                suspended.cost = Some(cost.clone());
+            }
+            Decision::ManaChoice {
+                choices,
+                production,
+                ..
+            } => {
+                // The output choice names the mana ability's source; a
+                // triggered mana ability's type choice names that ability's
+                // source, with the permanent tapped for mana as context.
+                match production {
+                    ManaProduction::Output { source, .. } => {
+                        if let Some(source) = source {
+                            suspended.source = self.visible_reference(*source, viewer);
+                        }
+                    }
+                    ManaProduction::Bonus { source, tapped, .. } => {
+                        suspended.source = self.visible_reference(*source, viewer);
+                        suspended.context = Some(self.visible_reference(*tapped, viewer));
+                    }
+                }
+                suspended.mana_outputs = choices
+                    .iter()
+                    .enumerate()
+                    .map(|(mode, output)| ManaOutput {
+                        mode,
+                        mana: output.unrestricted_colors(),
+                        lesson: output.restricted_colors(),
+                    })
+                    .collect();
+            }
+            // The order's first `next` choices have been committed.
+            Decision::OrderLibrary {
+                next,
+                end: LibraryEnd::Top,
+                ..
+            } => suspended.count = Some(*next),
+            Decision::SelectObjects {
+                selected,
+                min,
+                max,
+                may,
+                ..
+            } => {
+                suspended.can_decline = selected.len() >= *min || (*may && selected.is_empty());
+                suspended.count = Some(max.saturating_sub(selected.len()));
+            }
+            Decision::Discard {
+                remaining,
+                selected,
+                ..
+            } if *remaining > 1 || !selected.is_empty() => suspended.count = Some(*remaining),
+            Decision::ChooseObject { optional, .. } => suspended.can_decline = *optional,
+            _ => {}
+        }
+        suspended
     }
 
     /// Everything pending besides the chooser's holder, without the
@@ -1236,7 +1366,7 @@ mod tests {
             programs += usize::from(own.holder.program().is_some());
             assert!(other.offers.is_empty() && other.focus.is_empty());
             assert_eq!(other.holder.programs, []);
-            assert_eq!(other.holder.owed, None);
+            assert_eq!(other.holder.suspended, []);
             assert_eq!(other.holder.division, None);
             assert!(other.pending.offered_triggers.is_empty());
             assert!(matches!(

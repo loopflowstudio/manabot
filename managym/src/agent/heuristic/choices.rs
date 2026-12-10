@@ -300,20 +300,19 @@ fn shared_mana_tap(board: &Board<'_>) -> Option<usize> {
     {
         return None;
     }
-    let owed = board.holder.owed.as_ref()?;
-    if owed.waterbend {
+    let payment = board.holder.payment()?;
+    if payment.waterbend {
         return None;
     }
-    let cost_arr = owed.cost.cost;
+    let owed = payment.cost.as_ref()?;
+    let cost_arr = owed.cost;
     // A monocolored hybrid pip may take generic mana instead of its color.
     let hybrid: Vec<[Color; 2]> = owed
-        .cost
         .hybrid
         .iter()
         .copied()
         .chain(
-            owed.cost
-                .monocolored_hybrid()
+            owed.monocolored_hybrid()
                 .iter()
                 .map(|&color| [Color::Generic, color]),
         )
@@ -327,8 +326,8 @@ fn shared_mana_tap(board: &Board<'_>) -> Option<usize> {
     let mana_value = cost_arr
         .iter()
         .copied()
-        .chain(owed.cost.phyrexian)
-        .chain([owed.cost.phyrexian_any])
+        .chain(owed.phyrexian)
+        .chain([owed.phyrexian_any])
         .fold(0u8, u8::saturating_add)
         .saturating_add(hybrid.len() as u8);
     let cost = ManaCost {
@@ -338,8 +337,8 @@ fn shared_mana_tap(board: &Board<'_>) -> Option<usize> {
         hybrid,
         monocolored_hybrid: None,
         x: 0,
-        phyrexian: owed.cost.phyrexian,
-        phyrexian_any: owed.cost.phyrexian_any,
+        phyrexian: owed.phyrexian,
+        phyrexian_any: owed.phyrexian_any,
     };
     let pool = Mana {
         mana: std::array::from_fn(|i| board.agent.mana[i].clamp(0, i32::from(u8::MAX)) as u8),
@@ -372,7 +371,7 @@ fn shared_mana_tap(board: &Board<'_>) -> Option<usize> {
         outputs.push(fixed);
     }
 
-    let paying_object = owed.paying_object;
+    let paying_object = payment.paying_object;
     let probe = visible_payment_probe(board, paying_object);
     let choice = choose_fixed_taps(&pool, &cost, &outputs, reluctance, probe)?;
     let chosen_ids: Vec<i32> = choice.taps.into_iter().map(|i| perms[i].id).collect();

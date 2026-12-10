@@ -5,7 +5,7 @@ use crate::{
     cards::content_pack::default_content_pack,
     decision_view::{
         ClauseTarget, DecisionHolder, DecisionProgram, HolderStep, Obligation, OpeningStep,
-        OwedMana, ProgramHolder, VisibleReference,
+        ProgramHolder, SuspendedDecision, VisibleReference,
     },
     flow::decision::Decision,
     state::{
@@ -1106,12 +1106,19 @@ fn heuristic_manual_mana_tap_shares_autotapper_followup_and_reluctance() {
 
     let generic_one = ManaCost::parse("{1}");
     obliged(&mut obs, Obligation::Payment);
-    holder(&mut obs).owed = Some(OwedMana {
-        payer: PlayerId(0),
-        cost: generic_one,
+    holder(&mut obs).suspended = vec![SuspendedDecision {
+        player: PlayerId(0),
+        kind: Obligation::Payment,
+        source: VisibleReference::default(),
+        ability: None,
+        context: None,
+        can_decline: false,
+        count: None,
+        cost: Some(generic_one),
         waterbend: false,
         paying_object: None,
-    });
+        mana_outputs: Vec::new(),
+    }];
     for id in [101, 102, 103] {
         let mut opt = offer(Action::TapForCost, &[id], None);
         opt.is_mana_ability = true;

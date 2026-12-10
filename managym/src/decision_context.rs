@@ -681,9 +681,8 @@ impl Game {
         // A nested fee or spend has its own cost and payer.
         let announced = program.and_then(|program| program.mana.as_ref());
         let payment = holder
-            .owed
-            .as_ref()
-            .map(|owed| (owed.payer, &owed.cost))
+            .payment()
+            .and_then(|owed| Some((owed.player, owed.cost.as_ref()?)))
             .or_else(|| announced.and_then(|mana| Some((mana.payer?, &mana.cost))));
         if let Some((payer, cost)) = payment {
             let remaining = self.unfunded_mana(payer, cost);
