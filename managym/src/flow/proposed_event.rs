@@ -398,6 +398,8 @@ pub(crate) enum EventCause {
     Effect,
     Cost,
     TurnAction,
+    /// A state-based action, which is not an effect (CR 704.1).
+    StateBasedAction,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -492,6 +494,7 @@ pub(crate) enum ProposedEvent {
     },
     Destroy {
         target: ObjectId,
+        cause: EventCause,
     },
     Sacrifice {
         target: ObjectId,
@@ -545,6 +548,14 @@ pub(crate) enum ProposedEvent {
 }
 
 impl ProposedEvent {
+    /// An effect's instruction to destroy `target` (CR 701.8b).
+    pub(crate) fn destroy(target: ObjectId) -> Self {
+        Self::Destroy {
+            target,
+            cause: EventCause::Effect,
+        }
+    }
+
     pub(super) fn put_counters(
         recipient: Affected,
         kind: CounterKind,
@@ -619,10 +630,19 @@ impl serde::Serialize for ProposedEvent {
                 variant.serialize_field("delta", delta)?;
                 variant.end()
             }
-            Self::Destroy { target } => {
-                let mut variant =
-                    serializer.serialize_struct_variant("ProposedEvent", 2, "Destroy", 1)?;
+            Self::Destroy { target, cause } => {
+                // Recorded effect destructions carry no cause.
+                let caused = *cause != EventCause::Effect;
+                let mut variant = serializer.serialize_struct_variant(
+                    "ProposedEvent",
+                    2,
+                    "Destroy",
+                    1 + usize::from(caused),
+                )?;
                 variant.serialize_field("target", &RecordedExact(target))?;
+                if caused {
+                    variant.serialize_field("cause", cause)?;
+                }
                 variant.end()
             }
             Self::Sacrifice { target } => {
@@ -1844,7 +1864,8 @@ impl Game {
         }
         let mut sacrifice = None;
         let mut shielded_destroy = false;
-        if let ProposedEvent::Destroy { target } | ProposedEvent::Sacrifice { target } = &event {
+        if let ProposedEvent::Destroy { target, .. } | ProposedEvent::Sacrifice { target } = &event
+        {
             let id = self.lookup_current_permanent(*target).ok()?;
             let permanent = self.state.permanents[id].as_ref()?;
             if matches!(event, ProposedEvent::Destroy { .. })
@@ -1855,10 +1876,15 @@ impl Game {
             {
                 return None;
             }
-            // CR 122.1c: a shield counter is removed instead of the permanent
-            // being destroyed.
-            let shielded = matches!(event, ProposedEvent::Destroy { .. })
-                && permanent.counter_count(CounterKind::Shield) > 0;
+            // CR 122.1c: a shield counter is removed instead of an effect
+            // destroying the permanent.
+            let shielded = matches!(
+                event,
+                ProposedEvent::Destroy {
+                    cause: EventCause::Effect,
+                    ..
+                }
+            ) && permanent.counter_count(CounterKind::Shield) > 0;
             shielded_destroy = shielded;
             if matches!(event, ProposedEvent::Sacrifice { .. }) {
                 sacrifice = Some((permanent.object, permanent.controller));
@@ -3258,7 +3284,7 @@ impl Game {
             | ProposedEvent::Draw { player, .. }
             | ProposedEvent::Mill { player, .. } => *player,
             ProposedEvent::Connive { controller, .. } => *controller,
-            ProposedEvent::Destroy { target }
+            ProposedEvent::Destroy { target, .. }
             | ProposedEvent::Sacrifice { target }
             | ProposedEvent::CounterChange { target, .. } => {
                 let id = self
@@ -3351,7 +3377,7 @@ impl Game {
             | ProposedEvent::LifeChange { player, delta, .. } => {
                 *delta != 0 && self.state.players.get(player.0).is_some()
             }
-            ProposedEvent::Destroy { target }
+            ProposedEvent::Destroy { target, .. }
             | ProposedEvent::Sacrifice { target }
             | ProposedEvent::CounterChange { target, .. } => {
                 self.lookup_current_permanent(*target).is_ok()
@@ -5257,7 +5283,7 @@ mod tests {
             delta: 2,
             by: None,
         }));
-        assert!(!game.apply_immediate_event(ProposedEvent::Destroy { target: stale }));
+        assert!(!game.apply_immediate_event(ProposedEvent::destroy(stale)));
         assert!(!game.apply_immediate_event(ProposedEvent::ZoneMove {
             object_id: stale,
             from: Some(ZoneType::Battlefield),
@@ -5287,7 +5313,7 @@ mod tests {
                 .counter_count(CounterKind::PlusOnePlusOne),
             2
         );
-        assert!(game.apply_immediate_event(ProposedEvent::Destroy { target: current }));
+        assert!(game.apply_immediate_event(ProposedEvent::destroy(current)));
         assert_eq!(
             game.state
                 .zones
@@ -5762,7 +5788,7 @@ mod tests {
         let mut frame = EffectFrame::new(active, vec![]);
         frame.batch = Some(game.event_batch(
             EventBinding::Destroyed,
-            [melded, creature].map(|target| ProposedEvent::Destroy { target }),
+            [melded, creature].map(|target| ProposedEvent::destroy(target)),
         ));
         game.run_frame(frame);
         game.tick().unwrap();
@@ -5840,7 +5866,7 @@ mod tests {
                 .scenario_force_battlefield(controller, name, true)
                 .unwrap();
             let source = game.permanent_object(permanent).unwrap();
-            assert!(game.apply_immediate_event(ProposedEvent::Destroy { target: source }));
+            assert!(game.apply_immediate_event(ProposedEvent::destroy(source)));
             game.apply_immediate_event(ProposedEvent::Damage {
                 source: Some(source),
                 target: ProposedDamageTarget::Object(target),
@@ -7076,8 +7102,7 @@ mod tests {
                 "live conniver with {whose:?}"
             );
 
-            let batch =
-                branch.event_batch(EventBinding::Deaths, [ProposedEvent::Destroy { target }]);
+            let batch = branch.event_batch(EventBinding::Deaths, [ProposedEvent::destroy(target)]);
             let results = branch.complete_immediate_batch(batch);
             let arrival = results[0].arrivals().next().unwrap();
             let destination = if applies {
@@ -7116,10 +7141,7 @@ mod tests {
             .as_mut()
             .unwrap()
             .change_counters(CounterKind::Finality, 1);
-        let batch = game.event_batch(
-            EventBinding::Deaths,
-            [ProposedEvent::Destroy { target: object }],
-        );
+        let batch = game.event_batch(EventBinding::Deaths, [ProposedEvent::destroy(object)]);
         assert!(
             matches!(
                 batch.events[0].event,
@@ -7155,10 +7177,7 @@ mod tests {
             linked: false,
             gain_life: 0,
         }];
-        let mut batch = game.event_batch(
-            EventBinding::Deaths,
-            [ProposedEvent::Destroy { target: object }],
-        );
+        let mut batch = game.event_batch(EventBinding::Deaths, [ProposedEvent::destroy(object)]);
         let BatchProgress::Decision(decision) = game.advance_event_batch(&mut batch, None) else {
             panic!("competing death-to-exile replacements should ask OrderReplacement")
         };

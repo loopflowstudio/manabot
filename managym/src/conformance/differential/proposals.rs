@@ -356,7 +356,7 @@ fn check_replacements(game: &Game, seed: u64) -> Result<ReplacementChecks, Strin
                 "Damage to permanent",
                 damage(source, ProposedDamageTarget::Object(target), 2, rng.gen()),
             ),
-            ("Destroy", ProposedEvent::Destroy { target }),
+            ("Destroy", ProposedEvent::destroy(target)),
             ("Sacrifice", ProposedEvent::Sacrifice { target }),
             (
                 "CounterChange",
@@ -402,7 +402,7 @@ fn check_replacements(game: &Game, seed: u64) -> Result<ReplacementChecks, Strin
     });
     if let Some((_, target)) = indestructible {
         let name = "destroy indestructible";
-        prohibited(&mut branch, name, ProposedEvent::Destroy { target })?;
+        prohibited(&mut branch, name, ProposedEvent::destroy(target))?;
         checked.prohibitions.insert(name);
     }
     Ok(checked)
@@ -593,7 +593,7 @@ mod tests {
             unblocked.state.players[0].life,
             game.state.players[0].life + 3
         );
-        let destroy = ProposedEvent::Destroy { target: object };
+        let destroy = ProposedEvent::destroy(object);
         let mut batch = unblocked.event_batch(EventBinding::None, [destroy.clone()]);
         assert_eq!(replacement_order(&mut unblocked, &mut batch).1.len(), 2);
 
@@ -642,10 +642,7 @@ mod tests {
         // Removing shield counters after a prevented destroy is a real write, but
         // even one applicable graveyard replacement must stay unapplied.
         let mut branch = game.clone();
-        let mut batch = branch.event_batch(
-            EventBinding::None,
-            [ProposedEvent::Destroy { target: object }],
-        );
+        let mut batch = branch.event_batch(EventBinding::None, [ProposedEvent::destroy(object)]);
         assert!(matches!(
             branch.advance_event_batch(&mut batch, None),
             BatchProgress::Complete { .. }

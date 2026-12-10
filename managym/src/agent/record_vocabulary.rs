@@ -471,7 +471,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     register_rules(out, &PLAYER_HISTORY_WITNESS);
 
-    witnesses!(out, EventCause; Effect, Cost, TurnAction);
+    witnesses!(out, EventCause; Effect, Cost, TurnAction, StateBasedAction);
     witnesses!(out, ManaExpiry; Step, EndOfCombat, EndOfTurn);
     witnesses!(out, DayNight; Day, Night);
     witnesses!(out, DamageKind; Any, Combat, Noncombat);
@@ -974,7 +974,10 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
         ("ZoneType", &["Stack", "Command"][..]),
         ("DamageTransform", &["PreventAll"][..]),
         ("ReplacementEffect", &["AdventureExile"][..]),
-        ("EventCause", &["Effect", "Cost", "TurnAction"][..]),
+        (
+            "EventCause",
+            &["Effect", "Cost", "TurnAction", "StateBasedAction"][..],
+        ),
         (
             "EventBinding",
             &[

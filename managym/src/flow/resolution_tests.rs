@@ -9659,7 +9659,7 @@ fn simultaneous_departure_keeps_copiable_values_before_source_leaves() {
 
     let batch = game.event_batch(
         EventBinding::Destroyed,
-        [source, ally].map(|target| ProposedEvent::Destroy { target }),
+        [source, ally].map(|target| ProposedEvent::destroy(target)),
     );
     game.complete_immediate_batch(batch);
     assert!(game.state.effects.copy_on(ally).is_none());
