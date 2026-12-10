@@ -8,6 +8,7 @@ use crate::{
         game::Game,
         proposed_event::{EventResult, ProposedDamageTarget, ProposedEvent},
         statics::Asker,
+        trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
         ability::{DelayedExpiry, Whose},
@@ -421,15 +422,22 @@ impl Game {
         self.process_game_events();
         self.expire_turn_cast_grants();
         self.end_skipped_combat_phases(self.active_player());
-        if self
-            .state
-            .delayed_triggers
-            .iter()
-            .any(|trigger| trigger.expiry == DelayedExpiry::ThisTurn)
-        {
+        let active = self.active_player();
+        let round = self.state.turn.own_turn_round(active.0);
+        // CR 603.7b: a wait for "your next turn" ends with that turn, even
+        // one that ended before its end step (CR 725.1).
+        let ends = |trigger: &DelayedTrigger| {
+            trigger.expiry == DelayedExpiry::ThisTurn
+                || trigger.controller == active
+                    && matches!(
+                        trigger.event,
+                        DelayedTriggerEvent::EndStep { on_turn: Some(turn), .. } if turn <= round
+                    )
+        };
+        if self.state.delayed_triggers.iter().any(ends) {
             self.state
                 .delayed_triggers_mut()
-                .retain(|trigger| trigger.expiry != DelayedExpiry::ThisTurn);
+                .retain(|trigger| !ends(trigger));
         }
         for index in 0..self.state.permanents.len() {
             let permanent_id = PermanentId(index);

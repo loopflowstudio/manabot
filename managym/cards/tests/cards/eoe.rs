@@ -7534,6 +7534,38 @@ fn result_kav_landseeker_sacrifices_its_lander_on_your_next_turn() {
     assert_eq!(named(&s, 0, "Forest"), forests);
 }
 
+/// CR 603.7b, 725.1: a next turn that ends before its end step takes the
+/// wait with it; the Lander stays at later end steps (XMage
+/// `KavLandseekerTest.test_TimeStop`).
+#[test]
+fn result_kav_landseeker_keeps_its_lander_when_that_end_step_is_skipped() {
+    let mut s = cohort(&["Kav Landseeker", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Kav Landseeker");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    // Stand-in for Time Stop: an entering creature that ends the turn.
+    use crate::support::game::inject_ability;
+    use managym::state::{
+        ability::{Ability, Effect, TriggerSubject},
+        predicate::CardPredicate,
+    };
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    inject_ability(
+        &mut s,
+        ogre,
+        Ability::when_enters(
+            TriggerSubject::any(CardPredicate::creature()),
+            vec![Effect::EndTheTurn],
+        ),
+    );
+    move_and_settle(&mut s, ogre, ZoneType::Battlefield);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(s.game().state.delayed_triggers.is_empty());
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Lander Token"), 1);
+}
+
 /// CR 615.12: a shield counter comes off but combat damage is still dealt.
 #[test]
 fn result_frenzied_baloth_stops_combat_prevention_only() {

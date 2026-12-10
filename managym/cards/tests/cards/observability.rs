@@ -44,7 +44,7 @@ use managym::{
         action::{Action, ActionSpaceKind},
         continuation::{
             delayed_event_code, ClauseTarget, ContinuationFrame, ManaOutput, VisibleReference,
-            RELATION_DIM,
+            MAX_DELAYED_EVENT_CODE, RELATION_DIM,
         },
         observation::{
             ActionOption, ActionSpaceData, CardData, CardTypeData, CastPermissionData,
@@ -5758,7 +5758,13 @@ fn delayed_event_seen(event: &DelayedTriggerEvent) -> (u8, bool) {
             or_exiled: true, ..
         } => (2, true),
         DelayedTriggerEvent::CreatureDies => (3, false),
-        DelayedTriggerEvent::EndStep { your_turn, .. } => (if *your_turn { 7 } else { 4 }, false),
+        DelayedTriggerEvent::EndStep {
+            your_turn: false, ..
+        } => (4, false),
+        DelayedTriggerEvent::EndStep { on_turn: None, .. } => (7, false),
+        DelayedTriggerEvent::EndStep {
+            on_turn: Some(_), ..
+        } => (10, false),
         DelayedTriggerEvent::YouCastSpell(_) => (5, false),
         DelayedTriggerEvent::Upkeep => (6, false),
         DelayedTriggerEvent::Whenever(_) => (8, false),
@@ -5787,6 +5793,10 @@ fn every_delayed_trigger_event_has_its_own_relation_code() {
             your_turn: true,
             on_turn: None,
         },
+        DelayedTriggerEvent::EndStep {
+            your_turn: true,
+            on_turn: Some(1),
+        },
         DelayedTriggerEvent::YouCastSpell(Box::new(CardPredicate::subtype("Lesson"))),
         DelayedTriggerEvent::Upkeep,
         DelayedTriggerEvent::TappedForMana(Box::new(CardPredicate::subtype("Mountain"))),
@@ -5801,6 +5811,8 @@ fn every_delayed_trigger_event_has_its_own_relation_code() {
     ];
     let codes: BTreeSet<u8> = events.iter().map(delayed_event_code).collect();
     assert_eq!(codes.len(), events.len());
+    // The capture parser refuses any code above the limit.
+    assert_eq!(codes.last(), Some(&MAX_DELAYED_EVENT_CODE));
     for event in &events {
         assert_eq!(delayed_event_seen(event).0, delayed_event_code(event));
     }

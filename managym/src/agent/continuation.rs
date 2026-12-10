@@ -279,7 +279,7 @@ pub struct UnfundedMana {
     pub phyrexian_any: u8,
 }
 
-pub const MAX_DELAYED_EVENT_CODE: u8 = 9;
+pub const MAX_DELAYED_EVENT_CODE: u8 = 10;
 
 /// A waiting delayed trigger's event as its frame's `decision`: 1 the watched
 /// object dies, 2 it dies or is exiled, 3 any creature dies, 4 the end
