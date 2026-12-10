@@ -1130,7 +1130,15 @@ impl Game {
                     {
                         self.priority_actions_for_object(player, object, locked, rules, &mut offer);
                     }
-                    if holder == player && self.card_abilities(object).next().is_some() {
+                    if holder == player
+                        && (!definition.activated_abilities.is_empty()
+                            || self
+                                .state
+                                .effects
+                                .card_abilities_on(object)
+                                .next()
+                                .is_some())
+                    {
                         self.append_priority_card_abilities(
                             player,
                             card,
