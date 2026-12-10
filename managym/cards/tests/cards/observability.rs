@@ -379,10 +379,10 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::replacement(ReplacementEffect::ModifyDamage {
             source: DamageSource::any(),
             recipient: DamageRecipient::This,
-            combat: Some(true),
+            kind: DamageKind::Combat,
             transform: DamageTransform::PreventAll,
         })),
-        permanent(Modification::ExileIfWouldLeave),
+        permanent(Modification::replacement(ReplacementEffect::ExileInstead)),
         (true, Modification::KeepUnspentMana(Color::Red)),
         (true, Modification::MaxHandSize(MaxHandSize::Unlimited)),
         (true, Modification::AdditionalLandPlay),
@@ -391,11 +391,13 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::NextSpellFree(Box::default())),
         (
             true,
-            Modification::CombatRule(
-                managym::state::card::CombatRule::AssignDamageWithAbsolutePower,
+            Modification::CreatureRule(
+                managym::state::card::CreatureRule::AssignDamageWithAbsolutePower,
             ),
         ),
-        permanent(Modification::CantBeBlockedBy(Box::default())),
+        permanent(Modification::BlockRestriction(Box::new(
+            BlockRestriction::CantBeBlockedBy(Default::default()),
+        ))),
         (
             true,
             Modification::SpellCost(std::sync::Arc::new(CostModification::reduce(
@@ -2293,8 +2295,8 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "toph_makes_your_nontoken_artifacts_lands_and_earthbends_at_your_end_step",
         ),
-        StaticAbility::CombatRule { .. } => witnessed(
-            "StaticAbility::CombatRule",
+        StaticAbility::CreatureRule { .. } => witnessed(
+            "StaticAbility::CreatureRule",
             Seen::Actions("the defender is offered as an attacker while it holds"),
             "Platypus-Bear",
             "tla",
@@ -2541,9 +2543,9 @@ fn static_witnesses() -> Vec<StaticAbility> {
                 3,
             )),
         }),
-        StaticAbility::CombatRule {
+        StaticAbility::CreatureRule {
             scope: StaticScope::This,
-            rule: managym::state::card::CombatRule::AttacksDespiteDefender,
+            rule: managym::state::card::CreatureRule::AttacksDespiteDefender,
             condition: Some(Condition::YourTurn),
         },
         StaticAbility::AttackTax {
@@ -8022,7 +8024,7 @@ fn graveyard_replacements_encode_the_mover_destination_and_reveal_instruction() 
         for variant in [
             "ReplacementEffect::GraveyardInstead".to_owned(),
             format!("GraveyardMover::{mover}"),
-            format!("Redirect::{redirect}"),
+            format!("ReplacementZone::{redirect}"),
         ] {
             assert!(
                 tokens.contains(&(TokenKind::Variant, name_value(&variant))),

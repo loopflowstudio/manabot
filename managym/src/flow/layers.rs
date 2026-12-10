@@ -4646,7 +4646,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::RevealLibraryTop
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
-        | StaticAbility::CombatRule { .. }
+        | StaticAbility::CreatureRule { .. }
         | StaticAbility::AttackTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
         | StaticAbility::KeepMarkedDamage

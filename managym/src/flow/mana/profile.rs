@@ -186,7 +186,7 @@ impl BoardArithmeticProfile {
             | LookAtLibraryTop
             | RevealLibraryTop
             | Restriction(_)
-            | CombatRule { .. }
+            | CreatureRule { .. }
             | AttackTax { .. }
             | SuppressEntersTriggers(_)
             | KeepMarkedDamage
@@ -263,7 +263,6 @@ impl BoardArithmeticProfile {
             DamageCantBePrevented | ProtectionFromEverything | ProtectionFromOpponents => {
                 self.damage_replacements = true;
             }
-            ExileIfWouldLeave => self.counter_or_zone_replacements = true,
             Replacement(effect) => self.add_replacement(effect),
             Restriction(kind) => {
                 use crate::state::card::Restriction::*;
@@ -308,8 +307,8 @@ impl BoardArithmeticProfile {
             | SpellCost(_)
             | NextSpellCost(_)
             | NextSpellFree(_)
-            | CombatRule(_)
-            | CantBeBlockedBy(_)
+            | CreatureRule(_)
+            | BlockRestriction(_)
             | CantCast(_)
             | CastOnlyFromHand
             | CantCastOrActivateNonmana
@@ -332,6 +331,7 @@ impl BoardArithmeticProfile {
 
     pub(in crate::flow) fn add_replacement(&mut self, replacement: &ReplacementEffect) {
         match replacement {
+            ReplacementEffect::ExileInstead => self.counter_or_zone_replacements = true,
             ReplacementEffect::ModifyDamage {
                 source,
                 recipient,
@@ -390,10 +390,8 @@ impl BoardArithmeticProfile {
     }
 
     pub(in crate::flow) fn add_effect(&mut self, modification: &Modification) {
-        match modification {
-            Modification::Replacement(effect) => self.add_replacement(effect),
-            Modification::ExileIfWouldLeave => self.counter_or_zone_replacements = true,
-            _ => {}
+        if let Modification::Replacement(effect) = modification {
+            self.add_replacement(effect);
         }
     }
 

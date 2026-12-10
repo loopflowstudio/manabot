@@ -22,6 +22,7 @@ use crate::support::{
         select_card, settle, spend_colorless, target_opponent,
     },
 };
+use managym::state::ability::DamageKind;
 use managym::state::ability::TriggerProgram;
 use managym::state::card::{DamageRecipient, DamageSource, DamageTransform};
 use managym::{
@@ -578,7 +579,7 @@ fn ill_tempered_loner_does_not_trigger_on_prevented_damage() {
         Modification::replacement(ReplacementEffect::ModifyDamage {
             source: DamageSource::any(),
             recipient: DamageRecipient::This,
-            combat: Some(true),
+            kind: DamageKind::Combat,
             transform: DamageTransform::PreventAll,
         }),
     );

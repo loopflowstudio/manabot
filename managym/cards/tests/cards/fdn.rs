@@ -1,5 +1,6 @@
 //! Foundations behavior through ordinary activation, payment and combat.
 use crate::support::cards::cant_block_sources;
+use managym::state::ability::DamageKind;
 use managym::state::ability::TriggerProgram;
 use managym::state::card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect};
 use managym::state::permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms};
@@ -5789,7 +5790,7 @@ fn foundations_5g_fleeting_flight_controls() {
             == Modification::replacement(ReplacementEffect::ModifyDamage {
                 source: DamageSource::any(),
                 recipient: DamageRecipient::This,
-                combat: Some(true),
+                kind: DamageKind::Combat,
                 transform: DamageTransform::PreventAll,
             })));
     assert!(!keywords(&s, blocker).has(managym::state::card::Keyword::Flying));

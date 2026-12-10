@@ -15,13 +15,14 @@
 //   - a player's turn beginning ends the "until your next turn" records they
 //     control, then their untap step phases their permanents in (CR 702.26a).
 
+use crate::state::card::BlockRestriction;
 use crate::{
     experience::PresentationRule,
     flow::game::Game,
     state::{
         card::{
-            CardDefId, GraveyardMover, Keyword, Keywords, Redirect, ReplacementEffect, Restriction,
-            Skipped, StaticAbility,
+            CardDefId, GraveyardMover, Keyword, Keywords, ReplacementEffect, ReplacementZone,
+            Restriction, Skipped, StaticAbility,
         },
         effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
         game_object::{ObjectId, PermanentId, PlayerId},
@@ -270,17 +271,41 @@ impl Game {
         self.has_restriction(permanent_id, Restriction::CantBeBlocked)
     }
 
-    /// Whether a resolved effect keeps `blocker_id` from blocking `attacker_id`
-    /// ("can't be blocked this turn except by creatures with haste").
+    /// Whether `restriction`, held by `holder`, keeps `blocker_id` from
+    /// blocking `attacker_id` (CR 509.1b).
+    pub(super) fn restriction_forbids_block(
+        &self,
+        restriction: &BlockRestriction,
+        holder: PermanentId,
+        attacker_id: PermanentId,
+        blocker_id: PermanentId,
+    ) -> bool {
+        let (other, predicate) = match restriction {
+            BlockRestriction::CantBlock(predicate) if holder == blocker_id => {
+                (attacker_id, predicate)
+            }
+            BlockRestriction::CantBeBlockedBy(predicate) if holder == attacker_id => {
+                (blocker_id, predicate)
+            }
+            BlockRestriction::CantBlock(_) | BlockRestriction::CantBeBlockedBy(_) => return false,
+        };
+        let source = self.live_permanent(holder).object;
+        self.permanent_matches_predicate(other, predicate, super::statics::Asker::Source(source))
+    }
+
+    /// Whether a resolved effect on either creature keeps `blocker_id` from
+    /// blocking `attacker_id` ("can't be blocked this turn except by creatures
+    /// with haste").
     pub(super) fn effect_forbids_block(
         &self,
         attacker_id: PermanentId,
         blocker_id: PermanentId,
     ) -> bool {
-        let attacker = self.live_permanent(attacker_id).object;
-        self.effects_on(attacker_id).any(|effect| {
-            matches!(&effect.modification, Modification::CantBeBlockedBy(predicate)
-                if self.permanent_matches_predicate(blocker_id, predicate, super::statics::Asker::Source(attacker)))
+        [attacker_id, blocker_id].into_iter().any(|holder| {
+            self.effects_on(holder).any(|effect| {
+                matches!(&effect.modification, Modification::BlockRestriction(restriction)
+                    if self.restriction_forbids_block(restriction, holder, attacker_id, blocker_id))
+            })
         })
     }
 
@@ -313,10 +338,11 @@ impl Game {
         self.state.effects.has_replacement()
             && self.effects_on(permanent_id).any(|record| {
                 matches!(&record.modification, Modification::Replacement(effect)
-                if matches!(effect.as_ref(), ReplacementEffect::GraveyardInstead {
-                    what: GraveyardMover::This | GraveyardMover::ThisPermanent,
-                    to: Redirect::Exile,
-                }))
+                if matches!(effect.as_ref(), ReplacementEffect::ExileInstead
+                    | ReplacementEffect::GraveyardInstead {
+                        what: GraveyardMover::This | GraveyardMover::ThisPermanent,
+                        to: ReplacementZone::Exile,
+                    }))
             })
     }
 

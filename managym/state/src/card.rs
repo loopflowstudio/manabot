@@ -891,7 +891,7 @@ impl ReplacementEffect {
     pub const fn exile_this_instead_of_dying() -> Self {
         Self::GraveyardInstead {
             what: GraveyardMover::ThisPermanent,
-            to: Redirect::Exile,
+            to: ReplacementZone::Exile,
         }
     }
 
@@ -1006,7 +1006,7 @@ impl GraveyardMover {
     serde::Serialize,
     crate::walk::Walk,
 )]
-pub enum Redirect {
+pub enum ReplacementZone {
     Exile,
     OwnerLibrary {
         /// An unspecified position shuffles the card into the library.
@@ -1349,8 +1349,11 @@ pub enum ReplacementEffect {
     },
     GraveyardInstead {
         what: GraveyardMover,
-        to: Redirect,
+        to: ReplacementZone,
     },
+    /// "If it would [leave], exile it instead": replaces a departure from the
+    /// stack or the battlefield to any other zone (CR 702.84a, 122.1h).
+    ExileInstead,
     DiscardedInstead {
         by: super::ability::Actor,
         to: ZoneType,
@@ -1413,8 +1416,9 @@ pub enum ReplacementEffect {
     ModifyDamage {
         source: DamageSource,
         recipient: DamageRecipient,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        combat: Option<bool>,
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "crate::ability::DamageKind::is_any")]
+        kind: crate::ability::DamageKind,
         transform: DamageTransform,
     },
     /// Matching permanents enter the battlefield tapped (CR 614.1c, 614.1d): `on`
@@ -2772,7 +2776,7 @@ impl SourceQuality {
     serde::Serialize,
     crate::walk::Walk,
 )]
-pub enum CombatRule {
+pub enum CreatureRule {
     AttacksDespiteDefender,
     AssignDamageWithToughnessWhenGreater,
     AssignDamageWithAbsolutePower,
@@ -2987,9 +2991,9 @@ pub enum StaticAbility {
     /// artifact creature") or on what its scope covers.
     TypeGrant(StaticTypeGrant),
     /// An exception to attack declaration or combat damage assignment.
-    CombatRule {
+    CreatureRule {
         scope: StaticScope,
-        rule: CombatRule,
+        rule: CreatureRule,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
     },
@@ -3038,6 +3042,8 @@ pub enum StaticAbility {
 }
 
 /// A state-based action a static ability can exempt permanents from.
+/// Only the exemptable subset of CR 704.5: the engine's working list of every
+/// state-based action it performs is `PresentationRule`.
 #[derive(
     managym_state_derive::Authoring,
     managym_state_derive::CatalogBin,

@@ -55,6 +55,8 @@ const recordStatuses: Record<string, string> = {
   PreventCombatDamage: 'Prevent combat damage to this',
   PreventDamageDealtBy: 'Prevent damage dealt by this',
   ExileIfWouldDie: 'Exile if it would die',
+  ExileInstead: 'Exile if it would leave',
+  // Recorded by engines before `ExileInstead`.
   ExileIfWouldLeave: 'Exile if it would leave',
 };
 

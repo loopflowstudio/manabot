@@ -203,10 +203,7 @@ fn attack_triggers_distinguish_you_and_your_planeswalker() {
         clear_summoning_sickness(&mut s, ogre);
         let jace = defending_planeswalker(&mut s);
         let object = card_of(&s, jace);
-        for (attacked_kind, amount) in [
-            (AttackedKind::PlayerOrPlaneswalker, 1),
-            (AttackedKind::Player, 4),
-        ] {
+        for (attacked_kind, amount) in [(AttackedKind::Any, 1), (AttackedKind::Player, 4)] {
             inject_ability(
                 &mut s,
                 object,

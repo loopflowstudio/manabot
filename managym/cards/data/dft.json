@@ -1493,7 +1493,7 @@
         },
         "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
       },
-      {"static": "CombatRule", "scope": "This", "rule": {"CrewSaddlePowerBonus": 2}}
+      {"static": "CreatureRule", "scope": "This", "rule": {"CrewSaddlePowerBonus": 2}}
     ],
     "text_box": "Mounts and Vehicles you control get +1/+1.\nThis creature saddles Mounts and crews Vehicles as though its power were 2 greater."
   },
@@ -1811,7 +1811,7 @@
         "effects": [{"effect": "Move", "what": "This", "to": "Hand"}]
       }
     ],
-    "statics": [{"static": "CombatRule", "scope": "This", "rule": {"CrewSaddlePowerBonus": 2}}],
+    "statics": [{"static": "CreatureRule", "scope": "This", "rule": {"CrewSaddlePowerBonus": 2}}],
     "text_box": "This creature saddles Mounts and crews Vehicles as though its power were 2 greater.\n{3}{B}: Return this card from your graveyard to your hand."
   },
   {
@@ -2146,7 +2146,7 @@
         }
       }
     ],
-    "statics": [{"static": "CombatRule", "scope": "This", "rule": {"CrewSaddlePowerBonus": 2}}],
+    "statics": [{"static": "CreatureRule", "scope": "This", "rule": {"CrewSaddlePowerBonus": 2}}],
     "text_box": "This creature saddles Mounts and crews Vehicles as though its power were 2 greater.\nWhen this creature dies, it deals 1 damage to any target."
   },
   {
@@ -3480,7 +3480,7 @@
         }
       }
     ],
-    "statics": [{"static": "CombatRule", "scope": "This", "rule": "CrewSaddleWithToughness"}],
+    "statics": [{"static": "CreatureRule", "scope": "This", "rule": "CrewSaddleWithToughness"}],
     "text_box": "This creature saddles Mounts and crews Vehicles using its toughness rather than its power.\nWhenever this creature becomes tapped during your turn, untap it. This ability triggers only once each turn."
   },
   {

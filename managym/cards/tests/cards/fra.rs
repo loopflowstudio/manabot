@@ -9344,7 +9344,7 @@ fn jiang_yanggu_alone_and_titanbones_towering_heart_use_committed_discards() {
         agent::action::{Action, ActionSpaceKind},
         flow::{combat::AttackTarget, turn::StepKind},
         state::{
-            card::{GraveyardMover, Redirect, ReplacementEffect},
+            card::{GraveyardMover, ReplacementEffect, ReplacementZone},
             game_object::PlayerId,
             permanent::CounterKind,
             predicate::CardPredicate,
@@ -9368,7 +9368,7 @@ fn jiang_yanggu_alone_and_titanbones_towering_heart_use_committed_discards() {
     let dryad = s.game().permanent_object(dryad).unwrap();
     s.game_mut().state[dryad].replacement_effects = vec![ReplacementEffect::GraveyardInstead {
         what: GraveyardMover::all_cards(CardPredicate::creature()),
-        to: Redirect::Exile,
+        to: ReplacementZone::Exile,
     }];
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let giant = s.force_permanent_on_battlefield(0, "Hill Giant");

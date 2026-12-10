@@ -1520,7 +1520,7 @@ fn scene_effective_facts_follow_layers_and_copy_exceptions() {
 #[test]
 fn scene_carries_mana_classes_and_timed_cast_and_death_restrictions() {
     use crate::state::{
-        card::{GraveyardMover, Redirect, ReplacementEffect},
+        card::{GraveyardMover, ReplacementEffect, ReplacementZone},
         mana::{ManaClass, ManaExpiry, ManaRestriction, SpendEffect},
     };
 
@@ -1547,7 +1547,7 @@ fn scene_carries_mana_classes_and_timed_cast_and_death_restrictions() {
     let hand = Modification::CastOnlyFromHand;
     let exile = Modification::Replacement(Box::new(ReplacementEffect::GraveyardInstead {
         what: GraveyardMover::ThisPermanent,
-        to: Redirect::Exile,
+        to: ReplacementZone::Exile,
     }));
     let affected = game.affected_permanent(ogre).unwrap();
     game.apply_continuous(

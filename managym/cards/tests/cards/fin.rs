@@ -17,6 +17,7 @@ use crate::support::{
     },
 };
 use managym::flow::zones::TransformCause;
+use managym::state::ability::DamageKind;
 use managym::state::card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect};
 use managym::{
     agent::{
@@ -13107,7 +13108,7 @@ fn lightning_stagger_doubles_damage_until_its_controllers_next_turn() {
     let stagger = Modification::replacement(ReplacementEffect::ModifyDamage {
         source: DamageSource::any(),
         recipient: DamageRecipient::player_or_their_permanents(Actor::You),
-        combat: None,
+        kind: DamageKind::Any,
         transform: DamageTransform::Double,
     });
     let affected_has_stagger = |s: &Scenario| {

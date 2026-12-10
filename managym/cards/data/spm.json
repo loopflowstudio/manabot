@@ -5661,7 +5661,6 @@
         "Triggered": {
           "condition": {
             "when": "DealsDamage",
-            "kind": "Any",
             "source": "This",
             "to": {"Permanent": {"Matching": {"predicate": {"subtype": "Spider"}}}}
           },
@@ -5878,13 +5877,7 @@
       },
       {
         "Triggered": {
-          "condition": {
-            "when": "DealsDamage",
-            "kind": "Any",
-            "source": "This",
-            "to": "Any",
-            "min_amount": 4
-          },
+          "condition": {"when": "DealsDamage", "source": "This", "to": "Any", "min_amount": 4},
           "program": [
             {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
             {
@@ -6065,7 +6058,7 @@
             "modification": {
               "GrantTriggered": {
                 "Triggered": {
-                  "condition": {"when": "IsDealtDamage", "subject": "This", "kind": "Any"},
+                  "condition": {"when": "IsDealtDamage", "subject": "This"},
                   "program": [
                     {
                       "effect": "PutCounters",

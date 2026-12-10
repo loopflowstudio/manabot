@@ -3510,14 +3510,14 @@
         }
       },
       {
-        "static": "CombatRule",
+        "static": "CreatureRule",
         "scope": {
           "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
         },
         "rule": "AttacksDespiteDefender"
       },
       {
-        "static": "CombatRule",
+        "static": "CreatureRule",
         "scope": {
           "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
         },
@@ -4240,12 +4240,7 @@
     "abilities": [
       {
         "Triggered": {
-          "condition": {
-            "when": "DealsDamage",
-            "kind": "Any",
-            "source": {"Matching": {}},
-            "to": "This"
-          },
+          "condition": {"when": "DealsDamage", "source": {"Matching": {}}, "to": "This"},
           "program": [
             {
               "effect": "Modal",
@@ -5626,7 +5621,9 @@
         ]
       }
     ],
-    "statics": [{"static": "CombatRule", "scope": "This", "rule": "AssignDamageWithAbsolutePower"}],
+    "statics": [
+      {"static": "CreatureRule", "scope": "This", "rule": "AssignDamageWithAbsolutePower"}
+    ],
     "text_box": "If Loot's power is negative, he assigns combat damage as though his power were positive.\nThreshold — Sacrifice another creature or planeswalker: Loot gets -2/-0 until end of turn. Activate only if there are seven or more cards in your graveyard."
   },
   {
@@ -8646,7 +8643,7 @@
     ],
     "statics": [
       {
-        "static": "CombatRule",
+        "static": "CreatureRule",
         "scope": "This",
         "rule": "AttacksDespiteDefender",
         "condition": {"if": "PerformedThisTurn", "who": "You", "any_of": ["Scry", "Surveil"]}
@@ -9582,7 +9579,7 @@
             "permanents": {}
           }
         },
-        "combat": false,
+        "kind": "Noncombat",
         "transform": {"Add": 1}
       }
     ],

@@ -161,7 +161,12 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
         let record = format!("Modification::{name}");
         if matches!(
             name,
-            "EntersWithCounters" | "GraveyardInstead" | "ModifyDamage" | "MultiplyTokens" | "Skip"
+            "EntersWithCounters"
+                | "ExileInstead"
+                | "GraveyardInstead"
+                | "ModifyDamage"
+                | "MultiplyTokens"
+                | "Skip"
         ) {
             out.record(Token, &record, None);
             continue;
@@ -334,9 +339,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             card::{
                 ActivatedAbilityDefinition, CardDefId, CardType, DamageRecipient, DamageSource,
                 DamageTransform, EntryChoiceKind, EntryCopyScope, EntryScope, EntryUnless,
-                GraveyardMover, Keywords, LoyaltyCost, Redirect, ReplacementEffect, Restriction,
-                SacrificeCost, SpellProfile, StateBasedAction, StaticAbility, StaticScope, TapCost,
-                TransformAction,
+                GraveyardMover, Keywords, LoyaltyCost, ReplacementEffect, ReplacementZone,
+                Restriction, SacrificeCost, SpellProfile, StateBasedAction, StaticAbility,
+                StaticScope, TapCost, TransformAction,
             },
             cost_modification::{CostModification, CostSubject},
             effect::{CopyEffect, CopyException, Modification},
@@ -751,17 +756,17 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Replacement(Box::new(ReplacementEffect::ModifyDamage {
             source: DamageSource::This,
             recipient: DamageRecipient::This,
-            combat: Some(true),
+            kind: DamageKind::Combat,
             transform: DamageTransform::Prevent(1),
         })),
         // Other modifications are projected as fact rows or their own fields.
         ; omit Copy, StateBasedActionDoesntApply, SetCreatureTypes, SwitchPt, AddSubtypes,
             BecomeCreature, Nonlegendary, Legendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
             Firebending, SetBasePt, ModifyPt, Saddled, LoseKeywords,
-            ExileIfWouldLeave, KeepUnspentMana,
+            KeepUnspentMana,
             MaxHandSize, DamageCantBePrevented, NothingCanBeCountered, EachCreatureAttacksAndAvoidsController,
             AdditionalLandPlay,
-            NextCreatureCastFlash, NextSpellFree, CombatRule, CantBeBlockedBy,
+            NextCreatureCastFlash, NextSpellFree, CreatureRule, BlockRestriction,
             LifeTotalCantChange,
             CantActivatePowerUp, CantGainLife, CastOnlyFromHand, CantCastOrActivateNonmana,
             FirstCoinFlipWins, ReuseExhaustOnceEachTurn, ExtraPowerUpActivation,
@@ -781,7 +786,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             linked: true,
             gain_life: 2,
         },
-        GraveyardInstead { what: GraveyardMover::This, to: Redirect::Exile },
+        GraveyardInstead { what: GraveyardMover::This, to: ReplacementZone::Exile },
+        ExileInstead,
         DiscardedInstead { by: Actor::You, to: ZoneType::Exile },
         EntersPrepared,
         DrawInstead { who: Actor::You, except_first_in_draw_step: true, effects: vec![] },
@@ -792,7 +798,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ModifyDamage {
             source: DamageSource::This,
             recipient: DamageRecipient::This,
-            combat: Some(true),
+            kind: DamageKind::Combat,
             transform: DamageTransform::Prevent(1),
         },
         EntersTapped { on: EntryScope::This },

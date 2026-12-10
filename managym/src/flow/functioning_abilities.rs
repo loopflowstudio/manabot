@@ -140,7 +140,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
         | StaticAbility::ActivateAbilitiesAsThoughHaste(_)
-        | StaticAbility::CombatRule { .. }
+        | StaticAbility::CreatureRule { .. }
         | StaticAbility::AttackTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
         | StaticAbility::KeepMarkedDamage
@@ -283,6 +283,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         | ReplacementEffect::ModifyMill { .. }
         | ReplacementEffect::Skip { .. }
         | ReplacementEffect::ModifyDamage { .. }
+        | ReplacementEffect::ExileInstead
         | ReplacementEffect::UnspentManaBecomesRed
         | ReplacementEffect::MultiplyTappedMana { .. }
         | ReplacementEffect::AsTransforms(_)
@@ -530,6 +531,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+    use crate::state::ability::DamageKind;
     use crate::{
         flow::{
             decision::EffectFrame,
@@ -609,7 +611,7 @@ mod tests {
         game.state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
             source: DamageSource::controlled_by(Actor::You),
             recipient: DamageRecipient::any(),
-            combat: None,
+            kind: DamageKind::Any,
             transform: DamageTransform::Double,
         }];
     }

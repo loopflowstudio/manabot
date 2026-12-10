@@ -411,13 +411,14 @@ fn check_replacements(game: &Game, seed: u64) -> Result<ReplacementChecks, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::ability::DamageKind;
     use crate::{
         flow::{game::CastChoices, state_edit::GameStateEdit},
         state::{
             ability::{Actor, DayNight, ObjectClause},
             card::{
                 DamageRecipient, DamageSource, DamageTransform, EntryCopyScope, EntryScope,
-                GraveyardMover, Redirect, ReplacementEffect, StaticAbility,
+                GraveyardMover, ReplacementEffect, ReplacementZone, StaticAbility,
             },
             player::PlayerConfig,
             predicate::CardPredicate,
@@ -462,8 +463,8 @@ mod tests {
 
     fn death_replacements() -> [ReplacementEffect; 2] {
         [
-            Redirect::Exile,
-            Redirect::OwnerLibrary {
+            ReplacementZone::Exile,
+            ReplacementZone::OwnerLibrary {
                 end: None,
                 reveal: false,
             },
@@ -632,7 +633,7 @@ mod tests {
             .push(ReplacementEffect::ModifyDamage {
                 source: DamageSource::any(),
                 recipient: DamageRecipient::This,
-                combat: None,
+                kind: DamageKind::Any,
                 transform: DamageTransform::Double,
             });
         game.state[object]
