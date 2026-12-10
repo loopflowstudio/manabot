@@ -4116,7 +4116,10 @@ impl PrintedCharacteristics {
     }
 
     pub fn spell_effects_for_modes(&self, chosen: &[usize]) -> Vec<Effect> {
-        self.spell_effects_in_modes(chosen).cloned().collect()
+        let selected = self.spell_effects_in_modes(chosen);
+        let mut effects = Vec::with_capacity(selected.clone().count());
+        effects.extend(selected.cloned());
+        effects
     }
 
     /// The announced spell's program, borrowing its effects for inspection.

@@ -5838,7 +5838,7 @@ fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
                 Effect::TargetClause {
                     requirement: TargetRequirement {
                         max: 2,
-                        division: Some(EffectValue::X),
+                        division: Some(Box::new(EffectValue::X)),
                         ..TargetRequirement::one(targets)
                     },
                     effects: vec![divided],

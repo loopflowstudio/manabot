@@ -77,6 +77,15 @@ impl EffectFrame {
         effects: Vec<Effect>,
         targets: Vec<ResolutionTarget>,
     ) -> Self {
+        if !effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::TargetClause { .. }))
+        {
+            return Self {
+                targets,
+                ..Self::new(controller, effects)
+            };
+        }
         let mut bound = Vec::new();
         let mut index = 0;
         for effect in effects {

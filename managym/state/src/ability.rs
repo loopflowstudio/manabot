@@ -5750,7 +5750,7 @@ pub struct TargetRequirement {
     /// this clause's targets (CR 601.2c, 608.2b). Read from the controller
     /// and the announced X alone.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub total_mana_value_at_most: Option<EffectValue>,
+    pub total_mana_value_at_most: Option<Box<EffectValue>>,
     /// "Target creature of an opponent's choice": the controller's opponent
     /// chooses this clause's targets as the ability is activated; legality
     /// is still from the controller's side (CR 115.4).
@@ -5759,7 +5759,7 @@ pub struct TargetRequirement {
     /// CR 601.2d / 602.2b: total amount divided among this clause's chosen
     /// targets during announcement (at least 1 per target).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub division: Option<EffectValue>,
+    pub division: Option<Box<EffectValue>>,
     /// How each target of this clause must stand to the targets of an
     /// earlier clause ("other targets", "attached to that creature",
     /// "controlled by different players").
