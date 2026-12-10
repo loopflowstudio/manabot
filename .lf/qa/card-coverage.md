@@ -47,3 +47,11 @@ an unknown name fails before anything is written.
 - `--set` accepts any case; an unknown code fails "Unknown target or authored
   set"; a non-target authored set (`lea`) prints Admitted/Tested only and
   refuses `--missing`.
+
+## Trophy corpora
+
+`refresh_trophy_corpus.py --set <set> --no-publish` on an unfrozen set with a
+17Lands dump (`curl -sI` the URL first) builds for real into
+`experiments/data/<set>/`; remove that directory afterwards. To walk a failed
+publish without touching the bucket, drop `--no-publish` and set the three
+`R2_*` variables to dummy values: the manifest must stay unchanged.
