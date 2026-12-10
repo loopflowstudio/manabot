@@ -237,12 +237,14 @@ impl HistoryFold {
                     self.entered.push((object_id, controller));
                 }
                 history[controller.0].cards_discarded += u16::from(discarded);
-                if game.state.objects[object_id.slot()].is_card()
-                    && from.is_some_and(|zone| zone != to)
-                {
-                    history[controller.0].cards_left_graveyard +=
+                // Graveyards and exile hold a card for its owner (CR 400.3),
+                // whoever controlled it on the way.
+                let card = &game.state.objects[object_id.slot()];
+                let owner = card.owner;
+                if card.is_card() && from.is_some_and(|zone| zone != to) {
+                    history[owner.0].cards_left_graveyard +=
                         u16::from(from == Some(ZoneType::Graveyard));
-                    history[controller.0].cards_put_into_exile += u16::from(to == ZoneType::Exile);
+                    history[owner.0].cards_put_into_exile += u16::from(to == ZoneType::Exile);
                 }
                 if to == ZoneType::Graveyard {
                     self.graveyard.push((
@@ -251,7 +253,7 @@ impl HistoryFold {
                         partner,
                     ));
                     if from == Some(ZoneType::Library) {
-                        history[controller.0].cards_from_library_to_graveyard += 1;
+                        history[owner.0].cards_from_library_to_graveyard += 1;
                     }
                 }
             }
@@ -573,7 +575,9 @@ mod tests {
     use crate::{
         agent::action::Action,
         flow::{
-            proposed_event::{DiscardCause, EventBinding, ProposedDamageTarget, ProposedEvent},
+            proposed_event::{
+                DiscardCause, EventBinding, ProposedDamageTarget, ProposedEvent, ZoneEntry,
+            },
             state_edit::GameStateEdit,
         },
         state::{card::SpellProfile, player::PlayerConfig},
@@ -610,6 +614,57 @@ mod tests {
         game.edit_game_state(&edits).unwrap();
         let baseline = LifeBaseline::capture(&game);
         (game, baseline)
+    }
+
+    #[test]
+    fn exiling_a_stolen_permanent_counts_for_its_owner() {
+        let (mut game, _) = board();
+        game.edit_game_state(&[GameStateEdit::MoveToBattlefield {
+            player: 1,
+            name: "Llanowar Elves".into(),
+            zone: None,
+            controller: Some(0),
+            ready: true,
+            tapped: false,
+            attached_to: None,
+        }])
+        .unwrap();
+        let baseline = LifeBaseline::capture(&game);
+        let stolen = game
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .find(|permanent| {
+                permanent.controller == PlayerId(0)
+                    && game.state.objects[permanent.object.slot()].owner == PlayerId(1)
+            })
+            .unwrap()
+            .object;
+        game.move_object(stolen, ZoneType::Exile);
+        assert_eq!(game.state.turn.history[1].cards_put_into_exile, 1);
+        check_history_views(&game, &baseline).unwrap();
+    }
+
+    #[test]
+    fn taking_an_opponents_graveyard_card_counts_for_its_owner() {
+        let (mut game, _) = board();
+        let elves = game.state.permanents[PermanentId(1)]
+            .as_ref()
+            .unwrap()
+            .object;
+        let buried = game.move_object(elves, ZoneType::Graveyard);
+        let baseline = LifeBaseline::capture(&game);
+        let appearance = game.latest_appearance(buried).unwrap();
+        let entry = ZoneEntry {
+            controller: Some(PlayerId(0)),
+            ..Default::default()
+        };
+        assert!(game
+            .move_object_with_entry(appearance, ZoneType::Battlefield, entry)
+            .is_some());
+        assert_eq!(game.state.turn.history[1].cards_left_graveyard, 1);
+        check_history_views(&game, &baseline).unwrap();
     }
 
     fn mismatch(game: &Game, baseline: &LifeBaseline, expected: &str) {

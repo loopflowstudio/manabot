@@ -11047,3 +11047,257 @@ fn composition_dellian_fel_activates_each_ability_and_its_emblem_drains() {
     s.assert_life(0, 22);
     s.assert_life(1, 17);
 }
+
+#[test]
+fn paradigm_fork_copy_resolving_first_primes_and_the_original_adds_nothing() {
+    use crate::support::play::{cast_owned, resolve_top, settle, spend_colorless};
+    let mut s = five_color_setup(&["Decorum Dissertation", "Fork"]);
+    let dissertation = cast_spell_now(&mut s, "Decorum Dissertation");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    cast_owned(&mut s, "Fork");
+    aim(&mut s, dissertation);
+    resolve_top(&mut s);
+    settle_new_targets(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(spells_on_stack(&s), 1, "the original still waits");
+    assert_eq!(s.game().state.delayed_triggers.len(), 1);
+    settle(&mut s);
+    assert_eq!(s.life(1), 16);
+    assert_eq!(s.game().state.delayed_triggers.len(), 1);
+}
+
+#[test]
+fn paradigm_is_primed_separately_by_the_opponents_spell_of_the_same_name() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, cast_owned, settle},
+    };
+    let mut s = five_color_setup(&["Decorum Dissertation"]);
+    cast_owned(&mut s, "Decorum Dissertation");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    let theirs = force_new_card_in_hand(&mut s, 1, "Decorum Dissertation");
+    s.set_player_mana_pool(1, "BBGGG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, theirs);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    let primed: Vec<_> = (s.game().state.delayed_triggers.iter())
+        .map(|trigger| trigger.controller)
+        .collect();
+    assert_eq!(primed, [PlayerId(0), PlayerId(1)]);
+}
+
+#[test]
+fn silverquill_casualty_declined_beside_replicate_makes_only_the_replicate_copy() {
+    use crate::support::play::{cast_owned, choose_mode, settle};
+    let sundial = "Sundial of the Infinite";
+    let mut s = granted_spell_setup(&[SILVERQUILL, "Shattering Spree", sundial, "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, SILVERQUILL);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let sundials = [0, 1, 2].map(|_| s.force_permanent_on_battlefield(1, sundial));
+    s.set_player_mana_pool(0, "RR");
+    cast_owned(&mut s, "Shattering Spree");
+    choose_mode(&mut s, 1);
+    pay_cost(&mut s, false);
+    assert!(s.choose_target(Target::Permanent(sundials[0])));
+    assert_eq!(triggers_on_stack(&s), 1, "replicate alone");
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(sundials[1])));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, sundial), [sundials[2]]);
+    assert!(s.game().state.permanents[ogre].is_some());
+}
+
+#[test]
+fn quandrix_grants_no_cascade_to_a_flashback_cast() {
+    use crate::support::{game::plant_in_graveyard, play::cast_card};
+    let mut s = granted_spell_setup(&["Quandrix, the Proof", "Think Twice", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Quandrix, the Proof");
+    let think = plant_in_graveyard(&mut s, 0, "Think Twice");
+    only_pool(&mut s, "CCU");
+    cast_card(&mut s, think);
+    assert_eq!(triggers_on_stack(&s), 0);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+}
+
+#[test]
+fn quandrix_cascade_that_finds_nothing_returns_the_whole_library() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, resolve_top},
+    };
+    // Nothing here is a nonland card cheaper than Divination.
+    let mut s = granted_spell_setup(&["Quandrix, the Proof", "Divination"]);
+    s.force_permanent_on_battlefield(0, "Quandrix, the Proof");
+    let divination = force_new_card_in_hand(&mut s, 0, "Divination");
+    s.set_player_mana_pool(0, "UUU");
+    cast_card(&mut s, divination);
+    let library = s.zone_size(0, ZoneType::Library);
+    let exile = s.zone_size(0, ZoneType::Exile);
+    resolve_top(&mut s);
+    assert!(!offers_a_cast(&s));
+    assert_eq!(s.zone_size(0, ZoneType::Library), library);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), exile);
+    assert_eq!(
+        s.game().state.turn.history[0].cards_put_into_exile,
+        library as u16
+    );
+}
+
+#[test]
+fn prismari_storm_counts_a_flashback_cast() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{cast_card, settle},
+    };
+    let mut s =
+        granted_spell_setup(&["Prismari, the Inspiration", "Think Twice", "Lightning Bolt"]);
+    let think = plant_in_graveyard(&mut s, 0, "Think Twice");
+    only_pool(&mut s, "CCU");
+    cast_card(&mut s, think);
+    settle(&mut s);
+    s.force_permanent_on_battlefield(0, "Prismari, the Inspiration");
+    cast_bolt(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(s.life(1), 100 - 2 * 3);
+}
+
+#[test]
+fn spell_copy_sparks_copy_of_an_x_creature_spell_keeps_x() {
+    use crate::support::play::{choose_mode, resolve_top, settle};
+    let name = "Pterafractyl";
+    let mut s = granted_spell_setup(&[SPARKS, name]);
+    s.set_player_mana_pool(0, "GURRRR");
+    let spell = cast_spell_now(&mut s, name);
+    choose_mode(&mut s, 2);
+    cast_spell_now(&mut s, SPARKS);
+    choose_mode(&mut s, 1);
+    finish_modes(&mut s);
+    aim(&mut s, spell);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let sizes: Vec<_> = (s.battlefield_permanents_named(0, name).into_iter())
+        .map(|id| composition_pt(&s, id))
+        .collect();
+    assert_eq!(sizes, [(3, 2), (3, 2)]);
+}
+
+#[test]
+fn spell_copy_sparks_copy_of_a_kicked_creature_spell_stays_kicked() {
+    use crate::support::play::{choose, choose_mode, resolve_top, settle};
+    let name = "Gnarlid Colony";
+    let mut s = granted_spell_setup(&[SPARKS, name]);
+    s.set_player_mana_pool(0, "GGGGG");
+    let spell = cast_spell_now(&mut s, name);
+    choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    s.set_player_mana_pool(0, "RR");
+    cast_spell_now(&mut s, SPARKS);
+    choose_mode(&mut s, 1);
+    finish_modes(&mut s);
+    aim(&mut s, spell);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let sizes: Vec<_> = (s.battlefield_permanents_named(0, name).into_iter())
+        .map(|id| composition_pt(&s, id))
+        .collect();
+    assert_eq!(sizes, [(4, 4), (4, 4)]);
+}
+
+#[test]
+fn mana_rubble_rouser_paying_during_a_resolution_triggers_afterwards() {
+    use crate::support::{
+        game::{move_to_hand, plant_in_graveyard},
+        inspect::tapped,
+        play::{cast_card, choose, pay_rest, resolve_top},
+    };
+    let mut s = mana_setup(
+        &[
+            "Rubble Rouser",
+            "Lightning Bolt",
+            "Spell Pierce",
+            "Raging Goblin",
+        ],
+        &[("Mountain", 2), ("Island", 1)],
+    );
+    let rouser = mana_ready(&mut s, "Rubble Rouser");
+    let fodder = plant_in_graveyard(&mut s, 0, "Raging Goblin");
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pay_rest(&mut s);
+    assert!(!tapped(&s, rouser), "a Mountain paid for the Bolt");
+    let pierce = move_to_hand(&mut s, "Spell Pierce");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, pierce);
+    pay_rest(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    choose(&mut s, |action| {
+        matches!(action, Action::ActivateAbility { .. })
+    });
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::LookAndSelect {
+        choose(&mut s, |action| matches!(action, Action::SelectCard { .. }));
+    }
+    // Mid-payment: the ability has made its mana but nothing is stacked.
+    assert_eq!(triggers_on_stack(&s), 0);
+    // Tap the other Mountain and finish paying {2}.
+    use managym::agent::action::ActionSpaceKind;
+    while s.action_space().kind != ActionSpaceKind::Priority {
+        let tap = (s.action_space().actions.iter())
+            .any(|action| matches!(action, Action::TapForMana { .. }));
+        choose(&mut s, |action| match action {
+            Action::TapForMana { .. } | Action::ChooseMode { .. } => true,
+            Action::PayCost { .. } => !tap,
+            _ => false,
+        });
+    }
+    assert!(tapped(&s, rouser));
+    assert_eq!(zone_of(&s, fodder), Some(ZoneType::Exile));
+    // Pierce finished resolving; the trigger now sits above the Bolt.
+    assert_eq!(spells_on_stack(&s), 1);
+    assert_eq!(triggers_on_stack(&s), 1);
+    s.assert_life(1, 20);
+    resolve_top(&mut s);
+    s.assert_life(1, 19);
+}
+
+#[test]
+fn mana_sculpt_on_a_spell_cast_for_free_adds_nothing() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_library_top},
+        inspect::offered_cards,
+        play::{cast_card, resolve_top, select_card, settle},
+    };
+    let mut s = granted_spell_setup(&[
+        "Mana Sculpt",
+        "Quandrix, the Proof",
+        "Hydro-Channeler",
+        "Divination",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Quandrix, the Proof");
+    s.force_permanent_on_battlefield(0, "Hydro-Channeler");
+    pin_library_top(&mut s, 0, &["Lightning Bolt"]);
+    let divination = force_new_card_in_hand(&mut s, 0, "Divination");
+    s.set_player_mana_pool(0, "UUU");
+    cast_card(&mut s, divination);
+    resolve_top(&mut s);
+    let bolt = offered_cards(&s)[0];
+    select_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let spell = crate::support::inspect::now(&s, bolt);
+    let sculpt = force_new_card_in_hand(&mut s, 0, "Mana Sculpt");
+    s.set_player_mana_pool(0, "UUU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, sculpt);
+    aim(&mut s, spell);
+    settle(&mut s);
+    assert_eq!(s.life(1), 100, "the Bolt was countered");
+    s.advance_to_phase(managym::flow::turn::PhaseKind::PostcombatMain);
+    settle(&mut s);
+    assert_eq!(mana_total(&s, 0), 0);
+}
