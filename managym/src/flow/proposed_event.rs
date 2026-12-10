@@ -1980,18 +1980,18 @@ impl Game {
         batch: &mut EventBatch,
         effect_controller: Option<PlayerId>,
     ) -> Option<Decision> {
+        // What other entrants of this event have already chosen to give up.
+        let taken: Vec<ObjectId> = batch
+            .events
+            .iter()
+            .filter_map(|other| other.entry_moved.as_deref())
+            .flatten()
+            .copied()
+            .collect();
         loop {
             let mut questions = Vec::new();
             while batch.cursor < batch.events.len() {
                 let member = batch.cursor;
-                // What other entrants of this event already chose to give up.
-                let taken: Vec<ObjectId> = batch
-                    .events
-                    .iter()
-                    .filter_map(|other| other.entry_moved.as_deref())
-                    .flatten()
-                    .copied()
-                    .collect();
                 let pending = &mut batch.events[member];
                 if let Some(question) = self.member_question(
                     member,
