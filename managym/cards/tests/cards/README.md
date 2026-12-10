@@ -201,8 +201,8 @@ None
     and `experiments/data/<set>/pools-v1/corpus.json`; `fdn` and `tla` retain
     their frozen `mtg540` and `mtg213`/`mtg409` paths).
   - `stale_trophy_pool_cards: <set> — run refresh_trophy_corpus.py --set <set> --cards-only`
-    — `tests/fixtures/trophy_pool_cards/<set>.json` is absent or its
-    `pools_sha256` differs from the pools entry in
+    — `tests/fixtures/trophy_pool_cards/<set>.json` is absent or unreadable, or
+    its `pools_sha256` differs from the pools entry in
     `experiments/data.manifest.json`.
   - `trophy_pool_unsupported_cards: <set> — <N> cards: <names>` — one or more
     distinct card names from the frozen pools are not eligible definitions in

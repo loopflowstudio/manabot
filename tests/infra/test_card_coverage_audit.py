@@ -479,6 +479,18 @@ def test_pool_card_list_gates_only_closed_or_closing_sets(
     assert finding in render.failures
 
 
+@pytest.mark.parametrize("text", ["<<<<<<< HEAD\n", "{}", "[]"])
+def test_unreadable_pool_card_list_is_stale(tmp_path, text):
+    path = tmp_path / seventeen_lands.trophy_pool_cards_path("fin")
+    path.parent.mkdir(parents=True)
+    path.write_text(text)
+
+    [finding] = coverage.trophy_corpus_problems(
+        registered("fin"), set(), "fin", tmp_path
+    )
+    assert finding.startswith("stale_trophy_pool_cards: fin")
+
+
 def test_coverage_report_gates_only_closed_sets_in_repo(capsys):
     records = coverage_records.read_records(coverage.RECORDS)
     codes = {

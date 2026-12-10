@@ -401,17 +401,18 @@ def trophy_corpus_problems(
     paths = trophy_corpus_paths(code)
     if missing := [p for p in paths if p not in manifest_files]:
         return {f"missing_trophy_corpus: {code} — missing {', '.join(missing)}"}
-    path = root / trophy_pool_cards_path(code)
-    record = json.loads(path.read_bytes()) if path.exists() else None
-    if (
-        record is None
-        or record["pools_sha256"] != manifest_files[paths.pools]["sha256"]
-    ):
+    try:
+        record = json.loads((root / trophy_pool_cards_path(code)).read_bytes())
+        names = set(record["cards"])
+        current = record["pools_sha256"] == manifest_files[paths.pools]["sha256"]
+    except (OSError, ValueError, KeyError, TypeError):
+        current = False  # Absent or unreadable; the same command rewrites it.
+    if not current:
         return {
             f"stale_trophy_pool_cards: {code} — run refresh_trophy_corpus.py "
             f"--set {code} --cards-only"
         }
-    if unsupported := sorted(set(record["cards"]) - set(supported)):
+    if unsupported := sorted(names - set(supported)):
         cards = "card" if len(unsupported) == 1 else "cards"
         return {
             f"trophy_pool_unsupported_cards: {code} — {len(unsupported)} {cards}: "
