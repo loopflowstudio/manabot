@@ -2292,6 +2292,14 @@ fn move_description(
     // A card returning itself (Earthbend, flicker) reads as a return; its
     // owner's control is the natural reading and goes unsaid.
     let returns_itself = matches!(what, ObjectSelector::This);
+    // Moved unmarked, another player's card enters under your control
+    // (CR 110.2a), which its owner's graveyard doesn't suggest.
+    let takes = matches!(what, ObjectSelector::Target(declared)
+    if declared.as_deref().or(triggering.active_target).is_some_and(|spec| {
+        spec.objects.branches().any(|branch| {
+            branch.branch_admits_zone(ZoneType::Graveyard) && branch.whose.owned_by != Actor::You
+        })
+    }));
     let what = selector_description(triggering, what);
     match to {
         ZoneType::Hand => format!("Return {what} to its owner's hand"),
@@ -2316,6 +2324,9 @@ fn move_description(
                 if let Some(player) = attacked {
                     text.push_str(&format!(" {}", player_description(triggering, player)));
                 }
+            }
+            if takes && under.is_none() {
+                text.push_str(" under your control");
             }
             if let Some(entry) = with_counter {
                 let kind = counter_description(entry.kind);
@@ -4278,6 +4289,21 @@ pub(crate) mod value_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn taking_a_card_from_any_graveyard_reads_as_taking_control() {
+        let reanimate = |name: &str| {
+            let face = &default_content_pack()
+                .definitions()
+                .find(|row| row.registry_name() == name)
+                .unwrap()
+                .printed;
+            let rule = face.abilities[0].trigger_rule();
+            trigger_description(Some(face), name, rule, None, 0, 0)
+        };
+        assert!(reanimate("Coalstoke Gearhulk")
+            .contains("onto the battlefield under your control with a finality counter"));
+    }
 
     #[test]
     fn amounts_inside_a_target_clause_name_its_target() {
