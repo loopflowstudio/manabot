@@ -442,7 +442,7 @@
           "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
         },
         "kind": "plus_one_plus_one",
-        "count": {"value": "PermanentsEnteredThisTurn", "card_type": "Land"}
+        "count": {"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Land"}}
       }
     ],
     "text_box": "When this enchantment enters, create a Lander token. (It's an artifact with \"{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\")\nEach creature you control enters with an additional +1/+1 counter on it for each land that entered the battlefield under your control this turn."
@@ -680,8 +680,7 @@
                   "what": "Target",
                   "to": "Battlefield",
                   "tapped": true,
-                  "attacking": true,
-                  "under": "You"
+                  "attacking": true
                 }
               ]
             }
@@ -4867,9 +4866,8 @@
     "name": "Scour for Scrap",
     "mana_cost": "{3}{U}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -4900,7 +4898,7 @@
         "min": 1,
         "up_to": 2
       }
-    ],
+    },
     "text_box": "Choose one or both —\n• Search your library for an artifact card, reveal it, put it into your hand, then shuffle.\n• Return target artifact card from your graveyard to your hand."
   },
   {
@@ -5380,7 +5378,6 @@
                   "effect": "Move",
                   "what": "Selected",
                   "to": "Battlefield",
-                  "under": "You",
                   "with_counter": {"kind": "plus_one_plus_one", "count": 2}
                 }
               ]
@@ -7630,9 +7627,7 @@
             },
             "min": 1,
             "max": 1,
-            "effects": [
-              {"effect": "Move", "what": "Selected", "to": "Battlefield", "under": "You"}
-            ]
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
           }
         ]
       }

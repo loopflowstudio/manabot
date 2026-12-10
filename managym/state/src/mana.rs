@@ -840,6 +840,7 @@ impl SpellSnapshot {
                 .map_or(0, |cost| cost.mana_value_at(x)),
             spell.power.unwrap_or(0),
             None,
+            false,
             None,
         )
     }
