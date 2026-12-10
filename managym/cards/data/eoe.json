@@ -945,6 +945,42 @@
     "text_box": "Whenever you cast your second spell each turn, choose one —\n• Create two 1/1 white Human Soldier creature tokens.\n• Put a +1/+1 counter on each creature you control."
   },
   {
+    "key": "eoe.cryoshatter",
+    "scryfall_id": "7b62b1e2-9e43-4a66-a647-7e5de2871f2a",
+    "name": "Cryoshatter",
+    "mana_cost": "{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "BecomesTapped", "subject": "Attached"},
+              {"when": "IsDealtDamage", "subject": "Attached"}
+            ]
+          },
+          "program": [{"effect": "Destroy", "what": "Triggering"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": -5, "toughness": 0}}]
+      }
+    ],
+    "text_box": "Enchant creature\nEnchanted creature gets -5/-0.\nWhen enchanted creature becomes tapped or is dealt damage, destroy it."
+  },
+  {
     "key": "eoe.dark_endurance",
     "scryfall_id": "fac87b49-a0cd-42d5-b30a-efc6d5526fc3",
     "name": "Dark Endurance",
@@ -3475,6 +3511,56 @@
     "text_box": "When this creature enters, tap target artifact or creature an opponent controls and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nWarp {2}{U} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)"
   },
   {
+    "key": "eoe.meltstriders_resolve",
+    "scryfall_id": "53c08af4-b975-4d9d-baba-73e6727f2778",
+    "name": "Meltstrider's Resolve",
+    "mana_cost": "{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "max": 1
+              },
+              "effects": [{"effect": "Fight", "first": "Attached", "second": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 0, "toughness": 2}}]
+      },
+      {"static": "Restriction", "scope": "Attached", "kind": "CantBeBlockedByMoreThanOne"}
+    ],
+    "text_box": "Enchant creature you control\nWhen this Aura enters, enchanted creature fights up to one target creature an opponent controls. (Each deals damage equal to its power to the other.)\nEnchanted creature gets +0/+2 and can't be blocked by more than one creature."
+  },
+  {
     "key": "eoe.memorial_team_leader",
     "scryfall_id": "3ddc240a-62df-4773-98d7-48a9adaf1846",
     "name": "Memorial Team Leader",
@@ -4069,6 +4155,70 @@
       }
     ],
     "text_box": "Whenever another artifact you control enters, you may pay {1}. If you do, put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "eoe.pain_for_all",
+    "scryfall_id": "2a9e9951-7ded-41de-808f-8a0fea964307",
+    "name": "Pain for All",
+    "mana_cost": "{2}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "players": "AnyPlayer",
+                  "zones": ["Battlefield"],
+                  "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                },
+                "min": 1,
+                "max": 1,
+                "relation": "OtherThanHost"
+              },
+              "effects": [
+                {
+                  "effect": "DealDamage",
+                  "amount": {"value": "Property", "of": "Attached", "property": "Power"},
+                  "what": "Target",
+                  "by": "Attached"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "IsDealtDamage", "subject": "Attached"},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": "TriggeringAmount",
+              "what": {"Players": "EachOpponent"},
+              "by": "Triggering"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Enchant creature you control\nWhen this Aura enters, enchanted creature deals damage equal to its power to any other target.\nWhenever enchanted creature is dealt damage, it deals that much damage to each opponent."
   },
   {
     "key": "eoe.perigee_beckoner",

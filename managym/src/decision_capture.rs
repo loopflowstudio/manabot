@@ -384,7 +384,7 @@ mod tests {
             Some(hidden),
             caster,
             [Affected::Object(spell)],
-            Modification::DamageCantBePrevented,
+            Modification::DamageCantBePrevented(crate::state::ability::DamageKind::Any),
             EffectDuration::EndOfTurn,
         );
         let capture = game.capture_decision(viewer, 0).unwrap();

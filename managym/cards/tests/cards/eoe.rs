@@ -9635,3 +9635,251 @@ fn rulings_xu_ifit_returned_worldsire_offers_no_devour() {
     assert_eq!(named(&s, 0, "Famished Worldsire"), 0);
     assert_eq!(named(&s, 0, "Forest"), 1);
 }
+
+// A departed host: Auras whose abilities read the creature they were on.
+
+use crate::support::{
+    inspect::permanent,
+    play::{bolt, tap_for_mana, target_opponent},
+};
+
+/// Cast `aura` onto `host` and resolve it, leaving its enters trigger (if it
+/// has one) choosing a target or on the stack.
+fn enchant(s: &mut Scenario, aura: &str, host: managym::state::game_object::PermanentId) {
+    let card = force_new_card_in_hand(s, 0, aura);
+    cast_card(s, card);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(host)));
+    }
+    crate::support::play::resolve_top(s);
+}
+
+/// The host leaves while the Aura's ability is waiting; priority then moves the
+/// orphaned Aura to the graveyard.
+fn remove_in_response(s: &mut Scenario, permanent: managym::state::game_object::PermanentId) {
+    let card = card_of(s, permanent);
+    move_card(s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+}
+
+/// CR 608.2h: Pain for All's creature deals the damage with its last known
+/// power, lifelink and controller once it has left.
+#[test]
+fn pain_for_all_departed_host_still_deals_its_last_power() {
+    let mut s = cohort(&["Pain for All", "Healer's Hawk"]);
+    let hawk = on_board(&mut s, "Healer's Hawk");
+    set_counters(&mut s, hawk, CounterKind::PlusOnePlusOne, 4);
+    enchant(&mut s, "Pain for All", hawk);
+    target_opponent(&mut s);
+    remove_in_response(&mut s, hawk);
+    settle(&mut s);
+    s.assert_life(1, 15);
+    s.assert_life(0, 25);
+}
+
+/// With only the Aura gone, "enchanted creature" is the one it was on.
+#[test]
+fn pain_for_all_departed_aura_leaves_its_creature_dealing_damage() {
+    let mut s = cohort(&["Pain for All", "Healer's Hawk"]);
+    let hawk = on_board(&mut s, "Healer's Hawk");
+    enchant(&mut s, "Pain for All", hawk);
+    target_opponent(&mut s);
+    let aura = s.battlefield_permanents_named(0, "Pain for All")[0];
+    remove_in_response(&mut s, aura);
+    settle(&mut s);
+    s.assert_life(1, 19);
+    s.assert_life(0, 21);
+}
+
+/// "Any other target": players and other creatures, never the host. A fork at
+/// the choice resolves alike.
+#[test]
+fn pain_for_all_cannot_target_the_enchanted_creature() {
+    let mut s = cohort(&["Pain for All", "Hill Giant", "Gray Ogre"]);
+    let giant = on_board(&mut s, "Hill Giant");
+    let ogre = on_board(&mut s, "Gray Ogre");
+    enchant(&mut s, "Pain for All", giant);
+    let offered = offered_targets(&s);
+    assert!(!offered.contains(&Target::Permanent(giant)), "{offered:?}");
+    assert!(offered.contains(&Target::Permanent(ogre)));
+    assert!(offered.contains(&Target::Player(PlayerId(1))));
+    let mut fork = s.clone();
+    for s in [&mut s, &mut fork] {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let ogre = card_of(s, ogre);
+        settle(s);
+        assert_eq!(zone_of(s, ogre), Some(ZoneType::Graveyard));
+    }
+}
+
+/// The reflected damage comes from the creature that was dealt damage, even
+/// when that damage killed it.
+#[test]
+fn pain_for_all_reflects_lethal_damage_from_the_departed_creature() {
+    let mut s = cohort(&["Pain for All", "Healer's Hawk", "Lightning Bolt"]);
+    let hawk = on_board(&mut s, "Healer's Hawk");
+    enchant(&mut s, "Pain for All", hawk);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 19);
+    s.assert_life(0, 21);
+    bolt(&mut s, hawk);
+    settle(&mut s);
+    // Three reflected, with the Hawk's lifelink (the Bolt's damage has none).
+    s.assert_life(1, 16);
+    s.assert_life(0, 24);
+}
+
+#[test]
+fn pain_for_all_twice_on_one_creature_reflects_twice() {
+    let mut s = cohort(&["Pain for All", "Hill Giant", "Lightning Bolt"]);
+    let giant = on_board(&mut s, "Hill Giant");
+    for _ in 0..2 {
+        enchant(&mut s, "Pain for All", giant);
+        target_opponent(&mut s);
+        settle(&mut s);
+    }
+    // The first enters trigger found no other Pain; each dealt three, and the
+    // damaged creature was never the target.
+    s.assert_life(1, 14);
+    bolt(&mut s, giant);
+    for _ in 0..8 {
+        if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        } else {
+            settle(&mut s);
+        }
+    }
+    s.assert_life(1, 8);
+}
+
+/// CR 701.14a, 702.2: the enchanted creature fights with the Aura's +0/+2.
+#[test]
+fn meltstriders_resolve_fights_with_its_toughness_bonus() {
+    for aura_leaves in [false, true] {
+        let mut s = cohort(&["Meltstrider's Resolve", "Gray Ogre", "Hill Giant"]);
+        let ogre = on_board(&mut s, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre_card = card_of(&s, ogre);
+        enchant(&mut s, "Meltstrider's Resolve", ogre);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        if aura_leaves {
+            let aura = s.battlefield_permanents_named(0, "Meltstrider's Resolve")[0];
+            remove_in_response(&mut s, aura);
+        }
+        settle(&mut s);
+        assert_eq!(permanent(&s, giant).damage, 2);
+        // Without the Aura it is a 2/2 again, and three damage kills it.
+        let expected = if aura_leaves {
+            ZoneType::Graveyard
+        } else {
+            ZoneType::Battlefield
+        };
+        assert_eq!(zone_of(&s, ogre_card), Some(expected));
+    }
+}
+
+/// CR 701.14b: no fight, and no damage from the departed creature.
+#[test]
+fn meltstriders_resolve_departed_host_fights_nothing() {
+    let mut s = cohort(&["Meltstrider's Resolve", "Gray Ogre", "Hill Giant"]);
+    let ogre = on_board(&mut s, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    enchant(&mut s, "Meltstrider's Resolve", ogre);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    remove_in_response(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(permanent(&s, giant).damage, 0);
+}
+
+#[test]
+fn meltstriders_resolve_needs_no_target_and_forbids_a_second_blocker() {
+    let mut s = cohort(&["Meltstrider's Resolve", "Gray Ogre", "Hill Giant"]);
+    let ogre = on_board(&mut s, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    enchant(&mut s, "Meltstrider's Resolve", ogre);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 4));
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+    }
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    assert!(
+        !has_action(&s, |a| matches!(
+            a,
+            Action::DeclareBlocker {
+                attacker: Some(_),
+                ..
+            }
+        )),
+        "a second blocker is not offered"
+    );
+}
+
+/// Both of Cryoshatter's events destroy the creature, which -5/-0 alone
+/// never would.
+#[test]
+fn cryoshatter_destroys_on_damage_and_on_attacking() {
+    for attack in [false, true] {
+        let mut s = cohort(&[
+            "Cryoshatter",
+            "Hill Giant",
+            "Lightning Bolt",
+            "Wall of Stone",
+        ]);
+        let name = if attack {
+            "Hill Giant"
+        } else {
+            "Wall of Stone"
+        };
+        let host = on_board(&mut s, name);
+        let card = card_of(&s, host);
+        clear_summoning_sickness(&mut s, host);
+        enchant(&mut s, "Cryoshatter", host);
+        let (power, _) = s.game().characteristics(host).pt();
+        assert_eq!(power, if attack { -2 } else { -5 });
+        if attack {
+            pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+            attack_with(&mut s, host);
+        } else {
+            bolt(&mut s, host);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard), "{name}");
+    }
+}
+
+/// Ruling: tapping it as a cost destroys it, and the ability still resolves;
+/// the trigger destroys it even after Cryoshatter leaves.
+#[test]
+fn cryoshatter_tapped_as_a_cost_destroys_without_the_aura() {
+    let mut s = cohort(&["Cryoshatter", "Llanowar Elves"]);
+    let elves = on_board(&mut s, "Llanowar Elves");
+    let card = card_of(&s, elves);
+    clear_summoning_sickness(&mut s, elves);
+    enchant(&mut s, "Cryoshatter", elves);
+    s.set_player_mana_pool(0, "");
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    tap_for_mana(&mut s, elves);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+    let aura = s.battlefield_permanents_named(0, "Cryoshatter")[0];
+    remove_in_response(&mut s, aura);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn cryoshatter_on_a_tapped_creature_does_nothing_until_it_taps_again() {
+    let mut s = cohort(&["Cryoshatter", "Hill Giant"]);
+    let giant = on_board(&mut s, "Hill Giant");
+    s.game_mut().state.permanents[giant].as_mut().unwrap().tap();
+    enchant(&mut s, "Cryoshatter", giant);
+    settle(&mut s);
+    assert!(tapped(&s, giant));
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant"), [giant]);
+}

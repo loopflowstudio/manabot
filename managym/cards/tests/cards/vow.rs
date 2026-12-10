@@ -7049,6 +7049,31 @@ fn mirrorhall_mimic_copies_as_a_spirit_then_disturbs_into_ghastly_mimicry() {
     assert!(!s.game().characteristics(ogre).has_subtype("Spirit"));
 }
 
+/// CR 608.2h, 707.2: Ghastly Mimicry's trigger still copies its host after
+/// that creature has left.
+#[test]
+fn mirrorhall_mimicry_copies_a_departed_host() {
+    let mut s = five_color_setup(&["Mirrorhall Mimic", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let mimic = plant_in_graveyard(&mut s, 0, "Mirrorhall Mimic");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    play::cast_profile(&mut s, mimic, SpellProfile::BackFace);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(!s.game().state.stack_objects.is_empty(), "trigger waiting");
+    let card = card_of(&s, ogre);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(ogres.len(), 1);
+    assert!(s.game().characteristics(ogres[0]).has_subtype("Spirit"));
+}
+
 #[test]
 fn mirrorhall_mimic_copies_a_token_then_another_mimics_copy() {
     let mut s = five_color_setup(&[
