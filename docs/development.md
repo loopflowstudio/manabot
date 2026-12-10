@@ -477,8 +477,8 @@ engine and a warm launch cannot expose serialized startup.
 Run these checks on the final card slice. Together they cover registered cards
 against the Scryfall fixture, printings and set tables, admitted-card test
 coverage, card-attached Oracle rulings, release-note mechanic rulings, Cranial
-Insertion judge Q&A closure, native state edits, decision and field labels in
-LLM text, and policy input readings.
+Insertion judge Q&A closure, Comprehensive Rules citations, native state edits,
+decision and field labels in LLM text, and policy input readings.
 Add new checks here when they enumerate a whole vocabulary.
 
 Rebuild and atomically install the native extension for the current catalog
@@ -512,6 +512,7 @@ Run the Rust commands in `managym/` so Cargo picks up the workspace configuratio
 (cd managym && cargo test -p managym-cards --test catalog)
 (cd managym && cargo test --test rules_tests oracle_rulings)
 (cd managym && cargo test --test rules_tests mechanic_rulings -- --nocapture)
+(cd managym && cargo test --test rules_tests cr_citations)
 (cd managym && cargo test -p managym-engine --lib state_edit)
 ```
 

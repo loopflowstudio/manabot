@@ -938,6 +938,34 @@ uv run --no-project python scripts/judge_qa_census.py fetch
 To audit the index against upstream, pass a fresh directory to `--cache-dir`
 and review `git diff -- managym/tests/fixtures/judge_qa_index.json`.
 
+### Comprehensive Rules citation check
+
+An offline guard verifies that every `CR <num>` citation under `managym/`
+(`.rs`, `.py`, `.md`, excluding `target/`) and repository `docs/` names a rule
+in the pinned Comprehensive Rules (`cr_rules` in
+[judge_qa_index.json](tests/fixtures/judge_qa_index.json), effective
+2026-11-06). Run it from the repository root:
+
+```bash
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests -E 'test(cr_citations)' --test-threads 2
+```
+
+```text
+    PASS [   0.04s] managym::rules_tests rules::cr_citations::cr_citations_are_valid
+     Summary [   0.05s] 1 test run: 1 passed, 0 skipped
+```
+
+The scanner parses single citations (`CR 605.1a`), comma- and slash-separated
+lists (`CR 601.2b, 605.3b`), range endpoints (`CR 601.2a–i`, `CR 704.5g-h`),
+and bare section numbers (`CR 605`, accepted when any rule in that section
+exists). A failure prints each `path:line` and unknown rule number so shifted
+subrules (such as Meld moving to `713` or Adventures to `716`) are caught before
+merge. When updating to a newer Comprehensive Rules edition,
+`uv run --no-project python scripts/judge_qa_census.py fetch` refreshes
+`cr_rules` in `judge_qa_index.json`.
+[Citation guard](tests/rules/cr_citations.rs)
+
 ### Ability coverage fuzzing
 
 `semantic_conformance coverage` sweeps catalog cards in bounded seeded play,
@@ -1297,7 +1325,7 @@ enforces that exclusivity with one `alternative: Option<CastAlternative>` field
 `CastChoices::choose_alternative`. `Cost(i)` indexes the spell's unified
 alternative-cost list (`Game::alternative_costs(object, cast)`): printed
 `alternative_costs` followed by functioning `SpellsHaveAlternative` grants in
-announcement order, deduplicated by value (CR 702.188b). `PendingChoice::CastCostChoice`
+announcement order, deduplicated by value (CR 118.9a, 601.2b). `PendingChoice::CastCostChoice`
 advances through `CastChoiceStep::Alternative(usize)` over that list (skipping
 closed, unpayable, and face-bound `Cleave` entries; web-slinging prices ordered
 first) — accepting any alternative skips all remaining alternatives and moves

@@ -251,7 +251,7 @@ assert ogre.chosen_modes == []
 | --- | --- | --- | --- |
 | `phased_out` | Phased-out status (CR 110.5, 702.26); card definitions phase permanents out with `Effect::PhaseOut { what }` | `false` | Phases in or leaves the battlefield |
 | `designations` | Open list of permanent designations: `"harnessed"` (CR 701.64a), `"suspected"` (CR 701.60a), `"prepared"` (CR 723.3); duration-bounded `"saddled"` stays a continuous effect until end of turn (CR 702.171b) | `[]` | Leaves the battlefield (or unprepared on cast/effect) |
-| `class_level` | Class enchantment level (`>= 2`; `0` means level 1 or not a Class, CR 716.2a) | `0` | Leaves the battlefield |
+| `class_level` | Class enchantment level (`>= 2`; `0` means level 1 or not a Class, CR 717.2b, 717.2d) | `0` | Leaves the battlefield |
 | `chosen_modes` | Zero-based mode indices already chosen for `unchosen` / `unchosen_this_turn` triggers (CR 700.2) | `[]` | Leaves the battlefield (cleanup for `unchosen_this_turn`) |
 
 None of these values are copiable (a Clone copying a suspected or prepared
@@ -1519,6 +1519,25 @@ a strict JSON serialization of `managym-state`'s types:
   and manually duplicated Ward/Vanishing triggers fail `cargo check -p managym-cards`
   with the file, card key, and JSON path. Run `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`
   from `managym/` to rewrite edited data files in canonical key and card order.
+- **Catalog invariants (`--test catalog`).** [`definitions.rs`](../managym/cards/tests/cards/definitions.rs)
+  walks every card, back face, token, emblem, and meld result (including
+  attached and granted abilities) and rejects definitions whose fields the
+  engine would ignore or classify inconsistently:
+  - Every `StaticContinuous` modification must belong to a layer
+    (`modification_has_layer`), and every characteristic-defining ability
+    (`characteristic_defining: true`) must omit `condition` (CR 604.3a(5)).
+  - `Modes` header fields (`min`, `up_to`, `unchosen`, `unchosen_this_turn`,
+    `when_kicked`, `costs`) are accepted only where the engine honors them: a
+    first top-level spell `Effect::Modal` rejects `unchosen` and
+    `unchosen_this_turn`; `TriggerProgram::Modes` rejects `when_kicked` and
+    `costs`; nested, subsequent, or activated-ability `Effect::Modal` entries
+    require default header fields.
+  - `TargetRequirement.opponent_chooses` is accepted only inside activated
+    abilities, not on spells or triggered abilities.
+  - Every authored activated ability must agree between CR 605.1a
+    (`ActivatedAbilityDefinition::is_mana_ability` — no loyalty cost, no target
+    requirement, possible mana output on resolution, and no library movement in
+    costs or effects) and inline payment support (`pays_inline`).
 
 | Tag key | Rust enum | Source |
 | --- | --- | --- |
@@ -2345,6 +2364,8 @@ The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests
 - At most one mandatory later clause may depend on an earlier one.
   A mandatory `DistinctFromEarlier` clause requires every earlier clause
   to have a minimum of at most one.
+- Set `TargetRequirement.opponent_chooses` only on activated abilities (including
+  `AttachedHas` and `GrantActivated`), not on spells or triggered abilities.
 
 ### Static and entry scopes
 
@@ -3626,7 +3647,7 @@ the id for what its rules text means:
   another member's departure ends the copy effect.
   `Game::object_mana_value(id)` reads the live or entering object. After
   departure it reads the battlefield value (front face for a transformed
-  permanent under CR 712.8e, both cards for meld under CR 712.8g, zero face
+  permanent under CR 712.6d, both cards for meld under CR 713.5c, zero face
   down under CR 708.2), the spell value including announced X, or the retained
   printing's mana cost.
 
@@ -3657,7 +3678,7 @@ crosses a zone change only as a field of it, with the rule that allows it:
 | CR 400.7g, h | a permission to cast a card, and the effect that granted it, find the spell on the stack | the grant holds the exact `ObjectId` in its permitted zone; casting returns the spell's `ObjectId`, and the spell records the zone it was cast from (`SpellOnStack.cast_from`) |
 | CR 400.7i | an effect that lets a land be played finds the land on the battlefield | the effect frame binds the arrivals when the entry batch completes, including after a replacement choice |
 | CR 400.7j | an effect or cost that moves an object to a public zone finds it there ("exile it, then return it", "if you do") | follow the arrival through a result binding (`Moved`, `CreatedThisWay`), an exile link, or `Paid(How::Exiled)` for an exile cost. `ObjectSelector::This` does not follow a move made by its own ability. |
-| CR 715.3d | resolving an Adventure can give its caster permission to cast the permanent spell from exile | the selected Adventure replacement grants access to the exact exile successor. Bilbo’s competing exile replacement creates no grant. |
+| CR 716.3d | resolving an Adventure can give its caster permission to cast the permanent spell from exile | the selected Adventure replacement grants access to the exact exile successor. Bilbo’s competing exile replacement creates no grant. |
 | [Tarkir: Dragonstorm release notes](https://magic.wizards.com/en/news/feature/tarkir-dragonstorm-release-notes) | an Omen uses its own characteristics while casting and on the stack | Vizier permits Twinmaw Stormbrood from the library. Charring Bite resolves into its owner’s library and shuffles it. A counter or loss of its only target sends it to the graveyard. |
 | CR 111.12, 608.3f | a copy of a permanent spell becomes a token | the new object's kind |
 
@@ -3686,7 +3707,7 @@ when the remaining announcements leave it fixed.
 Amazing Spider-Man grants web-slinging `{G}{W}{U}` to colored legendary
 spells. Scarlet Spider, Ben Reilly can pay its printed web-slinging `{R}{G}`,
 the granted `{G}{W}{U}`, or its normal `{1}{R}{G}`. The engine offers distinct
-payable prices in that order (CR 702.188b). After choosing the granted cost,
+payable prices in that order (CR 118.9a, 702.188a). After choosing the granted cost,
 the caster can sacrifice Amazing Spider-Man for mana and still finish the
 cast at that price (CR 601.2f).
 
