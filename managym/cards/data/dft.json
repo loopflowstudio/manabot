@@ -1803,6 +1803,58 @@
     "text_box": "Flying\nWhen this Vehicle enters, distribute two +1/+1 counters among one or two other target Vehicles and/or creatures you control.\nCrew 1"
   },
   {
+    "key": "dft.coalstoke_gearhulk",
+    "scryfall_id": "73431628-b9b0-41e6-8e9b-8a090939b0c1",
+    "name": "Coalstoke Gearhulk",
+    "mana_cost": "{1}{B}{B}{R}{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 5,
+    "toughness": 4,
+    "keywords": ["deathtouch", "menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Graveyard"], "card_type": "Creature", "max_mana_value": 4},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": "Target",
+                  "to": "Battlefield",
+                  "under": "You",
+                  "with_counter": {"kind": "finality"}
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Moved",
+                  "modification": {"AddKeywords": ["haste", "deathtouch", "menace"]},
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {"EndStep": {"your_turn": true}},
+                  "frequency": "Once",
+                  "expiry": "Never",
+                  "remember": "Moved",
+                  "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace, deathtouch\nWhen this creature enters, put target creature card with mana value 4 or less from a graveyard onto the battlefield under your control with a finality counter on it. That creature gains menace, deathtouch, and haste. At the beginning of your next end step, exile that creature."
+  },
+  {
     "key": "dft.collision_course",
     "scryfall_id": "6b60da34-b622-42de-a249-79545bcbf30d",
     "name": "Collision Course",
@@ -2050,6 +2102,88 @@
     "text_box": "Zombies you control get +1/+1.\n{T}: Target creature card in your graveyard gains embalm until end of turn. The embalm cost is equal to its mana cost. (Exile that card and pay its embalm cost: Create a token that's a copy of it, except it's a white Zombie in addition to its other types and has no mana cost. Embalm only as a sorcery.)"
   },
   {
+    "key": "dft.daretti_rocketeer_engineer",
+    "scryfall_id": "be626e2f-1075-4497-bd5b-bd805777afd3",
+    "name": "Daretti, Rocketeer Engineer",
+    "mana_cost": "{4}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Artificer"],
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Artifact"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Sacrifice",
+                  "what": {
+                    "select": "Chosen",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Artifact"
+                    }
+                  },
+                  "optional": true
+                },
+                {
+                  "effect": "If",
+                  "condition": "Moved",
+                  "then": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Artifact"
+                  }
+                },
+                "property": "ManaValue",
+                "aggregate": "Max"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Daretti's power is equal to the greatest mana value among artifacts you control.\nWhenever Daretti enters or attacks, choose target artifact card in your graveyard. You may sacrifice an artifact. If you do, return the chosen card to the battlefield."
+  },
+  {
     "key": "dft.daring_mechanic",
     "scryfall_id": "3382552c-2740-409a-83a1-80b60627beb8",
     "name": "Daring Mechanic",
@@ -2257,6 +2391,62 @@
       }
     ],
     "text_box": "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\nWhen this Vehicle enters, for each player, destroy up to one target creature that player controls. If a creature you controlled was destroyed this way, put two +1/+1 counters on this Vehicle.\nCrew 2"
+  },
+  {
+    "key": "dft.detention_chariot",
+    "scryfall_id": "75d5e64f-7af2-4cb4-abd1-23992e346bee",
+    "name": "Detention Chariot",
+    "mana_cost": "{4}{W}{W}",
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "power": 6,
+    "toughness": 6,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "any_of": [{"card_type": "Artifact"}, {"card_type": "Creature"}]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 3, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{W}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "When this Vehicle enters, exile target artifact or creature an opponent controls until this Vehicle leaves the battlefield.\nCrew 3 (Tap any number of creatures you control with total power 3 or more: This Vehicle becomes an artifact creature until end of turn.)\nCycling {W} ({W}, Discard this card: Draw a card.)"
   },
   {
     "key": "dft.district_mascot",
@@ -2993,6 +3183,38 @@
     "text_box": "Haste\nVehicles you control have haste.\nWhenever you attack, if a Pirate and a Vehicle attacked this combat, draw three cards, then discard two cards."
   },
   {
+    "key": "dft.flood_the_engine",
+    "scryfall_id": "57402f7c-5d4c-4f1e-8bce-a2328a297111",
+    "name": "Flood the Engine",
+    "mana_cost": "{2}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "any_of": [{"card_type": "Creature"}, {"subtype": "Vehicle"}]
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Tap", "what": "Attached"}]
+        }
+      }
+    ],
+    "statics": [
+      {"static": "Continuous", "scope": "Attached", "modifications": ["LoseAllAbilities"]},
+      {"static": "Restriction", "scope": "Attached", "kind": "DoesntUntap"}
+    ],
+    "text_box": "Enchant creature or Vehicle\nWhen this Aura enters, tap enchanted permanent.\nEnchanted permanent loses all abilities and doesn't untap during its controller's untap step."
+  },
+  {
     "key": "dft.foul_roads",
     "scryfall_id": "a37c026a-c89f-41f3-8812-424124dd3760",
     "name": "Foul Roads",
@@ -3093,6 +3315,34 @@
       }
     ],
     "text_box": "After this main phase, there are two additional combat phases.\nAt the beginning of each combat this turn, untap all creatures that attacked this turn."
+  },
+  {
+    "key": "dft.gallant_strike",
+    "scryfall_id": "9bdb58b7-e1ef-496b-b8dd-d1fabf3d2e7a",
+    "name": "Gallant Strike",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "min_toughness": 4,
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Destroy target creature with toughness 4 or greater.\nCycling {2} ({2}, Discard this card: Draw a card.)"
   },
   {
     "key": "dft.gas_guzzler",
@@ -3220,6 +3470,61 @@
       }
     ],
     "text_box": "Start your engines! (If you have no speed, it starts at 1. It increases once on each of your turns when an opponent loses life. Max speed is 4.)\nWhen this creature enters, target opponent reveals their hand. You choose an instant or sorcery card from it. That player discards that card.\nMax speed — This creature gets +1/+1 and has menace."
+  },
+  {
+    "key": "dft.gastal_thrillroller",
+    "scryfall_id": "d8b1762b-ff03-4312-afcc-cb6b5f280ade",
+    "name": "Gastal Thrillroller",
+    "mana_cost": "{2}{R}",
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "power": 4,
+    "toughness": 2,
+    "keywords": ["haste", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": "BecomeCreature",
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 2, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "costs": ["Discard"],
+        "zone": "Graveyard",
+        "mana_cost": "{2}{R}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Move",
+            "what": "This",
+            "to": "Battlefield",
+            "with_counter": {"kind": "finality"}
+          }
+        ]
+      }
+    ],
+    "text_box": "Trample, haste\nWhen this Vehicle enters, it becomes an artifact creature until end of turn.\nCrew 2\n{2}{R}, Discard a card: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only as a sorcery."
   },
   {
     "key": "dft.gastal_thrillseeker",
@@ -3846,6 +4151,42 @@
       }
     ],
     "text_box": "Vigilance\nWhen this Vehicle enters, you may search your library for an artifact card and reveal it. Put it onto the battlefield if its mana value is 2 or less. Otherwise, put it into your hand. If you search your library this way, shuffle.\nCrew 2"
+  },
+  {
+    "key": "dft.guidelight_synergist",
+    "scryfall_id": "fdaeea2c-d8aa-416f-95d6-6af888591fdf",
+    "name": "Guidelight Synergist",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Robot", "Artificer"],
+    "power": 0,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Artifact"
+                  }
+                }
+              },
+              "toughness": 0
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nThis creature gets +1/+0 for each artifact you control."
   },
   {
     "key": "dft.haunt_the_network",
@@ -4873,6 +5214,87 @@
     "text_box": "Start your engines! (If you have no speed, it starts at 1. It increases once on each of your turns when an opponent loses life. Max speed is 4.)\nMax speed — {3}, Exile this card from your graveyard: Draw a card."
   },
   {
+    "key": "dft.lumbering_worldwagon",
+    "scryfall_id": "9f989c59-7b2a-4036-9ea2-cd0c7e85c15b",
+    "name": "Lumbering Worldwagon",
+    "mana_cost": "{2}{G}",
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "Modal",
+              "modes": [
+                [
+                  {
+                    "effect": "SelectCards",
+                    "from": {"Zone": "Library"},
+                    "predicate": {"supertype": "basic", "card_type": "Land"},
+                    "max": 1,
+                    "effects": [
+                      {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                      "ShuffleLibrary"
+                    ],
+                    "if_declined": ["ShuffleLibrary"]
+                  }
+                ],
+                []
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 4, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Land"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "This Vehicle's power is equal to the number of lands you control.\nWhenever this Vehicle enters or attacks, you may search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\nCrew 4"
+  },
+  {
     "key": "dft.magmakin_artillerist",
     "scryfall_id": "2ac26341-a100-424d-be84-33fbbf1b4078",
     "name": "Magmakin Artillerist",
@@ -4946,6 +5368,71 @@
       }
     ],
     "text_box": "Whenever you discard one or more cards, put that many +1/+1 counters on this creature.\nCycling {2} ({2}, Discard this card: Draw a card.)"
+  },
+  {
+    "key": "dft.march_of_the_world_ooze",
+    "scryfall_id": "b1964ec5-0dd1-4b54-917c-cbeab05aba79",
+    "name": "March of the World Ooze",
+    "mana_cost": "{3}{G}{G}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "Opponent"},
+          "intervening_if": "YourTurn",
+          "program": [{"effect": "CreateToken", "token": "token.elephant_3_3_g", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": [{"SetBasePt": {"power": 6, "toughness": 6}}, {"AddSubtypes": ["Ooze"]}]
+      }
+    ],
+    "text_box": "Creatures you control have base power and toughness 6/6 and are Oozes in addition to their other types.\nWhenever an opponent casts a spell, if it's not their turn, you create a 3/3 green Elephant creature token."
+  },
+  {
+    "key": "dft.marketback_walker",
+    "scryfall_id": "c2152030-6007-493f-a616-545723a00249",
+    "name": "Marketback Walker",
+    "mana_cost": "{X}{X}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 0,
+    "toughness": 0,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "DrawCards",
+              "count": {
+                "value": "Property",
+                "of": "This",
+                "property": {"Counters": "plus_one_plus_one"}
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{4}",
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
+    ],
+    "text_box": "This creature enters with X +1/+1 counters on it.\n{4}: Put a +1/+1 counter on this creature.\nWhen this creature dies, draw a card for each +1/+1 counter on it."
   },
   {
     "key": "dft.marshals_pathcruiser",
@@ -5122,6 +5609,39 @@
       }
     ],
     "text_box": "Mendicant Core's power is equal to the number of artifacts you control.\nStart your engines! (If you have no speed, it starts at 1. It increases once on each of your turns when an opponent loses life. Max speed is 4.)\nMax speed — Whenever you cast an artifact spell, you may pay {1}. If you do, copy it. (The copy becomes a token.)"
+  },
+  {
+    "key": "dft.midnight_mangler",
+    "scryfall_id": "237568e3-7331-4bbb-a091-a766723134fc",
+    "name": "Midnight Mangler",
+    "mana_cost": "{1}{U}",
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "power": 3,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 2, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "TypeGrant",
+        "scope": "This",
+        "types": ["Creature"],
+        "condition": {"Not": "YourTurn"}
+      }
+    ],
+    "text_box": "During turns other than yours, this Vehicle is an artifact creature.\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)"
   },
   {
     "key": "dft.migrating_ketradon",
@@ -5311,6 +5831,36 @@
       }
     ],
     "text_box": "Start your engines! (If you have no speed, it starts at 1. It increases once on each of your turns when an opponent loses life. Max speed is 4.)\nWhen this enchantment enters, each opponent sacrifices a creature or Vehicle of their choice. Each opponent who can't discards a card.\n{2}, Sacrifice this enchantment: You gain life equal to your speed."
+  },
+  {
+    "key": "dft.monument_to_endurance",
+    "scryfall_id": "d21433ba-0a14-42bc-ad0b-a4ef823a3295",
+    "name": "Monument to Endurance",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Discards",
+            "who": "You",
+            "per": "Object",
+            "card": {"Matching": {}}
+          },
+          "program": {
+            "Modes": {
+              "modes": [
+                [{"effect": "DrawCards", "count": 1}],
+                [{"effect": "CreateToken", "token": "token.treasure", "count": 1}],
+                [{"effect": "LoseLife", "player": "EachOpponent", "amount": 3}]
+              ],
+              "unchosen_this_turn": true
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Whenever you discard a card, choose one that hasn't been chosen this turn —\n• Draw a card.\n• Create a Treasure token.\n• Each opponent loses 3 life."
   },
   {
     "key": "dft.mu_yanling_wind_rider",
@@ -5961,6 +6511,66 @@
     "text_box": "Start your engines! (If you have no speed, it starts at 1. It increases once on each of your turns when an opponent loses life. Max speed is 4.)\n{3}{G}, Sacrifice this enchantment: Search your library for up to X basic land cards, where X is your speed. Put those cards onto the battlefield tapped, then shuffle."
   },
   {
+    "key": "dft.possession_engine",
+    "scryfall_id": "f206b0a1-50d8-4d53-850d-fb15fd328267",
+    "name": "Possession Engine",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "power": 5,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "GainControl",
+                  "player": "You",
+                  "what": "Target",
+                  "duration": "WhileYouControlSource"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"Restriction": "CantAttackOrBlock"},
+                  "duration": "WhileYouControlSource"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 3, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "When this Vehicle enters, gain control of target creature an opponent controls for as long as you control this Vehicle. That creature can't attack or block for as long as you control this Vehicle.\nCrew 3"
+  },
+  {
     "key": "dft.pothole_mole",
     "scryfall_id": "21c7b59f-fdae-4a11-9784-497a8165d75a",
     "name": "Pothole Mole",
@@ -6105,6 +6715,61 @@
       }
     ],
     "text_box": "Return all Mount and Vehicle cards from your graveyard to the battlefield. Sacrifice them at the beginning of the next end step.\nVehicles you control become artifact creatures until end of turn. Creatures you control gain haste until end of turn."
+  },
+  {
+    "key": "dft.pyrewood_gearhulk",
+    "scryfall_id": "3d8493ee-bd06-4583-9908-a0dbcc5be6d7",
+    "name": "Pyrewood Gearhulk",
+    "mana_cost": "{2}{R}{R}{G}{G}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 7,
+    "toughness": 7,
+    "keywords": ["vigilance", "menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "except": "This"
+              },
+              "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "except": "This"
+              },
+              "modification": {"AddKeywords": ["vigilance", "menace"]},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {"Players": "You"},
+              "modification": "DamageCantBePrevented",
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Vigilance, menace\nWhen this creature enters, other creatures you control get +2/+2 and gain vigilance and menace until end of turn. Damage can't be prevented this turn."
   },
   {
     "key": "dft.quag_feast",
@@ -6441,6 +7106,30 @@
       }
     ],
     "text_box": "This land enters tapped unless you control a Mount or Vehicle.\n{T}: Add {U}.\n{1}{U}, {T}, Sacrifice this land: Create a 1/1 colorless Pilot creature token with \"This token saddles Mounts and crews Vehicles as though its power were 2 greater.\" Activate only as a sorcery."
+  },
+  {
+    "key": "dft.regal_imperiosaur",
+    "scryfall_id": "36f569cc-ed09-4c27-b753-18b22ad7f425",
+    "name": "Regal Imperiosaur",
+    "mana_cost": "{1}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Dinosaur"],
+    "power": 5,
+    "toughness": 4,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature", "subtype": "Dinosaur"},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Other Dinosaurs you control get +1/+1."
   },
   {
     "key": "dft.repurposing_bay",
@@ -7166,6 +7855,65 @@
     "text_box": "Flying, vigilance\nWhenever one or more creatures attack you, those creatures get -1/-0 until end of turn.\nExhaust — {5}{U}{U}: Put three +1/+1 counters on this creature. (Activate each exhaust ability only once.)"
   },
   {
+    "key": "dft.salvation_engine",
+    "scryfall_id": "34ed1bf2-0f3c-4528-b570-e5bdcd7ffda9",
+    "name": "Salvation Engine",
+    "mana_cost": "{4}{W}",
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "power": 6,
+    "toughness": 10,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Artifact"
+                },
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 6, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature", "card_types_any": ["Artifact"]},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 2}}]
+      }
+    ],
+    "text_box": "Other artifact creatures you control get +2/+2.\nWhenever this Vehicle attacks, return up to one target artifact card from your graveyard to the battlefield.\nCrew 6"
+  },
+  {
     "key": "dft.samut_the_driving_force",
     "scryfall_id": "8efd8222-5c37-46d8-a2ec-1d7aae25320b",
     "name": "Samut, the Driving Force",
@@ -7333,6 +8081,42 @@
       }
     ],
     "text_box": "Flying\nWhen this creature enters, all other creatures get -2/-2 until end of turn.\nCycling {2} ({2}, Discard this card: Draw a card.)"
+  },
+  {
+    "key": "dft.silken_strength",
+    "scryfall_id": "ce0e1ded-9b00-4d7b-884c-70a429783b1f",
+    "name": "Silken Strength",
+    "mana_cost": "{1}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "keywords": ["flash"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "any_of": [{"card_type": "Creature"}, {"subtype": "Vehicle"}]
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Untap", "what": "Attached"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 2}}, {"AddKeywords": ["reach"]}]
+      }
+    ],
+    "text_box": "Flash\nEnchant creature or Vehicle\nWhen this Aura enters, untap enchanted permanent.\nEnchanted permanent gets +1/+2 and has reach."
   },
   {
     "key": "dft.sita_varma_masked_racer",
@@ -7566,6 +8350,47 @@
     "text_box": "Start your engines! (If you have no speed, it starts at 1. It increases once on each of your turns when an opponent loses life. Max speed is 4.)\nMax speed — {1}, Sacrifice this creature: Copy target spell you control. You may choose new targets for the copy. (A copy of a permanent spell becomes a token.)"
   },
   {
+    "key": "dft.spectacular_pileup",
+    "scryfall_id": "a24a6309-0e69-45f0-a9ff-44d4997e7e4d",
+    "name": "Spectacular Pileup",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "any_of": [{"card_type": "Creature"}, {"subtype": "Vehicle"}]
+          }
+        },
+        "modification": {"LoseKeywords": ["indestructible"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "any_of": [{"card_type": "Creature"}, {"subtype": "Vehicle"}]
+          }
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "All creatures and Vehicles lose indestructible until end of turn, then destroy all creatures and Vehicles.\nCycling {2} ({2}, Discard this card: Draw a card.)"
+  },
+  {
     "key": "dft.spectral_interference",
     "scryfall_id": "860cb8af-a5f6-47e7-a34b-7b9f11ddc8c6",
     "name": "Spectral Interference",
@@ -7742,6 +8567,40 @@
       }
     ],
     "text_box": "When this Vehicle enters, scry 2. (Look at the top two cards of your library, then put any number of them on the bottom and the rest on top in any order.)\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)"
+  },
+  {
+    "key": "dft.stall_out",
+    "scryfall_id": "4ea0e0d3-833f-4353-b648-57b0b657cc1c",
+    "name": "Stall Out",
+    "mana_cost": "{1}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "any_of": [{"card_type": "Creature"}, {"subtype": "Vehicle"}]
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Tap", "what": "Target"},
+          {"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 3}
+        ]
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Tap target creature or Vehicle, then put three stun counters on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nCycling {2} ({2}, Discard this card: Draw a card.)"
   },
   {
     "key": "dft.stampeding_scurryfoot",
@@ -8029,6 +8888,61 @@
     "text_box": "As long as The Aetherspark is attached to a creature, The Aetherspark can't be attacked and has \"Whenever equipped creature deals combat damage during your turn, put that many loyalty counters on The Aetherspark.\"\n+1: Attach The Aetherspark to up to one target creature you control. Put a +1/+1 counter on that creature.\n−5: Draw two cards.\n−10: Add ten mana of any one color."
   },
   {
+    "key": "dft.the_last_ride",
+    "scryfall_id": "9cbb7b4e-bd32-44a0-9396-16738c5e4381",
+    "name": "The Last Ride",
+    "mana_cost": "{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "power": 13,
+    "toughness": 13,
+    "activated_abilities": [
+      {
+        "costs": [{"Life": 2}],
+        "mana_cost": "{2}{B}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      },
+      {
+        "costs": [{"cost": "TapPower", "power": 2, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Arithmetic",
+                "op": "Sub",
+                "left": 0,
+                "right": {"value": "Player", "who": "You", "quantity": "LifeTotal"}
+              },
+              "toughness": {
+                "value": "Arithmetic",
+                "op": "Sub",
+                "left": 0,
+                "right": {"value": "Player", "who": "You", "quantity": "LifeTotal"}
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "The Last Ride gets -X/-X, where X is your life total.\n{2}{B}, Pay 2 life: Draw a card.\nCrew 2"
+  },
+  {
     "key": "dft.the_speed_demon",
     "scryfall_id": "62242a80-0444-4a0e-a868-97eabcc77648",
     "name": "The Speed Demon",
@@ -8170,6 +9084,62 @@
     "text_box": "Reach, menace\nWhen this Vehicle enters, destroy target nonland permanent an opponent controls with mana value 4 or less.\nCrew 3\nCycling {2} ({2}, Discard this card: Draw a card.)"
   },
   {
+    "key": "dft.thunderous_velocipede",
+    "scryfall_id": "98a79557-8ed6-4d9a-b4e1-cece05664984",
+    "name": "Thunderous Velocipede",
+    "mana_cost": "{1}{G}{G}",
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["trample"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 3, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {
+              "any_of": [{"card_type": "Creature"}, {"subtype": "Vehicle"}],
+              "max_mana_value": 4
+            }
+          }
+        },
+        "kind": "plus_one_plus_one",
+        "count": 1
+      },
+      {
+        "replace": "EntersWithCounters",
+        "on": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {
+              "any_of": [{"card_type": "Creature"}, {"subtype": "Vehicle"}],
+              "min_mana_value": 5
+            }
+          }
+        },
+        "kind": "plus_one_plus_one",
+        "count": 3
+      }
+    ],
+    "text_box": "Trample\nEach other Vehicle and creature you control enters with an additional +1/+1 counter on it if its mana value is 4 or less. Otherwise, it enters with three additional +1/+1 counters on it.\nCrew 3"
+  },
+  {
     "key": "dft.ticket_tortoise",
     "scryfall_id": "fa178ed7-8f3a-45f0-817d-5fbc7993b04a",
     "name": "Ticket Tortoise",
@@ -8214,6 +9184,50 @@
       }
     ],
     "text_box": "Defender\nWhen this creature enters, if an opponent controls more lands than you, you create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "dft.trade_the_helm",
+    "scryfall_id": "eb0b5c09-6c21-4080-81c4-a8376deb729f",
+    "name": "Trade the Helm",
+    "mana_cost": "{4}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "any_of": [{"card_type": "Artifact"}, {"card_type": "Creature"}]
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "any_of": [{"card_type": "Artifact"}, {"card_type": "Creature"}]
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [{"effect": "ExchangeControl", "what": "AllTargets"}]
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Exchange control of target artifact or creature you control and target artifact or creature an opponent controls.\nCycling {2} ({2}, Discard this card: Draw a card.)"
   },
   {
     "key": "dft.transit_mage",
@@ -8282,6 +9296,33 @@
       }
     ],
     "text_box": "Target nonland permanent's owner puts it on their choice of the top or bottom of their library.\nCycling {2} ({2}, Discard this card: Draw a card.)"
+  },
+  {
+    "key": "dft.tune_up",
+    "scryfall_id": "f8bddc5f-8f25-4313-b5bb-e5eae2923878",
+    "name": "Tune Up",
+    "mana_cost": "{3}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Artifact"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Move", "what": "Target", "to": "Battlefield"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"select": "Matching", "of": "Moved", "predicate": {"subtype": "Vehicle"}},
+            "modification": "BecomeCreature",
+            "duration": "Indefinite"
+          }
+        ]
+      }
+    ],
+    "text_box": "Return target artifact card from your graveyard to the battlefield. If it's a Vehicle, it becomes an artifact creature."
   },
   {
     "key": "dft.tyrox_saurid_tyrant",
@@ -8757,6 +9798,39 @@
       }
     ],
     "text_box": "{T}: Add {G}.\n{T}: Add {B}. Activate only if you control a Swamp or a Forest."
+  },
+  {
+    "key": "dft.waxen_shapethief",
+    "scryfall_id": "412aaa30-b9cd-4cf8-beb8-1c1229667b31",
+    "name": "Waxen Shapethief",
+    "mana_cost": "{3}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 0,
+    "toughness": 0,
+    "keywords": ["flash"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {
+          "This": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "any_of": [{"card_type": "Artifact"}, {"card_type": "Creature"}]
+          }
+        }
+      }
+    ],
+    "text_box": "Flash\nYou may have this creature enter as a copy of an artifact or creature you control.\nCycling {2} ({2}, Discard this card: Draw a card.)"
   },
   {
     "key": "dft.webstrike_elite",
