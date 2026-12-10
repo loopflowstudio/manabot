@@ -41,7 +41,7 @@ In structure, yes. We ran the same builder on TLA, where real 17Lands trophy dec
 | Heuristic game length, mean turns (64 games) | 21.1 | 21.0 |
 | Play-first win rate (64 games) | 70.3% | 48.4% |
 
-**Much of this match is built in.** The builder's land counts, mana curve and creature targets are constants set in advance, and its source calls the curve "empirical 17Lands." Land counts average 16.83 from those constants alone. The corpora use no 17Lands data *for the target sets*, but TLA is not an independent test of them. Game length is the more informative match, and it is one 64-game sample.
+**Much of this match is built in.** The builder's land counts, mana curve and creature targets are hand-set constants, not fitted to data. Land counts average 16.83 from those constants alone. The corpora use no 17Lands data *for the target sets*, but TLA is not an independent test of them. Game length is the more informative match, and it is one 64-game sample.
 
 Two differences matter:
 
@@ -85,7 +85,7 @@ The MSH deck pair and corpus are format-legal and valid; the bug lives in `manag
 
 - **Run commit:** `471bb773664b3b9b79925b95fb5f6a6811101db0` (2026-12-09)
 - **Compute & cost:** Local sequential CPU only (`$0.00` GPU rental, `0` Etude training/eval rentals; generation `58s`, validation + 448 heuristic games + 56 replay checks `44s`).
-- **Retention:** The raw validation summary (`out/synthetic_limited_corpora/validation.json`) was not retained, so the smoke-game and synthetic-TLA numbers rest on the figures recorded when the run finished. Deck structure, guild and exposure numbers for the five sets and real TLA were recomputed on 2026-12-09 from the frozen files, whose digests match the manifest.
+- **Retention:** `experiments/data/synthetic-limited-corpora/validation.json` holds the smoke-game and synthetic-TLA results. It was regenerated on 2026-12-09 after merging `main`, from the same frozen files (digests match the manifest), and reproduced the figures from the original run, including the MSH failure. `validate` exits nonzero while that failure stands.
 - **Commands run:**
   - `uv run python -m experiments.synthetic_limited_corpora generate`
   - `doppler run -p manabot -c prd -- uv run --extra artifacts python -m experiments.synthetic_limited_corpora validate`

@@ -59,7 +59,7 @@ LAND_SUBTYPE_COLOR: dict[str, str] = {
 }
 GUILDS: tuple[str, ...] = ("UW", "BU", "BR", "GR", "GW", "WB", "UR", "BG", "RW", "GU")
 
-# Empirical 17Lands Limited mana-curve targets over MV buckets 1..6+ (total = 1.0).
+# Hand-set Limited mana-curve targets (not fitted to data) over MV buckets 1..6+ (total = 1.0).
 _CURVE_BY_LANDS: dict[int, tuple[float, ...]] = {
     16: (0.16, 0.38, 0.24, 0.13, 0.06, 0.03),
     17: (0.12, 0.34, 0.25, 0.15, 0.09, 0.05),
@@ -356,7 +356,7 @@ def _sample_uncollated_pool(
     five_color: bool,
     pool_size: int,
     rng: np.random.Generator,
-    card_weights: Mapping[str, float] = (),
+    card_weights: Mapping[str, float],
 ) -> Counter[str]:
     """Sample a draft-like nonbasic pool when native pack opening is unavailable.
 
