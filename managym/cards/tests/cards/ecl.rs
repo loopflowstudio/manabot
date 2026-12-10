@@ -8,12 +8,12 @@ use crate::support::{
     },
     inspect::{
         assert_choice_contract, can_activate, can_cast, card_of, counters_of, has_action, library,
-        library_card, library_top, mode_labels, now, object_public_id, offer_labels, offered_cards,
+        library_card, library_top, mode_labels, now, object_public_id, offer_labels, offered_cards, zone_of,
         offered_targets, tap_pays_choice, tapped, top_spell,
     },
     play::{
-        activate, attack_with, attack_with_group, bolt, cast_card, cast_owned, castable, choose,
-        choose_mode, enter_and_settle, enter_until_target, fork_choosing, move_and_settle,
+        activate, activate_card, attack_with, attack_with_group, bolt, cast_card, cast_owned, castable, choose,
+        choose_entry_value, choose_mode, enter_and_settle, enter_until_target, fork_choosing, move_and_settle,
         pass_until, pay_rest, resolve_everything, resolve_top, select_card, settle,
         spend_colorless, tap_for_mana, target_opponent,
     },
@@ -8078,4 +8078,359 @@ fn raiding_schemes_copy_of_a_permanent_spell_becomes_a_token() {
         })
         .count();
     assert_eq!((schemes.len(), tokens), (3, 1));
+}
+
+fn pt_of(s: &Scenario, id: PermanentId) -> (i32, i32) {
+    s.game().characteristics(id).pt()
+}
+
+fn has_keyword(s: &Scenario, id: PermanentId, keyword: Keyword) -> bool {
+    s.game().characteristics(id).keywords.has(keyword)
+}
+
+/// Attack with `attacker`, funding player 0 once the declare step has emptied
+/// the pool.
+fn tap_by_attacking(s: &mut Scenario, attacker: PermanentId) {
+    clear_summoning_sickness(s, attacker);
+    pass_until(s, ActionSpaceKind::DeclareAttacker);
+    attack_with(s, attacker);
+}
+
+#[test]
+fn aquitects_defenses_pumps_and_hexproofs_until_end_of_turn() {
+    let mut s = five_color_setup(&["Aquitect's Defenses", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let aura = force_new_card_in_hand(&mut s, 0, "Aquitect's Defenses");
+    cast_card(&mut s, aura);
+    assert!(!s.choose_target(Target::Permanent(theirs)), "you control");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(pt_of(&s, ogre), (3, 4));
+    assert!(has_keyword(&s, ogre, Keyword::Hexproof));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!has_keyword(&s, ogre, Keyword::Hexproof));
+    assert_eq!(pt_of(&s, ogre), (3, 4));
+}
+
+/// Ruling: Cursecrafter sees other Goblins that die at the same time it does.
+#[test]
+fn boggart_cursecrafter_sees_goblins_dying_beside_it() {
+    let mut s = five_color_setup(&["Boggart Cursecrafter", "Raging Goblin", "Day of Judgment"]);
+    s.force_permanent_on_battlefield(0, "Boggart Cursecrafter");
+    s.force_permanent_on_battlefield(0, "Raging Goblin");
+    s.force_permanent_on_battlefield(0, "Raging Goblin");
+    s.force_permanent_on_battlefield(1, "Raging Goblin");
+    cast_owned(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    s.assert_life(1, 18);
+    s.assert_life(0, 20);
+}
+
+#[test]
+fn boggart_prankster_pumps_an_attacking_goblin() {
+    let mut s = five_color_setup(&["Boggart Prankster", "Raging Goblin"]);
+    s.force_permanent_on_battlefield(0, "Boggart Prankster");
+    let goblin = s.force_permanent_on_battlefield(0, "Raging Goblin");
+    tap_by_attacking(&mut s, goblin);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(goblin)));
+    resolve_everything(&mut s);
+    assert_eq!(pt_of(&s, goblin), (2, 1));
+}
+
+#[test]
+fn dawnhand_eulogist_drains_only_with_an_elf_card_in_the_graveyard() {
+    for (top, drained) in [("Llanowar Elves", true), ("Gray Ogre", false)] {
+        let mut s = five_color_setup(&["Dawnhand Eulogist", "Llanowar Elves", "Gray Ogre"]);
+        pin_top(&mut s, &[top, "Gray Ogre", "Gray Ogre"]);
+        let size = library(&s, 0).len();
+        enter_and_settle(&mut s, "Dawnhand Eulogist");
+        // The Eulogist itself left the library too.
+        assert!(library(&s, 0).len() <= size - 3);
+        s.assert_life(0, if drained { 22 } else { 20 });
+        s.assert_life(1, if drained { 18 } else { 20 });
+    }
+}
+
+#[test]
+fn glamermite_taps_or_untaps_a_creature() {
+    for mode in [0, 1] {
+        let mut s = five_color_setup(&["Glamermite", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = mode == 1;
+        let id = library_card(&s, 0, "Glamermite");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, mode);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_everything(&mut s);
+        assert_eq!(tapped(&s, ogre), mode == 0);
+    }
+}
+
+#[test]
+fn goldmeadow_nomad_exiles_itself_for_a_kithkin_as_a_sorcery() {
+    let mut s = five_color_setup(&["Goldmeadow Nomad"]);
+    let card = move_from_library(&mut s, 0, "Goldmeadow Nomad", ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, card, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(battlefield_count(&s, 0, "Kithkin Token"), 1);
+}
+
+#[test]
+fn keep_out_damages_a_tapped_creature_or_destroys_an_enchantment() {
+    for mode in [0, 1] {
+        let mut s = five_color_setup(&["Keep Out", "Hill Giant", "Raiding Schemes"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let untapped = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.game_mut().state.permanents[giant].as_mut().unwrap().tapped = true;
+        let schemes = s.force_permanent_on_battlefield(1, "Raiding Schemes");
+        let spell = force_new_card_in_hand(&mut s, 0, "Keep Out");
+        cast_card(&mut s, spell);
+        choose(&mut s, |a| {
+            matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode)
+        });
+        let victim = if mode == 0 { giant } else { schemes };
+        assert!(!s.choose_target(Target::Permanent(untapped)));
+        assert!(s.choose_target(Target::Permanent(victim)));
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert!(s.game().state.permanents[victim].is_none());
+    }
+}
+
+/// Rulings: the exiled card returns when Liminal Hold leaves; if the Hold has
+/// already left as its trigger resolves, nothing is exiled and you still gain
+/// 2 life.
+#[test]
+fn liminal_hold_exiles_until_it_leaves_and_gains_two_life() {
+    for hold_leaves_first in [false, true] {
+        let mut s = five_color_setup(&["Liminal Hold", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let hold = enter_until_target(&mut s, "Liminal Hold");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        if hold_leaves_first {
+            move_card(&mut s, hold, ZoneType::Graveyard);
+        }
+        resolve_everything(&mut s);
+        s.assert_life(0, 22);
+        assert_eq!(
+            battlefield_count(&s, 1, "Gray Ogre"),
+            usize::from(hold_leaves_first)
+        );
+        if !hold_leaves_first {
+            assert_eq!(zone_of(&s, now(&s, ogre_card)), Some(ZoneType::Exile));
+            move_and_settle(&mut s, hold, ZoneType::Graveyard);
+            assert_eq!(battlefield_count(&s, 1, "Gray Ogre"), 1);
+        }
+    }
+}
+
+#[test]
+fn moonglove_extractor_draws_and_loses_a_life_on_attack() {
+    let mut s = five_color_setup(&["Moonglove Extractor"]);
+    let extractor = s.force_permanent_on_battlefield(0, "Moonglove Extractor");
+    let size = library(&s, 0).len();
+    tap_by_attacking(&mut s, extractor);
+    resolve_everything(&mut s);
+    assert_eq!(library(&s, 0).len(), size - 1);
+    s.assert_life(0, 19);
+}
+
+/// Rulings: the returned creature is a new object without counters, and a
+/// token does not return. Either way you get a changeling Shapeshifter.
+#[test]
+fn personify_flickers_a_creature_and_makes_a_shapeshifter() {
+    let mut s = five_color_setup(&["Personify", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    let spell = force_new_card_in_hand(&mut s, 0, "Personify");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let returned = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert_eq!(pt_of(&s, returned), (2, 2));
+    let token = s.battlefield_permanents_named(0, "Shapeshifter Token")[0];
+
+    let spell = force_new_card_in_hand(&mut s, 0, "Personify");
+    s.set_player_mana_pool(0, "WW");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(token)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[token].is_none());
+    assert_eq!(battlefield_count(&s, 0, "Shapeshifter Token"), 1);
+}
+
+#[test]
+fn pestered_wellguard_makes_a_faerie_when_it_becomes_tapped() {
+    let mut s = five_color_setup(&["Pestered Wellguard"]);
+    let wellguard = s.force_permanent_on_battlefield(0, "Pestered Wellguard");
+    tap_by_attacking(&mut s, wellguard);
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Faerie Token"), 1);
+}
+
+/// Rimefire Torque counts permanents of the chosen type, then spends three
+/// counters to copy the next instant or sorcery.
+#[test]
+fn rimefire_torque_charges_on_the_chosen_type_and_copies_the_next_spell() {
+    let mut s = five_color_setup(&["Rimefire Torque", "Raging Goblin", "Gray Ogre", "Divination"]);
+    cast_owned(&mut s, "Rimefire Torque");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Goblin");
+    let torque = s.battlefield_permanents_named(0, "Rimefire Torque")[0];
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(counters_of(&s, torque, CounterKind::Charge), 0);
+    for _ in 0..3 {
+        enter_and_settle(&mut s, "Raging Goblin");
+    }
+    assert_eq!(counters_of(&s, torque, CounterKind::Charge), 3);
+    activate(&mut s, torque, 0);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, torque, CounterKind::Charge), 0);
+    let size = library(&s, 0).len();
+    cast_owned(&mut s, "Divination");
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    // Divination and its copy draw two each.
+    assert!(library(&s, 0).len() <= size - 4);
+}
+
+#[test]
+fn rimekin_recluse_returns_another_creature_or_none() {
+    let mut s = five_color_setup(&["Rimekin Recluse", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_until_target(&mut s, "Rimekin Recluse");
+    let recluse = s.battlefield_permanents_named(0, "Rimekin Recluse")[0];
+    assert!(!s.choose_target(Target::Permanent(recluse)), "another");
+    assert!(has_action(&s, |a| matches!(a, Action::Decline { .. })));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 1, "Gray Ogre"), 0);
+}
+
+#[test]
+fn riverguards_reflexes_pumps_grants_first_strike_and_untaps() {
+    let mut s = five_color_setup(&["Riverguard's Reflexes", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    let spell = force_new_card_in_hand(&mut s, 0, "Riverguard's Reflexes");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(pt_of(&s, ogre), (4, 4));
+    assert!(has_keyword(&s, ogre, Keyword::FirstStrike));
+    assert!(!tapped(&s, ogre));
+}
+
+#[test]
+fn scarblade_scout_mills_two_and_shore_lurker_surveils_one() {
+    let mut s = five_color_setup(&["Scarblade Scout", "Shore Lurker", "Gray Ogre"]);
+    let top = pin_top(&mut s, &["Gray Ogre", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Scarblade Scout");
+    for card in top {
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+    }
+    let top = pin_top(&mut s, &["Gray Ogre"])[0];
+    let id = library_card(&s, 0, "Shore Lurker");
+    move_card(&mut s, id, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top)), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn silvergill_peddler_loots_when_it_becomes_tapped() {
+    let mut s = five_color_setup(&["Silvergill Peddler"]);
+    let peddler = s.force_permanent_on_battlefield(0, "Silvergill Peddler");
+    clear_hand(&mut s, 0);
+    let size = library(&s, 0).len();
+    tap_by_attacking(&mut s, peddler);
+    resolve_everything(&mut s);
+    assert_eq!(library(&s, 0).len(), size - 1);
+}
+
+#[test]
+fn stratosoarer_grants_flying_and_landcycles_for_a_basic() {
+    let mut s = five_color_setup(&["Stratosoarer", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    enter_until_target(&mut s, "Stratosoarer");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert!(has_keyword(&s, ogre, Keyword::Flying));
+
+    let card = force_new_card_in_hand(&mut s, 0, "Stratosoarer");
+    s.set_player_mana_pool(0, "1U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, card, 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+    let found = offered_cards(&s)[0];
+    select_card(&mut s, found);
+    assert_eq!(zone_of(&s, now(&s, found)), Some(ZoneType::Hand));
+}
+
+#[test]
+fn summit_sentinel_draws_when_it_dies() {
+    let mut s = five_color_setup(&["Summit Sentinel"]);
+    let sentinel = s.force_permanent_on_battlefield(0, "Summit Sentinel");
+    let size = library(&s, 0).len();
+    let card = card_of(&s, sentinel);
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(library(&s, 0).len(), size - 1);
+}
+
+#[test]
+fn tanufel_rimespeaker_draws_for_mana_value_four_or_greater() {
+    for (spell, draws) in [("Gray Ogre", 0), ("Hill Giant", 1)] {
+        let mut s = five_color_setup(&["Tanufel Rimespeaker", "Gray Ogre", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Tanufel Rimespeaker");
+        let card = force_new_card_in_hand(&mut s, 0, spell);
+        let size = library(&s, 0).len();
+        cast_card(&mut s, card);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(library(&s, 0).len(), size - draws);
+    }
+}
+
+#[test]
+fn timid_shieldbearer_pumps_your_creatures_only() {
+    let mut s = five_color_setup(&["Timid Shieldbearer", "Gray Ogre"]);
+    let bearer = s.force_permanent_on_battlefield(0, "Timid Shieldbearer");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    activate(&mut s, bearer, 0);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(pt_of(&s, bearer), (3, 3));
+    assert_eq!(pt_of(&s, theirs), (2, 2));
+}
+
+#[test]
+fn tributary_vaulter_pumps_another_merfolk_when_tapped() {
+    let mut s = five_color_setup(&["Tributary Vaulter", "Silvergill Peddler"]);
+    let vaulter = s.force_permanent_on_battlefield(0, "Tributary Vaulter");
+    let merfolk = s.force_permanent_on_battlefield(0, "Silvergill Peddler");
+    tap_by_attacking(&mut s, vaulter);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(!s.choose_target(Target::Permanent(vaulter)), "another");
+    assert!(s.choose_target(Target::Permanent(merfolk)));
+    resolve_everything(&mut s);
+    assert_eq!(pt_of(&s, merfolk), (4, 3));
 }
