@@ -588,7 +588,6 @@ impl Game {
             let permanent = if card.zone == ZoneType::Battlefield {
                 let id = game.place_injected_permanent(
                     object,
-                    owner,
                     controller,
                     ZoneEntry {
                         tapped: card.tapped,
@@ -1706,6 +1705,59 @@ mod tests {
     }
 
     #[test]
+    fn borrowed_permanent_activates_only_for_its_controller_after_rebuild() {
+        use Action::ActivateAbility;
+
+        let mut setup = setup();
+        let mut decision = fixture().remove("stack").unwrap();
+        decision.position.stack.clear();
+        let source = decision
+            .position
+            .cards
+            .iter_mut()
+            .find(|card| card.id == 6)
+            .unwrap();
+        let controller = PlayerId(0);
+        let owner = PlayerId(1);
+        let deck = &mut setup.players[owner.0].deck.main;
+        *deck.get_mut(source.name.as_ref().unwrap()).unwrap() -= 1;
+        deck.insert("Watery Grasp".into(), 1);
+        source.name = Some("Watery Grasp".into());
+        source.types = "Enchantment - Aura".into();
+        source.color_mask = 2;
+        source.zone = ZoneType::Battlefield;
+        source.owner = owner.0;
+        source.controller = controller.0;
+        source.attached_to = Some(Ref {
+            kind: RefKind::Card,
+            id: 2,
+        });
+        for seat in &mut decision.position.seats {
+            seat.mana_pool = vec![32; 5];
+        }
+        decision.position.seats[controller.0].library_size += 1;
+        decision.position.seats[owner.0].library_size -= 1;
+
+        let (mut game, ids, _) = Game::from_external_position(decision, &setup, 42).unwrap();
+        let aura = ids.cards[&6].1.unwrap();
+        let is_aura_activation = |action: &Action| matches!(action, ActivateAbility { permanent, .. } if *permanent == aura);
+        let space = game.action_space().unwrap();
+        assert_eq!(space.player, Some(owner));
+        assert!(!space.actions.iter().any(is_aura_activation));
+        let pass = space
+            .actions
+            .iter()
+            .position(|action| matches!(action, Action::PassPriority { .. }))
+            .unwrap();
+        game.step(pass).unwrap();
+
+        let space = game.action_space().unwrap();
+        assert_eq!(space.player, Some(controller));
+        let activate = space.actions.iter().position(is_aura_activation).unwrap();
+        game.step(activate).unwrap();
+    }
+
+    #[test]
     fn residual_effects_follow_native_counters_and_lord() {
         let mut decision = fixture().remove("declareAttackers").unwrap();
         let creature = decision
@@ -2313,6 +2365,85 @@ mod tests {
             Observation::try_new(&game, []).unwrap().stack_objects.len(),
             3
         );
+    }
+
+    #[test]
+    fn departed_external_token_target_has_no_catalog_definition() {
+        let mut decision = fixture().remove("stack").unwrap();
+        let viewer = PlayerId(decision.position.viewer);
+        let card = decision
+            .position
+            .cards
+            .iter_mut()
+            .find(|card| card.id == 2)
+            .unwrap();
+        card.name = Some("Uncatalogued Elf".into());
+        card.token = true;
+        decision.position.seats[card.owner].library_size += 1;
+        let (mut game, ids, _) = Game::from_external_position(decision, &setup(), 42).unwrap();
+        let object = ids.cards[&2].0;
+        let permanent = game.state.permanent_of(object).unwrap();
+        game.move_object(object, ZoneType::Graveyard);
+
+        assert_eq!(
+            game.departed_permanent_lki(permanent)
+                .unwrap()
+                .definition_id,
+            CardDefId::ANONYMOUS
+        );
+        let target = game.target_reference(Target::Permanent(permanent), viewer);
+        assert_eq!(target.object, None);
+        assert_eq!(target.definition, None);
+    }
+
+    #[test]
+    fn external_token_in_library_is_omitted_from_definition_counts() {
+        use crate::agent::{
+            observation_encoder::{encode_rows, ObservationEncoderConfig},
+            observation_layout::observation_layout,
+            observation_rows::PackedRows,
+        };
+
+        let mut setup = setup();
+        setup.decklists = DecklistMode::Open;
+        let mut decision = fixture().remove("stack").unwrap();
+        let token = decision
+            .position
+            .cards
+            .iter_mut()
+            .find(|card| card.id == 2)
+            .unwrap();
+        token.name = Some("Uncatalogued Elf".into());
+        token.token = true;
+        let owner = PlayerId(token.owner);
+        decision.position.seats[owner.0].library_size += 1;
+        let (mut game, ids, _) = Game::from_external_position(decision, &setup, 42).unwrap();
+        let token = game.move_object(ids.cards[&2].0, ZoneType::Library);
+
+        for inspected in [false, true] {
+            if inspected {
+                game.reveal_library_objects(owner, &[token]);
+            }
+            let observation = Observation::try_new(&game, []).unwrap();
+            let player = [&observation.agent, &observation.opponent]
+                .into_iter()
+                .find(|player| player.player_index as usize == owner.0)
+                .unwrap();
+            let anonymous = CardDefId::ANONYMOUS.0;
+            assert!(player.known_library.values().all(|&id| id != anonymous));
+            assert!(!player
+                .unseen_counts
+                .as_ref()
+                .unwrap()
+                .contains_key(&anonymous));
+            let mut rows = PackedRows::new(&observation_layout(false));
+            encode_rows(
+                &observation,
+                &ObservationEncoderConfig::default(),
+                &mut rows,
+            )
+            .unwrap();
+        }
     }
 
     #[test]

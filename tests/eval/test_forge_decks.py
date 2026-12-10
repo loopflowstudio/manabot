@@ -47,11 +47,17 @@ def test_screen_trophy_mains_not_training_or_unused_draft_cards():
     ]
 
 
-def test_trophy_cli_uses_the_same_distinct_pairs_in_both_arms(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    ("suite", "corpus"),
+    [("fdn-trophies", decks.FDN_POOLS), ("tla-trophies", decks.TLA_POOLS)],
+)
+def test_trophy_cli_uses_the_same_distinct_pairs_in_both_arms(
+    tmp_path, monkeypatch, suite, corpus
+):
     catalog = tmp_path / "cards.json"
     catalog.write_text('["Forest", "Island", "Swamp"]')
     manifest = DataManifest(
-        store="r2://test", files={decks.FDN_POOLS: DataFile(sha256="a" * 64, bytes=1)}
+        store="r2://test", files={corpus: DataFile(sha256="a" * 64, bytes=1)}
     )
     pools = [pool(name, {name: 40}) for name in ("Forest", "Island", "Swamp", "Plains")]
     monkeypatch.setattr(decks, "card_catalog_path", lambda: catalog)
@@ -71,7 +77,7 @@ def test_trophy_cli_uses_the_same_distinct_pairs_in_both_arms(tmp_path, monkeypa
         run.main(
             [
                 "--deck-suite",
-                "fdn-trophies",
+                suite,
                 "--pairs",
                 "3",
                 "--out",
@@ -81,6 +87,7 @@ def test_trophy_cli_uses_the_same_distinct_pairs_in_both_arms(tmp_path, monkeypa
         )
         receipt = json.loads(output.read_text())
         assert receipt["deck_screening"]["corpus_sha256"] == "a" * 64
+        assert receipt["deck_screening"]["corpus"] == corpus
         assert receipt["deck_screening"]["eligible_decks"] == 3
         assert receipt["deck_screening"]["excluded_decks"][0]["missing_forge"] == [
             "Plains"
@@ -94,5 +101,35 @@ def test_trophy_cli_uses_the_same_distinct_pairs_in_both_arms(tmp_path, monkeypa
         first, second = pair.games()
         assert (first.seat, second.seat) == (0, 1)
         assert first.decks == second.decks == (pair.deck, pair.deck)
-    with pytest.raises(ValueError, match="only 3 FDN trophy decks"):
-        decks.trophy_main_decks(4, 42)
+    with pytest.raises(ValueError, match=r"only 3 (FDN|TLA) trophy decks"):
+        decks.trophy_main_decks(4, 42, corpus=corpus)
+
+
+def test_random_pool_decks_use_castable_shared_stock_and_alternate_sets(monkeypatch):
+    stock = {"Llanowar Elves": 15, "Giant Growth": 10, "Burst Lightning": 15}
+    names = set(stock)
+    stock["Unimplemented Sideboard Card"] = 99
+    stock["Swiftwater Cliffs"] = 99
+    stock["Luminous Rebuke"] = 99
+    held_out = [
+        Pool(id="one", cards=stock, human_build={}, split="held_out"),
+        Pool(id="two", cards={"Giant Growth": 8}, human_build={}, split="held_out"),
+    ]
+    monkeypatch.setattr(decks, "_forge_cards", lambda: names | {"Swiftwater Cliffs"})
+    monkeypatch.setattr(decks, "_held_out", lambda corpus: (held_out, corpus))
+    first, screening = decks.random_pool_decks(4, 42)
+    held_out.reverse()
+    assert decks.random_pool_decks(4, 42) == (first, screening)
+    assert list(first) == [
+        "random-fdn-000",
+        "random-tla-001",
+        "random-fdn-002",
+        "random-tla-003",
+    ]
+    for deck in first.values():
+        counts = {c.name: c.count for c in deck}
+        assert counts.keys() <= names | {"Forest", "Mountain"}
+        assert counts["Forest"] + counts["Mountain"] == 17
+        assert sum(counts.values()) == 40
+        assert counts["Burst Lightning"] > 0
+        assert all(n <= stock[name] for name, n in counts.items() if name in names)
