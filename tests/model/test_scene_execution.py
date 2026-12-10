@@ -35,7 +35,7 @@ def test_uncharted_voyage_owner_scores_and_places_the_target() -> None:
     assert owner == 1 - caster
     scene = observe(env)
     names = definition_names(env)
-    assert ask_text(scene)[0] == word("variant", "Effect::Modal")
+    assert ask_text(scene)[0] == word("variant", "Effect::ChooseOne")
     spell = scene.nodes[about(scene)]
     assert (
         spell.definition is not None and names[spell.definition] == "Uncharted Voyage"

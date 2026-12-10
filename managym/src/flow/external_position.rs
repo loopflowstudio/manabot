@@ -33,8 +33,7 @@ use crate::{
     },
     state::{
         ability::{
-            Effect, EffectValue, InlineTrigger, Modes, ObjectSelector, PaymentCost, PlayerSelector,
-            TriggerEvent,
+            Effect, InlineTrigger, Modes, ObjectSelector, PaymentCost, PlayerSelector, TriggerEvent,
         },
         card::{
             CardDefId, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics, Restriction,
