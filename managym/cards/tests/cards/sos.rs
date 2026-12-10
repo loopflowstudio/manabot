@@ -5,7 +5,7 @@ use crate::support::{
         enter_battlefield, five_color_setup, inject_ability, move_from_library,
         response_priority_setup, Scenario,
     },
-    inspect::{card_of, permanent, permanent_of, zone_of},
+    inspect::{card_of, permanent, permanent_named, permanent_of, zone_of},
     play::{cast_card, castable, settle},
 };
 use managym::state::permanent::{CounterKind, Designation};
@@ -9737,7 +9737,7 @@ fn mana_rubble_rouser_may_discard_then_draw_as_it_enters() {
         play::{resolve_top, select_card},
     };
     let mut s = mana_setup(&["Rubble Rouser", "Gray Ogre"], &[]);
-    let card = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Plains");
     enter_battlefield(&mut s, "Rubble Rouser");
     s.pass_priority();
     resolve_top(&mut s);
@@ -9861,10 +9861,10 @@ fn mana_resonating_lute_draws_even_if_the_hand_shrinks_after_activation() {
     let mut s = mana_setup(&["Resonating Lute"], &[]);
     let lute = mana_ready(&mut s, "Resonating Lute");
     for _ in 0..6 {
-        force_new_card_in_hand(&mut s, 0, "Forest");
+        force_new_card_in_hand(&mut s, 0, "Plains");
     }
     assert!(!offers_ability(&mut s, lute, 0));
-    force_new_card_in_hand(&mut s, 0, "Forest");
+    force_new_card_in_hand(&mut s, 0, "Plains");
     assert!(offers_ability(&mut s, lute, 0));
     activate(&mut s, lute, 0);
     for card in hand(&s, 0).into_iter().take(3) {
@@ -10388,4 +10388,646 @@ fn choose_cast(s: &mut Scenario, card: ObjectId, granted: bool) {
             if *object == card
                 && matches!(route, Some(managym::flow::cast_permission::PlayRoute::Static { .. })) == granted)
     });
+}
+
+/// Move `name` to hand and cast it.
+fn composition_cast(s: &mut Scenario, name: &str) -> ObjectId {
+    let spell = crate::support::game::move_to_hand(s, name);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(s, spell);
+    spell
+}
+
+/// Power and toughness as the characteristics are now.
+fn composition_pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
+    let view = s.game().characteristics(id);
+    (view.power, view.toughness)
+}
+
+/// Tokens on the battlefield with the Fractal subtype.
+fn composition_fractals(s: &Scenario) -> Vec<PermanentId> {
+    s.game()
+        .state
+        .permanents
+        .iter()
+        .flatten()
+        .filter(|p| matches!(s.game().state[p.object].kind(), ObjectKind::Token))
+        .filter_map(|p| permanent_of(s, p.object))
+        .filter(|&id| {
+            let view = s.game().characteristics(id);
+            view.subtypes.iter().any(|t| t.as_str() == "Fractal")
+        })
+        .collect()
+}
+
+#[test]
+fn composition_additive_evolution_makes_a_fractal_then_buffs_it_each_combat() {
+    use crate::support::inspect::{counters_of, keywords};
+
+    let mut s = five_color_setup(&["Additive Evolution"]);
+    composition_cast(&mut s, "Additive Evolution");
+    settle(&mut s);
+    let fractal = composition_fractals(&s)[0];
+    assert_eq!(composition_pt(&s, fractal), (3, 3));
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+        assert!(s.choose_target(Target::Permanent(fractal)));
+    }
+    settle(&mut s);
+    assert_eq!(counters_of(&s, fractal, CounterKind::PlusOnePlusOne), 4);
+    assert!(keywords(&s, fractal).has(Keyword::Vigilance));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!keywords(&s, fractal).has(Keyword::Vigilance));
+}
+
+/// Wizards rulings on Applied Geometry: only printed values are copied, a
+/// copied token copies its original characteristics, and a permanent that is
+/// copying something else is copied as that thing.
+#[test]
+fn composition_applied_geometry_ruling_copies_printed_token_and_copy_values() {
+    use crate::support::{game::set_counters, inspect::counters_of, play::cast_clone_as};
+
+    let geometry = |s: &mut Scenario, target: PermanentId| -> PermanentId {
+        let before = composition_fractals(s);
+        s.set_player_mana_pool(0, "20GGUU");
+        composition_cast(s, "Applied Geometry");
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(s);
+        *composition_fractals(s)
+            .iter()
+            .find(|id| !before.contains(id))
+            .expect("a new Fractal")
+    };
+
+    let mut s = five_color_setup(&["Applied Geometry", "Gray Ogre", "Clone", "Forest"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    let first = geometry(&mut s, ogre);
+    assert_eq!(counters_of(&s, first, CounterKind::PlusOnePlusOne), 6);
+    assert_eq!(composition_pt(&s, first), (6, 6), "0/0 plus six counters");
+    let subtypes = &s.game().characteristics(first).subtypes;
+    assert!(subtypes.iter().any(|t| t.as_str() == "Ogre"));
+
+    // A token: its printed values, without the counters on the original.
+    let second = geometry(&mut s, first);
+    assert_eq!(composition_pt(&s, second), (6, 6));
+
+    // A copy: what it copied.
+    s.set_player_mana_pool(0, "20UUUU");
+    let clone = cast_clone_as(&mut s, ogre);
+    let clone = permanent_of(&s, crate::support::inspect::now(&s, clone)).unwrap();
+    let third = geometry(&mut s, clone);
+    assert_eq!(composition_pt(&s, third), (6, 6));
+    let name = s.game().characteristics(third).name.clone();
+    assert_eq!(name.as_str(), "Gray Ogre");
+}
+
+/// Wizards ruling on Applied Geometry: enters abilities of the copied
+/// permanent trigger. A land becomes a Fractal creature as well.
+#[test]
+fn composition_applied_geometry_ruling_triggers_copied_enters_abilities() {
+    let mut s = five_color_setup(&["Applied Geometry", "Helpful Hunter", "Forest", "Pacifism"]);
+    let hunter = s.force_permanent_on_battlefield(0, "Helpful Hunter");
+    let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
+    s.set_player_mana_pool(0, "2GU");
+    composition_cast(&mut s, "Applied Geometry");
+    assert!(s.choose_target(Target::Permanent(hunter)));
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.zones.size(ZoneType::Hand, PlayerId(0)),
+        hand + 1
+    );
+
+    s.set_player_mana_pool(0, "20WW");
+    let aura = composition_cast(&mut s, "Pacifism");
+    assert!(s.choose_target(Target::Permanent(hunter)));
+    settle(&mut s);
+    let aura = permanent_of(&s, crate::support::inspect::now(&s, aura)).unwrap();
+
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    s.set_player_mana_pool(0, "20GGUU");
+    composition_cast(&mut s, "Applied Geometry");
+    assert!(!s.choose_target(Target::Permanent(aura)), "non-Aura only");
+    assert!(s.choose_target(Target::Permanent(forest)));
+    settle(&mut s);
+    assert!(composition_fractals(&s).iter().any(|&id| {
+        let view = s.game().characteristics(id);
+        view.name.as_str() == "Forest" && (view.power, view.toughness) == (6, 6)
+    }));
+}
+
+/// Wizards ruling on Blech: a creature with several of the listed types still
+/// gets one counter.
+#[test]
+fn composition_blech_ruling_counts_a_multi_typed_creature_once() {
+    use crate::support::{inspect::counters_of, play::activate};
+
+    let mut s = five_color_setup(&[
+        "Blech, Loafing Pest",
+        "Professor Dellian Fel",
+        "Changeling Wayfinder",
+        "Gray Ogre",
+    ]);
+    let blech = s.force_permanent_on_battlefield(0, "Blech, Loafing Pest");
+    let changeling = s.force_permanent_on_battlefield(0, "Changeling Wayfinder");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let dellian = s.force_permanent_on_battlefield(0, "Professor Dellian Fel");
+    activate(&mut s, dellian, 0);
+    settle(&mut s);
+    for (id, expected) in [(blech, 1), (changeling, 1), (ogre, 0)] {
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), expected);
+    }
+}
+
+/// Wizards ruling on Cauldron of Essence: the target is chosen before costs
+/// are paid, so it is never the sacrificed creature.
+#[test]
+fn composition_cauldron_ruling_cannot_target_the_creature_it_sacrifices() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{activate, offers_ability},
+    };
+
+    let mut s = five_color_setup(&["Cauldron of Essence", "Gray Ogre", "Llanowar Elves"]);
+    let cauldron = s.force_permanent_on_battlefield(0, "Cauldron of Essence");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(
+        !offers_ability(&mut s, cauldron, 0),
+        "no creature card to target"
+    );
+    let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    let ogre_card = card_of(&s, ogre);
+    activate(&mut s, cauldron, 0);
+    assert!(
+        !s.choose_target(Target::GraveyardCard(ogre_card)),
+        "still on the battlefield"
+    );
+    assert!(s.choose_target(Target::GraveyardCard(elves)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, elves), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    s.assert_life(1, 19);
+    s.assert_life(0, 21);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "CBG");
+    assert!(!offers_ability(&mut s, cauldron, 0), "only as a sorcery");
+}
+
+/// Wizards ruling on Cauldron of Essence: creatures dying as it leaves each
+/// trigger it.
+#[test]
+fn composition_cauldron_ruling_sees_creatures_that_die_as_it_leaves() {
+    use crate::support::play::choose_mode;
+
+    let mut s = five_color_setup(&["Cauldron of Essence", "Gray Ogre", "Vicious Rivalry"]);
+    s.force_permanent_on_battlefield(0, "Cauldron of Essence");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    composition_cast(&mut s, "Vicious Rivalry");
+    choose_mode(&mut s, 3);
+    settle(&mut s);
+    s.assert_life(1, 18);
+    s.assert_life(0, 20 - 3 + 2);
+}
+
+#[test]
+fn composition_comforting_counsel_pumps_only_at_five_growth_counters() {
+    use crate::support::{game::set_counters, inspect::counters_of, play::activate};
+
+    let mut s = five_color_setup(&["Comforting Counsel", "Gray Ogre", "Professor Dellian Fel"]);
+    let counsel = s.force_permanent_on_battlefield(0, "Comforting Counsel");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let dellian = s.force_permanent_on_battlefield(0, "Professor Dellian Fel");
+    set_counters(&mut s, counsel, CounterKind::Growth, 4);
+    assert_eq!(composition_pt(&s, ogre), (2, 2));
+    activate(&mut s, dellian, 0);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, counsel, CounterKind::Growth), 5);
+    assert_eq!(composition_pt(&s, ogre), (5, 5));
+    assert_eq!(composition_pt(&s, theirs), (2, 2));
+}
+
+/// Wizards ruling on Emil: each differently named land counts once.
+#[test]
+fn composition_emil_ruling_counts_differently_named_lands() {
+    use crate::support::{
+        game::{force_lands, set_counters},
+        inspect::keywords,
+        play::activate,
+    };
+
+    let mut s = five_color_setup(&["Emil, Vastlands Roamer", "Gray Ogre", "Forest", "Island"]);
+    let emil = s.force_permanent_on_battlefield(0, "Emil, Vastlands Roamer");
+    crate::support::game::clear_summoning_sickness(&mut s, emil);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    force_lands(&mut s, 0, "Forest", 2);
+    force_lands(&mut s, 0, "Island", 1);
+    force_lands(&mut s, 1, "Mountain", 1);
+    assert!(!keywords(&s, ogre).has(Keyword::Trample));
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+    assert!(!keywords(&s, emil).has(Keyword::Trample));
+    activate(&mut s, emil, 0);
+    settle(&mut s);
+    let fractal = composition_fractals(&s)[0];
+    assert_eq!(composition_pt(&s, fractal), (2, 2));
+    assert!(keywords(&s, fractal).has(Keyword::Trample));
+}
+
+/// Wizards ruling on Fractal Anomaly: X is read once, as it resolves.
+#[test]
+fn composition_fractal_anomaly_ruling_fixes_cards_drawn_at_resolution() {
+    let mut s = five_color_setup(&["Fractal Anomaly", "Divination"]);
+    composition_cast(&mut s, "Divination");
+    settle(&mut s);
+    composition_cast(&mut s, "Fractal Anomaly");
+    settle(&mut s);
+    let fractal = composition_fractals(&s)[0];
+    assert_eq!(composition_pt(&s, fractal), (2, 2));
+    s.set_player_mana_pool(0, "20UU");
+    composition_cast(&mut s, "Divination");
+    settle(&mut s);
+    assert_eq!(composition_pt(&s, fractal), (2, 2));
+}
+
+#[test]
+fn composition_potioners_trove_gains_life_only_after_an_instant_or_sorcery() {
+    use crate::support::play::{activate, offers_ability};
+
+    let mut s = five_color_setup(&["Potioner's Trove", "Divination"]);
+    let trove = s.force_permanent_on_battlefield(0, "Potioner's Trove");
+    assert!(!offers_ability(&mut s, trove, 1));
+    composition_cast(&mut s, "Divination");
+    settle(&mut s);
+    activate(&mut s, trove, 1);
+    settle(&mut s);
+    s.assert_life(0, 22);
+}
+
+#[test]
+fn composition_killians_confidence_returns_after_one_batch_of_combat_damage() {
+    use crate::support::play::{attack_with_group, choose};
+
+    let mut s = five_color_setup(&["Killian's Confidence", "Gray Ogre"]);
+    let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spell = composition_cast(&mut s, "Killian's Confidence");
+    assert!(s.choose_target(Target::Permanent(first)));
+    settle(&mut s);
+    assert_eq!(composition_pt(&s, first), (3, 3));
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+
+    for id in [first, second] {
+        crate::support::game::clear_summoning_sickness(&mut s, id);
+    }
+    s.set_player_mana_pool(0, "W");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[first, second]);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.set_player_mana_pool(0, "W");
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "one trigger for both"
+    );
+    s.pass_priority();
+    s.pass_priority();
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Hand));
+}
+
+/// Wizards ruling on Killian's Confidence: an illegal target means no card is
+/// drawn either.
+#[test]
+fn composition_killians_confidence_ruling_draws_nothing_without_its_target() {
+    let mut s = five_color_setup(&["Killian's Confidence", "Gray Ogre", "Unsummon"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    composition_cast(&mut s, "Killian's Confidence");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    composition_cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let library = s.game().state.zones.size(ZoneType::Library, PlayerId(0));
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.zones.size(ZoneType::Library, PlayerId(0)),
+        library
+    );
+}
+
+#[test]
+fn composition_postmortem_professor_drains_and_returns_for_an_instant_card() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        play::{activate_card, attack_with},
+    };
+
+    let mut s = five_color_setup(&["Postmortem Professor", "Lightning Bolt", "Gray Ogre"]);
+    let professor = s.force_permanent_on_battlefield(0, "Postmortem Professor");
+    assert!(s
+        .game()
+        .characteristics(professor)
+        .static_abilities
+        .iter()
+        .any(|a| matches!(a, managym::state::card::StaticAbility::Restriction { .. })));
+    let card = card_of(&s, professor);
+    clear_summoning_sickness(&mut s, professor);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, professor);
+    settle(&mut s);
+    s.assert_life(0, 21);
+
+    s.advance_to_active_step(0, StepKind::Main);
+    crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let card = crate::support::inspect::now(&s, card);
+    s.set_player_mana_pool(0, "CB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, card, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+}
+
+#[test]
+fn composition_teachers_pest_gains_on_attack_and_returns_tapped() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::tapped,
+        play::{activate_card, attack_with},
+    };
+
+    let mut s = five_color_setup(&["Teacher's Pest", "Teacher's Pest"]);
+    let pest = s.force_permanent_on_battlefield(0, "Teacher's Pest");
+    clear_summoning_sickness(&mut s, pest);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, pest);
+    settle(&mut s);
+    s.assert_life(0, 21);
+
+    s.advance_to_active_step(0, StepKind::Main);
+    let card = plant_in_graveyard(&mut s, 0, "Teacher's Pest");
+    s.set_player_mana_pool(0, "BG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, card, 0);
+    settle(&mut s);
+    assert!(tapped(&s, permanent_of(&s, card).unwrap()));
+}
+
+#[test]
+fn composition_fractalize_sets_color_type_and_base_size_until_end_of_turn() {
+    use crate::support::{game::set_counters, play::choose_mode};
+    use managym::state::mana::Color;
+
+    let mut s = five_color_setup(&["Fractalize", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    composition_cast(&mut s, "Fractalize");
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(composition_pt(&s, ogre), (5, 5), "base 4/4 plus a counter");
+    let view = s.game().characteristics(ogre);
+    assert_eq!(view.subtypes.len(), 1);
+    assert_eq!(view.subtypes[0].as_str(), "Fractal");
+    assert!(view.colors.contains(&Color::Green) && view.colors.contains(&Color::Blue));
+    assert!(!view.colors.contains(&Color::Red));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(composition_pt(&s, ogre), (3, 3));
+}
+
+/// Wizards ruling on Growth Curve: doubling puts counters, so other effects on
+/// putting counters apply to it.
+#[test]
+fn composition_growth_curve_ruling_doubles_by_putting_counters() {
+    use crate::support::inspect::counters_of;
+
+    for (doubler, expected) in [(false, 2), (true, 6)] {
+        let mut s = five_color_setup(&["Growth Curve", "Gray Ogre", "Doubling Season"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        if doubler {
+            s.force_permanent_on_battlefield(0, "Doubling Season");
+        }
+        composition_cast(&mut s, "Growth Curve");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), expected);
+    }
+}
+
+/// Wizards rulings on Impractical Joke: the target is optional, an illegal one
+/// stops the whole spell, and prevention effects do nothing that turn.
+#[test]
+fn composition_impractical_joke_ruling_stops_prevention_unless_the_target_is_illegal() {
+    use crate::support::{
+        game::{set_counters, until_end_of_turn},
+        inspect::counters_of,
+    };
+    use managym::state::{
+        card::{SourceQuality, StaticAbility},
+        mana::Color,
+    };
+
+    for mode in ["target", "no_target", "illegal"] {
+        let mut s = five_color_setup(&[
+            "Impractical Joke",
+            "Seismic Rupture",
+            "Unsummon",
+            "Gray Ogre",
+            "Craw Wurm",
+        ]);
+        let shielded = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        set_counters(&mut s, shielded, CounterKind::Shield, 1);
+        let protected = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        until_end_of_turn(
+            &mut s,
+            protected,
+            Modification::GrantStatic(Box::new(StaticAbility::Protection(SourceQuality::Color(
+                Color::Red,
+            )))),
+        );
+        let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let victim_card = card_of(&s, victim);
+        let protected_card = card_of(&s, protected);
+
+        composition_cast(&mut s, "Impractical Joke");
+        match mode {
+            "no_target" => {
+                use crate::support::play::choose;
+                choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            }
+            _ => assert!(s.choose_target(Target::Permanent(victim))),
+        }
+        if mode == "illegal" {
+            composition_cast(&mut s, "Unsummon");
+            assert!(s.choose_target(Target::Permanent(victim)));
+        }
+        settle(&mut s);
+        let victim_zone = match mode {
+            "target" => ZoneType::Graveyard,
+            "no_target" => ZoneType::Battlefield,
+            _ => ZoneType::Hand,
+        };
+        assert_eq!(zone_of(&s, victim_card), Some(victim_zone), "{mode}");
+
+        s.set_player_mana_pool(0, "20RR");
+        composition_cast(&mut s, "Seismic Rupture");
+        settle(&mut s);
+        let prevented = mode == "illegal";
+        let expected = if prevented {
+            ZoneType::Battlefield
+        } else {
+            ZoneType::Graveyard
+        };
+        assert_eq!(zone_of(&s, protected_card), Some(expected), "{mode}");
+        assert_eq!(counters_of(&s, shielded, CounterKind::Shield), 0, "{mode}");
+        let marked = s.game().state.permanents[shielded].as_ref().unwrap().damage;
+        assert_eq!(marked > 0, !prevented, "{mode}");
+    }
+}
+
+#[test]
+fn composition_rabid_attack_draws_for_each_chosen_creature_that_dies() {
+    use crate::support::play::choose;
+
+    let mut s = five_color_setup(&["Rabid Attack", "Gray Ogre", "Lightning Bolt", "Shock"]);
+    let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    composition_cast(&mut s, "Rabid Attack");
+    assert!(s.choose_target(Target::Permanent(first)));
+    assert!(s.choose_target(Target::Permanent(second)));
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    settle(&mut s);
+    assert_eq!(composition_pt(&s, first), (3, 2));
+    for (spell, target) in [("Lightning Bolt", first), ("Shock", second)] {
+        composition_cast(&mut s, spell);
+        let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.zones.size(ZoneType::Hand, PlayerId(0)),
+            hand + 1
+        );
+    }
+}
+
+#[test]
+fn composition_root_manipulation_affects_the_creatures_present_as_it_resolves() {
+    use crate::support::{game::clear_summoning_sickness, inspect::keywords, play::attack_with};
+
+    let mut s = five_color_setup(&["Root Manipulation", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    composition_cast(&mut s, "Root Manipulation");
+    settle(&mut s);
+    let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(composition_pt(&s, ogre), (4, 4));
+    assert!(keywords(&s, ogre).has(Keyword::Menace));
+    assert_eq!(composition_pt(&s, late), (2, 2));
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    settle(&mut s);
+    s.assert_life(0, 21);
+}
+
+#[test]
+fn composition_strixhaven_skycoach_searches_and_crews() {
+    use crate::support::play::{activate, choose, spend_colorless};
+
+    let mut s = five_color_setup(&["Strixhaven Skycoach", "Gray Ogre", "Forest"]);
+    composition_cast(&mut s, "Strixhaven Skycoach");
+    let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
+    spend_colorless(&mut s);
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
+        s.pass_priority();
+    }
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.zones.size(ZoneType::Hand, PlayerId(0)),
+        hand + 1
+    );
+    let coach = permanent_named(&s, "Strixhaven Skycoach");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!s.game().characteristics(coach).types.is_creature());
+    activate(&mut s, coach, 0);
+    settle(&mut s);
+    assert!(s.game().characteristics(coach).types.is_creature());
+}
+
+#[test]
+fn composition_wisdom_of_ages_returns_spells_lifts_the_hand_limit_and_exiles_itself() {
+    use crate::support::game::plant_in_graveyard;
+
+    let mut s = five_color_setup(&[
+        "Wisdom of Ages",
+        "Divination",
+        "Lightning Bolt",
+        "Gray Ogre",
+    ]);
+    let divination = plant_in_graveyard(&mut s, 0, "Divination");
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let spell = composition_cast(&mut s, "Wisdom of Ages");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, divination), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+
+    while s.game().state.zones.size(ZoneType::Hand, PlayerId(0)) < 10 {
+        crate::support::game::force_new_card_in_hand(&mut s, 0, "Plains");
+    }
+    let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(s.game().state.zones.size(ZoneType::Hand, PlayerId(0)), hand);
+}
+
+#[test]
+fn composition_dellian_fel_activates_each_ability_and_its_emblem_drains() {
+    use crate::support::play::{activate, target_opponent};
+
+    let loyalty =
+        |s: &Scenario, id| crate::support::inspect::counters_of(s, id, CounterKind::Loyalty);
+    let mut s = five_color_setup(&["Professor Dellian Fel", "Gray Ogre"]);
+    let dellian = enter_battlefield(&mut s, "Professor Dellian Fel");
+    assert_eq!(loyalty(&s, dellian), 5);
+    activate(&mut s, dellian, 1);
+    settle(&mut s);
+    s.assert_life(0, 19);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    activate(&mut s, dellian, 2);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    assert_eq!(loyalty(&s, dellian), 2);
+
+    crate::support::game::set_counters(&mut s, dellian, CounterKind::Loyalty, 9);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, dellian, 3);
+    settle(&mut s);
+    assert_eq!(loyalty(&s, dellian), 3);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, dellian, 0);
+    s.pass_priority();
+    s.pass_priority();
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        target_opponent(&mut s);
+    }
+    settle(&mut s);
+    s.assert_life(0, 22);
+    s.assert_life(1, 17);
 }

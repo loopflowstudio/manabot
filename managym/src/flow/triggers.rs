@@ -411,7 +411,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
 
 /// The amount a fired trigger binds from its event (`EffectValue::TriggeringAmount`):
 /// the damage of its own combat hit, combat total, or damage event, the life
-/// a player actually lost, or the number of matching cards in a batch.
+/// a player actually gained or lost, or the number of matching cards in a batch.
 fn event_amount(event: &GameEvent, member: &TriggerMember) -> i32 {
     match (event, member) {
         (_, TriggerMember::CombatHit(hit)) => hit.amount,
@@ -420,7 +420,7 @@ fn event_amount(event: &GameEvent, member: &TriggerMember) -> i32 {
         // declared, even if some leave before resolution (CR 508.3a).
         (_, TriggerMember::AttackBatch(attackers)) => attackers.len() as i32,
         (_, TriggerMember::CombatTotal(_, total)) => *total as i32,
-        (GameEvent::LifeChanged { old, new, .. }, _) if new < old => old - new,
+        (GameEvent::LifeChanged { old, new, .. }, _) => (old - new).abs(),
         (GameEvent::DamageDealt { amount, .. }, _) => *amount as i32,
         (GameEvent::SourceDealtDamage { amount, .. }, _)
         | (GameEvent::PermanentDealtDamage { amount, .. }, _) => *amount,

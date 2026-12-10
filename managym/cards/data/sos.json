@@ -109,6 +109,54 @@
     "text_box": "At the beginning of your first main phase, add {U}{R}. Spend this mana only to cast instant and sorcery spells."
   },
   {
+    "key": "sos.additive_evolution",
+    "scryfall_id": "b44ec684-d558-45eb-bcd6-8119428634c2",
+    "name": "Additive Evolution",
+    "mana_cost": "{3}{G}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.fractal", "count": 1},
+            {
+              "effect": "PutCounters",
+              "on": "CreatedThisWay",
+              "kind": "plus_one_plus_one",
+              "amount": 3
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Target",
+              "modification": {"AddKeywords": ["vigilance"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, create a 0/0 green and blue Fractal creature token. Put three +1/+1 counters on it.\nAt the beginning of combat on your turn, put a +1/+1 counter on target creature you control. It gains vigilance until end of turn."
+  },
+  {
     "key": "sos.adventurous_eater",
     "scryfall_id": "d40cc7da-c731-418e-8547-7033d1939450",
     "name": "Adventurous Eater",
@@ -254,6 +302,31 @@
       }
     ],
     "text_box": "Create two 2/2 red and white Spirit creature tokens. Then if this spell was cast from anywhere other than your hand, put a +1/+1 counter on each Spirit you control.\nFlashback {4}{W}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
+    "key": "sos.applied_geometry",
+    "scryfall_id": "f109f2eb-895b-44a6-b6b5-81bf3831ccd5",
+    "name": "Applied Geometry",
+    "mana_cost": "{2}{U}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "CreateTokenCopy",
+        "of": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "none_of": [{"subtype": "Aura"}]
+        },
+        "exceptions": [
+          {"AddTypes": ["Creature"]},
+          {"AddSubtypes": ["Fractal"]},
+          {"SetBasePt": {"power": 0, "toughness": 0}}
+        ]
+      },
+      {"effect": "PutCounters", "on": "CreatedThisWay", "kind": "plus_one_plus_one", "amount": 6}
+    ],
+    "text_box": "Create a token that's a copy of target non-Aura permanent you control, except it's a 0/0 Fractal creature in addition to its other types. Put six +1/+1 counters on it."
   },
   {
     "key": "sos.arcane_omens",
@@ -570,6 +643,40 @@
     "text_box": "This creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)"
   },
   {
+    "key": "sos.blech_loafing_pest",
+    "scryfall_id": "f588fa50-7cc5-41ba-90df-2d252eb5c785",
+    "name": "Blech, Loafing Pest",
+    "mana_cost": "{1}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Pest"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "GainsLife", "who": "You"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtypes_any": ["Pest", "Bat", "Insect", "Snake", "Spider"]
+                }
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you gain life, put a +1/+1 counter on each Pest, Bat, Insect, Snake, and Spider you control."
+  },
+  {
     "key": "sos.borrowed_knowledge",
     "scryfall_id": "a3226e14-554d-47c9-b8b6-dfeb53cc41ba",
     "name": "Borrowed Knowledge",
@@ -696,6 +803,55 @@
       }
     },
     "text_box": "Ward {2}\nThis creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)"
+  },
+  {
+    "key": "sos.cauldron_of_essence",
+    "scryfall_id": "b7091740-e70c-4cf2-8d3d-b8e1ac1fbbdd",
+    "name": "Cauldron of Essence",
+    "mana_cost": "{1}{B}{G}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            }
+          },
+          "program": [
+            {"effect": "LoseLife", "player": "EachOpponent", "amount": 1},
+            {"effect": "GainLife", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}
+        ],
+        "mana_cost": "{1}{B}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Graveyard"],
+              "whose": {"owned_by": "You"},
+              "card_type": "Creature"
+            },
+            "to": "Battlefield"
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever a creature you control dies, each opponent loses 1 life and you gain 1 life.\n{1}{B}{G}, {T}, Sacrifice a creature: Return target creature card from your graveyard to the battlefield. Activate only as a sorcery."
   },
   {
     "key": "sos.cheerful_osteomancer",
@@ -890,6 +1046,37 @@
       }
     ],
     "text_box": "When this creature enters, it deals 3 damage to each opponent and you gain 3 life.\nWhen this creature dies, discard any number of cards, then draw that many cards plus one."
+  },
+  {
+    "key": "sos.comforting_counsel",
+    "scryfall_id": "5223a04f-6b47-4379-80ce-8489c4a91734",
+    "name": "Comforting Counsel",
+    "mana_cost": "{1}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "GainsLife", "who": "You"},
+          "program": [{"effect": "PutCounters", "on": "This", "kind": "growth", "amount": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Property", "of": "This", "property": {"Counters": "growth"}},
+          "op": "Ge",
+          "right": 5
+        },
+        "modifications": [{"ModifyPt": {"power": 3, "toughness": 3}}]
+      }
+    ],
+    "text_box": "Whenever you gain life, put a growth counter on this enchantment.\nAs long as there are five or more growth counters on this enchantment, creatures you control get +3/+3."
   },
   {
     "key": "sos.conciliator_s_duelist",
@@ -1664,6 +1851,45 @@
     "text_box": "This creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)\nAt the beginning of your end step, if two or more creatures died this turn, this creature becomes prepared."
   },
   {
+    "key": "sos.emil_vastlands_roamer",
+    "scryfall_id": "3654416d-8558-4af2-9e10-18dbc8f2b376",
+    "name": "Emil, Vastlands Roamer",
+    "mana_cost": "{2}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 3,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{4}{G}",
+        "effects": [
+          {"effect": "CreateToken", "token": "token.fractal", "count": 1},
+          {
+            "effect": "PutCounters",
+            "on": "CreatedThisWay",
+            "kind": "plus_one_plus_one",
+            "amount": {"value": "DistinctPermanentNames", "card_type": "Land"}
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"with_counter": "plus_one_plus_one", "card_type": "Creature"}
+          }
+        },
+        "keywords": ["trample"]
+      }
+    ],
+    "text_box": "Creatures you control with +1/+1 counters on them have trample.\n{4}{G}, {T}: Create a 0/0 green and blue Fractal creature token. Put X +1/+1 counters on it, where X is the number of differently named lands you control."
+  },
+  {
     "key": "sos.encouraging_aviator",
     "scryfall_id": "72654b84-9902-41db-92ab-a3499c31221c",
     "name": "Encouraging Aviator",
@@ -2225,6 +2451,23 @@
     "text_box": "Ward—Discard a card.\nRepartee — Whenever you cast an instant or sorcery spell that targets a creature, return target creature card from your graveyard to the battlefield."
   },
   {
+    "key": "sos.fractal_anomaly",
+    "scryfall_id": "e1975a61-aef0-49a6-a6d6-c3a37e2e2b22",
+    "name": "Fractal Anomaly",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "CreateToken", "token": "token.fractal", "count": 1},
+      {
+        "effect": "PutCounters",
+        "on": "CreatedThisWay",
+        "kind": "plus_one_plus_one",
+        "amount": {"value": "TurnHistory", "who": "You", "count": "CardsDrawn"}
+      }
+    ],
+    "text_box": "Create a 0/0 green and blue Fractal creature token and put X +1/+1 counters on it, where X is the number of cards you've drawn this turn."
+  },
+  {
     "key": "sos.fractal_tender",
     "scryfall_id": "ea7f5262-4ddb-410a-be72-4bac6af9b4ec",
     "name": "Fractal Tender",
@@ -2281,6 +2524,47 @@
     ],
     "statics": [{"Ward": {"Mana": "{2}"}}],
     "text_box": "Ward {2}\nIncrement (Whenever you cast a spell, if the amount of mana you spent is greater than this creature's power or toughness, put a +1/+1 counter on this creature.)\nAt the beginning of each end step, if you put a counter on this creature this turn, create a 0/0 green and blue Fractal creature token and put three +1/+1 counters on it."
+  },
+  {
+    "key": "sos.fractalize",
+    "scryfall_id": "e3c3b19b-01b6-4f5a-b428-513b778c5d89",
+    "name": "Fractalize",
+    "mana_cost": "{X}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Targets",
+        "modification": {"SetColors": ["Blue", "Green"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Targets",
+        "modification": {"SetCreatureTypes": ["Fractal"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Targets",
+        "modification": {
+          "SetBasePt": {
+            "power": {"value": "Arithmetic", "op": "Add", "left": "X", "right": 1},
+            "toughness": {"value": "Arithmetic", "op": "Add", "left": "X", "right": 1}
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Until end of turn, target creature becomes a green and blue Fractal with base power and toughness each equal to X plus 1. (It loses all other colors and creature types.)"
   },
   {
     "key": "sos.garrison_excavator",
@@ -2640,6 +2924,37 @@
     "text_box": "Create a 2/2 red and white Spirit creature token.\nFlashback—Tap three untapped creatures you control. (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
   },
   {
+    "key": "sos.growth_curve",
+    "scryfall_id": "1675a445-86ae-413b-b95a-a1c254a7f252",
+    "name": "Growth Curve",
+    "mana_cost": "{U}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "PutCounters",
+        "on": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Creature"
+        },
+        "kind": "plus_one_plus_one",
+        "amount": 1
+      },
+      {
+        "effect": "PutCounters",
+        "on": "Target",
+        "kind": "plus_one_plus_one",
+        "amount": {
+          "value": "Property",
+          "of": "Target",
+          "property": {"Counters": "plus_one_plus_one"}
+        }
+      }
+    ],
+    "text_box": "Put a +1/+1 counter on target creature you control, then double the number of +1/+1 counters on that creature."
+  },
+  {
     "key": "sos.hardened_academic",
     "scryfall_id": "06c9e8a7-2840-4cff-90af-c6636e598f78",
     "name": "Hardened Academic",
@@ -2925,6 +3240,30 @@
     "text_box": "Vigilance\nWhen this creature enters, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
   },
   {
+    "key": "sos.impractical_joke",
+    "scryfall_id": "39a816b4-39b8-421c-b828-68db901d34b7",
+    "name": "Impractical Joke",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_types_any": ["Creature", "Planeswalker"]},
+          "max": 1
+        }
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": "DamageCantBePrevented",
+        "duration": "EndOfTurn"
+      },
+      {"effect": "DealDamage", "amount": 3, "what": "Targets"}
+    ],
+    "text_box": "Damage can't be prevented this turn. Impractical Joke deals 3 damage to up to one target creature or planeswalker."
+  },
+  {
     "key": "sos.improvisation_capstone",
     "scryfall_id": "36985a8e-dcc0-4349-93d7-071370a75615",
     "name": "Improvisation Capstone",
@@ -3171,6 +3510,50 @@
       }
     },
     "text_box": "First strike\nAt the beginning of each end step, if an opponent has more cards in hand than you, this creature becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)"
+  },
+  {
+    "key": "sos.killians_confidence",
+    "scryfall_id": "55ff776a-fc3b-4338-8864-d57a85b3f123",
+    "name": "Killian's Confidence",
+    "mana_cost": "{W}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "InGraveyard",
+            "condition": {
+              "when": "DealsCombatDamage",
+              "subject": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"card_type": "Creature"}
+                }
+              },
+              "to": "AnyPlayer",
+              "per": "Batch"
+            }
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{W/B}"},
+              "if_paid": [{"effect": "Move", "what": "This", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Target creature gets +1/+1 until end of turn. Draw a card.\nWhenever one or more creatures you control deal combat damage to a player, you may pay {W/B}. If you do, return this card from your graveyard to your hand."
   },
   {
     "key": "sos.kirol_history_buff",
@@ -4454,6 +4837,83 @@
     "text_box": "Infusion — When this creature enters, target creature an opponent controls gets -4/-4 until end of turn if you gained life this turn."
   },
   {
+    "key": "sos.postmortem_professor",
+    "scryfall_id": "174f5d7e-5d36-4d13-96bf-9b12cd644716",
+    "name": "Postmortem Professor",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Warlock"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {"effect": "LoseLife", "player": "EachOpponent", "amount": 1},
+            {"effect": "GainLife", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "cost": "Exile",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_types_any": ["Instant", "Sorcery"]
+              }
+            }
+          }
+        ],
+        "zone": "Graveyard",
+        "mana_cost": "{1}{B}",
+        "effects": [{"effect": "Move", "what": "This", "to": "Battlefield"}]
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBlock"}],
+    "text_box": "This creature can't block.\nWhenever this creature attacks, each opponent loses 1 life and you gain 1 life.\n{1}{B}, Exile an instant or sorcery card from your graveyard: Return this card from your graveyard to the battlefield."
+  },
+  {
+    "key": "sos.potioners_trove",
+    "scryfall_id": "2123b349-4649-4a15-a8b5-b54414d2b1b7",
+    "name": "Potioner's Trove",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {
+          "condition": {"if": "CastThisTurn", "card_types_any": ["Instant", "Sorcery"]}
+        },
+        "effects": [{"effect": "GainLife", "amount": 2}]
+      }
+    ],
+    "text_box": "{T}: Add one mana of any color.\n{T}: You gain 2 life. Activate only if you've cast an instant or sorcery spell this turn."
+  },
+  {
     "key": "sos.pox_plague",
     "scryfall_id": "9c99c17b-ad3a-4859-97e8-469718b81cd9",
     "name": "Pox Plague",
@@ -4800,6 +5260,47 @@
     "text_box": "Return up to one target nonland permanent to its owner's hand. Search your library for a basic land card, put it onto the battlefield tapped, then shuffle."
   },
   {
+    "key": "sos.professor_dellian_fel",
+    "scryfall_id": "6ff3b4d8-1271-4c5d-8834-7662244f173d",
+    "name": "Professor Dellian Fel",
+    "mana_cost": "{2}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Dellian"],
+    "loyalty": 5,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 2}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "GainLife", "amount": 3}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": 0}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "count": 1},
+          {"effect": "LoseLife", "player": "You", "amount": 1}
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -3}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -6}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateEmblem", "key": "emblem.professor_dellian_fel"}]
+      }
+    ],
+    "text_box": "+2: You gain 3 life.\n0: You draw a card and lose 1 life.\n−3: Destroy target creature.\n−6: You get an emblem with \"Whenever you gain life, target opponent loses that much life.\""
+  },
+  {
     "key": "sos.pterafractyl",
     "scryfall_id": "ecd33152-e290-4505-addd-a8d08cefdddd",
     "name": "Pterafractyl",
@@ -4942,6 +5443,46 @@
       }
     },
     "text_box": "Double strike\nThis creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)"
+  },
+  {
+    "key": "sos.rabid_attack",
+    "scryfall_id": "f5e67560-3135-4b27-a344-5859edf8bcd9",
+    "name": "Rabid Attack",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "max": 2147483647
+        }
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Targets",
+        "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Targets",
+        "modification": {
+          "GrantTriggered": {
+            "Triggered": {
+              "condition": {"when": "Dies", "subject": "This"},
+              "program": [{"effect": "DrawCards", "count": 1}]
+            }
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Until end of turn, any number of target creatures you control each get +1/+0 and gain \"When this creature dies, draw a card.\""
   },
   {
     "key": "sos.rancorous_archaic",
@@ -5096,6 +5637,67 @@
       {"effect": "Move", "what": "This", "to": "Exile"}
     ],
     "text_box": "Return target nonland permanent card from your graveyard to the battlefield.\nParadigm (Then exile this spell. After you first resolve a spell with this name, you may cast a copy of it from exile without paying its mana cost at the beginning of each of your first main phases.)"
+  },
+  {
+    "key": "sos.root_manipulation",
+    "scryfall_id": "5390a79c-bc4b-4edb-a845-0d3514986401",
+    "name": "Root Manipulation",
+    "mana_cost": "{3}{B}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"AddKeywords": ["menace"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {
+          "GrantTriggered": {
+            "Triggered": {
+              "condition": {
+                "when": "Attacks",
+                "subject": "This",
+                "per": "Object",
+                "attackers": "Any"
+              },
+              "program": [{"effect": "GainLife", "amount": 1}]
+            }
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Until end of turn, creatures you control get +2/+2 and gain menace and \"Whenever this creature attacks, you gain 1 life.\" (A creature with menace can't be blocked except by two or more creatures.)"
   },
   {
     "key": "sos.rubble_rouser",
@@ -5999,6 +6601,58 @@
     "text_box": "Ward—Pay 2 life.\nThis creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)"
   },
   {
+    "key": "sos.strixhaven_skycoach",
+    "scryfall_id": "87741fbb-b426-4f83-a358-587b0907f081",
+    "name": "Strixhaven Skycoach",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{0}"},
+              "if_paid": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"supertype": "basic", "card_type": "Land"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Hand"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 2, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nWhen this Vehicle enters, you may search your library for a basic land card, reveal it, put it into your hand, then shuffle.\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)"
+  },
+  {
     "key": "sos.studious_first_year",
     "scryfall_id": "24f888dd-785c-4089-a89c-03f9080130ed",
     "name": "Studious First-Year",
@@ -6234,6 +6888,33 @@
       }
     },
     "text_box": "Landfall — Whenever a land you control enters, Tam becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)"
+  },
+  {
+    "key": "sos.teachers_pest",
+    "scryfall_id": "eaa358ac-761d-4507-aa15-3d4684027207",
+    "name": "Teacher's Pest",
+    "mana_cost": "{B}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Skeleton", "Pest"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "zone": "Graveyard",
+        "mana_cost": "{B}{G}",
+        "effects": [{"effect": "Move", "what": "This", "to": "Battlefield", "tapped": true}]
+      }
+    ],
+    "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nWhenever this creature attacks, you gain 1 life.\n{B}{G}: Return this card from your graveyard to the battlefield tapped."
   },
   {
     "key": "sos.tenured_concocter",
@@ -6918,6 +7599,35 @@
       }
     ],
     "text_box": "This spell costs {2} less to cast if one or more cards left your graveyard this turn.\nWilt in the Heat deals 5 damage to target creature. If that creature would die this turn, exile it instead."
+  },
+  {
+    "key": "sos.wisdom_of_ages",
+    "scryfall_id": "b227ef04-33e4-44e8-a357-0ea3dfe5d49b",
+    "name": "Wisdom of Ages",
+    "mana_cost": "{4}{U}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Graveyard"],
+            "whose": {"owned_by": "You"},
+            "card_types_any": ["Instant", "Sorcery"]
+          }
+        },
+        "to": "Hand"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {"MaxHandSize": "Unlimited"},
+        "duration": "Indefinite"
+      },
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "text_box": "Return all instant and sorcery cards from your graveyard to your hand. You have no maximum hand size for the rest of the game.\nExile Wisdom of Ages."
   },
   {
     "key": "sos.witherbloom_charm",
