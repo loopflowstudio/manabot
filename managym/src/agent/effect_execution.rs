@@ -140,6 +140,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "chosen resolution value",
     "chosen to proliferate",
     "counters removed this way",
+    "countered this way",
     "entering Aura",
     "legal attachment",
     "life bid passes",
