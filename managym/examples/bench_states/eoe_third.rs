@@ -164,7 +164,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
     }
     let chaplain = recipe.state == "eoe-chaplain-counters";
     for p in game.state.permanents.iter_mut().flatten() {
-        p.summoning_sick = false;
+        p.without_continuous_control = false;
         if chaplain && p.controller == PlayerId(0) {
             p.change_counters(CounterKind::PlusOnePlusOne, 1);
         }
