@@ -4577,6 +4577,19 @@
     "text_box": "Flash\nFlying\nThis creature enters with a -1/-1 counter on it.\n{1}{U}, Remove a counter from this creature: Counter target noncreature spell. Its controller draws a card."
   },
   {
+    "key": "ecl.glen_elendras_answer",
+    "scryfall_id": "8375ad0c-5d8d-47f6-bd04-ffd59fa9c0be",
+    "name": "Glen Elendra's Answer",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "Counter", "what": {"select": "Stack", "controller": "Opponent"}},
+      {"effect": "CreateToken", "token": "token.faerie_1_1_ub_flying", "count": "CounteredThisWay"}
+    ],
+    "statics": ["CantBeCountered"],
+    "text_box": "This spell can't be countered.\nCounter all spells your opponents control and all abilities your opponents control. Create a 1/1 blue and black Faerie creature token with flying for each spell and ability countered this way."
+  },
+  {
     "key": "ecl.glister_bairn",
     "scryfall_id": "dcccdd98-a1ba-41f4-a9ae-84d263da0af9",
     "name": "Glister Bairn",
@@ -5615,6 +5628,32 @@
       }
     ],
     "text_box": "First strike, lifelink\nWhenever this creature attacks, you may put a creature card with mana value X or less from your hand onto the battlefield tapped and attacking, where X is the number of attacking creatures you control."
+  },
+  {
+    "key": "ecl.kirol_attentive_first_year",
+    "scryfall_id": "a77c3a75-4880-4b86-ab1e-92f045abc484",
+    "name": "Kirol, Attentive First-Year",
+    "mana_cost": "{1}{R/W}{R/W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Cleric"],
+    "power": 3,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"Tap": [{"predicate": {"card_type": "Creature"}, "count": 2}, "Printed"]}],
+        "mana_cost": "{0}",
+        "restrictions": {"once_each_turn": true},
+        "effects": [
+          {
+            "effect": "CopySpell",
+            "what": {"select": "Target", "abilities": {"controller": "You", "kind": "Triggered"}},
+            "targets": "MayChooseNew"
+          }
+        ]
+      }
+    ],
+    "text_box": "Tap two untapped creatures you control: Copy target triggered ability you control. You may choose new targets for the copy. Activate only once each turn."
   },
   {
     "key": "ecl.kithkeeper",
@@ -8507,6 +8546,50 @@
       }
     ],
     "text_box": "When this creature enters, you may blight 2. If you do, create two 1/1 black and red Goblin creature tokens. (To blight 2, put two -1/-1 counters on a creature you control.)"
+  },
+  {
+    "key": "ecl.spinerock_tyrant",
+    "scryfall_id": "10808193-6ddc-4d53-a3fa-32d7ba80a04f",
+    "name": "Spinerock Tyrant",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["flying", "wither"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+            "targets": "Single"
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{0}"},
+              "if_paid": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Triggering",
+                  "modification": {"AddKeywords": ["wither"]},
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "CopySpell",
+                  "what": "Triggering",
+                  "exceptions": [{"AddKeywords": ["wither"]}],
+                  "targets": "MayChooseNew"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWither (This deals damage to creatures in the form of -1/-1 counters.)\nWhenever you cast an instant or sorcery spell with a single target, you may copy it. If you do, those spells gain wither. You may choose new targets for the copy."
   },
   {
     "key": "ecl.spiral_into_solitude",

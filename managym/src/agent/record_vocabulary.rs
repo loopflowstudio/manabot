@@ -950,6 +950,14 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &Condition::DuringMainPhase);
     register_rules(out, &ObjectSelector::NextSpellYouCast);
     register_rules(out, &ObjectSelector::TriggeringSpellTargets);
+    register_rules(
+        out,
+        &ObjectSelector::Stack {
+            controller: Actor::Opponent,
+        },
+    );
+    register_rules(out, &EffectValue::CounteredThisWay);
+    register_rules(out, &crate::state::ability::SpellTargetFilter::Single);
     register_rules(out, &TriggerCondition::YouCycleThis);
     register_rules(
         out,

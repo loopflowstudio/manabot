@@ -587,6 +587,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             };
             let spell = match targets {
                 SpellTargetFilter::Any => spell,
+                SpellTargetFilter::Single => format!("{spell} with a single target"),
                 SpellTargetFilter::Matches { quantifier, player, permanent } => {
                     let only = match quantifier {
                         SpellTargetQuantifier::Any => "",
@@ -2126,6 +2127,11 @@ fn describe_selector(
         }
         ObjectSelector::Triggering => format!("that {}", triggering.noun),
         ObjectSelector::TriggeringSpellTargets => "the creatures it targeted".into(),
+        ObjectSelector::Stack { controller } => match controller {
+            Actor::You => "all spells and abilities you control".into(),
+            Actor::Opponent => "all spells and abilities your opponents control".into(),
+            _ => "all spells and abilities".into(),
+        },
         ObjectSelector::Attached => "the permanent this is attached to".into(),
         ObjectSelector::AttachedTo(of) => format!(
             "the permanents attached to {}",
@@ -2608,6 +2614,9 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         }
         EffectValue::CardsDrawnThisWay => "the number of cards drawn this way".into(),
         EffectValue::CountersRemovedThisWay => "the number of counters removed this way".into(),
+        EffectValue::CounteredThisWay => {
+            "the number of spells and abilities countered this way".into()
+        }
         EffectValue::ExcessDamage => "the excess damage dealt this way".into(),
         EffectValue::TriggeringAmount if triggering.amount > 0 => {
             format!("that many ({})", triggering.amount)

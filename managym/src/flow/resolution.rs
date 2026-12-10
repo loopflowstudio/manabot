@@ -854,6 +854,7 @@ impl ValueEnv for GameValueEnv<'_> {
             EffectValue::LifeLostThisWay => frame.life_lost,
             EffectValue::CardsDrawnThisWay => frame.cards_drawn,
             EffectValue::CountersRemovedThisWay => frame.counters_removed,
+            EffectValue::CounteredThisWay => frame.countered,
             EffectValue::StationAmount => frame
                 .spent
                 .contributed(How::Tapped, Toward::Station)
@@ -1410,12 +1411,12 @@ impl Game {
 
     /// Counter an activated or triggered ability: it is removed from the
     /// stack and does nothing (CR 701.6b).
-    pub(crate) fn counter_ability(&mut self, id: PublicId, by: Option<ObjectId>) {
+    pub(crate) fn counter_ability(&mut self, id: PublicId, by: Option<ObjectId>) -> bool {
         if !self.counters_can_happen() {
-            return;
+            return false;
         }
         let Some(ability) = self.remove_stack_ability(id) else {
-            return;
+            return false;
         };
         self.emit(GameEvent::AbilityCountered {
             ability: id,
@@ -1423,6 +1424,7 @@ impl Game {
             controller: ability.controller(),
             by,
         });
+        true
     }
 
     /// Counter each counterable spell (CR 701.6a). Remember which spells this
@@ -2087,6 +2089,9 @@ impl Game {
     fn select_stack_targets(&self, what: &ObjectSelector, frame: &EffectFrame) -> Vec<Target> {
         let on_stack = |t: &Target| matches!(t, Target::StackSpell(_) | Target::StackAbility(_));
         let mut targets: Vec<Target> = match (what, frame.slots(what)) {
+            (ObjectSelector::Stack { controller }, _) => self
+                .stack_controlled_by(*controller, frame.controller)
+                .collect(),
             (ObjectSelector::Triggering, _) => frame.context.into_iter().collect(),
             (_, Some(slots)) => slots.map(|slot| slot.target).collect(),
             (_, None) => self
@@ -2098,6 +2103,20 @@ impl Game {
         };
         targets.retain(on_stack);
         targets
+    }
+
+    /// Spells and abilities on the stack that `who` controls, from `you`'s
+    /// point of view, bottom first.
+    fn stack_controlled_by(
+        &self,
+        who: crate::state::ability::Actor,
+        you: PlayerId,
+    ) -> impl Iterator<Item = Target> + '_ {
+        self.state
+            .stack_objects
+            .iter()
+            .filter(move |stacked| who.includes(you, stacked.controller()))
+            .map(StackObject::as_target)
     }
 
     /// The one spell or ability `what` names on the stack; several select nothing.
@@ -4287,9 +4306,12 @@ impl Game {
             Effect::Counter { what, exile_if } => {
                 let by = frame.source();
                 let mut spells = Vec::new();
+                frame.countered = 0;
                 for target in self.select_stack_targets(what, frame) {
                     match target {
-                        Target::StackAbility(ability) => self.counter_ability(ability, by),
+                        Target::StackAbility(ability) => {
+                            frame.countered += i32::from(self.counter_ability(ability, by));
+                        }
                         Target::StackSpell(object) => spells.push(object),
                         _ => {}
                     }
@@ -5672,6 +5694,13 @@ impl Game {
                     .collect(),
                 _ => Vec::new(),
             },
+            ObjectSelector::Stack { controller } => self
+                .stack_controlled_by(*controller, frame.controller)
+                .filter_map(|target| match target {
+                    Target::StackSpell(spell) => Some(spell),
+                    _ => None,
+                })
+                .collect(),
             ObjectSelector::OutsideGame => self.outside_game_candidates(
                 frame.controller,
                 &CardPredicate::default(),

@@ -4081,6 +4081,7 @@ impl Game {
                     )
                     && match filter {
                         SpellTargetFilter::Any => true,
+                        SpellTargetFilter::Single => targets.len() == 1,
                         SpellTargetFilter::Matches {
                             quantifier,
                             player,

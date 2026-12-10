@@ -2118,6 +2118,9 @@ fn project_frame(
     if effect.counters_removed != 0 {
         out.field("counters removed this way", &effect.counters_removed);
     }
+    if effect.countered != 0 {
+        out.field("countered this way", &effect.countered);
+    }
     let source_definition = effect
         .source()
         .and_then(|object| game.observed_source_definition(object));

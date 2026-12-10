@@ -7,9 +7,9 @@ use crate::support::{
         pin_library_top, pin_top, plant_in_graveyard, set_counters, until_end_of_turn, Scenario,
     },
     inspect::{
-        assert_choice_contract, can_activate, can_cast, card_of, counters_of, has_action, library,
-        library_card, library_top, mode_labels, now, object_public_id, offer_labels, offered_cards,
-        offered_targets, tap_pays_choice, tapped, top_spell, zone_of,
+        assert_choice_contract, can_activate, can_cast, card_of, counters_of, hand, has_action,
+        library, library_card, library_top, mode_labels, now, object_public_id, offer_labels,
+        offered_cards, offered_targets, tap_pays_choice, tapped, top_spell, zone_of,
     },
     play::{
         activate, activate_card, attack_with, attack_with_group, bolt, cast_card, cast_owned,
@@ -9460,4 +9460,91 @@ fn dream_harvest_exiles_to_total_mana_value_five_and_casts_free() {
     s.set_player_mana_pool(0, "");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&s, top[0]) || can_cast(&s, top[1]));
+}
+
+/// Glen Elendra's Answer counters the opponent's spells and abilities, not an
+/// uncounterable one, and makes a Faerie for each actually countered.
+#[test]
+fn glen_elendras_answer_counts_only_what_it_counters() {
+    let mut s = five_color_setup(&[
+        "Glen Elendra's Answer",
+        "Lightning Bolt",
+        "Arcanis the Omnipotent",
+    ]);
+    let pinger = s.force_permanent_on_battlefield(0, "Arcanis the Omnipotent");
+    clear_summoning_sickness(&mut s, pinger);
+    let theirs = force_new_card_in_hand(&mut s, 0, "Glen Elendra's Answer");
+    cast_card(&mut s, theirs);
+    pay_rest(&mut s);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    activate(&mut s, pinger, 0);
+    assert_eq!(s.game().state.stack_objects.len(), 3);
+
+    let answer = force_new_card_in_hand(&mut s, 1, "Glen Elendra's Answer");
+    s.pass_priority();
+    cast_card(&mut s, answer);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "their Answer can't be countered"
+    );
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    let faeries = s
+        .game()
+        .state
+        .permanents
+        .iter()
+        .flatten()
+        .filter(|permanent| permanent.controller == PlayerId(1))
+        .count();
+    assert_eq!(faeries, 2);
+    let cards = hand(&s, 0).len();
+    resolve_everything(&mut s);
+    assert_eq!(s.game().state.players[1].life, 20);
+    assert_eq!(hand(&s, 0).len(), cards);
+}
+
+/// Spinerock Tyrant copies a single-target instant, and both the original and
+/// the copy gain wither.
+#[test]
+fn spinerock_tyrant_copy_and_original_both_gain_wither() {
+    let mut s = five_color_setup(&["Spinerock Tyrant", "Lightning Bolt"]);
+    let mine = s.force_permanent_on_battlefield(0, "Spinerock Tyrant");
+    let theirs = s.force_permanent_on_battlefield(1, "Spinerock Tyrant");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(mine)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert!(
+        s.choose_target(Target::Permanent(theirs)),
+        "{:?}",
+        s.action_space()
+    );
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, mine, CounterKind::MinusOneMinusOne), 3);
+    assert_eq!(counters_of(&s, theirs, CounterKind::MinusOneMinusOne), 3);
+}
+
+/// Kirol copies its controller's triggered ability, once each turn.
+#[test]
+fn kirol_copies_a_triggered_ability_once_each_turn() {
+    let mut s = five_color_setup(&["Kirol, Attentive First-Year", "Wall of Omens", "Gray Ogre"]);
+    let kirol = s.force_permanent_on_battlefield(0, "Kirol, Attentive First-Year");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let visionary = force_new_card_in_hand(&mut s, 0, "Wall of Omens");
+    cast_card(&mut s, visionary);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    let cards = hand(&s, 0).len();
+    activate(&mut s, kirol, 0);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), cards + 2);
+    assert!(!can_activate(&s, kirol));
 }

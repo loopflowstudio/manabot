@@ -1380,6 +1380,9 @@ impl AttackedKind {
 )]
 pub enum SpellTargetFilter {
     Any,
+    /// Exactly one object, player or zone became a target, counting each
+    /// time one did (CR 115.9a).
+    Single,
     Matches {
         quantifier: SpellTargetQuantifier,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -2798,6 +2801,9 @@ pub enum EffectValue {
     /// Counters actually removed by this scope's `RemoveCounters`
     /// instructions (Garnet: "for each lore counter removed this way").
     CountersRemovedThisWay,
+    /// Spells and abilities actually countered by this scope's latest
+    /// `Counter` instruction (CR 701.6a, b).
+    CounteredThisWay,
     /// Matching casts by the controller strictly before the triggering spell.
     SpellsCastBeforeTriggering(Box<CardPredicate>),
     /// The amount the tapped creature contributes to station, with applicable statics.
@@ -3397,6 +3403,10 @@ pub enum ObjectSelector {
     /// The permanents the triggering spell targeted ("those creatures"),
     /// from its last known targets once it has left the stack (CR 608.2h).
     TriggeringSpellTargets,
+    /// Every spell and ability on the stack that `controller` controls
+    /// (CR 405.1). Only spells are card objects; `Counter` also reaches the
+    /// abilities.
+    Stack { controller: Actor },
     /// Objects captured when a delayed trigger was created, still in the same
     /// incarnation; separate from the object supplied by its triggering event.
     Remembered,
@@ -3771,6 +3781,7 @@ impl ObjectSelector {
             | Self::AllTargets
             | Self::Triggering
             | Self::TriggeringSpellTargets
+            | Self::Stack { .. }
             | Self::Attached
             | Self::CreatedThisWay
             | Self::Amassed
@@ -6019,6 +6030,7 @@ impl ObjectSelector {
                 Needs::FRAME.union(exclusion(except)).union(clause.needs())
             }
             Self::ExiledWithSource => Needs::FRAME.union(Needs::SOURCE),
+            Self::Stack { .. } => Needs::FRAME,
             Self::Target(_)
             | Self::ClauseTarget(_)
             | Self::Targets
@@ -6093,6 +6105,7 @@ impl ObjectSelector {
             | Self::Zone(_)
             | Self::OutsideGame
             | Self::NextSpellYouCast
+            | Self::Stack { .. }
             | Self::Affected => false,
         }
     }
@@ -8319,6 +8332,7 @@ impl EffectValue {
             | Self::LifeLostThisWay
             | Self::CardsDrawnThisWay
             | Self::CountersRemovedThisWay
+            | Self::CounteredThisWay
             | Self::TargetDivision
             | Self::GraveyardsAtLeast { .. }
             | Self::DistinctPermanentNames(_)
@@ -8359,6 +8373,7 @@ impl EffectValue {
             | Self::LifeLostThisWay
             | Self::CardsDrawnThisWay
             | Self::CountersRemovedThisWay
+            | Self::CounteredThisWay
             | Self::StationAmount => Needs::FRAME,
             Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => Needs::SOURCE,
         }

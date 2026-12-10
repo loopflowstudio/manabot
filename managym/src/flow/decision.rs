@@ -392,6 +392,9 @@ pub struct EffectFrame {
     /// instructions; a child scope starts its own count.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub counters_removed: i32,
+    /// Spells and abilities the scope's latest `Counter` actually countered.
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub countered: i32,
     /// Inside a draw or connive replacement's instructions: the replacements
     /// already applied to the event they replace, which never apply to the
     /// events those instructions make (CR 614.5).
@@ -596,6 +599,7 @@ impl EffectFrame {
             life_lost: 0,
             cards_drawn: 0,
             counters_removed: 0,
+            countered: 0,
             applied_replacements: None,
             chosen_value: None,
             accepting: [false; 2],
@@ -2687,6 +2691,7 @@ impl Game {
                     {
                         let object_id = departed.id();
                         self.emit(GameEvent::SpellCountered { object_id, by });
+                        frame.countered += 1;
                         if *to == ZoneType::Exile && exiled.contains(&object_id) {
                             frame.moved.extend(result.arrivals());
                         }
@@ -4300,7 +4305,7 @@ impl Game {
                         suspended.frame.batch = Some(batch);
                     }
                     Some(Target::StackAbility(id)) => {
-                        self.counter_ability(id, suspended.frame.source())
+                        self.counter_ability(id, suspended.frame.source());
                     }
                     _ => {}
                 }
