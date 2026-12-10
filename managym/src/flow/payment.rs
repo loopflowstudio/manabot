@@ -7,7 +7,10 @@
 // `Game::cost_components` and its arms here.
 
 use super::history_reads::PlayerHistoryFact;
-use std::{borrow::Borrow, collections::BTreeMap};
+use std::{
+    borrow::{Borrow, Cow},
+    collections::BTreeMap,
+};
 
 use crate::{
     agent::action::{Action, AgentError},
@@ -1202,7 +1205,7 @@ impl Game {
         predicate: &CardPredicate,
         count: u8,
         receipt: &PaymentReceipt,
-    ) -> Vec<&'static str> {
+    ) -> Cow<'static, [&'static str]> {
         let mut every_type = 0usize;
         let mut listed: BTreeMap<&str, usize> = BTreeMap::new();
         for object in self
@@ -1222,6 +1225,10 @@ impl Game {
             };
             if all {
                 every_type += 1;
+                // Every type is payable: the menu is the whole vocabulary.
+                if every_type >= usize::from(count) {
+                    return Cow::Borrowed(creature_type_names());
+                }
             } else {
                 for name in subtypes.iter().filter_map(|name| canonical_subtype(name)) {
                     *listed.entry(name).or_default() += 1;
@@ -1238,7 +1245,7 @@ impl Game {
     /// The payable types of the pending "choose a creature type and behold"
     /// cost and the span of them on offer. Types are grouped as card names
     /// are, so one prompt never exceeds `NAME_BRANCHING` options.
-    fn behold_type_scope(&self) -> Option<(Vec<&'static str>, NameScope)> {
+    fn behold_type_scope(&self) -> Option<(Cow<'static, [&'static str]>, NameScope)> {
         let (player, payment, component) = self.paying()?;
         let CostComponent::BeholdChosenType {
             predicate,

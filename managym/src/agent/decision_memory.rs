@@ -988,8 +988,8 @@ pub(crate) fn capture(
             {
                 // A creature type chosen to behold is remembered as entry
                 // values are; a group of types is not a game choice.
-                None if game.behold_type_option(*mode).is_some() => {
-                    let Some(BeholdTypeOption::Type(name)) = game.behold_type_option(*mode) else {
+                None if let Some(option) = game.behold_type_option(*mode) => {
+                    let BeholdTypeOption::Type(name) = option else {
                         return None;
                     };
                     choice.mode = creature_type_names()
