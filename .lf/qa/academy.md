@@ -55,3 +55,10 @@
 
 - Run `uv run python -m pytest tests/academy/test_policy_runtime.py -k 'test_observe_policies_delivers_recent_events_to_waiting_seat'`. Watch's waiting policy must get opponent draws with zone and controller intact but no card slot.
 - To check recovery, serve two in-process factories with `managym.academy.launch.serve(policies=…, discover=False)` and log each seat's `view.observation.recent_events`. Step a Watch game, restart on the same traces directory, then reopen the game and compare the re-observed rows seat by seat.
+
+## MTG Arena logs in Watch
+
+- Fixtures live in `tests/fixtures/arena_logs/` (`client.log` with two games and no card table, gzipped 17Lands game with `cards.json` two levels up, Duke–Steuer pro log with its table in `pro_games/`).
+- Build with `ACADEMY_STATIC_BUILD=1 npm --prefix academy/ui run build`, then serve via `ACADEMY_FRONTEND_BUILD=$PWD/academy/ui/build uv run managym academy replay <log> [--game N] --no-open --port <unused> --traces-dir .runs/<dir>` and wait for `ACADEMY_PLAY_READY`. Multi-game logs without `--game` exit 2 with a game table.
+- Recording IDs hash the log plus used card rows and reuse stored IDs as is; after projection changes, import into a fresh `--traces-dir`.
+- History picker: `/games` → "Open a recorded game file" (`#game-file`, optional `#arena-card-table`, API `POST /api/watch/import/arena-log`). Verify the viewer's own hand ribbon shows names and History colours the viewer's seat blue without labeling log moves "auto".

@@ -13,7 +13,6 @@ from functools import cache
 import json
 import os
 from pathlib import Path
-import re
 import tempfile
 from threading import Lock
 import time
@@ -21,7 +20,11 @@ from typing import Literal, TypedDict
 from urllib.request import Request, urlopen
 
 import managym
-from managym.academy.card_faces import NameRequest, definitions_by_label, name_match
+from managym.academy.card_faces import (
+    NameRequest,
+    art_slug,
+    card_matches,
+)
 
 
 class ArtCredit(TypedDict):
@@ -37,21 +40,11 @@ RETRY_SECONDS = 600
 REQUEST_SPACING_SECONDS = 0.1  # Scryfall asks for 50-100 ms between requests.
 
 
-def art_slug(name: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
-
-
-@cache
-def names_by_slug() -> dict[str, str]:
-    """The printed name each art slug stands for, retired token names included."""
-    return {art_slug(name): name for name in reversed(definitions_by_label())}
-
-
-def printing(slug: str, request: NameRequest) -> str | None:
-    """The Scryfall printing `slug` shows for this kind of request, if one."""
-    name = names_by_slug().get(slug)
-    match = name_match(name, request) if name is not None else None
-    return match.printing if match is not None else None
+def printing(
+    slug: str, request: NameRequest, catalog: Path | None = None
+) -> str | None:
+    match = card_matches([slug], request, catalog, by_slug=True).get(slug)
+    return match.printing if match else None
 
 
 def _ssl_context() -> object:
@@ -97,9 +90,16 @@ class CardArt:
         self.failed: dict[Path, float] = {}
 
     def image(
-        self, slug: str, kind: Literal["art", "full"], request: NameRequest = "object"
+        self,
+        slug: str,
+        kind: Literal["art", "full"],
+        request: NameRequest = "object",
+        *,
+        catalog: Path | None = None,
     ) -> Path | None:
-        identity = printing(slug, request)
+        if not self.enabled:
+            return None
+        identity = printing(slug, request, catalog)
         if identity is None:
             return None
         size = "art_crop" if kind == "art" else "normal"
@@ -113,7 +113,11 @@ class CardArt:
         return self._cached(self.directory / "back-back.jpg", CARD_BACK)
 
     def credits(
-        self, names: list[str], request: NameRequest = "object"
+        self,
+        names: list[str],
+        request: NameRequest = "object",
+        *,
+        catalog: Path | None = None,
     ) -> dict[str, ArtCredit]:
         """Credits already cached for these names, matched as `image` matches
         them so a credit names only art that was shown; never a cache-wide
@@ -121,10 +125,14 @@ class CardArt:
         result: dict[str, ArtCredit] = {}
         if not self.enabled:
             return result
-        for name in names:
-            identity = printing(art_slug(name), request)
-            path = self.directory / f"{identity}.json"
-            if identity is None or not path.is_file():
+        slugs = {name: art_slug(name) for name in names}
+        matches = card_matches(slugs.values(), request, catalog, by_slug=True)
+        for name, slug in slugs.items():
+            match = matches.get(slug)
+            if match is None or match.printing is None:
+                continue
+            path = self.directory / f"{match.printing}.json"
+            if not path.is_file():
                 continue
             body = json.loads(path.read_text())
             if all(isinstance(body.get(key), str) for key in ArtCredit.__annotations__):

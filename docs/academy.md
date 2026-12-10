@@ -236,17 +236,15 @@ shows ordinary setup; run the command again to create a new launch.
 ```bash
 uv run --no-project managym academy replay games.jsonl
 uv run --no-project managym academy replay .runs/demo/games --game 3
+uv run --no-project managym academy replay Player.log --game 0
+uv run --no-project managym academy replay duke-steuer-g5.log --cards cards.json
 uv run --no-project managym academy replay <recording-id>
 ```
 
-The first command opens a file of recorded games; the second opens one game
-from a directory of them, here a training run's; the third reopens a game
-already in **History** (`/games`), by the id shown there. All land in **Replay**, ready to
-step from the first recorded choice or resume a saved position
-([replay controls](#inspect-a-replay)). The heading says which kind of game
-it is: **Training game**, one the training loop itself
-played, **Evaluation game**, one played afterwards to measure policies, or
-**Recorded game** for a record that says neither.
+Pass a game file, a training run's games directory, or the recording id shown
+in **History**. **Replay** opens at the first position or resumes a saved one.
+The heading identifies the source as **Training game**, **Evaluation game** or
+**MTG Arena log**. Other imports use **Recorded game**. [Replay controls](#inspect-a-replay)
 
 Games managym recorded with forced-decision skipping enabled open with only
 `managym` installed. That includes your own loop's
@@ -294,16 +292,16 @@ finished.
 
 Any recording id in this `traces_dir` opens in any browser that can reach the
 server, finished or unfinished, with no credential. Opened game files are saved
-in `traces_dir` and open at `/replay?trace=<id>`. A file holds the deal seed
-and so both players' hidden cards; share it as you would share both hands. The
-viewer still shows each seat only what it could see, and the file's run labels
-and build identities stay on the server.
+in `traces_dir` and open at `/replay?trace=<id>`. A managym game record
+holds the deal seed and so both players' hidden cards. Share it as you would
+share both hands. The viewer still shows each seat only what it could see,
+and the file's run labels and build identities stay on the server.
 
-`.json`, `.jsonl` and gzipped files are accepted, and a directory stands for
-the games in all its files. `--game` takes either the game's zero-based
-position (the order **Recorded game** lists in the browser) or the first
-characters of its digest. A position takes precedence when both fit. A file
-with one game needs no `--game`. Leave it off to see what is there:
+Replay accepts `.json`, `.jsonl`, `.log` and gzipped files. For a directory,
+it reads the `*.jsonl` files in filename order. `--game` takes either the game's
+zero-based position (the order **Recorded game** lists in the browser) or the
+first characters of its digest. A position takes precedence when both fit. A
+file with one game needs no `--game`. Leave it off to see what is there:
 
 ```text
 ACADEMY_PLAY_ERROR {"code": "replay.ambiguous", "message": ".runs/demo/games holds 40 games; select one by index or digest."}
@@ -325,6 +323,11 @@ names the managym version, card digest, and engine digest that recorded it and
 the ones running, so you know which build opens it. A record whose two players
 had different decklist disclosure, or that was played without skipping forced
 decisions, is refused with the reason.
+
+For MTG Arena logs, Replay shows the positions the log recorded. It can show
+cards outside the engine's catalog. The CLI looks for `cards.json` beside the
+log and in its parent directories. Use `--cards` to select another table.
+[Supported logs, card tables and recorded views](arena-export.md#watching-arena-logs-in-academy)
 
 Files written by earlier releases still open: an evaluation's command trace
 (`traces/<cell-id>.commands.jsonl.gz`), an exported training game, and a
@@ -378,10 +381,12 @@ with serve(port=0) as academy:
   that provider discover a run root. Sources belong to this server; no environment
   variables are rewritten. Each installed provider also discovers its ambient
   configuration once at server start, even when explicit sources are supplied.
-- `academy.replay(source, game=None)` takes a `Path` to a game file or a
-  directory of them with the same `game` selection as the command line, or a
-  recording id as `str`. An integer `game` selects only a position; strings
-  can also select a digest prefix.
+- `academy.replay(source, game=None, cards=None)` takes a `Path` to a game
+  file, an MTG Arena `.log`/`.log.gz`, or a directory of game files with the
+  same `game` selection as the command line, or a recording id as `str`. Pass
+  `cards` as a `Path` to a `cards.json` table when opening an Arena log that
+  needs one outside automatic discovery. An integer `game` selects only a
+  position; strings can also select a digest prefix.
 - `launch.read_games(path)` lists the games of a file or directory as
   `RecordedGame` values (`index`, `seed`, `stream`, `players`,
   `decisions`, `ended`, `digest`), for choosing one in code.
@@ -1525,10 +1530,13 @@ itself contains no card images, and deleting the cache directory is safe.
 
 A recording opens on the same board as live play, read-only. Open **History**
 (`/games`), choose a game, and press **Replay** (`/replay?trace=<id>`). Human
-games (finished or unfinished), watched bot games, and imported training or
-evaluation games all use these controls. At the end of a game you played,
-**Review this game** on the result card opens it from the first position. Bare
-`/replay` redirects to `/games`.
+games (finished or unfinished), watched bot games, imported training or
+evaluation games, and MTG Arena logs all use these controls. Expand **Open a
+recorded game file** in **History** to open a `.json`, `.jsonl`, `.log`, or
+`.gz` file. For an Arena log, select `cards.json` when needed and click
+**Open Arena log**. At the end of a game you played, **Review this game** on the
+result card opens it from the first position. Bare `/replay` redirects to
+`/games`.
 
 Every game you start is recorded as you play. **History** (`/games`) lists
 every game in `traces_dir`, newest first, with search, **Open a recorded game
@@ -1615,7 +1623,10 @@ policy inputs.
 **Show both hands** starts checked in Watch and imported games unless
 `view=acting` or a saved preference turns it off. Unchecking it switches to the
 acting view, showing only what the acting seat could see — with the other
-seat's hidden cards drawn as backs and any rules-revealed cards face-up. Older
+seat's hidden cards drawn as backs and any rules-revealed cards face-up. A
+single-viewer MTG Arena log stays oriented to the seat that recorded it and
+hides **Show both hands**; a broadcast Arena log with both hands defaults to
+Seat 1 at the bottom and shows the toggle. Older
 Watch recordings saved before final opponent hands were captured fall back to
 the acting view at the last position and hide the checkbox there. For a game
 you played, **Show both hands** appears only once the game finishes
@@ -2264,7 +2275,7 @@ and a message, and exits with status 2. From Python the same `code` and
 | `replay.missing` | No such trace file, and no recording with that id in this traces directory. Check the path (use `pathlib.Path` for files in Python), or pass the `--traces-dir` the game was recorded in. |
 | Resume refuses because a policy cannot be loaded | The opponent policy is missing or not registered on this server (for example, restarted without `--policy`). The game stays unfinished in **History**; restart with the policy and click **Resume**, or open **Replay** to inspect what was played. |
 | Resume refuses with `no longer plays as recorded at step N` | This engine build contradicts the stored moves. The game is marked `record_diverged` (no winner invented) and stays openable in **Replay**. |
-| `replay.unreadable` | The file is not a game file: not JSON, JSONL or gzip of either, or it holds no game records. Use a run's `games/` directory or one of its files, not a metrics or summary file. |
+| `replay.unreadable` | The file is not a game file: not JSON, JSONL, an MTG Arena `.log`, or gzip of one, or it holds no game records or MTG Arena game states. Use a run's `games/` directory, a recorded game file, or an Arena log, not a metrics or summary file. |
 | `replay.ambiguous` | The file or directory holds several games and none was selected. Select one by index or digest: `--game` in the CLI, or `game=` in Python. |
 | `replay.game_unknown` | The selection is past the end of the file, or matches no digest or more than one. A recording id already names one game; omit `--game` (Python `game=`) when opening it. Selection applies only within a file or directory. |
 | `replay.needs_manabot` | The file is an evaluation command trace or an exported training game from an earlier release, which manabot verifies. Install it at the same version: `uv pip install --python .venv/bin/python --only-binary :all: --torch-backend cpu manabot`. Games recorded by managym need no manabot. |
@@ -2566,7 +2577,7 @@ an older binary can still open the file.
 
 Fresh databases create `attempts`, `attempt_players` (both seats: public
 `player_id`, `kind` human/bot, name, deck, `version` = exact checkpoint digest
-for bots; the human seat is recorded as `"You"`, `human:local`), `analyses`,
+for bots; your Play seat is recorded as `"You"`, `human:local`), `analyses`,
 and `analysed_decisions`. `deal_seed` is hexadecimal text to keep all 64 bits.
 The file holds private seeds and canonical Commands: keep it private and query
 it with `sqlite3 -readonly`, never a public endpoint.
@@ -2575,6 +2586,9 @@ it with `sqlite3 -readonly`, never a public endpoint.
 `automated_validation`, `bot_evaluation` or `training` (default `unknown`). It
 is operator-supplied, not detection; never run automated proofs against a
 human-labelled server.
+
+Imported Arena logs use the `mtg_arena_log` origin. History shows the recorded
+player names and leaves deck labels blank.
 
 `/games` lists every game in `traces_dir`, newest first, with search and
 filters for pairing (`human-bot`, `bot-bot`), status (In progress, Completed,
