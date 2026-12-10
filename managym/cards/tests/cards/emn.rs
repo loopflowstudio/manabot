@@ -5,6 +5,7 @@ use crate::support::{
     inspect::observed,
     play::{cast, settle, target_opponent},
 };
+use managym::state::card::{SourceQuality, StaticAbility};
 use managym::state::{card::CardType, game_object::Target};
 
 #[test]
@@ -503,7 +504,9 @@ fn harmless_offering_requires_both_targets_to_remain_legal() {
         None,
         PlayerId(1),
         [Affected::Player(PlayerId(1))],
-        Modification::ProtectionFromEverything,
+        Modification::GrantStatic(Box::new(StaticAbility::Protection(
+            SourceQuality::Everything,
+        ))),
         EffectDuration::EndOfTurn,
     );
     settle(&mut protected);

@@ -1011,12 +1011,6 @@ pub enum Condition {
     /// turn": a land-only test uses its type as it entered. Other predicates
     /// read current characteristics or last known information once it leaves.
     PermanentEnteredThisTurn(CardPredicate),
-    /// "if two or more [quality] entered the battlefield under your control
-    /// this turn": counts every matching entry, including ones that have left.
-    PermanentsEnteredThisTurnAtLeast {
-        predicate: CardPredicate,
-        count: u32,
-    },
     /// "if you attacked with a [quality] this turn" (raid with any attacker
     /// for the default predicate). Only declared attackers count (CR 508.4).
     /// Reads the attacker's last known information once it leaves.
@@ -1643,7 +1637,6 @@ impl Condition {
             | Self::HasEnduringStory
             | Self::HasMaxSpeed
             | Self::PermanentEnteredThisTurn(_)
-            | Self::PermanentsEnteredThisTurnAtLeast { .. }
             | Self::AttackedThisTurn(_)
             | Self::AttackedThisCombat(_)
             | Self::AttackingYou(_)
@@ -1724,7 +1717,6 @@ impl Condition {
             Self::ControlsDistinctNamesAtLeast { predicate, .. }
             | Self::CastThisTurn(predicate)
             | Self::PermanentEnteredThisTurn(predicate)
-            | Self::PermanentsEnteredThisTurnAtLeast { predicate, .. }
             | Self::AttackedThisTurn(predicate)
             | Self::AttackedThisCombat(predicate)
             | Self::AttackingYou(predicate)
@@ -2688,8 +2680,6 @@ pub enum PlayerQuantity {
     /// Turns this player has begun, including the current one ("your first,
     /// second, or third turn of the game").
     TurnsTaken,
-    /// Distinct creatures this player declared as attackers this turn (CR 508.1, 508.4).
-    CreaturesAttackedThisTurn,
     /// The player's speed (CR 702.179f): `0` when they have none.
     Speed,
 }

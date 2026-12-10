@@ -209,13 +209,6 @@ pub enum Modification<N = i32> {
     /// matches ("players can't cast spells this turn"). "Can't" beats any
     /// permission to cast (CR 101.2).
     CantCast(Box<crate::predicate::CardPredicate>),
-    /// Rules effect on a player: protection from everything (CR 702.16j).
-    /// Nothing can target them, and all damage to them is prevented.
-    ProtectionFromEverything,
-    /// Rules effect on a player: protection from each of their opponents
-    /// (CR 702.16k). Nothing controlled by an opponent can damage, enchant
-    /// or target them; their own sources and untargeted life loss still can.
-    ProtectionFromOpponents,
     /// The affected player has hexproof.
     Hexproof,
     /// Layer 2 (CR 613.1b): the source's controller (static ability) or
@@ -306,8 +299,6 @@ impl<N> Modification<N> {
             | Self::LifeTotalCantChange
             | Self::CantActivatePowerUp
             | Self::CantCast(_)
-            | Self::ProtectionFromEverything
-            | Self::ProtectionFromOpponents
             | Self::Hexproof
             | Self::Control
             | Self::HasAbilitiesOfSource
@@ -328,25 +319,9 @@ impl<N> Modification<N> {
         }
     }
 
-    /// Whether this rule grants protection to a player.
+    /// Whether this rule grants a player protection (CR 702.16b, 702.16e).
     pub fn is_player_protection(&self) -> bool {
-        matches!(
-            self,
-            Self::ProtectionFromEverything | Self::ProtectionFromOpponents
-        )
-    }
-
-    /// Whether this rule protects the player from the source (CR 702.16j–k).
-    pub fn protects_player_from(
-        &self,
-        player: PlayerId,
-        source_controller: Option<PlayerId>,
-    ) -> bool {
-        match self {
-            Self::ProtectionFromEverything => true,
-            Self::ProtectionFromOpponents => source_controller.is_some_and(|c| c != player),
-            _ => false,
-        }
+        matches!(self, Self::GrantStatic(ability) if matches!(**ability, StaticAbility::Protection(_)))
     }
 
     /// The flat observation name of the rule carried by this record.
@@ -463,8 +438,6 @@ impl<N> Modification<N> {
             Self::PayLifeForMana(color) => Modification::PayLifeForMana(*color),
             Self::SpendAnyManaToCast(spells) => Modification::SpendAnyManaToCast(spells.clone()),
             Self::Hexproof => Modification::Hexproof,
-            Self::ProtectionFromEverything => Modification::ProtectionFromEverything,
-            Self::ProtectionFromOpponents => Modification::ProtectionFromOpponents,
             Self::Control => Modification::Control,
             Self::HasAbilitiesOfSource => Modification::HasAbilitiesOfSource,
             Self::AllCreatureTypes => Modification::AllCreatureTypes,

@@ -10,6 +10,7 @@ use crate::support::{
     },
 };
 use managym::state::ability::Actor;
+use managym::state::card::SourceQuality;
 use managym::{
     agent::action::Action,
     flow::turn::StepKind,
@@ -219,7 +220,9 @@ fn cr_603_2g_prevented_damage_does_not_trigger() {
             player_effect(
                 &mut s,
                 1,
-                Modification::ProtectionFromEverything,
+                Modification::GrantStatic(Box::new(StaticAbility::Protection(
+                    SourceQuality::Everything,
+                ))),
                 EffectDuration::EndOfTurn,
             );
         }

@@ -5,15 +5,20 @@ use crate::support::{
         clear_summoning_sickness, five_color_setup, force_new_card_in_hand, set_counters, Scenario,
     },
     inspect::{card_of, zone_of},
-    play::{attack_with, cast, cast_card, offers_ability, pass_until, settle},
+    play::{
+        attack_with, attack_with_group, cast, cast_card, offers_ability, pass_until, settle,
+        spend_colorless,
+    },
 };
 use managym::state::ability::DamageKind;
+use managym::state::card::{SourceQuality, StaticAbility};
 use managym::{
     agent::{action::Action, action::ActionSpaceKind, observation::Observation},
     flow::turn::StepKind,
     state::{
         effect::{Affected, EffectDuration, Modification},
         game_object::{PlayerId, Target},
+        mana::Color,
         permanent::CounterKind,
         zone::ZoneType,
     },
@@ -480,7 +485,12 @@ fn teferis_protection_competes_with_damage_doubling_after_exiling_itself() {
     let protection = s
         .game()
         .player_effects(PlayerId(0))
-        .find(|effect| effect.modification == Modification::ProtectionFromEverything)
+        .find(|effect| {
+            effect.modification
+                == Modification::GrantStatic(Box::new(StaticAbility::Protection(
+                    SourceQuality::Everything,
+                )))
+        })
         .unwrap();
     assert_eq!(protection.source_object, Some(spell));
 
@@ -882,4 +892,58 @@ fn teferis_protection_ends_a_theft_bound_to_a_phased_source() {
         assert!(!s.game().is_phased_out(ring));
         assert_eq!(permanent(&s, ring).controller, PlayerId(1));
     }
+}
+
+/// A player's protection from a quality stops matching targets, damage and
+/// Auras, and nothing else (CR 702.16b, 702.16c, 702.16e).
+#[test]
+fn a_players_color_protection_stops_only_matching_sources() {
+    let mut s = five_color_setup(&[
+        "Lightning Bolt",
+        "Curse of Hospitality",
+        "Gray Ogre",
+        "Runeclaw Bear",
+    ]);
+    let protect = |s: &mut Scenario, color| {
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(1),
+            [Affected::Player(PlayerId(1))],
+            Modification::GrantStatic(Box::new(StaticAbility::Protection(SourceQuality::Color(
+                color,
+            )))),
+            EffectDuration::EndOfTurn,
+        );
+    };
+
+    // A green Aura quality leaves the red Curse attached; red removes it.
+    let curse = cast(&mut s, "Curse of Hospitality");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    protect(&mut s, Color::Green);
+    let mut shielded = s.clone();
+    protect(&mut shielded, Color::Red);
+    shielded.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert_eq!(zone_of(&shielded, curse), Some(ZoneType::Graveyard));
+
+    // Green protection prevents the green attacker's damage, not the red one's.
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    clear_summoning_sickness(&mut s, ogre);
+    clear_summoning_sickness(&mut s, bear);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[ogre, bear]);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, curse), Some(ZoneType::Battlefield));
+    s.assert_life(1, 18);
+
+    // A red Bolt may target a player protected from green, not from red.
+    protect(&mut s, Color::Red);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Player(PlayerId(0))));
+    assert!(!targets.contains(&Target::Player(PlayerId(1))));
 }

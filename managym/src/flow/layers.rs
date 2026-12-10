@@ -1168,9 +1168,6 @@ impl ReadSet {
                 PlayerQuantity::LifeTotal => self.state.life = true,
                 PlayerQuantity::CardsInGraveyard => self.state.graveyard.any = true,
                 PlayerQuantity::Speed => self.state.speed = true,
-                PlayerQuantity::CreaturesAttackedThisTurn => {
-                    self.state.history.include(HistoryReads::ATTACKS)
-                }
                 // Immutable, rolled over with the turn, or never read by a layer.
                 PlayerQuantity::StartingLife
                 | PlayerQuantity::TurnsTaken
@@ -1256,7 +1253,6 @@ impl ReadSet {
             Condition::SourceTapped => self.state.tapped = true,
             Condition::AttackingYou(predicate) => self.predicate(predicate),
             Condition::PermanentEnteredThisTurn(predicate)
-            | Condition::PermanentsEnteredThisTurnAtLeast { predicate, .. }
             | Condition::AttackedThisTurn(predicate)
             | Condition::AttackedThisCombat(predicate)
             | Condition::CastThisTurn(predicate)
@@ -3189,11 +3185,15 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
     }
 
     fn attacked_creatures(&self, predicate: &CardPredicate) -> usize {
-        let Some(source) = self.source else { return 0 };
         let turn = &self.eval.input.game().state.turn;
         if turn.active_player != self.controller {
             return 0;
         }
+        // Every declared attacker counts, with no source or history read.
+        if predicate.is_default() {
+            return turn.attacks_this_turn.len();
+        }
+        let Some(source) = self.source else { return 0 };
         turn.attacks_this_turn
             .iter()
             .filter(|&&(object, _)| self.eval.matches_history_object(object, predicate, source))

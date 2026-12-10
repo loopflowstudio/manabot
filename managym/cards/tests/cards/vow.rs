@@ -24,6 +24,7 @@ use crate::support::{
 };
 use managym::state::ability::DamageKind;
 use managym::state::ability::Program;
+use managym::state::card::SourceQuality;
 use managym::state::card::{DamageRecipient, DamageSource, DamageTransform};
 use managym::{
     agent::action::{Action, ActionSpaceKind, ActionType},
@@ -7434,7 +7435,9 @@ fn sinners_judgment_falls_off_a_player_with_protection_from_everything() {
     player_effect(
         &mut s,
         1,
-        Modification::ProtectionFromEverything,
+        Modification::GrantStatic(Box::new(StaticAbility::Protection(
+            SourceQuality::Everything,
+        ))),
         EffectDuration::EndOfTurn,
     );
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
@@ -7531,7 +7534,9 @@ fn curse_of_hospitality_falls_off_a_player_with_protection_from_everything() {
     player_effect(
         &mut s,
         1,
-        Modification::ProtectionFromEverything,
+        Modification::GrantStatic(Box::new(StaticAbility::Protection(
+            SourceQuality::Everything,
+        ))),
         EffectDuration::EndOfTurn,
     );
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
@@ -7648,7 +7653,9 @@ fn radiant_restraints_returned_without_an_attachment_chooses_a_player() {
             player_effect(
                 &mut s,
                 0,
-                Modification::ProtectionFromEverything,
+                Modification::GrantStatic(Box::new(StaticAbility::Protection(
+                    SourceQuality::Everything,
+                ))),
                 EffectDuration::EndOfTurn,
             );
         }
@@ -13297,7 +13304,9 @@ fn boarded_window_exiles_after_four_damage_not_life_loss() {
             Case::Prevented => player_effect(
                 &mut s,
                 1,
-                Modification::ProtectionFromEverything,
+                Modification::GrantStatic(Box::new(StaticAbility::Protection(
+                    SourceQuality::Everything,
+                ))),
                 EffectDuration::EndOfTurn,
             ),
             Case::LifeLossOnly => {

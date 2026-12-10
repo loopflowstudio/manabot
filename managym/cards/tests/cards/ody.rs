@@ -1,5 +1,6 @@
 //! Tests for cards filed in `src/ody.rs`, in card order.
 
+use managym::state::card::{SourceQuality, StaticAbility};
 use managym::state::permission::LeaveStack;
 
 use crate::support::{
@@ -141,7 +142,9 @@ fn tarnished_citadel_deals_three_damage_only_with_colored_mana() {
                 None,
                 PlayerId(0),
                 [Affected::Player(PlayerId(0))],
-                Modification::ProtectionFromEverything,
+                Modification::GrantStatic(Box::new(StaticAbility::Protection(
+                    SourceQuality::Everything,
+                ))),
                 EffectDuration::UntilYourNextTurn,
             );
         }
@@ -170,7 +173,9 @@ fn tarnished_citadel_damage_is_prevented_under_teferis_protection() {
     let citadel = s.force_permanent_on_battlefield(0, "Tarnished Citadel");
     assert!(s.game().player_has(
         PlayerId(0),
-        &managym::state::effect::Modification::ProtectionFromEverything
+        &managym::state::effect::Modification::GrantStatic(Box::new(StaticAbility::Protection(
+            SourceQuality::Everything
+        )))
     ));
     activate(&mut s, citadel, 0);
     choose_mode(&mut s, 0);
@@ -272,7 +277,9 @@ fn tarnished_citadel_can_gain_life_before_paying_canyon() {
                 None,
                 PlayerId(0),
                 [Affected::Player(PlayerId(0))],
-                Modification::ProtectionFromEverything,
+                Modification::GrantStatic(Box::new(StaticAbility::Protection(
+                    SourceQuality::Everything,
+                ))),
                 EffectDuration::UntilYourNextTurn,
             );
         }
