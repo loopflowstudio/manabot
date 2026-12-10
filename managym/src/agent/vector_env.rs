@@ -2914,6 +2914,7 @@ mod tests {
                         production: ManaProduction::Output {
                             source: None,
                             tapped: None,
+                            then: vec![],
                         },
                         resume: None,
                     });

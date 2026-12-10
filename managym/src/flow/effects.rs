@@ -19,18 +19,23 @@ use crate::{
     experience::PresentationRule,
     flow::game::Game,
     state::{
+        ability::DamageKind,
         card::{
-            CardDefId, GraveyardMover, Keyword, Keywords, Redirect, ReplacementEffect, Restriction,
-            StaticAbility,
+            BlockRestriction, CardDefId, GraveyardMover, Keyword, Keywords, ReplacementEffect,
+            ReplacementZone, Restriction, Skipped, StaticAbility,
         },
         effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
-        game_object::{ObjectId, PermanentId, PlayerId},
+        game_object::{ObjectId, PermanentId, PlayerId, Timestamp},
         mana::Color,
         permanent::Permanent,
     },
 };
 
-use super::turn::StepKind;
+/// Whether `record`, held by `you`, is a skip of `what` that names `player`.
+fn is_skip(record: &ContinuousEffect, you: PlayerId, player: PlayerId, what: Skipped) -> bool {
+    matches!(&record.modification, Modification::Replacement(effect)
+        if effect.skips(you, player, what))
+}
 
 impl Game {
     /// Record a continuous effect with a new timestamp. Every object in a set
@@ -95,7 +100,7 @@ impl Game {
         };
         let changes_control = modification == Modification::Control;
         let source = source.and_then(|object| self.observed_source_definition(object));
-        let timestamp = self.state.id_gen_mut().next_id();
+        let timestamp = self.state.id_gen_mut().next_timestamp();
         let pt_delta = self
             .presentation
             .is_some()
@@ -147,7 +152,7 @@ impl Game {
         controller: PlayerId,
         modification: Modification,
     ) {
-        let timestamp = self.state.id_gen_mut().next_id();
+        let timestamp = self.state.id_gen_mut().next_timestamp();
         self.push_effects([ContinuousEffect {
             timestamp,
             source: None,
@@ -171,7 +176,7 @@ impl Game {
         let Some(object) = self.permanent_object(permanent_id) else {
             return;
         };
-        let timestamp = self.state.id_gen_mut().next_id();
+        let timestamp = self.state.id_gen_mut().next_timestamp();
         let source = source.and_then(|object| self.observed_source_definition(object));
         let modifications = [
             Modification::BecomeCreature,
@@ -196,7 +201,7 @@ impl Game {
     /// untap step. Each exert is its own record; all end at that step
     /// (CR 701.43b).
     pub(super) fn exert_permanent(&mut self, object: ObjectId, player: PlayerId) {
-        let timestamp = self.state.id_gen_mut().next_id();
+        let timestamp = self.state.id_gen_mut().next_timestamp();
         let source = self.observed_source_definition(object);
         self.push_effects([ContinuousEffect {
             timestamp,
@@ -272,17 +277,41 @@ impl Game {
         self.has_restriction(permanent_id, Restriction::CantBeBlocked)
     }
 
-    /// Whether a resolved effect keeps `blocker_id` from blocking `attacker_id`
-    /// ("can't be blocked this turn except by creatures with haste").
+    /// Whether `restriction`, held by `holder`, keeps `blocker_id` from
+    /// blocking `attacker_id` (CR 509.1b).
+    pub(super) fn restriction_forbids_block(
+        &self,
+        restriction: &BlockRestriction,
+        holder: PermanentId,
+        attacker_id: PermanentId,
+        blocker_id: PermanentId,
+    ) -> bool {
+        let (other, predicate) = match restriction {
+            BlockRestriction::CantBlock(predicate) if holder == blocker_id => {
+                (attacker_id, predicate)
+            }
+            BlockRestriction::CantBeBlockedBy(predicate) if holder == attacker_id => {
+                (blocker_id, predicate)
+            }
+            BlockRestriction::CantBlock(_) | BlockRestriction::CantBeBlockedBy(_) => return false,
+        };
+        let source = self.live_permanent(holder).object;
+        self.permanent_matches_predicate(other, predicate, super::statics::Asker::Source(source))
+    }
+
+    /// Whether a resolved effect on either creature keeps `blocker_id` from
+    /// blocking `attacker_id` ("can't be blocked this turn except by creatures
+    /// with haste").
     pub(super) fn effect_forbids_block(
         &self,
         attacker_id: PermanentId,
         blocker_id: PermanentId,
     ) -> bool {
-        let attacker = self.live_permanent(attacker_id).object;
-        self.effects_on(attacker_id).any(|effect| {
-            matches!(&effect.modification, Modification::CantBeBlockedBy(predicate)
-                if self.permanent_matches_predicate(blocker_id, predicate, super::statics::Asker::Source(attacker)))
+        [attacker_id, blocker_id].into_iter().any(|holder| {
+            self.effects_on(holder).any(|effect| {
+                matches!(&effect.modification, Modification::BlockRestriction(restriction)
+                    if self.restriction_forbids_block(restriction, holder, attacker_id, blocker_id))
+            })
         })
     }
 
@@ -294,6 +323,11 @@ impl Game {
     /// "It can't become untapped."
     pub fn cant_become_untapped(&self, permanent_id: PermanentId) -> bool {
         self.has_restriction(permanent_id, Restriction::CantBecomeUntapped)
+    }
+
+    /// CR 101.2, 122.6: whether counters can be put on this permanent.
+    pub fn can_have_counters_put_on(&self, permanent_id: PermanentId) -> bool {
+        !self.has_restriction(permanent_id, Restriction::CantHaveCountersPutOnIt)
     }
 
     /// "Its activated abilities can't be activated this turn", mana
@@ -315,10 +349,11 @@ impl Game {
         self.state.effects.has_replacement()
             && self.effects_on(permanent_id).any(|record| {
                 matches!(&record.modification, Modification::Replacement(effect)
-                if matches!(effect.as_ref(), ReplacementEffect::GraveyardInstead {
-                    what: GraveyardMover::This | GraveyardMover::ThisPermanent,
-                    to: Redirect::Exile,
-                }))
+                if matches!(effect.as_ref(), ReplacementEffect::ExileInstead
+                    | ReplacementEffect::GraveyardInstead {
+                        what: GraveyardMover::This | GraveyardMover::ThisPermanent,
+                        to: ReplacementZone::Exile,
+                    }))
             })
     }
 
@@ -363,7 +398,7 @@ impl Game {
                 .permanent
                 .and_then(|id| self.state.permanents[id].as_ref())
                 .map_or_else(
-                    || self.state[source.object].id,
+                    || Timestamp::entered_at(self.state[source.object].id),
                     |permanent| permanent.timestamp,
                 );
             changes.push((timestamp, change));
@@ -385,20 +420,17 @@ impl Game {
         maximum.map(|size| size.max(0) as usize)
     }
 
-    /// Whether `player` skips `step` of their turns ("Skip your draw step",
-    /// CR 614.10).
-    pub(crate) fn skips_step(&self, player: PlayerId, step: StepKind) -> bool {
-        let Some(step) = super::triggers::turn_step(step) else {
-            return false;
-        };
-        self.has_functioning_static(Some(player), |_, ability| {
-            *ability == crate::state::card::StaticAbility::SkipStep(step)
-        })
-    }
-
     /// Whether damage can be prevented: no effect says it can't (CR 615.12).
-    pub(crate) fn damage_can_be_prevented(&self) -> bool {
-        !(0..2).any(|seat| self.player_has(PlayerId(seat), &Modification::DamageCantBePrevented))
+    pub(crate) fn damage_can_be_prevented(&self, combat: bool) -> bool {
+        // `player_has` reads printed statics as well as resolved effects.
+        !(0..2).any(|seat| {
+            [DamageKind::Any, DamageKind::Combat, DamageKind::Noncombat]
+                .into_iter()
+                .filter(|kind| kind.includes(combat))
+                .any(|kind| {
+                    self.player_has(PlayerId(seat), &Modification::DamageCantBePrevented(kind))
+                })
+        })
     }
 
     /// Whether spells and abilities can be countered: no effect says they
@@ -422,17 +454,21 @@ impl Game {
         });
     }
 
-    /// Whether `player` skips the combat phases of this turn of theirs.
-    pub(crate) fn skips_combat_phases(&self, player: PlayerId) -> bool {
-        self.player_effects(player)
-            .any(|effect| effect.modification == Modification::SkipsCombatPhasesNextTurn)
+    /// Whether a record on a player makes `player` skip `what`; the record's
+    /// player is the "you" of its `who`.
+    pub(super) fn record_skips(&self, player: PlayerId, what: Skipped) -> bool {
+        (0..2).map(PlayerId).any(|you| {
+            self.player_effects(you)
+                .any(|record| is_skip(record, you, player, what))
+        })
     }
 
     /// The turn `player` skipped combat in is over, so its records end.
     pub(crate) fn end_skipped_combat_phases(&mut self, player: PlayerId) {
-        self.end_effects(|effect| {
-            effect.affects_player(player)
-                && effect.modification == Modification::SkipsCombatPhasesNextTurn
+        self.end_effects(|record| {
+            (0..2).map(PlayerId).any(|you| {
+                record.affects_player(you) && is_skip(record, you, player, Skipped::CombatPhases)
+            })
         });
     }
 
@@ -473,6 +509,9 @@ impl Game {
         player: PlayerId,
         modification: &Modification,
     ) -> usize {
+        if self.with_layer_board(|board| board.player_modifications[player.0].is_empty()) {
+            return 0;
+        }
         // A condition can read the board again while counting other permanents.
         let board = self.layer_board();
         board.player_modifications[player.0]

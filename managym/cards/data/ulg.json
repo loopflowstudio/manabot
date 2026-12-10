@@ -10,7 +10,6 @@
         "Triggered": {
           "condition": {
             "when": "DealsDamage",
-            "kind": "Any",
             "source": {"Matching": {"predicate": {"card_type": "Creature"}}},
             "to": {"Player": "You"}
           },

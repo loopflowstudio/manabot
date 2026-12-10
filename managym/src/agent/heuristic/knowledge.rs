@@ -1,7 +1,6 @@
 //! Compile small, typed estimates from the public card programs once per pack.
 
-use crate::state::ability::Modes;
-use crate::state::ability::TriggerProgram;
+use crate::state::ability::Program;
 use std::sync::OnceLock;
 
 use crate::{
@@ -226,8 +225,19 @@ impl Effects {
         result
     }
 
-    fn add_modes(&mut self, rule: &'static Modes, kicked: bool) {
-        let Modes { modes, .. } = rule;
+    /// A modal program reads as its bullets; any other as one instruction list.
+    fn compile_program(program: &'static Program, kicked: bool) -> Self {
+        match program {
+            Program::Effects(effects) => Self::compile(effects, kicked),
+            Program::Modes(rule) => {
+                let mut result = Self::default();
+                result.add_modes(&rule.modes, kicked);
+                result
+            }
+        }
+    }
+
+    fn add_modes(&mut self, modes: &'static [Vec<Effect>], kicked: bool) {
         for effects in modes {
             let mut mode = Self::compile(effects, kicked);
             // A bullet that declares no target reads the enclosing clause's.
@@ -354,10 +364,10 @@ impl Effects {
                         repeat * estimate(count) as i32,
                     );
                 }
-                Effect::Modal(rule) => {
-                    self.add_modes(rule, kicked);
+                Effect::ChooseOne { options } => {
+                    self.add_modes(options, kicked);
                 }
-                Effect::SelectCards {
+                Effect::SelectObjects {
                     from,
                     predicate,
                     max,
@@ -678,10 +688,10 @@ impl Profile {
                 .mana_abilities
                 .iter()
                 .fold(0, |bits, ability| bits | mana_bits(&ability.mana)),
-            spell: Effects::compile(&p.spell_effects, false),
+            spell: Effects::compile_program(&p.spell_effects, false),
             kicked: p
                 .optional_cost()
-                .map(|_| Effects::compile(&p.spell_effects, true)),
+                .map(|_| Effects::compile_program(&p.spell_effects, true)),
             abilities: Vec::with_capacity(p.activated_abilities.len()),
             triggers: Vec::with_capacity(p.abilities.len()),
             board_bonus: 0.0,
@@ -696,14 +706,7 @@ impl Profile {
             let Ability::Triggered {
                 condition, program, ..
             } = ability;
-            let trigger = match program {
-                TriggerProgram::Effects(effects) => Effects::compile(effects, false),
-                TriggerProgram::Modes(modes) => {
-                    let mut trigger = Effects::default();
-                    trigger.add_modes(modes, false);
-                    trigger
-                }
-            };
+            let trigger = Effects::compile_program(program, false);
             profile.rewards_filtering |= trigger.parts().any(|e| e.casts_top_free)
                 && matches!(
                     condition,
@@ -822,7 +825,7 @@ impl Profile {
         // A bite declared ahead of the whole program may take several biters.
         let biters = p
             .spell_effects
-            .iter()
+            .in_modes(&[])
             .any(|e| matches!(e, Effect::TargetClause { effects, .. } if effects.is_empty()))
             .then(|| p.target_requirements())
             .and_then(|clauses| clauses.first().map(|clause| clause.max))
@@ -953,7 +956,7 @@ mod tests {
         let card = pack
             .definition(pack.definition_id("End the Festivities").unwrap())
             .unwrap();
-        let effects = Effects::compile(&card.printed.spell_effects, false);
+        let effects = Effects::compile_program(&card.printed.spell_effects, false);
         assert!(effects.sweep.is_some());
         assert_eq!((effects.damage.fixed, effects.burn.fixed), (1, 1));
     }

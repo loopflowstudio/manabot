@@ -3,6 +3,7 @@
 //! private derived data; it never calls `Game::characteristics`.
 
 use crate::state::cost_modification::{CostChange, CostModification, CostTarget, ManaAmount};
+use crate::state::permission::PlayKeyword;
 use crate::{
     cards::content_pack::default_content_pack,
     flow::{
@@ -26,11 +27,11 @@ use crate::{
         },
         effect::Modification,
         game_object::{
-            BattlefieldFacts, CardId, CopiableValues, Object, ObjectId, ObjectKind, ObjectLki,
-            PermanentId, PlayerId, PublicId,
+            BattlefieldFacts, CardId, CopiableValues, Object, ObjectId, ObjectKind, PermanentId,
+            PermanentLki, PlayerId, PublicId, Timestamp,
         },
         mana::{Color, Colors, Mana, ManaCost, SpendingContext, SpendingObject},
-        permanent::{CounterKind, Counters, EntryChoice, Permanent},
+        permanent::{CounterKind, Counters, Permanent, ValueChoice},
         predicate::{CardPredicate, GraveyardArrival, PredicateSource, SourceRelation},
         subtype::{is_creature_type, subtype_category, subtype_corresponds_to, CreatureTypes},
         zone::ZoneType,
@@ -56,7 +57,7 @@ impl Game {
     pub(crate) fn copiable_object_with_timestamp(
         &self,
         object: ObjectId,
-    ) -> (Cow<'_, Object>, Option<PublicId>) {
+    ) -> (Cow<'_, Object>, Option<Timestamp>) {
         let printed = &self.state[object];
         match self.state.effects.copy_on(object) {
             Some((values, timestamp)) => {
@@ -207,12 +208,12 @@ impl Ord for NodeKey {
 /// together without changing the order in which it acquired the abilities.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct EffectTimestamp {
-    effective: PublicId,
-    acquired: PublicId,
+    effective: Timestamp,
+    acquired: Timestamp,
 }
 
 impl EffectTimestamp {
-    fn new(object: PublicId, acquired: PublicId) -> Self {
+    fn new(object: Timestamp, acquired: Timestamp) -> Self {
         Self {
             effective: object.max(acquired),
             acquired,
@@ -590,7 +591,10 @@ impl EnteringPermanent {
                 self.id,
                 &self.permanent,
                 &self.record,
-                EffectTimestamp::new(self.permanent.timestamp, self.permanent.id),
+                EffectTimestamp::new(
+                    self.permanent.timestamp,
+                    Timestamp::entered_at(self.permanent.id),
+                ),
             )
             .view
         })
@@ -881,7 +885,7 @@ pub(super) struct SourceSeed {
     source: Object,
     incarnation: PublicId,
     timestamp: EffectTimestamp,
-    chosen: Option<Arc<crate::state::permanent::EntryChoice>>,
+    chosen: Option<Arc<crate::state::permanent::ValueChoice>>,
     controller: PlayerId,
     view: Arc<Characteristics>,
     statics: Vec<StaticEntry>,
@@ -957,7 +961,7 @@ impl ReadSet {
         if p.modified {
             fields |= CONTROL;
         }
-        if !p.colors_any.is_empty() {
+        if !p.colors_any.is_empty() || p.min_colors.is_some() {
             fields |= COLORS;
         }
         if p.no_abilities {
@@ -971,6 +975,7 @@ impl ReadSet {
             || p.min_toughness.is_some()
             || p.max_toughness.is_some()
             || p.toughness_greater_than_power
+            || p.max_power_plus_toughness.is_some()
         {
             fields |= POWER;
         }
@@ -1028,8 +1033,13 @@ impl ReadSet {
     /// Returns whether the result can contain a card moved by Delve.
     fn selector(&mut self, of: &ObjectSelector) -> bool {
         match of {
-            ObjectSelector::Matching { of, predicate } => {
-                let changes_on_delve = self.selector(of);
+            ObjectSelector::Matching {
+                of,
+                predicate,
+                in_zone,
+            } => {
+                let changes_on_delve =
+                    self.selector(of) | in_zone.is_some_and(|zone| self.zone(zone));
                 self.selector_predicate(predicate, changes_on_delve);
                 changes_on_delve
             }
@@ -1053,6 +1063,7 @@ impl ReadSet {
                 except,
                 exact_mana_value,
                 max_mana_value,
+                max_toughness,
             } => {
                 let mut changes_on_delve = false;
                 for branch in clause.branches_in(ZoneType::Battlefield) {
@@ -1075,7 +1086,13 @@ impl ReadSet {
                     }
                     self.predicate(predicate);
                 }
-                for bound in [exact_mana_value, max_mana_value].into_iter().flatten() {
+                if max_toughness.is_some() {
+                    self.fields |= POWER;
+                }
+                for bound in [exact_mana_value, max_mana_value, max_toughness]
+                    .into_iter()
+                    .flatten()
+                {
                     self.value(bound);
                 }
                 changes_on_delve
@@ -1136,8 +1153,12 @@ impl ReadSet {
             EffectValue::DistinctPermanentNames(predicate) => {
                 self.distinct_names(predicate);
             }
-            EffectValue::PermanentsEnteredThisTurn(predicate) => {
+            EffectValue::PermanentsEnteredThisTurn { predicate, .. } => {
                 self.state.history.include(HistoryReads::ENTERED_PERMANENTS);
+                self.predicate(predicate);
+            }
+            EffectValue::AttackedThisTurn(predicate) => {
+                self.state.history.include(HistoryReads::ATTACKS);
                 self.predicate(predicate);
             }
             EffectValue::Devotion { .. } => {
@@ -1234,11 +1255,13 @@ impl ReadSet {
             }
             Condition::Not(condition) => self.condition(condition),
             Condition::SourceTapped => self.state.tapped = true,
+            Condition::AttackingYou(predicate) => self.predicate(predicate),
             Condition::PermanentEnteredThisTurn(predicate)
             | Condition::PermanentsEnteredThisTurnAtLeast { predicate, .. }
             | Condition::AttackedThisTurn(predicate)
             | Condition::AttackedThisCombat(predicate)
-            | Condition::CastThisTurn(predicate) => {
+            | Condition::CastThisTurn(predicate)
+            | Condition::CastAnotherThisTurn(predicate) => {
                 self.condition_history(condition);
                 self.predicate(predicate);
             }
@@ -1277,7 +1300,9 @@ impl ReadSet {
             | Condition::CastFrom { .. }
             | Condition::TargetMatches { .. }
             | Condition::AllTargetsLegal { .. }
+            | Condition::MovedMatching { .. }
             | Condition::SourceAttackingAlone { .. }
+            | Condition::SourceAttacking { .. }
             | Condition::SourceUnprepared { .. }
             | Condition::SourceHarnessed { .. }
             | Condition::SourceSaddled { .. }
@@ -1303,7 +1328,9 @@ impl ReadSet {
             StaticScope::Matching { predicate, .. } | StaticScope::AttachedToThis(predicate) => {
                 self.predicate(predicate)
             }
-            StaticScope::AttackingYou(p) | StaticScope::SpellsYouControl(p) => self.predicate(p),
+            StaticScope::AttackingYou(p)
+            | StaticScope::AttackingOpponent(p)
+            | StaticScope::SpellsYouControl(p) => self.predicate(p),
             StaticScope::This | StaticScope::Attached | StaticScope::AttackingEnchantedPlayer => {}
         }
     }
@@ -1364,6 +1391,11 @@ pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Opt
                 reads.selector(what);
                 if let Some(source) = by {
                     reads.selector(source);
+                }
+            }
+            Effect::ChooseOne { options } => {
+                for effect in options.iter().flatten() {
+                    effect_reads(reads, effect);
                 }
             }
             Effect::AddManaPerColor { predicate } => {
@@ -1538,7 +1570,7 @@ impl DynamicNode {
         source: ObjectId,
         target: PermanentId,
         key: NodeKey,
-        timestamp: PublicId,
+        timestamp: Timestamp,
         layer: Layer,
         operation: Operation<i32>,
     ) -> Self {
@@ -1792,6 +1824,7 @@ impl<N> Operation<N> {
                 Modification::SetName(_) => NAME,
                 Modification::SetCreatureTypes(_)
                 | Modification::AddSubtypes(_)
+                | Modification::AddChosenCreatureType
                 | Modification::LoseLandTypes
                 | Modification::AllCreatureTypes => SUBTYPES,
                 Modification::AddTypes(_) | Modification::BecomeCreature => CARD_TYPES,
@@ -1844,7 +1877,7 @@ struct NodeContext<'a> {
     origin: AbilityOrigin,
     source: NodeSource,
     key: &'a NodeKey,
-    timestamp: PublicId,
+    timestamp: Timestamp,
     is_static: bool,
 }
 
@@ -2009,6 +2042,7 @@ fn layer<N>(modification: &Modification<N>) -> Option<Layer> {
         Modification::SetName(_) => Layer::Name,
         Modification::SetCreatureTypes(_)
         | Modification::AddSubtypes(_)
+        | Modification::AddChosenCreatureType
         | Modification::LoseLandTypes
         | Modification::AllCreatureTypes
         | Modification::AddTypes(_)
@@ -2096,7 +2130,10 @@ pub(super) fn evaluate_board<T>(
             Some(entrant) => (Cow::Borrowed(&entrant.record), None),
             None => game.copiable_object_with_timestamp(p.object),
         };
-        let timestamp = EffectTimestamp::new(p.timestamp, copy_timestamp.unwrap_or(p.id));
+        let timestamp = EffectTimestamp::new(
+            p.timestamp,
+            copy_timestamp.unwrap_or(Timestamp::entered_at(p.id)),
+        );
         let reusable = seeds[slot].as_ref().is_some_and(|seed| {
             seed.source.shares_definition_with(&source)
                 && seed.incarnation == p.id
@@ -2151,7 +2188,7 @@ pub(super) fn evaluate_board<T>(
                                 p.keyword_counter_timestamps
                                     .get(&kind)
                                     .copied()
-                                    .unwrap_or(p.id),
+                                    .unwrap_or(Timestamp::entered_at(p.id)),
                                 Layer::Ability,
                                 Operation::Modify(Modification::AddKeywords(Keywords::of(&[
                                     keyword,
@@ -2246,7 +2283,10 @@ pub(super) fn evaluate_board<T>(
                     &game.state[source],
                     None,
                     &entry,
-                    EffectTimestamp::new(emblem_id, emblem_id),
+                    EffectTimestamp::new(
+                        Timestamp::entered_at(emblem_id),
+                        Timestamp::entered_at(emblem_id),
+                    ),
                 ) {
                     reads.merge(node.reads().state);
                     active_layers |= node.layers();
@@ -2466,6 +2506,20 @@ pub(super) fn evaluate_board<T>(
     })
 }
 
+/// A printed or acquired set's activated abilities, each stamped with its slot.
+fn slotted(
+    abilities: &[ActivatedAbilityDefinition],
+) -> impl Iterator<Item = ActivatedAbilityDefinition> + '_ {
+    abilities
+        .iter()
+        .cloned()
+        .enumerate()
+        .map(|(ability_index, ability)| ActivatedAbilityDefinition {
+            ability_index,
+            ..ability
+        })
+}
+
 /// The copiable object, bound static plans, and board summaries of one live incarnation.
 fn build_seed(
     id: PermanentId,
@@ -2502,7 +2556,7 @@ fn build_seed(
             mana_abilities: source.mana_abilities.clone(),
             triggered_mana_abilities: source.triggered_mana_abilities.clone(),
             ward: source.ward().cloned(),
-            activated_abilities: source.activated_abilities.clone(),
+            activated_abilities: slotted(&source.activated_abilities).collect(),
             triggered_abilities: source
                 .abilities
                 .iter()
@@ -2588,7 +2642,7 @@ fn finish_object(
     statics: &[StaticEntry],
     record: &Object,
     dirty: u8,
-    chosen: Option<&crate::state::permanent::EntryChoice>,
+    chosen: Option<&crate::state::permanent::ValueChoice>,
 ) {
     if dirty & DIRTY_TYPES != 0 {
         let is_animated = view.is_creature() && !record.types.is_creature();
@@ -2855,7 +2909,7 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
         self.eval.input.game().off_battlefield_matcher(
             predicate,
             self.eval.predicate_source(predicate, self.source),
-            |object| self.eval.card_pt(object).0,
+            |object| self.eval.card_pt(object),
         )
     }
 
@@ -2916,6 +2970,8 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                 except,
                 exact_mana_value,
                 max_mana_value,
+                // Only instructions bound toughness; they read the board.
+                max_toughness: None,
             } => {
                 debug_assert!(clause.only_batch_zones());
                 let chosen = match bound {
@@ -3116,7 +3172,7 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             .distinct_permanent_names(self.controller, predicate, self.source, usize::MAX)
     }
 
-    fn entered_permanents(&self, predicate: &CardPredicate) -> usize {
+    fn entered_permanents(&self, predicate: &CardPredicate, another: bool) -> usize {
         let Some(source) = self.source else { return 0 };
         self.eval
             .input
@@ -3127,8 +3183,21 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             .iter()
             .filter(|&&(object, entered_under)| {
                 entered_under == self.controller
+                    && !(another && source.object == object)
                     && self.eval.matches_history_object(object, predicate, source)
             })
+            .count()
+    }
+
+    fn attacked_creatures(&self, predicate: &CardPredicate) -> usize {
+        let Some(source) = self.source else { return 0 };
+        let turn = &self.eval.input.game().state.turn;
+        if turn.active_player != self.controller {
+            return 0;
+        }
+        turn.attacks_this_turn
+            .iter()
+            .filter(|&&(object, _)| self.eval.matches_history_object(object, predicate, source))
             .count()
     }
 
@@ -3584,6 +3653,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 another,
             } => (predicate, *another, *whose),
             StaticScope::AttackingYou(p) => (p, false, Whose::controlled_by(Actor::Opponent)),
+            // Only the controller's own creatures can attack an opponent.
+            StaticScope::AttackingOpponent(p) => (p, false, Whose::controlled_by(Actor::You)),
         };
         let controller = self.controller_of(source);
         let shared = batch.and_then(|batch| {
@@ -3597,7 +3668,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         }
         // Declarations follow combat order. Mark their slots once so instructions
         // (including dependency probes) still visit recipients in battlefield order.
-        let attacking_you = if matches!(plan.scope, StaticScope::AttackingYou(_)) {
+        let attacking = if matches!(
+            plan.scope,
+            StaticScope::AttackingYou(_) | StaticScope::AttackingOpponent(_)
+        ) {
+            let at_opponent = matches!(plan.scope, StaticScope::AttackingOpponent(_));
             let Some(combat) = self.input.game().state.combat.as_deref() else {
                 return start..start;
             };
@@ -3606,7 +3681,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             }
             let mut attackers = vec![false; self.objects.len()];
             for &(id, defender) in &combat.attack_targets {
-                if defender == Some(AttackTarget::Player(controller)) {
+                if matches!(defender, Some(AttackTarget::Player(player))
+                    if (player != controller) == at_opponent)
+                {
                     attackers[id.0] = true;
                 }
             }
@@ -3621,9 +3698,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     || whose.matches(controller, self.controller(id), || {
                         Some(self.input.record(id).owner)
                     }))
-                && attacking_you
-                    .as_ref()
-                    .is_none_or(|attackers| attackers[id.0])
+                && attacking.as_ref().is_none_or(|attackers| attackers[id.0])
                 && if let Some(types) = &plan.creature_subtypes {
                     let view = self.view(id);
                     view.is_creature()
@@ -3806,7 +3881,10 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     let matches = self.input.game().off_battlefield_matcher(
                         predicate,
                         self.predicate_source(predicate, Some(source)),
-                        |_| 0,
+                        |object| {
+                            let card = &self.input.game().state[object];
+                            (0, card.toughness.unwrap_or(0))
+                        },
                     );
                     matches(source.object)
                 },
@@ -3836,6 +3914,22 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             .attacked
                             .iter()
                             .any(|&object| self.matches_history_object(object, predicate, source))
+                    })
+            }
+            Condition::AttackingYou(predicate) => {
+                let controller = self.controller_of(source);
+                self.input
+                    .game()
+                    .state
+                    .combat
+                    .as_ref()
+                    .is_some_and(|combat| {
+                        combat.attack_targets.iter().any(|&(id, defender)| {
+                            defender == Some(AttackTarget::Player(controller))
+                                && self.get(id).is_some()
+                                && self.input.phased_in(id)
+                                && self.matches(id, predicate, Some(source))
+                        })
                     })
             }
             Condition::PermanentEnteredThisTurn(predicate)
@@ -4159,7 +4253,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 let details = self.view_mut(id).details_mut();
                 details
                     .activated_abilities
-                    .extend(definition.activated_abilities.iter().cloned().map(acquire));
+                    .extend(slotted(&definition.activated_abilities).map(acquire));
                 details.triggered_abilities.extend(
                     definition.abilities.iter().cloned().enumerate().map(
                         |(ability_index, ability)| EffectiveTrigger {
@@ -4184,7 +4278,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     let matches = game.off_battlefield_matcher(
                         predicate,
                         self.predicate_source(predicate, Some(ctx.source)),
-                        |object| self.card_pt(object).0,
+                        |object| self.card_pt(object),
                     );
                     self.for_each_ability_donor(
                         *source,
@@ -4207,10 +4301,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             // Abilities that function only from another zone do
                             // nothing on the battlefield (CR 113.6).
                             activated.extend(
-                                face.activated_abilities
-                                    .iter()
+                                slotted(&face.activated_abilities)
                                     .filter(|ability| ability.zone == ActivationZone::Battlefield)
-                                    .cloned()
                                     .map(|mut ability| {
                                         ability.acquired = set;
                                         ability
@@ -4238,10 +4330,14 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 };
                 let mut granted = (**ability).clone();
                 granted.acquired = Some(AbilityGrant { key, attachment });
-                self.view_mut(id)
-                    .details_mut()
+                let details = self.view_mut(id).details_mut();
+                // One effect can grant several abilities under one key.
+                granted.ability_index = details
                     .activated_abilities
-                    .push(granted);
+                    .iter()
+                    .filter(|other| other.acquired.is_some_and(|grant| grant.key == key))
+                    .count();
+                details.activated_abilities.push(granted);
                 self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
             }
             Operation::CatalogTrigger(ability) => {
@@ -4393,9 +4489,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         self.view_mut(id).is_legendary = true;
                     }
                 }
-                // Resolved to `SetColors` from the source's choice before it
-                // reaches a layer; an unresolved one changes nothing.
-                Modification::SetChosenColor => {}
+                // Resolved from the source's choice before it reaches a
+                // layer; an unresolved one changes nothing.
+                Modification::SetChosenColor | Modification::AddChosenCreatureType => {}
                 Modification::SetColors(colors) => {
                     if self.view(id).colors != *colors {
                         self.view_mut(id).details_mut().colors = colors.clone();
@@ -4638,17 +4734,17 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::BlockRestriction(_)
         | StaticAbility::CostModification(_)
         | StaticAbility::CantBeCountered
+        | StaticAbility::CantBeCopied
         | StaticAbility::FlashIf(_)
         | StaticAbility::CastOnlyIf(_)
         | StaticAbility::Foretell(_)
-        | StaticAbility::SkipStep(_)
         | StaticAbility::Ward(_)
         | StaticAbility::Vanishing(_)
         | StaticAbility::LookAtLibraryTop
         | StaticAbility::RevealLibraryTop
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
-        | StaticAbility::CombatRule { .. }
+        | StaticAbility::CreatureRule { .. }
         | StaticAbility::AttackTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
         | StaticAbility::KeepMarkedDamage
@@ -4656,13 +4752,15 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::SpellsHaveAssist { .. }
+        | StaticAbility::SpellsHaveCasualty { .. }
+        | StaticAbility::SpellsHaveConspire { .. }
         | StaticAbility::SpellsHaveAlternative { .. } => false,
     }
 }
 
 fn build_source_plan(
     object: &Object,
-    chosen: Option<&EntryChoice>,
+    chosen: Option<&ValueChoice>,
     entry: &StaticEntry,
 ) -> Option<SourcePlan> {
     let mut plan = SourcePlan::new();
@@ -4681,10 +4779,14 @@ fn build_source_plan(
                     "continuous static modification {m:?} has no layer"
                 );
                 let m = match (m, chosen) {
-                    (Modification::SetChosenColor, Some(EntryChoice::Color(c))) => {
+                    (Modification::SetChosenColor, Some(ValueChoice::Color(c))) => {
                         Modification::SetColors([*c].into_iter().collect())
                     }
                     (Modification::SetChosenColor, _) => continue,
+                    (Modification::AddChosenCreatureType, Some(ValueChoice::CreatureType(t))) => {
+                        Modification::AddSubtypes(vec![t.clone()])
+                    }
+                    (Modification::AddChosenCreatureType, _) => continue,
                     (m, _) => m.clone(),
                 };
                 if let Some(l) = layer(&m) {
@@ -4698,13 +4800,13 @@ fn build_source_plan(
             }
         }
         StaticAbility::HasChosenCreatureType => {
-            let Some(crate::state::permanent::EntryChoice::CreatureType(name)) = chosen else {
+            let Some(crate::state::permanent::ValueChoice::CreatureType(name)) = chosen else {
                 return None;
             };
             add(Layer::Type, Modification::AddSubtypes(vec![name.clone()]));
         }
         StaticAbility::HasChosenBasicLandType => {
-            let Some(crate::state::permanent::EntryChoice::BasicLandType(name)) = chosen else {
+            let Some(crate::state::permanent::ValueChoice::BasicLandType(name)) = chosen else {
                 return None;
             };
             plan.parts.push((
@@ -4814,7 +4916,7 @@ fn build_source_plan(
 fn build_dynamic_node(
     source: NodeSource,
     object: &Object,
-    chosen: Option<&EntryChoice>,
+    chosen: Option<&ValueChoice>,
     entry: &StaticEntry,
     timestamp: EffectTimestamp,
 ) -> Option<DynamicNode> {
@@ -4933,7 +5035,7 @@ fn permanent_predicate_view<'a>(
         token: object.kind() == ObjectKind::Token,
         attacking: permanent.attacking,
         tapped: permanent.tapped,
-        dealt_damage_this_turn: permanent.damage_history.taken_this_turn(),
+        dealt_damage_this_turn: permanent.history.taken_this_turn(),
         derived,
         counters: &permanent.counters,
     }
@@ -5073,11 +5175,20 @@ impl DerivedStatus<'_> {
     /// never match.
     fn has_dealt_damage_this_turn(&self) -> bool {
         match self {
-            Self::Live { game, id, .. } => {
-                game.live_permanent(*id).damage_history.dealt_this_turn()
-            }
+            Self::Live { game, id, .. } => game.live_permanent(*id).history.dealt_this_turn(),
             Self::Entering { .. } | Self::Departed { .. } => false,
         }
+    }
+
+    /// The keyword whose cost paid for the cast that made this permanent.
+    fn cast_with(&self) -> Option<PlayKeyword> {
+        let spell = match self {
+            Self::Live { game, id, .. } => game.live_permanent(*id).spell_entry.as_ref(),
+            Self::Entering { entry, .. } => entry.permanent.spell_entry.as_ref(),
+            // A departure does not record it; no card asks yet.
+            Self::Departed { .. } => return None,
+        };
+        spell?.payment.as_ref()?.cast_keyword()
     }
 
     fn entered_this_turn(&self) -> bool {
@@ -5094,7 +5205,7 @@ impl DerivedStatus<'_> {
 /// A departed object's predicate match against its last battlefield
 /// characteristics (CR 603.10a).
 pub(super) fn matches_departure(
-    lki: &ObjectLki,
+    lki: &PermanentLki,
     p: &CardPredicate,
     source: Option<PredicateSource<'_>>,
     turn: u32,
@@ -5135,9 +5246,12 @@ impl CharacteristicView<'_> {
             !p.from_battlefield_this_turn
                 && !p.put_into_graveyard_this_turn
                 && !p.discarded_this_turn
+                && !p.warped
                 && p.accepts_name(self.name)
                 && p.keyword.is_none_or(|k| self.keywords.has(k))
-                && !p.has_flashback
+                && p.play_keyword.is_none()
+                && p.cast_with
+                    .is_none_or(|k| self.derived.cast_with() == Some(k))
                 && (!p.no_abilities || !self.derived.has_abilities(self.statics_present))
                 && match p.counters {
                     crate::state::predicate::CounterPresence::Unconstrained => true,
@@ -5182,13 +5296,18 @@ impl CharacteristicView<'_> {
                 && p.subtype.as_ref().is_none_or(|s| self.has_subtype(s))
                 && (p.subtypes_any.is_empty() || p.subtypes_any.iter().any(|s| self.has_subtype(s)))
                 && (p.colors_any.is_empty() || p.colors_any.iter().any(|c| self.colors.contains(c)))
+                && p.min_colors
+                    .is_none_or(|min| self.colors.len() >= usize::from(min))
                 && p.matches_mana_symbols(|| self.derived.mana_cost())
                 && p.min_power.is_none_or(|min| self.power >= min)
                 && p.min_toughness
                     .is_none_or(|min| self.toughness >= i32::from(min))
                 && p.max_power.is_none_or(|max| self.power <= max)
-                && p.max_toughness.is_none_or(|max| self.toughness <= max)
+                && p.max_toughness
+                    .is_none_or(|max| self.toughness <= i32::from(max))
                 && (!p.toughness_greater_than_power || self.toughness > self.power)
+                && p.max_power_plus_toughness
+                    .is_none_or(|max| self.power + self.toughness <= i32::from(max))
                 && (!p.even_mana_value && p.min_mana_value.is_none() && p.max_mana_value.is_none()
                     || {
                         let mana_value = self.derived.mana_value();

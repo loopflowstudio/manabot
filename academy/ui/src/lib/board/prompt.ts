@@ -58,6 +58,7 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
     case 'PAY_OR_NOT':
     case 'WATERBEND':
       if (balance) return `${source ? `Pay for ${source} · ` : ''}${balance}`;
+      if (context?.life_cost != null) return `Pay ${context.life_cost} life${source ? ` for ${source}` : ''}, or decline`;
       return context?.mana_cost
         ? `Pay ${context.mana_cost}${source ? ` for ${source}` : ''}`
         : `Pay the cost${source ? ` of ${source}` : ''}, or decline`;
@@ -86,6 +87,8 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
       // One family serves private looks, costs and public choices: say which.
       if (context?.stage === 'private_inspection') return `Choose from the cards you looked at${source ? ` (${source})` : ''}`;
       if (context?.stage === 'additional_cost') return `Choose what to pay${source ? ` for ${source}` : ''}`;
+      if (context?.stage === 'as_enters_exile') return `Choose cards to exile as ${source ?? 'the permanent'} enters`;
+      if (context?.stage === 'as_enters_sacrifice') return `Choose permanents to sacrifice as ${source ?? 'the permanent'} enters`;
       return `Choose from the offered cards${source ? ` (${source})` : ''}`;
     case 'MODAL':
       // Mid-payment, a modal choice is what a tap pays, not a mode of the spell.
@@ -95,7 +98,11 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
       if (context?.stage === 'mana_color') return 'Choose the mana to add';
       if (context?.stage === 'assign_combat_damage') return 'Assign combat damage';
       if (context?.stage === 'choose_creature_type') return 'Choose a creature type';
-      if (context?.stage === 'order_replacement') return 'Choose which replacement applies next';
+      if (context?.stage === 'order_replacement') {
+        // A lone "may" replacement has nothing to order.
+        const optional = frame.offers.length === 2 && frame.offers.some(offer => offer.action_type === 'DECLINE_CHOICE');
+        return optional ? "Apply this replacement, or don't" : 'Choose which replacement applies next';
+      }
       if (context?.stage === 'divide') return `Divide among targets${source ? ` for ${source}` : ''}`;
       if (context?.stage === 'entry_choice') return `Choose as ${source ?? 'the permanent'} enters`;
       if (context?.stage === 'order_entry_choices') return 'Choose which entering permanent to decide next';

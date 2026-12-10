@@ -249,7 +249,8 @@ class SelfPlay(BaseModel):
     threads: int = Field(default=1, ge=1)
     # Rows per forward in collection, bootstrap and learning. They bound how
     # many decision-memory prefixes are materialized at once, independently of
-    # streams and of the optimizer's logical minibatch; None runs groups whole.
+    # streams and of the optimizer's logical minibatch; None sets no row limit.
+    # Damped-policy Scene learning also splits by graph size (see `Learner`).
     collection_rows: int | None = Field(default=None, ge=1)
     bootstrap_rows: int | None = Field(default=None, ge=1)
     learner_rows: int | None = Field(default=None, ge=1)

@@ -1,7 +1,7 @@
 use crate::support::{
     game::{
-        five_color_setup, inject_ability, move_to_hand, response_priority_setup, until_end_of_turn,
-        Scenario,
+        clear_summoning_sickness, five_color_setup, inject_ability, move_to_hand,
+        response_priority_setup, until_end_of_turn, Scenario,
     },
     inspect::{card_of, permanent_of, tapped, zone_of},
     play::{
@@ -9,13 +9,15 @@ use crate::support::{
         spend_colorless, tap_for_mana,
     },
 };
+use managym::state::ability::Actor;
 use managym::{
     agent::action::Action,
     flow::turn::StepKind,
     state::{
         ability::{
-            Ability, Condition, DelayedEvent, Effect, ObjectClause, ObjectSelector, PlayerSelector,
-            TargetSpec, TriggerCondition, TriggerSubject,
+            Ability, Condition, DamageKind, DamageRecipientFilter, DelayedEvent, Effect,
+            EffectValue, ObjectClause, ObjectSelector, Per, PlayerSelector, TargetSpec,
+            TriggerCondition, TriggerSubject, TurnStep,
         },
         card::{
             ActivatedAbilityDefinition, AdditionalTriggers, CardType, StaticAbility, StaticScope,
@@ -44,6 +46,74 @@ fn gain_on(s: &mut Scenario, source: PermanentId, condition: TriggerCondition, l
     );
 }
 
+fn source_deals_damage(kind: DamageKind) -> TriggerCondition {
+    TriggerCondition::DealsDamage {
+        kind,
+        source: TriggerSubject::This,
+        to: DamageRecipientFilter::Any,
+        per: Per::Batch,
+        min_amount: None,
+    }
+}
+
+/// One occurrence worth 10 life, and one worth the damage it saw.
+fn count_source_damage(s: &mut Scenario, source: PermanentId, kind: DamageKind) {
+    gain_on(s, source, source_deals_damage(kind), 10);
+    let card = card_of(s, source);
+    inject_ability(
+        s,
+        card,
+        Ability::Triggered {
+            condition: source_deals_damage(kind),
+            intervening_if: None,
+            program: vec![Effect::gain_life(EffectValue::TriggeringAmount)].into(),
+        },
+    );
+}
+
+/// CR 603.2c: one simultaneous damage event triggers a source's "deals damage"
+/// ability once, and its amount is all that source dealt (CR 120.2).
+#[test]
+fn cr_603_2c_source_damage_to_two_recipients_triggers_once_with_the_total() {
+    for (amount, life) in [(2, [32, 18]), (0, [20, 20])] {
+        let mut s = five_color_setup(&["Gray Ogre"]);
+        let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = card_of(&s, source);
+        s.game_mut().state[card].activated_abilities = vec![ActivatedAbilityDefinition {
+            effects: vec![Effect::deal_damage(
+                amount,
+                ObjectSelector::Players(PlayerSelector::EachPlayer),
+            )],
+            ..Default::default()
+        }];
+        count_source_damage(&mut s, source, DamageKind::Any);
+        activate(&mut s, source, 0);
+        settle(&mut s);
+        // 20 - 2 damage + 10 once + 4 dealt in all.
+        s.assert_life(0, life[0]);
+        s.assert_life(1, life[1]);
+    }
+}
+
+#[test]
+fn cr_603_2c_double_blocked_source_triggers_once_with_its_combat_damage() {
+    let mut s = five_color_setup(&["Boggart Brute", "Llanowar Elves"]);
+    let brute = s.force_permanent_on_battlefield(0, "Boggart Brute");
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    count_source_damage(&mut s, brute, DamageKind::Combat);
+    clear_summoning_sickness(&mut s, brute);
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    s.declare_attack();
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    s.declare_block();
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    s.assert_life(0, 33);
+}
+
 fn destroy_permanent_types(s: &mut Scenario, card_types_any: Vec<CardType>) {
     let spell = move_to_hand(s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::each(
@@ -51,7 +121,8 @@ fn destroy_permanent_types(s: &mut Scenario, card_types_any: Vec<CardType>) {
             card_types_any,
             ..Default::default()
         }),
-    ))];
+    ))]
+    .into();
     cast_card(s, spell);
     spend_colorless(s);
     resolve_top(s);
@@ -91,7 +162,8 @@ fn tap_spell(s: &mut Scenario, name: &str, source: PermanentId, tap: bool) {
         Effect::tap(target)
     } else {
         Effect::untap(target)
-    }];
+    }]
+    .into();
     cast_card(s, spell);
     assert!(s.choose_target(Target::Permanent(source)));
     resolve_top(s);
@@ -142,7 +214,7 @@ fn cr_603_2g_prevented_damage_does_not_trigger() {
             )],
             ..Default::default()
         }];
-        watch(&mut s, source, TriggerCondition::SourceDealsDamage);
+        watch(&mut s, source, source_deals_damage(DamageKind::Any));
         if protected {
             player_effect(
                 &mut s,
@@ -292,7 +364,10 @@ fn cr_603_7c_delayed_exile_tracks_an_object_across_type_changes_only() {
     install_delayed_activation(
         &mut s,
         ogre,
-        DelayedEvent::EndStep { your_turn: false },
+        DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+            TurnStep::End,
+            Actor::AnyPlayer,
+        ))),
         vec![Effect::exile(ObjectSelector::Remembered)],
     );
     settle(&mut s);
@@ -393,7 +468,8 @@ fn cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness() {
             who: PlayerSelector::You,
         },
         Effect::draw_cards(ObjectSelector::CardsThisWay.count()),
-    ];
+    ]
+    .into();
     cast_card(&mut discard, spell);
     spend_colorless(&mut discard);
     discard.assert_zone_size(0, ZoneType::Hand, 1);
@@ -554,7 +630,8 @@ fn cr_603_10a_sacrifice_during_resolution_queues_the_departed_sources_trigger() 
             TargetSpec::creature(),
         ))],
         if_declined: vec![],
-    }];
+    }]
+    .into();
 
     cast_card(&mut s, spell);
     resolve_top(&mut s);

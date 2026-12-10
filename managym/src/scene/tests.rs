@@ -497,7 +497,9 @@ fn scene_prices_both_flashback_routes_and_shows_the_stack_exit() {
         assert_eq!(bounce.state.zones.zone_of(arrival), Some(ZoneType::Exile));
 
         let mut copied = branch.clone();
-        copied.copy_stack_object(spell, PlayerId(0)).unwrap();
+        copied
+            .copy_stack_object(spell, PlayerId(0), &[], None)
+            .unwrap();
         let stack = project(&copied).unwrap().admit().unwrap();
         assert_eq!(flashback_nodes(&stack).count(), 1);
         assert!(matches!(
@@ -1247,7 +1249,7 @@ fn scene_projects_a_double_faced_permanent_under_a_temporary_token_copy() {
 fn life_payment_scene_keeps_the_highest_payable_amount() {
     use crate::{
         flow::decision::EffectFrame,
-        state::{card::EntryChoiceKind, player::PlayerConfig},
+        state::{card::ValueChoiceKind, player::PlayerConfig},
     };
     use std::collections::BTreeMap;
 
@@ -1266,7 +1268,7 @@ fn life_payment_scene_keeps_the_highest_payable_amount() {
     game.run_frame(EffectFrame::new(
         chooser,
         vec![Effect::ChooseValue {
-            kind: EntryChoiceKind::LifeToPay,
+            kind: ValueChoiceKind::LifeToPay,
             effects: vec![],
         }],
     ));
@@ -1520,7 +1522,7 @@ fn scene_effective_facts_follow_layers_and_copy_exceptions() {
 #[test]
 fn scene_carries_mana_classes_and_timed_cast_and_death_restrictions() {
     use crate::state::{
-        card::{GraveyardMover, Redirect, ReplacementEffect},
+        card::{GraveyardMover, ReplacementEffect, ReplacementZone},
         mana::{ManaClass, ManaExpiry, ManaRestriction, SpendEffect},
     };
 
@@ -1547,7 +1549,7 @@ fn scene_carries_mana_classes_and_timed_cast_and_death_restrictions() {
     let hand = Modification::CastOnlyFromHand;
     let exile = Modification::Replacement(Box::new(ReplacementEffect::GraveyardInstead {
         what: GraveyardMover::ThisPermanent,
-        to: Redirect::Exile,
+        to: ReplacementZone::Exile,
     }));
     let affected = game.affected_permanent(ogre).unwrap();
     game.apply_continuous(
@@ -2216,7 +2218,7 @@ pub(crate) fn check_execution_choice(
         }
         assert_eq!(node.data.values().len(), columns[&kind].len());
     }
-    assert_eq!(ask_text(&scene)[0], variant("Effect::Modal"));
+    assert_eq!(ask_text(&scene)[0], variant("Effect::ChooseOne"));
     let [empty, gain] = offers(&scene).collect::<Vec<_>>()[..] else {
         panic!("two native mode offers")
     };
@@ -2439,7 +2441,8 @@ fn nested_library_selections_show_their_looked_at_pool() {
         1.into(),
         vec![lands.clone()],
         vec![lands],
-    )];
+    )]
+    .into();
     game.announce_spell_on_stack(PlayerId(0), vessel, Default::default())
         .unwrap();
     game.resolve_top_of_stack();
@@ -2449,7 +2452,7 @@ fn nested_library_selections_show_their_looked_at_pool() {
     let stage = &game.state.suspended_decision.as_ref().unwrap().decision;
     assert!(matches!(
         stage,
-        crate::flow::decision::Decision::SelectCards {
+        crate::flow::decision::Decision::SelectObjects {
             from: Some(crate::flow::decision::SelectionDomain::LibraryPool(_)),
             ..
         }
@@ -2459,7 +2462,7 @@ fn nested_library_selections_show_their_looked_at_pool() {
 
 #[test]
 fn zenos_scene_links_chosen_permanent() {
-    use crate::state::permanent::EntryChoice;
+    use crate::state::permanent::ValueChoice;
     use std::sync::Arc;
 
     let mut game = priority_fixture(&["Zenos yae Galvus", "Gray Ogre"]);
@@ -2484,7 +2487,7 @@ fn zenos_scene_links_chosen_permanent() {
     );
 
     game.state.permanents[zenos].as_mut().unwrap().chosen =
-        Some(Arc::new(EntryChoice::Objects(vec![ogre_obj])));
+        Some(Arc::new(ValueChoice::Objects(vec![ogre_obj])));
     let after = project(&game).unwrap().admit().unwrap();
     let edges: Vec<_> = answers(&after, "chosen").collect();
     assert_eq!(
@@ -2500,7 +2503,7 @@ fn zenos_scene_links_chosen_permanent() {
 fn every_permanent_entry_choice_changes_scene() {
     use crate::state::{
         mana::Color,
-        permanent::{EntryChoice, Parity},
+        permanent::{Parity, ValueChoice},
     };
     use std::sync::Arc;
 
@@ -2523,29 +2526,29 @@ fn every_permanent_entry_choice_changes_scene() {
         .collect();
 
     let witnesses = [
-        EntryChoice::Color(Color::Red),
-        EntryChoice::CreatureType("Ogre".into()),
-        EntryChoice::CardName("Gray Ogre".into()),
-        EntryChoice::Opponent(PlayerId(1)),
-        EntryChoice::Parity(Parity::Odd),
-        EntryChoice::CardType(crate::state::card::CardType::Artifact),
-        EntryChoice::BasicLandType("Island".into()),
-        EntryChoice::Objects(vec![ogre_obj]),
-        EntryChoice::Number(2),
+        ValueChoice::Color(Color::Red),
+        ValueChoice::CreatureType("Ogre".into()),
+        ValueChoice::CardName("Gray Ogre".into()),
+        ValueChoice::Opponent(PlayerId(1)),
+        ValueChoice::Parity(Parity::Odd),
+        ValueChoice::CardType(crate::state::card::CardType::Artifact),
+        ValueChoice::BasicLandType("Island".into()),
+        ValueChoice::Objects(vec![ogre_obj]),
+        ValueChoice::Number(2),
     ];
     for choice in witnesses {
         #[deny(unreachable_patterns)]
         let permanent_carried = match &choice {
-            EntryChoice::Color(_)
-            | EntryChoice::CreatureType(_)
-            | EntryChoice::CardName(_)
-            | EntryChoice::Opponent(_)
-            | EntryChoice::Parity(_)
-            | EntryChoice::CardType(_)
-            | EntryChoice::BasicLandType(_)
-            | EntryChoice::Objects(_) => true,
+            ValueChoice::Color(_)
+            | ValueChoice::CreatureType(_)
+            | ValueChoice::CardName(_)
+            | ValueChoice::Opponent(_)
+            | ValueChoice::Parity(_)
+            | ValueChoice::CardType(_)
+            | ValueChoice::BasicLandType(_)
+            | ValueChoice::Objects(_) => true,
             // Resolution-only answer; never stored on Permanent.chosen.
-            EntryChoice::Number(_) => false,
+            ValueChoice::Number(_) => false,
         };
         if !permanent_carried {
             continue;
@@ -3005,6 +3008,7 @@ fn scene_prices_each_web_slinging_answer() {
             let source = game.permanent_object(ogre).unwrap();
             game.state[source].statics = ["{G}{W}{U}", "{W}"]
                 .map(|price| StaticAbility::SpellsHaveAlternative {
+                    who: crate::state::ability::Actor::You,
                     predicate: CardPredicate::default(),
                     cost: Box::new(AlternativeCost::WebSlinging(ManaCost::parse(price))),
                 })
@@ -3292,6 +3296,32 @@ fn scene_folds_graveyard_history_when_the_roster_cannot_read_it() {
     }
 }
 
+/// CR 702.82a: devour is a choice made as the creature enters.
+#[test]
+fn scene_admits_a_devour_choice() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Famished Worldsire", "Forest"]);
+    game.scenario_force_battlefield(player, "Forest", true)
+        .unwrap();
+    hand_card(&mut game, player, "Famished Worldsire");
+    *game.state.mana_pool_mut(player) = Mana::parse("GGGGGGGG").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    for _ in 0..4 {
+        if game.state.suspended_decision.is_some() {
+            break;
+        }
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    assert_eq!(
+        game.decision_context(player).unwrap().stage,
+        "as_enters_sacrifice"
+    );
+    for card_frames in [false, true] {
+        admitted_scene(&game, card_frames);
+    }
+}
+
 #[test]
 fn scene_binds_each_graveyard_grant_to_its_own_program() {
     use crate::state::permission::{PlayCost, PlayDuration, PlayTerms};
@@ -3415,7 +3445,7 @@ fn scene_projects_stack_spell_origin_keywords_and_mana() {
         let mana = program(&ManaSpent::of(&spell.spent)).unwrap();
         let target = Target::StackSpell(spell.object);
         let cast_from = fact(TextTerm::CastFrom, program(&ZoneType::Graveyard).unwrap());
-        game.copy_stack_object(target, player).unwrap();
+        game.copy_stack_object(target, player, &[], None).unwrap();
         for card_frames in [false, true] {
             let scene = admitted_scene(&game, card_frames);
             let mut spells = 0;
@@ -3727,16 +3757,19 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
     let combat = AdditionalCombat {
         attackers: Some(CardPredicate::land()),
         followed_by_main: false,
+        after_main: false,
     };
     game.state.turn.additional_combats.extend([
         AdditionalCombat {
             attackers: None,
             followed_by_main: false,
+            after_main: false,
         },
         combat.clone(),
         AdditionalCombat {
             attackers: None,
             followed_by_main: false,
+            after_main: false,
         },
     ]);
     game.state.turn.additional_end_steps = 1;
@@ -3757,7 +3790,7 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
     game.state.permanents[ogre]
         .as_mut()
         .unwrap()
-        .damage_history
+        .history
         .record_taken();
     game.state.turn.damage_pairs.record(creature, recipient);
     game.state.turn.record_crew(creature, recipient);
@@ -3792,7 +3825,7 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
     let definition = game.state[recipient].definition_id;
     let key = AbilityKey::printed(recipient, definition, 0);
     game.state.turn.ability_resolutions_this_turn.insert(key, 2);
-    game.state.turn.ability_triggers_this_turn.insert(key, 1);
+    game.state.turn.ability_uses_this_turn.insert(key, 1);
     let creature_face = game.state[creature].definition_id;
     game.state
         .turn
@@ -3804,12 +3837,27 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
         .printed
         .abilities[0];
 
-    for (index, active) in view.activated_abilities.iter().enumerate() {
+    for active in view.activated_abilities.iter() {
         let mut activated = game.clone();
-        activated.state.permanents[ogre]
-            .as_mut()
-            .unwrap()
-            .record_activation(index, active);
+        activated.record_activation(ogre, active);
+        // A spent triggered ability counts beside the activated one, and the
+        // activated one's ledger entry does not also read as triggered.
+        let triggered = AbilityKey::printed(creature, creature_face, 0);
+        activated
+            .state
+            .turn
+            .ability_uses_this_turn
+            .insert(triggered, 1);
+        let observed = crate::agent::observation::Observation::for_player(&mut activated, player);
+        let used = observed
+            .agent_permanents
+            .iter()
+            .chain(&observed.opponent_permanents)
+            .find(|permanent| {
+                permanent.id == activated.state.permanents[ogre].as_ref().unwrap().id.0 as i32
+            })
+            .unwrap();
+        assert_eq!(used.once_each_turn_used, 2);
         activated.scenario_refresh_priority().unwrap();
         for card_frames in [false, true] {
             let scene = admitted_scene(&activated, card_frames);
@@ -3847,6 +3895,9 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
             let mut expected = fact(TextTerm::UsedAbility, number(1));
             expected.extend(program(&crate::cards::tokens::public_activation(active)).unwrap());
             assert_eq!(used, vec![&expected]);
+            assert!(!programs
+                .iter()
+                .any(|entry| entry.first() == Some(&TextTerm::AbilityTriggered.word())));
             for edge_label in ["damaged", "crewed", "dealt_combat_damage_to"] {
                 let edges: Vec<_> = answers(&scene, edge_label).collect();
                 assert_eq!(edges.len(), 1, "{edge_label}");
@@ -3997,4 +4048,72 @@ fn scene_projects_the_source_less_speed_trigger_stack_node() {
     fork.resolve_top_of_stack();
     assert_eq!(game.state.players[active.0].speed, 2);
     assert_eq!(fork.state.players[active.0].speed, 2);
+}
+
+/// CR 614.1a: an optional token replacement is one offer to take and one to
+/// decline, with or without a doubler competing (CR 616.1).
+#[test]
+fn scene_offers_declining_an_optional_token_replacement() {
+    for doubler in [false, true] {
+        let mut game = priority_fixture(&[
+            "Moonlit Meditation",
+            "Hill Giant",
+            "Dragon Fodder",
+            "Doubling Season",
+        ]);
+        let host = game
+            .scenario_force_battlefield(PlayerId(0), "Hill Giant", true)
+            .unwrap();
+        let aura = game
+            .scenario_force_battlefield(PlayerId(0), "Moonlit Meditation", true)
+            .unwrap();
+        game.state.permanents[aura].as_mut().unwrap().attached_to =
+            Some(crate::state::game_object::AttachmentTarget::Permanent(
+                game.state.permanents[host].as_ref().unwrap().object,
+            ));
+        if doubler {
+            game.scenario_force_battlefield(PlayerId(0), "Doubling Season", true)
+                .unwrap();
+        }
+        let fodder = hand_card(&mut game, PlayerId(0), "Dragon Fodder");
+        game.announce_spell_on_stack(PlayerId(0), fodder, Default::default())
+            .unwrap();
+        game.resolve_top_of_stack();
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+        let scene = project(&game).unwrap().admit().unwrap();
+        let actions = &game.action_space().unwrap().actions;
+        assert_eq!(offers(&scene).count(), if doubler { 3 } else { 2 });
+        let declined = offers(&scene)
+            .filter(|edge| matches!(actions[edge.offered.unwrap()], Action::Decline { .. }))
+            .map(|edge| edge.literal.clone())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            declined,
+            [literal(Some(TextTerm::Decline.word()), Vec::new())]
+        );
+
+        for accept in [false, true] {
+            let mut game = game.clone();
+            step_offer(&mut game, |action| match action {
+                Action::ChooseMode { mode: 0, .. } => accept,
+                Action::Decline { .. } => !accept,
+                _ => false,
+            });
+            let creatures = |name: &str| {
+                game.state
+                    .permanents
+                    .iter()
+                    .flatten()
+                    .filter(|permanent| game.state[permanent.object].name == name)
+                    .count()
+            };
+            let doubled = if doubler { 2 } else { 1 };
+            if accept {
+                assert_eq!(creatures("Hill Giant"), 1 + 2 * doubled);
+            } else {
+                assert_eq!(creatures("Goblin Token"), 2 * doubled);
+            }
+        }
+    }
 }

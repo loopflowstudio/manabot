@@ -1,6 +1,7 @@
 //! Foundations behavior through ordinary activation, payment and combat.
 use crate::support::cards::cant_block_sources;
-use managym::state::ability::TriggerProgram;
+use managym::state::ability::DamageKind;
+use managym::state::ability::Program;
 use managym::state::card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect};
 use managym::state::permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms};
 
@@ -956,7 +957,8 @@ fn counter_ability(
     s.game_mut().state[instant].spell_effects = vec![Effect::Counter {
         what: ObjectSelector::target(TargetSpec::ability()),
         exile_if: None,
-    }];
+    }]
+    .into();
     s.set_player_mana_pool(0, "R");
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(s, instant);
@@ -1527,6 +1529,7 @@ fn linden_and_chart_read_the_completed_attack_declaration() {
         .push(managym::flow::turn::AdditionalCombat {
             attackers: None,
             followed_by_main: false,
+            after_main: false,
         });
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -1900,8 +1903,8 @@ fn attack_batch_each_doubled_occurrence_keeps_its_attacker() {
     let mut s = five_color_setup(&["Katara, the Fearless", "Gray Ogre"]);
     let katara = s.force_permanent_on_battlefield(0, "Katara, the Fearless");
     let listener = Ability::Triggered {
-        condition: TriggerCondition::ActiveIf {
-            active_if: Condition::YourTurn,
+        condition: TriggerCondition::While {
+            holds: Condition::YourTurn,
             condition: Box::new(TriggerCondition::attacks(
                 TriggerSubject::you_control(CardPredicate::creature()),
                 Per::Object,
@@ -2024,15 +2027,19 @@ fn attack_batch_spell_payment_comparison_survives_countering() {
         }
         let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
         let target = || ObjectSelector::target(TargetSpec::spell());
-        s.game_mut().state[counter].spell_effects.push(Effect::If {
-            condition: Condition::compare(
-                target().property(ObjectProperty::ManaSpent, Aggregate::Sum),
-                CompareOp::Lt,
-                target().property(ObjectProperty::ManaValue, Aggregate::Sum),
-            ),
-            then: vec![Effect::gain_life(1)],
-            otherwise: Vec::new(),
-        });
+        s.game_mut().state[counter]
+            .spell_effects
+            .effects_mut()
+            .unwrap()
+            .push(Effect::If {
+                condition: Condition::compare(
+                    target().property(ObjectProperty::ManaSpent, Aggregate::Sum),
+                    CompareOp::Lt,
+                    target().property(ObjectProperty::ManaValue, Aggregate::Sum),
+                ),
+                then: vec![Effect::gain_life(1)],
+                otherwise: Vec::new(),
+            });
         cast(&mut s, "Tolarian Terror");
         let spell = top_spell(&s).object;
         for viewer in 0..2 {
@@ -2268,8 +2275,8 @@ fn power_batch_once_each_turn_checks_each_attacker_before_spending_the_grant() {
     }
     set_counters(&mut s, angel, CounterKind::PlusOnePlusOne, 1);
     let listener = Ability::Triggered {
-        condition: TriggerCondition::ActiveIf {
-            active_if: Condition::YourTurn,
+        condition: TriggerCondition::While {
+            holds: Condition::YourTurn,
             condition: Box::new(TriggerCondition::OnceEachTurn {
                 condition: Box::new(TriggerCondition::attacks(
                     TriggerSubject::you_control(CardPredicate::creature()),
@@ -2303,6 +2310,7 @@ fn power_batch_once_each_turn_checks_each_attacker_before_spending_the_grant() {
         .push(AdditionalCombat {
             attackers: None,
             followed_by_main: false,
+            after_main: false,
         });
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -2336,8 +2344,8 @@ fn power_batch_wrapped_hits_keep_the_creature_and_damage_of_each_hit() {
         &mut s,
         katara,
         Modification::GrantTriggered(Box::new(Ability::Triggered {
-            condition: TriggerCondition::ActiveIf {
-                active_if: Condition::YourTurn,
+            condition: TriggerCondition::While {
+                holds: Condition::YourTurn,
                 condition: Box::new(TriggerCondition::DealsCombatDamage {
                     subject: TriggerSubject::you_control(CardPredicate::creature()),
                     to: Some(Actor::Opponent),
@@ -2993,7 +3001,7 @@ fn modal_trigger_rechecks_its_intervening_if_on_resolution() {
                 ObjectSelector::each_you_control(CardPredicate::creature()).count(),
                 2,
             )),
-            program: TriggerProgram::Modes(Modes {
+            program: Program::Modes(Modes {
                 modes: vec![vec![Effect::gain_life(2)], vec![Effect::gain_life(5)]],
                 min: 0,
                 up_to: None,
@@ -3140,6 +3148,8 @@ fn goblin_negotiation_creates_a_goblin_for_each_excess_damage() {
         if later_player_damage {
             s.game_mut().state[spell]
                 .spell_effects
+                .effects_mut()
+                .unwrap()
                 .insert(1, Effect::deal_damage(1, ObjectSelector::you()));
         }
         cast_card(&mut s, spell);
@@ -3609,7 +3619,7 @@ fn fishing_pole_baits_by_tapping_itself_and_fishes_when_its_creature_untaps() {
     let fish = s.battlefield_permanents_named(0, "Fish Token");
     assert_eq!(fish.len(), 1);
     assert_eq!(s.game().characteristics(fish[0]).pt(), (1, 1));
-    assert!(permanent(&s, fish[0]).summoning_sick);
+    assert!(permanent(&s, fish[0]).without_continuous_control);
     assert!(!s
         .game()
         .characteristics(fish[0])
@@ -5790,7 +5800,7 @@ fn foundations_5g_fleeting_flight_controls() {
             == Modification::replacement(ReplacementEffect::ModifyDamage {
                 source: DamageSource::any(),
                 recipient: DamageRecipient::This,
-                combat: Some(true),
+                kind: DamageKind::Combat,
                 transform: DamageTransform::PreventAll,
             })));
     assert!(!keywords(&s, blocker).has(managym::state::card::Keyword::Flying));
@@ -8477,7 +8487,7 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
     s.game_mut().state[object].abilities = vec![Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
         intervening_if: None,
-        program: TriggerProgram::Modes(Modes {
+        program: Program::Modes(Modes {
             modes: vec![
                 vec![return_creature(Some(4))],
                 vec![return_creature(None)],

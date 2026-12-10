@@ -494,6 +494,7 @@ impl Game {
             reserved_sacrifice: RequiredNullable(None),
             mana_cost: RequiredNullable(None),
             mana_progress: None,
+            life_cost: None,
             chosen_mode: RequiredNullable(None),
             recent_facts: Vec::new(),
             announcing: None,
@@ -722,10 +723,13 @@ impl Game {
                 Some(CastCostPrompt::Alternative(AlternativeCost::Evoke(cost))) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(AlternativeCost::Sneak(cost))) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(AlternativeCost::Cleave(_))) | None => String::new(),
+                Some(CastCostPrompt::Casualty(instance)) => format!("Choose whether to pay casualty {} from {}: sacrifice a creature with power {} or greater to copy this spell.", instance.power, self.observed_object_name(instance.source), instance.power),
+                Some(CastCostPrompt::Conspire) => "Choose whether to conspire: tap two untapped creatures you control that share a color with this spell. If you do, it is copied.".into(),
                 Some(CastCostPrompt::Additional(AdditionalCost::FlashSurcharge(cost))) => format!("Choose whether to pay {} more to cast as though it had flash.", cost_description(cost)),
                 Some(CastCostPrompt::Additional(AdditionalCost::Bargain)) => "Choose whether to bargain: sacrifice an artifact, enchantment or token as you cast this spell.".into(),
                 Some(CastCostPrompt::Additional(AdditionalCost::Gift(gift))) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
                 Some(CastCostPrompt::Additional(AdditionalCost::Optional(crate::state::ability::PaymentCost::TapPower { power, toward: Toward::Teamwork }))) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
+                Some(CastCostPrompt::Additional(AdditionalCost::Optional(crate::state::ability::PaymentCost::BeholdChosenType { count, .. }))) => format!("Choose whether to choose a creature type and behold {count} creatures of that type as you cast this spell."),
                 Some(CastCostPrompt::Additional(AdditionalCost::Kicker(_))) => "Choose whether to pay the kicker cost.".into(),
                 Some(CastCostPrompt::Additional(AdditionalCost::Optional(_))) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
                 Some(CastCostPrompt::Additional(AdditionalCost::Pay(_) | AdditionalCost::Replicate(_))) => String::new(),
@@ -752,6 +756,14 @@ impl Game {
                     "additional_cost",
                     "Choose a permanent you control or an eligible card in your hand to exile as a cost.",
                 ),
+                CostComponent::DiscardAtRandom => (
+                    "additional_cost",
+                    "Pay to discard a card chosen at random.",
+                ),
+                CostComponent::Choose(_) => (
+                    "additional_cost",
+                    "Choose an object this cost names. Nothing happens to it.",
+                ),
                 CostComponent::Blight(count) => (
                     "additional_cost",
                     if *count == 1 {
@@ -763,6 +775,10 @@ impl Game {
                 CostComponent::Exile { .. } => {
                     ("additional_cost", "Choose a card to exile as a cost.")
                 }
+                CostComponent::BeholdChosenType { .. } => (
+                    "additional_cost",
+                    "Choose a creature type to behold. Many types are offered in groups first.",
+                ),
                 CostComponent::AnyOf(_) => ("additional_cost", "Choose how to pay the cost."),
                 CostComponent::ExileFromHand(_) => (
                     "additional_cost",
@@ -1042,6 +1058,16 @@ impl Game {
                     "assign_combat_damage",
                     "Assign combat damage from the attacker.",
                 ),
+                Decision::OrderReplacement { .. }
+                    if space.actions.iter().any(|action| {
+                        matches!(action, crate::agent::action::Action::Decline { .. })
+                    }) =>
+                {
+                    (
+                        "order_replacement",
+                        "Choose the next replacement to apply to the proposed event, or decline the optional one.",
+                    )
+                }
                 Decision::OrderReplacement { .. } => (
                     "order_replacement",
                     "Choose the next replacement to apply to the proposed event.",
@@ -1092,14 +1118,6 @@ impl Game {
                         "Get the stated counters for the resolving effect, or decline. The counters are put on you at once.",
                     )
                 }
-                Decision::Payment(progress)
-                    if matches!(progress.owed.first(), Some(CostComponent::Life(_))) =>
-                {
-                    (
-                        "resolution_payment",
-                        "Pay the stated life for the resolving effect, or decline. Paying is offered only when your life total is at least that amount, and the life is lost at once.",
-                    )
-                }
                 Decision::Payment(_) => (
                     "resolution_payment",
                     "Choose a legal payment for the resolving effect, or decline when offered. Submitted costs remain committed.",
@@ -1126,14 +1144,14 @@ impl Game {
                     "name_card",
                     "Choose a card name from this group of the installed naming vocabulary.",
                 ),
-                Decision::Modal { .. } => {
+                Decision::ChooseOption { .. } => {
                     ("resolution_mode", "Choose a mode for the resolving effect.")
                 }
                 Decision::Discard { .. } => (
                     "discard",
                     "Choose a card to discard, or decline when offered.",
                 ),
-                Decision::SelectCards { .. }
+                Decision::SelectObjects { .. }
                     if suspended.decision.library_look()
                         == Some(crate::flow::decision::LibraryLook::Private) =>
                 {
@@ -1142,7 +1160,7 @@ impl Game {
                         "Choose from the library cards you looked at, or decline. Only you have seen them; a later instruction says whether a chosen card is revealed.",
                     )
                 }
-                Decision::SelectCards { .. }
+                Decision::SelectObjects { .. }
                     if suspended.decision.library_look()
                         == Some(crate::flow::decision::LibraryLook::Revealed) =>
                 {
@@ -1151,18 +1169,35 @@ impl Game {
                         "Choose from the library cards revealed to every player, or decline when offered. The resolving effect says where the chosen cards and the rest go.",
                     )
                 }
-                Decision::SelectCards { walk: Some(_), .. } => (
+                Decision::SelectObjects { walk: Some(_), .. } => (
                     "each_player_chooses",
                     "Choose from the eligible objects for yourself. Each player chooses in turn, then the resolving effect acts on every player's choices together.",
                 ),
-                Decision::SelectCards {
+                Decision::SelectObjects {
                     origin: crate::flow::decision::SelectionOrigin::Library,
                     ..
                 } => (
                     "private_search",
                     "Inspect the permitted library candidates. Choose a card, then finish searching when offered.",
                 ),
-                Decision::SelectCards { .. } => (
+                Decision::SelectObjects {
+                    origin:
+                        crate::flow::decision::SelectionOrigin::AsEnters(
+                            crate::state::payment::How::Sacrificed,
+                        ),
+                    ..
+                } => (
+                    "as_enters_sacrifice",
+                    "Choose permanents to sacrifice as this enters, then finish selection.",
+                ),
+                Decision::SelectObjects {
+                    origin: crate::flow::decision::SelectionOrigin::AsEnters(_),
+                    ..
+                } => (
+                    "as_enters_exile",
+                    "Choose cards to exile as this enters, then finish selection.",
+                ),
+                Decision::SelectObjects { .. } => (
                     "select_cards",
                     "Choose from the eligible cards, then finish selection when offered.",
                 ),
@@ -1239,6 +1274,26 @@ impl Game {
             };
             view.stage = stage.into();
             view.instruction = instruction.into();
+            // A payment asked outside any frame (a land's "pay 2 life" as it
+            // enters) still names its price and the entering card.
+            if let Decision::Payment(progress) = &suspended.decision {
+                if let (None, Some(entry)) = (&view.source.0, progress.entry) {
+                    view.source = RequiredNullable(self.decision_object(entry));
+                }
+                if let Some(crate::flow::payment::CostComponent::Life(amount)) =
+                    progress.owed.first()
+                {
+                    let purpose = view
+                        .source
+                        .0
+                        .as_ref()
+                        .map_or("the resolving effect", |source| &source.label);
+                    view.instruction = format!(
+                        "Pay {amount} life for {purpose}, or decline. Paying is offered only when your life total is at least that amount, and the life is lost at once."
+                    );
+                    view.life_cost = Some(*amount);
+                }
+            }
         }
         if let Some(placement) = self
             .state

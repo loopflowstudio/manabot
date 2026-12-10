@@ -76,6 +76,8 @@ def _serialize_cast_permission(permission: managym.CastPermission) -> dict[str, 
     terms: dict[str, Any] = {"player_id": int(permission.player_id)}
     if permission.cost is not None:
         terms["cost"] = _mana_symbols(permission.cost)
+    if permission.cost_increase is not None:
+        terms["cost_increase"] = _mana_symbols(permission.cost_increase)
     for key in (
         "this_turn",
         "through_next_turn",
@@ -94,6 +96,8 @@ def _serialize_cast_permission(permission: managym.CastPermission) -> dict[str, 
         "put_lore_counter_on_source",
         "until_your_next_end_step",
         "one_of",
+        "lands_enter_tapped",
+        "warped",
     ):
         if getattr(permission, key):
             terms[key] = True
@@ -148,6 +152,8 @@ def _serialize_object(card: managym.Card | managym.StackObject) -> dict[str, Any
             details["cast_permissions"] = permissions
         if card.counters:
             details["counters"] = {kind: int(n) for kind, n in card.counters.items()}
+        if card.chosen_creature_type:
+            details["chosen_creature_type"] = card.chosen_creature_type
     if characteristics.printed_loyalty is not None:
         details["printed_loyalty"] = characteristics.printed_loyalty
     if announced_x is not None:
@@ -297,7 +303,11 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "proliferated": history.proliferated,
         "flipped_coin": history.flipped_coin,
         "plays_outside_hand": history.plays_outside_hand,
+        "cards_left_graveyard": history.cards_left_graveyard,
+        "cards_put_into_exile": history.cards_put_into_exile,
+        "tokens_created": history.tokens_created,
         "plus_one_counters_put_on_creatures": history.plus_one_counters_put_on_creatures,
+        "counters_put_on_creatures": history.counters_put_on_creatures,
         "searched_library": history.searched_library,
         "noncombat_damage_taken": history.noncombat_damage_taken,
         "combat_damage_taken": history.combat_damage_taken,
@@ -688,6 +698,7 @@ def stack_entries(
             else None,
             "from_prepared": entry.from_prepared,
             "flashback": entry.flashback,
+            "chosen_creature_type": entry.chosen_creature_type,
         }
         for entry in entries
     ]
@@ -951,7 +962,7 @@ def redact_observation(observation: dict[str, Any]) -> None:
             **{
                 key: value
                 for key, value in context.items()
-                if key not in {"paid", "copy_order", "retarget"}
+                if key not in {"paid", "copy_order", "retarget", "life_cost"}
             },
             "source": None,
             "targets": [],

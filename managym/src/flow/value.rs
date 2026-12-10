@@ -36,7 +36,8 @@ pub(super) trait ValueEnv {
         self.game().player_quantity(player, quantity)
     }
     fn distinct_permanent_names(&self, predicate: &CardPredicate) -> usize;
-    fn entered_permanents(&self, predicate: &CardPredicate) -> usize;
+    fn entered_permanents(&self, predicate: &CardPredicate, another: bool) -> usize;
+    fn attacked_creatures(&self, predicate: &CardPredicate) -> usize;
     fn atom(&self, value: &EffectValue) -> Option<i32>;
 }
 
@@ -138,9 +139,10 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
         EffectValue::DistinctPermanentNames(predicate) => {
             Some(env.distinct_permanent_names(predicate) as i32)
         }
-        EffectValue::PermanentsEnteredThisTurn(predicate) => {
-            Some(env.entered_permanents(predicate) as i32)
+        EffectValue::PermanentsEnteredThisTurn { predicate, another } => {
+            Some(env.entered_permanents(predicate, *another) as i32)
         }
+        EffectValue::AttackedThisTurn(predicate) => Some(env.attacked_creatures(predicate) as i32),
         _ => env.atom(value),
     }
 }
@@ -153,7 +155,8 @@ fn arithmetic(op: ArithmeticOp, left: i32, right: i32) -> i32 {
         ArithmeticOp::Mul => left * right,
         ArithmeticOp::DivDown if right > 0 => left.div_euclid(right),
         ArithmeticOp::DivUp if right > 0 => (left + right - 1).div_euclid(right),
-        ArithmeticOp::DivDown | ArithmeticOp::DivUp => 0,
+        ArithmeticOp::Rem if right > 0 => left.rem_euclid(right),
+        ArithmeticOp::DivDown | ArithmeticOp::DivUp | ArithmeticOp::Rem => 0,
         ArithmeticOp::Min => left.min(right),
         ArithmeticOp::Max => left.max(right),
         ArithmeticOp::Pow if right < 0 => 0,
@@ -211,7 +214,7 @@ pub(super) fn matches_selection(
     mut selector: &ObjectSelector,
     matches: &impl Fn(&CardPredicate) -> bool,
 ) -> bool {
-    while let ObjectSelector::Matching { of, predicate } = selector {
+    while let ObjectSelector::Matching { of, predicate, .. } = selector {
         if !matches(predicate) {
             return false;
         }
@@ -248,6 +251,7 @@ pub(super) fn assert_read_availability(env: &impl ValueEnv, bindings: ValueNeeds
         except: None,
         max_mana_value: Some(Box::new(ObjectSelector::Affected.count())),
         exact_mana_value: None,
+        max_toughness: None,
     };
     let extra = [
         ObjectSelector::Affected.count(),

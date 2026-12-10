@@ -252,7 +252,7 @@ assert ogre.chosen_modes == []
 | `phased_out` | Phased-out status (CR 110.5, 702.26); card definitions phase permanents out with `Effect::PhaseOut { what }` | `false` | Phases in or leaves the battlefield |
 | `designations` | Open list of permanent designations: `"harnessed"` (CR 701.64a), `"suspected"` (CR 701.60a), `"prepared"` (CR 723.3); duration-bounded `"saddled"` stays a continuous effect until end of turn (CR 702.171b) | `[]` | Leaves the battlefield (or unprepared on cast/effect) |
 | `class_level` | Class enchantment level (`>= 2`; `0` means level 1 or not a Class, CR 717.2b, 717.2d) | `0` | Leaves the battlefield |
-| `chosen_modes` | Zero-based mode indices already chosen for `unchosen` / `unchosen_this_turn` triggers (CR 700.2) | `[]` | Leaves the battlefield (cleanup for `unchosen_this_turn`) |
+| `chosen_modes` | Zero-based mode indices already chosen for `unchosen` / `unchosen_this_turn` triggers (CR 700.2) | `[]` | Leaves the battlefield (next turn for `unchosen_this_turn`, CR 514.3a) |
 
 None of these values are copiable (a Clone copying a suspected or prepared
 permanent starts at defaults), and all reset on zone change (CR 400.7).
@@ -433,7 +433,12 @@ Version 35 stores pending announced mana activations, and version 36 stores
 announced non-mana activated ability definitions and their acquired grant keys
 across X selection, targeting and payment.
 Version 37 includes the preceding turn's cast records and committed
-transformation events.
+transformation events. Version 58 moves once-each-turn activated ability uses
+onto the shared per-turn `AbilityKey` ledger alongside triggered abilities,
+keys per-object spent activations by `(AbilitySet, AbilitySlot)`, drops
+`PermanentLki.from_zone`, and folds legacy delayed, source-damage, and
+zero-counter trigger shapes into `DelayedEvent::Whenever`,
+`DealsDamage { per: Batch }`, and `State(Compare)`.
 Destructuring the state without `..` makes every new field an explicit decision
 in the hash contract. The digest excludes pointers, capacities, timings and
 observation projections. It reads eight draws from a clone of the RNG.
@@ -1510,7 +1515,7 @@ a strict JSON serialization of `managym-state`'s types:
   `"{2/W}"`, `"{W/U}"`, `"{G/P}"`); unrestricted `Mana` is a string (`"{R}{R}"`,
   or `{"mana": "...", "classes": [...]}` when restricted or expiring);
   `CardTypes` is a flat array; `EffectValue::Fixed(n)` is the bare integer `n`;
-  `TriggerProgram::Effects` is a bare effect array.
+  `Program::Effects` is a bare effect array.
 - **Comments as `notes`.** An optional top-level `notes` array of strings holds
   CR citations and rulings. It never enters `cards.bin`, the content digest, or
   the engine.
@@ -1526,12 +1531,15 @@ a strict JSON serialization of `managym-state`'s types:
   - Every `StaticContinuous` modification must belong to a layer
     (`modification_has_layer`), and every characteristic-defining ability
     (`characteristic_defining: true`) must omit `condition` (CR 604.3a(5)).
-  - `Modes` header fields (`min`, `up_to`, `unchosen`, `unchosen_this_turn`,
-    `when_kicked`, `costs`) are accepted only where the engine honors them: a
-    first top-level spell `Effect::Modal` rejects `unchosen` and
-    `unchosen_this_turn`; `TriggerProgram::Modes` rejects `when_kicked` and
-    `costs`; nested, subsequent, or activated-ability `Effect::Modal` entries
-    require default header fields.
+  - `Program::Modes` header fields (`min`, `up_to`, `unchosen`,
+    `unchosen_this_turn`, `when_kicked`, `costs`) are accepted only where the
+    engine honors them: spell `Program::Modes` rejects `unchosen` and
+    `unchosen_this_turn`, and triggered `Program::Modes` rejects `when_kicked`
+    and `costs`. Resolution-time choices use `Effect::ChooseOne { options }`,
+    which carries no `Modes` header fields.
+  - `Effect::Move.under` accepts `"Owner"` (`EntersUnder::Owner`) or
+    `{"Player": <PlayerSelector>}` (`EntersUnder::Player`) and rejects
+    `EntersUnder::Player(You)` (omit `"under"` for the resolving controller).
   - Every authored activated ability must agree between CR 605.1a
     (`ActivatedAbilityDefinition::is_mana_ability` — no loyalty cost, no target
     requirement, possible mana output on resolution, and no library movement in
@@ -1551,14 +1559,15 @@ a strict JSON serialization of `managym-state`'s types:
 | `"spend"` | `SpendEffect` | [`mana.rs`](../managym/state/src/mana.rs) |
 | `"scope"` | `PlayScope` | [`permission.rs`](../managym/state/src/permission.rs) |
 
-Two authored-only field renames avoid key collisions with a parent tag or
-flattened struct:
+Authored renames avoid key collisions with a parent tag or flattened struct,
+or keep the card JSON name of a Rust field that was renamed:
 
 | JSON key | Rust field | Why |
 | --- | --- | --- |
 | `then` | `Effect::Repeat.effect` | Avoids colliding with the `"effect"` tag on `Effect`. |
 | `then` | `Effect::OnNthResolutionThisTurn.effect` | Avoids colliding with the `"effect"` tag on `Effect`. |
 | `any_clause_of` | `ObjectClause.any_of` | Avoids colliding with `CardPredicate.any_of` flattened into the same object. |
+| `SelectCards` | `Effect::SelectObjects.from` | Card JSON keeps `"SelectCards"` for the effect now named `SelectObjects`. |
 
 `PrintedCharacteristics` is what a card and a token share: name, cost, types,
 colors, keywords, abilities, text and power/toughness as printed. It is the
@@ -1623,15 +1632,26 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`,
   `Blocks { subject, attacker }`, `BecomesBlocked { subject, by }`,
   `DealsCombatDamage { subject, to, per }` and
-  `DealsDamage { kind, source, to }`, where `per` says whether "one or
-  more" creatures trigger once per batch or once each, and `attackers` says
-  whether the attack is alone or with at least one other creature.
+  `DealsDamage { kind, source, to, per, min_amount }`, where `per` says whether
+  "one or more" creatures trigger once per batch or once each, and `attackers`
+  says whether the attack is alone or with at least one other creature.
   Tetsuko Umezawa, Pursuer checks each blocker's effective power and toughness
   after all blocks are declared. Ingris Stingerquill names each attacker as
   the source of its own damage, so the attacker's lifelink applies.
-  `DealsDamage` fires once per damage event of its `DamageKind` (any,
-  combat or noncombat) to a `DamageRecipientFilter` (a player actor, or
-  anything). Its source is any object, a spell included, matched as it is
+  `DealsDamage` fires once per committed damage event of its `DamageKind` (any,
+  combat or noncombat) to a `DamageRecipientFilter` (a player actor, permanent,
+  or `Any`) by default (`"per": "Object"`, omitted in JSON). Setting
+  `"per": "Batch"` sums all matching simultaneous damage events into a single
+  trigger whose `EffectValue::TriggeringAmount` (and optional `min_amount`
+  check) is the batch total — for example, Olivia's Attendants
+  ([`managym/cards/data/vow.json`](../managym/cards/data/vow.json)) creates
+  one batch of Blood tokens when combat damage splits across multiple blockers:
+
+  ```json
+  {"when": "DealsDamage", "kind": "Any", "source": "This", "to": "Any", "per": "Batch"}
+  ```
+
+  Its source is any object, a spell included, matched as it is
   or last was with its controller ("a source you control" is
   `{"Matching": {"whose": {"controlled_by": "You"}}}`), and the damage
   dealt is "that many". `BecomesTapped` and `BecomesUntapped` fire on a
@@ -1639,20 +1659,134 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   `Game::untap_permanent`, and a stun counter removed instead is no untapping.
   The ability description and learning tokens use the same template for
   each event.
-- Spell modes are announced in printed order before targets. When
-  `Modes::allow_repeat` permits the same bullet more than once (CR 700.2d),
-  each occurrence stays in the ordered list of chosen modes. Use an explicit
-  `Effect::TargetClause` in each targeted bullet so repeated occurrences get
-  independent targets, even if the caster chooses the same object twice.
-  Copies keep the chosen modes and retarget the existing clauses.
-- Every triggered, delayed (`Effect::CreateDelayedTrigger`) and reflexive
-  (`Effect::WhenYouDo`) ability holds a `TriggerProgram` — either
-  `TriggerProgram::Effects(Vec<Effect>)` or `TriggerProgram::Modes(Modes)` —
-  rather than placing mode selection inside `Effect`. Mode choices therefore
-  settle during placement before resolution, and a resolving `EffectFrame`
-  cannot hold an unchosen modal trigger. For example, Wardens of the Cycle
+- Delayed triggers (`Effect::CreateDelayedTrigger`) reuse `TriggerCondition`
+  through `DelayedEvent::Whenever` for step, cast, death, and mana-tap events,
+  keeping `"Dies"` only for exact-object death watchers on the captured
+  permanent (such as Searing Blood). For example, Cityscape Leveler's unearth
+  ([`managym/cards/data/bro.json`](../managym/cards/data/bro.json)) watches
+  the next end step and exiles the captured object:
+
+  ```json
+  {
+    "effect": "CreateDelayedTrigger",
+    "event": {"Whenever": {"when": "BeginningOf", "step": "End", "whose": "AnyPlayer"}},
+    "frequency": "Once",
+    "expiry": "Never",
+    "remember": "Moved",
+    "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+  }
+  ```
+- Separate **possession gates** from **event-time trigger conditions**:
+  - When a permanent only *has* a triggered ability while a condition holds ("as
+    long as ..., this permanent has 'Whenever...'", Class levels 2/3, or an
+    Equipment's attached trigger grant — CR 113.3d, 717.2b), author it as
+    `StaticAbility::Continuous` with `scope: "This"`, `condition`, and
+    `Modification::GrantTriggered`. Losing all abilities removes the grant, and
+    when the condition is unmet the permanent has no triggered ability for
+    copies or trigger doublers to see. For example, Fire Nation Cadets
+    ([`managym/cards/data/tla.json`](../managym/cards/data/tla.json)) gains
+    Firebending 2 only while a Lesson card is in your graveyard:
+
+    ```jsonc
+    {
+      "static": "Continuous",
+      "scope": "This",
+      "condition": {
+        "if": "Compare",
+        "left": {
+          "value": "Objects",
+          "of": {
+            "select": "Each",
+            "clause": {
+              "zones": ["Graveyard"],
+              "whose": {"owned_by": "You"},
+              "subtype": "Lesson"
+            }
+          }
+        },
+        "op": "Ge",
+        "right": 1
+      },
+      "modifications": [
+        {
+          "GrantTriggered": {
+            "Triggered": {
+              "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+              "program": [{"effect": "AddMana", "mana": "{R}{R}", "until_end_of_combat": true}]
+            }
+          }
+        }
+      ]
+    }
+    ```
+
+  - When the permanent always has the triggered ability and the event itself
+    checks a state or time window ("attacks while saddled", "attacks while you
+    control a creature with power 4 or greater", "during your turn", or "while
+    Fire Lord Azula is attacking" — CR 603.2), wrap the inner event in
+    `TriggerCondition::While { holds, condition }`. The ability remains present
+    on the permanent, and fails event matching when `holds` is false. For
+    example, Fire Lord Azula
+    ([`managym/cards/data/tla.json`](../managym/cards/data/tla.json)) uses
+    `Condition::SourceAttacking`:
+
+    ```jsonc
+    {
+      "when": "While",
+      "holds": "SourceAttacking",
+      "condition": {"when": "Casts", "who": "You"}
+    }
+    ```
+
+- Every spell (`spell_effects`), triggered ability, delayed trigger
+  (`Effect::CreateDelayedTrigger`), and reflexive trigger (`Effect::WhenYouDo`)
+  holds a `Program` — either `Program::Effects(Vec<Effect>)` (written as a bare
+  effect array) or `Program::Modes(Modes)` — rather than placing CR 700.2 modes
+  inside `Effect`. Modes are announced in printed order before targets
+  (CR 601.2b, 603.3c, 700.2), so a resolving `EffectFrame` never holds an
+  unchosen modal spell or trigger. When `Modes::allow_repeat` permits the same
+  bullet more than once (CR 700.2d), each occurrence stays in the ordered list
+  of chosen modes; use an explicit `Effect::TargetClause` in each targeted
+  bullet so repeated occurrences get independent targets, even if the caster
+  chooses the same object twice. Copies keep the chosen modes and retarget the
+  existing clauses. For example, Seeker's Folly
+  ([`managym/cards/data/fdn.json`](../managym/cards/data/fdn.json)) authors a
+  modal spell under `spell_effects`, and Wardens of the Cycle
   ([`managym/cards/data/fdn.json`](../managym/cards/data/fdn.json)) pairs an
-  intervening "if" with a modal `TriggerProgram`:
+  intervening "if" with a modal trigger `Program`:
+
+  ```json
+  {
+    "key": "fdn.seekers_folly",
+    "scryfall_id": "bc359da6-8b7f-45ec-b530-ce159fc35953",
+    "name": "Seeker's Folly",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [{"effect": "Discard", "who": {"Target": {"players": "Opponent"}}, "count": 2}],
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": -1, "toughness": -1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Target opponent discards two cards.\n• Creatures your opponents control get -1/-1 until end of turn."
+  }
+  ```
 
   ```json
   {
@@ -1679,13 +1813,35 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   }
   ```
 
-  In learning tokens, every `TriggerProgram` field serializes under the
-  existing `effects` key: `TriggerProgram::Effects` emits the bare effect
-  sequence so non-modal catalog definitions keep their existing tokens
-  byte-for-byte, while `TriggerProgram::Modes` emits the `TriggerProgram::Modes`
-  variant (mapped from the retired `Effect::TriggerModes` name in
-  [`token_renames.rs`](../managym/src/cards/token_renames.rs)). Projected
-  waiting, placing, stacked, delayed and Scene trigger programs use
+  Resolution-time pick-one choices (CR 608.2d, such as Vision Quest choosing
+  library or graveyard during resolution, or optional "you may" instructions
+  modeled as two options with an empty second branch) and choice-of-output mana
+  abilities (CR 605.3b) use `Effect::ChooseOne { options }` instead of
+  `Program::Modes`. At resolution, `Effect::ChooseOne` suspends on
+  `Decision::ChooseOption` (`AskTerm::ChooseOne` in Scene, while keeping the
+  wire action `Action::ChooseMode` / `ActionSpaceKind::Modal`); an empty
+  `options` list is a no-op:
+
+  ```jsonc
+  // A dual-color mana ability: picks the color when activated/resolved (CR 605.3b).
+  {
+    "effect": "ChooseOne",
+    "options": [
+      [{"effect": "AddMana", "mana": "{W}"}],
+      [{"effect": "AddMana", "mana": "{U}"}]
+    ]
+  }
+  ```
+
+  In learning tokens, every `Program` field (spell `spell_effects` as well as
+  triggered, delayed, and reflexive `program`) serializes under the `effects`
+  key: `Program::Effects` emits the bare effect sequence so non-modal catalog
+  definitions keep their existing tokens byte-for-byte, while `Program::Modes`
+  emits `Program::Modes` (mapped from retired `TriggerProgram::Modes` and
+  `Effect::TriggerModes` in
+  [`token_renames.rs`](../managym/src/cards/token_renames.rs)), and
+  `Effect::ChooseOne` inherits the learned token of retired `Effect::Modal`.
+  Projected waiting, placing, stacked, delayed and Scene trigger programs use
   `TriggerRuleBody` (`intervening_if` alongside `program`), emitting a bare
   effect sequence when `intervening_if` is absent and the program is non-modal.
 - A numeric quantity is an `EffectValue` composed from reads, arithmetic and
@@ -1785,7 +1941,12 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     (`X`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
     `LifeLostThisWay`, `CardsDrawnThisWay`, `StationAmount`, `ManaSpentToCast`,
     `ColorsSpentToCast`, `SpellsCastBeforeTriggering(predicate)`) remain flat
-    variants. Morbid checks whether `TurnCount::CreaturesDied` summed over
+    variants. `TriggeringAmount` binds the amount from damage (including
+    `DealsDamage { per: Batch }` totals), life-gain, life-loss, and
+    counter-placement triggers (for example, Earth Kingdom General gains
+    `TriggeringAmount` life for the +1/+1 counters placed), leaving `X`
+    strictly for CR 107.3 X and explicit `CreateDelayedTrigger::x` captures.
+    Morbid checks whether `TurnCount::CreaturesDied` summed over
     `EachPlayer` this turn is at least 1.
   - **Arithmetic and clamping.** `{"value": "Arithmetic", "op": ..., "left": ..., "right": ...}`
     (`EffectValue::Arithmetic` with
@@ -1805,8 +1966,8 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     `ObjectSelector::Affected` reads the modified object inside continuous
     effects only. An off-battlefield characteristic-defining ability can
     read the affected printing while counting objects in the game.
-    Spell discounts, damage replacement amounts and `ActiveIf` conditions
-    can read their source.
+    Spell discounts, damage replacement amounts, replacement `ActiveIf`
+    conditions, and `TriggerCondition::While` conditions can read their source.
     Intervening-if conditions can also read the triggering event.
     The catalog test checks the bindings at known value and condition slots
     and reports unclassified composed value slots by JSON pointer. The
@@ -1818,7 +1979,8 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     learning tokens derive compositionally from one template per piece, so
     new combinations need no new variant.
 - A state trigger (CR 603.8) tests a condition on its source at committed
-  event boundaries. It can fire again after its previous occurrence leaves
+  event boundaries (including zero-counter conditions such as Dark Depths via
+  `State(Compare)`). It can fire again after its previous occurrence leaves
   the stack. Emperor Crocodile triggers when its controller has no other
   creatures.
 
@@ -2041,7 +2203,7 @@ have no controller and cannot match that restriction.
 ### Player selectors in object slots
 
 Use `ObjectSelector::Players(who)` for non-targeted players in
-`AddCounterOfEachKind`, `ApplyContinuous`, `DealDamage`, `Discard`, and
+`AddCounterOfEachKind`, `ApplyContinuous`, `DealDamage`, and
 `PutCounters`. Painlands use `{"Players": "You"}` in their mana abilities.
 Lightning, Army of One uses `Players(TriggeringPlayer)` for its damage
 replacement. Fynn, the Fangbearer uses the same selector to put two poison
@@ -2077,10 +2239,32 @@ Equipment's ability. [Catalog checks](../managym/cards/tests/cards/definitions.r
 
 Player-only verbs select their player(s) directly through a `PlayerSelector`
 rather than `ObjectSelector` or a bare `TargetSpec` — including `ControlPlayer`,
-`DrawCards`, `EachPlayerChooses`, `ExileLinked`, `LoseLife`, `MillCards`,
-`NameAndExileFromTargetPlayer`, and `RevealHandDiscardChosen`. Targeted
-selectors infer their `TargetRequirement` automatically, so cards need no
-`Effect::TargetClause` wrapper for a single plain player target.
+`Discard`, `DrawCards`, `EachPlayerChooses`, `ExileLinked`, `LoseLife`,
+`MillCards`, `NameAndExileFromTargetPlayer`, and `RevealHandDiscardChosen`.
+Targeted selectors infer their `TargetRequirement` automatically, so cards need
+no `Effect::TargetClause` wrapper for a single plain player target. Omit `"who"`
+on `Effect::Discard` when you discard (`"You"` is the default) and omit
+`"count"` for a single card (`1` is the default). To discard already-selected
+cards (such as after `SelectCards` on a revealed hand), use
+`Effect::DiscardCards { what }` — resolution keeps only objects currently in a
+hand (CR 701.9a) and ignores any non-hand objects:
+
+```jsonc
+// Oildeep Gearhulk: discards the card selected from the target player's hand.
+{"effect": "DiscardCards", "what": "Selected"}
+```
+
+When `Effect::Move` puts an object onto the battlefield under a specific
+player's control, set `"under"` to an `EntersUnder` value (CR 108.3, 110.2):
+omit `"under"` for the resolving controller (catalog checks reject
+`EntersUnder::Player(You)`), write `"under": "Owner"` (`EntersUnder::Owner`)
+for the card's owner, or write `"under": {"Player": <PlayerSelector>}` for
+another player:
+
+```jsonc
+// Zuko, Conflicted: returns the exiled card under an opponent's control.
+{"effect": "Move", "what": "Moved", "to": "Battlefield", "under": {"Player": "EachOpponent"}}
+```
 
 ```jsonc
 // Dispossess: infers one opponent target from `player`; if that target is
@@ -2138,7 +2322,11 @@ Historical checkpoints map `ObjectSelector::You` and
 and structure tokens for `Effect::DealDamageToPlayer` map to their
 `Effect::DealDamage` counterparts, and those for `Effect::GivePlayerCounters`
 map to `Effect::PutCounters`, each preserving a previously learned successor
-row. [Token renames](../managym/src/cards/token_renames.rs)
+row. Likewise, `TriggerCondition::ActiveIf` and
+`TriggerCondition::WhileSourceAttacking` map to `TriggerCondition::While`,
+`Effect::Modal` maps to `Effect::ChooseOne`, `TriggerProgram::Modes` and
+`Effect::TriggerModes` map to `Program::Modes`, and `PlayerSelector::Owner`
+maps to `EntersUnder::Owner`. [Token renames](../managym/src/cards/token_renames.rs)
 
 ### Conditions
 
@@ -2376,8 +2564,10 @@ The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests
 - At most one mandatory later clause may depend on an earlier one.
   A mandatory `DistinctFromEarlier` clause requires every earlier clause
   to have a minimum of at most one.
-- Set `TargetRequirement.opponent_chooses` only on activated abilities (including
-  `AttachedHas` and `GrantActivated`), not on spells or triggered abilities.
+- `TargetRequirement.opponent_chooses` works on spells, triggered abilities,
+  and activated abilities (CR 601.2c, 603.3d): the opponent chooses the target
+  while target legality and "you" stay relative to the spell or ability's
+  controller (CR 109.5, 702.11b).
 
 ### Static and entry scopes
 
@@ -2464,7 +2654,7 @@ places the counters.
 
 ### Graveyard replacements
 
-`ReplacementEffect::GraveyardInstead { what: GraveyardMover, to: Redirect }`
+`ReplacementEffect::GraveyardInstead { what: GraveyardMover, to: ReplacementZone }`
 redirects objects that would be put into a graveyard (CR 400.6). Use
 `GraveyardMover::Matching { whose, predicate, include_tokens }` for
 battlefield permanents that redirect other objects — omitting `"include_tokens"`
@@ -2520,19 +2710,38 @@ creature reaches exile (CR 603.12). The Darkness Crystal excludes tokens with
 grants life during the move (CR 614.6). For a duration-limited “if that
 creature would die this turn, exile it instead” effect on the affected
 permanent, wrap `{"replace": "GraveyardInstead", "what": "ThisPermanent", "to": "Exile"}`
-in `Modification::Replacement` (`Modification::ExileIfWouldLeave` remains on
-`Modification` for unearth's leave-to-any-zone replacement, CR 702.84a).
+in `Modification::Replacement`. For a destination-agnostic “if it would leave
+the battlefield, exile it instead of putting it anywhere else” replacement
+(such as unearth, CR 702.84a), wrap the unit variant
+`ReplacementEffect::ExileInstead` in `Modification::Replacement`:
 
-[Necrodominance](../managym/cards/data/mh3.json) · [Dryad Militant](../managym/cards/data/prtr.json) · [The Darkness Crystal](../managym/cards/data/fin.json) · [Head of the Hunt](../managym/cards/data/hob.json)
+```jsonc
+// Cityscape Leveler (unearth): "If it would leave the battlefield, exile it instead of putting it anywhere else."
+{
+  "effect": "ApplyContinuous",
+  "affected": "Moved",
+  "modification": {"Replacement": "ExileInstead"},
+  "duration": "Indefinite"
+}
+```
+
+The engine uses the same replacement for finality counters and stack-exit exile
+(flashback, escape).
+
+[Necrodominance](../managym/cards/data/mh3.json) · [Dryad Militant](../managym/cards/data/prtr.json) · [The Darkness Crystal](../managym/cards/data/fin.json) · [Head of the Hunt](../managym/cards/data/hob.json) · [Cityscape Leveler](../managym/cards/data/bro.json)
 
 ### Damage replacements
 
 `ReplacementEffect::ModifyDamage` filters a proposed damage event by source,
-recipient and combat status before applying its transform (CR 614.1, 615.1).
-For example, Twinflame Tyrant doubles damage from sources you control to an
-opponent or a permanent they control.
+recipient, and `kind` (`DamageKind`: `"Any"` omitted by default, `"Combat"`, or
+`"Noncombat"`, matching `TriggerCondition::DealsDamage`) before applying its
+transform (CR 614.1, 615.1). Twinflame Tyrant doubles all damage from sources
+you control to opponents or their permanents, Diamond Weapon prevents combat
+damage to itself, and Crystal Barricade prevents noncombat damage to your other
+creatures:
 
-```json
+```jsonc
+// Twinflame Tyrant: doubles combat and noncombat damage ("kind" omitted = "Any").
 {
   "replace": "ModifyDamage",
   "source": {
@@ -2546,6 +2755,30 @@ opponent or a permanent they control.
     }
   },
   "transform": "Double"
+}
+
+// Diamond Weapon: "Prevent all combat damage that would be dealt to Diamond Weapon."
+{
+  "replace": "ModifyDamage",
+  "source": {"Matching": {}},
+  "recipient": "This",
+  "kind": "Combat",
+  "transform": "PreventAll"
+}
+
+// Crystal Barricade: "Prevent all noncombat damage that would be dealt to other creatures you control."
+{
+  "replace": "ModifyDamage",
+  "source": {"Matching": {}},
+  "recipient": {
+    "Matching": {
+      "whose": {"controlled_by": "You"},
+      "permanents": {"card_type": "Creature"},
+      "another": true
+    }
+  },
+  "kind": "Noncombat",
+  "transform": "PreventAll"
 }
 ```
 
@@ -2574,6 +2807,50 @@ it without a choice between the two abilities. When several `PreventAll`
 effects apply, the first represents them in the choice and applies automatically
 if it is the only option. [Absolute Virtue and Ancient Adamantoise](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json)
 
+### Skip replacements
+
+`ReplacementEffect::Skip { who, what }` skips a step (`{"Step": <TurnStep>}`),
+every combat phase (`"CombatPhases"`), or an extra turn (`"ExtraTurn"`) for a
+matching player (CR 614.1b, 614.10, 500.11). Printed skip abilities live in
+`replacement_effects`; spell and ability skip effects wrap the same
+`ReplacementEffect::Skip` in `Modification::Replacement` on the affected player:
+
+```jsonc
+// Necrodominance: "Skip your draw step."
+{"replace": "Skip", "who": "You", "what": {"Step": "Draw"}}
+
+// Trouble in Pairs: "If an opponent would begin an extra turn, that player skips that turn instead."
+{"replace": "Skip", "who": "Opponent", "what": "ExtraTurn"}
+
+// Empty City Ruse: "Target opponent skips all combat phases of their next turn."
+{
+  "effect": "ApplyContinuous",
+  "affected": {"select": "Target", "players": "Opponent"},
+  "modification": {
+    "Replacement": {"replace": "Skip", "who": "You", "what": "CombatPhases"}
+  },
+  "duration": "Indefinite"
+}
+```
+
+A skipped step, phase, or extra turn never begins: no turn-based actions,
+beginning-of-step triggers, or priority windows occur in it (CR 500.11). On turn
+1, the starting player's draw step is skipped the same way by rule (CR 103.8a),
+so passing on an empty stack in turn 1's upkeep advances directly to the
+precombat main phase (`step_after_passes` reports `PRECOMBAT_MAIN_STEP`).
+
+- `who` is evaluated relative to the source's controller on a printed replacement
+  and relative to the affected player on a player-attached
+  `Modification::Replacement` record (so Empty City Ruse writes `"who": "You"`
+  on its target opponent).
+- A `Skip { what: CombatPhases, .. }` record retires during the affected
+  player's cleanup step, skipping any additional combat phases on that turn as
+  well.
+- `{"Step": "Combat"}` skips only the beginning-of-combat step; use
+  `"CombatPhases"` to skip entire combat phases.
+
+[Necrodominance](../managym/cards/data/mh3.json) · [Trouble in Pairs](../managym/cards/data/mkc.json) · [Empty City Ruse](../managym/cards/data/ptk.json)
+
 ### Duplicate replacement folding
 
 When several identical commutative replacements apply to the same proposed event,
@@ -2599,7 +2876,7 @@ cards from a mill 2.
 | --- | --- | --- |
 | `ProposedEvent::Damage` | `PreventAll`, `Double`, equal `Prevent(n)`, and equal `DamageTransform::Add(EffectValue::Fixed(n))` (keyed on `n.max(0)`). | Every eligible candidate must be `ModifyDamage`. `PreventAll` folds even when a redirect is available; `Double`, `Prevent(n)`, and fixed `Add` fold only when no unapplied redirect (`RedirectToSource` or `RedirectToAttached`) is in the pool, because changing the recipient can change which effects still apply (folding resumes once the redirect applies). Dynamic `Add(EffectValue::*)` and other damage transforms never fold. |
 | `ProposedEvent::LifeChange` | Equal `ModifyLifeGain` candidates. | Every eligible candidate must be `ModifyLifeGain`; keyed on `(multiplier, additional)`. |
-| `ProposedEvent::CreateTokens` | Equal `MultiplyTokens` candidates. | Every eligible candidate must be `MultiplyTokens`, `AddTokens`, or `ReplaceTokenCreation`; keyed on `multiplier.max(0)`. `AddTokens` and `ReplaceTokenCreation` never fold. |
+| `ProposedEvent::CreateTokens` | Equal `MultiplyTokens` candidates. | Every eligible candidate must be `MultiplyTokens`, `AddTokens`, or a mandatory `ReplaceTokenCreation` naming a registered token; keyed on `multiplier.max(0)`. `AddTokens` and `ReplaceTokenCreation` never fold. |
 | `ProposedEvent::CounterChange`, battlefield `ProposedEvent::ZoneMove` | Equal `ModifyCounters` candidates (on entry, after non-counter entry replacements finish per CR 616.1g). | Every eligible candidate must be `ModifyCounters`; keyed on `(multiplier, additional)` when one counter kind is affected. On `CounterChange` from a cost or turn action, round 1 still folds equal `effects_only: false` copies: applying one marks the event replaced so round 2 collects any newly applicable `effects_only: true` replacement (such as Doubling Season) alongside the remaining copy. On a `ZoneMove` placing more than one positive counter kind, `kind: Option<CounterKind>` joins the key so a wildcard modifier (`kind: None`) stays separate from a single-kind modifier (`kind: Some(k)`). |
 | `ProposedEvent::Mill` | Equal `ModifyMill` candidates. | Every eligible candidate must be `ModifyMill`; keyed on `(multiplier, additional)`. |
 
@@ -2614,13 +2891,16 @@ candidate before filtering or folding. [Daunting Defender](../managym/cards/data
 
 A temporary restriction or replacement applies from its holder. For Fleeting
 Flight, `DamageRecipient::This` is the protected creature, even if it loses
-all abilities. For Lightning, Army of One, `Actor::You` is the player affected
-by its damage-doubling record. [Fleeting Flight](../managym/cards/data/fdn.json) · [Lightning, Army of One](../managym/cards/data/fin.json)
+all abilities. For Lightning, Army of One and Empty City Ruse, `Actor::You` is
+the player affected by the damage-doubling or skip record.
+[Fleeting Flight](../managym/cards/data/fdn.json) · [Lightning, Army of One](../managym/cards/data/fin.json) · [Empty City Ruse](../managym/cards/data/ptk.json)
 
 | Rule kind | Printed / static form | Duration-limited continuous form |
 | --- | --- | --- |
 | Permanent restriction | `{"static": "Restriction", "scope": ..., "kind": ..., "unless": ...}` (`StaticAbility::Restriction`) | `Modification::Restriction(kind)` |
-| Replacement or prevention | Damage, graveyard, tokens, and battlefield entry through `PrintedCharacteristics.replacement_effects` | Damage, graveyard, tokens, and own-entry counters through `Modification::Replacement(Box<ReplacementEffect>)` |
+| Filtered block restriction | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` (`StaticAbility::BlockRestriction`) | `Modification::BlockRestriction(restriction)` |
+| Creature rule (defender, damage stat, crew/saddle/station) | `{"static": "CreatureRule", "scope": ..., "rule": ..., "condition": ...}` (`StaticAbility::CreatureRule`) | `Modification::CreatureRule(rule)` on a player |
+| Replacement or prevention | Damage, graveyard, tokens, skips, and battlefield entry through `PrintedCharacteristics.replacement_effects` | Damage, graveyard, departure exile (`ExileInstead`), tokens, skips, and own-entry counters through `Modification::Replacement(Box<ReplacementEffect>)` |
 | Player rule | `{"static": "PlayerHas", "who": ..., "modification": ..., "condition": ...}` (omit `"who"` for `"You"`) | `Effect::ApplyContinuous` on `ObjectSelector::Players(...)` ([Player selectors](#player-selectors-in-object-slots)) |
 | State-based action exemption (`LegendRule`, `ZeroLoyalty`) | `{"static": "Continuous", "scope": ..., "condition": ..., "modifications": [{"StateBasedActionDoesntApply": ...}]}` (Layer 6) | `Modification::StateBasedActionDoesntApply(action)` on a player or permanent |
 | Stack-only "can't be countered" (CR 113.6b) | `"CantBeCountered"` (`StaticAbility::CantBeCountered`) | `{"GrantStatic": "CantBeCountered"}` (`Modification::GrantStatic`) |
@@ -2684,6 +2964,9 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
 }
 ```
 
+- **Owner grants.** `"to_owner": true` on `GrantPlay` permits each card's
+  owner instead of the resolving player, and turn-based durations count that
+  owner's turns. [Suspend Aggression](../managym/cards/data/sos.json)
 - **Selecting cards.** A static can select a zone by owner, the top card,
   cards exiled with a source or counter, or the card itself in a specific
   zone. Quilled Greatwurm uses `ThisCard(Graveyard)` and an additional cost
@@ -2852,6 +3135,14 @@ its trigger active — including on stack copies.
   `Bargain`, `Gift`) set `kicked`; `FlashSurcharge` grants timing without
   setting `kicked`, and `Replicate` counts replications independently of
   announced `{X}` (CR 702.56a).
+  `StaticAbility::SpellsHaveCasualty { predicate, power }` grants casualty to
+  your spells (Silverquill, the Disputant): each instance is its own optional
+  sacrifice, never sets `kicked`, and its copy trigger fires only while the
+  granting static still functions (CR 702.153a).
+- **Abilities on your spells (CR 604.1, 113.6).** A
+  `StaticAbility::TriggeredGrant` scoped to `SpellsYouControl` gives matching
+  spells a "when you cast this spell" ability, one trigger per instance
+  (cascade from Quandrix, storm from Prismari).
 - **Mana payment assists (`mana_assists: ManaPaymentAssists`, CR 601.2h).**
   Zero-allocation bitset over `ManaPaymentAssist::{Convoke, Improvise, Delve}`.
   Battlefield statics grant assists with
@@ -3300,8 +3591,10 @@ After entry, the token's attack link points to the chosen defender.
 
 ### Blocking restrictions
 
-Three types separate unconditional static prohibitions, duration-limited
-effects, and attacker-specific restrictions (CR 509.1b).
+Unconditional blocking rules use `Restriction`, while predicate-filtered
+attacker–blocker rules share `BlockRestriction` across both static abilities
+(`StaticAbility::BlockRestriction`) and duration-limited continuous effects
+(`Modification::BlockRestriction`, CR 509.1b).
 
 ```jsonc
 // Falkenrath Forebear: "This creature can't block."
@@ -3326,6 +3619,16 @@ effects, and attacker-specific restrictions (CR 509.1b).
   }
 }
 
+// Speed, Young Avenger: "Target creature with haste can't be blocked this turn except by creatures with haste."
+{
+  "effect": "ApplyContinuous",
+  "affected": "Target",
+  "modification": {
+    "BlockRestriction": {"CantBeBlockedBy": {"none_of": [{"keyword": "haste"}]}}
+  },
+  "duration": "EndOfTurn"
+}
+
 // Relentless X-ATM092: "This creature can't be blocked except by three or more creatures."
 {"static": "Restriction", "scope": "This", "kind": {"MinBlockers": 3}}
 ```
@@ -3336,21 +3639,24 @@ reports `PermanentRestriction::CantBlock` (`source: None`, shown as Academy's
 block (CR 113.2a). Blood Hypnotist's target cannot block until cleanup and
 reports `PermanentRestriction::CantBlock` while the continuous effect lasts.
 Wanderlight Spirit remains an eligible blocker, omits the unconditional
-`CantBlock` chip, and is rejected only against nonflying attackers. Relentless
-X-ATM092 requires at least three blockers. Academy shows its threshold as
-`3+ blockers` when the full label would exceed the card's width.
+`CantBlock` chip, and is rejected only against nonflying attackers. Speed,
+Young Avenger's restriction is a continuous effect record, so losing abilities
+does not remove it. Relentless X-ATM092 requires at least three blockers.
+Academy shows its threshold as `3+ blockers` when the full label would exceed
+the card's width.
 
 | Meaning | Authoring form | Eligibility & permanent details |
 | --- | --- | --- |
 | Unconditional static "can't block" | `{"static": "Restriction", "scope": ..., "kind": "CantBlock"}` (with optional `"unless"`) | Evaluated through the shared restriction evaluator alongside effect records; excludes from `eligible_blockers` and reports `PermanentRestriction::CantBlock` (`source: None` for own static, source name for external statics such as Void Winnower). |
 | Duration-limited "can't block [duration]" | `Effect::ApplyContinuous` with `"modification": {"Restriction": "CantBlock"}` | Shares the same `Restriction` type and evaluator until its `EffectDuration` expires; deduplicated per permanent in `permanent_details` so an own static plus a `Modification::Restriction(Restriction::CantBlock)` record emits one own `CantBlock` entry without hiding external sources. |
 | Minimum blocker count ("can't be blocked except by N or more creatures") | `{"static": "Restriction", "scope": ..., "kind": {"MinBlockers": n}}` or `"modification": {"Restriction": {"MinBlockers": n}}` | `min_blockers_on` enforces the threshold in combat. `permanent_details` reports `PermanentRestriction::MinBlockers` with `amount: Some(n)` and names external static sources. Own statics and continuous restrictions have `source: None`. The continuous effect record carries its source and duration. Observation, `text_observation`, and Scene expose the printed definition and the active effect record. |
-| Attacker-specific "can't block [predicate]" | `{"BlockRestriction": {"CantBlock": <predicate>}}` with a nonempty `CardPredicate` | Checked per attacker–blocker pair only; leaves `eligible_blockers` and `PermanentRestriction::CantBlock` unchanged. |
+| Filtered pair restriction ("can't block [predicate]" / "can't be blocked by [predicate]") | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` as a static or inside `Effect::ApplyContinuous`'s `modification`, with a nonempty `CardPredicate` | Checked through one shared attacker–blocker pair evaluator; leaves `eligible_blockers` and `PermanentRestriction::CantBlock` unchanged. |
 
 The catalog test rejects an empty `CardPredicate` in both
 `BlockRestriction::CantBlock` and `BlockRestriction::CantBeBlockedBy`.
 Use `Restriction::CantBlock` or `Restriction::CantBeBlocked` when the rule
 applies regardless of the other creature.
+[Speed, Young Avenger](../managym/cards/data/msh.json) ·
 [Continuous restrictions](#continuous-restrictions-replacements-and-player-statics)
 
 ### Block triggers and effect-added blockers
@@ -3394,6 +3700,47 @@ in `PermanentData.blocking`. Scene shows the same links. When an attacker
 leaves, Scene and decision memory retain its blocker's blocking status.
 `BlockersDeclared` records only the declaration.
 
+### Creature rules
+
+`CreatureRule` covers rules exceptions for how a creature attacks, assigns
+combat damage, stations permanents, or pays crew and saddle costs. Printed
+abilities use `StaticAbility::CreatureRule { scope, rule, condition }`;
+duration-limited rules effects attach `Modification::CreatureRule(rule)` to a
+player so the rule survives ability loss and covers creatures entering later
+(CR 611.2c):
+
+```jsonc
+// Cloudspire Captain: "This creature saddles Mounts and crews Vehicles as though its power were 2 greater."
+{"static": "CreatureRule", "scope": "This", "rule": {"CrewSaddlePowerBonus": 2}}
+
+// Ancient Lumberknot: creatures you control with toughness > power assign combat damage with toughness.
+{
+  "static": "CreatureRule",
+  "scope": {
+    "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+  },
+  "rule": "AssignDamageWithToughnessWhenGreater"
+}
+
+// The Kingpin of Crime: until end of turn, creatures you control assign combat damage with toughness when greater.
+{
+  "effect": "ApplyContinuous",
+  "affected": {"Players": "You"},
+  "modification": {"CreatureRule": "AssignDamageWithToughnessWhenGreater"},
+  "duration": "EndOfTurn"
+}
+```
+
+With Cloudspire Captain (a 2/3) on the battlefield, it contributes 4 power when
+crewing a Vehicle or saddling a Mount while still dealing 2 combat damage.
+With The Kingpin of Crime's attack trigger paid, a 1/5 you control assigns 5
+combat damage that turn even if it loses its abilities or enters after the
+trigger resolves. The six `CreatureRule` variants are `AttacksDespiteDefender`,
+`AssignDamageWithToughnessWhenGreater`, `AssignDamageWithAbsolutePower`,
+`StationWithToughnessWhenGreater`, `CrewSaddleWithToughness`, and
+`CrewSaddlePowerBonus(n)` (which stacks across instances).
+[Cloudspire Captain](../managym/cards/data/dft.json) · [Ancient Lumberknot](../managym/cards/data/vow.json) · [The Kingpin of Crime](../managym/cards/data/msh.json)
+
 ## Objects and zones
 
 The engine's runtime types and their names come from the Comprehensive Rules.
@@ -3423,8 +3770,8 @@ assert_ne!(returned, ogre);
 assert_eq!(game.state.object_of(card), returned);
 assert_eq!(game.state.cards[card].owner, PlayerId(0));
 
-// What the old object was is last known information (CR 608.2h).
-assert_eq!(game.object_lki(ogre).unwrap().from_zone, ZoneType::Battlefield);
+// What the old permanent was is last known information (CR 608.2h, PermanentLki).
+assert_eq!(game.object_lki(ogre).unwrap().controller, PlayerId(0));
 ```
 
 The returned Ogre has no damage, no counters, no Auras and no "until end of
@@ -3540,7 +3887,7 @@ it:
 | Card | CR 108 | `Card` in `GameState::cards`, named by `CardId` | the physical card: owner and definition, for the whole game |
 | Object | CR 109 | `Object` (`state::game_object`) in `GameState::objects`, named by `ObjectId` | one appearance in one zone: its characteristics as printed or copied, its copy effect and its `ObjectKind` |
 | Token | CR 111 | `Object` with `ObjectKind::Token`, from a `TokenDefinition` or a copy effect | no card |
-| Copy of a spell | CR 707.10 | `Object` with `ObjectKind::SpellCopy`, made on the stack | no card |
+| Copy of a spell or card | CR 707.10, 723.3c | `Object` with `ObjectKind::Copy`, made on the stack | no card |
 | Copy of a card | CR 707.12 | none yet; no defined card casts a copy of a card | no card |
 | Permanent | CR 110 | `Permanent`, named by `PermanentId`, beside the object it is | battlefield state: tapped, damage, attachment |
 | Spell | CR 112 | `StackObject::Spell`, beside the object it is | cast choices: targets, X, modes, kicker |
@@ -3905,8 +4252,8 @@ information (CR 608.2h) and the arrival for the next move (CR 400.7).
 ```rust
 let ogre = game.latest_appearance(ogre_id)?;
 let exiled = game.move_appearance(ogre, ZoneType::Exile)?;
-let lki = exiled.departed?.lki(&game)?;
-assert_eq!(lki.from_zone, ZoneType::Battlefield);
+let lki = exiled.departed?.lki(&game)?; // PermanentLki for the departed battlefield permanent
+assert_eq!(lki.object, ogre_id);
 let returned = game.move_appearance(exiled.arrival, ZoneType::Battlefield)?;
 ```
 
@@ -4110,7 +4457,8 @@ battlefield (CR 111.7, 704.5d), a copy of a spell in any zone but the stack, and
 a copy of a card in any zone but the stack or battlefield (CR 704.5e). It keeps
 its kind there; such a token can't return to the battlefield (CR 111.8), exile
 grants skip it, and `flow/sba.rs` removes it by its kind. A selection that
-reads a zone or the cards milled or discarded this way (`Effect::SelectCards`
+reads a zone or the cards milled or discarded this way (`Effect::SelectObjects`,
+authored in card JSON as `"SelectCards"`,
 over `Zone`, `ZoneOf`, `LibraryTop`, `LibraryTopOf`, or `CardsThisWay`) offers
 cards alone; a selection over other objects, such as the token an effect just
 created (`CreatedThisWay`), still offers that token.
@@ -4449,8 +4797,14 @@ engine drops earlier waiting triggers, exiles the stack, and checks state-based
 actions while still in the interrupted step. A required legend choice pauses
 the procedure there. New triggers wait until cleanup, after the active player
 discards and marked damage clears. If a player gets priority in cleanup,
-another cleanup step follows. Combat-only control ends when combat ends.
-Turn-long control applies to every cleanup discard that turn.
+another cleanup step follows (CR 514.3a). "Until end of turn" and "this turn"
+continuous effects end at cleanup (CR 514.2), while the turn itself does not
+roll over until cleanup finishes without priority — so per-permanent turn
+history (`PermanentHistory` flags, `loyalty_activated_this_turn`,
+`chosen_modes_this_turn`) and once-each-turn ability uses stay intact across
+cleanup priority and clear only when the next turn begins. Combat-only control
+ends when combat ends. Turn-long control applies to every cleanup discard that
+turn.
 
 When casting Biogenic Upgrade, choose one, two, or three creatures and announce
 how the three counters divide among them. Each target gets at least one.
@@ -4490,16 +4844,24 @@ the same context keep that snapshot. A resolving frame reads it from its
 stack entry. The last referring trigger releases it when it leaves, and
 `SpellLki` retains the original mana payment.
 
-**Triggered ability identity (CR 603).** An inherited trigger keeps the
-recipient as its source and carries the donor definition (`inherited_from`),
+**Ability identity and use limits (CR 602.5b, 603).** An inherited trigger keeps
+the recipient as its source and carries the donor definition (`inherited_from`),
 donor slot (`ability_index`) and event through placement, copying and
 resolution. Koh, the Face Stealer inheriting Olivia's Attendants shows
 Koh's name and controller and reads `trigger_damage` from Olivia's damage
 condition. Koh's printed triggers have no donor.
 
-- **Per-turn counts.** `AbilityKey` identifies a source incarnation, a printed
-  face or acquired grant, and an ability slot. A limited trigger spends its
-  use when it fires. An optional once-each-turn instruction spends its use
+- **Per-turn and per-object limits.** `AbilityKey` identifies a source
+  incarnation, an `AbilitySet` (`Printed(face)` or `Acquired(grant)`), and an
+  `AbilitySlot` (`Triggered(index)` or `Activated(index)`). Once-each-turn
+  triggered and activated abilities share one per-turn ledger on `TurnState`,
+  which clears only when the turn rolls over (CR 514.3a). Once-per-object
+  activated limits (`once_only`, `exhaust`, `power_up`) record
+  `(AbilitySet, AbilitySlot)` on the permanent. Because marks follow ability
+  identity instead of a position in the effective ability list, an earlier
+  grant expiring or ability loss stripping nonmana abilities never shifts a
+  spent mark onto another ability (CR 602.5b). A limited trigger spends its
+  use when it fires; an optional once-each-turn instruction spends its use
   when taken. Each recipient of a shared grant has its own allowance, and
   Koh gaining Earth Kingdom General's ability again gets a fresh allowance.
   Only a resolving ability advances its resolution count. Delayed and
@@ -4531,6 +4893,11 @@ also has no mid-step check.
 
 **Proposed events.** Damage, life change, mill, destruction, counter change and
 zone movement are submitted as a typed `ProposedEvent` before any state mutates.
+State-based destruction for lethal damage or damage from a source with
+deathtouch (CR 704.5g–h) submits `ProposedEvent::Destroy` with
+`EventCause::StateBasedAction`, sharing the single `Keyword::Indestructible`
+check with spell and ability destruction while keeping shield counters
+(`CounterKind::Shield`, CR 122.1c) scoped to `EventCause::Effect`.
 The affected player or object's controller chooses among competing applicable
 replacements (CR 616.1). The engine retains the batch and its caller through
 each choice, rechecks applicability, then commits the results together. When

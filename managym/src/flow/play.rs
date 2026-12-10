@@ -12,6 +12,7 @@
 // this card from your graveyard").
 
 use super::history_reads::PlayerHistoryFact;
+use crate::state::ability::{AbilityKey, AbilitySet};
 use crate::state::card::{EntryScope, ManaPaymentAssist, ReplacementEffect};
 use smallvec::SmallVec;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
@@ -45,11 +46,11 @@ use crate::{
         },
         effect::{CopyException, Modification},
         game_object::{
-            AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, PublicId, Target,
+            AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, Target, Timestamp,
         },
         mana::{Color, ManaCost, ManaSpending, SpellSnapshot, SpendingContext, SpendingObject},
         payment::{How, PaymentReceipt, Toward},
-        permanent::CounterKind,
+        permanent::{ActivationLimits, CounterKind, Permanent},
         permission::{
             LeaveStack, PlayCost, PlayFace, PlayKeyword, PlayLimit, PlayScope, PlayTerms,
         },
@@ -79,11 +80,36 @@ enum SettledChoice {
     },
 }
 
+/// One instance of casualty on a spell being cast (CR 702.153a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CasualtyInstance {
+    /// The object whose static grants it.
+    pub source: ObjectId,
+    pub power: u8,
+}
+
+impl CasualtyInstance {
+    pub(crate) fn cost(self) -> crate::state::card::SacrificeCost {
+        crate::state::card::SacrificeCost {
+            count: 1,
+            predicate: CardPredicate {
+                min_power: Some(i32::from(self.power)),
+                ..CardPredicate::card_type(CardType::Creature)
+            },
+            another: false,
+            attached_to_source: false,
+        }
+    }
+}
+
 /// The cost a pending cast cost choice asks about.
 #[derive(Clone, Copy)]
 pub(crate) enum CastCostPrompt<'a> {
     Alternative(&'a AlternativeCost),
     Additional(&'a AdditionalCost),
+    Casualty(CasualtyInstance),
+    /// One more instance of conspire (CR 702.78a).
+    Conspire,
 }
 
 /// The parts of one offered cast that an unlimited permission can change.
@@ -107,6 +133,7 @@ pub(crate) struct CastPrice {
     pub leave_stack: LeaveStack,
     pub enters_with: Option<CounterKind>,
     pub warped: bool,
+    pub cost_increase: Option<ManaCost>,
 }
 
 /// Equal prefixes price alike even when different pip choices produced them.
@@ -133,8 +160,20 @@ fn find_payable_hybrid(
 
 /// CR 707.9b acquires the ability as written. Its new source supplies the
 /// grant identity and spending context when the copy is activated.
-fn copiable_activation(ability: &ActivatedAbilityDefinition) -> Arc<CopyException> {
+/// CR 607.5: it stays linked to what it exiled where it was (`source_set`),
+/// which the copied printed abilities do not share.
+fn copiable_activation(
+    ability: &ActivatedAbilityDefinition,
+    source_set: AbilitySet,
+) -> Arc<CopyException> {
     let mut retained = ability.clone();
+    retained.linked_set = ability.linked_set.or_else(|| {
+        Some(
+            ability
+                .acquired
+                .map_or(source_set, |grant| AbilitySet::Acquired(grant.key)),
+        )
+    });
     retained.acquired = None;
     retained.mana_cost.purpose = SpendingContext::Resolving;
     Arc::new(CopyException::GrantActivated(Box::new(retained)))
@@ -147,6 +186,7 @@ impl SpellTargeting {
         }
         spell.x = self.cast.x;
         spell.replicate = self.cast.replicate;
+        spell.conspire = self.cast.conspire;
         spell.kicked = self.cast.kicked;
         spell.chosen_modes = self.chosen_modes;
         spell.targets = self.targets.chosen;
@@ -222,6 +262,14 @@ impl CastChoices {
         Ok((cast, CastChoiceStep::Additional))
     }
 
+    /// Take the casualty instance at `index` (CR 702.153a). It is not kicker.
+    pub(crate) fn pay_casualty(self, index: usize) -> Self {
+        Self {
+            casualty: self.casualty | (1 << index),
+            ..self
+        }
+    }
+
     /// Apply the answer to an optional additional cost (CR 118.8).
     pub(crate) fn answer_additional(self, cost: &AdditionalCost, pay: bool) -> Self {
         match cost {
@@ -282,8 +330,9 @@ impl CastChoices {
                         face,
                         card.kind(),
                         mana_value,
-                        face.power.unwrap_or(0),
+                        (face.power.unwrap_or(0), face.toughness.unwrap_or(0)),
                         None,
+                        false,
                         source.as_ref(),
                     )
                 },
@@ -327,12 +376,11 @@ pub(super) enum XAnnouncements {
     Scan(RangeInclusive<u8>),
 }
 
-fn life_cost_announces_x(cost: &PaymentCost) -> bool {
+fn cost_announces_x(cost: &PaymentCost) -> bool {
     match cost {
         PaymentCost::LifeValue(value) => matches!(**value, EffectValue::X),
-        PaymentCost::AnyOf(parts) | PaymentCost::All(parts) => {
-            parts.iter().any(life_cost_announces_x)
-        }
+        PaymentCost::BlightX { .. } => true,
+        PaymentCost::AnyOf(parts) | PaymentCost::All(parts) => parts.iter().any(cost_announces_x),
         _ => false,
     }
 }
@@ -414,6 +462,7 @@ impl Game {
             leave_stack: cast.leave_stack,
             enters_with: permission.and_then(|p| p.terms().enters_with),
             warped: cast.alternative == Some(CastAlternative::Warp),
+            cost_increase: permission.and_then(|p| p.terms().cost_increase.clone()),
         }
     }
 
@@ -609,8 +658,12 @@ impl Game {
                 {
                     u8::from(play.limit != PlayLimit::Unlimited)
                 }
-                PlayScope::ExiledWithSource
-                    if zone == ZoneType::Exile && self.is_exiled_with(object, entry.source) =>
+                PlayScope::ExiledWithSource {
+                    owner: who,
+                    this_turn,
+                } if zone == ZoneType::Exile
+                    && who.includes(entry.controller, owner)
+                    && self.is_exiled_with(object, entry.source, this_turn) =>
                 {
                     0
                 }
@@ -742,7 +795,7 @@ impl Game {
             && self.play_terms_permit_face(object, profile, face, terms, asker)
             && terms.max_mana_value.as_ref().is_none_or(|limit| {
                 i32::from(face.mana_cost.as_ref().map_or(0, |cost| cost.mana_value))
-                    <= self.controller_value(limit, controller)
+                    <= self.play_limit(limit, controller)
             })
             && terms.condition.as_ref().is_none_or(|condition| {
                 // A grant linked to its source asks about that exact object.
@@ -758,6 +811,20 @@ impl Game {
                     None => self.check_static_condition(condition, controller),
                 }
             })
+    }
+
+    /// A permission's mana value limit, asked for each card it may play.
+    fn play_limit(&self, limit: &EffectValue, controller: PlayerId) -> i32 {
+        match limit {
+            EffectValue::Objects { of, in_zone: None } => of.as_each_you_control(),
+            _ => None,
+        }
+        .map_or_else(
+            || self.controller_value(limit, controller),
+            |predicate| {
+                i32::from(self.controlled_matches(controller, predicate, Asker::SourceNotKept))
+            },
+        )
     }
 
     /// Name the first unlimited permission admitting each distinct cast of a face.
@@ -916,10 +983,14 @@ impl Game {
             .contains(&(player, route))
     }
 
-    fn is_exiled_with(&self, object: ObjectId, source: ObjectId) -> bool {
-        self.state
-            .exiled_with(self.linked_to_printed(source))
-            .any(|exiled| exiled == object)
+    fn is_exiled_with(&self, object: ObjectId, source: ObjectId, this_turn: bool) -> bool {
+        let linked = self.linked_to_printed(source);
+        let turn = self.state.turn.turn_number;
+        self.state.exile_links.iter().any(|link| {
+            link.exiled_object == object
+                && link.linked_source() == linked
+                && (!this_turn || link.turn == turn)
+        })
     }
 
     /// The selected mana or alternative cost, before announcing X or applying
@@ -986,30 +1057,47 @@ impl Game {
         cast: CastChoices,
     ) -> Vec<Vec<CostComponent>> {
         let spell = cast.spell(&self.state[object]);
+        if spell.additional_costs.is_empty()
+            && cast.alternative.is_none()
+            && cast.route.is_none()
+            && cast.casualty == 0
+            && cast.conspire == 0
+        {
+            return Vec::new();
+        }
         let permission = self.cast_play_permission(object, cast);
-        let extra = permission
-            .as_ref()
-            .map_or(&[][..], |p| p.terms().additional_costs.as_slice());
-        let life = permission
-            .as_ref()
-            .and_then(|permission| permission.life_cost(spell));
-        let kicker = spell.optional_payment().filter(|_| cast.kicked);
-        let costs = spell
-            .payment_costs()
-            .chain(kicker)
-            .chain(extra)
-            .chain(life.as_ref());
-        let bargain = (cast.kicked && spell.bargain())
-            .then(crate::state::ability::PaymentCost::bargain)
-            .into_iter()
-            .flat_map(|cost| CostComponent::resolving_toward(&cost, Toward::Bargain));
-        let components: Vec<_> = self
-            .cast_nonmana(object, cast)
-            .into_iter()
-            .flat_map(|cost| CostComponent::resolving_toward(&cost, Toward::Alternative))
-            .chain(costs.flat_map(|cost| CostComponent::for_cast(cost, cast.x)))
-            .chain(bargain)
-            .collect();
+        let mut components = Vec::new();
+        if let Some(cost) = self.cast_nonmana(object, cast) {
+            components.extend(CostComponent::resolving_toward(&cost, Toward::Alternative));
+        }
+        let mut owe = |cost: &PaymentCost| components.extend(CostComponent::for_cast(cost, cast.x));
+        spell.payment_costs().for_each(&mut owe);
+        if cast.kicked {
+            spell.optional_payment().into_iter().for_each(&mut owe);
+        }
+        if let Some(permission) = &permission {
+            permission
+                .terms()
+                .additional_costs
+                .iter()
+                .for_each(&mut owe);
+            permission.life_cost(spell).iter().for_each(&mut owe);
+        }
+        if cast.kicked && spell.bargain() {
+            components.extend(CostComponent::resolving_toward(
+                &PaymentCost::bargain(),
+                Toward::Bargain,
+            ));
+        }
+        for instance in self.paid_casualty(object, cast) {
+            components.push(CostComponent::Sacrifice(instance.cost(), Toward::Casualty));
+        }
+        if cast.conspire > 0 {
+            components.push(CostComponent::Tap(
+                Self::conspire_taps(spell, cast.conspire),
+                Toward::Conspire,
+            ));
+        }
         if components.is_empty() {
             Vec::new()
         } else if components
@@ -1020,6 +1108,65 @@ impl Game {
         } else {
             vec![components]
         }
+    }
+
+    /// Two creatures sharing a color with `spell` for each of `instances`
+    /// paid instances of conspire (CR 702.78a).
+    fn conspire_taps(spell: &PrintedCharacteristics, instances: u8) -> crate::state::card::TapCost {
+        let colors = spell.color_bits();
+        crate::state::card::TapCost {
+            predicate: CardPredicate {
+                colors_any: Color::COLORS
+                    .into_iter()
+                    .filter(|color| colors & color.bit() != 0)
+                    .collect(),
+                ..CardPredicate::creature()
+            },
+            count: 2 * usize::from(instances),
+            another: false,
+        }
+    }
+
+    /// The instances of conspire the spell has (CR 702.78b). A colorless
+    /// spell shares a color with nothing (CR 105.2c).
+    fn conspire_instances(&self, object: ObjectId, cast: CastChoices) -> u8 {
+        if !self.with_layer_board(|board| board.static_kinds.spells_have_conspire)
+            || cast.spell(&self.state[object]).color_bits() == 0
+        {
+            return 0;
+        }
+        let mut instances = 0u8;
+        self.for_each_functioning_static(Some(self.caster_of(object, cast)), |source, ability| {
+            if let StaticAbility::SpellsHaveConspire { predicate } = ability {
+                if cast.matches_spell(self, object, predicate, Asker::Source(source.object)) {
+                    instances = instances.saturating_add(1);
+                }
+            }
+        });
+        instances
+    }
+
+    /// Offer one more conspire payment, if the spell has an unpaid instance
+    /// that can be paid.
+    fn settle_conspire(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> SettledChoice {
+        if cast.conspire < self.conspire_instances(object, cast) {
+            let paid = CastChoices {
+                conspire: cast.conspire + 1,
+                ..cast
+            };
+            if self.payable_cast_branch(player, object, paid).is_some() {
+                return SettledChoice::Ask {
+                    cast,
+                    step: CastChoiceStep::Conspire,
+                };
+            }
+        }
+        SettledChoice::Fixed(cast)
     }
 
     pub(crate) fn spell_extra_costs(
@@ -1056,6 +1203,7 @@ impl Game {
         cost.purpose = SpendingContext::Cast {
             spell: SpellSnapshot(Arc::clone(card_ref)),
             from: self.casting_zone(object),
+            x: cast.x,
         };
         if cast.flash_surcharge {
             cost = cost.plus(card_ref.flash_surcharge()?);
@@ -1122,12 +1270,15 @@ impl Game {
             return Err(AgentError("cannot play land now".to_string()));
         }
 
+        let tapped = self
+            .cast_play_permission(object, cast)
+            .is_some_and(|permission| permission.terms().lands_enter_tapped);
         self.announce(Announcement::Land, |game| {
             game.spend_play_route(player, object, cast);
             if let Some(sink) = game.presentation.as_deref_mut() {
                 sink.land_play = Some(object);
             }
-            game.commit_land_play(player, object, profile);
+            game.commit_land_play(player, object, profile, tapped);
             Ok(())
         })
     }
@@ -1139,6 +1290,7 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         profile: SpellProfile,
+        tapped: bool,
     ) {
         let controller = (self.state[object].owner != player).then_some(player);
         let from = self.state.zones.zone_of(object).unwrap_or(ZoneType::Hand);
@@ -1172,6 +1324,7 @@ impl Game {
                 ZoneType::Battlefield,
                 ZoneEntry {
                     controller,
+                    tapped,
                     face: EntryFace::played_as(profile, &self.state[object]),
                     library_departure: LibraryDeparture::top_if(self.is_library_top(object)),
                     ..Default::default()
@@ -1329,7 +1482,7 @@ impl Game {
         // cost has no X; a replaced printed X is zero. Replicate announces
         // its count at the same boundary (CR 702.56a).
         let additional_x = card.required_waterbend().is_some_and(|cost| cost.x > 0)
-            || card.payment_costs().any(life_cost_announces_x)
+            || card.payment_costs().any(cost_announces_x)
             || self
                 .cast_play_permission(object, cast)
                 .is_some_and(|permission| {
@@ -1337,7 +1490,7 @@ impl Game {
                         .terms()
                         .additional_costs
                         .iter()
-                        .any(life_cost_announces_x)
+                        .any(cost_announces_x)
                 });
         selected_x || (!printed_x && additional_x) || card.replicate().is_some()
     }
@@ -1656,6 +1809,16 @@ impl Game {
             }),
             _ => None,
         });
+        // A creature tapped to conspire can't also tap for the mana.
+        let taps = extra.iter().find_map(|component| match component {
+            CostComponent::Tap(cost, Toward::Conspire) => Some((
+                self.sacrifice_candidates(player, &cost.predicate, Asker::Source(object))
+                    .filter(|&id| !self.live_permanent(id).tapped)
+                    .collect::<Vec<_>>(),
+                cost.count,
+            )),
+            _ => None,
+        });
         // CR 601.2g-h: mana abilities are activated before any cost is paid,
         // so they read the graveyard as it is. The costs are then paid in any
         // order, so each card a discard or sacrifice puts into the graveyard
@@ -1678,6 +1841,8 @@ impl Game {
                     (!game.graveyard_holds(player, &cost)).then_some(cost)
                 }),
                 tapped_return.clone(),
+                taps.as_ref()
+                    .map(|(candidates, count)| (candidates.as_slice(), *count)),
             )
         };
         let discards = extra
@@ -1783,8 +1948,9 @@ impl Game {
         Ok(())
     }
 
-    /// Legal announcements within the requested range. Payability is monotone
-    /// in X, but cast prohibitions can leave gaps among the payable values.
+    /// Legal announcements within the requested range. Cast prohibitions can
+    /// leave gaps among the payable values, and so can mana restricted to
+    /// large mana values.
     pub(super) fn legal_x_values(
         &self,
         player: PlayerId,
@@ -1805,9 +1971,21 @@ impl Game {
             .min()
             .unwrap_or(usize::MAX);
         let payable = move |x| self.can_pay_cast(player, object, self.announced(object, cast, x));
-        let limit = u8::try_from(target_limit).unwrap_or(u8::MAX);
+        // "X can't be greater than ..." (CR 107.3a).
+        let cost_limit = spell
+            .payment_costs()
+            .filter_map(|cost| match cost {
+                PaymentCost::BlightX { max } => {
+                    let frame = self.cost_frame(player, Some(object));
+                    Some(self.effect_value(max, &frame).max(0) as usize)
+                }
+                _ => None,
+            })
+            .min()
+            .unwrap_or(usize::MAX);
+        let limit = u8::try_from(target_limit.min(cost_limit)).unwrap_or(u8::MAX);
         let (candidates, checked) = match request {
-            XAnnouncements::Menu if spell.payment_costs().any(life_cost_announces_x) => {
+            XAnnouncements::Menu if spell.payment_costs().any(cost_announces_x) => {
                 let (mut low, mut high) = (0, limit);
                 while low < high {
                     let mid = low + (high - low).div_ceil(2);
@@ -1822,9 +2000,22 @@ impl Game {
             XAnnouncements::Menu => (0..=limit, false),
             XAnnouncements::Scan(range) => (*range.start()..=limit.min(*range.end()), false),
         };
+        // Payability is monotone in X only once the mana value reaches the
+        // restriction (CR 106.6): below `reach`, an unpayable X is a gap
+        // rather than the end.
+        let reach = spell.mana_cost.as_ref().map_or(0, |cost| {
+            if cost.x == 0 {
+                0
+            } else {
+                self.restricted_spend_mana_value(player)
+                    .saturating_sub(cost.mana_value)
+            }
+        });
         let board = self.layer_board();
         candidates
-            .take_while(move |&x| checked || x == 0 || payable(x))
+            .take_while(move |&x| checked || x == 0 || x < reach || payable(x))
+            // `take_while` already probed everything from `reach` up.
+            .filter(move |&x| checked || x >= reach || payable(x))
             .filter(move |&x| {
                 let prohibitions = &board.play_rules[player.0].cast_prohibitions;
                 prohibitions.is_empty()
@@ -1979,21 +2170,95 @@ impl Game {
                 }
             }
             CastChoiceStep::Additional => cast,
-        };
-        let Some(option) = self.tail_cast_cost(player, object, cast) else {
-            return SettledChoice::Fixed(cast);
-        };
-        let paid = cast.answer_additional(option, true);
-        if self.payable_cast_branch(player, object, paid).is_none() {
-            SettledChoice::Fixed(cast)
-        } else if self.payable_cast_branch(player, object, cast).is_some() {
-            SettledChoice::Ask {
-                cast,
-                step: CastChoiceStep::Additional,
+            CastChoiceStep::Casualty(start) => {
+                return self.settle_casualty(player, object, cast, start)
             }
-        } else {
-            SettledChoice::Fixed(paid)
+            CastChoiceStep::Conspire => return self.settle_conspire(player, object, cast),
+        };
+        let cast = match self.tail_cast_cost(player, object, cast) {
+            None => cast,
+            Some(option) => {
+                let paid = cast.answer_additional(option, true);
+                if self.payable_cast_branch(player, object, paid).is_none() {
+                    cast
+                } else if self.payable_cast_branch(player, object, cast).is_some() {
+                    return SettledChoice::Ask {
+                        cast,
+                        step: CastChoiceStep::Additional,
+                    };
+                } else {
+                    paid
+                }
+            }
+        };
+        self.settle_casualty(player, object, cast, 0)
+    }
+
+    /// Ask about the first casualty instance from `start` on that can be paid
+    /// beside the costs already chosen. Declining is then always legal.
+    fn settle_casualty(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        start: usize,
+    ) -> SettledChoice {
+        let payable = (start..self.casualty_instances(player, object, cast).len()).find(|&index| {
+            self.payable_cast_branch(player, object, cast.pay_casualty(index))
+                .is_some()
+        });
+        match payable {
+            Some(index) => SettledChoice::Ask {
+                cast,
+                step: CastChoiceStep::Casualty(index),
+            },
+            None => self.settle_conspire(player, object, cast),
         }
+    }
+
+    /// The instances of casualty `object` has as `player` casts it, one per
+    /// granting static, up to the eight `CastChoices` can record.
+    pub(crate) fn casualty_instances(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Vec<CasualtyInstance> {
+        let mut instances = Vec::new();
+        if !self.with_layer_board(|board| board.static_kinds.spells_have_casualty) {
+            return instances;
+        }
+        self.for_each_functioning_static(Some(player), |source, ability| {
+            if let StaticAbility::SpellsHaveCasualty { predicate, power } = ability {
+                if instances.len() < u8::BITS as usize
+                    && cast.matches_spell(self, object, predicate, Asker::Source(source.object))
+                {
+                    instances.push(CasualtyInstance {
+                        source: source.object,
+                        power: *power,
+                    });
+                }
+            }
+        });
+        instances
+    }
+
+    /// The paid casualty instances of `cast`.
+    fn paid_casualty(
+        &self,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> impl Iterator<Item = CasualtyInstance> {
+        let instances = if cast.casualty == 0 {
+            Vec::new()
+        } else {
+            self.casualty_instances(self.caster_of(object, cast), object, cast)
+        };
+        instances
+            .into_iter()
+            .enumerate()
+            .filter(move |(index, _)| cast.casualty & (1 << index) != 0)
+            .map(|(_, instance)| instance)
     }
 
     /// A complete cost branch must leave a legal choice of modes and targets.
@@ -2137,6 +2402,13 @@ impl Game {
                 self.tail_cast_cost(self.caster_of(object, cast), object, cast)
                     .map(CastCostPrompt::Additional),
             ),
+            CastChoiceStep::Casualty(index) => describe(
+                self.casualty_instances(self.caster_of(object, cast), object, cast)
+                    .get(index)
+                    .copied()
+                    .map(CastCostPrompt::Casualty),
+            ),
+            CastChoiceStep::Conspire => describe(Some(CastCostPrompt::Conspire)),
         }
     }
 
@@ -2146,7 +2418,7 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
-    ) -> impl Iterator<Item = PublicId> + '_ {
+    ) -> impl Iterator<Item = Timestamp> + '_ {
         self.player_effects(player)
             .filter_map(move |effect| match &effect.modification {
                 Modification::NextSpellFree(predicate)
@@ -2216,12 +2488,38 @@ impl Game {
             self.payable_cast_cost(player, object, cast)
         };
         price(cast).or_else(|| {
-            if !self.cast_needs_x_announcement(object, cast) {
+            if prohibitions.is_empty() && self.restricted_spend_mana_value(player) == 0 {
                 return None;
             }
-            self.legal_x_values(player, object, cast, XAnnouncements::Scan(1..=u8::MAX))
-                .find_map(|x| price(self.announced(object, cast, x)))
+            self.nonzero_x_cost(player, object, cast, price)
         })
+    }
+
+    /// The mana value a spell must reach before all of `player`'s mana can
+    /// pay for it (CR 106.6), 0 when none is restricted this way. Only pooled
+    /// mana counts: `mana_value_restricted_mana_is_pooled_before_casting`
+    /// keeps the restriction off mana abilities, which could make it mid-cast.
+    pub(super) fn restricted_spend_mana_value(&self, player: PlayerId) -> u8 {
+        self.state.players[player.0]
+            .mana_pool
+            .mana()
+            .max_spell_min_mana_value()
+    }
+
+    /// `price` of the first legal nonzero X. A spell unpayable at X=0 can
+    /// still be cast with mana restricted to large mana values (CR 106.6).
+    pub(super) fn nonzero_x_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        price: impl Fn(CastChoices) -> Option<ManaCost>,
+    ) -> Option<ManaCost> {
+        if !self.cast_needs_x_announcement(object, cast) {
+            return None;
+        }
+        self.legal_x_values(player, object, cast, XAnnouncements::Scan(1..=u8::MAX))
+            .find_map(|x| price(self.announced(object, cast, x)))
     }
 
     /// Offer the alternative costs from `start` on. `Fixed` continues to the
@@ -2294,17 +2592,21 @@ impl Game {
             .iter()
             .for_each(&mut visit);
         if self.with_layer_board(|board| board.static_kinds.spells_have_alternative) {
-            self.for_each_functioning_static(
-                Some(self.caster_of(object, cast)),
-                |source, ability| {
-                    if let StaticAbility::SpellsHaveAlternative { predicate, cost } = ability {
-                        if cast.matches_spell(self, object, predicate, Asker::Source(source.object))
-                        {
-                            visit(cost);
-                        }
+            let caster = self.caster_of(object, cast);
+            self.for_each_functioning_static(None, |source, ability| {
+                if let StaticAbility::SpellsHaveAlternative {
+                    who,
+                    predicate,
+                    cost,
+                } = ability
+                {
+                    if who.includes(source.controller, caster)
+                        && cast.matches_spell(self, object, predicate, Asker::Source(source.object))
+                    {
+                        visit(cost);
                     }
-                },
-            );
+                }
+            });
         }
         costs
     }
@@ -2400,7 +2702,24 @@ impl Game {
                     .map(|cost| cast.answer_additional(cost, pay))
                     .ok_or_else(|| AgentError("no optional cost to choose".into()))?;
                 self.pending_choice = None;
-                self.begin_mode_selection(player, object, answered)
+                self.begin_cast_cost_choice(player, object, answered, CastChoiceStep::Casualty(0))
+            }
+            CastChoiceStep::Casualty(index) => {
+                let answered = if pay { cast.pay_casualty(index) } else { cast };
+                self.pending_choice = None;
+                let next = CastChoiceStep::Casualty(index + 1);
+                self.begin_cast_cost_choice(player, object, answered, next)
+            }
+            CastChoiceStep::Conspire => {
+                self.pending_choice = None;
+                if !pay {
+                    return self.begin_mode_selection(player, object, cast);
+                }
+                let paid = CastChoices {
+                    conspire: cast.conspire + 1,
+                    ..cast
+                };
+                self.begin_cast_cost_choice(player, object, paid, CastChoiceStep::Conspire)
             }
         }
     }
@@ -2815,7 +3134,13 @@ impl Game {
             ..
         } = targeting;
         let sneaked = self.cast_sneaks(object, cast);
-        targeting.write_choices_to(self.announced_spell_mut(object)?, sneaked);
+        let casualty = self
+            .paid_casualty(object, cast)
+            .map(|instance| instance.source)
+            .collect();
+        let spell = self.announced_spell_mut(object)?;
+        spell.casualty = casualty;
+        targeting.write_choices_to(spell, sneaked);
         let next_spell_costs = self.next_spell_costs(player, object, cast);
         self.begin_payment(
             player,
@@ -2935,6 +3260,7 @@ impl Game {
                 object,
                 profile: cast.profile,
                 outside_hand,
+                ordinal: 0,
             },
         );
         if cast.spell(&self.state[object]).types.is_creature() {
@@ -3094,7 +3420,7 @@ impl Game {
         if !self.can_pay_ability_counters(player, permanent_id, ability) {
             return Err(AgentError("cannot pay counter cost".into()));
         }
-        if permanent.activation_used(ability_index, ability, self.activation_limits(player)) {
+        if self.activation_used(permanent, ability, self.activation_limits(player)) {
             return Err(AgentError("ability was already activated".into()));
         }
         if ability.taps_source() && !self.permanent_can_pay_tap_cost(permanent_id) {
@@ -3111,7 +3437,10 @@ impl Game {
                 // Payment can change the board. Bind the unpriced layer view
                 // alongside the finalized ability at announcement.
                 let raw = self.layer_view(permanent_id);
-                copiable_activation(&raw.activated_abilities[ability_index])
+                copiable_activation(
+                    &raw.activated_abilities[ability_index],
+                    self.printed_ability_set(self.live_permanent(permanent_id).object),
+                )
             });
         self.announce(Announcement::Ability, |game| {
             if ability.announces_x() {
@@ -3167,6 +3496,45 @@ impl Game {
         })
     }
 
+    /// Whether `permanent` has used up `ability` (CR 602.5b).
+    pub(crate) fn activation_used(
+        &self,
+        permanent: &Permanent,
+        ability: &ActivatedAbilityDefinition,
+        limits: ActivationLimits,
+    ) -> bool {
+        let key = self.activation_key(permanent, ability);
+        let used_this_turn = ability.restrictions.once_each_turn && self.once_each_turn_spent(key);
+        permanent.activation_used((key.set, key.slot), ability, limits, used_this_turn)
+    }
+
+    pub(crate) fn activation_key(
+        &self,
+        permanent: &Permanent,
+        ability: &ActivatedAbilityDefinition,
+    ) -> AbilityKey {
+        let face = self.state[permanent.object].definition_id;
+        AbilityKey::for_activation(permanent.object, face, ability)
+    }
+
+    /// Record an activation against the ability's use limits. A source that
+    /// left as a cost is a new object afterwards and records nothing.
+    pub(crate) fn record_activation(
+        &mut self,
+        permanent_id: PermanentId,
+        ability: &ActivatedAbilityDefinition,
+    ) {
+        let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
+            return;
+        };
+        let key = self.activation_key(permanent, ability);
+        self.state
+            .record_activation(permanent_id, (key.set, key.slot), ability);
+        if ability.restrictions.once_each_turn {
+            self.spend_once_each_turn(key);
+        }
+    }
+
     /// CR 702.177b checks the start of the announcement, before paying any costs.
     pub(super) fn record_activation_start(
         &mut self,
@@ -3190,8 +3558,21 @@ impl Game {
         permanent: PermanentId,
         ability: &ActivatedAbilityDefinition,
     ) -> bool {
-        let adjustment = if ability.loyalty_cost().is_some() {
-            self.loyalty_cost_adjustment(player, ActivationSource::Permanent(permanent), ability)
+        let adjustment = if let Some(loyalty) = ability.loyalty_cost() {
+            let adjustment = self.loyalty_cost_adjustment(
+                player,
+                ActivationSource::Permanent(permanent),
+                ability,
+            );
+            // CR 118.3, 606.4: a cost that puts loyalty counters on a
+            // permanent that can't have them put on it can't be paid.
+            if matches!(loyalty, crate::state::card::LoyaltyCost::Fixed(_))
+                && loyalty.counter_change(0) + adjustment > 0
+                && !self.can_have_counters_put_on(permanent)
+            {
+                return false;
+            }
+            adjustment
         } else {
             0
         };
@@ -3222,16 +3603,27 @@ impl Game {
         else {
             return 1..=0;
         };
-        let least = i32::from(ability.x_min);
+        let mut least = i32::from(ability.x_min);
         let mut most = if ability.loyalty_cost() == Some(crate::state::card::LoyaltyCost::MinusX) {
-            source.counter_count(CounterKind::Loyalty)
-                + self.loyalty_cost_adjustment(
-                    player,
-                    ActivationSource::Permanent(permanent),
-                    ability,
-                )
+            let adjustment = self.loyalty_cost_adjustment(
+                player,
+                ActivationSource::Permanent(permanent),
+                ability,
+            );
+            // CR 118.3: a −X that would net counters onto a permanent that
+            // can't have them can't be paid.
+            if !self.can_have_counters_put_on(permanent) {
+                least = least.max(adjustment);
+            }
+            source.counter_count(CounterKind::Loyalty) + adjustment
         } else if let Some(kind) = ability.remove_counters_x() {
             source.counter_count(kind)
+        } else if let Some(tap) = ability.tap_x() {
+            // The most that could be tapped; the announced ability's payment
+            // then decides how many the rest of the cost leaves free.
+            let asker = Asker::if_present(self.permanent_object(permanent));
+            self.tap_cost_candidates(player, tap, asker, Some(permanent))
+                .count() as i32
         } else if let Some(predicate) = ability.exile_from_graveyard_x() {
             let source_object = self.permanent_object(permanent);
             self.graveyard_exile_matches(player, source_object, None, predicate)
@@ -3402,7 +3794,7 @@ impl Game {
             .effects
             .iter()
             .any(Effect::retains_copy_ability)
-            .then(|| copiable_activation(ability));
+            .then(|| copiable_activation(ability, self.printed_ability_set(object)));
         if ability.announces_x() {
             let source = ActivationSource::Card(card);
             let ability = ability.clone();
@@ -3509,6 +3901,18 @@ impl Game {
         }
     }
 
+    /// A card's activated abilities outside the battlefield: its own, then
+    /// those continuous effects grant this appearance, indexed in that order.
+    pub(crate) fn card_abilities(
+        &self,
+        object: ObjectId,
+    ) -> impl Iterator<Item = &ActivatedAbilityDefinition> {
+        self.state[object]
+            .activated_abilities
+            .iter()
+            .chain(self.state.effects.card_abilities_on(object))
+    }
+
     /// The ability at `ability_index` of `card` when the card is in the
     /// zone of `player`'s that the ability functions from.
     pub(crate) fn card_ability_in_zone(
@@ -3517,8 +3921,9 @@ impl Game {
         card: CardId,
         ability_index: usize,
     ) -> Option<&ActivatedAbilityDefinition> {
-        let definition = &self.state[self.state.object_of(card)];
-        let ability = definition.activated_abilities.get(ability_index)?;
+        let ability = self
+            .card_abilities(self.state.object_of(card))
+            .nth(ability_index)?;
         if ability.zone == ActivationZone::Battlefield
             || !self
                 .state
@@ -3653,8 +4058,7 @@ impl Game {
             }
             self.tap_permanent(permanent_id, false);
         }
-        self.state
-            .record_activation(permanent_id, ability_index, &ability);
+        self.record_activation(permanent_id, &ability);
 
         let id = self.state.id_gen_mut().next_id();
         self.coverage_activated(id, source_object, ability_index, &ability);
@@ -3678,6 +4082,7 @@ impl Game {
                 .and_then(|p| p.attached_object()),
             x,
             loyalty_change: None,
+            linked_set: ability.linked_set,
             acquired: ability.acquired,
             paid: PaymentReceipt::default(),
         })
@@ -3731,6 +4136,7 @@ impl Game {
             attached: None,
             x,
             loyalty_change: None,
+            linked_set: ability.linked_set,
             acquired: None,
             paid: PaymentReceipt::default(),
         })
@@ -3748,6 +4154,7 @@ impl Game {
         self.targets_for_characteristics(
             requirement,
             AbilitySource::new(object, None),
+            None,
             super::resolution::TargetingSource::printed(player, face),
             0,
             PaymentReceipt::none(),

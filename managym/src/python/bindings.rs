@@ -1729,6 +1729,15 @@ impl PyCard {
     fn set_discarded_this_turn(&mut self, value: bool) {
         self.data.discarded_this_turn = value;
     }
+    /// The creature type an emblem was created with.
+    #[getter]
+    fn chosen_creature_type(&self) -> Option<String> {
+        self.data.chosen_creature_type.clone()
+    }
+    #[setter]
+    fn set_chosen_creature_type(&mut self, value: Option<String>) {
+        self.data.chosen_creature_type = value;
+    }
     /// Counters on the card off the battlefield, by kind name.
     #[getter]
     fn counters(&self) -> BTreeMap<String, i32> {
@@ -1794,6 +1803,12 @@ pub struct PyCastPermission {
     pub one_of: bool,
     #[pyo3(get)]
     pub condition: Option<String>,
+    #[pyo3(get)]
+    pub cost_increase: Option<PyManaCost>,
+    #[pyo3(get)]
+    pub lands_enter_tapped: bool,
+    #[pyo3(get)]
+    pub warped: bool,
 }
 
 impl From<CastPermissionData> for PyCastPermission {
@@ -1821,6 +1836,9 @@ impl From<CastPermissionData> for PyCastPermission {
             until_your_next_end_step: value.until_your_next_end_step,
             one_of: value.one_of,
             condition: value.condition,
+            cost_increase: value.cost_increase.map(Into::into),
+            lands_enter_tapped: value.lands_enter_tapped,
+            warped: value.warped,
         }
     }
 }
@@ -2080,18 +2098,18 @@ impl PyPermanent {
     }
     #[getter]
     fn chosen(&self) -> Option<String> {
-        use crate::state::permanent::EntryChoice;
+        use crate::state::permanent::ValueChoice;
         self.data.chosen.as_ref().map(|choice| match choice {
-            EntryChoice::Color(c) => format!("color {c:?}"),
-            EntryChoice::CreatureType(s) => format!("creature type {s}"),
-            EntryChoice::CardName(s) => format!("card name {s}"),
-            EntryChoice::CardType(t) => format!("card type {t:?}"),
-            EntryChoice::BasicLandType(s) => format!("basic land type {s}"),
-            EntryChoice::Opponent(player) => format!("opponent (seat {})", player.0 + 1),
-            EntryChoice::Number(number) => format!("number {number}"),
+            ValueChoice::Color(c) => format!("color {c:?}"),
+            ValueChoice::CreatureType(s) => format!("creature type {s}"),
+            ValueChoice::CardName(s) => format!("card name {s}"),
+            ValueChoice::CardType(t) => format!("card type {t:?}"),
+            ValueChoice::BasicLandType(s) => format!("basic land type {s}"),
+            ValueChoice::Opponent(player) => format!("opponent (seat {})", player.0 + 1),
+            ValueChoice::Number(number) => format!("number {number}"),
             // Never projected here: see `chosen_permanents`.
-            EntryChoice::Objects(_) => "creatures".into(),
-            EntryChoice::Parity(parity) => match parity {
+            ValueChoice::Objects(_) => "creatures".into(),
+            ValueChoice::Parity(parity) => match parity {
                 crate::state::permanent::Parity::Odd => "odd".into(),
                 crate::state::permanent::Parity::Even => "even".into(),
             },
@@ -2739,6 +2757,10 @@ impl PyStackObject {
     #[getter]
     fn effective_mana_value(&self) -> Option<u8> {
         self.data.effective_mana_value()
+    }
+    #[getter]
+    fn chosen_creature_type(&self) -> Option<String> {
+        self.data.chosen_creature_type.clone()
     }
     #[getter]
     fn announced_x(&self) -> Option<i32> {

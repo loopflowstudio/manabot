@@ -52,6 +52,17 @@ pub struct PlayTerms {
     /// play only one: "you may play a card exiled with this" (CR 607.2a).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub one_of: bool,
+    /// "Each spell cast this way costs [mana] more to cast": a cost
+    /// increase, applied before reductions (CR 601.2f).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost_increase: Option<ManaCost>,
+    /// "Each land played this way enters tapped" (CR 614.1c).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub lands_enter_tapped: bool,
+    /// Set only by warp's own delayed trigger: the card these terms permit
+    /// is a warped card (CR 702.185b).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub warped: bool,
 }
 
 impl PlayTerms {
@@ -71,6 +82,9 @@ impl PlayTerms {
             leave_stack: _,
             enters_with: _,
             one_of: _,
+            cost_increase: _,
+            lands_enter_tapped: _,
+            warped: _,
         } = self;
         max_mana_value
             .as_ref()
@@ -152,10 +166,28 @@ impl StaticPlay {
 #[author(tag = "scope")]
 pub enum PlayScope {
     ThisCard(ZoneType),
-    Zone { zone: ZoneType, owner: Actor },
-    LibraryTop { owner: Actor },
-    ExiledWithSource,
-    ExiledWithCounter { counter: CounterKind, owner: Actor },
+    Zone {
+        zone: ZoneType,
+        owner: Actor,
+    },
+    LibraryTop {
+        owner: Actor,
+    },
+    /// Cards exiled with this object (CR 607.2a), narrowed to those `owner`
+    /// owns ("cards you own exiled with this creature") and, with
+    /// `this_turn`, to those exiled this turn.
+    ExiledWithSource {
+        #[author(default)]
+        #[serde(skip_serializing_if = "Actor::is_any")]
+        owner: Actor,
+        #[author(default)]
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        this_turn: bool,
+    },
+    ExiledWithCounter {
+        counter: CounterKind,
+        owner: Actor,
+    },
 }
 
 #[derive(
@@ -211,6 +243,8 @@ impl PlayDuration {
     Debug,
     PartialEq,
     Eq,
+    PartialOrd,
+    Ord,
     Hash,
     serde::Serialize,
     serde::Deserialize,

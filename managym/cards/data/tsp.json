@@ -45,7 +45,9 @@
       {
         "Triggered": {
           "condition": {"when": "Casts", "predicate": {"source_relation": "ChosenColor"}},
-          "program": [{"effect": "Modal", "modes": [[{"effect": "GainLife", "amount": 1}], []]}]
+          "program": [
+            {"effect": "ChooseOne", "options": [[{"effect": "GainLife", "amount": 1}], []]}
+          ]
         }
       }
     ],

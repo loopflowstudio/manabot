@@ -868,6 +868,7 @@ pub(super) struct CardFacts<'a> {
     keywords: KeywordData,
     grants: &'a [CastPermissionData],
     counters: &'a BTreeMap<String, i32>,
+    chosen_creature_type: Option<&'a str>,
 }
 
 pub(super) trait EncodingCard {
@@ -880,6 +881,7 @@ pub(super) struct ProjectedCard {
     columns: CardColumns,
     grants: Vec<CastPermissionData>,
     counters: BTreeMap<String, i32>,
+    chosen_creature_type: Option<String>,
 }
 
 impl ProjectedCard {
@@ -919,6 +921,7 @@ impl ProjectedCard {
             columns,
             grants: card.cast_permissions,
             counters: card.counters,
+            chosen_creature_type: card.chosen_creature_type,
         }
     }
 }
@@ -930,6 +933,7 @@ impl EncodingCard for ProjectedCard {
             keywords: self.columns.keywords,
             grants: &self.grants,
             counters: &self.counters,
+            chosen_creature_type: self.chosen_creature_type.as_deref(),
         }
     }
 
@@ -945,6 +949,7 @@ impl EncodingCard for CardData {
             keywords: self.keywords,
             grants: &self.cast_permissions,
             counters: &self.counters,
+            chosen_creature_type: self.chosen_creature_type.as_deref(),
         }
     }
 
@@ -1279,9 +1284,16 @@ fn facts<'a>(
         for name in names {
             push(item.stack_object_id, FactKind::Keyword, name_value(name), 1);
         }
+        if let Some(name) = &item.chosen_creature_type {
+            let value = name_value(name);
+            push(item.stack_object_id, FactKind::ChosenSubtype, value, 1);
+        }
     }
     // Counters and open keywords on a visible card off the battlefield.
     for card in cards.clone() {
+        if let Some(name) = card.chosen_creature_type {
+            push(card.id, FactKind::ChosenSubtype, name_value(name), 1);
+        }
         for name in card.keywords.open_keywords() {
             push(card.id, FactKind::Keyword, name_value(name), 1);
         }
@@ -1343,20 +1355,20 @@ fn facts<'a>(
             }
         }
         if let Some(choice) = permanent.chosen.as_ref() {
-            use crate::state::permanent::EntryChoice;
+            use crate::state::permanent::ValueChoice;
             let fact = match choice {
-                EntryChoice::Color(c) => Some((
+                ValueChoice::Color(c) => Some((
                     FactKind::ChosenColor,
                     name_value_fmt(format_args!("Color::{c:?}")),
                 )),
-                EntryChoice::CreatureType(s) | EntryChoice::BasicLandType(s) => {
+                ValueChoice::CreatureType(s) | ValueChoice::BasicLandType(s) => {
                     Some((FactKind::ChosenSubtype, name_value(s)))
                 }
-                EntryChoice::CardType(t) => Some((
+                ValueChoice::CardType(t) => Some((
                     FactKind::ChosenSubtype,
                     name_value_fmt(format_args!("CardType::{t:?}")),
                 )),
-                EntryChoice::Opponent(player) => Some((
+                ValueChoice::Opponent(player) => Some((
                     FactKind::ChosenOpponent,
                     name_value(if player.0 as i32 == obs.agent.player_index {
                         "ChosenOpponent::Viewer"
@@ -1364,17 +1376,17 @@ fn facts<'a>(
                         "ChosenOpponent::OtherPlayer"
                     }),
                 )),
-                EntryChoice::Parity(parity) => Some((
+                ValueChoice::Parity(parity) => Some((
                     FactKind::ChosenParity,
                     name_value_fmt(format_args!("Parity::{parity:?}")),
                 )),
-                EntryChoice::CardName(s) => default_content_pack()
+                ValueChoice::CardName(s) => default_content_pack()
                     .catalog_name(s)
                     .map(|name| (FactKind::ChosenName, name_value(name))),
                 // A number is chosen only while an instruction resolves
                 // (`Effect::ChooseValue`); no permanent records one. Chosen
                 // objects are relation rows (`chosen_permanents`).
-                EntryChoice::Number(_) | EntryChoice::Objects(_) => None,
+                ValueChoice::Number(_) | ValueChoice::Objects(_) => None,
             };
             if let Some((kind, id)) = fact {
                 push(object, kind, id, 1);
@@ -1921,10 +1933,9 @@ mod tests {
                 game.mana_floats[player.0] = ManaFloats::All;
             }
             if modal {
-                game.state[source].activated_abilities[0].effects = vec![Effect::choose_one(vec![
-                    vec![Effect::gain_life(1)],
-                    vec![Effect::gain_life(2)],
-                ])];
+                game.state[source].activated_abilities[0].effects = vec![Effect::ChooseOne {
+                    options: vec![vec![Effect::gain_life(1)], vec![Effect::gain_life(2)]],
+                }];
             } else {
                 for (name, additional) in [("Gray Ogre", 1), ("Mountain", 2)] {
                     let permanent = game.scenario_force_battlefield(player, name, true).unwrap();
@@ -1969,7 +1980,7 @@ mod tests {
             }
             let decision = &game.state.suspended_decision.as_ref().unwrap().decision;
             assert!(if modal {
-                matches!(decision, Decision::Modal { .. })
+                matches!(decision, Decision::ChooseOption { .. })
             } else {
                 matches!(decision, Decision::OrderReplacement { .. })
             });
@@ -2024,10 +2035,9 @@ mod tests {
         let id = game.state[source].id.0 as i32;
         let mut frame = EffectFrame::new(
             player,
-            vec![Effect::choose_one(vec![
-                vec![Effect::gain_life(1)],
-                vec![Effect::gain_life(2)],
-            ])],
+            vec![Effect::ChooseOne {
+                options: vec![vec![Effect::gain_life(1)], vec![Effect::gain_life(2)]],
+            }],
         );
         frame.bind_source(Some(source), Some(source));
         game.run_frame(frame);
@@ -2508,6 +2518,7 @@ mod tests {
         mana_value: u8,
     ) -> CardData {
         CardData {
+            chosen_creature_type: None,
             characteristics: crate::agent::observation::CharacteristicsData {
                 name: format!("Card {id}"),
                 printed_loyalty: None,
@@ -2715,6 +2726,7 @@ mod tests {
                 sneak_defender: None,
                 from_prepared: true,
                 flashback: false,
+                chosen_creature_type: None,
                 spell: Some(crate::agent::observation::SpellData::from_legacy_card(
                     spell, 0,
                 )),
@@ -2741,6 +2753,7 @@ mod tests {
                 sneak_defender: None,
                 from_prepared: false,
                 flashback: false,
+                chosen_creature_type: None,
                 spell: None,
             },
         ];

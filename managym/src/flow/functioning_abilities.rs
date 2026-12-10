@@ -106,7 +106,9 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
             PlayScope::ThisCard(zone) => FunctionZones::InZone(zone),
             _ => FunctionZones::Default,
         },
-        StaticAbility::CantBeCountered => FunctionZones::InZone(ZoneType::Stack),
+        StaticAbility::CantBeCountered | StaticAbility::CantBeCopied => {
+            FunctionZones::InZone(ZoneType::Stack)
+        }
         StaticAbility::AnyNumberInDeck => FunctionZones::DeckConstruction,
         StaticAbility::BeginOnBattlefield | StaticAbility::Foretell(_) => {
             FunctionZones::InZone(ZoneType::Hand)
@@ -130,7 +132,6 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::HasActivatedAbilitiesOf { .. }
         | StaticAbility::BlockRestriction(_)
         | StaticAbility::CostModification(_)
-        | StaticAbility::SkipStep(_)
         | StaticAbility::Ward(_)
         | StaticAbility::Vanishing(_)
         | StaticAbility::RevealLibraryTop
@@ -141,7 +142,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
         | StaticAbility::ActivateAbilitiesAsThoughHaste(_)
-        | StaticAbility::CombatRule { .. }
+        | StaticAbility::CreatureRule { .. }
         | StaticAbility::AttackTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
         | StaticAbility::KeepMarkedDamage
@@ -150,6 +151,8 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::TriggeredGrant(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::SpellsHaveAssist { .. }
+        | StaticAbility::SpellsHaveCasualty { .. }
+        | StaticAbility::SpellsHaveConspire { .. }
         | StaticAbility::SpellsHaveAlternative { .. }
         | StaticAbility::HasChosenCreatureType
         | StaticAbility::HasChosenBasicLandType => FunctionZones::Default,
@@ -174,15 +177,14 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         TriggerCondition::WasCast { condition }
         | TriggerCondition::WasCreated { condition }
         | TriggerCondition::OnceEachTurn { condition }
-        | TriggerCondition::WhileSourceAttacking { condition }
         | TriggerCondition::FromZone { condition, .. }
+        | TriggerCondition::EnteredOrCastFrom { condition, .. }
         | TriggerCondition::Prepared { condition }
-        | TriggerCondition::ActiveIf { condition, .. } => trigger_condition_zones(condition),
+        | TriggerCondition::While { condition, .. } => trigger_condition_zones(condition),
         TriggerCondition::AnyOf(_)
         | TriggerCondition::Sacrificed { .. }
         | TriggerCondition::Exploits { .. }
         | TriggerCondition::Trains { .. }
-        | TriggerCondition::NoCounters { .. }
         | TriggerCondition::State(_)
         | TriggerCondition::ChosenPlayerLoses
         | TriggerCondition::Expend(_)
@@ -218,8 +220,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::PutIntoGraveyard { .. }
         | TriggerCondition::DealsCombatDamage { .. }
         | TriggerCondition::LeavesGraveyard { .. }
-        | TriggerCondition::SourceDealsDamage
-        | TriggerCondition::SourceDealsCombatDamage
+        | TriggerCondition::PutIntoExile { .. }
         | TriggerCondition::DealsDamage { .. }
         | TriggerCondition::IsDealtDamage { .. }
         | TriggerCondition::PlaysExiledWithThis { .. }
@@ -230,6 +231,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
 /// Exhaustive CR 113.6 / CR 614.12 zone-of-function classification for replacement effects.
 fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
     match effect {
+        ReplacementEffect::ActiveIf { effect, .. } => replacement_effect_zones(effect),
         ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::This,
             ..
@@ -240,6 +242,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         }
         ReplacementEffect::EntersPrepared
         | ReplacementEffect::AsEntersChoose { .. }
+        | ReplacementEffect::AsEntersMove { .. }
         | ReplacementEffect::EntersTapped {
             on: EntryScope::This,
         }
@@ -282,8 +285,11 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         }
         | ReplacementEffect::ModifyLifeGain { .. }
         | ReplacementEffect::ModifyMill { .. }
-        | ReplacementEffect::SkipExtraTurn { .. }
+        | ReplacementEffect::ModifyDraw { .. }
+        | ReplacementEffect::Skip { .. }
         | ReplacementEffect::ModifyDamage { .. }
+        | ReplacementEffect::ExileInstead
+        | ReplacementEffect::ExileOnResolve { .. }
         | ReplacementEffect::UnspentManaBecomesRed
         | ReplacementEffect::MultiplyTappedMana { .. }
         | ReplacementEffect::AsTransforms(_)
@@ -493,20 +499,23 @@ impl Game {
         let board = LazyCell::new(|| self.layer_board());
         let battlefield = seats(controller)
             .iter()
-            .flat_map(|&seat| self.iter_battlefield_permanents(seat))
-            .filter_map(move |id| {
-                let permanent = self.state.permanents[id].as_ref()?;
-                let face = self.copiable_printed(permanent.object);
-                if face.replacement_effects.is_empty()
-                    || board.get(id)?.printed_replacements(face).is_empty()
-                {
+            .flat_map(|&seat| self.state.zones.battlefield_objects(seat))
+            .filter_map(move |&object| {
+                // Almost no permanent has replacement text, so ask that first.
+                let face = self.copiable_printed(object);
+                if face.replacement_effects.is_empty() {
                     return None;
                 }
-                Some((permanent.controller, permanent.object))
+                let id = self.state.permanent_of(object)?;
+                let permanent = self.state.permanents[id].as_ref()?;
+                if self.is_phased_out(id) || board.get(id)?.printed_replacements(face).is_empty() {
+                    return None;
+                }
+                Some((permanent.controller, object))
             });
         battlefield
             .chain(self.functioning_command_objects(controller))
-            .flat_map(|(seat, object)| {
+            .flat_map(move |(seat, object)| {
                 let context = self.object_function_context(object);
                 self.copiable_printed(object)
                     .replacement_effects
@@ -514,13 +523,23 @@ impl Game {
                     .enumerate()
                     .filter_map(move |(index, effect)| {
                         let (kind, zone, phased_out) = context?;
-                        ability_functions_in(
+                        if !ability_functions_in(
                             kind,
                             zone,
                             phased_out,
                             replacement_effect_zones(effect),
-                        )
-                        .then_some((object, seat, index, effect))
+                        ) {
+                            return None;
+                        }
+                        // Consumers see the wrapped replacement, under the
+                        // printed ability's index.
+                        let effect = match effect {
+                            ReplacementEffect::ActiveIf { active_if, effect } => self
+                                .check_source_condition(active_if, seat, object)
+                                .then_some(&**effect)?,
+                            effect => effect,
+                        };
+                        Some((object, seat, index, effect))
                     })
             })
     }
@@ -528,9 +547,14 @@ impl Game {
 
 #[cfg(test)]
 mod tests {
+    use crate::state::ability::Aggregate;
+    use crate::state::ability::CompareOp;
+    use crate::state::ability::Condition;
+    use crate::state::ability::ObjectProperty;
     use std::collections::BTreeMap;
 
     use super::*;
+    use crate::state::ability::DamageKind;
     use crate::{
         flow::{
             decision::EffectFrame,
@@ -610,7 +634,7 @@ mod tests {
         game.state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
             source: DamageSource::controlled_by(Actor::You),
             recipient: DamageRecipient::any(),
-            combat: None,
+            kind: DamageKind::Any,
             transform: DamageTransform::Double,
         }];
     }
@@ -752,9 +776,14 @@ mod tests {
         let controller = PlayerId(1);
         let emblem = game.create_emblem("emblem.chandra_torch_of_defiance", controller);
         game.state[emblem].abilities = vec![Ability::Triggered {
-            condition: TriggerCondition::NoCounters {
-                kind: crate::state::permanent::CounterKind::Ice,
-            },
+            condition: TriggerCondition::State(Condition::compare(
+                ObjectSelector::This.property(
+                    ObjectProperty::Counters(crate::state::permanent::CounterKind::Ice),
+                    Aggregate::Sum,
+                ),
+                CompareOp::Eq,
+                0,
+            )),
             intervening_if: None,
             program: vec![Effect::draw_cards(1.into())].into(),
         }];
@@ -1013,7 +1042,7 @@ mod tests {
         let rioter_def = crate::cards::content_pack::default_content_pack()
             .definition_id("Boiling Rock Rioter")
             .unwrap();
-        let t1 = game.state.id_gen_mut().next_id();
+        let t1 = game.state.id_gen_mut().next_timestamp();
         game.state
             .effects
             .push(crate::state::effect::ContinuousEffect {
@@ -1053,7 +1082,7 @@ mod tests {
         // abilities) and cannot reach exiles from the earlier grant.
         let activated_count_before = view.activated_abilities.len();
         let triggered_count_before = view.triggered_abilities.len();
-        let t2 = game.state.id_gen_mut().next_id();
+        let t2 = game.state.id_gen_mut().next_timestamp();
         game.state
             .effects
             .push(crate::state::effect::ContinuousEffect {

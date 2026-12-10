@@ -1185,7 +1185,11 @@ class PlayerTurnHistory:
     proliferated: bool
     flipped_coin: bool
     plays_outside_hand: int
+    cards_left_graveyard: int
+    cards_put_into_exile: int
+    tokens_created: int
     plus_one_counters_put_on_creatures: int
+    counters_put_on_creatures: int
     searched_library: bool
     noncombat_damage_taken: int
     combat_damage_taken: int
@@ -1240,6 +1244,12 @@ class CastPermission:
     # Playing a card through this grant ends the rest of its group.
     one_of: bool
     condition: Optional[str]
+    # Added to the cost of a spell cast with it; `cost` does not include it.
+    cost_increase: Optional[ManaCost]
+    # A land played with it enters tapped.
+    lands_enter_tapped: bool
+    # Its card was exiled by warp.
+    warped: bool
 
 class ObservationCharacteristics:
     """Viewer-safe characteristics. P/T and keywords are effective on the battlefield.
@@ -1285,6 +1295,7 @@ class Card:
     discarded_this_turn: bool
     # Counters on the card off the battlefield ("with a stash counter on it").
     counters: dict[str, int]
+    chosen_creature_type: Optional[str]
 
 class SideboardCard:
     candidate_id: int
@@ -1505,6 +1516,9 @@ class StackObject:
     # A spell cast with flashback (exiled as it leaves the stack).
     @property
     def flashback(self) -> bool: ...
+    # The creature type chosen as the spell was cast.
+    @property
+    def chosen_creature_type(self) -> Optional[str]: ...
 
 class EventData:
     event_type: EventTypeEnum

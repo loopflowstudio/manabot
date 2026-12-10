@@ -125,5 +125,129 @@
       }
     ],
     "text_box": "Creatures you control get +2/+2 and have vigilance, trample, and indestructible."
+  },
+  {
+    "key": "emblem.chandra_spark_hunter",
+    "label": "Emblem — Chandra, Spark Hunter",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Artifact"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 3,
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever an artifact you control enters, this emblem deals 3 damage to any target."
+  },
+  {
+    "key": "emblem.oko_shadowmoor_scion",
+    "label": "Emblem — Oko, Shadowmoor Scion",
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"source_relation": "ChosenSubtype", "card_type": "Creature"}
+          }
+        },
+        "modifications": [
+          {"ModifyPt": {"power": 3, "toughness": 3}},
+          {"AddKeywords": ["vigilance", "hexproof"]}
+        ]
+      }
+    ],
+    "text_box": "Creatures you control of the chosen type get +3/+3 and have vigilance and hexproof."
+  },
+  {
+    "key": "emblem.professor_dellian_fel",
+    "label": "Emblem — Professor Dellian Fel",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "GainsLife", "who": "You"},
+          "program": [
+            {
+              "effect": "LoseLife",
+              "player": {"Target": {"players": "Opponent"}},
+              "amount": "TriggeringAmount"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you gain life, target opponent loses that much life."
+  },
+  {
+    "key": "emblem.tezzeret_cruel_captain",
+    "label": "Emblem — Tezzeret, Cruel Captain",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Artifact"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 3},
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "predicate": {"card_type": "Creature"}},
+                  "otherwise": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": "BecomeCreature",
+                      "duration": "Indefinite"
+                    },
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {"AddSubtypes": ["Robot"]},
+                      "duration": "Indefinite"
+                    },
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {"SetBasePt": {"power": 0, "toughness": 0}},
+                      "duration": "Indefinite"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, put three +1/+1 counters on target artifact you control. If it's not a creature, it becomes a 0/0 Robot artifact creature."
   }
 ]

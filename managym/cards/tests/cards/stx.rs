@@ -71,7 +71,7 @@ fn divide_by_zero_returns_a_spell_copy_that_then_ceases_to_exist() {
     resolve_top(&mut s);
     assert!(s.take_action_by_type(ActionType::DeclineChoice));
     let copy = top_spell(&s).object;
-    assert_eq!(s.game().state[copy].kind(), ObjectKind::SpellCopy);
+    assert_eq!(s.game().state[copy].kind(), ObjectKind::Copy);
 
     cast(&mut s, "Divide by Zero");
     assert!(s.choose_target(Target::StackSpell(copy)));

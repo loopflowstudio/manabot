@@ -1,4 +1,4 @@
-use crate::ability::{Modes, ObjectClause};
+use crate::ability::{Modes, ObjectClause, Program};
 use crate::cost_modification::{ActivatedKind, CostModification};
 use crate::payment::Toward;
 use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
@@ -8,7 +8,7 @@ use super::{
         effect_target_requirements, Ability, Actor, Condition, Effect, EffectValue, ObjectSelector,
         PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, Whose,
     },
-    game_object::ObjectId,
+    game_object::{ObjectId, PlayerId},
     mana::{Color, Colors, Mana, ManaCost},
     payment::How,
     permanent::CounterKind,
@@ -530,6 +530,10 @@ pub enum StaticScope {
     /// planeswalker or battle that player controls is not attacking them
     /// (CR 506.3, 508.1b).
     AttackingYou(CardPredicate),
+    /// "Each creature that's attacking one of your opponents": matching
+    /// permanents whose combat defender is an opponent of the source's
+    /// controller, not an opponent's planeswalker or battle (CR 508.1b).
+    AttackingOpponent(CardPredicate),
     /// "Creatures attacking enchanted player" (Curse of Hospitality): each
     /// attacking creature whose declared attack target is the player the
     /// source Aura enchants, not a planeswalker or battle (CR 506.2).
@@ -769,6 +773,12 @@ pub enum Restriction {
     MustBeBlocked,
     /// Every creature able to block it does so (CR 509.1c).
     MustBeBlockedByAllAble,
+    /// It can't be declared as a defender (CR 508.1b-c). A creature already
+    /// attacking it, or put onto the battlefield attacking, is unaffected.
+    CantBeAttacked,
+    /// "Can't have counters put on it" (CR 101.2, 122.6): placing, moving and
+    /// paying with counters all fail; counters already there stay.
+    CantHaveCountersPutOnIt,
 }
 
 impl Restriction {
@@ -791,6 +801,8 @@ impl Restriction {
         Self::CantActivateAbilities,
         Self::MustBeBlocked,
         Self::MustBeBlockedByAllAble,
+        Self::CantBeAttacked,
+        Self::CantHaveCountersPutOnIt,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -875,6 +887,18 @@ impl DamageTransform {
 }
 
 impl ReplacementEffect {
+    /// Whether this is a skip that makes `player` pass over `what`, with `who`
+    /// read against `you`.
+    pub fn skips(&self, you: PlayerId, player: PlayerId, what: Skipped) -> bool {
+        matches!(self, Self::Skip { who, what: skipped }
+            if *skipped == what && who.includes(you, player))
+    }
+
+    /// A "you may" replacement, which its affected player can decline.
+    pub fn is_optional(&self) -> bool {
+        matches!(self, Self::ReplaceTokenCreation { optional: true, .. })
+    }
+
     /// The variant's rules name, independent of its parameters.
     pub const fn name(&self) -> &'static str {
         self.into_str()
@@ -891,7 +915,7 @@ impl ReplacementEffect {
     pub const fn exile_this_instead_of_dying() -> Self {
         Self::GraveyardInstead {
             what: GraveyardMover::ThisPermanent,
-            to: Redirect::Exile,
+            to: ReplacementZone::Exile,
         }
     }
 
@@ -916,6 +940,25 @@ impl ReplacementEffect {
             }
         )
     }
+}
+
+/// What a skip passes over (CR 500.11, 614.10): it has no turn-based actions,
+/// triggers or priority.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum Skipped {
+    Step(crate::ability::TurnStep),
+    CombatPhases,
+    ExtraTurn,
 }
 
 /// Which object a graveyard replacement applies to (CR 400.6).
@@ -987,7 +1030,7 @@ impl GraveyardMover {
     serde::Serialize,
     crate::walk::Walk,
 )]
-pub enum Redirect {
+pub enum ReplacementZone {
     Exile,
     OwnerLibrary {
         /// An unspecified position shuffles the card into the library.
@@ -1221,9 +1264,13 @@ impl DamageRecipient {
     serde::Serialize,
     crate::walk::Walk,
 )]
-pub enum EntryChoiceKind {
+#[serde(rename = "EntryChoiceKind")]
+pub enum ValueChoiceKind {
     Color,
     CreatureType,
+    /// "Choose Elemental, Elf, Faerie, Giant, Goblin, Kithkin, Merfolk, or
+    /// Treefolk" (CR 205.3m): the answer is an ordinary creature type.
+    LorwynCreatureType,
     CardName,
     /// "Choose a nonland card name" (CR 201.4).
     NonlandCardName,
@@ -1285,6 +1332,27 @@ pub enum EntryUnless {
     Pay(PaymentCost),
 }
 
+/// What `ReplaceTokenCreation` creates in place of each replaced token.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
+pub enum TokenReplacement {
+    /// The token definition with this `token.*` key.
+    #[serde(rename = "token_name")]
+    Token(String),
+    /// A copy of the object this permanent is attached to (CR 707.2), read
+    /// as the replacement applies.
+    CopyOfAttached,
+}
+
 /// Declarative replacement/prevention effects supported by the curated
 /// proposed-event slice (CR 614-616).
 ///
@@ -1305,8 +1373,15 @@ pub enum EntryUnless {
 #[cfg_attr(test, derive(strum::VariantNames))]
 #[author(tag = "replace")]
 pub enum ReplacementEffect {
+    /// "As long as [condition], [replacement]" (Max speed, CR 702.178a).
+    /// Only wraps replacements a permanent or emblem applies while it is on
+    /// the battlefield or in the command zone.
+    ActiveIf {
+        active_if: Condition,
+        effect: Box<ReplacementEffect>,
+    },
     AsEntersChoose {
-        kind: EntryChoiceKind,
+        kind: ValueChoiceKind,
         look_at_opponent_hand: bool,
     },
     /// "If a [predicate] matching [whose] would die, exile it instead"
@@ -1330,13 +1405,35 @@ pub enum ReplacementEffect {
     },
     GraveyardInstead {
         what: GraveyardMover,
-        to: Redirect,
+        to: ReplacementZone,
+    },
+    /// "If it would [leave], exile it instead": replaces a departure from the
+    /// stack or the battlefield to any other zone (CR 702.84a, 122.1h).
+    ExileInstead,
+    /// "Exile that card with a [counter] on it instead of putting it into
+    /// your graveyard as it resolves" (CR 608.2n, 614.1a): only the resolved
+    /// spell's own move, never a counter or a fizzle.
+    ExileOnResolve {
+        counter: CounterKind,
     },
     DiscardedInstead {
         by: super::ability::Actor,
         to: ZoneType,
     },
     EntersPrepared,
+    /// "As this enters, [exile/sacrifice] any number of [what]" (CR 614.1c),
+    /// including devour (CR 702.82a-c). The moves are simultaneous with the
+    /// entry (CR 614.12a), and exiled cards are linked to the permanent that
+    /// arrives (CR 607.2a). It enters with `counters_per_object` for each
+    /// object moved.
+    AsEntersMove {
+        what: super::ability::ObjectClause,
+        how: super::payment::How,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        max: Option<EffectValue>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        counters_per_object: Option<(CounterKind, u8)>,
+    },
     /// "If [who] would draw a card, [effects] instead" (CR 614.1a, 614.6):
     /// each card drawn is its own event (CR 121.2), and a replaced draw is
     /// no draw, so an empty library loses nothing (CR 121.4). The effects
@@ -1380,11 +1477,19 @@ pub enum ReplacementEffect {
         multiplier: i32,
         additional: i32,
     },
-    /// "If [who] would begin an extra turn, that player skips that turn
-    /// instead" (CR 614.10). The extra turn stays queued until it would
-    /// begin, so the replacement only matters while this permanent remains.
-    SkipExtraTurn {
+    /// "If [who] would draw one or more cards, they draw that many plus
+    /// `additional` instead". It replaces the whole instruction before any
+    /// card moves, not each draw (CR 121.2a, 616.1g).
+    ModifyDraw {
         who: super::ability::Actor,
+        additional: usize,
+    },
+    /// "[who] skips [what]" (CR 614.1b, 614.10). Printed, `who` is read
+    /// against the source's controller; as a record on a player, against that
+    /// player. An extra turn stays queued until it would begin.
+    Skip {
+        who: super::ability::Actor,
+        what: Skipped,
     },
     /// Matching permanents enter the battlefield untapped (CR 614.1d).
     EntersUntapped {
@@ -1393,8 +1498,9 @@ pub enum ReplacementEffect {
     ModifyDamage {
         source: DamageSource,
         recipient: DamageRecipient,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        combat: Option<bool>,
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "crate::ability::DamageKind::is_any")]
+        kind: crate::ability::DamageKind,
         transform: DamageTransform,
     },
     /// Matching permanents enter the battlefield tapped (CR 614.1c, 614.1d): `on`
@@ -1471,10 +1577,16 @@ pub enum ReplacementEffect {
         token: String,
         count: i32,
     },
+    /// "If one or more tokens matching `predicate` would be created under your
+    /// control, that many [`with`] are created instead" (CR 614.1a).
     ReplaceTokenCreation {
         predicate: CardPredicate,
-        #[serde(rename = "token_name")]
-        token: String,
+        with: TokenReplacement,
+        /// "You may": the creating player can decline it, which spends this
+        /// replacement for the event (CR 614.5).
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        optional: bool,
     },
     /// Apply a copy before other entry replacements (CR 614.12, 616.1c).
     /// `exceptions` become part
@@ -1513,11 +1625,13 @@ fn is_mana_suffix_effect(effect: &Effect) -> bool {
         | Effect::DrainLife { .. }
         | Effect::LoseLife { .. }
         | Effect::CreateDelayedTrigger { .. }
+        // CR 603.12: the reflexive ability uses the stack on its own.
+        | Effect::WhenYouDo { .. }
         | Effect::PutCounters {
             on: ObjectSelector::This,
             ..
         } => true,
-        _ => false,
+        _ => effect.reads_produced_color(),
     };
     allowed_suffix && !effect.reads_target()
 }
@@ -1553,7 +1667,9 @@ fn only_untargeted_player_damage_can_follow_mana_output() {
 
 #[test]
 fn mana_ability_follows_cr_605_1a_not_what_the_payment_engine_runs() {
-    use crate::ability::{DelayedEvent, DelayedExpiry, DelayedFrequency};
+    use crate::ability::{
+        DelayedEvent, DelayedExpiry, DelayedFrequency, TriggerCondition, TurnStep,
+    };
     let mana = Effect::add_mana(Mana::parse("G"));
     let with = |costs: Vec<PaymentCost>, effects: Vec<Effect>| ActivatedAbilityDefinition {
         costs,
@@ -1598,7 +1714,10 @@ fn mana_ability_follows_cr_605_1a_not_what_the_payment_engine_runs() {
         tap(),
         vec![Effect::CreateDelayedTrigger {
             intervening_if: None,
-            event: DelayedEvent::Upkeep,
+            event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::Upkeep,
+                Actor::AnyPlayer,
+            ))),
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::Never,
             remember: None,
@@ -1645,11 +1764,11 @@ pub fn materialize_one_color_mana(
     chosen_color: bool,
     creature_purposes: &[crate::mana::CreatureManaPurpose],
     restriction: Option<&crate::mana::ManaRestriction>,
-    chosen: Option<&crate::permanent::EntryChoice>,
+    chosen: Option<&crate::permanent::ValueChoice>,
 ) -> Effect {
     use crate::{
         mana::{ManaRestriction, SpendPredicate},
-        permanent::EntryChoice,
+        permanent::ValueChoice,
     };
     let amount = amount.max(0) as usize;
     if amount == 0 {
@@ -1657,7 +1776,7 @@ pub fn materialize_one_color_mana(
     }
     let chosen_type = (!creature_purposes.is_empty()).then(|| {
         let mut purposes = BTreeSet::new();
-        if let Some(EntryChoice::CreatureType(t)) = chosen {
+        if let Some(ValueChoice::CreatureType(t)) = chosen {
             let creature_of_type = || CardPredicate {
                 card_type: Some(CardType::Creature),
                 ..CardPredicate::subtype(t)
@@ -1669,6 +1788,12 @@ pub fn materialize_one_color_mana(
                     }
                     crate::mana::CreatureManaPurpose::Activate => {
                         SpendPredicate::activated(creature_of_type())
+                    }
+                    crate::mana::CreatureManaPurpose::CastSpell => {
+                        SpendPredicate::Spell(CardPredicate::subtype(t))
+                    }
+                    crate::mana::CreatureManaPurpose::ActivateSource => {
+                        SpendPredicate::activated(CardPredicate::subtype(t))
                     }
                 });
             }
@@ -1689,7 +1814,7 @@ pub fn materialize_one_color_mana(
     };
     if chosen_color {
         Effect::add_mana(match chosen {
-            Some(EntryChoice::Color(c)) => output(*c),
+            Some(ValueChoice::Color(c)) => output(*c),
             _ => Mana::default(),
         })
     } else {
@@ -1765,7 +1890,7 @@ pub fn mana_output_choices(effect: &Effect) -> Option<Vec<Mana>> {
         return Some(vec![mana.clone()]);
     }
     match effect {
-        Effect::Modal(Modes { modes, .. }) => modes
+        Effect::ChooseOne { options } => options
             .iter()
             .map(|effects| match effects.as_slice() {
                 [effect] => fixed_mana_output(effect).cloned(),
@@ -1781,11 +1906,27 @@ fn is_static_mana_output(effect: &Effect) -> bool {
     fixed_mana_output(effect).is_some()
         || matches!(
             effect,
-            Effect::Modal(Modes { modes, .. })
-                if modes
+            Effect::ChooseOne { options }
+                if options
                     .iter()
                     .all(|effects| matches!(effects.as_slice(), [e] if fixed_mana_output(e).is_some()))
         )
+}
+
+impl Effect {
+    /// "This creature becomes that color": a mana ability's instruction that
+    /// refers to the mana it added, so it follows the color choice
+    /// (CR 608.2c, 605.3b) rather than preceding it.
+    pub fn reads_produced_color(&self) -> bool {
+        matches!(
+            self,
+            Effect::ApplyContinuous {
+                affected: ObjectSelector::This,
+                modification: crate::effect::Modification::SetChosenColor,
+                ..
+            }
+        )
+    }
 }
 
 /// A leading effect that adds mana now (CR 605.1a), including outputs
@@ -1804,7 +1945,9 @@ fn is_mana_output(effect: &Effect) -> bool {
         } => [then, otherwise]
             .iter()
             .all(|branch| matches!(branch.as_slice(), [effect @ Effect::AddMana { .. }] if is_mana_output(effect))),
-        Effect::Modal(_) => is_static_mana_output(effect),
+        Effect::ChooseOne { options } => options.iter().all(|option| {
+            matches!(option.as_slice(), [effect @ Effect::AddMana { .. }] if is_mana_output(effect))
+        }),
         _ => false,
     }
 }
@@ -1840,6 +1983,30 @@ impl ActivatedAbilityDefinition {
                 ObjectSelector::This,
                 crate::effect::Modification::Saddled,
             )],
+            ..Default::default()
+        }
+    }
+
+    /// Embalm (CR 702.128a). Exile this card from your graveyard to create a
+    /// white Zombie token copy of it with no mana cost.
+    pub fn embalm(mana_cost: ManaCost) -> Self {
+        use crate::effect::CopyException;
+        Self {
+            zone: ActivationZone::Graveyard,
+            mana_cost,
+            costs: vec![PaymentCost::source(How::Exiled)],
+            restrictions: ActivationRestrictions::sorcery(),
+            effects: vec![Effect::CreateTokenCopy {
+                count: 1.into(),
+                of: ObjectSelector::Paid(How::Exiled),
+                exceptions: vec![
+                    CopyException::SetColors([Color::White].into_iter().collect()),
+                    CopyException::AddSubtypes(vec!["Zombie".into()]),
+                    CopyException::NoManaCost,
+                ],
+                tapped: false,
+                tapped_and_attacking: false,
+            }],
             ..Default::default()
         }
     }
@@ -1888,13 +2055,23 @@ impl ActivatedAbilityDefinition {
     }
 
     /// Whether a cost's object count is the announced X (`SacrificeX`,
-    /// `ExileFromGraveyardX`).
+    /// `TapX`, `ExileFromGraveyardX`).
     pub fn has_object_count_x(&self) -> bool {
         self.costs.iter().any(|cost| {
             matches!(
                 cost,
-                PaymentCost::SacrificeX(_) | PaymentCost::ExileFromGraveyardX { .. }
+                PaymentCost::SacrificeX(_)
+                    | PaymentCost::TapX(_)
+                    | PaymentCost::ExileFromGraveyardX { .. }
             )
+        })
+    }
+
+    /// The permanents an announced X may tap, if the ability taps X.
+    pub fn tap_x(&self) -> Option<&TapCost> {
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::TapX(tap) => Some(tap),
+            _ => None,
         })
     }
 
@@ -1914,12 +2091,21 @@ impl ActivatedAbilityDefinition {
         }
         let count = u8::try_from(x).unwrap_or(u8::MAX);
         let mut announced = self.clone();
+        // Tapping zero permanents is no cost at all.
+        announced
+            .costs
+            .retain(|cost| x > 0 || !matches!(cost, PaymentCost::TapX(_)));
         for cost in &mut announced.costs {
             match cost {
                 PaymentCost::SacrificeX(sacrifice) => {
                     let mut sacrifice = sacrifice.clone();
                     sacrifice.count = usize::from(count);
                     *cost = PaymentCost::Sacrifice(sacrifice);
+                }
+                PaymentCost::TapX(tap) => {
+                    let mut tap = tap.clone();
+                    tap.count = usize::from(count);
+                    *cost = PaymentCost::Tap(tap, crate::payment::Toward::Printed);
                 }
                 PaymentCost::ExileFromGraveyardX { predicate } => {
                     *cost = PaymentCost::ExileFromGraveyard {
@@ -2068,7 +2254,7 @@ impl ActivatedAbilityDefinition {
     /// Resolve a fixed-count `AddOneColorManaValue` mana ability from the
     /// permanent's entry choice during layer evaluation so it becomes a static
     /// output instead of requiring per-read finalization.
-    pub fn resolve_fixed_entry_mana(&mut self, chosen: Option<&crate::permanent::EntryChoice>) {
+    pub fn resolve_fixed_entry_mana(&mut self, chosen: Option<&crate::permanent::ValueChoice>) {
         let Some((
             Effect::AddOneColorManaValue {
                 amount: EffectValue::Fixed(amount),
@@ -2533,6 +2719,20 @@ pub struct ActivatedAbilityDefinition {
     #[author(runtime)]
     #[serde(skip)]
     pub acquired: Option<AbilityGrant>,
+    /// CR 607.5: the set this ability was printed in or acquired with, kept
+    /// by "except it has this ability" so that the retained ability alone
+    /// stays linked to what it exiled before the copy. `None` reads the set
+    /// of the object that has the ability. Omitted from the ability's text,
+    /// like `acquired`; live announcements and stacked abilities record it.
+    #[author(runtime)]
+    #[serde(skip)]
+    pub linked_set: Option<crate::ability::AbilitySet>,
+    /// Slot within the printed or acquired ability set, stamped by the layer
+    /// view so the ability keeps its [`crate::ability::AbilityKey`] when
+    /// earlier abilities come or go.
+    #[author(runtime)]
+    #[serde(skip)]
+    pub ability_index: usize,
     /// Resolution effects in printed order ("draw a card, then discard a card").
     pub effects: Vec<Effect>,
 }
@@ -2659,6 +2859,9 @@ pub enum SourceQuality {
     ChosenColor,
     /// A subtype, by its table name ("protection from Vampires", CR 702.16a).
     Subtype(&'static str),
+    /// "From each of your opponents" (CR 702.16k): any source controlled by
+    /// a player other than the protected permanent's controller.
+    Opponents,
 }
 
 impl SourceQuality {
@@ -2686,6 +2889,7 @@ impl SourceQuality {
         match self {
             Self::Everything => "everything",
             Self::ChosenColor => "chosen color",
+            Self::Opponents => "your opponents",
             Self::Color(Color::White) => "white",
             Self::Color(Color::Blue) => "blue",
             Self::Color(Color::Black) => "black",
@@ -2722,6 +2926,7 @@ impl SourceQuality {
             .or_else(|| match name {
                 "colorless" => Some(Self::Color(Color::Colorless)),
                 "generic" => Some(Self::Color(Color::Generic)),
+                "your opponents" => Some(Self::Opponents),
                 _ => crate::subtype::canonical_subtype(name).map(Self::Subtype),
             })
     }
@@ -2731,6 +2936,7 @@ impl SourceQuality {
         match self {
             Self::Everything => QualityLeaf::Variant("SourceQuality::Everything".into()),
             Self::ChosenColor => QualityLeaf::Variant("SourceQuality::ChosenColor".into()),
+            Self::Opponents => QualityLeaf::Variant("SourceQuality::Opponents".into()),
             Self::Color(color) => QualityLeaf::Variant(format!("Color::{color:?}")),
             Self::CardType(kind) => QualityLeaf::Variant(format!("CardType::{kind:?}")),
             Self::Subtype(subtype) => QualityLeaf::Text(subtype),
@@ -2738,9 +2944,9 @@ impl SourceQuality {
     }
 
     /// Bind a linked entry choice before using this quality in a game query.
-    pub fn with_entry_choice(self, choice: Option<&crate::permanent::EntryChoice>) -> Option<Self> {
+    pub fn with_entry_choice(self, choice: Option<&crate::permanent::ValueChoice>) -> Option<Self> {
         match (self, choice) {
-            (Self::ChosenColor, Some(crate::permanent::EntryChoice::Color(color))) => {
+            (Self::ChosenColor, Some(crate::permanent::ValueChoice::Color(color))) => {
                 Some(Self::Color(*color))
             }
             (Self::ChosenColor, _) => None,
@@ -2760,7 +2966,7 @@ impl SourceQuality {
     serde::Serialize,
     crate::walk::Walk,
 )]
-pub enum CombatRule {
+pub enum CreatureRule {
     AttacksDespiteDefender,
     AssignDamageWithToughnessWhenGreater,
     AssignDamageWithAbsolutePower,
@@ -2941,6 +3147,9 @@ pub enum StaticAbility {
     /// counter it does nothing to it; it may still be targeted, and still
     /// leaves the stack when all its targets are illegal (CR 608.2b).
     CantBeCountered,
+    /// "This spell can't be copied" (CR 707.10, 101.2): it stays a legal
+    /// target, and an effect copying it makes nothing.
+    CantBeCopied,
     /// "If [condition], you may cast this spell as though it had flash";
     /// functions from hand (see `Game::has_instant_timing`).
     FlashIf(Condition),
@@ -2949,10 +3158,6 @@ pub enum StaticAbility {
     /// Printed foretell (CR 702.143): during its owner's turn it may be exiled
     /// face down from hand for {2}, then cast on a later turn for this cost.
     Foretell(ManaCost),
-    /// "Skip your [step]" (CR 614.10, 500.11): the controller's turns pass
-    /// over that step entirely, with no turn-based actions, triggers or
-    /// priority in it.
-    SkipStep(crate::ability::TurnStep),
     /// Ward (CR 702.21): registration expands it into its "becomes the
     /// target" trigger, "counter it unless that player pays [cost]".
     Ward(PaymentCost),
@@ -2978,10 +3183,11 @@ pub enum StaticAbility {
     /// ("as long as this has three or more fire counters on it, it's an
     /// artifact creature") or on what its scope covers.
     TypeGrant(StaticTypeGrant),
-    /// An exception to attack declaration or combat damage assignment.
-    CombatRule {
+    /// An exception to how a creature attacks, assigns combat damage, crews,
+    /// saddles or stations.
+    CreatureRule {
         scope: StaticScope,
-        rule: CombatRule,
+        rule: CreatureRule,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
     },
@@ -3015,6 +3221,13 @@ pub enum StaticAbility {
     /// "Untap this during each other player's untap step" (CR 502.3): it
     /// untaps in its controller's opponents' untap steps as well as theirs.
     UntapsDuringOtherUntapSteps,
+    /// "[spells] you cast have casualty N" (CR 702.153a): each instance is
+    /// its own optional sacrifice of a creature with power N or greater, and
+    /// copies the spell when paid.
+    SpellsHaveCasualty {
+        predicate: CardPredicate,
+        power: u8,
+    },
     /// "[Predicate] spells you cast have [convoke, improvise or delve]": the
     /// spell is paid as though it printed `assist`.
     SpellsHaveAssist {
@@ -3022,14 +3235,28 @@ pub enum StaticAbility {
         assist: ManaPaymentAssist,
     },
     /// "[Predicate] spells you cast have web-slinging {cost}": the spell may
-    /// be cast for `cost` as though it printed it.
+    /// be cast for `cost` as though it printed it. `who` casts them relative
+    /// to this source's controller ("each player casts"); the cost's own
+    /// "you" is the caster. It grants no zone (CR 118.9).
     SpellsHaveAlternative {
+        #[author(default = Actor::You)]
+        #[serde(skip_serializing_if = "Actor::is_you")]
+        who: Actor,
         predicate: crate::predicate::CardPredicate,
         cost: Box<AlternativeCost>,
+    },
+    /// "[Predicate] spells you cast have conspire" (CR 702.78a): as such a
+    /// spell is cast, its controller may tap two untapped creatures they
+    /// control that share a color with it; when they do, it is copied. Each
+    /// instance is paid and triggers separately (CR 702.78b).
+    SpellsHaveConspire {
+        predicate: crate::predicate::CardPredicate,
     },
 }
 
 /// A state-based action a static ability can exempt permanents from.
+/// Only the exemptable subset of CR 704.5: the engine's working list of every
+/// state-based action it performs is `PresentationRule`.
 #[derive(
     managym_state_derive::Authoring,
     managym_state_derive::CatalogBin,
@@ -3214,7 +3441,7 @@ impl StaticAbility {
     /// Resolve a printed ability that refers to its linked entry choice.
     pub fn with_entry_choice(
         &self,
-        choice: Option<&crate::permanent::EntryChoice>,
+        choice: Option<&crate::permanent::ValueChoice>,
     ) -> Option<Self> {
         match self {
             Self::Protection(quality) => quality.with_entry_choice(choice).map(Self::Protection),
@@ -3644,7 +3871,7 @@ pub struct PrintedCharacteristics {
     pub alternative_costs: Vec<AlternativeCost>,
     /// Convoke, improvise and delve (CR 601.2h).
     pub mana_assists: ManaPaymentAssists,
-    pub spell_effects: Vec<Effect>,
+    pub spell_effects: Program,
     pub abilities: Vec<Ability>,
     pub activated_abilities: Vec<ActivatedAbilityDefinition>,
     /// Outputs of the permanent's one bare-tap mana ability. Entries add
@@ -3839,7 +4066,7 @@ struct DefinitionWire<'a> {
     mana_abilities: &'a Vec<ManaAbility>,
     triggered_mana_abilities: &'a Vec<TriggeredManaAbility>,
     activated_abilities: &'a Vec<ActivatedAbilityDefinition>,
-    spell_effects: &'a Vec<Effect>,
+    spell_effects: &'a Program,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     alternative_costs: &'a Vec<AlternativeCost>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -3941,7 +4168,7 @@ impl PrintedCharacteristics {
             color_override: &self.color_override,
             is_token: matches!(
                 kind,
-                crate::game_object::ObjectKind::Token | crate::game_object::ObjectKind::SpellCopy
+                crate::game_object::ObjectKind::Token | crate::game_object::ObjectKind::Copy
             ),
             is_emblem: kind == crate::game_object::ObjectKind::Emblem,
             replacement_effects: &self.replacement_effects,
@@ -4106,50 +4333,31 @@ impl PrintedCharacteristics {
         self.types.is_instant() || self.keywords.has(Keyword::Flash)
     }
 
-    /// Modes are announced before targets (CR 601.2b-c). Only spell-level
-    /// modal effects participate; choices inside resolving abilities do not.
+    /// Modes are announced before targets (CR 601.2b-c).
     pub fn spell_modes(&self) -> Option<&Modes> {
-        self.spell_effects.iter().find_map(|effect| match effect {
-            Effect::Modal(rule) => Some(rule),
-            _ => None,
-        })
+        self.spell_effects.modes()
     }
 
     pub fn spell_effects_for_modes(&self, chosen: &[usize]) -> Vec<Effect> {
         // Counted first: collecting the flattened iterator regrows large effects.
-        let selected = self.spell_effects_in_modes(chosen);
+        let selected = self.spell_effects.in_modes(chosen);
         let mut effects = Vec::with_capacity(selected.clone().count());
         effects.extend(selected.cloned());
         effects
-    }
-
-    /// The announced spell's program, borrowing its effects for inspection.
-    pub fn spell_effects_in_modes<'a, 'm>(
-        &'a self,
-        chosen: &'m [usize],
-    ) -> impl Iterator<Item = &'a Effect> + Clone + use<'a, 'm> {
-        self.spell_effects.iter().flat_map(move |effect| {
-            let (plain, modal) = match effect {
-                Effect::Modal(rule) => (None, Some(rule)),
-                _ => (Some(effect), None),
-            };
-            plain
-                .into_iter()
-                .chain(modal.into_iter().flat_map(|rule| rule.selected(chosen)))
-        })
     }
 
     pub fn target_requirements_for_modes(&self, chosen: &[usize]) -> Cow<'_, [TargetRequirement]> {
         if chosen.is_empty() {
             return self.target_requirements();
         }
-        effect_target_requirements(self.spell_effects_in_modes(chosen))
+        effect_target_requirements(self.spell_effects.in_modes(chosen))
     }
 
     /// Explicit clauses bind distinct targets; repeated effects on "that"
     /// target share the inferred single clause.
     pub fn target_requirements(&self) -> Cow<'_, [TargetRequirement]> {
-        effect_target_requirements(&self.spell_effects)
+        // Modal spells declare no target until their modes are announced.
+        effect_target_requirements(self.spell_effects.in_modes(&[]))
     }
 
     /// A Saga (CR 715.1): an enchantment with the Saga subtype.
@@ -4352,10 +4560,10 @@ impl PrintedCharacteristics {
             .unwrap_or_default()
     }
 
-    pub fn has_flashback(&self) -> bool {
+    /// Whether this card has a `keyword` ability that plays it.
+    pub fn has_play_keyword(&self, keyword: PlayKeyword) -> bool {
         self.play_permissions().any(|play| {
-            play.from == PlayScope::ThisCard(ZoneType::Graveyard)
-                && play.keyword == Some(PlayKeyword::Flashback)
+            matches!(play.from, PlayScope::ThisCard(_)) && play.keyword == Some(keyword)
         })
     }
 

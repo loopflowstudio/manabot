@@ -238,4 +238,7 @@ fn undercity_sewers_enters_tapped_surveils_and_taps_for_blue_or_black() {
     let sewers = crate::support::inspect::permanent_named(&s, "Undercity Sewers");
     assert!(tapped(&s, sewers), "This land enters tapped");
     crate::assert_surveil_one(&mut s);
+    crate::support::play::tapped_dual_land_pays_either_color("Undercity Sewers", "UB", |s, _| {
+        crate::support::play::settle(s)
+    });
 }

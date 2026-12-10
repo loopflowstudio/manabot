@@ -1,6 +1,7 @@
 //! Constructed boards where one payment step changes the next step's rules.
 
 use super::{counter_replacement_mana_setup, only_card_in_main, payment_game, step_action};
+use crate::state::ability::DamageKind;
 use crate::state::card::{ManaPaymentAssist, ManaPaymentAssists};
 use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::{
@@ -315,7 +316,7 @@ fn coupled_opponent_replacement_requires_every_order_to_complete() {
     .map(|transform| ReplacementEffect::ModifyDamage {
         source: DamageSource::This,
         recipient: DamageRecipient::player_or_their_permanents(Actor::Opponent),
-        combat: Some(false),
+        kind: DamageKind::Noncombat,
         transform,
     })
     .collect();
@@ -1078,11 +1079,11 @@ fn coupled_resolution_payment_keeps_choice_taps_beside_pay() {
     game.state[choice_object].mana_abilities.clear();
     game.state[choice_object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Tapped)],
-        effects: vec![Effect::choose_one(
-            ["G", "R"]
+        effects: vec![Effect::ChooseOne {
+            options: ["G", "R"]
                 .map(|mana| vec![Effect::add_mana(Mana::parse(mana))])
                 .into(),
-        )],
+        }],
         ..Default::default()
     }];
     // A source with no native writes needs no coupled payment or reservations.
@@ -2084,7 +2085,7 @@ fn coupled_damage_prevention_is_needed_before_sacrifice() {
     game.state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
         source: DamageSource::any(),
         recipient: DamageRecipient::player_or_their_permanents(Actor::You),
-        combat: Some(false),
+        kind: DamageKind::Noncombat,
         transform: DamageTransform::PreventAll,
     }];
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {

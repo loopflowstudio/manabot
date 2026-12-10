@@ -64,21 +64,22 @@ use crate::{
             SpendingContext,
         },
         payment::{How, ManaOrigin, PaymentReceipt, SpentMana, Toward},
-        permanent::{CounterKind, EntryChoice},
+        permanent::{CounterKind, ValueChoice},
         predicate::CardPredicate,
         zone::ZoneType,
     },
 };
 
-/// Whether a mana suffix has no effect during mana payment (empty, or a
-/// delayed trigger other than `TappedForMana`, which only registers a
-/// waiting trigger under CR 603.3).
+/// Whether a mana suffix has no effect during mana payment: empty, a
+/// reflexive trigger (CR 603.12), or a delayed trigger other than
+/// `TappedForMana`. Those only register a waiting trigger (CR 603.3).
 pub(super) fn is_payment_inert_mana_suffix(suffix: &[Effect]) -> bool {
     suffix.is_empty()
+        || matches!(suffix, [Effect::WhenYouDo { .. }])
         || matches!(
             suffix,
             [Effect::CreateDelayedTrigger { event, .. }]
-                if !matches!(event, DelayedEvent::TappedForMana(_))
+                if !matches!(event, DelayedEvent::Whenever(condition) if condition.mana_tap().is_some())
         )
 }
 
@@ -3867,7 +3868,7 @@ impl Game {
         &self,
         effect: &Effect,
         frame: &EffectFrame,
-        chosen: Option<&EntryChoice>,
+        chosen: Option<&ValueChoice>,
     ) -> Option<Effect> {
         match effect {
             Effect::If {
@@ -3893,6 +3894,19 @@ impl Game {
                     self.current_mana_output(&branch[0], frame, chosen)
                         .unwrap_or_else(|| branch[0].clone()),
                 )
+            }
+            // "Add X {G} or X {W}": each side reads the board on its own.
+            Effect::ChooseOne { options } => {
+                let mut options = options.clone();
+                for option in &mut options {
+                    let [effect] = option.as_mut_slice() else {
+                        return None;
+                    };
+                    if let Some(output) = self.current_mana_output(effect, frame, chosen) {
+                        *effect = output;
+                    }
+                }
+                Some(Effect::ChooseOne { options })
             }
             Effect::AddMana {
                 mana,
@@ -3945,7 +3959,7 @@ impl Game {
         player: PlayerId,
         source: Option<ObjectId>,
         effect: &Effect,
-        chosen: Option<&EntryChoice>,
+        chosen: Option<&ValueChoice>,
     ) -> Vec<Mana> {
         let mut frame = EffectFrame::new(player, Vec::new());
         frame.bind_source(source, source);
@@ -4394,7 +4408,7 @@ impl Game {
             // A source that lost its abilities offers no zero-mana tap.
             let can_tap = LazyCell::new(|| {
                 !source.tapped
-                    && (!source.summoning_sick
+                    && (!source.without_continuous_control
                         || !self.summoning_sick_for_activation(&board, permanent, raw))
             });
             let prohibited = LazyCell::new(|| self.activations_prohibited_on(&board, permanent));
@@ -4423,7 +4437,7 @@ impl Game {
                     || self
                         .check_activation_terms(player, source.object, ability)
                         .is_err()
-                    || source.activation_used(index, ability, *limits)
+                    || self.activation_used(source, ability, *limits)
                     || !source.can_pay_counters(ability, 0)
                 {
                     continue;
@@ -4588,9 +4602,7 @@ impl Game {
             .iter()
             .filter_map(|paid| match paid.how {
                 How::Sacrificed | How::Returned => Some((paid.object, false, true)),
-                How::Tapped if matches!(paid.toward, Toward::Printed | Toward::Station) => {
-                    Some((paid.object, true, false))
-                }
+                How::Tapped if paid.toward.is_counted_tap() => Some((paid.object, true, false)),
                 _ => None,
             });
         for (object, tap, leaves) in chosen.chain(grantors) {
@@ -5153,7 +5165,14 @@ impl Game {
         }
         // Mana alone cannot pay: which creature or artifact to tap, or card
         // to exile, is the player's pick.
-        if helped {
+        // A committed resolution cost may still owe objects, such as the
+        // second creature of "tap three": that pick is the player's too.
+        let owes_objects = matches!(
+            self.state.suspended_decision.as_ref().map(|s| &s.decision),
+            Some(Decision::Payment(progress))
+                if !matches!(progress.owed.first(), Some(CostComponent::Mana { .. }))
+        );
+        if helped || owes_objects {
             return Ok(None);
         }
         // Every offered waterbend tap preserves a witness for the full remainder.
@@ -6015,9 +6034,7 @@ impl Game {
             .receipt
             .contributions()
             .iter()
-            .filter(|paid| {
-                paid.how == How::Tapped && matches!(paid.toward, Toward::Printed | Toward::Station)
-            })
+            .filter(|paid| paid.how == How::Tapped && paid.toward.is_counted_tap())
             .map(|paid| paid.object);
         let held = source
             .into_iter()
@@ -6488,6 +6505,13 @@ impl Game {
         choices: &[Mana],
         mode: usize,
     ) -> bool {
+        if let Some(probe) = choices
+            .get(mode)
+            .and_then(|mana| self.after_color_suffix(mana))
+        {
+            let model = probe.payment_model(player, None);
+            return probe.mana_choice_payable(player, &model, choices, mode);
+        }
         if let Some(coupled) = &model.coupled {
             coupled.payable_after(
                 self.pooled_mana(player),
@@ -6561,6 +6585,7 @@ impl Game {
                 ManaProduction::Output {
                     source: Some(source),
                     tapped: Some(tapped),
+                    ..
                 },
             ..
         }) = self.state.suspended_decision.as_ref().map(|s| &s.decision)
@@ -6793,8 +6818,7 @@ impl Game {
             }
         }
         self.record_activation_start(player, ability);
-        self.state
-            .record_activation(permanent, ability_index, ability);
+        self.record_activation(permanent, ability);
         let (frame, resume) = self.take_mana_caller(player);
         *self.state.suspended_decision_mut() = Some(SuspendedResolution {
             frame,
@@ -7286,12 +7310,18 @@ impl Game {
         if let Some(tapped) = &tapped {
             scale_mana_choices(&mut choices, tapped.multiplier);
         }
+        let (then, suffix): (Vec<_>, Vec<_>) =
+            suffix.into_iter().partition(Effect::reads_produced_color);
         let caller = SuspendedResolution {
             frame: caller,
             decision: Decision::ManaChoice {
                 player,
                 choices,
-                production: ManaProduction::Output { source, tapped },
+                production: ManaProduction::Output {
+                    source,
+                    tapped,
+                    then,
+                },
                 resume,
             },
         };
@@ -7418,7 +7448,7 @@ impl Game {
                     };
                     let output = match &ability.output {
                         TriggeredManaOutput::ChosenColor => {
-                            let Some(EntryChoice::Color(color)) = permanent.chosen.as_deref()
+                            let Some(ValueChoice::Color(color)) = permanent.chosen.as_deref()
                             else {
                                 continue;
                             };
@@ -7441,12 +7471,10 @@ impl Game {
             }
         }
         for trigger in &self.state.delayed_triggers {
-            let super::trigger::DelayedTriggerEvent::TappedForMana(predicate) = &trigger.event
-            else {
+            let Some((who, predicate)) = trigger.is_mana_trigger() else {
                 continue;
             };
-            let crate::state::ability::TriggerProgram::Effects(effects) =
-                &trigger.effects.body().program
+            let crate::state::ability::Program::Effects(effects) = &trigger.effects.body().program
             else {
                 panic!("expected an effect list")
             };
@@ -7462,7 +7490,7 @@ impl Game {
                 source: trigger.source_object(),
                 controller: trigger.controller,
                 printed_index: None,
-                who: crate::state::ability::Actor::You,
+                who,
                 only_for: None,
                 predicate,
                 output: Cow::Owned(TriggeredManaOutput::Fixed(mana.clone())),
@@ -8077,9 +8105,9 @@ impl Game {
             }
             let view = self.finalized_view(&board, player, source.permanent, raw);
             let can_tap = !permanent.tapped
-                && (!permanent.summoning_sick
+                && (!permanent.without_continuous_control
                     || !self.summoning_sick_for_activation(&board, source.permanent, &view));
-            for (ability_index, ability) in view.activated_abilities.iter().enumerate() {
+            for ability in view.activated_abilities.iter() {
                 if probe.followups.len() == autotapper::FOLLOWUPS {
                     return probe;
                 }
@@ -8089,11 +8117,7 @@ impl Game {
                 if ability.zone != ActivationZone::Battlefield
                     || ability.mana_cost.mana_value == 0
                     || ability.mana_choices().is_some()
-                    || permanent.activation_used(
-                        ability_index,
-                        ability,
-                        self.activation_limits(player),
-                    )
+                    || self.activation_used(permanent, ability, self.activation_limits(player))
                     || self
                         .check_activation_terms(player, permanent.object, ability)
                         .is_err()

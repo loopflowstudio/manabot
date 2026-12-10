@@ -60,6 +60,8 @@ RESOLVING_STAGES = frozenset(
         "order_library_bottom",
         "order_library_top",
         "order_spell_copies",
+        "as_enters_exile",
+        "as_enters_sacrifice",
         "entry_choice",
         "order_entry_choices",
         "order_replacement",

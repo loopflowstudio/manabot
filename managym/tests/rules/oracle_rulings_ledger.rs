@@ -8,12 +8,14 @@ use super::ledger_guard::{
 
 // Deduplicated WotC ruling counts from the scoped live census, including reprints.
 const CLOSED_SETS: &[(&str, &str, usize)] = &[
+    ("dft", "Aetherdrift", 474),
+    ("ecl", "Lorwyn Eclipsed", 798),
     ("fdn", "Foundations", 822),
     ("fin", "Final Fantasy", 1058),
     ("fra", "Reality Fracture", 703),
     ("hob", "The Hobbit", 553),
     ("msh", "Marvel Super Heroes", 4),
-    ("sos", "Secrets of Strixhaven", 788),
+    ("sos", "Secrets of Strixhaven", 918),
     ("spm", "Marvel's Spider-Man", 264),
     ("tla", "Avatar: The Last Airbender", 826),
     ("tle", "Avatar: The Last Airbender Eternal", 231),

@@ -37,6 +37,8 @@ export interface CardState {
   x?: number;
   /** Counters on the card off the battlefield ("with a stash counter on it"), by kind. */
   counters?: Record<string, number>;
+  /** The creature type an emblem was created with. */
+  chosen_creature_type?: string | null;
 }
 
 /** A public permission to play a card in its current zone; only set terms are present. */
@@ -74,6 +76,12 @@ export interface CastPermission {
   one_of?: boolean;
   /** What must hold to use it, such as "you control a Wizard". */
   condition?: string;
+  /** Added to the cost of a spell cast with it; `cost` does not include it. */
+  cost_increase?: string;
+  /** A land played with it enters tapped. */
+  lands_enter_tapped?: boolean;
+  /** Its card was exiled by warp. */
+  warped?: boolean;
 }
 
 /** Mana spendable only on the named spell or ability-source subtypes. */
@@ -127,7 +135,8 @@ export type PermanentRestriction =
   | 'cant_attack_alone'
   | 'cant_attack'
   | 'cant_become_untapped'
-  | 'min_blockers';
+  | 'min_blockers'
+  | 'cant_have_counters_put_on_it';
 
 export interface RestrictionView {
   kind: PermanentRestriction;
@@ -271,7 +280,11 @@ export interface PlayerTurnHistory {
   proliferated?: boolean;
   flipped_coin?: boolean;
   plays_outside_hand?: number;
+  cards_left_graveyard?: number;
+  cards_put_into_exile?: number;
+  tokens_created?: number;
   plus_one_counters_put_on_creatures?: number;
+  counters_put_on_creatures?: number;
   searched_library?: boolean;
   noncombat_damage_taken?: number;
   combat_damage_taken?: number;
@@ -396,6 +409,8 @@ export interface DecisionContextView {
   reserved_sacrifice: DecisionObjectView | null;
   mana_cost: string | null;
   mana_progress?: { remaining: string; floating: string } | null;
+  /** Life the pending payment costs. */
+  life_cost?: number;
   chosen_mode: number | null;
   /** `source` is being announced, so it is on the stack by the rules (CR 601.2a, 602.2a). */
   announcing?: 'spell' | 'activated_ability';
@@ -432,6 +447,8 @@ export interface StackEntryView {
   from_prepared?: boolean;
   /** A spell cast with flashback, exiled as it leaves the stack. */
   flashback?: boolean;
+  /** The creature type chosen as the spell was cast. */
+  chosen_creature_type?: string | null;
 }
 
 export interface PlayerControlView {
@@ -448,6 +465,8 @@ export interface CombatView {
   attackers?: string;
   /** An additional main phase follows this combat. */
   followed_by_main?: boolean;
+  /** Pending: begins after the current main phase, with no main phase between combats. */
+  after_main?: boolean;
 }
 
 export interface ScheduleView {

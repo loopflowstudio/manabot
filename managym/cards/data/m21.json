@@ -278,9 +278,8 @@
     "name": "Sublime Epiphany",
     "mana_cost": "{4}{U}{U}",
     "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "Modal",
+    "spell_effects": {
+      "Modes": {
         "modes": [
           [
             {
@@ -339,7 +338,7 @@
         "min": 1,
         "up_to": 5
       }
-    ],
+    },
     "text_box": "Choose one or more —\n• Counter target spell.\n• Counter target activated or triggered ability.\n• Return target nonland permanent to its owner's hand.\n• Create a token that's a copy of target creature you control.\n• Target player draws a card."
   },
   {

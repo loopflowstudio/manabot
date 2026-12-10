@@ -550,6 +550,10 @@
     "CombatView": {
       "type": "object",
       "properties": {
+        "after_main": {
+          "description": "Pending: it begins when the current main phase ends, with no main\nphase between it and the next combat.",
+          "type": "boolean"
+        },
         "attackers": {
           "description": "Rules-derived predicate description. Absent means no extra restriction;\nordinary native attack legality still applies.",
           "type": [
@@ -775,6 +779,15 @@
         },
         "instruction": {
           "type": "string"
+        },
+        "life_cost": {
+          "description": "Life the pending payment costs.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
         },
         "mana_cost": {
           "$ref": "#/$defs/RequiredNullable3"
@@ -1187,6 +1200,13 @@
             "$ref": "#/$defs/LegacyCastPermissionView"
           }
         },
+        "chosen_creature_type": {
+          "description": "The creature type an emblem was created with.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "counters": {
           "description": "Counters on the card off the battlefield (\"with a stash counter on it\").",
           "type": "object",
@@ -1297,6 +1317,13 @@
             "null"
           ]
         },
+        "cost_increase": {
+          "description": "Mana symbols added to the cost of a spell cast with it; `cost` excludes them.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "face_down": {
           "description": "Face down in exile without Foretell.",
           "type": "boolean"
@@ -1311,6 +1338,10 @@
           "type": "boolean"
         },
         "foretold": {
+          "type": "boolean"
+        },
+        "lands_enter_tapped": {
+          "description": "A land played with it enters tapped.",
           "type": "boolean"
         },
         "on_adventure": {
@@ -1361,6 +1392,10 @@
         },
         "until_your_next_end_step": {
           "description": "Ends as the permitted player's next end step begins.",
+          "type": "boolean"
+        },
+        "warped": {
+          "description": "Its card was exiled by warp.",
           "type": "boolean"
         },
         "waterbend": {
@@ -2401,7 +2436,8 @@
         "cant_attack_alone",
         "cant_attack",
         "cant_become_untapped",
-        "min_blockers"
+        "min_blockers",
+        "cant_have_counters_put_on_it"
       ]
     },
     "PlayerControlView": {
@@ -2471,6 +2507,18 @@
           "format": "uint32",
           "minimum": 0
         },
+        "cards_left_graveyard": {
+          "description": "Cards that left this player's graveyard.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "cards_put_into_exile": {
+          "description": "Cards this player owns that were put into exile, from any zone.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "combat_damage_taken": {
           "description": "Applied combat damage (CR 510.2), including damage when life totals\ncannot change. With `noncombat_damage_taken`, all damage dealt to\nthis player this turn (CR 120.3).",
           "type": "integer",
@@ -2479,6 +2527,12 @@
         },
         "combat_phases": {
           "description": "Combat phases begun during this player's turn (CR 500.8, 500.11):\na skipped phase never begins.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "counters_put_on_creatures": {
+          "description": "Counters of any kind this player put on creatures (CR 122.6),\nincluding those a creature entered the battlefield with.",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -2598,6 +2652,12 @@
         },
         "surveilled": {
           "type": "boolean"
+        },
+        "tokens_created": {
+          "description": "Tokens created under this player's control (CR 111.2).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
         },
         "warped_this_turn": {
           "type": "boolean"
@@ -3918,6 +3978,13 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "chosen_creature_type": {
+          "description": "The creature type chosen as the spell was cast.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "chosen_mode": {
           "type": [

@@ -3,14 +3,20 @@
 import csv
 import gzip
 import io
+import json
 from pathlib import Path
 import sys
 import tarfile
+from types import SimpleNamespace
 
 import pytest
 
-from experiments.tla_corpus import Corpus, Source, build_corpus, main
+from experiments import tla_corpus
+from experiments.tla_corpus import Corpus, Source, build_corpus, main, prefetch
+from manabot import data
 from manabot.infra.identity import file_sha256
+from manabot.pools import PoolCorpus
+from scripts.cards import refresh_trophy_corpus
 
 
 def _source(tmp_path: Path, rows: list[dict[str, str]]) -> tuple[Path, Source]:
@@ -59,7 +65,7 @@ def test_trophies_freeze_final_build_and_whole_deck_admission(tmp_path: Path) ->
     assert [t.event_id for t in corpus.eligible] == ["a", "d"]
     assert corpus.scanned_rows == 28 and not corpus.exhausted
     first = corpus.eligible[0]
-    assert first.source_id == "TLA:PremierDraft:a:1"
+    assert first.games[-1].build_index == 1
     assert first.deck is not None
     assert first.deck.main == {"Plains": 19, "Avatar Enthusiasts": 2}
     assert first.deck.sideboard == {"Island": 1}
@@ -173,7 +179,7 @@ def test_full_source_checks_later_results_and_selects_final_winning_build(
     assert corpus.selection == "complete-premier-trophies-v1"
     assert corpus.exhausted and corpus.scanned_rows == len(rows)
     [trophy] = corpus.trophies
-    assert trophy.source_id == "TLA:PremierDraft:valid:12"
+    assert trophy.event_id == "valid" and trophy.games[-1].build_index == 12
     assert trophy.deck is not None and trophy.deck.main["Plains"] == 18
     assert [game.match_number for game in trophy.games] == [1, 2, 3, 4, 5, 6, 9]
     first = build_corpus(path, source, target=1)
@@ -248,3 +254,151 @@ def test_build_corpus_accepts_tar_gz_without_match_number(tmp_path: Path) -> Non
     assert trophy.deck.sideboard == {"Mountain": 1}
     assert [game.match_number for game in trophy.games] == list(range(1, 9))
     assert all(game.game_time == "" for game in trophy.games)
+
+
+def test_mangled_source_names_are_repaired(tmp_path: Path) -> None:
+    rows = _event("a")
+    for row in rows:
+        row["deck_Bespoke B?"] = "1"
+    path, source = _source(tmp_path, rows)
+    [trophy] = build_corpus(path, source, target=1).trophies
+    assert "1 Bespoke Bō" in trophy.decklist.source
+    assert "Bespoke B?" not in trophy.decklist.source
+
+
+def _fake_curl(monkeypatch, body: bytes, declared: int) -> None:
+    """A redirect then a response, as `curl -L --dump-header -` prints them."""
+
+    def run(command, **_):
+        Path(command[command.index("--output") + 1]).write_bytes(body)
+        assert command[command.index("--max-filesize") + 1] == str(256 * 1024 * 1024)
+        headers = (
+            "HTTP/2 301\r\nlocation: elsewhere\r\ncontent-length: 0\r\n\r\n"
+            f'HTTP/2 200\r\nContent-Length: {declared}\r\nETag: "abc"\r\n'
+            "Last-Modified: Tue, 01 Sep 2026 00:00:00 GMT\r\n\r\n"
+        )
+        return SimpleNamespace(stdout=headers)
+
+    monkeypatch.setattr(tla_corpus.subprocess, "run", run)
+
+
+def test_prefetch_records_final_headers_and_rejects_short_bodies(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fake_curl(monkeypatch, b"dump", declared=5)
+    with pytest.raises(ValueError, match="incomplete"):
+        prefetch(tmp_path, url="https://example.invalid/dump")
+    assert not (tmp_path / "games.csv.gz").exists()
+
+    _fake_curl(monkeypatch, b"dump", declared=4)
+    source = prefetch(tmp_path, url="https://example.invalid/dump")
+    assert (source.etag, source.bytes) == ('"abc"', 4)
+    assert source.last_modified == "Tue, 01 Sep 2026 00:00:00 GMT"
+    assert (tmp_path / "games.csv.gz").read_bytes() == b"dump"
+
+
+def _tmt_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+    """A scratch checkout with three retained TMT drafts and no R2 credentials."""
+    manifest = tmp_path / "experiments/data.manifest.json"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text('{"schema_version":1,"store":"r2://test","files":{}}')
+    monkeypatch.setattr(data, "ROOT", tmp_path)
+    monkeypatch.setattr(data, "MANIFEST", manifest)
+    monkeypatch.setattr(data, "publish_artifact", lambda *args, **kwargs: None)
+    monkeypatch.setenv("MANABOT_DATA_CACHE", str(tmp_path / "cache"))
+    for variable in refresh_trophy_corpus.R2_VARIABLES:
+        monkeypatch.delenv(variable, raising=False)
+    # A retained source resumes without a download.
+    directory = tmp_path / "experiments/data/tmt/corpus-v1"
+    directory.mkdir(parents=True)
+    rows = _event("a") + _event("b", "main") + _event("c")
+    for row in rows:
+        row["expansion"] = "TMT"
+    _, source = _source(directory, rows)
+    (directory / "source.json").write_text(source.model_dump_json())
+    return manifest, directory
+
+
+def test_refresh_publishes_every_pool_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    manifest, directory = _tmt_checkout(tmp_path, monkeypatch)
+
+    with pytest.raises(SystemExit, match="doppler run"):
+        refresh_trophy_corpus.main(["--set", "tmt", "--held-out", "1"])
+    for variable in refresh_trophy_corpus.R2_VARIABLES:
+        monkeypatch.setenv(variable, "test")
+    refresh_trophy_corpus.main(["--set", "tmt", "--held-out", "1"])
+
+    output = capsys.readouterr().out
+    assert "tmt: 3 trophies (2 eligible); 2/3 pools playable (1 held out)" in output
+    assert "tmt: 1 unsupported cards: Not A Card" in output
+    assert "published 4 files" in output
+    assert len(data.load_manifest(manifest).files) == 4
+    pools = PoolCorpus.model_validate_json(
+        (tmp_path / "experiments/data/tmt/pools-v1/corpus.json").read_bytes()
+    )
+    assert pools.provenance.source_corpus_sha256 == file_sha256(
+        directory / "corpus.json"
+    )
+    record = tmp_path / "tests/fixtures/trophy_pool_cards/tmt.json"
+    written = json.loads(record.read_bytes())
+    assert written["pools_sha256"] == (
+        data.load_manifest(manifest)
+        .files["experiments/data/tmt/pools-v1/corpus.json"]
+        .sha256
+    )
+    # Sideboard cards and unsupported names are all recorded, once each.
+    assert written["cards"] == sorted(
+        {name for pool in pools.pools for name in {**pool.cards, **pool.human_build}}
+    )
+    assert "Not A Card" in written["cards"]
+
+    # The list is rebuilt from the frozen pools alone.
+    frozen = record.read_bytes()
+    record.unlink()
+    refresh_trophy_corpus.main(["--set", "tmt", "--cards-only"])
+    assert record.read_bytes() == frozen
+    with pytest.raises(ValueError, match="no manifest entry"):
+        refresh_trophy_corpus.main(["--set", "hob", "--cards-only"])
+
+    # Frozen once: neither a local snapshot nor a manifest row is overwritten.
+    with pytest.raises(SystemExit, match="already frozen"):
+        refresh_trophy_corpus.main(["--set", "tmt"])
+    (directory / "corpus.json").unlink()
+    (tmp_path / "experiments/data/tmt/pools-v1/corpus.json").unlink()
+    with pytest.raises(SystemExit, match="already frozen"):
+        refresh_trophy_corpus.main(["--set", "tmt"])
+
+
+def test_failed_publish_names_every_directory_to_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _tmt_checkout(tmp_path, monkeypatch)
+    for variable in refresh_trophy_corpus.R2_VARIABLES:
+        monkeypatch.setenv(variable, "test")
+
+    def offline(*args, **kwargs):
+        raise OSError("offline")
+
+    monkeypatch.setattr(data, "publish_artifact", offline)
+    retry = "publish experiments/data/tmt/corpus-v1 experiments/data/tmt/pools-v1"
+    with pytest.raises(SystemExit, match=retry):
+        refresh_trophy_corpus.main(["--set", "tmt", "--held-out", "1"])
+    with pytest.raises(SystemExit, match=retry):
+        refresh_trophy_corpus.main(["--set", "tmt"])
+
+
+def test_replayed_match_leaves_the_whole_event_out(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    replay = _event("replayed")
+    replay.append(dict(replay[-1], game_number="2"))
+    path, source = _source(tmp_path, replay + _event("clean"))
+    corpus = build_corpus(path, source, target=None)
+    assert [t.event_id for t in corpus.trophies] == ["clean"]
+    assert (
+        "left out 1 events with a replayed match: replayed" in capsys.readouterr().out
+    )
+    with pytest.raises(ValueError, match="unexpected game result"):
+        build_corpus(path, source, target=2)

@@ -46,7 +46,7 @@ use crate::{
         knowledge::LibraryKnowledge,
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
-        permanent::{CounterKind, EntryChoice, SpellEntry},
+        permanent::{CounterKind, SpellEntry, ValueChoice},
         permission::{LeaveStack, PlayDuration, PlayTerms},
         predicate::CardPredicate,
         zone::ZoneType,
@@ -117,7 +117,7 @@ pub struct PendingManaOutput {
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub(crate) source: Option<ObjectId>,
     pub(crate) tapped: Option<TappedForMana>,
-    pub(crate) chosen: Option<Arc<EntryChoice>>,
+    pub(crate) chosen: Option<Arc<ValueChoice>>,
     pub(crate) output: Effect,
     pub(crate) suffix: Vec<Effect>,
     pub(crate) caller: EffectFrame,
@@ -392,13 +392,16 @@ pub struct EffectFrame {
     /// instructions; a child scope starts its own count.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub counters_removed: i32,
+    /// Spells and abilities the scope's latest `Counter` actually countered.
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub countered: i32,
     /// Inside a draw or connive replacement's instructions: the replacements
     /// already applied to the event they replace, which never apply to the
     /// events those instructions make (CR 614.5).
     #[serde(rename = "draw_applied", skip_serializing_if = "Option::is_none")]
     pub(crate) applied_replacements: Option<Box<Vec<crate::flow::proposed_event::ReplacementId>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) chosen_value: Option<Box<EntryChoice>>,
+    pub(crate) chosen_value: Option<Box<ValueChoice>>,
     #[serde(skip_serializing_if = "is_no_acceptance")]
     pub(crate) accepting: [bool; 2],
     /// The objects discarded, milled or revealed by the latest such instruction.
@@ -508,7 +511,7 @@ fn serialize_ability_index<S: serde::Serializer>(
     key: &Option<crate::state::ability::AbilityKey>,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
-    serde::Serialize::serialize(&key.map(|key| key.index), serializer)
+    serde::Serialize::serialize(&key.map(|key| key.slot.index()), serializer)
 }
 
 /// Runtime progress through one authored `ForEachTarget`, not another program.
@@ -596,6 +599,7 @@ impl EffectFrame {
             life_lost: 0,
             cards_drawn: 0,
             counters_removed: 0,
+            countered: 0,
             applied_replacements: None,
             chosen_value: None,
             accepting: [false; 2],
@@ -664,7 +668,7 @@ impl EffectFrame {
         }
     }
 
-    fn bind_chosen_value(&mut self, entrant: Option<ObjectId>, value: EntryChoice) {
+    fn bind_chosen_value(&mut self, entrant: Option<ObjectId>, value: ValueChoice) {
         if entrant.is_some() {
             self.batch
                 .as_mut()
@@ -903,6 +907,10 @@ pub enum ManaProduction {
         #[serde(serialize_with = "crate::state::game_object::exact")]
         source: Option<ObjectId>,
         tapped: Option<TappedForMana>,
+        /// Instructions about the added mana's color, run once it is chosen
+        /// (CR 608.2c).
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        then: Vec<Effect>,
     },
     /// The type that `source`'s triggered mana ability adds after
     /// `tapped`'s ability produced `produced`, chosen by the tapping player.
@@ -1012,6 +1020,10 @@ impl SelectionDomain {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum SelectionOrigin {
     OutsideGame,
+    /// A choice made as a permanent enters; it answers the entry in the
+    /// retained event batch. `How` says what happens to the chosen objects:
+    /// exiled, or sacrificed (CR 702.82a, devour).
+    AsEnters(crate::state::payment::How),
     Milled,
     Library,
     Hand,
@@ -1032,7 +1044,7 @@ pub enum AfterNaming {
 }
 
 /// The rest of an "each player chooses" walk (CR 101.4) around the current
-/// chooser's `Decision::SelectCards`: who chooses next and what earlier
+/// chooser's `Decision::SelectObjects`: who chooses next and what earlier
 /// players chose, so every choice is acted on together.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct SelectionWalk {
@@ -1040,6 +1052,9 @@ pub struct SelectionWalk {
     pub from: crate::state::ability::ObjectSelector,
     /// Each chooser picks only among objects they control.
     pub own: bool,
+    /// The resolving player chooses on every player's behalf.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub by_you: bool,
     /// Read for each chooser as "you"; the resolving player's bounds are
     /// already `Fixed`.
     pub min: crate::state::ability::EffectValue,
@@ -1246,11 +1261,12 @@ pub enum Decision {
         remaining: usize,
     },
     /// Select exact objects without moving them until the subset is complete.
-    SelectCards {
+    #[serde(rename = "SelectCards")]
+    SelectObjects {
         origin: SelectionOrigin,
         player: PlayerId,
         from: Option<SelectionDomain>,
-        /// Complete `from` domain captured when `SelectCards` started, so
+        /// Complete `from` domain captured when `SelectObjects` started, so
         /// `Unselected` names everything in `from` not chosen.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -1390,10 +1406,10 @@ pub enum Decision {
         #[serde(serialize_with = "crate::state::game_object::exact")]
         source: Option<ObjectId>,
     },
-    /// "Choose one —".
-    Modal {
+    /// Pick one option while an instruction resolves (CR 608.2d, 605.3b).
+    ChooseOption {
         player: PlayerId,
-        modes: Vec<Vec<Effect>>,
+        options: Vec<Vec<Effect>>,
     },
     /// Learn: retrieve a Lesson, discard then draw, or do neither.
     Learn {
@@ -1446,11 +1462,11 @@ impl Decision {
             let branch: (DecisionBranch, &[Effect]) = match (self, index) {
                 (Self::ChooseObject { effect, .. }, 0) => (Chosen, std::slice::from_ref(effect)),
                 (
-                    Self::SelectCards { effects, .. }
+                    Self::SelectObjects { effects, .. }
                     | Self::OpponentSplitsRevealed { effects, .. },
                     0,
                 ) => (Selected, effects),
-                (Self::SelectCards { if_declined, .. }, 1) => (NoneSelected, if_declined),
+                (Self::SelectObjects { if_declined, .. }, 1) => (NoneSelected, if_declined),
                 (Self::EachPlayerMay { effects, .. }, 0) => (Accepted, effects),
                 (Self::Payment(progress) | Self::Behold(progress), 0) => (Paid, &progress.if_paid),
                 (Self::Payment(progress) | Self::Behold(progress), 1) => {
@@ -1462,7 +1478,7 @@ impl Decision {
                     _ => return None,
                 },
                 (Self::CastDuringResolution { offer, .. }, 0) => (Declined, &offer.if_none_cast),
-                (Self::Modal { modes, .. }, index) => (Mode(index), modes.get(index)?),
+                (Self::ChooseOption { options, .. }, index) => (Mode(index), options.get(index)?),
                 _ => return None,
             };
             Some(branch)
@@ -1492,7 +1508,7 @@ impl Decision {
             | Decision::ChooseConniver { player, .. }
             | Decision::Retarget { player, .. }
             | Decision::DistributeCounters { player, .. } => *player,
-            Decision::SelectCards { player, .. }
+            Decision::SelectObjects { player, .. }
             | Decision::DiscardFromRevealedHand { player, .. }
             | Decision::CastDuringResolution { player, .. }
             | Decision::ExileLinked { player, .. }
@@ -1504,7 +1520,7 @@ impl Decision {
             | Decision::Surveil { player, .. }
             | Decision::OrderLibrary { player, .. }
             | Decision::OrderSpellCopies { player, .. }
-            | Decision::Modal { player, .. }
+            | Decision::ChooseOption { player, .. }
             | Decision::Learn { player }
             | Decision::Discard { player, .. }
             | Decision::LegendRule { player, .. } => *player,
@@ -1546,7 +1562,7 @@ impl Decision {
             | Self::Scry { player, looked, .. }
             | Self::ManifestDread { player, looked }
             | Self::Surveil { player, looked, .. } => Some((*player, looked)),
-            Self::SelectCards { player, pool, .. } if self.library_look().is_some() => {
+            Self::SelectObjects { player, pool, .. } if self.library_look().is_some() => {
                 Some((*player, pool))
             }
             Self::OrderLibrary {
@@ -1585,11 +1601,11 @@ impl Decision {
             | Self::OrderEntryChoices { .. }
             | Self::ChooseEntryValue { .. }
             | Self::EnterAsCopy { .. }
-            | Self::SelectCards { .. }
+            | Self::SelectObjects { .. }
             | Self::DiscardFromRevealedHand { .. }
             | Self::CastDuringResolution { .. }
             | Self::ExileLinked { .. }
-            | Self::Modal { .. }
+            | Self::ChooseOption { .. }
             | Self::Learn { .. }
             | Self::Discard { .. }
             | Self::LegendRule { .. } => None,
@@ -1614,7 +1630,7 @@ impl Decision {
             } => looked,
             Self::ChoosePile { face_up, .. } => face_up,
             Self::OpponentSplitsRevealed { revealed, .. } => revealed,
-            Self::SelectCards { pool, .. }
+            Self::SelectObjects { pool, .. }
                 if self.library_look() == Some(LibraryLook::Revealed) =>
             {
                 pool
@@ -1628,10 +1644,10 @@ impl Decision {
     /// cards looked at or revealed earlier carries its own `look`.
     pub fn library_look(&self) -> Option<LibraryLook> {
         match self {
-            Self::SelectCards {
+            Self::SelectObjects {
                 look: Some(look), ..
             } => Some(*look),
-            Self::SelectCards {
+            Self::SelectObjects {
                 from: Some(SelectionDomain::LibraryTop(_)),
                 ..
             } => Some(LibraryLook::Private),
@@ -1849,11 +1865,8 @@ impl Game {
             })
     }
 
-    pub(super) fn once_each_turn_spent(&self, key: crate::state::ability::AbilityKey) -> bool {
-        self.state
-            .turn
-            .ability_triggers_this_turn
-            .contains_key(&key)
+    pub(crate) fn once_each_turn_spent(&self, key: crate::state::ability::AbilityKey) -> bool {
+        self.state.turn.ability_uses_this_turn.contains_key(&key)
     }
 
     /// Record that the exact source took its ability's once-each-turn option.
@@ -1892,7 +1905,7 @@ impl Game {
             // resolving player's.
             let hand_filter = match &walk.from {
                 ObjectSelector::Zone(ZoneType::Hand) => Some(CardPredicate::default()),
-                ObjectSelector::Matching { of, predicate }
+                ObjectSelector::Matching { of, predicate, .. }
                     if **of == ObjectSelector::Zone(ZoneType::Hand) =>
                 {
                     Some(predicate.clone())
@@ -1930,13 +1943,17 @@ impl Game {
                 // A power budget is checked per pick against the signed remaining
                 // total (`available_selections`), so the whole pool stays offered:
                 // a negative-power pick can make room for one over the budget.
-                return Some(Decision::SelectCards {
+                return Some(Decision::SelectObjects {
                     origin: if hand_filter.is_some() {
                         SelectionOrigin::Hand
                     } else {
                         SelectionOrigin::Other
                     },
-                    player,
+                    player: if walk.by_you {
+                        frame.controller
+                    } else {
+                        player
+                    },
                     from: hand_filter.map(|predicate| {
                         SelectionDomain::Zone(Arc::new(ZoneSelection {
                             owner: player,
@@ -2176,10 +2193,7 @@ impl Game {
     fn conniver_controller(&self, object: ObjectId) -> Option<PlayerId> {
         match self.lookup_current_permanent(object) {
             Ok(id) => self.state.permanents[id].as_ref().map(|p| p.controller),
-            Err(_) => self
-                .object_lki(object)
-                .filter(|lki| lki.from_zone == ZoneType::Battlefield)
-                .map(|lki| lki.controller),
+            Err(_) => self.object_lki(object).map(|lki| lki.controller),
         }
     }
 
@@ -2542,6 +2556,7 @@ impl Game {
                                         ZoneType::Graveyard
                                     },
                                     crate::flow::proposed_event::ZoneEntry {
+                                        resolved_spell: true,
                                         resolving_adventure: (profile == SpellProfile::Adventure)
                                             .then_some(frame.controller),
                                         ..Default::default()
@@ -2677,6 +2692,7 @@ impl Game {
                     {
                         let object_id = departed.id();
                         self.emit(GameEvent::SpellCountered { object_id, by });
+                        frame.countered += 1;
                         if *to == ZoneType::Exile && exiled.contains(&object_id) {
                             frame.moved.extend(result.arrivals());
                         }
@@ -2775,7 +2791,11 @@ impl Game {
                     })
                     .collect();
             }
-            EventBinding::Draw { mut owed, start } => {
+            EventBinding::Draw {
+                mut owed,
+                start,
+                applied,
+            } => {
                 let drawn = self.cards_drawn_by_seat();
                 frame.cards_drawn = (0..2)
                     .map(|seat| drawn[seat].saturating_sub(start[seat]))
@@ -2804,7 +2824,7 @@ impl Game {
                 // (CR 614.6), then the draws still owed; the batch after them
                 // recounts the cards drawn this way, those instructions' included.
                 if instead.is_some() || !owed.is_empty() {
-                    frame.batch = Some(self.draw_batch(frame, owed, start, false));
+                    frame.batch = Some(self.draw_batch(frame, owed, start, applied, false));
                 }
                 if let Some(instead) = instead {
                     frame.enter_child(*instead);
@@ -2926,6 +2946,12 @@ impl Game {
                         player: *player,
                         mode,
                     })
+                    .chain(
+                        candidates
+                            .iter()
+                            .any(ReplacementCandidate::is_optional)
+                            .then_some(Action::Decline { player: *player }),
+                    )
                     .collect(),
                 focus: source_focus(),
             },
@@ -3038,7 +3064,8 @@ impl Game {
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }
                         | CostComponent::Behold { .. }
-                        | CostComponent::Blight(_),
+                        | CostComponent::Blight(_)
+                        | CostComponent::Choose(_),
                     ) => Some((
                         ActionSpaceKind::LookAndSelect,
                         payment.entry.map(entry_focus).unwrap_or_else(source_focus),
@@ -3086,6 +3113,16 @@ impl Game {
                         tail_payable && self.can_pay_life(player, *life)
                     }
                     Some(CostComponent::GetCounters(..)) => tail_payable,
+                    Some(component @ CostComponent::DiscardAtRandom) => {
+                        tail_payable
+                            && self.can_pay_component(
+                                player,
+                                None,
+                                &suspended.frame,
+                                component,
+                                &payment.receipt,
+                            )
+                    }
                     Some(CostComponent::Source(How::Tapped)) => {
                         tail_payable
                             && self
@@ -3310,7 +3347,7 @@ impl Game {
                 focus: source_focus(),
             },
 
-            decision @ Decision::SelectCards {
+            decision @ Decision::SelectObjects {
                 player,
                 selected,
                 min,
@@ -3477,10 +3514,10 @@ impl Game {
                     focus,
                 }
             }
-            Decision::Modal { player, modes } => ActionSpace {
+            Decision::ChooseOption { player, options } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
-                actions: (0..modes.len())
+                actions: (0..options.len())
                     .map(|mode| Action::ChooseMode {
                         player: *player,
                         mode,
@@ -3527,6 +3564,56 @@ impl Game {
         Some(space)
     }
 
+    /// Run the instructions that read the color `mana` was added as.
+    fn run_color_suffix(
+        &mut self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        mana: &crate::state::mana::Mana,
+        then: Vec<Effect>,
+    ) {
+        let color = crate::state::mana::Color::COLORS
+            .into_iter()
+            .find(|&color| mana.mana[color as usize] > 0);
+        if let (Some(color), false) = (color, then.is_empty()) {
+            let mut child = EffectFrame::new(player, then);
+            child.bind_source(source, source);
+            child.chosen_value = Some(Box::new(ValueChoice::Color(color)));
+            child.completion = FrameCompletion::Continue;
+            self.run_frame(child);
+        }
+    }
+
+    /// The board a pending color choice would leave, when the choice also
+    /// changes it: a source that becomes the color it added can then be
+    /// convoked for that color. Payability is read from this board.
+    pub(super) fn after_color_suffix(&self, mana: &crate::state::mana::Mana) -> Option<Game> {
+        let Decision::ManaChoice {
+            player,
+            production: ManaProduction::Output { source, then, .. },
+            ..
+        } = &self.state.suspended_decision.as_ref()?.decision
+        else {
+            return None;
+        };
+        if then.is_empty() {
+            return None;
+        }
+        let (player, source, then) = (*player, *source, then.clone());
+        let mut probe = self.fork_unobserved();
+        let mut suspended = probe.state.suspended_decision_mut().take()?;
+        probe.run_color_suffix(player, source, mana, then);
+        if let Decision::ManaChoice {
+            production: ManaProduction::Output { then, .. },
+            ..
+        } = &mut suspended.decision
+        {
+            then.clear();
+        }
+        *probe.state.suspended_decision_mut() = Some(suspended);
+        Some(probe)
+    }
+
     /// Apply a mana mode and retain its next decision, before advancing the caller.
     pub(super) fn apply_mana_choice(&mut self, mut suspended: SuspendedResolution, mode: usize) {
         let Decision::ManaChoice {
@@ -3552,6 +3639,9 @@ impl Game {
         }
         .map(|source| self.mana_origin(source));
         self.state.mana_pool_mut(player).add(mana, origin);
+        if let ManaProduction::Output { source, then, .. } = production {
+            self.run_color_suffix(player, *source, mana, std::mem::take(then));
+        }
         if let Some(sink) = &mut self.ability_coverage {
             let key = match production {
                 ManaProduction::Output { source, .. } => {
@@ -3569,6 +3659,7 @@ impl Game {
             ManaProduction::Output {
                 source: Some(source),
                 tapped: Some(tapped),
+                ..
             } => {
                 let bonuses = self.production_bonuses(player, tapped);
                 self.resolve_mana_bonuses(player, *source, mana, bonuses, resume.take())
@@ -3721,7 +3812,7 @@ impl Game {
             return self.advance_mana_spend(Some(*mode));
         }
         let mut suspended = self.state.suspended_decision_mut().take().unwrap();
-        if let (Decision::SelectCards { selected, max, .. }, Action::SelectCard { object, .. }) =
+        if let (Decision::SelectObjects { selected, max, .. }, Action::SelectCard { object, .. }) =
             (&suspended.decision, action)
         {
             if selected.len() >= *max
@@ -3850,7 +3941,7 @@ impl Game {
                 Action::ChooseMode { mode, .. },
             ) => {
                 use crate::state::{
-                    card::EntryChoiceKind, mana::Color, permanent::EntryChoice,
+                    card::ValueChoiceKind, mana::Color, permanent::ValueChoice,
                     subtype::creature_type_names,
                 };
                 match scope.option(*mode) {
@@ -3906,7 +3997,7 @@ impl Game {
                         }
                     }
                     Some(NameOption::Name(row)) => {
-                        if question.kind == EntryChoiceKind::Riot {
+                        if question.kind == ValueChoiceKind::Riot {
                             suspended
                                 .frame
                                 .batch
@@ -3917,17 +4008,20 @@ impl Game {
                             return Ok(());
                         }
                         let value = match question.kind {
-                            EntryChoiceKind::Color => EntryChoice::Color(Color::COLORS[row]),
-                            EntryChoiceKind::Opponent => {
-                                EntryChoice::Opponent(self.next_player(*player))
+                            ValueChoiceKind::Color => ValueChoice::Color(Color::COLORS[row]),
+                            ValueChoiceKind::Opponent => {
+                                ValueChoice::Opponent(self.next_player(*player))
                             }
-                            EntryChoiceKind::CreatureType => {
-                                EntryChoice::CreatureType(creature_type_names()[row].into())
+                            ValueChoiceKind::CreatureType => {
+                                ValueChoice::CreatureType(creature_type_names()[row].into())
                             }
-                            EntryChoiceKind::Number { min, .. } => {
-                                EntryChoice::Number(u32::from(min) + row as u32)
+                            ValueChoiceKind::LorwynCreatureType => ValueChoice::CreatureType(
+                                crate::state::subtype::LORWYN_CREATURE_TYPES[row].into(),
+                            ),
+                            ValueChoiceKind::Number { min, .. } => {
+                                ValueChoice::Number(u32::from(min) + row as u32)
                             }
-                            EntryChoiceKind::LifeToPay => {
+                            ValueChoiceKind::LifeToPay => {
                                 let life = row as u32;
                                 if !self.can_pay_life(*player, life) {
                                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -3936,19 +4030,19 @@ impl Game {
                                 if life > 0 {
                                     self.change_life(*player, -(life as i32));
                                 }
-                                EntryChoice::Number(life)
+                                ValueChoice::Number(life)
                             }
-                            EntryChoiceKind::NoncreatureCardType => EntryChoice::CardType(
+                            ValueChoiceKind::NoncreatureCardType => ValueChoice::CardType(
                                 crate::state::card::CardType::NONCREATURE[row],
                             ),
-                            EntryChoiceKind::BasicLandType => EntryChoice::BasicLandType(
+                            ValueChoiceKind::BasicLandType => ValueChoice::BasicLandType(
                                 crate::state::subtype::BASIC_LAND_TYPES[row].into(),
                             ),
-                            EntryChoiceKind::Parity => {
-                                EntryChoice::Parity(crate::state::permanent::Parity::ALL[row])
+                            ValueChoiceKind::Parity => {
+                                ValueChoice::Parity(crate::state::permanent::Parity::ALL[row])
                             }
-                            EntryChoiceKind::Riot => unreachable!("riot answers apply directly"),
-                            EntryChoiceKind::CardName | EntryChoiceKind::NonlandCardName => {
+                            ValueChoiceKind::Riot => unreachable!("riot answers apply directly"),
+                            ValueChoiceKind::CardName | ValueChoiceKind::NonlandCardName => {
                                 unreachable!("card naming has its own vocabulary")
                             }
                         };
@@ -3961,6 +4055,15 @@ impl Game {
                     }
                 }
                 Ok(())
+            }
+            (Decision::OrderReplacement { candidates, .. }, Action::Decline { .. })
+                if candidates.iter().any(ReplacementCandidate::is_optional) =>
+            {
+                let candidates = std::mem::take(candidates);
+                let mut batch = suspended.frame.batch.take().expect("retained event batch");
+                self.decline_replacement(&mut batch, &candidates);
+                suspended.frame.batch = Some(batch);
+                self.run_payment_frame(suspended.frame)
             }
             (Decision::OrderReplacement { .. }, Action::ChooseMode { mode, .. }) => {
                 self.apply_replacement_order(suspended, *mode)
@@ -4065,6 +4168,7 @@ impl Game {
                         | CostComponent::RemoveCounters { .. }
                         | CostComponent::Behold { .. }
                         | CostComponent::Blight(_)
+                        | CostComponent::Choose(_)
                 )
             ) =>
             {
@@ -4192,6 +4296,15 @@ impl Game {
                         self.advance_resolution_payment(payment, suspended.frame);
                         return Ok(());
                     }
+                    Some(CostComponent::DiscardAtRandom) => {
+                        let player = payment.player;
+                        let hand: Vec<_> = self.discard_candidates(player, None).collect();
+                        let Some(&object) = hand.choose(self.state.rng_mut()) else {
+                            *self.state.suspended_decision_mut() = Some(suspended);
+                            return Err(AgentError("no card to discard".into()));
+                        };
+                        return self.pay_resolution_discard(player, object, Box::new(suspended));
+                    }
                     Some(&CostComponent::GetCounters(kind, count)) => {
                         let player = payment.player;
                         self.apply_immediate_event(ProposedEvent::PlayerCounterChange {
@@ -4262,7 +4375,7 @@ impl Game {
                         suspended.frame.batch = Some(batch);
                     }
                     Some(Target::StackAbility(id)) => {
-                        self.counter_ability(id, suspended.frame.source())
+                        self.counter_ability(id, suspended.frame.source());
                     }
                     _ => {}
                 }
@@ -4753,7 +4866,7 @@ impl Game {
                 }
                 offer.record_play(*object_id);
                 *self.state.cast_caller_mut() = Some(Box::new(suspended));
-                self.commit_land_play(player, *object_id, *profile);
+                self.commit_land_play(player, *object_id, *profile, false);
                 Ok(())
             }
             (Decision::CastDuringResolution { .. }, Action::Decline { .. }) => {
@@ -4895,7 +5008,7 @@ impl Game {
                 Ok(())
             }
             (
-                Decision::SelectCards {
+                Decision::SelectObjects {
                     selected, min, max, ..
                 },
                 Action::SelectCard {
@@ -4920,7 +5033,7 @@ impl Game {
                 Ok(())
             }
             (
-                Decision::SelectCards {
+                Decision::SelectObjects {
                     selected, min, may, ..
                 },
                 Action::Decline { .. },
@@ -4962,20 +5075,20 @@ impl Game {
                     AfterNaming::Entry { question } => {
                         suspended.frame.bind_chosen_value(
                             question.object,
-                            EntryChoice::CardName(candidate.name.clone()),
+                            ValueChoice::CardName(candidate.name.clone()),
                         );
                     }
                 }
                 self.run_frame(suspended.frame);
                 Ok(())
             }
-            (Decision::Modal { modes, .. }, Action::ChooseMode { mode, .. }) => {
-                if *mode >= modes.len() {
+            (Decision::ChooseOption { options, .. }, Action::ChooseMode { mode, .. }) => {
+                if *mode >= options.len() {
                     let err = AgentError("modal mode out of range".to_string());
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(err);
                 }
-                let effects = std::mem::take(&mut modes[*mode]);
+                let effects = std::mem::take(&mut options[*mode]);
                 if effects.is_empty() {
                     // Stopping an "up to" counter choice completes its
                     // instruction; the next verb must choose independently.
@@ -5180,7 +5293,7 @@ impl Game {
         &'a self,
         decision: &'a Decision,
     ) -> impl Iterator<Item = ObjectId> + 'a {
-        let Decision::SelectCards {
+        let Decision::SelectObjects {
             origin,
             candidates,
             selected,
@@ -5556,7 +5669,7 @@ impl Game {
     }
 
     fn finish_card_selection(&mut self, suspended: SuspendedResolution) {
-        let Decision::SelectCards {
+        let Decision::SelectObjects {
             origin,
             pool,
             selected,
@@ -5574,6 +5687,14 @@ impl Game {
             .into_iter()
             .filter(|object| !selected.contains(object) && self.selection_present(origin, *object))
             .collect();
+        if let SelectionOrigin::AsEnters(how) = origin {
+            let mut frame = suspended.frame;
+            let mut batch = frame.batch.take().expect("retained entry");
+            self.choose_entry_move(&mut batch, how, selected);
+            frame.batch = Some(batch);
+            self.run_frame(frame);
+            return;
+        }
         if let Some(mut walk) = walk {
             walk.chosen.extend(selected);
             walk.unchosen.extend(unselected);
@@ -5871,19 +5992,23 @@ impl Game {
         &mut self,
         player: PlayerId,
         predicate: &CardPredicate,
+        count: u8,
         asker: Asker<'_>,
-    ) -> (Option<ObjectId>, Vec<ObjectId>) {
-        let mut revealed = Vec::new();
-        let found = self
-            .library_from_top(player)
-            .inspect(|&object| revealed.push(object))
-            .find(|&object| self.object_matches_predicate(object, predicate, asker));
+    ) -> (Vec<ObjectId>, Vec<ObjectId>) {
+        let (mut found, mut revealed) = (Vec::new(), Vec::new());
+        for object in self.library_from_top(player) {
+            if found.len() == usize::from(count) {
+                break;
+            }
+            if self.object_matches_predicate(object, predicate, asker) {
+                found.push(object);
+            }
+            revealed.push(object);
+        }
         self.reveal_cards(&revealed);
         self.reveal_library_objects(player, &revealed);
         self.remember_library_objects(player, &revealed);
-        if found.is_some() {
-            revealed.pop();
-        }
+        revealed.retain(|object| !found.contains(object));
         (found, revealed)
     }
 

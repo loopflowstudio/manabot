@@ -833,11 +833,11 @@ mod card_history_tests {
                 let g = countered.game.as_mut().unwrap();
                 let id = g.state.stack_objects.last().unwrap().id();
                 g.counter_ability(id, None);
-                assert!(g.state.permanents[other]
-                    .as_ref()
-                    .unwrap()
-                    .activated_this_turn
-                    .contains(&1));
+                let source = g.state.permanents[other].as_ref().unwrap().object;
+                assert!(g.state.turn.ability_uses_this_turn.keys().any(|key| {
+                    key.source == source
+                        && key.slot == crate::state::ability::AbilitySlot::Activated(1)
+                }));
             }
         }
         assert_eq!(env.selected_witness().unwrap(), root_witness);

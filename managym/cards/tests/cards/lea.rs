@@ -796,7 +796,7 @@ fn fork_keeps_x_target_count_and_division_without_casting_the_copy() {
     assert_eq!(copy.target_divisions, [2, 1]);
     assert_eq!(copy.controller, PlayerId(0));
     assert_eq!(s.game().state[copy.object].owner, PlayerId(0));
-    assert_eq!(s.game().state[copy.object].kind(), ObjectKind::SpellCopy);
+    assert_eq!(s.game().state[copy.object].kind(), ObjectKind::Copy);
     assert!(s.game().state.card_of(copy.object).is_none());
     assert!(copy.spent.is_empty());
     assert_eq!(s.game().state.turn.casts.this_turn[0].len(), 2);
@@ -1145,7 +1145,7 @@ fn spell_copies_are_not_redirected_by_graveyard_replacements() {
         assert!(
             exiled
                 .iter()
-                .all(|&object| s.game().state[object].kind() != ObjectKind::SpellCopy),
+                .all(|&object| s.game().state[object].kind() != ObjectKind::Copy),
             "{replacer}"
         );
     }

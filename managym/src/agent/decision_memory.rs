@@ -976,13 +976,28 @@ pub(crate) fn capture(
         }
         Action::WaterbendTap { .. } | Action::TapForMana { .. } => true,
         Action::ChooseMode { mode, .. } => {
-            use crate::flow::decision::Decision;
+            use crate::{
+                flow::{decision::Decision, payment::BeholdTypeOption},
+                state::subtype::creature_type_names,
+            };
             match game
                 .state
                 .suspended_decision
                 .as_ref()
                 .map(|pending| &pending.decision)
             {
+                // A creature type chosen to behold is remembered as entry
+                // values are; a group of types is not a game choice.
+                None if let Some(option) = game.behold_type_option(*mode) => {
+                    let BeholdTypeOption::Type(name) = option else {
+                        return None;
+                    };
+                    choice.mode = creature_type_names()
+                        .iter()
+                        .position(|&other| other == name)
+                        .map(|row| row as u32);
+                    true
+                }
                 Some(Decision::NameCard { names, scope, .. }) => {
                     if let Some(crate::cards::names::NameOption::Name(row)) =
                         names.option(*scope, *mode)
@@ -1005,7 +1020,7 @@ pub(crate) fn capture(
                 }
                 Some(
                     Decision::OrderEntryChoices { .. }
-                    | Decision::Modal { .. }
+                    | Decision::ChooseOption { .. }
                     | Decision::ManaChoice { .. }
                     | Decision::ManaSpend { .. }
                     | Decision::ChoosePaymentX { .. },
@@ -1597,7 +1612,7 @@ mod tests {
                 decision::{Decision, EffectFrame, SuspendedResolution},
                 proposed_event::EntryQuestion,
             },
-            state::{card::EntryChoiceKind, subtype::creature_type_names},
+            state::{card::ValueChoiceKind, subtype::creature_type_names},
         };
         let mut game = game();
         let object = game
@@ -1617,7 +1632,7 @@ mod tests {
                     player: PlayerId(0),
                     question: EntryQuestion {
                         object: Some(object),
-                        kind: EntryChoiceKind::CreatureType,
+                        kind: ValueChoiceKind::CreatureType,
                     },
                     scope,
                     bid: None,

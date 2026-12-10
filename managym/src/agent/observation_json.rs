@@ -219,6 +219,9 @@ impl Serialize for CardJson<'_> {
         if !value.counters.is_empty() {
             map.serialize_entry("counters", &value.counters)?;
         }
+        if let Some(chosen) = &value.chosen_creature_type {
+            map.serialize_entry("chosen_creature_type", chosen)?;
+        }
         if value.discarded_this_turn {
             map.serialize_entry("discarded_this_turn", &true)?;
         }
@@ -317,6 +320,9 @@ impl Serialize for CastPermissionJson<'_> {
         if let Some(cost) = &value.cost {
             map.serialize_entry("cost", &ManaCostJson(cost))?;
         }
+        if let Some(cost) = &value.cost_increase {
+            map.serialize_entry("cost_increase", &ManaCostJson(cost))?;
+        }
         if value.face_down {
             map.serialize_entry("face_down", &true)?;
         }
@@ -328,6 +334,9 @@ impl Serialize for CastPermissionJson<'_> {
         }
         if value.follows_source_controller {
             map.serialize_entry("follows_source_controller", &true)?;
+        }
+        if value.lands_enter_tapped {
+            map.serialize_entry("lands_enter_tapped", &true)?;
         }
         if value.on_adventure {
             map.serialize_entry("on_adventure", &true)?;
@@ -368,6 +377,9 @@ impl Serialize for CastPermissionJson<'_> {
         }
         if value.waterbend {
             map.serialize_entry("waterbend", &true)?;
+        }
+        if value.warped {
+            map.serialize_entry("warped", &true)?;
         }
         map.end()
     }
@@ -412,6 +424,9 @@ impl Serialize for StackObjectJson<'_> {
         }
         if let Some(keywords) = &value.granted_keywords {
             map.serialize_entry("granted_keywords", &sorted_record(keywords))?;
+        }
+        if let Some(name) = &value.chosen_creature_type {
+            map.serialize_entry("chosen_creature_type", name)?;
         }
         if value.flashback {
             map.serialize_entry("flashback", &true)?;
@@ -985,13 +1000,16 @@ pub(super) struct WireCardData {
     /// Counters on the card off the battlefield, by kind name.
     #[serde(default)]
     pub counters: BTreeMap<String, i32>,
+    /// The creature type an emblem was created with.
+    #[serde(default)]
+    pub chosen_creature_type: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct WirePermanentData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub chosen: Option<crate::state::permanent::EntryChoice>,
+    pub chosen: Option<crate::state::permanent::ValueChoice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub front_mana_value: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1198,6 +1216,8 @@ pub(super) struct WireStackObjectData {
     #[serde(default)]
     pub flashback: bool,
     #[serde(default)]
+    pub chosen_creature_type: Option<String>,
+    #[serde(default)]
     pub cast_from_graveyard: bool,
     /// A spell's card record (zone stack, with its announced X); absent for
     /// abilities and in historical captures, whose card lists held spells.
@@ -1224,6 +1244,7 @@ impl From<WireCardData> for CardData {
             put_into_graveyard_this_turn: w.put_into_graveyard_this_turn,
             discarded_this_turn: w.discarded_this_turn,
             counters: w.counters,
+            chosen_creature_type: w.chosen_creature_type,
             characteristics: CharacteristicsData {
                 name: w.name,
                 text_box: w.text_box,
@@ -1339,6 +1360,7 @@ impl PermanentData {
             put_into_graveyard_this_turn: false,
             discarded_this_turn: false,
             counters: BTreeMap::new(),
+            chosen_creature_type: None,
             characteristics: self.characteristics.clone(),
         })
     }
@@ -1439,6 +1461,7 @@ impl From<WireStackObjectData> for StackObjectData {
             sneak_defender: w.sneak_defender,
             from_prepared: w.from_prepared,
             flashback: w.flashback,
+            chosen_creature_type: w.chosen_creature_type,
             spell: w.card.map(|mut card| {
                 card.characteristics.mana_cost.x = w.x_symbols;
                 let spell = SpellData::from_legacy_card(card, w.x);
@@ -1483,6 +1506,7 @@ impl SpellData {
             put_into_graveyard_this_turn: false,
             discarded_this_turn: false,
             counters: BTreeMap::new(),
+            chosen_creature_type: None,
             characteristics: self.characteristics.clone(),
         }
     }

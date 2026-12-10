@@ -10,7 +10,7 @@ use super::{
 };
 use managym::state::{
     mana::{Color, Mana},
-    permanent::EntryChoice,
+    permanent::ValueChoice,
     player::ManaPayment,
 };
 
@@ -129,7 +129,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
             let host = state.permanents[forest].as_ref().unwrap().object;
             let aura_perm = state.permanents[aura].as_mut().unwrap();
             aura_perm.attached_to = Some(AttachmentTarget::Permanent(host));
-            aura_perm.chosen = Some(Arc::new(EntryChoice::Color(Color::White)));
+            aura_perm.chosen = Some(Arc::new(ValueChoice::Color(Color::White)));
         }
         "behold-three-flashback" => {
             let state = &mut *env.fixture_game_mut().state;
@@ -154,7 +154,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
             let inferno = permanent(env, "Collective Inferno");
             let state = &mut *env.fixture_game_mut().state;
             state.permanents[inferno].as_mut().unwrap().chosen =
-                Some(Arc::new(EntryChoice::CreatureType("Merfolk".into())));
+                Some(Arc::new(ValueChoice::CreatureType("Merfolk".into())));
             let creatures: Vec<_> = state
                 .permanents
                 .iter()
@@ -217,7 +217,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
             let chronicle = permanent(env, "Chronicle of Victory");
             let state = &mut *env.fixture_game_mut().state;
             state.permanents[chronicle].as_mut().unwrap().chosen =
-                Some(Arc::new(EntryChoice::CreatureType("Merfolk".into())));
+                Some(Arc::new(ValueChoice::CreatureType("Merfolk".into())));
             state.players[0]
                 .mana_pool
                 .add(&Mana::parse("6BBUUUU"), None);

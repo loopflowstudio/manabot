@@ -516,7 +516,7 @@ fn spell_and_ability_results_exile_destroy_tokens_pump_and_control_change() {
     scenario.game_mut().state.permanents[musicians]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     scenario.force_card_in_hand(0, "Airbending Lesson");
     scenario.force_card_in_hand(0, "Treetop Freedom Fighters");
     scenario.force_card_in_hand(0, "Lightning Bolt");
@@ -654,7 +654,7 @@ fn spell_and_ability_results_exile_destroy_tokens_pump_and_control_change() {
     destroy_s.game_mut().state.permanents[attacker]
         .as_mut()
         .unwrap()
-        .summoning_sick = false;
+        .without_continuous_control = false;
     destroy_s.advance_to_active_step(0, StepKind::DeclareAttackers);
     destroy_s.force_card_in_hand(0, "Airbender's Reversal");
     destroy_s.game_mut().enable_presentation();

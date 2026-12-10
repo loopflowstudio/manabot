@@ -52,8 +52,8 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {
                     "effect": "SelectCards",
@@ -78,8 +78,8 @@
           "condition": {"when": "Dies", "subject": "This"},
           "program": [
             {
-              "effect": "Modal",
-              "modes": [[{"effect": "Move", "what": "ExiledWithSource", "to": "Hand"}], []]
+              "effect": "ChooseOne",
+              "options": [[{"effect": "Move", "what": "ExiledWithSource", "to": "Hand"}], []]
             }
           ]
         }
@@ -109,8 +109,8 @@
           },
           "program": [
             {
-              "effect": "Modal",
-              "modes": [
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {
                     "effect": "SelectCards",

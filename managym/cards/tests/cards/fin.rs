@@ -17,6 +17,7 @@ use crate::support::{
     },
 };
 use managym::flow::zones::TransformCause;
+use managym::state::ability::DamageKind;
 use managym::state::card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect};
 use managym::{
     agent::{
@@ -243,7 +244,7 @@ fn esper_origins_reveals_a_sorcery_and_only_returns_from_exile_transformed() {
         };
         *back_face_up = transformed;
         branch.game_mut().state[instant].spell_effects =
-            vec![Effect::exile(ObjectSelector::target(spec)), return_card];
+            vec![Effect::exile(ObjectSelector::target(spec)), return_card].into();
         branch.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut branch, instant);
         assert!(branch.choose_target(Target::Permanent(permanent_id)));
@@ -3215,7 +3216,7 @@ fn lands_offered_in_every_opponent_world(s: &Scenario) {
         }
         worlds += 1;
         let decision = &theirs.state.suspended_decision.as_ref().unwrap().decision;
-        let Decision::SelectCards {
+        let Decision::SelectObjects {
             pool,
             candidates,
             selected,
@@ -3979,7 +3980,7 @@ fn qutrub_forayer_targets_damaged_creature_or_single_graveyard_cards() {
     s.set_player_mana_pool(0, "R");
     bolt(&mut s, angel);
     s.set_player_mana_pool(0, "20B");
-    assert!(permanent(&s, angel).damage_history.taken_this_turn());
+    assert!(permanent(&s, angel).history.taken_this_turn());
     qutrub_trigger(&mut s);
     assert!(mode_offered(&s, 0));
     choose_mode(&mut s, 0);
@@ -5585,7 +5586,7 @@ fn chosen_permanents(s: &Scenario, source: PermanentId) -> Vec<i32> {
         .unwrap();
     assert!(!matches!(
         row.chosen,
-        Some(managym::state::permanent::EntryChoice::Objects(_))
+        Some(managym::state::permanent::ValueChoice::Objects(_))
     ));
     row.chosen_permanents.clone()
 }
@@ -5642,7 +5643,7 @@ fn zenos_spares_the_chosen_creature_and_transforms_when_it_leaves() {
     );
     assert_eq!(
         permanent(&s, zenos).chosen.as_deref(),
-        Some(&managym::state::permanent::EntryChoice::Opponent(PlayerId(
+        Some(&managym::state::permanent::ValueChoice::Opponent(PlayerId(
             1
         )))
     );
@@ -5947,7 +5948,7 @@ fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
 
 fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
     use managym::state::{
-        ability::{Ability, Modes, PaymentCost, TriggerProgram, TriggerSubject},
+        ability::{Ability, Modes, PaymentCost, Program, TriggerSubject},
         mana::ManaCost,
     };
 
@@ -5981,7 +5982,7 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
             .abilities
             .push(Ability::when_enters(
                 TriggerSubject::you_control(CardPredicate::creature()),
-                TriggerProgram::Modes(Modes {
+                Program::Modes(Modes {
                     min: 1,
                     up_to: Some(1.into()),
                     unchosen: false,
@@ -6179,7 +6180,8 @@ fn gogos_ability_cannot_be_copied() {
         what: ObjectSelector::target(spec),
         exceptions: Vec::new(),
         targets: CopyTargets::MayChooseNew,
-    }];
+    }]
+    .into();
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, instant);
     assert!(s.choose_target(Target::StackAbility(mimicry)));
@@ -6308,7 +6310,8 @@ fn cast_test_instant(
     card.spell_effects = vec![
         Effect::declare_target(TargetRequirement::one(spec)),
         effect(ObjectSelector::Target(None)),
-    ];
+    ]
+    .into();
     pass_to_player(s, player);
     s.set_player_mana_pool(player, "R");
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -6460,8 +6463,10 @@ fn an_ordinary_play_grant_does_not_ask_for_a_lore_counter() {
             what: ObjectSelector::Moved,
             until: PlayDuration::WhileInZone,
             terms: Box::new(PlayTerms::default()),
+            to_owner: false,
         },
-    ];
+    ]
+    .into();
     s.set_player_mana_pool(0, "R");
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, instant);
@@ -6816,7 +6821,12 @@ fn alexander_shield_yields_to_unpreventable_damage_and_the_last_chapter_taps() {
         0,
         TargetSpec::permanent(CardPredicate::creature()),
         Target::Permanent(ogre),
-        |_| Effect::until_end_of_turn(ObjectSelector::you(), Modification::DamageCantBePrevented),
+        |_| {
+            Effect::until_end_of_turn(
+                ObjectSelector::you(),
+                Modification::DamageCantBePrevented(DamageKind::Any),
+            )
+        },
     );
     bolt_creature(&mut s, ogre);
     assert!(s.game().state.permanents[ogre].is_none());
@@ -7228,7 +7238,7 @@ fn kefka_hides_the_first_pick_from_the_second_chooser() {
             let mut world = fork.clone();
             world.game_mut().determinize(viewer, seed).unwrap();
             let suspended = world.game().state.suspended_decision.as_ref().unwrap();
-            let Decision::SelectCards {
+            let Decision::SelectObjects {
                 walk: Some(walk), ..
             } = &suspended.decision
             else {
@@ -10330,7 +10340,7 @@ fn fin_noncreature_cast_triggers_resolve_before_and_without_the_spell() {
 #[test]
 fn ardyn_and_sin_copies_use_entry_replacements_and_triggers() {
     use crate::support::play::choose_entry_value;
-    use managym::state::permanent::EntryChoice;
+    use managym::state::permanent::ValueChoice;
 
     const ARDYN: &str = "Ardyn, the Usurper";
     const SIN: &str = "Sin, Spira's Punishment";
@@ -10360,7 +10370,7 @@ fn ardyn_and_sin_copies_use_entry_replacements_and_triggers() {
                 let token = battlefield_tokens(&s, 0)[0];
                 assert_eq!(
                     permanent(&s, token).chosen.as_deref(),
-                    Some(&EntryChoice::Color(Color::Red))
+                    Some(&ValueChoice::Color(Color::Red))
                 );
             } else {
                 let token = battlefield_tokens(&s, 0)[0];
@@ -10520,9 +10530,9 @@ fn fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state()
     use crate::support::{game::until_end_of_turn, play::choose_entry_value};
     use managym::state::{
         ability::Ability,
-        card::{CardType, CardTypes, EntryChoiceKind, EntryScope, ReplacementEffect},
+        card::{CardType, CardTypes, EntryScope, ReplacementEffect, ValueChoiceKind},
         game_object::AttachmentTarget,
-        permanent::EntryChoice,
+        permanent::ValueChoice,
     };
 
     fn choose_color(s: &mut Scenario, color: &str) {
@@ -10569,7 +10579,7 @@ fn fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state()
         fixture
             .replacement_effects
             .push(ReplacementEffect::AsEntersChoose {
-                kind: EntryChoiceKind::Color,
+                kind: ValueChoiceKind::Color,
                 look_at_opponent_hand: false,
             });
         fixture
@@ -10594,7 +10604,7 @@ fn fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state()
         assert_eq!(counters_of(&s, donor, CounterKind::Charge), 2);
         assert_eq!(
             permanent(&s, donor).chosen.as_deref(),
-            Some(&EntryChoice::Color(Color::Red))
+            Some(&ValueChoice::Color(Color::Red))
         );
         if source != FIRION {
             settle(&mut s);
@@ -10659,7 +10669,7 @@ fn fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state()
         );
         assert_eq!(
             permanent(&s, copy).chosen.as_deref(),
-            Some(&EntryChoice::Color(Color::Blue)),
+            Some(&ValueChoice::Color(Color::Blue)),
             "{source}"
         );
         for attachment in attachments {
@@ -11060,7 +11070,7 @@ fn melded_permanents_get_colors_only_from_the_combined_face() {
 #[test]
 fn sorcerous_spyglass_can_name_the_public_combined_face_before_it_melds() {
     use crate::support::play::choose_entry_value;
-    use managym::{cards::content_pack::default_content_pack, state::permanent::EntryChoice};
+    use managym::{cards::content_pack::default_content_pack, state::permanent::ValueChoice};
 
     let mut s = five_color_setup(&["Sorcerous Spyglass"]);
     let spell = cast(&mut s, "Sorcerous Spyglass");
@@ -11069,7 +11079,7 @@ fn sorcerous_spyglass_can_name_the_public_combined_face_before_it_melds() {
     choose_entry_value(&mut s, RAGNAROK);
     let spyglass = permanent_of(&s, spell).unwrap();
     let public_id = permanent(&s, spyglass).id.0 as i32;
-    let chosen = EntryChoice::CardName(RAGNAROK.into());
+    let chosen = ValueChoice::CardName(RAGNAROK.into());
     for viewer in [PlayerId(0), PlayerId(1)] {
         let seen = Observation::for_player(s.game(), viewer);
         let glass = seen
@@ -12617,7 +12627,8 @@ fn the_darkness_crystal_blinked_unlinks_exiled_creatures() {
             CardPredicate::default(),
         ))),
         Effect::return_to_owner(ObjectSelector::Moved, false, None),
-    ];
+    ]
+    .into();
     s.set_player_mana_pool(0, "U");
     crate::support::play::cast_card(&mut s, spell);
     assert!(s.choose_target(Target::Permanent(crystal)));
@@ -13109,7 +13120,7 @@ fn lightning_stagger_doubles_damage_until_its_controllers_next_turn() {
     let stagger = Modification::replacement(ReplacementEffect::ModifyDamage {
         source: DamageSource::any(),
         recipient: DamageRecipient::player_or_their_permanents(Actor::You),
-        combat: None,
+        kind: DamageKind::Any,
         transform: DamageTransform::Double,
     });
     let affected_has_stagger = |s: &Scenario| {
@@ -13449,7 +13460,7 @@ fn absolute_virtue_yields_to_unpreventable_damage_and_adamantoise_can_redirect_i
             None,
             PlayerId(1),
             [Affected::Player(PlayerId(1))],
-            Modification::DamageCantBePrevented,
+            Modification::DamageCantBePrevented(DamageKind::Any),
             EffectDuration::EndOfTurn,
         );
         attack_into_absolute_virtue(&mut s);
@@ -14145,7 +14156,7 @@ fn cloud_midgar_mercenary_while_equipped_doubles_cloud_and_attached_equipment_on
 fn cloud_midgar_mercenary_delayed_trigger_created_by_equipped_cloud_fires_once() {
     use managym::state::ability::{
         Ability, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, Per, TriggerCondition,
-        TriggerSubject,
+        TriggerSubject, TurnStep,
     };
 
     let mut s = five_color_setup(&["Cloud, Midgar Mercenary", "Goldvein Pick"]);
@@ -14161,7 +14172,10 @@ fn cloud_midgar_mercenary_delayed_trigger_created_by_equipped_cloud_fires_once()
                 intervening_if: None,
                 remember: None,
                 x: None,
-                event: DelayedEvent::EndStep { your_turn: true },
+                event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                    TurnStep::End,
+                    Actor::You,
+                ))),
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::ThisTurn,
                 program: vec![Effect::gain_life(1)].into(),
@@ -14372,7 +14386,7 @@ fn cloud_midgar_mercenary_linked_equipment_triggers_share_exiled_set() {
 /// deals no damage).
 #[test]
 fn bartz_and_boko_affinity_and_each_other_bird_deals_own_power_as_separate_source() {
-    use managym::state::permanent::EntryChoice;
+    use managym::state::permanent::ValueChoice;
 
     let mut s = five_color_setup(&[
         "Bartz and Boko",
@@ -14394,7 +14408,7 @@ fn bartz_and_boko_affinity_and_each_other_bird_deals_own_power_as_separate_sourc
     s.game_mut().state.permanents[voice]
         .as_mut()
         .unwrap()
-        .chosen = Some(EntryChoice::Color(managym::state::mana::Color::Blue).into());
+        .chosen = Some(ValueChoice::Color(managym::state::mana::Color::Blue).into());
     set_counters(&mut s, voice, CounterKind::PlusOnePlusOne, 2); // 4/4 with pro-blue
 
     // 3 Birds controlled -> {3}{G}{G} reduced by {3} to {G}{G}.
@@ -14512,7 +14526,7 @@ fn self_destruct_deals_simultaneous_power_damage_and_respects_partial_legality()
 /// graveyard), and discards + draws 4 and exiles itself when cast with Flashback.
 #[test]
 fn nibelheim_aflame_uses_creature_as_source_and_flashback_draws_four() {
-    use managym::state::permanent::EntryChoice;
+    use managym::state::permanent::ValueChoice;
 
     // 1) White creature damages pro-red Voice of All; hand cast doesn't discard/draw.
     let mut s = five_color_setup(&[
@@ -14527,7 +14541,7 @@ fn nibelheim_aflame_uses_creature_as_source_and_flashback_draws_four() {
     s.game_mut().state.permanents[voice]
         .as_mut()
         .unwrap()
-        .chosen = Some(EntryChoice::Color(managym::state::mana::Color::Red).into());
+        .chosen = Some(ValueChoice::Color(managym::state::mana::Color::Red).into());
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant"); // 3/3
 
     let flame = force_new_card_in_hand(&mut s, 0, "Nibelheim Aflame");
@@ -15934,7 +15948,7 @@ fn hope_estheim_mills_gross_life_gained_calculated_at_resolution() {
     s.game_mut().state[bonus].types =
         managym::state::card::CardTypes::new([managym::state::card::CardType::Instant]);
     s.game_mut().state[bonus].mana_cost = Some(managym::state::mana::ManaCost::parse("{0}"));
-    s.game_mut().state[bonus].spell_effects = vec![Effect::gain_life(3)];
+    s.game_mut().state[bonus].spell_effects = vec![Effect::gain_life(3)].into();
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, bonus);
     resolve_everything(&mut s);
@@ -18169,7 +18183,8 @@ fn zidane_triggers_when_opponent_steals_zidane_and_other_permanents() {
             )
         }),
         duration: EffectDuration::EndOfTurn,
-    }];
+    }]
+    .into();
     s.set_player_mana_pool(1, "U");
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, steal_all);
@@ -18580,7 +18595,7 @@ fn a_copied_adventure_exiles_and_vanishes_before_the_land_can_be_played() {
         });
     }
     let copy = top_spell(&s).object;
-    assert_eq!(s.game().state[copy].kind(), ObjectKind::SpellCopy);
+    assert_eq!(s.game().state[copy].kind(), ObjectKind::Copy);
     resolve_top(&mut s);
     assert!(s.game().state.events.iter().any(|event| matches!(
         event,

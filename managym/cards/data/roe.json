@@ -22,8 +22,8 @@
               },
               "effects": [
                 {
-                  "effect": "Modal",
-                  "modes": [
+                  "effect": "ChooseOne",
+                  "options": [
                     [
                       {
                         "effect": "ApplyContinuous",
@@ -135,8 +135,8 @@
         "mana_cost": "{1}",
         "effects": [
           {
-            "effect": "Modal",
-            "modes": [
+            "effect": "ChooseOne",
+            "options": [
               [{"effect": "AddMana", "mana": "{W}"}],
               [{"effect": "AddMana", "mana": "{U}"}],
               [{"effect": "AddMana", "mana": "{B}"}],
@@ -172,7 +172,7 @@
           {"effect": "CreateTokenCopy", "of": "This", "exceptions": [{"AddKeywords": ["haste"]}]},
           {
             "effect": "CreateDelayedTrigger",
-            "event": {"EndStep": {}},
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
             "frequency": "Once",
             "expiry": "Never",
             "remember": "CreatedThisWay",

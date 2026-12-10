@@ -17,21 +17,24 @@ if __package__:
     from . import coverage_records
     from .limited_sheets import collation_cards
     from .printing_records import read_printings
+    from .seventeen_lands import trophy_corpus_paths, trophy_pool_cards_path
 else:
     import coverage_records
     from limited_sheets import collation_cards
     from printing_records import read_printings
+    from seventeen_lands import trophy_corpus_paths, trophy_pool_cards_path
 
 ROOT = Path(__file__).resolve().parents[2]
 RECORDS = ROOT / ".lf/wave/coverage"
+DATA_MANIFEST = ROOT / "experiments/data.manifest.json"
 LIMITED_SCOPES = {
     "boosters": "Limited (main)",
     "spg": "Limited (Special Guests)",
     "bonus": "Limited (bonus sheet)",
 }
-# Sets whose Limited target is closed; collation checks fail on these sets.
-# In-progress sets (e.g. fin, msh) report collation status as informational
-# unless explicitly claimed with --close <set>.
+# Sets whose Limited target is closed; collation and trophy-corpus checks fail on
+# these sets. In-progress sets (e.g. fin, msh) report that status as
+# informational unless explicitly claimed with --close <set>.
 CLOSED_LIMITED_SETS = frozenset({"fdn", "fra", "hob", "tla", "tmt", "vow"})
 
 
@@ -216,10 +219,10 @@ def print_problems(problems: set[str]) -> None:
         print("None")
 
 
-def print_collation_notes(notes: set[str]) -> None:
+def print_notes(heading: str, notes: set[str]) -> None:
     if not notes:
         return
-    title("Collation status (informational)")
+    title(f"{heading} status (informational)")
     for note in sorted(notes):
         print(f"- {note}")
 
@@ -388,6 +391,36 @@ def collation_problems(coverage: Coverage, code: str) -> set[str]:
     return problems
 
 
+def trophy_corpus_problems(
+    manifest_files: Mapping[str, Mapping],
+    supported: Collection[str],
+    code: str,
+    root: Path = ROOT,
+) -> set[str]:
+    """The first of: unregistered corpus, stale card list, unsupported cards."""
+    paths = trophy_corpus_paths(code)
+    if missing := [p for p in paths if p not in manifest_files]:
+        return {f"missing_trophy_corpus: {code} — missing {', '.join(missing)}"}
+    try:
+        record = json.loads((root / trophy_pool_cards_path(code)).read_bytes())
+        names = set(record["cards"])
+        current = record["pools_sha256"] == manifest_files[paths.pools]["sha256"]
+    except (OSError, ValueError, KeyError, TypeError):
+        current = False  # Absent or unreadable; the same command rewrites it.
+    if not current:
+        return {
+            f"stale_trophy_pool_cards: {code} — run refresh_trophy_corpus.py "
+            f"--set {code} --cards-only"
+        }
+    if unsupported := sorted(names - set(supported)):
+        cards = "card" if len(unsupported) == 1 else "cards"
+        return {
+            f"trophy_pool_unsupported_cards: {code} — {len(unsupported)} {cards}: "
+            + "; ".join(unsupported)
+        }
+    return set()
+
+
 def review_problems(
     coverage: Coverage,
     selected_ids: set[str],
@@ -427,7 +460,9 @@ def report(
     tasks: set[str] | None,
     cards_dir: Path,
     *,
+    manifest_files: Mapping[str, Mapping],
     closed: Collection[str] = CLOSED_LIMITED_SETS,
+    root: Path = ROOT,
 ) -> set[str]:
     targets = {target.slug: target for target in records.targets}
     members = records.members
@@ -517,7 +552,9 @@ def report(
     oracle_keys = {
         row["key"] for oid, row in admitted.items() if key_by_oid.get(oid) == row["key"]
     }
+    supported = {row["registry_name"] for row in catalog.definitions}
     collation_notes: set[str] = set()
+    corpus_notes: set[str] = set()
     by_host: dict[str, list[coverage_records.Target]] = defaultdict(list)
     for target in visible:
         if target.host or target.kind in coverage_records.SET_KINDS:
@@ -534,10 +571,12 @@ def report(
             problems,
         )
         findings = collation_problems(coverage, host)
+        corpus_findings = trophy_corpus_problems(manifest_files, supported, host, root)
         if host in closed:
-            failures.update(findings)
+            failures.update(findings | corpus_findings)
         else:
             collation_notes.update(findings)
+            corpus_notes.update(corpus_findings)
 
     for code, definitions in external.items():
         title(f"{code} — Authored set")
@@ -545,7 +584,8 @@ def report(
         table(("Admitted", "Tested"), [(len(definitions), tested)])
 
     print_ownership(coverage, targets.values(), arena)
-    print_collation_notes(collation_notes)
+    print_notes("Collation", collation_notes)
+    print_notes("Trophy corpus", corpus_notes)
     print_problems(problems | failures)
     return failures
 
@@ -747,7 +787,7 @@ def main() -> None:
         action="append",
         default=[],
         metavar="CODE",
-        help="Claim Limited closure for CODE so collation gates fail on it",
+        help="Claim Limited closure for CODE so collation and corpus gates fail on it",
     )
     details = show.add_mutually_exclusive_group()
     details.add_argument(
@@ -810,6 +850,8 @@ def main() -> None:
                 open_tasks(args.tasks_json),
                 ROOT / "managym/cards",
                 closed=CLOSED_LIMITED_SETS | set(args.close),
+                manifest_files=json.loads(DATA_MANIFEST.read_bytes())["files"],
+                root=ROOT,
             )
             if failures:
                 print(*sorted(failures), sep="\n", file=sys.stderr)
