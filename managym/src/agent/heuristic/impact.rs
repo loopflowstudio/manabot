@@ -1170,11 +1170,12 @@ fn observed_predicate_atoms(
         discarded_this_turn,
         subtypes_any,
         colors_any,
-        multicolored,
+        min_colors,
         has_mana_symbol,
         has_x_in_mana_cost,
         no_abilities,
-        has_flashback,
+        play_keyword,
+        cast_with,
         even_mana_value,
         supertype,
         any_of: _,
@@ -1205,11 +1206,12 @@ fn observed_predicate_atoms(
         || subtype.is_some()
         || !subtypes_any.is_empty()
         || !colors_any.is_empty()
-        || *multicolored
+        || min_colors.is_some()
         || has_mana_symbol.is_some()
         || *has_x_in_mana_cost
         || *no_abilities
-        || *has_flashback
+        || play_keyword.is_some()
+        || cast_with.is_some()
         || !counters.is_unconstrained()
         || with_counter.is_some()
         || keyword.is_some_and(|k| k != Keyword::Flying);
@@ -1262,7 +1264,7 @@ fn observed_predicate_atoms(
     if !min_power.is_none_or(|n| p.power >= n)
         || !max_power.is_none_or(|n| p.power <= n)
         || !min_toughness.is_none_or(|n| p.toughness >= i32::from(n))
-        || !max_toughness.is_none_or(|n| p.toughness <= n)
+        || !max_toughness.is_none_or(|n| p.toughness <= i32::from(n))
         || (*toughness_greater_than_power && p.toughness <= p.power)
         || (*entered_this_turn && !p.entered_this_turn)
         || (*tapped && !p.tapped)

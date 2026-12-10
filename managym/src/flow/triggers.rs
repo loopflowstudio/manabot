@@ -1360,20 +1360,21 @@ impl Game {
                 let rule = ability.trigger_rule();
                 let mut copies = once.then_some(1);
                 let mut emitted = false;
+                let owner = TriggerOwner {
+                    object: source.object,
+                    controller: source.controller,
+                    present: true,
+                    // CR 607.2a, 607.5: a linked exile must share the ability set.
+                    set: Some(match key.set {
+                        AbilitySet::Printed(face) => Self::printed_set(face),
+                        acquired => acquired,
+                    }),
+                    entry_filter,
+                };
                 self.collect_occurrences(
                     leaf,
                     event,
-                    TriggerOwner {
-                        object: source.object,
-                        controller: source.controller,
-                        present: true,
-                        // CR 607.2a, 607.5: a linked exile must share the ability set.
-                        set: Some(match key.set {
-                            AbilitySet::Printed(face) => Self::printed_set(face),
-                            acquired => acquired,
-                        }),
-                        entry_filter,
-                    },
+                    owner,
                     training_attackers,
                     &mut |leaf, member| {
                         if !accepts(leaf) || once && emitted {
@@ -1399,7 +1400,7 @@ impl Game {
                             self.member_remembered(&member, rule.reads(ContextRead::Remembered));
                         // CR 603.2d doubles each occurrence; a once-per-turn limit caps it at one.
                         let count = *copies.get_or_insert_with(|| {
-                            1 + self.additional_trigger_times(source, event)
+                            1 + self.additional_trigger_times(source, condition, owner, event)
                         });
                         fired.extend(std::iter::repeat_n(
                             FiredTrigger {
@@ -2030,23 +2031,10 @@ impl Game {
             }
             _ if condition_event_kinds(condition) == EventKinds::of(EventKind::Simultaneous) => {
                 if let GameEvent::Simultaneous { events } = event {
-                    if events.iter().any(|inner| {
-                        !self.entry_triggers_suppressed(inner)
-                            && entry_filter
-                                .from
-                                .is_none_or(|zone| self.event_origin(inner) == Some(zone))
-                            && (!entry_filter.was_created
-                                || matches!(
-                                    inner,
-                                    GameEvent::CardMoved {
-                                        object_id,
-                                        from: None,
-                                        ..
-                                    } if self.state.objects.provenance(*object_id)
-                                        .is_some_and(|(_, _, kind)| kind == ObjectKind::Token)
-                                ))
-                            && self.trigger_condition_fires(condition, owner, inner)
-                    }) {
+                    if events
+                        .iter()
+                        .any(|inner| self.batch_member_fires(condition, owner, inner))
+                    {
                         emit(condition, TriggerMember::Event);
                     }
                 }
@@ -2056,6 +2044,61 @@ impl Game {
                 emit(condition, TriggerMember::Event);
             }
             _ => {}
+        }
+    }
+
+    /// Whether one event of a batch passes the trigger's per-entry wrappers
+    /// and matches its leaf condition.
+    fn batch_member_fires(
+        &self,
+        condition: &TriggerCondition,
+        owner: TriggerOwner,
+        member: &GameEvent,
+    ) -> bool {
+        let filter = owner.entry_filter;
+        !self.entry_triggers_suppressed(member)
+            && filter
+                .from
+                .is_none_or(|zone| self.event_origin(member) == Some(zone))
+            && (!filter.was_created
+                || matches!(
+                    member,
+                    GameEvent::CardMoved {
+                        object_id,
+                        from: None,
+                        ..
+                    } if self.state.objects.provenance(*object_id)
+                        .is_some_and(|(_, _, kind)| kind == ObjectKind::Token)
+                ))
+            && self.trigger_condition_fires(condition, owner, member)
+    }
+
+    /// Whether the entry `member` of `event` is one the whole condition
+    /// triggers on by itself.
+    fn entry_causes_trigger(
+        &self,
+        condition: &TriggerCondition,
+        owner: TriggerOwner,
+        event: &GameEvent,
+        member: &GameEvent,
+    ) -> bool {
+        let Some((leaf, _, filter)) =
+            self.match_trigger_wrappers(condition, event, owner.object, owner.controller)
+        else {
+            return false;
+        };
+        let Some(entry_filter) = owner.entry_filter.combine(filter) else {
+            return false;
+        };
+        let owner = TriggerOwner {
+            entry_filter,
+            ..owner
+        };
+        match leaf {
+            TriggerCondition::AnyOf(alternatives) => alternatives
+                .iter()
+                .any(|inner| self.entry_causes_trigger(inner, owner, event, member)),
+            leaf => self.batch_member_fires(leaf, owner, member),
         }
     }
 
@@ -2315,54 +2358,80 @@ impl Game {
     }
 
     /// Extra occurrences of one of `source`'s triggers for `event` (CR 603.2d).
-    fn additional_trigger_times(&self, source: &TriggerSourceSnapshot, event: &GameEvent) -> usize {
+    fn additional_trigger_times(
+        &self,
+        source: &TriggerSourceSnapshot,
+        condition: &TriggerCondition,
+        owner: TriggerOwner,
+        event: &GameEvent,
+    ) -> usize {
         self.additional_trigger_counts(source)
             .for_event(self.is_creature_dying_event(event))
-            + self.additional_enter_times(source, event)
+            + self.additional_enter_times(source, condition, owner, event)
     }
 
-    /// Extra occurrences for a permanent entering the battlefield (CR 603.2d):
-    /// one per covering static whose entering scope matches the new permanent.
-    fn additional_enter_times(&self, source: &TriggerSourceSnapshot, event: &GameEvent) -> usize {
+    /// Extra occurrences for permanents entering the battlefield (CR 603.2d):
+    /// one per covering static whose entering scope matches any entry that
+    /// caused the trigger, so a "one or more" batch repeats once per static,
+    /// not once per permanent.
+    fn additional_enter_times(
+        &self,
+        source: &TriggerSourceSnapshot,
+        condition: &TriggerCondition,
+        owner: TriggerOwner,
+        event: &GameEvent,
+    ) -> usize {
         use crate::state::card::AdditionalTriggerEvent;
-        let GameEvent::CardMoved {
-            object_id,
-            from,
-            to: ZoneType::Battlefield,
-            controller,
-            ..
-        } = event
-        else {
-            return 0;
-        };
-        if *from == Some(ZoneType::Battlefield) || !self.layer_board().static_kinds.trigger_doubler
-        {
+        if !self.layer_board().static_kinds.trigger_doubler {
             return 0;
         }
-        let Ok(entering) = self.lookup_current_permanent(*object_id) else {
-            return 0;
+        let events = match event {
+            GameEvent::Simultaneous { events } => events.as_slice(),
+            event => std::slice::from_ref(event),
         };
+        let entering: Vec<_> = events
+            .iter()
+            .filter_map(|member| match member {
+                GameEvent::CardMoved {
+                    object_id,
+                    from,
+                    to: ZoneType::Battlefield,
+                    controller,
+                    ..
+                } if *from != Some(ZoneType::Battlefield)
+                    && self.entry_causes_trigger(condition, owner, event, member) =>
+                {
+                    let permanent = self.lookup_current_permanent(*object_id).ok()?;
+                    Some((*object_id, permanent, *controller))
+                }
+                _ => None,
+            })
+            .collect();
+        if entering.is_empty() {
+            return 0;
+        }
         let mut times = 0;
         self.for_each_covering_additional_trigger(source, |grantor, additional| {
             let Some(AdditionalTriggerEvent::Enters(scope)) = &additional.on else {
                 return;
             };
-            if self.matches_static_scope(
-                scope,
-                grantor.permanent,
-                grantor.controller,
-                entering,
-                *controller,
-                |predicate| {
-                    self.object_matches_predicate(
-                        *object_id,
-                        predicate,
-                        Asker::Source(grantor.object),
-                    )
-                },
-            ) {
-                times += 1;
-            }
+            let covered = entering.iter().any(|&(object, permanent, controller)| {
+                self.matches_static_scope(
+                    scope,
+                    grantor.permanent,
+                    grantor.controller,
+                    permanent,
+                    controller,
+                    |predicate| {
+                        self.object_matches_predicate(
+                            object,
+                            predicate,
+                            Asker::Source(grantor.object),
+                        )
+                    },
+                )
+            });
+            times += usize::from(covered);
         });
         times
     }

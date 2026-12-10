@@ -375,6 +375,9 @@ pub enum ManaRestriction {
     /// Spend only to cast spells from one zone ("only to cast spells from
     /// exile", Interdimensional Web Watch).
     OnlySpellsFrom(ZoneType),
+    /// Spend only to cast a spell from anywhere other than its caster's hand
+    /// (Mm'menon). Unlike `ExceptSpellsFromHand` it pays for nothing else.
+    OnlySpellsOutsideHand,
 }
 
 impl ManaRestriction {
@@ -409,6 +412,9 @@ impl ManaRestriction {
             ),
             Self::OnlySpellsFrom(zone) => {
                 matches!(context, SpendingContext::Cast { from, .. } if from == zone)
+            }
+            Self::OnlySpellsOutsideHand => {
+                matches!(context, SpendingContext::Cast { from, .. } if *from != ZoneType::Hand)
             }
             Self::ExceptSpellsFromHand => !matches!(
                 context,
@@ -445,7 +451,8 @@ impl ManaRestriction {
             Self::Only(predicates) => Some(predicates.iter()),
             Self::ExceptNonartifactSpells
             | Self::ExceptSpellsFromHand
-            | Self::OnlySpellsFrom(_) => None,
+            | Self::OnlySpellsFrom(_)
+            | Self::OnlySpellsOutsideHand => None,
         }
         .into_iter()
         .flatten()
@@ -457,6 +464,9 @@ impl ManaRestriction {
         match self {
             Self::ExceptNonartifactSpells => return "anything but nonartifact spells".into(),
             Self::ExceptSpellsFromHand => return "anything but spells from hand".into(),
+            Self::OnlySpellsOutsideHand => {
+                return "spells cast from anywhere other than hand".into()
+            }
             Self::OnlySpellsFrom(zone) => {
                 return format!("spells cast from {}", format!("{zone:?}").to_lowercase());
             }

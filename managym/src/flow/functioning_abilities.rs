@@ -287,6 +287,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         }
         | ReplacementEffect::ModifyLifeGain { .. }
         | ReplacementEffect::ModifyMill { .. }
+        | ReplacementEffect::ModifyDraw { .. }
         | ReplacementEffect::Skip { .. }
         | ReplacementEffect::ModifyDamage { .. }
         | ReplacementEffect::ExileInstead
@@ -499,16 +500,19 @@ impl Game {
         let board = LazyCell::new(|| self.layer_board());
         let battlefield = seats(controller)
             .iter()
-            .flat_map(|&seat| self.iter_battlefield_permanents(seat))
-            .filter_map(move |id| {
-                let permanent = self.state.permanents[id].as_ref()?;
-                let face = self.copiable_printed(permanent.object);
-                if face.replacement_effects.is_empty()
-                    || board.get(id)?.printed_replacements(face).is_empty()
-                {
+            .flat_map(|&seat| self.state.zones.battlefield_objects(seat))
+            .filter_map(move |&object| {
+                // Almost no permanent has replacement text, so ask that first.
+                let face = self.copiable_printed(object);
+                if face.replacement_effects.is_empty() {
                     return None;
                 }
-                Some((permanent.controller, permanent.object))
+                let id = self.state.permanent_of(object)?;
+                let permanent = self.state.permanents[id].as_ref()?;
+                if self.is_phased_out(id) || board.get(id)?.printed_replacements(face).is_empty() {
+                    return None;
+                }
+                Some((permanent.controller, object))
             });
         battlefield
             .chain(self.functioning_command_objects(controller))
