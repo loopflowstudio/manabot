@@ -560,6 +560,7 @@ pub(super) struct StaticKinds {
     /// Grants keywords to its controller's spells.
     pub(super) spell_keyword_grant: bool,
     pub(super) spells_have_assist: bool,
+    pub(super) spells_have_conspire: bool,
     pub(super) spells_have_alternative: bool,
     /// Makes triggered abilities trigger an additional time (CR 603.2d).
     pub(super) trigger_doubler: bool,
@@ -576,6 +577,7 @@ impl StaticKinds {
             StaticAbility::AttackTax { .. } => self.attack_tax = true,
             StaticAbility::SuppressEntersTriggers(_) => self.entry_trigger_suppression = true,
             StaticAbility::SpellsHaveAssist { .. } => self.spells_have_assist = true,
+            StaticAbility::SpellsHaveConspire { .. } => self.spells_have_conspire = true,
             StaticAbility::SpellsHaveAlternative { .. } => self.spells_have_alternative = true,
             StaticAbility::TriggersAdditionalTime(_) => self.trigger_doubler = true,
             StaticAbility::KeywordGrant(grant)

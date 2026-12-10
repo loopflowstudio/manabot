@@ -23,8 +23,8 @@ use crate::{
             OfferedCards, SelectionDomain, SpendCompletion, SuspendedResolution,
         },
         game::{
-            ActivatedTargeting, ActivationSource, CastChoiceStep, DivisionParent, PendingChoice,
-            SpellTargeting,
+            ActivatedTargeting, ActivationSource, CastChoiceStep, CastChoices, DivisionParent,
+            PendingChoice, SpellTargeting,
         },
         opening::{OpeningChoice, Stage as OpeningStage},
         payment::{
@@ -1866,13 +1866,16 @@ impl<'game> Projection<'game> {
                         .ok_or_else(|| SceneReadError::projection("missing optional cost"))?;
                     self.ask_term = Some(match prompt {
                         CastCostPrompt::Alternative(_) => AskTerm::AlternativeCosts,
-                        CastCostPrompt::Additional(_) => AskTerm::AdditionalCosts,
+                        CastCostPrompt::Additional(_) | CastCostPrompt::Conspire => {
+                            AskTerm::AdditionalCosts
+                        }
                     });
                     self.ask_text = match prompt {
                         CastCostPrompt::Alternative(cost) => program(&[cost])?,
                         CastCostPrompt::Additional(_) => {
                             program(&cast.spell(card).additional_costs)?
                         }
+                        CastCostPrompt::Conspire => program(&Toward::Conspire)?,
                     };
                     self.offers(actions, |_, action| {
                         let pay = match action {
@@ -1895,6 +1898,15 @@ impl<'game> Projection<'game> {
                                     .map_err(|_| unsupported(action))?;
                                 game.cast_price_after_choices(*player, *object, choice, next)
                             }
+                            CastCostPrompt::Conspire => game.effective_spell_cost(
+                                *player,
+                                *object,
+                                CastChoices {
+                                    conspire: cast.conspire + u8::from(pay),
+                                    ..*cast
+                                },
+                                None,
+                            ),
                             CastCostPrompt::Additional(cost) => game.effective_spell_cost(
                                 *player,
                                 *object,

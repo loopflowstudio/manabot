@@ -1158,6 +1158,7 @@ impl Game {
             kicked: cast.kicked,
             x: cast.x,
             replicate: cast.replicate,
+            conspire: cast.conspire,
             chosen_modes: Vec::new(),
             spent: Default::default(),
             extra_entry_counters: None,

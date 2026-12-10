@@ -2954,9 +2954,16 @@ impl Game {
         };
         let object = *object;
         let caster = *caster;
-        let (spent, cast_x, replicate) = self
+        let (spent, cast_x, replicate, conspire) = self
             .spell_on_stack(object)
-            .map(|spell| (spell.spent.clone(), spell.x, spell.replicate))
+            .map(|spell| {
+                (
+                    spell.spent.clone(),
+                    spell.x,
+                    spell.replicate,
+                    spell.conspire,
+                )
+            })
             .unwrap_or_default();
         let fired: Vec<_> = self.state[object]
             .abilities
@@ -3009,6 +3016,19 @@ impl Game {
                 AbilitySource::exact(origin.object),
                 caster,
                 InlineTrigger::new(TriggerEvent::Delayed, vec![Effect::CopyTriggeringObject]),
+                Some(Target::StackSpell(object)),
+            );
+        }
+        // CR 702.78a: each paid instance of conspire triggers on its own and
+        // copies the spell once.
+        for _ in 0..conspire {
+            self.enqueue_inline_trigger(
+                source,
+                caster,
+                InlineTrigger::new(
+                    TriggerEvent::Condition(TriggerCondition::YouCastThis),
+                    vec![Effect::CopyTriggeringObject],
+                ),
                 Some(Target::StackSpell(object)),
             );
         }

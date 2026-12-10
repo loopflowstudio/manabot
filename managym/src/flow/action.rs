@@ -409,6 +409,10 @@ impl Game {
                         ),
                         AlternativeCost::Cleave(_) => return None,
                     }),
+                    CastCostPrompt::Conspire => Some(
+                        "Conspire: tap two creatures that share a color with this spell to copy it"
+                            .into(),
+                    ),
                     CastCostPrompt::Additional(cost) => match cost {
                         AdditionalCost::Bargain => {
                             Some("Bargain: sacrifice an artifact, enchantment or token".into())

@@ -40,6 +40,9 @@ pub struct SpellOnStack {
     /// How many times the replicate cost was paid (CR 702.56a).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub replicate: u8,
+    /// How many instances of conspire were paid (CR 702.78a).
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub conspire: u8,
     #[serde(flatten, serialize_with = "serialize_spell_modes")]
     pub chosen_modes: Vec<usize>,
     /// The mana actually spent to cast it (CR 601.2h), for "mana spent to

@@ -30,7 +30,7 @@ use managym::{
         zone::ZoneType,
     },
     state::{
-        game_object::{ObjectId, PermanentId, PlayerId, Target},
+        game_object::{ObjectId, ObjectKind, PermanentId, PlayerId, Target},
         mana::{Color, Mana},
         payment::{How, Toward},
         permanent::CounterKind,
@@ -7916,4 +7916,166 @@ fn eclipsed_scout_shows_the_opponent_only_the_card_it_takes() {
         .iter()
         .all(|id| !seen.opponent.known_hand.contains_key(id)));
     assert!(seen.opponent.known_library.is_empty());
+}
+
+fn offers_pay_cost(s: &Scenario) -> bool {
+    has_action(s, |a| matches!(a, Action::PayCost { .. }))
+        && has_action(s, |a| matches!(a, Action::Decline { .. }))
+}
+
+fn asked_to_conspire(s: &Scenario) -> bool {
+    s.game()
+        .pending_choice
+        .as_ref()
+        .is_some_and(|choice| format!("{choice:?}").contains("Conspire"))
+}
+
+/// Bolt the opponent with `creatures` beside `schemes` copies of Raiding
+/// Schemes, answering yes to `pay` conspire offers.
+fn conspire_a_bolt(creatures: &[&str], schemes: usize, pay: usize) -> (Scenario, Vec<PermanentId>) {
+    let mut deck = vec!["Raiding Schemes", "Lightning Bolt"];
+    deck.extend_from_slice(creatures);
+    let mut s = five_color_unfunded_setup(&deck);
+    for _ in 0..schemes {
+        s.force_permanent_on_battlefield(0, "Raiding Schemes");
+    }
+    let creatures: Vec<_> = creatures
+        .iter()
+        .map(|name| s.force_permanent_on_battlefield(0, name))
+        .collect();
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    for _ in 0..pay {
+        assert!(asked_to_conspire(&s) && offers_pay_cost(&s));
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    if asked_to_conspire(&s) {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    target_opponent(&mut s);
+    // The taps are chosen as the cost is paid.
+    for _ in 0..8 {
+        if s.game().pending_choice.is_none() {
+            break;
+        }
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    }
+    (s, creatures)
+}
+
+fn tapped_count(s: &Scenario, creatures: &[PermanentId]) -> usize {
+    creatures.iter().filter(|&&id| tapped(s, id)).count()
+}
+
+#[test]
+fn raiding_schemes_conspire_taps_two_sharing_a_color_and_copies_once() {
+    // Summoning-sick creatures can conspire: it is not a {T} cost.
+    let (mut s, creatures) = conspire_a_bolt(&["Gray Ogre", "Hill Giant"], 1, 1);
+    assert_eq!(tapped_count(&s, &creatures), 2);
+    resolve_everything_keeping_targets(&mut s);
+    assert_eq!(s.game().state.players[1].life, 14);
+}
+
+#[test]
+fn raiding_schemes_conspire_can_be_declined() {
+    let (mut s, creatures) = conspire_a_bolt(&["Gray Ogre", "Hill Giant"], 1, 0);
+    assert_eq!(tapped_count(&s, &creatures), 0);
+    resolve_everything_keeping_targets(&mut s);
+    assert_eq!(s.game().state.players[1].life, 17);
+}
+
+#[test]
+fn raiding_schemes_conspire_needs_two_creatures_sharing_a_color() {
+    for creatures in [&["Gray Ogre", "Savannah Lions"][..], &["Gray Ogre"][..]] {
+        let (mut s, creatures) = conspire_a_bolt(creatures, 1, 0);
+        assert_eq!(tapped_count(&s, &creatures), 0);
+        resolve_everything_keeping_targets(&mut s);
+        assert_eq!(s.game().state.players[1].life, 17);
+    }
+}
+
+/// CR 702.78b: each instance is paid and triggers separately.
+#[test]
+fn raiding_schemes_two_instances_pay_and_copy_separately() {
+    let four = ["Gray Ogre", "Hill Giant", "Gray Ogre", "Hill Giant"];
+    let (mut s, creatures) = conspire_a_bolt(&four, 2, 2);
+    assert_eq!(tapped_count(&s, &creatures), 4);
+    resolve_everything_keeping_targets(&mut s);
+    assert_eq!(s.game().state.players[1].life, 11);
+
+    // Three creatures pay only one of the two.
+    let (mut s, creatures) = conspire_a_bolt(&four[..3], 2, 1);
+    assert_eq!(tapped_count(&s, &creatures), 2);
+    resolve_everything_keeping_targets(&mut s);
+    assert_eq!(s.game().state.players[1].life, 14);
+}
+
+/// A creature that must tap for the spell's mana can't also conspire.
+#[test]
+fn raiding_schemes_conspire_is_not_offered_when_it_would_strand_the_mana() {
+    let mut s = five_color_unfunded_setup(&[
+        "Raiding Schemes",
+        "Giant Growth",
+        "Llanowar Elves",
+        "Giant Spider",
+    ]);
+    s.force_permanent_on_battlefield(0, "Raiding Schemes");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    clear_summoning_sickness(&mut s, elves);
+    s.force_permanent_on_battlefield(0, "Giant Spider");
+    let growth = force_new_card_in_hand(&mut s, 0, "Giant Growth");
+    cast_card(&mut s, growth);
+    assert!(!asked_to_conspire(&s));
+}
+
+/// Keep each copy's targets and drain the stack.
+fn resolve_everything_keeping_targets(s: &mut Scenario) {
+    for _ in 0..24 {
+        if s.game().state.stack_objects.is_empty()
+            && s.game().state.pending_triggers.is_empty()
+            && s.game().state.suspended_decision.is_none()
+        {
+            return;
+        }
+        if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        } else if s.action_space().kind == ActionSpaceKind::Priority {
+            s.pass_priority();
+        } else if has_action(s, |a| matches!(a, Action::Decline { .. })) {
+            choose(s, |a| matches!(a, Action::Decline { .. }));
+        } else {
+            target_opponent(s);
+        }
+    }
+    panic!("stack did not drain: {:?}", s.action_space());
+}
+
+/// A copy of a permanent spell becomes a token as it resolves (CR 608.3f).
+#[test]
+fn raiding_schemes_copy_of_a_permanent_spell_becomes_a_token() {
+    let mut s = five_color_unfunded_setup(&["Raiding Schemes", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Raiding Schemes");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let second = force_new_card_in_hand(&mut s, 0, "Raiding Schemes");
+    s.set_player_mana_pool(0, "RGGGG");
+    cast_card(&mut s, second);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    for _ in 0..4 {
+        if s.game().pending_choice.is_none() {
+            break;
+        }
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    }
+    resolve_everything_keeping_targets(&mut s);
+    let schemes = s.battlefield_permanents_named(0, "Raiding Schemes");
+    let tokens = schemes
+        .iter()
+        .filter(|&&id| {
+            let object = s.game().state.permanents[id].as_ref().unwrap().object;
+            s.game().state[object].kind() == ObjectKind::Token
+        })
+        .count();
+    assert_eq!((schemes.len(), tokens), (3, 1));
 }

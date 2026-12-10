@@ -5732,6 +5732,17 @@
     "text_box": "As an additional cost to cast this spell, you may blight 2. (You may put two -1/-1 counters on a creature you control.)\nChoose one. If this spell's additional cost was paid, choose both instead.\n• Destroy target artifact or enchantment.\n• Destroy target creature with mana value 3 or greater."
   },
   {
+    "key": "ecl.raiding_schemes",
+    "scryfall_id": "0bab5da5-72a7-4340-9b53-492ab14a9f71",
+    "name": "Raiding Schemes",
+    "mana_cost": "{3}{R}{G}",
+    "types": ["Enchantment"],
+    "statics": [
+      {"static": "SpellsHaveConspire", "predicate": {"none_of": [{"card_type": "Creature"}]}}
+    ],
+    "text_box": "Each noncreature spell you cast has conspire. (As you cast a noncreature spell, you may tap two untapped creatures you control that share a color with it. When you do, copy it and you may choose new targets for the copy. A copy of a permanent spell becomes a token.)"
+  },
+  {
     "key": "ecl.reaping_willow",
     "scryfall_id": "97c33cc2-3573-410a-908b-c0392fff524b",
     "name": "Reaping Willow",

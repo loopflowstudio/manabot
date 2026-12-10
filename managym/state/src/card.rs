@@ -3150,6 +3150,13 @@ pub enum StaticAbility {
         predicate: crate::predicate::CardPredicate,
         cost: Box<AlternativeCost>,
     },
+    /// "[Predicate] spells you cast have conspire" (CR 702.78a): as such a
+    /// spell is cast, its controller may tap two untapped creatures they
+    /// control that share a color with it; when they do, it is copied. Each
+    /// instance is paid and triggers separately (CR 702.78b).
+    SpellsHaveConspire {
+        predicate: crate::predicate::CardPredicate,
+    },
 }
 
 /// A state-based action a static ability can exempt permanents from.

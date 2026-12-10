@@ -495,6 +495,9 @@ pub struct CastChoices {
     /// the same boundary as X.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub replicate: u8,
+    /// How many instances of conspire are paid (CR 702.78a).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub conspire: u8,
     /// The selected additional-cost branch, if the spell offered a choice.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub additional_cost: Option<usize>,
@@ -546,6 +549,9 @@ pub enum CastChoiceStep {
     Alternative(usize),
     /// The spell's optional additional cost, once alternatives are settled.
     Additional,
+    /// One more instance of conspire (CR 702.78b), asked after the other
+    /// costs until declined or none is payable.
+    Conspire,
 }
 
 impl CastChoiceStep {

@@ -4601,9 +4601,7 @@ impl Game {
             .iter()
             .filter_map(|paid| match paid.how {
                 How::Sacrificed | How::Returned => Some((paid.object, false, true)),
-                How::Tapped if matches!(paid.toward, Toward::Printed | Toward::Station) => {
-                    Some((paid.object, true, false))
-                }
+                How::Tapped if paid.toward.is_counted_tap() => Some((paid.object, true, false)),
                 _ => None,
             });
         for (object, tap, leaves) in chosen.chain(grantors) {
@@ -6028,9 +6026,7 @@ impl Game {
             .receipt
             .contributions()
             .iter()
-            .filter(|paid| {
-                paid.how == How::Tapped && matches!(paid.toward, Toward::Printed | Toward::Station)
-            })
+            .filter(|paid| paid.how == How::Tapped && paid.toward.is_counted_tap())
             .map(|paid| paid.object);
         let held = source
             .into_iter()

@@ -3142,9 +3142,7 @@ impl Game {
             .receipt
             .contributions()
             .iter()
-            .filter(|paid| {
-                paid.how == How::Tapped && matches!(paid.toward, Toward::Printed | Toward::Station)
-            })
+            .filter(|paid| paid.how == How::Tapped && paid.toward.is_counted_tap())
             .map(|paid| {
                 self.state
                     .permanent_of(paid.object)

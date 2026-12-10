@@ -2138,6 +2138,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "fdn",
             "hare_apparent_can_exceed_the_constructed_copy_limit",
         ),
+        StaticAbility::SpellsHaveConspire { .. } => witnessed(
+            "StaticAbility::SpellsHaveConspire",
+            Seen::Actions("conspire is offered as the spell is cast"),
+            "Raiding Schemes",
+            "ecl",
+            "raiding_schemes_conspire_taps_two_sharing_a_color_and_copies_once",
+        ),
         StaticAbility::Continuous(_) => witnessed(
             "StaticAbility::Continuous",
             Seen::Permanent(permanent::POWER),

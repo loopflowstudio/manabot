@@ -453,13 +453,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
     witnesses!(out, StateBasedAction; ZeroLoyalty, LegendRule);
     witnesses!(out, CastAlternative; Free, Permission, Warp, Cleave, Cost(0));
-    witnesses!(out, CastChoiceStep; Alternative(0), Additional);
+    witnesses!(out, CastChoiceStep; Alternative(0), Additional, Conspire);
     witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, Cleaved);
     witnesses!(out, ZoneType; Library, Hand, Battlefield, Graveyard, Stack, Exile, Command);
     witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld, Blighted, Exerted);
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
-        Forage, Saddle, Station, GraveyardExile, Teamwork, LinkedExile,
+        Forage, Saddle, Station, GraveyardExile, Teamwork, LinkedExile, Conspire,
     );
     witnesses!(out, Bending; Water, Earth, Fire, Air);
     witnesses!(out, TurnCount;
@@ -860,6 +860,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             alternative: Some(CastAlternative::Cost(1)),
             x: 1,
             replicate: 1,
+            conspire: 1,
             additional_cost: Some(0),
             tiered_mode: Some(0),
             hybrid: Some(hybrid),

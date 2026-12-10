@@ -110,6 +110,16 @@ pub enum Toward {
     /// A card exiled to pay the cost of a spell whose permanent is linked to it
     /// (CR 607.2a): "behold a Kithkin and exile it".
     LinkedExile,
+    /// A creature tapped to conspire (CR 702.78a).
+    Conspire,
+}
+
+impl Toward {
+    /// A tap chosen as one of a counted set and made as the payment
+    /// completes.
+    pub fn is_counted_tap(self) -> bool {
+        matches!(self, Self::Printed | Self::Station | Self::Conspire)
+    }
 }
 
 /// An object that paid part of a cost instead of, or beside, mana. `object`

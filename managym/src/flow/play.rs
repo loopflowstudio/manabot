@@ -85,6 +85,8 @@ enum SettledChoice {
 pub(crate) enum CastCostPrompt<'a> {
     Alternative(&'a AlternativeCost),
     Additional(&'a AdditionalCost),
+    /// One more instance of conspire (CR 702.78a).
+    Conspire,
 }
 
 /// The parts of one offered cast that an unlimited permission can change.
@@ -160,6 +162,7 @@ impl SpellTargeting {
         }
         spell.x = self.cast.x;
         spell.replicate = self.cast.replicate;
+        spell.conspire = self.cast.conspire;
         spell.kicked = self.cast.kicked;
         spell.chosen_modes = self.chosen_modes;
         spell.targets = self.targets.chosen;
@@ -1016,12 +1019,16 @@ impl Game {
             .then(crate::state::ability::PaymentCost::bargain)
             .into_iter()
             .flat_map(|cost| CostComponent::resolving_toward(&cost, Toward::Bargain));
+        let conspire = (cast.conspire > 0).then(|| {
+            CostComponent::Tap(Self::conspire_taps(spell, cast.conspire), Toward::Conspire)
+        });
         let components: Vec<_> = self
             .cast_nonmana(object, cast)
             .into_iter()
             .flat_map(|cost| CostComponent::resolving_toward(&cost, Toward::Alternative))
             .chain(costs.flat_map(|cost| CostComponent::for_cast(cost, cast.x)))
             .chain(bargain)
+            .chain(conspire)
             .collect();
         if components.is_empty() {
             Vec::new()
@@ -1033,6 +1040,65 @@ impl Game {
         } else {
             vec![components]
         }
+    }
+
+    /// Two creatures sharing a color with `spell` for each of `instances`
+    /// paid instances of conspire (CR 702.78a).
+    fn conspire_taps(spell: &PrintedCharacteristics, instances: u8) -> crate::state::card::TapCost {
+        let colors = spell.color_bits();
+        crate::state::card::TapCost {
+            predicate: CardPredicate {
+                colors_any: Color::COLORS
+                    .into_iter()
+                    .filter(|color| colors & color.bit() != 0)
+                    .collect(),
+                ..CardPredicate::creature()
+            },
+            count: 2 * usize::from(instances),
+            another: false,
+        }
+    }
+
+    /// The instances of conspire the spell has (CR 702.78b). A colorless
+    /// spell shares a color with nothing (CR 105.2c).
+    fn conspire_instances(&self, object: ObjectId, cast: CastChoices) -> u8 {
+        if !self.with_layer_board(|board| board.static_kinds.spells_have_conspire)
+            || cast.spell(&self.state[object]).color_bits() == 0
+        {
+            return 0;
+        }
+        let mut instances = 0u8;
+        self.for_each_functioning_static(Some(self.caster_of(object, cast)), |source, ability| {
+            if let StaticAbility::SpellsHaveConspire { predicate } = ability {
+                if cast.matches_spell(self, object, predicate, Asker::Source(source.object)) {
+                    instances = instances.saturating_add(1);
+                }
+            }
+        });
+        instances
+    }
+
+    /// Offer one more conspire payment, if the spell has an unpaid instance
+    /// that can be paid.
+    fn settle_conspire(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> SettledChoice {
+        if cast.conspire < self.conspire_instances(object, cast) {
+            let paid = CastChoices {
+                conspire: cast.conspire + 1,
+                ..cast
+            };
+            if self.payable_cast_branch(player, object, paid).is_some() {
+                return SettledChoice::Ask {
+                    cast,
+                    step: CastChoiceStep::Conspire,
+                };
+            }
+        }
+        SettledChoice::Fixed(cast)
     }
 
     pub(crate) fn spell_extra_costs(
@@ -1670,6 +1736,16 @@ impl Game {
             }),
             _ => None,
         });
+        // A creature tapped to conspire can't also tap for the mana.
+        let taps = extra.iter().find_map(|component| match component {
+            CostComponent::Tap(cost, Toward::Conspire) => Some((
+                self.sacrifice_candidates(player, &cost.predicate, Asker::Source(object))
+                    .filter(|&id| !self.live_permanent(id).tapped)
+                    .collect::<Vec<_>>(),
+                cost.count,
+            )),
+            _ => None,
+        });
         // CR 601.2g-h: mana abilities are activated before any cost is paid,
         // so they read the graveyard as it is. The costs are then paid in any
         // order, so each card a discard or sacrifice puts into the graveyard
@@ -1692,6 +1768,8 @@ impl Game {
                     (!game.graveyard_holds(player, &cost)).then_some(cost)
                 }),
                 tapped_return.clone(),
+                taps.as_ref()
+                    .map(|(candidates, count)| (candidates.as_slice(), *count)),
             )
         };
         let discards = extra
@@ -2007,20 +2085,21 @@ impl Game {
                 }
             }
             CastChoiceStep::Additional => cast,
+            CastChoiceStep::Conspire => return self.settle_conspire(player, object, cast),
         };
         let Some(option) = self.tail_cast_cost(player, object, cast) else {
-            return SettledChoice::Fixed(cast);
+            return self.settle_conspire(player, object, cast);
         };
         let paid = cast.answer_additional(option, true);
         if self.payable_cast_branch(player, object, paid).is_none() {
-            SettledChoice::Fixed(cast)
+            self.settle_conspire(player, object, cast)
         } else if self.payable_cast_branch(player, object, cast).is_some() {
             SettledChoice::Ask {
                 cast,
                 step: CastChoiceStep::Additional,
             }
         } else {
-            SettledChoice::Fixed(paid)
+            self.settle_conspire(player, object, paid)
         }
     }
 
@@ -2165,6 +2244,7 @@ impl Game {
                 self.tail_cast_cost(self.caster_of(object, cast), object, cast)
                     .map(CastCostPrompt::Additional),
             ),
+            CastChoiceStep::Conspire => describe(Some(CastCostPrompt::Conspire)),
         }
     }
 
@@ -2454,7 +2534,18 @@ impl Game {
                     .map(|cost| cast.answer_additional(cost, pay))
                     .ok_or_else(|| AgentError("no optional cost to choose".into()))?;
                 self.pending_choice = None;
-                self.begin_mode_selection(player, object, answered)
+                self.begin_cast_cost_choice(player, object, answered, CastChoiceStep::Conspire)
+            }
+            CastChoiceStep::Conspire => {
+                self.pending_choice = None;
+                if !pay {
+                    return self.begin_mode_selection(player, object, cast);
+                }
+                let paid = CastChoices {
+                    conspire: cast.conspire + 1,
+                    ..cast
+                };
+                self.begin_cast_cost_choice(player, object, paid, CastChoiceStep::Conspire)
             }
         }
     }
