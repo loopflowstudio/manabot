@@ -109,10 +109,10 @@ The opponent's hand and both library orders are absent, not masked later.
   current decision holder (`DecisionHolder`), public pending programs
   (stack-entry answers, delayed triggers, and scheduled turns/phases), and
   legal `ActionOption` offers, without allocating v11 continuation frames or
-  history buffers. The built-in heuristic, Academy's decision context and
-  surface projection, and live LLM decision text read it; `Observation` wraps
-  that same board and offers with v11 continuation and history buffers for
-  `0.3.x` policy-input and API compatibility. An out-of-bounds viewer fails
+  history buffers. The built-in heuristic and Academy's decision context and
+  surface projection read it; `Observation` wraps that same board and offers
+  with v11 continuation and history buffers for `0.3.x` policy inputs, LLM
+  decision text and published APIs. An out-of-bounds viewer fails
   closed with an error, a non-acting viewer sees public board state with
   `DecisionHolder::Waiting`, empty offers, and no private continuation details,
   and a terminal game sees `DecisionHolder::GameOver` with empty offers.

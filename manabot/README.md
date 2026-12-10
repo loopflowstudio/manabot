@@ -1532,45 +1532,15 @@ cache; `head_to_head` persists and resumes results through local Etude
 
 ### Native decision text
 
-```python
-import managym
-from manabot.semantic.text_observation import (
-    capture_text_decision_view,
-    submit_response,
-)
-
-env = managym.Env(seed=42)
-env.reset([
-    managym.PlayerConfig("Alice", {"Mountain": 20, "Gray Ogre": 20}),
-    managym.PlayerConfig("Bob", {"Forest": 20, "Llanowar Elves": 20}),
-])
-decision = capture_text_decision_view(env, history_capacity=32)
-transition = submit_response(env, decision, decision.actions[0].reference)
-print(
-    decision.actions[0].reference,
-    transition.receipt.after_revision > transition.receipt.before_revision,
-)
-# A0 True
-```
-
-`semantic.text_observation.capture_text_decision_view(env, history_capacity=32)`
+`semantic.text_observation.capture_text_decision(env, history_capacity=32)`
 produces deterministic English and exact legal A references from one native
-`DecisionView` capture (capture version 8, carrying typed `holder` and
-`pending` programs without v11 `ContinuationFrame` codes).
-`submit_response(env, decision, "A0")` parses an exact reference and
+capture. `submit_response(env, decision, "A0")` parses an exact reference and
 atomically checks origin, reset generation and current captured facts before
-executing the ordinary Command (`execute_captured_command_json` re-derives the
-capture at its recorded version). A cloned Env needs its own capture. Retained
-JSON can be rendered with `render_decision` — which dispatches on
-`capture_version` across native v8 captures and retained legacy v3–v7 captures
-with matching prompt semantics — but cannot authorize submission. Live LLM
-callers (`manabot.sim.qwen_provider`, `manabot.verify.llm_game`, and
-`managym.policy`'s LLM text path) capture and render through `DecisionView`;
-`capture_text_decision(env, history_capacity=32)` remains available on `0.3.x`
-for v7 compatibility. Capture/text v4 and later label each ordered target's
-retained "Legal when resolution began" fact; historical v3 captures retain
-unknown eligibility. The policy input uses the same native fact, separately
-from current object presence.
+executing the ordinary Command. A cloned Env needs its own capture. Retained
+JSON can be rendered with `render_decision` but cannot authorize submission.
+Capture/text v4 labels each ordered target’s retained “Legal when resolution
+began” fact; historical v3 captures retain unknown eligibility. The policy input
+uses the same native fact, separately from current object presence.
 
 Run the local response-stub proof with
 `uv run python -m manabot.verify.text_observation --out .runs/text-observation`.
