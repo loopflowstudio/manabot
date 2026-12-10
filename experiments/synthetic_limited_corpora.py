@@ -244,7 +244,7 @@ def report() -> Report:
             "each, 3,600 train / 400 held-out) with local sequential CPU native-v4 smoke games."
         ),
         tier="experiment",
-        verdict="open",
+        verdict="kept",
         tags=(
             "limited",
             "deck-synthesis",

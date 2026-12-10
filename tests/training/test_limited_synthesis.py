@@ -37,7 +37,7 @@ def test_population_registry_covers_all_nine_sets_and_unique_seeds() -> None:
     assert set(CORPORA) == set(ALL_POPULATIONS)
     assert set(DEAL_SEEDS) == set(ALL_POPULATIONS)
     assert len(set(DEAL_SEEDS.values())) == len(ALL_POPULATIONS)
-    for pop in REAL_POPULATIONS:
+    for pop in ALL_POPULATIONS:
         spec = corpus_input(pop)
         assert len(spec.sha256) == 64
         assert spec.size_bytes > 0

@@ -3522,6 +3522,10 @@
    "sha256": "2ec3cc1f91f7baeed7e6a645c7cf89c2ee1c02ba76af587dca7cf9375fd1845f",
    "bytes": 46732
   },
+  "experiments/data/fin/pools-v1/corpus.json": {
+   "sha256": "d222c102cecd2ce88d9f77a3069a9f543f539f19ac413135ae53a503941ed784",
+   "bytes": 8549699
+  },
   "experiments/data/fra/corpus-v1/corpus.json": {
    "sha256": "34337304f2c9adc709a38c6c0010ca0d89269c250fe13bb8b2c7059603c4761c",
    "bytes": 71283420
@@ -3573,6 +3577,10 @@
   "experiments/data/haiku-mtg183-20261027/source-files.json": {
    "sha256": "0dee1f0947a520b52f2bb4e9d0617218e04705dd0ec434a4bf2681ac2ee21bcb",
    "bytes": 27797
+  },
+  "experiments/data/hob/pools-v1/corpus.json": {
+   "sha256": "35a0a91cd8e09409332dffe7c6fac391eb647f03e8bf06f5b16799e6acfa89ff",
+   "bytes": 8636876
   },
   "experiments/data/inference-policy-gpu/0e85d66534f3/game-attempts.json": {
    "sha256": "a1df0fa36fd7cfdb62a3d00ed3da612793b053441ddb30b9c4b165c0bae19e74",
@@ -14213,6 +14221,10 @@
   "experiments/data/mps_retest/updates.jsonl": {
    "sha256": "c414b0d150e5291c28fe1637d38b54d91ea9f8201ec266198983cffda5e59d25",
    "bytes": 121315
+  },
+  "experiments/data/msh/pools-v1/corpus.json": {
+   "sha256": "31ea429090ca9db4eb98c733f3975dfaa3b8fecf80bae58ea625a09628d4fe0f",
+   "bytes": 9475746
   },
   "experiments/data/mtg174/admission-native-legality-v1/attempted-elemental-eval.py": {
    "sha256": "d44659a290522d02d467b95c50da385467e622e7674bb26bd5e6458e7c7ad2af",
@@ -78142,6 +78154,10 @@
    "sha256": "7f6817b3ec4cc8827b2613b52239fd10135f7570250926a56716d45f4048bfb3",
    "bytes": 6452
   },
+  "experiments/data/spm/pools-v1/corpus.json": {
+   "sha256": "58ee36801606e42c458efe004aadfa89204495c18874cc21366060f3d53acc5e",
+   "bytes": 9145178
+  },
   "experiments/data/state-representation-5da5f4/allocation.json": {
    "sha256": "b4e386ed185f149b27cfe013452cdd1863c08bcf368939863e9d113bbfa807c4",
    "bytes": 1107
@@ -114241,6 +114257,10 @@
   "experiments/data/tla_learning_utilization/training_summary.json": {
    "sha256": "aa3dd13c23b06a07139a9ccbe21d6abd6b58c45b210dc060c2afed8ace9fd8d6",
    "bytes": 185183
+  },
+  "experiments/data/tmt/pools-v1/corpus.json": {
+   "sha256": "a75b111e84e1a603c70c1fdf1ef1ac51fc72f9a0428f3d5d3b1c57be7f11ab29",
+   "bytes": 8608507
   },
   "experiments/data/token_stream/fill-tla-e1.json": {
    "sha256": "3c7dcf52a81e54e459f1712119fe6dd9f62a7cb72e871539de6e79e15606ec1a",
