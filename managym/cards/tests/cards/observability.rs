@@ -2266,6 +2266,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         StaticAbility::CastOnlyIf(_) => witnessed(
             "StaticAbility::CastOnlyIf", Seen::Actions("threshold opens the cast"), "Proft, Sinister Mastermind", "fra", "proft_needs_threshold_to_cast_but_not_to_activate",
         ),
+        StaticAbility::SpellsHaveCasualty { .. } => witnessed(
+            "StaticAbility::SpellsHaveCasualty",
+            Seen::Actions("the casualty choice, its labelled sacrifice and the copy trigger on the stack"),
+            "Silverquill, the Disputant",
+            "sos",
+            "silverquill_granted_spell_casualty_copies_only_when_paid",
+        ),
         StaticAbility::SpellsHaveAssist { .. } => witnessed(
             "StaticAbility::SpellsHaveAssist",
             Seen::Actions("a spell castable only with the granted help is offered; then its taps or exiles, each a receipt reference"),
@@ -2527,6 +2534,10 @@ fn static_witnesses() -> Vec<StaticAbility> {
             unless: None,
         }),
         StaticAbility::UntapsDuringOtherUntapSteps,
+        StaticAbility::SpellsHaveCasualty {
+            predicate: CardPredicate::default(),
+            power: 1,
+        },
         StaticAbility::SpellsHaveAssist {
             predicate: CardPredicate::default(),
             assist: ManaPaymentAssist::Delve,

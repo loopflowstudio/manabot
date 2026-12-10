@@ -502,7 +502,7 @@ catalog and Oracle text checks.
 
 `Env.state_digest()`, `GameSnapshot.state_digest`, and
 `VectorEnv.state_digests()` all emit canonical match state hashes
-(`MATCH_STATE_HASH_VERSION = 56`), which serialize stable card keys and bind
+(`MATCH_STATE_HASH_VERSION = 57`), which serialize stable card keys and bind
 only the definitions referenced by the state (including runtime-created
 tokens). Adding unrelated cards leaves unaffected state digests, digest-bearing
 recordings, new Academy played games, Academy fixtures, conformance receipts,

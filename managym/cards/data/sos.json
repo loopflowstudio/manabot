@@ -4284,6 +4284,26 @@
     "text_box": "Choose one —\n• Put two +1/+1 counters on target creature.\n• Exile target creature with power 2 or less.\n• Each opponent loses 3 life and you gain 3 life."
   },
   {
+    "key": "sos.silverquill_the_disputant",
+    "scryfall_id": "1742c9cd-5ba0-4335-9999-acc7f9d4f73c",
+    "name": "Silverquill, the Disputant",
+    "mana_cost": "{2}{W}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elder", "Dragon"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying", "vigilance"],
+    "statics": [
+      {
+        "static": "SpellsHaveCasualty",
+        "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+        "power": 1
+      }
+    ],
+    "text_box": "Flying, vigilance\nEach instant and sorcery spell you cast has casualty 1. (As you cast that spell, you may sacrifice a creature with power 1 or greater. When you do, copy the spell and you may choose new targets for the copy.)"
+  },
+  {
     "key": "sos.skycoach_conductor",
     "scryfall_id": "4ecbca71-9a1d-44c5-b709-d6f565941d5e",
     "name": "Skycoach Conductor",

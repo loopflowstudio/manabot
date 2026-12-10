@@ -12,7 +12,7 @@ use crate::{
     flow::{
         combat::AttackTarget,
         event::{BlockerStatus, CombatPlayerHit, DamageTarget, EventKind, GameEvent},
-        functioning_abilities::trigger_functions_in_hand,
+        functioning_abilities::{trigger_functions_in_hand, StaticSource},
         game::{Game, GameState},
         statics::Asker,
         targeting::TargetStep,
@@ -2887,6 +2887,17 @@ impl Game {
             trigger.x = i32::from(cast_x);
             self.state.pending_triggers_mut().push(trigger);
         }
+        // CR 702.153a: a paid casualty copies the spell while the static that
+        // gave it casualty still functions.
+        for grant in self.paid_casualty_grants(object, caster) {
+            let copy = InlineTrigger::new(
+                TriggerEvent::Condition(TriggerCondition::YouCastThis),
+                vec![Effect::CopyTriggeringObject],
+            );
+            let context = Some(Target::StackSpell(object));
+            self.enqueue_inline_trigger(source, caster, copy, context)
+                .acquired = Some(grant);
+        }
         for (grant, inline) in granted {
             let context = inline
                 .rule()
@@ -2924,6 +2935,34 @@ impl Game {
         }
     }
 
+    /// The grants of casualty `spell` was cast having paid and still has.
+    fn paid_casualty_grants(&self, spell: ObjectId, caster: PlayerId) -> Vec<GrantKey> {
+        let Some(paid) = self
+            .spell_on_stack(spell)
+            .map(|spell| &spell.casualty)
+            .filter(|paid| !paid.is_empty())
+        else {
+            return Vec::new();
+        };
+        let mut grants = Vec::new();
+        self.for_each_functioning_static(Some(caster), |source, ability| {
+            if matches!(ability, StaticAbility::SpellsHaveCasualty { .. })
+                && paid.contains(&source.object)
+            {
+                grants.push(self.static_grant_key(source));
+            }
+        });
+        grants
+    }
+
+    fn static_grant_key(&self, source: StaticSource) -> GrantKey {
+        let timestamp = source
+            .permanent
+            .and_then(|id| self.state.permanents[id].as_ref())
+            .map_or(PublicId(0), |permanent| permanent.timestamp);
+        GrantKey::new(source.permanent, timestamp, Some(source.index))
+    }
+
     /// "When you cast this spell" abilities that statics give the spell on
     /// the stack (CR 604.1, 113.6): one per granting instance, so two
     /// grants of cascade each trigger (CR 702.85c).
@@ -2957,17 +2996,10 @@ impl Game {
             {
                 return;
             }
-            let timestamp = source
-                .permanent
-                .and_then(|id| self.state.permanents[id].as_ref())
-                .map_or(PublicId(0), |permanent| permanent.timestamp);
             let mut inline =
                 InlineTrigger::new(TriggerEvent::Condition(condition.clone()), program.clone());
             inline.body.intervening_if = intervening_if.clone();
-            granted.push((
-                GrantKey::new(source.permanent, timestamp, Some(source.index)),
-                inline,
-            ));
+            granted.push((self.static_grant_key(source), inline));
         });
         granted
     }

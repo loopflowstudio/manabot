@@ -195,6 +195,7 @@ impl BoardArithmeticProfile {
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
             | SpellsHaveAssist { .. }
+            | SpellsHaveCasualty { .. }
             | SpellsHaveAlternative { .. } => return None,
         }
         profile.reads_keywords |= reads.reads_keywords();

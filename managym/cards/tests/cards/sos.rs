@@ -8795,3 +8795,272 @@ fn quandrix_cast_has_only_its_printed_cascade() {
         1
     );
 }
+
+const SILVERQUILL: &str = "Silverquill, the Disputant";
+
+fn pay_cost(s: &mut Scenario, pay: bool) {
+    use crate::support::play::choose;
+    choose(s, |action| match action {
+        Action::PayCost { .. } => pay,
+        Action::Decline { .. } => !pay,
+        _ => false,
+    });
+}
+
+/// The creature `name` offers to sacrifice for casualty.
+fn casualty_victim(s: &mut Scenario, name: &str) {
+    use crate::support::{inspect::card_of, play::select_card};
+    let victim = s.battlefield_permanents_named(0, name)[0];
+    let object = card_of(s, victim);
+    select_card(s, object);
+}
+
+#[test]
+fn silverquill_granted_spell_casualty_copies_only_when_paid() {
+    use crate::support::play::{cast_owned, resolve_top, settle};
+    for pay in [true, false] {
+        let mut s =
+            granted_spell_setup(&["Silverquill, the Disputant", "Lightning Bolt", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Silverquill, the Disputant");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "R");
+        cast_owned(&mut s, "Lightning Bolt");
+        pay_cost(&mut s, pay);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        if pay {
+            casualty_victim(&mut s, "Gray Ogre");
+            assert_eq!(triggers_on_stack(&s), 1);
+            assert_granted_trigger_observed(&s, "Silverquill, the Disputant");
+            // The copy is made above the original, with a new target
+            // offered; it resolves first and was never cast.
+            resolve_top(&mut s);
+            assert!(s.choose_target(Target::Player(PlayerId(0))));
+            resolve_top(&mut s);
+            assert_eq!((s.life(0), s.life(1)), (97, 100));
+            assert_eq!(s.game().state.turn.casts.this_turn[0].len(), 1);
+        }
+        settle(&mut s);
+        assert_eq!(s.life(1), 97);
+        assert_eq!(s.life(0), if pay { 97 } else { 100 });
+        assert_eq!(s.game().state.permanents[ogre].is_none(), pay);
+    }
+}
+
+#[test]
+fn silverquill_sacrificed_to_its_own_casualty_makes_no_copy() {
+    use crate::support::play::{cast_owned, settle};
+    let mut s = granted_spell_setup(&[SILVERQUILL, "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, SILVERQUILL);
+    s.set_player_mana_pool(0, "R");
+    cast_owned(&mut s, "Lightning Bolt");
+    pay_cost(&mut s, true);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    casualty_victim(&mut s, SILVERQUILL);
+    assert_eq!(triggers_on_stack(&s), 0);
+    settle(&mut s);
+    assert_eq!(s.life(1), 97);
+}
+
+#[test]
+fn silverquill_granted_spell_casualty_needs_a_creature_with_power_of_its_own() {
+    use crate::support::{
+        game::until_end_of_turn,
+        play::{cast_owned, settle},
+    };
+    use managym::state::effect::Modification;
+    for (caster_controls_silverquill, power) in [(false, 0), (true, -4)] {
+        let mut s = granted_spell_setup(&[SILVERQUILL, "Lightning Bolt"]);
+        let controller = usize::from(!caster_controls_silverquill);
+        let silverquill = s.force_permanent_on_battlefield(controller, SILVERQUILL);
+        let shrink = Modification::ModifyPt {
+            power,
+            toughness: 0,
+        };
+        until_end_of_turn(&mut s, silverquill, shrink);
+        s.set_player_mana_pool(0, "R");
+        cast_owned(&mut s, "Lightning Bolt");
+        assert!(
+            s.choose_target(Target::Player(PlayerId(1))),
+            "no casualty ask"
+        );
+        settle(&mut s);
+        assert_eq!(s.life(1), 97);
+    }
+}
+
+#[test]
+fn silverquill_casualty_does_not_kick_the_spell() {
+    use crate::support::play::{cast_owned, settle};
+    let mut s = granted_spell_setup(&[SILVERQUILL, "Burst Lightning", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, SILVERQUILL);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "RRRRR");
+    cast_owned(&mut s, "Burst Lightning");
+    pay_cost(&mut s, false);
+    pay_cost(&mut s, true);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    casualty_victim(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert_eq!(s.life(1), 100 - 2 * 2);
+}
+
+#[test]
+fn silverquill_casualty_is_paid_beside_a_printed_sacrifice() {
+    use crate::support::play::{cast_owned, settle};
+    let mut s = granted_spell_setup(&[SILVERQUILL, "Fling", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, SILVERQUILL);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.set_player_mana_pool(0, "RR");
+    cast_owned(&mut s, "Fling");
+    pay_cost(&mut s, true);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    casualty_victim(&mut s, "Gray Ogre");
+    casualty_victim(&mut s, "Hill Giant");
+    settle(&mut s);
+    // The copy flings what the original flung, not the casualty creature.
+    assert_eq!(s.life(1), 100 - 2 * 2);
+}
+
+#[test]
+fn silverquill_casualty_is_withheld_when_one_creature_must_pay_two_costs() {
+    use crate::support::play::{cast_owned, settle};
+    let mut s = granted_spell_setup(&[SILVERQUILL, "Fling"]);
+    s.force_permanent_on_battlefield(0, SILVERQUILL);
+    s.set_player_mana_pool(0, "RR");
+    cast_owned(&mut s, "Fling");
+    assert!(
+        s.choose_target(Target::Player(PlayerId(1))),
+        "no casualty ask"
+    );
+    settle(&mut s);
+    assert_eq!(s.life(1), 96);
+}
+
+#[test]
+fn two_silverquill_granted_spell_casualties_are_paid_and_copy_separately() {
+    use crate::support::play::{cast_owned, settle};
+    let mut s = granted_spell_setup(&[
+        SILVERQUILL,
+        "Lightning Bolt",
+        "Sakashima of a Thousand Faces",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Sakashima of a Thousand Faces");
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, SILVERQUILL);
+    }
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+    }
+    s.set_player_mana_pool(0, "R");
+    cast_owned(&mut s, "Lightning Bolt");
+    pay_cost(&mut s, true);
+    pay_cost(&mut s, true);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    // Sacrifices happen together once both are chosen.
+    for ogre in s.battlefield_permanents_named(0, "Gray Ogre") {
+        let object = crate::support::inspect::card_of(&s, ogre);
+        crate::support::play::select_card(&mut s, object);
+    }
+    // Two triggers; their order is the caster's.
+    settle(&mut s);
+    assert_eq!(s.life(1), 100 - 3 * 3);
+}
+
+#[test]
+fn silverquill_granted_spell_casualty_applies_to_a_free_cascade_cast() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_library_top},
+        inspect::offered_cards,
+        play::{cast_card, resolve_top, select_card, settle},
+    };
+    let mut s = granted_spell_setup(&[
+        SILVERQUILL,
+        "Quandrix, the Proof",
+        "Divination",
+        "Lightning Bolt",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Quandrix, the Proof");
+    s.force_permanent_on_battlefield(0, SILVERQUILL);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    pin_library_top(&mut s, 0, &["Lightning Bolt"]);
+    let divination = force_new_card_in_hand(&mut s, 0, "Divination");
+    s.set_player_mana_pool(0, "UUU");
+    cast_card(&mut s, divination);
+    pay_cost(&mut s, false);
+    resolve_top(&mut s);
+    let bolt = offered_cards(&s)[0];
+    select_card(&mut s, bolt);
+    pay_cost(&mut s, true);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    casualty_victim(&mut s, "Gray Ogre");
+    assert!(s.game().state.permanents[ogre].is_none());
+    settle(&mut s);
+    assert_eq!(s.life(1), 100 - 2 * 3);
+}
+
+#[test]
+fn prismari_granted_spell_storm_copies_outlive_their_countered_original() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, resolve_top, settle},
+    };
+    let mut s = granted_spell_setup(&[
+        "Prismari, the Inspiration",
+        "Lightning Bolt",
+        "Counterspell",
+    ]);
+    s.force_permanent_on_battlefield(0, "Prismari, the Inspiration");
+    cast_bolt(&mut s, 1);
+    settle(&mut s);
+    let bolt = cast_bolt(&mut s, 0);
+    resolve_top(&mut s);
+    settle_new_targets(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2, "original and copy");
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.set_player_mana_pool(1, "UU");
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    // The copy is not a card; the original is the lower spell.
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    settle(&mut s);
+    assert_eq!(s.life(1), 97, "only the copy dealt damage");
+
+    // The countered spell still counts: bolt, bolt and Counterspell precede.
+    let before = s.life(1);
+    cast_bolt(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(before - s.life(1), 3 * 4);
+}
+
+/// Keep each new copy's target.
+fn settle_new_targets(s: &mut Scenario) {
+    use crate::support::play::choose;
+    use managym::agent::action::ActionSpaceKind;
+    while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        choose(s, |action| matches!(action, Action::Decline { .. }));
+    }
+}
+
+#[test]
+fn quandrix_granted_spell_cascade_never_casts_a_face_that_costs_as_much() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_library_top},
+        inspect::offered_cards,
+        play::{cast_card, resolve_top},
+    };
+    let mut s = granted_spell_setup(&["Quandrix, the Proof", "Divination", "Giant Killer"]);
+    s.force_permanent_on_battlefield(0, "Quandrix, the Proof");
+    pin_library_top(&mut s, 0, &["Giant Killer"]);
+    let divination = force_new_card_in_hand(&mut s, 0, "Divination");
+    s.set_player_mana_pool(0, "UUU");
+    cast_card(&mut s, divination);
+    resolve_top(&mut s);
+    // Chop Down costs three, as much as Divination; only the creature is cast.
+    let casts = (s.action_space().actions.iter())
+        .filter(|action| !matches!(action, Action::Decline { .. }))
+        .count();
+    assert_eq!((offered_cards(&s).len(), casts), (1, 1));
+}

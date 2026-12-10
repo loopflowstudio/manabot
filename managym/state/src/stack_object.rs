@@ -40,6 +40,10 @@ pub struct SpellOnStack {
     /// How many times the replicate cost was paid (CR 702.56a).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub replicate: u8,
+    /// The sources of each casualty instance paid as this was cast (CR
+    /// 702.153a). A source that has left no longer grants the copy.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub casualty: Vec<crate::game_object::ObjectId>,
     #[serde(flatten, serialize_with = "serialize_spell_modes")]
     pub chosen_modes: Vec<usize>,
     /// The mana actually spent to cast it (CR 601.2h), for "mana spent to

@@ -563,6 +563,7 @@ pub(super) struct StaticKinds {
     pub(super) spell_trigger_grant: bool,
     pub(super) spells_have_assist: bool,
     pub(super) spells_have_alternative: bool,
+    pub(super) spells_have_casualty: bool,
     /// Makes triggered abilities trigger an additional time (CR 603.2d).
     pub(super) trigger_doubler: bool,
 }
@@ -578,6 +579,7 @@ impl StaticKinds {
             StaticAbility::AttackTax { .. } => self.attack_tax = true,
             StaticAbility::SuppressEntersTriggers(_) => self.entry_trigger_suppression = true,
             StaticAbility::SpellsHaveAssist { .. } => self.spells_have_assist = true,
+            StaticAbility::SpellsHaveCasualty { .. } => self.spells_have_casualty = true,
             StaticAbility::SpellsHaveAlternative { .. } => self.spells_have_alternative = true,
             StaticAbility::TriggersAdditionalTime(_) => self.trigger_doubler = true,
             StaticAbility::KeywordGrant(grant)

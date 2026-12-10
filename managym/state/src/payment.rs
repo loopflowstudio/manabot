@@ -110,6 +110,8 @@ pub enum Toward {
     /// A card exiled to pay the cost of a spell whose permanent is linked to it
     /// (CR 607.2a): "behold a Kithkin and exile it".
     LinkedExile,
+    /// The creature sacrificed to casualty (CR 702.153a).
+    Casualty,
 }
 
 /// An object that paid part of a cost instead of, or beside, mana. `object`
@@ -309,6 +311,16 @@ impl PaymentReceipt {
         self.contributions()
             .iter()
             .filter(move |paid| paid.how == how)
+            .map(|paid| paid.object)
+    }
+
+    /// What the spell's or ability's own text means by "the sacrificed
+    /// creature": its costs' objects, never the casualty creature, which
+    /// belongs to the casualty ability alone (CR 702.153a).
+    pub fn referred_as(&self, how: How) -> impl Iterator<Item = ObjectId> + '_ {
+        self.contributions()
+            .iter()
+            .filter(move |paid| paid.how == how && paid.toward != Toward::Casualty)
             .map(|paid| paid.object)
     }
 

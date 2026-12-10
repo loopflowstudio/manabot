@@ -3017,6 +3017,13 @@ pub enum StaticAbility {
     UntapsDuringOtherUntapSteps,
     /// "[Predicate] spells you cast have [convoke, improvise or delve]": the
     /// spell is paid as though it printed `assist`.
+    /// "[spells] you cast have casualty N" (CR 702.153a): each instance is
+    /// its own optional sacrifice of a creature with power N or greater, and
+    /// copies the spell when paid.
+    SpellsHaveCasualty {
+        predicate: CardPredicate,
+        power: u8,
+    },
     SpellsHaveAssist {
         predicate: crate::predicate::CardPredicate,
         assist: ManaPaymentAssist,

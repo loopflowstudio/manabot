@@ -687,7 +687,7 @@ impl ValueEnv for GameValueEnv<'_> {
                 aggregate.properties(
                     self.frame?
                         .spent
-                        .paid_as(*how)
+                        .referred_as(*how)
                         .filter_map(|object| game.paid_appearance(object, *how))
                         .filter_map(|object| live_or_lki(object).or_else(|| property_of(object))),
                 ),
@@ -5680,7 +5680,7 @@ impl Game {
                 .collect(),
             ObjectSelector::Paid(how) => frame
                 .spent
-                .paid_as(*how)
+                .referred_as(*how)
                 .filter_map(|object| self.paid_appearance(object, *how))
                 .collect(),
             ObjectSelector::Remembered => frame

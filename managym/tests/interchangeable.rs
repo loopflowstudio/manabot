@@ -104,6 +104,7 @@ fn pin_object(game: &mut Game, controller: PlayerId, object: ObjectId) {
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::ThisTurn,
         x: 0,
+        departed: None,
     });
 }
 

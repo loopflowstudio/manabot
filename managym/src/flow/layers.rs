@@ -4656,6 +4656,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::SpellsHaveAssist { .. }
+        | StaticAbility::SpellsHaveCasualty { .. }
         | StaticAbility::SpellsHaveAlternative { .. } => false,
     }
 }

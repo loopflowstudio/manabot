@@ -409,6 +409,10 @@ impl Game {
                         ),
                         AlternativeCost::Cleave(_) => return None,
                     }),
+                    CastCostPrompt::Casualty(instance) => Some(format!(
+                        "Casualty {}: sacrifice a creature with power {} or greater",
+                        instance.power, instance.power
+                    )),
                     CastCostPrompt::Additional(cost) => match cost {
                         AdditionalCost::Bargain => {
                             Some("Bargain: sacrifice an artifact, enchantment or token".into())
@@ -479,6 +483,9 @@ impl Game {
                     CostComponent::Tap(..) => Some(format!("Tap {name} to pay")),
                     CostComponent::Sacrifice(_, Toward::Bargain) => {
                         Some(format!("Sacrifice {name} (bargain)"))
+                    }
+                    CostComponent::Sacrifice(_, Toward::Casualty) => {
+                        Some(format!("Sacrifice {name} (casualty)"))
                     }
                     CostComponent::Sacrifice(..) => Some(format!("Sacrifice {name}")),
                     CostComponent::ReturnToHand(..) => Some(format!("Return {name} to hand")),

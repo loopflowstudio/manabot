@@ -660,6 +660,7 @@ impl<'a> ReferenceCensus<'a> {
             alternative: _,
             x: _,
             replicate: _,
+            casualty: _,
             additional_cost: _,
             tiered_mode: _,
             hybrid: _,
@@ -741,6 +742,7 @@ impl<'a> ReferenceCensus<'a> {
             kicked: _,
             x: _,
             replicate: _,
+            casualty,
             chosen_modes: _,
             spent,
             extra_entry_counters: _,
@@ -754,6 +756,9 @@ impl<'a> ReferenceCensus<'a> {
             self.mark_target(target);
         }
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
+        for &grantor in casualty {
+            self.mark_object(grantor);
+        }
     }
 
     fn walk_stack_object(&mut self, stack_object: &StackObject) {
