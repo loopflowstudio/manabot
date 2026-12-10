@@ -98,7 +98,11 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
       if (context?.stage === 'mana_color') return 'Choose the mana to add';
       if (context?.stage === 'assign_combat_damage') return 'Assign combat damage';
       if (context?.stage === 'choose_creature_type') return 'Choose a creature type';
-      if (context?.stage === 'order_replacement') return 'Choose which replacement applies next';
+      if (context?.stage === 'order_replacement') {
+        // A lone "may" replacement has nothing to order.
+        const optional = frame.offers.length === 2 && frame.offers.some(offer => offer.action_type === 'DECLINE_CHOICE');
+        return optional ? "Apply this replacement, or don't" : 'Choose which replacement applies next';
+      }
       if (context?.stage === 'divide') return `Divide among targets${source ? ` for ${source}` : ''}`;
       if (context?.stage === 'entry_choice') return `Choose as ${source ?? 'the permanent'} enters`;
       if (context?.stage === 'order_entry_choices') return 'Choose which entering permanent to decide next';

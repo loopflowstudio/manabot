@@ -639,6 +639,20 @@ impl Game {
                 Decision::Surveil { .. } => Some("Keep on top".into()),
                 Decision::Proliferate { .. } => Some("Finish proliferating".into()),
                 Decision::OrderReplacement { .. } => Some("Don't replace".into()),
+                // Ending an entry's selection keeps what was picked.
+                Decision::SelectCards {
+                    origin: crate::flow::decision::SelectionOrigin::AsEnters(how),
+                    selected,
+                    ..
+                } => Some(
+                    match (how, selected.is_empty()) {
+                        (crate::state::payment::How::Sacrificed, true) => "Sacrifice nothing",
+                        (crate::state::payment::How::Sacrificed, false) => "Finish sacrificing",
+                        (_, true) => "Exile nothing",
+                        (_, false) => "Finish exiling cards",
+                    }
+                    .into(),
+                ),
                 _ => None,
             },
             _ => None,

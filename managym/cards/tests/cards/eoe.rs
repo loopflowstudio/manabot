@@ -6773,8 +6773,20 @@ fn entry_famished_worldsire_devours_lands_for_three_counters_each() {
         .iter()
         .map(|&land| crate::support::inspect::card_of(&s, land))
         .collect();
+    // The button that ends the selection says what it keeps.
+    let ending = |s: &Scenario| {
+        let frame = s.game().semantic_decision_frame().unwrap();
+        frame.offers.last().unwrap().label.clone()
+    };
+    assert_eq!(ending(&s), "Sacrifice nothing");
     for card in cards {
         select_card(&mut s, card);
+        if s.game()
+            .decision_context(PlayerId(0))
+            .is_some_and(|c| c.stage == "as_enters_sacrifice")
+        {
+            assert_eq!(ending(&s), "Finish sacrificing");
+        }
     }
     for _ in 0..40 {
         if matches!(
