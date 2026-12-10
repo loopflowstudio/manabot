@@ -412,6 +412,88 @@ One Elemental CPU probe took 4.4 seconds for 256 attack and 237 block
 decisions. In the three-seed L4 run, 80 probes per seed took 0.28–0.31%
 of active wall time. [TLA trophies report](../experiments/reports/tla_trophies.md#three-seed-training-run)
 
+## Progress probe
+
+When `progress_probe_every > 0` on `RunSettings`
+([progress probe](training.md#progress-probe)), `self_play` logs deal-level
+win-rate and SE scalars on each probed update row and writes a `progress_probe`
+Etude row table (one row per active `(cohort, opponent)` cell, with all three
+run clocks). Read either surface directly through Etude:
+
+```python
+from etude.train.read import read
+from manabot.reports.update_metrics import updates_from_run
+
+history = read(runs_dir, experiment, run_id)
+updates = updates_from_run(history)
+for update, row in updates.items():
+    if "progress_probe/new/native_v4/win_rate" in row:
+        print(
+            update,
+            round(row["progress_probe/new/stage_start/win_rate"], 3),
+            round(row["progress_probe/new/native_v4/win_rate"], 3),
+        )
+# 250 0.582 0.344
+# 300 0.625 0.418
+
+for table in history.read_table("progress_probe", "updates"):
+    print(table.x, len(table.rows))
+# 250.0 4
+# 300.0 4
+```
+
+Each probed update writes these scalar keys:
+
+- `progress_probe/<cohort>/<opponent>/win_rate` — mean four-leg deal score
+  across valid deals, where each leg scores `1.0` for a win, `0.5` for a draw
+  and `0.0` for a loss.
+- `progress_probe/<cohort>/<opponent>/se` — sample standard error across valid
+  deal scores (`ddof=1` divided by `sqrt(valid_deals)`).
+- `progress_probe/<cohort>/<opponent>/deals` — number of complete valid
+  four-leg deals included in `win_rate` and `se`.
+- `progress_probe/<cohort>/<opponent>/games` — valid legs played in the cell.
+- `progress_probe/<cohort>/<opponent>/invalid_games` — legs invalidated by
+  errors or step limits.
+- `progress_probe/stage` — zero-based active deck-schedule stage (`0` when
+  unscheduled).
+- `progress_probe/stage_start_update` — one-based update corresponding to the
+  `stage_start` policy milestone actually loaded (`milestone_update + 1`).
+- `time/progress_probe` — probe wall seconds (plotted in `PERF`'s **Update
+  time** panel and excluded from `training_seconds`).
+
+Cohorts are `old` and `new` when `DeckSchedule` is active (omitting whichever
+cohort is empty in the current stage) and `all` when no `DeckSchedule` is set.
+Opponents are `stage_start` (the earliest `out/policies/NNNNNNNN-{raw,ema}.safetensors`
+milestone for the configured `checkpoint_weights` with
+`stage_start_update - 1 <= update <= counts.updates`; written at stage start
+without `run.checkpoint`, or at the current update if enabled mid-stage) and
+`native_v4` (Rust `heuristic:{max_actions}`).
+
+Each `(stage, cohort)` draws `progress_probe_deals` (default 64) deterministic
+paired deals stratified round-robin across the cohort's deck groups, drawing
+intra-group deck pairs (a mirror pair when a group has one deck, or
+`settings.match` when `deck_source` is unset). For schedules with
+`same_group_prob < 1`, intra-group probe pairs are narrower than the cross-group
+training mix. Each deal expands into four crossed legs (matching
+`manabot.eval.pairing.pairing_legs`: candidate on the play in even legs, decks
+swapped on legs 2 and 3), giving 256 games per `(cohort, opponent)` cell (512
+games for one active cohort, 1,024 for both `old` and `new`). Sampling seeds are
+keyed by `(stage, cohort, deal_index, leg // 2, physical_seat)`, so evaluating a
+policy against itself (`current == stage_start`) yields exact `0.5` `win_rate`
+and `0.0` `se`, and results are bit-identical for any slot count.
+
+Native `AgentError`, `ObservationCapacity`, truncation, a 4,000-step cap, or
+`SceneReadFailure` invalidate only the affected leg and never fail training. A
+deal enters `win_rate` and `se` only when all four legs are valid. `win_rate` is
+omitted when no complete deal is valid (`deals == 0`), and `se` is omitted when
+fewer than two complete deals are valid (`deals < 2`).
+
+The `ML` panels (`manabot.training.panels`) plot the progress probe's win-rate
+and SE series alongside `PERF`'s `time/progress_probe`. This probe is
+observe-only: it does not change RNG state, weights or stage transitions, and
+its fixed-deal scores condition on one training seed and do not replace
+held-out [evaluation](#evaluation).
+
 ## Cast-timing telemetry
 
 Every v11 damped-policy update slices sampled priority passes
@@ -478,6 +560,66 @@ no qualifying trajectories omit these metrics.
 Brier includes variance from future draws and policy sampling. The offline
 [real-game value lens](evaluation.md#real-game-value-lens) estimates that
 variance on fixed held-out roots.
+
+## Cohort-stratified training telemetry
+
+When `SelfPlay.deck_schedule` is active, each update stratifies training
+diagnostics into `old` and `new` curriculum cohorts alongside the pooled
+metrics so stage transitions stay visible without dilution. Read them from
+Etude update rows:
+
+```python
+from etude.train.read import read
+from manabot.reports.update_metrics import updates_from_run
+
+updates = updates_from_run(read(runs_dir, experiment, run_id))
+for update, row in updates.items():
+    if "cohort/new/value_loss" in row:
+        print(
+            update,
+            round(row.get("cohort/old/value_loss", float("nan")), 3),
+            round(row["cohort/new/value_loss"], 3),
+        )
+# 201 0.412 0.638
+# 220 0.419 0.495
+```
+
+Cohorts are derived automatically from the `DeckSchedule` with no extra
+configuration:
+
+- **`old`** — deck groups that had positive target weight in any earlier stage
+  (`< stage`).
+- **`new`** — active deck groups in the current stage that had zero target
+  weight in every earlier stage.
+
+Stage 0 (and single-stage schedules) have only `new` groups; a final
+consolidation stage after every group has appeared has only `old` groups. In
+replacement stages, previously seen groups remain in `old`, so any spillover
+rows during stage blending are classified under `old`. Each collected decision
+inherits the acting seat's deck group (matching `deck_schedule/decisions/<group>`).
+
+For each populated cohort (`old` or `new`), the update logs:
+
+- `cohort/<cohort>/value_loss` — weighted mean value loss over the cohort's
+  trained rows in the final epoch.
+- `cohort/<cohort>/entropy` — weighted mean policy entropy over the cohort's
+  trained rows in the final epoch.
+- `cohort/<cohort>/policy_loss` — weighted mean policy loss over the cohort's
+  actor-selected rows in the final epoch.
+- `cohort/<cohort>/collection_kl` — weighted mean reverse KL against the
+  collection policy over the cohort's trained rows in the final epoch.
+- `cohort/<cohort>/rows` — trained row count in the cohort.
+- `cohort/<cohort>/actor_rows` — actor-selected row count in the cohort.
+
+Per-row losses use the same arithmetic as the pooled update objective,
+accumulated across every execution chunk and minibatch of the final epoch
+(whereas pooled `value_loss`, `entropy` and `collection_kl` report the last
+optimized minibatch; on single-minibatch updates the row-weighted cohort means
+reconstruct the pooled values exactly). When `deck_schedule` is unset, no
+`cohort/*` keys are logged. A cohort with zero trained rows is omitted, and
+`policy_loss` is omitted when `actor_rows == 0` (never `NaN` or `0.0`). The
+`ML` panels (`manabot.training.panels`) plot the stratified series beside the
+pooled learning curves.
 
 ## Checkpoint behaviour against the heuristic
 

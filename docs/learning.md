@@ -636,6 +636,14 @@ rate on update 1 and uses the full scheduled rate from update $N+1$.
 Warmup follows the absolute update clock through resume. The default is zero.
 [Starting from trained weights](training.md#reuse-a-published-policy)
 
+An optional `WsdSchedule` (`DampedPolicyLearning.wsd_schedule`) replaces the
+power-law learning rate with Warmup-Stable-Decay: constant `peak_lr` on the
+plateau (indefinitely when `decay_start_update` and `decay_updates` are `None`),
+then linear or cosine decay from `decay_start_update` over `decay_updates` to
+`final_lr`, using $t = \min(1, (i - i_{\text{decay}} + 1) / D)$. The same
+`warmup_updates` multiplier applies on updates $k \le N$, while $\tau$ keeps
+its existing schedule ([schedules and clocks](training.md#schedules-and-clocks)).
+
 The PPO-style `Learning` rule remains as a control. It normalizes advantages
 and shuffles minibatches, and may take several epochs. Its learning rate and
 damping decay with the fraction of a declared `horizon` completed
@@ -676,6 +684,7 @@ so a result can't be picked by looking at the test.
 | Is the policy moving too fast? | `collection_kl`, `numerical/clip_fraction` | Rising values mean updates are pushing against their limits. |
 | Do collection and learner forwards agree? | `numerical/behavior_log_ratio_abs_max`, `numerical/behavior_log_ratio_selected_abs_max` | Should stay near zero on `current-self` and `random` runs; a jump signals precision, kernel, compile or train/eval-mode drift before the first optimizer step. |
 | Is exploration collapsing? | `entropy` | A fast fall means the policy is committing early. |
+| Are curriculum stages learning without forgetting? | `cohort/{old,new}/*`, `progress_probe/{old,new}/*` | Splits final-epoch losses/KL/entropy and optional CRN win rates between previously seen (`old`) and newly introduced (`new`) deck groups. |
 | Where does credit concentrate? | `selection_groups/<action type>/<terminal distance>/rows` | Shows which decisions, and how far from game end, survive the filter. |
 
 Loss values describe the last minibatch of an iteration, and policy loss is not
