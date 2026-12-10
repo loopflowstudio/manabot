@@ -1016,6 +1016,21 @@ impl Game {
             Some(Decision::ChooseOption { options, .. }) => match options.get(mode)?.as_slice() {
                 [] => Some("Decline".into()),
                 [Effect::AddMana { mana, .. }] => Some(format!("Add {}", mana_description(mana))),
+                // "Put N +1/+1 counters on [it]" names the exact object (endure).
+                [Effect::PutCounters {
+                    on: crate::state::ability::ObjectSelector::Remembered,
+                    kind,
+                    amount: EffectValue::Fixed(amount),
+                }] => {
+                    let frame = &self.state.suspended_decision.as_ref()?.frame;
+                    let object = frame.remembered.first()?.object;
+                    Some(format!(
+                        "Put {amount} {} counter{} on {}",
+                        counter_description(*kind),
+                        if *amount == 1 { "" } else { "s" },
+                        self.state[object].name
+                    ))
+                }
                 [Effect::CreateToken {
                     token,
                     count: EffectValue::Fixed(1),

@@ -1,5 +1,37 @@
 [
   {
+    "key": "tdm.anafenza_unyielding_lineage",
+    "scryfall_id": "29957f49-9a6b-42f6-b2fb-b48f653ab725",
+    "name": "Anafenza, Unyielding Lineage",
+    "mana_cost": "{2}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Spirit", "Soldier"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flash", "first_strike"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"none_of": [{"token": true}], "card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {"effect": "Endure", "what": "This", "count": 2, "token": "token.spirit_x_w"}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nFirst strike\nWhenever another nontoken creature you control dies, Anafenza endures 2. (Put two +1/+1 counters on it or create a 2/2 white Spirit creature token.)"
+  },
+  {
     "key": "tdm.bloomvine_regent",
     "scryfall_id": "10e0a9a3-f63a-4f92-a083-9d181580e498",
     "notes": ["It is a Dragon itself: \"this creature or another Dragon\"."],
@@ -86,6 +118,33 @@
     "text_box": "Channeled Dragonfire deals 2 damage to any target.\nHarmonize {5}{R}{R} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
   },
   {
+    "key": "tdm.descendant_of_storms",
+    "scryfall_id": "f632be90-9e7f-41f8-a52e-a2952354d730",
+    "name": "Descendant of Storms",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{1}{W}"},
+              "if_paid": [
+                {"effect": "Endure", "what": "This", "count": 1, "token": "token.spirit_x_w"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature attacks, you may pay {1}{W}. If you do, it endures 1. (Put a +1/+1 counter on it or create a 1/1 white Spirit creature token.)"
+  },
+  {
     "key": "tdm.dirgur_island_dragon",
     "scryfall_id": "b1d21a9a-6b0c-4fbc-a427-81be885d326b",
     "name": "Dirgur Island Dragon",
@@ -165,6 +224,28 @@
     "text_box": "Flying\nWhen this creature enters, destroy up to one target artifact or enchantment."
   },
   {
+    "key": "tdm.dusyut_earthcarver",
+    "scryfall_id": "b98ecc96-f557-479a-8685-2b5487d5b407",
+    "name": "Dusyut Earthcarver",
+    "mana_cost": "{5}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elephant", "Druid"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Endure", "what": "This", "count": 3, "token": "token.spirit_x_w"}
+          ]
+        }
+      }
+    ],
+    "text_box": "Reach\nWhen this creature enters, it endures 3. (Put three +1/+1 counters on it or create a 3/3 white Spirit creature token.)"
+  },
+  {
     "key": "tdm.feral_deathgorger",
     "scryfall_id": "a147b94f-dfcf-44ce-8a73-b2fe6c4efc0e",
     "name": "Feral Deathgorger",
@@ -214,6 +295,27 @@
     "text_box": "Flying, deathtouch\nWhen this creature enters, exile up to two target cards from a single graveyard."
   },
   {
+    "key": "tdm.fortress_kin_guard",
+    "scryfall_id": "b647a018-1d70-43a1-a265-928bcd863689",
+    "name": "Fortress Kin-Guard",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Dog", "Soldier"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Endure", "what": "This", "count": 1, "token": "token.spirit_x_w"}
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, it endures 1. (Put a +1/+1 counter on it or create a 1/1 white Spirit creature token.)"
+  },
+  {
     "key": "tdm.glacial_dragonhunt",
     "scryfall_id": "95994c88-e404-4a4f-8be6-b99d703d4609",
     "name": "Glacial Dragonhunt",
@@ -256,6 +358,75 @@
       }
     ],
     "text_box": "Draw a card, then you may discard a card. When you discard a nonland card this way, Glacial Dragonhunt deals 3 damage to target creature.\nHarmonize {4}{U}{R} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
+  },
+  {
+    "key": "tdm.inspirited_vanguard",
+    "scryfall_id": "c642d6ac-f0f0-4b4c-a7ee-50631531f6d1",
+    "name": "Inspirited Vanguard",
+    "mana_cost": "{4}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {"effect": "Endure", "what": "This", "count": 2, "token": "token.spirit_x_w"}
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature enters or attacks, it endures 2. (Put two +1/+1 counters on it or create a 2/2 white Spirit creature token.)"
+  },
+  {
+    "key": "tdm.kin_tree_nurturer",
+    "scryfall_id": "2177ef64-28bf-4acf-b1f1-c1408f03c411",
+    "name": "Kin-Tree Nurturer",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Druid"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Endure", "what": "This", "count": 1, "token": "token.spirit_x_w"}
+          ]
+        }
+      }
+    ],
+    "text_box": "Lifelink\nWhen this creature enters, it endures 1. (Put a +1/+1 counter on it or create a 1/1 white Spirit creature token.)"
+  },
+  {
+    "key": "tdm.krumar_initiate",
+    "scryfall_id": "bc66680f-24ab-433a-8197-feac3a174075",
+    "name": "Krumar Initiate",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"LifeValue": "X"}],
+        "mana_cost": "{X}{B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "Endure", "what": "This", "count": "X", "token": "token.spirit_x_w"}
+        ]
+      }
+    ],
+    "text_box": "{X}{B}, {T}, Pay X life: This creature endures X. Activate only as a sorcery. (Put X +1/+1 counters on it or create an X/X white Spirit creature token.)"
   },
   {
     "key": "tdm.mammoth_bellow",
@@ -576,6 +747,28 @@
     "text_box": "Flying\nWhen this creature enters, you gain 3 life."
   },
   {
+    "key": "tdm.sandskitter_outrider",
+    "scryfall_id": "1c4bfebe-f10f-44bd-9368-33e273ba5a55",
+    "name": "Sandskitter Outrider",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Soldier"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Endure", "what": "This", "count": 2, "token": "token.spirit_x_w"}
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, it endures 2. (Put two +1/+1 counters on it or create a 2/2 white Spirit creature token.)"
+  },
+  {
     "key": "tdm.scavenger_regent",
     "scryfall_id": "0d4b46a3-847a-44a7-9f68-2cb4657cad61",
     "name": "Scavenger Regent",
@@ -616,6 +809,29 @@
       }
     },
     "text_box": "Flying\nWard—Discard a card."
+  },
+  {
+    "key": "tdm.sinkhole_surveyor",
+    "scryfall_id": "37cb5599-7d2c-48e9-978b-902a01a74bde",
+    "name": "Sinkhole Surveyor",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Bird", "Scout"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {"effect": "LoseLife", "player": "You", "amount": 1},
+            {"effect": "Endure", "what": "This", "count": 1, "token": "token.spirit_x_w"}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever this creature attacks, you lose 1 life and this creature endures 1. (Put a +1/+1 counter on it or create a 1/1 white Spirit creature token.)"
   },
   {
     "key": "tdm.songcrafter_mage",
@@ -854,6 +1070,49 @@
       }
     ],
     "text_box": "Return target creature to its owner's hand.\nHarmonize {5}{U} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
+  },
+  {
+    "key": "tdm.warden_of_the_grove",
+    "scryfall_id": "2414db96-0e2b-4f7c-9b97-41f8e310b752",
+    "name": "Warden of the Grove",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Hydra"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"none_of": [{"token": true}], "card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "Endure",
+              "what": "Triggering",
+              "count": {"value": "Property", "of": "This", "property": "TotalCounters"},
+              "token": "token.spirit_x_w"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your end step, put a +1/+1 counter on this creature.\nWhenever another nontoken creature you control enters, it endures X, where X is the number of counters on this creature. (Put X +1/+1 counters on the creature that entered or create an X/X white Spirit creature token.)"
   },
   {
     "key": "tdm.whirlwing_stormbrood",

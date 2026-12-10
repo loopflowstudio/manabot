@@ -6,19 +6,21 @@ use managym::state::permission::{PlayDuration, PlayTerms};
 
 use crate::support::{
     game::{
-        five_color_unfunded_setup, force_new_card_in_hand, move_card, move_to_hand,
-        plant_in_graveyard, response_priority_setup, Scenario,
+        clear_summoning_sickness, enter_battlefield, five_color_unfunded_setup,
+        force_new_card_in_hand, move_card, move_to_hand, plant_in_graveyard,
+        response_priority_setup, Scenario,
     },
     inspect::{
-        can_cast, card_of, counters_of, hand, keywords, library_card, now, observed, offered_cards,
-        tapped, top_spell, zone_of,
+        can_cast, card_of, counters_of, hand, keywords, library_card, now, observed, offer_labels,
+        offered_cards, tapped, top_spell, zone_of,
     },
     play::{
-        cast_card, choose, choose_mode, enter_and_settle, resolve_top, select_card, settle,
-        target_opponent,
+        activate, attack_with, cast_card, choose, choose_mode, enter_and_settle, pass_until,
+        pay_rest, resolve_top, select_card, settle, target_opponent,
     },
 };
-use managym::agent::action::Action;
+use managym::agent::action::{Action, ActionSpaceKind};
+use managym::flow::turn::StepKind;
 use managym::flow::{cast_permission::PlayRoute, game::PendingChoice};
 use managym::state::card::Keyword;
 use managym::state::game_object::{ObjectId, PermanentId, Target};
@@ -1743,4 +1745,268 @@ fn songcrafter_mage_grants_harmonize_beside_the_printed_one() {
     assert_eq!(top_spell(&s).spent.total(), 1);
     settle(&mut s);
     assert_eq!(zone_of(&s, whisper), Some(ZoneType::Exile));
+}
+
+fn spirits(s: &Scenario, player: usize) -> Vec<(i32, i32)> {
+    s.battlefield_permanents_named(player, "Spirit Token")
+        .into_iter()
+        .map(|spirit| (observed(s, spirit).power, observed(s, spirit).toughness))
+        .collect()
+}
+
+/// Put `name` onto the battlefield and its triggers onto the stack.
+fn enter_with_triggers_stacked(s: &mut Scenario, name: &str) -> PermanentId {
+    let permanent = enter_battlefield(s, name);
+    stack_triggers(s);
+    permanent
+}
+
+fn stack_triggers(s: &mut Scenario) {
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if !s.game().state.pending_triggers.is_empty() {
+        s.pass_priority();
+    }
+}
+
+fn plus_one(s: &Scenario, permanent: PermanentId) -> i32 {
+    counters_of(s, permanent, CounterKind::PlusOnePlusOne)
+}
+
+/// CR 701.63a: as the ability resolves its controller picks N counters or an
+/// N/N Spirit, with no priority between the choice and the result.
+#[test]
+fn enters_endure_offers_counters_or_a_spirit() {
+    for (name, amount) in [
+        ("Fortress Kin-Guard", 1),
+        ("Kin-Tree Nurturer", 1),
+        ("Sandskitter Outrider", 2),
+        ("Inspirited Vanguard", 2),
+        ("Dusyut Earthcarver", 3),
+    ] {
+        for mode in [0, 1] {
+            let mut s = five_color_unfunded_setup(&[name]);
+            let creature = enter_with_triggers_stacked(&mut s, name);
+            resolve_top(&mut s);
+            let labels = offer_labels(&s);
+            let noun = if amount == 1 { "counter" } else { "counters" };
+            assert_eq!(labels[0], format!("Put {amount} +1/+1 {noun} on {name}"));
+            assert_eq!(
+                labels[1],
+                format!("Create a {amount}/{amount} Spirit token")
+            );
+            choose_mode(&mut s, mode);
+            assert!(s.game().state.suspended_decision.is_none(), "{name}");
+            let (counters, tokens) = if mode == 0 {
+                (amount, vec![])
+            } else {
+                (0, vec![(amount, amount)])
+            };
+            assert_eq!(plus_one(&s, creature), counters, "{name}");
+            assert_eq!(spirits(&s, 0), tokens, "{name}");
+        }
+    }
+}
+
+/// A creature that left, even one that came back, can't get the counters, so
+/// its controller just gets the Spirit (CR 400.7, 701.63a).
+#[test]
+fn a_departed_or_returned_creature_endures_as_a_spirit_without_a_choice() {
+    let mut s = five_color_unfunded_setup(&["Fortress Kin-Guard"]);
+    let first = enter_with_triggers_stacked(&mut s, "Fortress Kin-Guard");
+    let card = card_of(&s, first);
+    let card = move_card(&mut s, card, ZoneType::Graveyard);
+    move_card(&mut s, card, ZoneType::Battlefield);
+    stack_triggers(&mut s);
+    // The returned creature's own trigger asks; the first one's does not.
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    resolve_top(&mut s);
+    assert_eq!(spirits(&s, 0), [(1, 1)]);
+    let second = s.battlefield_permanents_named(0, "Fortress Kin-Guard")[0];
+    assert_eq!(plus_one(&s, second), 1);
+}
+
+/// "Can't have counters put on it" leaves only the Spirit.
+#[test]
+fn a_creature_that_cannot_get_counters_endures_as_a_spirit() {
+    let mut s =
+        five_color_unfunded_setup(&["Anafenza, Unyielding Lineage", "Blossombind", "Gray Ogre"]);
+    let anafenza = s.force_permanent_on_battlefield(0, "Anafenza, Unyielding Lineage");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bind = force_new_card_in_hand(&mut s, 0, "Blossombind");
+    s.set_player_mana_pool(0, "UU");
+    cast_card(&mut s, bind);
+    assert!(s.choose_target(Target::Permanent(anafenza)));
+    settle(&mut s);
+    let ogre = card_of(&s, ogre);
+    move_card(&mut s, ogre, ZoneType::Graveyard);
+    stack_triggers(&mut s);
+    resolve_top(&mut s);
+    assert!(s.game().state.suspended_decision.is_none());
+    assert_eq!(spirits(&s, 0), [(2, 2)]);
+    assert_eq!(plus_one(&s, anafenza), 0);
+}
+
+/// Wizards ruling: Anafenza dying with other creatures still triggers for
+/// each of them, and each makes a Spirit.
+#[test]
+fn anafenza_dying_with_others_makes_a_spirit_for_each() {
+    let mut s = five_color_unfunded_setup(&[
+        "Anafenza, Unyielding Lineage",
+        "Gray Ogre",
+        "Hill Giant",
+        "Day of Judgment",
+    ]);
+    for name in ["Anafenza, Unyielding Lineage", "Gray Ogre", "Hill Giant"] {
+        s.force_permanent_on_battlefield(0, name);
+    }
+    let wrath = force_new_card_in_hand(&mut s, 0, "Day of Judgment");
+    s.set_player_mana_pool(0, "WWCC");
+    cast_card(&mut s, wrath);
+    settle(&mut s);
+    assert_eq!(spirits(&s, 0), [(2, 2), (2, 2)]);
+}
+
+#[test]
+fn descendant_of_storms_endures_only_when_paid() {
+    for pay in [true, false] {
+        let mut s = five_color_unfunded_setup(&["Descendant of Storms"]);
+        let descendant = s.force_permanent_on_battlefield(0, "Descendant of Storms");
+        clear_summoning_sickness(&mut s, descendant);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, descendant);
+        s.set_player_mana_pool(0, "WC");
+        resolve_top(&mut s);
+        if pay {
+            choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+            choose_mode(&mut s, 0);
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        assert_eq!(plus_one(&s, descendant), i32::from(pay));
+        assert!(spirits(&s, 0).is_empty());
+    }
+}
+
+#[test]
+fn sinkhole_surveyor_and_inspirited_vanguard_endure_when_attacking() {
+    for (name, amount, life) in [("Sinkhole Surveyor", 1, 19), ("Inspirited Vanguard", 2, 20)] {
+        let mut s = five_color_unfunded_setup(&[name]);
+        let attacker = s.force_permanent_on_battlefield(0, name);
+        clear_summoning_sickness(&mut s, attacker);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, attacker);
+        resolve_top(&mut s);
+        choose_mode(&mut s, 1);
+        assert_eq!(spirits(&s, 0), [(amount, amount)], "{name}");
+        assert_eq!(s.life(0), life, "{name}");
+    }
+}
+
+/// "Pay X life" is announced with {X} and can't exceed the life total (CR
+/// 119.4). Enduring 0 does nothing at all (CR 701.63b).
+#[test]
+fn krumar_initiate_pays_x_life_and_endures_x() {
+    for (x, mode) in [(0, 0), (2, 0), (2, 1)] {
+        let mut s = five_color_unfunded_setup(&["Krumar Initiate"]);
+        let initiate = s.force_permanent_on_battlefield(0, "Krumar Initiate");
+        clear_summoning_sickness(&mut s, initiate);
+        s.game_mut().state.players[0].life = 3;
+        s.set_player_mana_pool(0, "BCCCCCCCC");
+        activate(&mut s, initiate, 0);
+        let offered: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::ChooseMode { mode, .. } => Some(*mode),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(offered, [0, 1, 2, 3]);
+        choose_mode(&mut s, x);
+        pay_rest(&mut s);
+        assert_eq!(s.life(0), 3 - x as i32);
+        resolve_top(&mut s);
+        if x == 0 {
+            assert!(s.game().state.suspended_decision.is_none());
+        } else {
+            choose_mode(&mut s, mode);
+        }
+        let (counters, tokens) = match (x, mode) {
+            (0, _) => (0, vec![]),
+            (_, 0) => (2, vec![]),
+            _ => (0, vec![(2, 2)]),
+        };
+        assert_eq!(plus_one(&s, initiate), counters);
+        assert_eq!(spirits(&s, 0), tokens);
+    }
+}
+
+/// Warden of the Grove counts every kind of counter on itself as the ability
+/// resolves, using its last ones if it has left, and the entering creature
+/// does the enduring.
+#[test]
+fn warden_of_the_grove_makes_the_entering_creature_endure_its_counters() {
+    for departed in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Warden of the Grove", "Gray Ogre"]);
+        let warden = s.force_permanent_on_battlefield(0, "Warden of the Grove");
+        for kind in [CounterKind::PlusOnePlusOne, CounterKind::Stun] {
+            s.game_mut().state.permanents[warden]
+                .as_mut()
+                .unwrap()
+                .counters
+                .change(kind, 1);
+        }
+        let ogre = enter_with_triggers_stacked(&mut s, "Gray Ogre");
+        if departed {
+            let warden = card_of(&s, warden);
+            move_card(&mut s, warden, ZoneType::Graveyard);
+            stack_triggers(&mut s);
+        }
+        resolve_top(&mut s);
+        choose_mode(&mut s, 0);
+        assert_eq!(plus_one(&s, ogre), 2, "departed={departed}");
+    }
+}
+
+/// With no counters on the Warden the new creature endures 0: nothing.
+#[test]
+fn warden_of_the_grove_without_counters_does_nothing_until_its_end_step() {
+    let mut s = five_color_unfunded_setup(&["Warden of the Grove", "Gray Ogre"]);
+    let warden = s.force_permanent_on_battlefield(0, "Warden of the Grove");
+    let ogre = enter_with_triggers_stacked(&mut s, "Gray Ogre");
+    resolve_top(&mut s);
+    assert!(s.game().state.suspended_decision.is_none());
+    assert_eq!(plus_one(&s, ogre), 0);
+    assert!(spirits(&s, 0).is_empty());
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    assert_eq!(plus_one(&s, warden), 1);
+}
+
+/// The enduring creature's controller chooses and gets the Spirit, even when
+/// that isn't the player whose Warden told it to (CR 701.63a).
+#[test]
+fn endure_is_chosen_by_the_enduring_creature_s_controller() {
+    for mode in [0, 1] {
+        let mut s = five_color_unfunded_setup(&["Warden of the Grove", "Gray Ogre"]);
+        let warden = s.force_permanent_on_battlefield(0, "Warden of the Grove");
+        s.game_mut().state.permanents[warden]
+            .as_mut()
+            .unwrap()
+            .counters
+            .change(CounterKind::PlusOnePlusOne, 1);
+        let ogre = enter_with_triggers_stacked(&mut s, "Gray Ogre");
+        s.game_mut().state.permanents[ogre]
+            .as_mut()
+            .unwrap()
+            .controller = PlayerId(1);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        choose_mode(&mut s, mode);
+        assert_eq!(plus_one(&s, ogre), i32::from(mode == 0));
+        assert_eq!(spirits(&s, 1).len(), mode);
+        assert!(spirits(&s, 0).is_empty());
+    }
 }

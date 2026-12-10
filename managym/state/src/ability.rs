@@ -4931,6 +4931,16 @@ pub enum Effect {
         #[serde(skip_serializing_if = "Option::is_none", default)]
         base_pt: Option<Box<(EffectValue, EffectValue)>>,
     },
+    /// "[what] endures N" (CR 701.63a): its controller puts N +1/+1
+    /// counters on it, or else creates an N/N white Spirit `token`. N is read
+    /// once. Enduring 0 does nothing (CR 701.63b). A permanent that can't
+    /// get the counters, including one that has left, leaves only the token.
+    Endure {
+        what: ObjectSelector,
+        count: EffectValue,
+        #[serde(rename = "token_name")]
+        token: String,
+    },
     /// "Amass [subtype] N" (CR 701.47): if the resolving player controls no
     /// Army creature, they create the `token` Army first; they then choose an
     /// Army creature they control, put N +1/+1 counters on it, and it becomes
@@ -6676,6 +6686,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Endure { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::ForPlayer { .. }
@@ -6774,6 +6785,7 @@ impl Effect {
             | Self::MillCards { count: amount, .. }
             | Self::Earthbend { count: amount, .. }
             | Self::Amass { count: amount, .. }
+            | Self::Endure { count: amount, .. }
             | Self::Surveil { count: amount }
             | Self::RemoveCounters { count: amount, .. }
             | Self::Repeat { count: amount, .. } => f(amount),
@@ -7019,6 +7031,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Endure { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::RestoreController(_)
@@ -7083,6 +7096,7 @@ impl Effect {
                 spell: selector, ..
             }
             | Effect::Connive { what: selector }
+            | Effect::Endure { what: selector, .. }
             | Effect::CreateTokenCopy { of: selector, .. }
             | Effect::OpponentChoosesRevealed { from: selector, .. }
             | Effect::EachPlayerChooses { from: selector, .. }
@@ -7315,6 +7329,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Endure { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::RestoreController(_)
@@ -7603,6 +7618,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Endure { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::ForPlayer { .. }

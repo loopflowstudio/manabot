@@ -1001,6 +1001,7 @@ effect_variants! {
     MayCast,
     CreateToken,
     Amass,
+    Endure,
     PutCounters,
     AddSpellEntryCounters,
     PutCountersFrom,
@@ -1147,6 +1148,11 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Connive {
             what: ObjectSelector::This,
+        },
+        Effect::Endure {
+            what: ObjectSelector::This,
+            count: EffectValue::X,
+            token: "token.spirit_x_w".into(),
         },
         Effect::RemoveAllCounters {
             from: ObjectSelector::Attached,

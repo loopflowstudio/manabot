@@ -194,9 +194,10 @@ fn walk_values(
                                         || part.parse::<usize>().is_ok()
                                 })
                             },
-                        ) =>
+                        ) || path.contains("/activated_abilities/")
+                            && path.rsplit_once("/costs/").is_some() =>
                     {
-                        // CostComponent::for_cast reads only the announced X,
+                        // Announcement and payment read only the announced X,
                         // not arbitrary expressions that happen to depend on it.
                         if field != "X" {
                             found.push(child);
@@ -1124,6 +1125,7 @@ impl TargetAudit {
                 | Effect::Counter { .. }
                 | Effect::DrawCards { .. }
                 | Effect::Connive { .. }
+                | Effect::Endure { .. }
                 | Effect::LoseLife { .. }
                 | Effect::CreateEmblem { .. }
                 | Effect::CreateToken { .. }

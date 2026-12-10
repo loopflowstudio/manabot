@@ -2051,19 +2051,19 @@ impl ActivatedAbilityDefinition {
         self.mana_cost.x > 0
             || self.loyalty_cost() == Some(LoyaltyCost::MinusX)
             || self.remove_counters_x().is_some()
-            || self.has_object_count_x()
+            || self.has_counted_cost_x()
     }
 
-    /// Whether a cost's object count is the announced X (`SacrificeX`,
-    /// `TapX`, `ExileFromGraveyardX`).
-    pub fn has_object_count_x(&self) -> bool {
+    /// Whether a non-mana cost counts the announced X (`SacrificeX`, `TapX`,
+    /// `ExileFromGraveyardX`, "Pay X life").
+    pub fn has_counted_cost_x(&self) -> bool {
         self.costs.iter().any(|cost| {
             matches!(
                 cost,
                 PaymentCost::SacrificeX(_)
                     | PaymentCost::TapX(_)
                     | PaymentCost::ExileFromGraveyardX { .. }
-            )
+            ) || matches!(cost, PaymentCost::LifeValue(value) if **value == EffectValue::X)
         })
     }
 
@@ -2086,15 +2086,17 @@ impl ActivatedAbilityDefinition {
     /// This ability once X is announced: each X-counted cost is the fixed
     /// cost of X objects (CR 107.1c). `None` when no cost counts X.
     pub fn with_announced_x(&self, x: i32) -> Option<Self> {
-        if !self.has_object_count_x() {
+        if !self.has_counted_cost_x() {
             return None;
         }
         let count = u8::try_from(x).unwrap_or(u8::MAX);
         let mut announced = self.clone();
-        // Tapping zero permanents is no cost at all.
-        announced
-            .costs
-            .retain(|cost| x > 0 || !matches!(cost, PaymentCost::TapX(_)));
+        // Tapping zero permanents or paying zero life is no cost at all.
+        announced.costs.retain(|cost| {
+            x > 0
+                || !matches!(cost, PaymentCost::TapX(_))
+                    && !matches!(cost, PaymentCost::LifeValue(value) if **value == EffectValue::X)
+        });
         for cost in &mut announced.costs {
             match cost {
                 PaymentCost::SacrificeX(sacrifice) => {
@@ -2112,6 +2114,9 @@ impl ActivatedAbilityDefinition {
                         predicate: predicate.clone(),
                         count,
                     };
+                }
+                PaymentCost::LifeValue(value) if **value == EffectValue::X => {
+                    *cost = PaymentCost::Life(u32::try_from(x).unwrap_or(0));
                 }
                 _ => {}
             }

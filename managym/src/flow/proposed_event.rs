@@ -5049,7 +5049,7 @@ impl Game {
                 let mut frame = EffectFrame::new(controller, effects.clone());
                 frame.bind_source(Some(source), Some(source));
                 if let ProposedEvent::Connive { conniver, .. } = pending.event {
-                    frame.remember_conniver(conniver);
+                    frame.remember_exact(conniver);
                 }
                 frame.applied_replacements = Some(Box::new(pending.applied.clone()));
                 pending.suppressed = true;

@@ -4726,6 +4726,52 @@ impl Game {
                 ));
                 None
             }
+            Effect::Endure { what, count, token } => {
+                // CR 608.2h: N is read once. CR 701.63b: enduring 0 is nothing.
+                let amount = self.effect_value(count, frame);
+                if amount <= 0 {
+                    return None;
+                }
+                // "This creature" is named by its source even once it has left.
+                let object = match what {
+                    ObjectSelector::This => frame.source_ref(),
+                    _ => self.select_one_or_lki(what, frame),
+                }?;
+                let permanent = self.lookup_current_permanent(object).ok();
+                let controller = match permanent {
+                    Some(id) => self.live_permanent(id).controller,
+                    None => self.object_lki(object)?.controller,
+                };
+                let size = EffectValue::Fixed(amount);
+                let spirit = vec![Effect::CreateToken {
+                    token: token.clone(),
+                    count: EffectValue::Fixed(1),
+                    tapped_and_attacking: false,
+                    tapped: false,
+                    base_pt: Some(Box::new((size.clone(), size.clone()))),
+                }];
+                // "You" is the enduring permanent's controller (CR 701.63a).
+                frame
+                    .queue
+                    .push_front(Effect::RestoreController(frame.controller));
+                frame.resolve_for(controller);
+                if permanent.is_some_and(|id| self.can_have_counters_put_on(id)) {
+                    frame.remember_exact(object);
+                    return Some(Decision::ChooseOption {
+                        player: controller,
+                        options: vec![
+                            vec![Effect::PutCounters {
+                                on: ObjectSelector::Remembered,
+                                kind: CounterKind::PlusOnePlusOne,
+                                amount: size,
+                            }],
+                            spirit,
+                        ],
+                    });
+                }
+                frame.prepend_effects(spirit.into_iter());
+                None
+            }
             Effect::Amass {
                 subtype,
                 token,

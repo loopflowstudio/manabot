@@ -556,7 +556,8 @@ impl EffectFrame {
         }
     }
 
-    pub(super) fn remember_conniver(&mut self, object: ObjectId) {
+    /// Make `object` the one thing `ObjectSelector::Remembered` names.
+    pub(super) fn remember_exact(&mut self, object: ObjectId) {
         self.remembered = vec![ObjectBinding {
             object,
             selection: None,
@@ -2847,7 +2848,7 @@ impl Game {
                     // discarded (CR 701.50f).
                     frame.complete_with_event(GameEvent::Connived { player: controller });
                     frame.resolve_for(controller);
-                    frame.remember_conniver(conniver);
+                    frame.remember_exact(conniver);
                     frame.queue = vec![
                         Effect::draw_cards(1.into()),
                         Effect::discard(),
