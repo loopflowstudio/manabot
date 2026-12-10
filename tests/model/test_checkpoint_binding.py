@@ -634,7 +634,7 @@ def test_checkpoint_token_vocabulary_binds(fixture: Path) -> None:
         {},
     )
 
-    # Renames whose learned vector must follow, where this writer has the old key.
+    # The live row takes the writer's vector for it, else the old spelling's.
     for writer_name, running_name in [
         ("Condition::Always", "Condition::Always"),
         ("StaticAbility::Flashback", "PlayKeyword::Flashback"),
@@ -642,12 +642,10 @@ def test_checkpoint_token_vocabulary_binds(fixture: Path) -> None:
     ]:
         old_key = catalog_key(TOKEN_KINDS["variant"], writer_name)
         live_key = catalog_key(TOKEN_KINDS["variant"], running_name)
-        # A writer that learned both spellings keeps the live one's vector.
-        if old_key not in token_keys or (
-            old_key != live_key and live_key in token_keys
-        ):
+        learned_key = live_key if live_key in token_keys else old_key
+        if learned_key not in token_keys:
             continue
-        learned_row = saved["record_token_rows"][token_keys == old_key].item()
+        learned_row = saved["record_token_rows"][token_keys == learned_key].item()
         live_row = running["record_token_rows"][
             running["record_token_keys"] == live_key
         ].item()

@@ -823,9 +823,6 @@ recording `checkpoint`, `writer_revision`, `decision_memory`,
 uv run python -m pytest tests/model/test_checkpoint_binding.py -k vocabulary -q
 ```
 
-Any enrolled fixture with keys absent from both the running catalog and
-`token_renames.rs` fails and lists every unclassified key in that family.
-
 Probabilities agree within 1e-5 and the chosen action keeps its rank; bit
 equality across Linux and macOS is not claimed.
 

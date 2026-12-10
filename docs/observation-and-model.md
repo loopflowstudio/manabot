@@ -567,10 +567,7 @@ ValueError: unexplained record_name key 5779523629; classify it in
 managym/src/cards/token_renames.rs; it records no source revision
 ```
 
-When a family has several unclassified keys, one refusal lists all of them
-comma-separated after the first (for example,
-`unexplained record_token key 5739887359, 13793803849; classify it in managym/src/cards/token_renames.rs`)
-so every missing entry can be classified in a single pass.
+One refusal lists every unclassified key in a family, comma-separated.
 
 Run `uv run python scripts/pinned_pilot.py names --at ab2b757d9` with the
 writer revision. It traces the names hashed by that revision's Rust engine
