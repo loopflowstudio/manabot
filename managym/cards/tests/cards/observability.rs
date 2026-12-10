@@ -1415,7 +1415,9 @@ fn effect_witnesses() -> Vec<Effect> {
             intervening_if: None,
             x: None,
             remember: None,
-            event: DelayedEvent::CreatureDies,
+            event: DelayedEvent::Whenever(Box::new(TriggerCondition::dies(
+                TriggerSubject::matching(Actor::AnyPlayer, CardPredicate::creature(), false),
+            ))),
             frequency: DelayedFrequency::EachMatch,
             expiry: DelayedExpiry::ThisTurn,
             program: vec![Effect::gain_life(1)].into(),
@@ -1566,7 +1568,6 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::YouCycleThis => "TriggerCondition::YouCycleThis",
         TriggerCondition::YouCastThis => "TriggerCondition::YouCastThis",
         TriggerCondition::ChosenPlayerLoses => "TriggerCondition::ChosenPlayerLoses",
-        TriggerCondition::NoCounters { .. } => "TriggerCondition::NoCounters",
         TriggerCondition::State(_) => "TriggerCondition::State",
         TriggerCondition::SpellTargetsOnlyThis { .. } => "TriggerCondition::SpellTargetsOnlyThis",
         TriggerCondition::FromZone { .. } => "TriggerCondition::FromZone",
@@ -1608,8 +1609,6 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::PutIntoGraveyard { .. } => "TriggerCondition::PutIntoGraveyard",
         TriggerCondition::LeavesGraveyard { .. } => "TriggerCondition::LeavesGraveyard",
         TriggerCondition::PutIntoExile { .. } => "TriggerCondition::PutIntoExile",
-        TriggerCondition::SourceDealsDamage => "TriggerCondition::SourceDealsDamage",
-        TriggerCondition::SourceDealsCombatDamage => "TriggerCondition::SourceDealsCombatDamage",
         TriggerCondition::DealsCombatDamage { .. } => "TriggerCondition::DealsCombatDamage",
         TriggerCondition::DealsDamage { .. } => "TriggerCondition::DealsDamage",
         TriggerCondition::IsDealtDamage { .. } => "TriggerCondition::IsDealtDamage",
@@ -1759,8 +1758,6 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::PutIntoExile {
             from: managym::state::zone::ZoneSet::of(&[ZoneType::Graveyard, ZoneType::Battlefield]),
         },
-        TriggerCondition::SourceDealsDamage,
-        TriggerCondition::SourceDealsCombatDamage,
         TriggerCondition::DealsCombatDamage {
             subject: TriggerSubject::any(CardPredicate::creature()),
             to: Some(Actor::You),
@@ -1907,9 +1904,6 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::YouCastThis,
         TriggerCondition::ChosenPlayerLoses,
         TriggerCondition::Expend(4),
-        TriggerCondition::NoCounters {
-            kind: CounterKind::Ice,
-        },
         TriggerCondition::State(Condition::at_least(
             ObjectSelector::This
                 .property(ObjectProperty::Counters(CounterKind::Page), Aggregate::Sum),
@@ -5726,57 +5720,53 @@ fn lo_and_li_grant_lifelink_to_a_lesson_on_the_stack() {
     assert_eq!((granted[lifelink], plain[lifelink]), (1.0, 0.0));
 }
 
-/// Every waiting delayed trigger's event → its frame's `decision` code and
-/// whether its watched object or remembered context is a reference row.
-fn delayed_event_seen(event: &DelayedTriggerEvent) -> (u8, bool) {
-    match event {
-        DelayedTriggerEvent::Leaves {
-            or_exiled: false, ..
-        } => (1, true),
-        DelayedTriggerEvent::Leaves {
-            or_exiled: true, ..
-        } => (2, true),
-        DelayedTriggerEvent::CreatureDies => (3, false),
-        DelayedTriggerEvent::EndStep { your_turn } => (if *your_turn { 7 } else { 4 }, false),
-        DelayedTriggerEvent::YouCastSpell(_) => (5, false),
-        DelayedTriggerEvent::Upkeep => (6, false),
-        DelayedTriggerEvent::Whenever(_) => (8, false),
-        DelayedTriggerEvent::TappedForMana(_) => (9, false),
-    }
-}
-
 #[test]
 fn every_delayed_trigger_event_has_its_own_relation_code() {
     let watched = managym::state::zone::ZoneManager::default().allocate();
-    let events = [
-        DelayedTriggerEvent::Leaves {
-            watched,
-            or_exiled: false,
-        },
-        DelayedTriggerEvent::Leaves {
-            watched,
-            or_exiled: true,
-        },
-        DelayedTriggerEvent::CreatureDies,
-        DelayedTriggerEvent::EndStep { your_turn: false },
-        DelayedTriggerEvent::EndStep { your_turn: true },
-        DelayedTriggerEvent::YouCastSpell(Box::new(CardPredicate::subtype("Lesson"))),
-        DelayedTriggerEvent::Upkeep,
-        DelayedTriggerEvent::TappedForMana(Box::new(CardPredicate::subtype("Mountain"))),
-        DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::Attacks {
-            subject: TriggerSubject::any(CardPredicate::creature()),
-            per: Per::Batch,
-            attackers: AttackSize::Any,
-            attacked: Actor::Opponent,
-            attacked_kind: managym::state::ability::AttackedKind::Player,
-            nth: None,
-        })),
-    ];
-    let codes: BTreeSet<u8> = events.iter().map(delayed_event_code).collect();
-    assert_eq!(codes.len(), events.len());
-    for event in &events {
-        assert_eq!(delayed_event_seen(event).0, delayed_event_code(event));
-    }
+    let events =
+        [
+            DelayedTriggerEvent::Leaves {
+                watched,
+                or_exiled: false,
+            },
+            DelayedTriggerEvent::Leaves {
+                watched,
+                or_exiled: true,
+            },
+            DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::dies(
+                TriggerSubject::matching(Actor::AnyPlayer, CardPredicate::creature(), false),
+            ))),
+            DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::End,
+                Actor::AnyPlayer,
+            ))),
+            DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::End,
+                Actor::You,
+            ))),
+            DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::casts(
+                Actor::You,
+                CardPredicate::subtype("Lesson"),
+            ))),
+            DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::Upkeep,
+                Actor::AnyPlayer,
+            ))),
+            DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::TappedForMana {
+                subject: TriggerSubject::you_control(CardPredicate::subtype("Mountain")),
+            })),
+            DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::Attacks {
+                subject: TriggerSubject::any(CardPredicate::creature()),
+                per: Per::Batch,
+                attackers: AttackSize::Any,
+                attacked: Actor::Opponent,
+                attacked_kind: managym::state::ability::AttackedKind::Player,
+                nth: None,
+            })),
+        ];
+    // Frozen v11 relation codes, in the order the events are listed.
+    let codes: Vec<u8> = events.iter().map(delayed_event_code).collect();
+    assert_eq!(codes, [1, 2, 3, 4, 7, 5, 6, 9, 8]);
 }
 
 /// Fatal Fissure's waiting trigger is a public relation row for both
@@ -7357,7 +7347,10 @@ fn delayed_lifetime_reaches_tokens_and_relation_rows_independently() {
             let tokens = tokens_of(&spell(vec![Effect::CreateDelayedTrigger {
                 intervening_if: None,
                 x: None,
-                event: DelayedEvent::Upkeep,
+                event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                    TurnStep::Upkeep,
+                    Actor::AnyPlayer,
+                ))),
                 frequency,
                 expiry,
                 remember: None,

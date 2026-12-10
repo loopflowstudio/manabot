@@ -78,7 +78,7 @@ pub(super) fn is_payment_inert_mana_suffix(suffix: &[Effect]) -> bool {
         || matches!(
             suffix,
             [Effect::CreateDelayedTrigger { event, .. }]
-                if !matches!(event, DelayedEvent::TappedForMana(_))
+                if !matches!(event, DelayedEvent::Whenever(condition) if condition.mana_tap().is_some())
         )
 }
 
@@ -7453,8 +7453,7 @@ impl Game {
             }
         }
         for trigger in &self.state.delayed_triggers {
-            let super::trigger::DelayedTriggerEvent::TappedForMana(predicate) = &trigger.event
-            else {
+            let Some((who, predicate)) = trigger.is_mana_trigger() else {
                 continue;
             };
             let crate::state::ability::Program::Effects(effects) = &trigger.effects.body().program
@@ -7473,7 +7472,7 @@ impl Game {
                 source: trigger.source_object(),
                 controller: trigger.controller,
                 printed_index: None,
-                who: crate::state::ability::Actor::You,
+                who,
                 only_for: None,
                 predicate,
                 output: Cow::Owned(TriggeredManaOutput::Fixed(mana.clone())),

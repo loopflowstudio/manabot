@@ -31,7 +31,7 @@ use crate::{
         },
         effect::{Affected, ContinuousEffect, CopyException, EffectDuration, Modification},
         game_object::{
-            CardId, Object, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
+            CardId, Object, ObjectId, PermanentId, PermanentLki, PlayerId, PublicId, Target,
             TransformingFaces,
         },
         payment::{How, Toward},
@@ -1519,7 +1519,7 @@ impl Game {
         to_zone: ZoneType,
         mut entry: ZoneEntry,
         shown_printing: Option<CardDefId>,
-        departing_lki: Option<ObjectLki>,
+        departing_lki: Option<PermanentLki>,
         followups: &mut Vec<ProposedEvent>,
     ) -> Option<Transition> {
         let prior_object = prior.id();
@@ -2056,7 +2056,7 @@ impl Game {
     /// Retire the battlefield row while preserving its exact identity for
     /// abilities that still refer to it. Return the other component of a meld
     /// so the caller can place both physical cards.
-    pub(super) fn retire_permanent(&mut self, mut lki: ObjectLki) -> Option<LatestAppearance> {
+    pub(super) fn retire_permanent(&mut self, mut lki: PermanentLki) -> Option<LatestAppearance> {
         let meld_partner = self.state.zones.separate_melded_card(lki.object);
         lki.meld_partner = meld_partner;
         self.state.object_to_permanent[lki.object.slot()] = None;

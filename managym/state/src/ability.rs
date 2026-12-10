@@ -540,12 +540,6 @@ pub enum TriggerCondition {
     OnceEachTurn {
         condition: Box<TriggerCondition>,
     },
-    /// "When [this] has no [kind] counters on it": a state trigger (CR 603.8)
-    /// of a battlefield source. It triggers whenever the state holds and
-    /// not again while its last occurrence waits or is on the stack.
-    NoCounters {
-        kind: CounterKind,
-    },
     /// "When [condition]": a state trigger (CR 603.8) of a battlefield
     /// source, asked of its source rather than an event ("When there are
     /// four or more page counters on Mazemind Tome"). It triggers whenever
@@ -875,11 +869,6 @@ pub enum TriggerCondition {
     PutIntoExile {
         from: ZoneSet,
     },
-    /// Whenever this source deals damage to any recipient.
-    SourceDealsDamage,
-    /// "When this creature deals combat damage" (CR 510.2) to any recipient,
-    /// creature or player: once per combat damage step it deals any.
-    SourceDealsCombatDamage,
     /// "Whenever [subject] deals combat damage to [to]" (CR 510.2), with
     /// prevented damage excluded. `to` is a player matching that actor, or
     /// `None` for any recipient ("deals combat damage"); then each creature
@@ -892,7 +881,9 @@ pub enum TriggerCondition {
         per: Per,
     },
     /// "Whenever [source] deals [kind] damage to [to]" (CR 120.2): once per
-    /// committed damage event, prevented damage excluded. The source is any
+    /// committed damage event, prevented damage excluded, or with
+    /// `Per::Batch` once for each simultaneous damage event, whose summed
+    /// damage is the amount (CR 603.2c). The source is any
     /// object that dealt it, a spell included, matched as it is or last was
     /// with its controller (CR 120.2b); an empty predicate is "a source".
     /// The damage dealt is the trigger's amount (`EffectValue::TriggeringAmount`,
@@ -906,7 +897,7 @@ pub enum TriggerCondition {
         #[author(default = Per::Object)]
         #[serde(skip_serializing_if = "Per::is_object")]
         per: Per,
-        /// "deals 4 or more damage": the event's amount must reach this.
+        /// "deals 4 or more damage": the trigger's amount must reach this.
         #[serde(skip_serializing_if = "Option::is_none")]
         min_amount: Option<u32>,
     },
@@ -1201,6 +1192,23 @@ impl TriggerCondition {
         Self::Dies {
             subject,
             per: Per::Object,
+        }
+    }
+
+    /// The tapper and permanent filter of "whenever [who] tap[s] a
+    /// [predicate] for mana". A delayed watcher of this shape that adds mana
+    /// is a mana ability (CR 605.1b).
+    pub fn mana_tap(&self) -> Option<(Actor, &CardPredicate)> {
+        match self {
+            Self::TappedForMana {
+                subject:
+                    TriggerSubject::Matching {
+                        whose,
+                        predicate,
+                        another: false,
+                    },
+            } if whose.owned_by.is_any() => Some((whose.controlled_by, predicate)),
+            _ => None,
         }
     }
 
@@ -5109,15 +5117,8 @@ pub enum Effect {
 pub enum DelayedEvent {
     /// Watch each captured object's death during that exact battlefield stint.
     Dies,
-    CreatureDies,
-    EndStep {
-        your_turn: bool,
-    },
-    /// The matching spell supplies event context, separate from captured subjects.
-    YouCastSpell(Box<CardPredicate>),
-    TappedForMana(Box<CardPredicate>),
-    Upkeep,
     /// Any ordinary [`TriggerCondition`], matched by the shared trigger matcher.
+    /// The event supplies context, separate from captured subjects.
     Whenever(Box<TriggerCondition>),
 }
 
@@ -7642,7 +7643,7 @@ impl Effect {
             intervening_if: None,
             remember: None,
             x: None,
-            event: DelayedEvent::YouCastSpell(Box::new(predicate)),
+            event: DelayedEvent::Whenever(Box::new(TriggerCondition::casts(Actor::You, predicate))),
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::ThisTurn,
             program: vec![Self::CopyTriggeringObject].into(),
@@ -8046,7 +8047,10 @@ impl Effect {
     /// Capture exact objects for one occurrence at the next end step.
     pub fn at_next_end_step(remember: ObjectSelector, effects: Vec<Effect>) -> Self {
         Self::when_next(
-            DelayedEvent::EndStep { your_turn: false },
+            DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::End,
+                Actor::AnyPlayer,
+            ))),
             remember,
             effects,
         )
@@ -8607,7 +8611,6 @@ impl TriggerCondition {
             | Self::Sacrificed { .. }
             | Self::Exploits { .. }
             | Self::Trains { .. }
-            | Self::NoCounters { .. }
             | Self::State(_)
             | Self::YouCastThis
             | Self::ChosenPlayerLoses
@@ -8646,8 +8649,6 @@ impl TriggerCondition {
             | Self::DealsCombatDamage { .. }
             | Self::LeavesGraveyard { .. }
             | Self::PutIntoExile { .. }
-            | Self::SourceDealsDamage
-            | Self::SourceDealsCombatDamage
             | Self::DealsDamage { .. }
             | Self::IsDealtDamage { .. }
             | Self::PlaysExiledWithThis { .. }
@@ -8700,7 +8701,7 @@ impl TriggerCondition {
 
     /// Whether this condition is checked against the game state (CR 603.8).
     pub fn is_state(&self) -> bool {
-        matches!(self, Self::NoCounters { .. } | Self::State(_))
+        matches!(self, Self::State(_))
     }
 
     pub fn once_each_turn(&self) -> bool {

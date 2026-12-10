@@ -30,13 +30,15 @@ use crate::{
     },
     state::{
         ability::{
-            single_mode, DelayedExpiry, DelayedFrequency, Effect, Program, TriggerCondition,
-            TriggerEvent, TriggerRuleBody,
+            single_mode, Actor, DamageRecipientFilter, DelayedExpiry, DelayedFrequency, Effect,
+            Per, Program, SpellTargetFilter, TriggerCondition, TriggerEvent, TriggerRuleBody,
+            TriggerSubject, TurnStep,
         },
         card::CardDefId,
         game_object::{ObjectId, PlayerId, PublicId, Target},
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
+        predicate::CardPredicate,
         stack_object::StackObject,
         zone::ZoneType,
     },
@@ -294,17 +296,49 @@ pub fn delayed_event_code(event: &DelayedTriggerEvent) -> u8 {
         DelayedTriggerEvent::Leaves {
             or_exiled: true, ..
         } => 2,
-        DelayedTriggerEvent::CreatureDies => 3,
-        DelayedTriggerEvent::EndStep {
-            your_turn: false, ..
-        } => 4,
-        DelayedTriggerEvent::EndStep {
-            your_turn: true, ..
-        } => 7,
-        DelayedTriggerEvent::YouCastSpell(_) => 5,
-        DelayedTriggerEvent::Upkeep => 6,
-        DelayedTriggerEvent::Whenever(_) => 8,
-        DelayedTriggerEvent::TappedForMana(_) => 9,
+        DelayedTriggerEvent::Whenever(condition) => whenever_event_code(condition),
+    }
+}
+
+/// Frozen v11 policy inputs distinguish the watchers that cards print most.
+fn whenever_event_code(condition: &TriggerCondition) -> u8 {
+    if condition.mana_tap().is_some() {
+        return 9;
+    }
+    match condition {
+        TriggerCondition::Dies {
+            subject:
+                TriggerSubject::Matching {
+                    whose,
+                    predicate,
+                    another: false,
+                },
+            per: Per::Object,
+        } if whose.is_any() && **predicate == CardPredicate::creature() => 3,
+        TriggerCondition::BeginningOf {
+            step: TurnStep::End,
+            whose,
+            attached_controller: false,
+        } => match whose {
+            Actor::You => 7,
+            _ => 4,
+        },
+        TriggerCondition::BeginningOf {
+            step: TurnStep::Upkeep,
+            whose: Actor::AnyPlayer,
+            attached_controller: false,
+        } => 6,
+        TriggerCondition::Casts {
+            who: Actor::You,
+            nth: None,
+            targets: SpellTargetFilter::Any,
+            owner: Actor::AnyPlayer,
+            cast_from: None,
+            cast_outside_hand: false,
+            not_owned_by_caster: false,
+            ..
+        } => 5,
+        _ => 8,
     }
 }
 
@@ -427,7 +461,13 @@ fn trigger_damage(event: TriggerEvent<&TriggerCondition>, amount: i32) -> i32 {
         TriggerEvent::Condition(condition)
             if matches!(
                 condition.leaf(),
-                TriggerCondition::SourceDealsDamage | TriggerCondition::SourceDealsCombatDamage
+                TriggerCondition::DealsDamage {
+                    source: TriggerSubject::This,
+                    to: DamageRecipientFilter::Any,
+                    per: Per::Batch,
+                    min_amount: None,
+                    ..
+                }
             ) =>
         {
             amount
@@ -830,12 +870,7 @@ impl Game {
             DelayedTriggerEvent::Leaves { watched, .. } => {
                 Some(self.visible_reference(*watched, viewer))
             }
-            DelayedTriggerEvent::EndStep { .. }
-            | DelayedTriggerEvent::CreatureDies
-            | DelayedTriggerEvent::YouCastSpell(_)
-            | DelayedTriggerEvent::Upkeep
-            | DelayedTriggerEvent::TappedForMana(_)
-            | DelayedTriggerEvent::Whenever(_) => None,
+            DelayedTriggerEvent::Whenever(_) => None,
         };
         let mut frame = ContinuationFrame {
             remembered: self.remembered_references(&trigger.remembered, viewer),
@@ -856,9 +891,9 @@ impl Game {
         let program = trigger.effects.projection();
         frame.program = program.tokens.clone();
         frame.program_description = program.description.clone();
-        if let DelayedTriggerEvent::TappedForMana(predicate) = &trigger.event {
+        if let Some((_, predicate)) = trigger.is_mana_trigger() {
             let mut predicate_program = crate::cards::tokens::rules_tokens(
-                predicate.as_ref(),
+                predicate,
                 crate::cards::content_pack::default_content_pack(),
             )
             .expect("delayed mana trigger predicate");

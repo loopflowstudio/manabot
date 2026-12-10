@@ -2,6 +2,9 @@
 //! offer folding, combat symmetry breaking and normalization, alias storage and
 //! published-decision seam, and a debug-build soundness oracle.
 
+use managym::state::ability::Actor;
+use managym::state::ability::TriggerCondition;
+use managym::state::ability::TurnStep;
 use managym::state::permission::{PlayDuration, PlayTerms};
 
 use std::collections::BTreeMap;
@@ -97,7 +100,10 @@ fn pin_object(game: &mut Game, controller: PlayerId, object: ObjectId) {
             selection: None,
             known_to: [true, true],
         }],
-        event: DelayedTriggerEvent::EndStep { your_turn: false },
+        event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+            TurnStep::End,
+            Actor::AnyPlayer,
+        ))),
         controller,
         source_identity: AbilitySource::exact(object),
         effects: DelayedEffects::new(Vec::new()),

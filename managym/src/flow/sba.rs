@@ -460,12 +460,12 @@ impl Game {
             let ceases = match object.kind() {
                 ObjectKind::Card | ObjectKind::Emblem => false,
                 ObjectKind::Token => !matches!(zone, Some(ZoneType::Battlefield) | None),
-                ObjectKind::SpellCopy if zone == Some(ZoneType::Exile) => {
+                ObjectKind::Copy if zone == Some(ZoneType::Exile) => {
                     let prepared = self.preparation_source(object_id).is_some();
                     has_prepared_copy |= prepared;
                     !prepared
                 }
-                ObjectKind::SpellCopy => !matches!(zone, Some(ZoneType::Stack) | None),
+                ObjectKind::Copy => !matches!(zone, Some(ZoneType::Stack) | None),
             };
             if ceases {
                 tokens_to_remove.push((object_id, object.owner));

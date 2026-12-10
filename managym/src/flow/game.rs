@@ -37,8 +37,8 @@ use crate::{
     state::{
         card::{AbilityGrant, ActivatedAbilityDefinition, CardDefId},
         game_object::{
-            CardId, CardVec, IdGenerator, ObjectId, ObjectLkiLog, ObjectLookupError, ObjectVec,
-            PermanentId, PermanentVec, PlayerId, Target,
+            CardId, CardVec, IdGenerator, ObjectId, ObjectLookupError, ObjectVec, PermanentId,
+            PermanentLkiLog, PermanentVec, PlayerId, Target,
         },
         knowledge::{LibraryExposure, LibraryKnowledge},
         mana::ManaPool,
@@ -115,7 +115,7 @@ pub struct GameState {
     /// Each slot's battlefield permanent; read through [`GameState::permanent_of`].
     pub object_to_permanent: ObjectVec<Option<PermanentId>>,
     /// Last-known battlefield facts keyed by the departed exact object.
-    pub object_lki: ObjectLkiLog,
+    pub object_lki: PermanentLkiLog,
     /// Each spell that has left the stack, as it last existed there.
     pub spell_lki: BTreeMap<ObjectId, SpellLki>,
     pub players: [crate::state::player::Player; 2],
@@ -1319,7 +1319,7 @@ impl TrackedState {
         }
     }
 
-    pub(crate) fn object_lki_mut(&mut self) -> &mut ObjectLkiLog {
+    pub(crate) fn object_lki_mut(&mut self) -> &mut PermanentLkiLog {
         self.note_turn_or_stack_write();
         &mut self.state.object_lki
     }
@@ -2247,7 +2247,7 @@ const _: () = {
     assert!(size_of::<crate::state::ability::TargetRequirement>() <= 400);
     assert!(size_of::<super::proposed_event::ProposedEvent>() <= 248);
     assert!(size_of::<super::proposed_event::PendingEvent>() <= 736);
-    assert!(size_of::<crate::state::game_object::ObjectLki>() <= 192);
+    assert!(size_of::<crate::state::game_object::PermanentLki>() <= 192);
 };
 
 /// What a [`Game`] fork keeps of its parent's presentation-side state.

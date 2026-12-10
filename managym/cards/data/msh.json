@@ -5728,9 +5728,13 @@
           {
             "effect": "CreateDelayedTrigger",
             "event": {
-              "YouCastSpell": {
-                "source_relation": "ManaValueAtMostSourcePower",
-                "card_types_any": ["Instant", "Sorcery"]
+              "Whenever": {
+                "when": "Casts",
+                "who": "You",
+                "predicate": {
+                  "source_relation": "ManaValueAtMostSourcePower",
+                  "card_types_any": ["Instant", "Sorcery"]
+                }
               }
             },
             "frequency": "Once",
@@ -7952,7 +7956,7 @@
                 {"effect": "Move", "what": "Target", "to": "Exile"},
                 {
                   "effect": "CreateDelayedTrigger",
-                  "event": {"EndStep": {}},
+                  "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
                   "frequency": "Once",
                   "expiry": "Never",
                   "remember": "Moved",
@@ -11422,7 +11426,7 @@
                 {"effect": "Move", "what": "Target", "to": "Exile"},
                 {
                   "effect": "CreateDelayedTrigger",
-                  "event": {"EndStep": {}},
+                  "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
                   "frequency": "Once",
                   "expiry": "Never",
                   "remember": "Moved",

@@ -2621,7 +2621,6 @@ impl Observation {
             | GameEvent::CardsLeftGraveyard { .. }
             | GameEvent::CardsExiled { .. }
             | GameEvent::CardsDiscarded { .. }
-            | GameEvent::SourceDealtDamage { .. }
             | GameEvent::PermanentDealtDamage { .. }
             | GameEvent::ExiledCardPlayed { .. }
             | GameEvent::LandPlayed { .. }
@@ -3581,7 +3580,7 @@ impl VisibleCard {
             is_token: matches!(
                 object.kind(),
                 crate::state::game_object::ObjectKind::Token
-                    | crate::state::game_object::ObjectKind::SpellCopy
+                    | crate::state::game_object::ObjectKind::Copy
             ),
             cast_permissions: game
                 .play_grants_on(object_id)

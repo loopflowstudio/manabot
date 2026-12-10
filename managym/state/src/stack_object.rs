@@ -1,6 +1,8 @@
 use super::ability::Effect;
 use super::card::{AbilityGrant, CardDefId};
-use super::game_object::{AbilitySource, Exact, ObjectId, ObjectLki, PlayerId, PublicId, Target};
+use super::game_object::{
+    AbilitySource, Exact, ObjectId, PermanentLki, PlayerId, PublicId, Target,
+};
 use crate::binding::ObjectBinding;
 use crate::card::SpellProfile;
 use crate::payment::PaymentReceipt;
@@ -221,7 +223,7 @@ pub struct TriggeredAbilityOnStack {
     pub controller: PlayerId,
     #[serde(flatten)]
     pub source_identity: Option<AbilitySource>,
-    pub source_lki: Option<std::sync::Arc<ObjectLki>>,
+    pub source_lki: Option<std::sync::Arc<PermanentLki>>,
     #[serde(
         rename = "source_card_registry_key",
         skip_serializing_if = "Option::is_none"

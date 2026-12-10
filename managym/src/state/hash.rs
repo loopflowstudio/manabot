@@ -23,7 +23,7 @@ use crate::{
         ability::{AbilityKey, AbilitySet, AbilitySlot},
         card::CardDefId,
         game_object::{
-            ObjectId, ObjectLki, ObjectVec, PermanentId, PermanentVec, PlayerId, PublicId,
+            ObjectId, ObjectVec, PermanentId, PermanentLki, PermanentVec, PlayerId, PublicId,
         },
         predicate::GraveyardArrival,
     },
@@ -297,7 +297,7 @@ struct CanonicalMatchState<'a> {
     object_to_permanent: &'a ObjectVec<Option<PermanentId>>,
     object_incarnations: Vec<u32>,
     #[serde(serialize_with = "crate::state::game_object::exact")]
-    object_lki: Vec<(ObjectId, &'a ObjectLki)>,
+    object_lki: Vec<(ObjectId, &'a PermanentLki)>,
     /// Omitted when empty: no spell has left the stack.
     #[serde(
         serialize_with = "crate::state::game_object::exact",

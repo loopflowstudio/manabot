@@ -41,7 +41,7 @@ use crate::{
         ability::{ContextRead, Effect, EffectValue},
         card::CardDefId,
         effect::CopyException,
-        game_object::{AttachmentTarget, CopiableValues, ObjectId, ObjectLki, PlayerId, Target},
+        game_object::{AttachmentTarget, CopiableValues, ObjectId, PermanentLki, PlayerId, Target},
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
         permanent::EntryChoice,
@@ -377,12 +377,12 @@ struct Text {
 
 #[derive(Debug)]
 pub(crate) struct EncodedCharacteristics {
-    source: ObjectLki,
+    source: PermanentLki,
     tokens: Box<[(u16, i32)]>,
 }
 
-fn characteristic_values(lki: &ObjectLki) -> impl Serialize + std::fmt::Debug + '_ {
-    let ObjectLki {
+fn characteristic_values(lki: &PermanentLki) -> impl Serialize + std::fmt::Debug + '_ {
+    let PermanentLki {
         copiable: _,
         transforms,
         inherited_from,
@@ -400,7 +400,6 @@ fn characteristic_values(lki: &ObjectLki) -> impl Serialize + std::fmt::Debug + 
         toughness,
         counters,
         object: _,
-        from_zone,
         owner,
         controller,
         definition_id: _,
@@ -436,7 +435,9 @@ fn characteristic_values(lki: &ObjectLki) -> impl Serialize + std::fmt::Debug + 
             power,
             toughness,
             counter_values,
-            from_zone,
+            // Every departed permanent left the battlefield; kept so this
+            // frozen program projection's tokens do not move.
+            crate::state::zone::ZoneType::Battlefield,
             owner,
             controller,
         ),
@@ -1102,7 +1103,7 @@ impl<'a> Projection<'a> {
         });
     }
 
-    fn lki(&mut self, lki: &ObjectLki, departure: Option<&RetainedDeparture>) {
+    fn lki(&mut self, lki: &PermanentLki, departure: Option<&RetainedDeparture>) {
         if !self.first_object_read(lki.object) {
             return;
         }
@@ -2718,6 +2719,10 @@ fn pending_tokens_description(
 
 #[cfg(test)]
 mod tests {
+    use crate::state::ability::DamageKind;
+    use crate::state::ability::DamageRecipientFilter;
+    use crate::state::ability::Per;
+    use crate::state::ability::TriggerSubject;
     use std::collections::BTreeMap;
 
     use super::*;
@@ -3404,7 +3409,13 @@ mod tests {
                 source_lki: None,
                 source_face: Some(Arc::new(PrintedCharacteristics {
                     abilities: vec![Ability::Triggered {
-                        condition: TriggerCondition::SourceDealsDamage,
+                        condition: TriggerCondition::DealsDamage {
+                            kind: DamageKind::Any,
+                            source: TriggerSubject::This,
+                            to: DamageRecipientFilter::Any,
+                            per: Per::Batch,
+                            min_amount: None,
+                        },
                         intervening_if: None,
                         program: vec![Effect::draw_cards(
                             ObjectSelector::This

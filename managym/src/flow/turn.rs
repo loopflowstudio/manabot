@@ -509,7 +509,7 @@ impl DamageHistory {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct CombatHitSource {
     pub player: PlayerId,
-    pub source: crate::state::game_object::ObjectLki,
+    pub source: crate::state::game_object::PermanentLki,
 }
 
 /// One cast this turn: the spell's stack appearance and the printed profile

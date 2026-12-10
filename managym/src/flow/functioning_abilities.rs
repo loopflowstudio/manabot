@@ -180,7 +180,6 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::Sacrificed { .. }
         | TriggerCondition::Exploits { .. }
         | TriggerCondition::Trains { .. }
-        | TriggerCondition::NoCounters { .. }
         | TriggerCondition::State(_)
         | TriggerCondition::ChosenPlayerLoses
         | TriggerCondition::Expend(_)
@@ -217,8 +216,6 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::DealsCombatDamage { .. }
         | TriggerCondition::LeavesGraveyard { .. }
         | TriggerCondition::PutIntoExile { .. }
-        | TriggerCondition::SourceDealsDamage
-        | TriggerCondition::SourceDealsCombatDamage
         | TriggerCondition::DealsDamage { .. }
         | TriggerCondition::IsDealtDamage { .. }
         | TriggerCondition::PlaysExiledWithThis { .. }
@@ -544,6 +541,10 @@ impl Game {
 
 #[cfg(test)]
 mod tests {
+    use crate::state::ability::Aggregate;
+    use crate::state::ability::CompareOp;
+    use crate::state::ability::Condition;
+    use crate::state::ability::ObjectProperty;
     use std::collections::BTreeMap;
 
     use super::*;
@@ -769,9 +770,14 @@ mod tests {
         let controller = PlayerId(1);
         let emblem = game.create_emblem("emblem.chandra_torch_of_defiance", controller);
         game.state[emblem].abilities = vec![Ability::Triggered {
-            condition: TriggerCondition::NoCounters {
-                kind: crate::state::permanent::CounterKind::Ice,
-            },
+            condition: TriggerCondition::State(Condition::compare(
+                ObjectSelector::This.property(
+                    ObjectProperty::Counters(crate::state::permanent::CounterKind::Ice),
+                    Aggregate::Sum,
+                ),
+                CompareOp::Eq,
+                0,
+            )),
             intervening_if: None,
             program: vec![Effect::draw_cards(1.into())].into(),
         }];

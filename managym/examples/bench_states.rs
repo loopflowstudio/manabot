@@ -2416,12 +2416,7 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
                 .state
                 .delayed_triggers
                 .iter()
-                .any(|trigger| {
-                    matches!(
-                        trigger.event,
-                        managym::flow::trigger::DelayedTriggerEvent::TappedForMana(_)
-                    )
-                }));
+                .any(|trigger| { trigger.is_mana_trigger().is_some() }));
             result.push(("delayed-mana".into(), funded));
             return result;
         }

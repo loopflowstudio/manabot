@@ -51,7 +51,8 @@ use crate::{
         card::{AbilityGrant, CardType, SpellProfile, StaticAbility, StaticScope},
         effect::{Affected, ContinuousEffect, Modification},
         game_object::{
-            AttachmentTarget, CardId, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
+            AttachmentTarget, CardId, ObjectId, PermanentId, PermanentLki, PlayerId, PublicId,
+            Target,
         },
         permanent::{EntryChoice, Permanent, PermanentDamageHistory, SpellEntry},
         player::Player,
@@ -691,8 +692,8 @@ impl<'a> ReferenceCensus<'a> {
         self.mark_object(*object);
     }
 
-    fn walk_object_lki(&mut self, lki: &ObjectLki) {
-        let ObjectLki {
+    fn walk_object_lki(&mut self, lki: &PermanentLki) {
+        let PermanentLki {
             copiable: _,
             transforms: _,
             inherited_from: _,
@@ -710,7 +711,6 @@ impl<'a> ReferenceCensus<'a> {
             toughness: _,
             counters: _,
             object,
-            from_zone: _,
             owner: _,
             controller: _,
             definition_id: _,
@@ -958,12 +958,7 @@ impl<'a> ReferenceCensus<'a> {
                 watched,
                 or_exiled: _,
             } => self.mark_object(*watched),
-            DelayedTriggerEvent::CreatureDies
-            | DelayedTriggerEvent::EndStep { .. }
-            | DelayedTriggerEvent::YouCastSpell(_)
-            | DelayedTriggerEvent::Upkeep
-            | DelayedTriggerEvent::TappedForMana(_)
-            | DelayedTriggerEvent::Whenever(_) => {}
+            DelayedTriggerEvent::Whenever(_) => {}
         }
         self.mark_object(source_identity.object());
     }
@@ -1139,11 +1134,6 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(*source);
                 }
             }
-            GameEvent::SourceDealtDamage {
-                source,
-                amount: _,
-                combat: _,
-            } => self.mark_object(*source),
             GameEvent::PermanentDealtDamage {
                 object,
                 amount: _,

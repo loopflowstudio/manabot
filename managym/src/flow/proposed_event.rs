@@ -31,7 +31,7 @@ use crate::{
         card::{CardDefId, Keyword, ReplacementEffect, StaticAbility},
         effect::{Affected, ContinuousEffect, Modification},
         game_object::{
-            AbilitySource, CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId,
+            AbilitySource, CardId, ObjectId, ObjectKind, PermanentId, PermanentLki, PlayerId,
             PublicId, Target,
         },
         permanent::{CounterKind, Counters, SpellEntry},
@@ -4927,7 +4927,7 @@ impl Game {
         event: &ProposedEvent,
         appearance: Option<LatestAppearance>,
         shown_printing: Option<CardDefId>,
-        lki: Option<ObjectLki>,
+        lki: Option<PermanentLki>,
         followups: &mut Vec<ProposedEvent>,
     ) -> EventResult {
         let mut result = EventResult::default();
@@ -5323,7 +5323,6 @@ mod tests {
         assert_eq!(departed.id(), battlefield);
         let lki = departed.lki(&game).unwrap();
         assert_eq!(lki.permanent, permanent);
-        assert_eq!(lki.from_zone, ZoneType::Battlefield);
         assert_ne!(arrival, battlefield);
         assert_eq!(game.state.zones.zone_of(arrival), Some(ZoneType::Graveyard));
         assert!(game.latest_appearance(battlefield).is_none());

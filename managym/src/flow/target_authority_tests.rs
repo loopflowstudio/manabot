@@ -2,6 +2,8 @@
 
 use crate::state::ability::Modes;
 use crate::state::ability::PaymentCost;
+use crate::state::ability::TriggerCondition;
+use crate::state::ability::TurnStep;
 use crate::state::ability::{EntersUnder, InlineTrigger, Program, TriggerEvent};
 use std::collections::BTreeMap;
 
@@ -1960,7 +1962,10 @@ fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
     let source = AbilitySource::new(bolt, Some(bolt));
     let delayed = DelayedTrigger {
         remembered: vec![],
-        event: DelayedTriggerEvent::Upkeep,
+        event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+            TurnStep::Upkeep,
+            Actor::AnyPlayer,
+        ))),
         controller: PlayerId(1),
         source_identity: source,
         effects: crate::flow::trigger::DelayedEffects::new(vec![Effect::GainLife {

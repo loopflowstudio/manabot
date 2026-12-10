@@ -14150,7 +14150,7 @@ fn cloud_midgar_mercenary_while_equipped_doubles_cloud_and_attached_equipment_on
 fn cloud_midgar_mercenary_delayed_trigger_created_by_equipped_cloud_fires_once() {
     use managym::state::ability::{
         Ability, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, Per, TriggerCondition,
-        TriggerSubject,
+        TriggerSubject, TurnStep,
     };
 
     let mut s = five_color_setup(&["Cloud, Midgar Mercenary", "Goldvein Pick"]);
@@ -14166,7 +14166,10 @@ fn cloud_midgar_mercenary_delayed_trigger_created_by_equipped_cloud_fires_once()
                 intervening_if: None,
                 remember: None,
                 x: None,
-                event: DelayedEvent::EndStep { your_turn: true },
+                event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                    TurnStep::End,
+                    Actor::You,
+                ))),
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::ThisTurn,
                 program: vec![Effect::gain_life(1)].into(),
@@ -18586,7 +18589,7 @@ fn a_copied_adventure_exiles_and_vanishes_before_the_land_can_be_played() {
         });
     }
     let copy = top_spell(&s).object;
-    assert_eq!(s.game().state[copy].kind(), ObjectKind::SpellCopy);
+    assert_eq!(s.game().state[copy].kind(), ObjectKind::Copy);
     resolve_top(&mut s);
     assert!(s.game().state.events.iter().any(|event| matches!(
         event,

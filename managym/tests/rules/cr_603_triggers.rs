@@ -1,3 +1,6 @@
+use managym::state::ability::Actor;
+use managym::state::ability::TriggerCondition;
+use managym::state::ability::TurnStep;
 use managym::state::ability::{Program, TriggerRuleBody};
 use managym::{
     agent::action::{Action, ActionSpaceKind},
@@ -635,7 +638,10 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
     let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let object = card_of(&s, source);
     s.game_mut().state.delayed_triggers.push(DelayedTrigger {
-        event: DelayedTriggerEvent::EndStep { your_turn: true },
+        event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+            TurnStep::End,
+            Actor::You,
+        ))),
         controller: PlayerId(0),
         source_identity: AbilitySource::new(object, Some(object)),
         remembered: Vec::new(),

@@ -1,4 +1,6 @@
 use crate::state::ability::Modes;
+use crate::state::ability::TriggerCondition;
+use crate::state::ability::TriggerSubject;
 mod manual_payment;
 
 use super::{
@@ -2886,7 +2888,9 @@ fn delayed_trigger_mana_suffix_coupling_respects_event_and_departure_observers()
     // and must remain unverified/coupled.
     let tapped_for_mana_suffix = [Effect::CreateDelayedTrigger {
         intervening_if: None,
-        event: DelayedEvent::TappedForMana(Box::new(CardPredicate::card_type(CardType::Land))),
+        event: DelayedEvent::Whenever(Box::new(TriggerCondition::TappedForMana {
+            subject: TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+        })),
         frequency: DelayedFrequency::EachMatch,
         expiry: DelayedExpiry::ThisTurn,
         remember: None,

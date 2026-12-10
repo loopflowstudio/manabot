@@ -1,6 +1,10 @@
 //! Bounded CR 608.2b witnesses. Synthetic programs isolate resolution semantics;
 //! they do not assert these combinations are reachable in an admitted deck.
 
+use crate::state::ability::Actor;
+use crate::state::ability::TriggerCondition;
+use crate::state::ability::TriggerSubject;
+use crate::state::ability::TurnStep;
 use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::state::permission::{PlayCost, PlayDuration, PlayFace, PlayKeyword, PlayTerms};
 
@@ -190,7 +194,10 @@ fn delayed_whenever_can_follow_departure_but_end_step_cannot() {
                     TriggerSubject::This,
                 )))
             } else {
-                DelayedTriggerEvent::EndStep { your_turn: false }
+                DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                    TurnStep::End,
+                    Actor::AnyPlayer,
+                )))
             },
             effects: DelayedEffects::new(vec![Effect::exile(ObjectSelector::This)]),
             remembered: vec![],
@@ -1574,7 +1581,10 @@ fn delayed_capture_survives_placement_and_choice_forks_without_following_reentry
                 vec![Effect::CreateDelayedTrigger {
                     intervening_if: None,
                     x: None,
-                    event: DelayedEvent::EndStep { your_turn: false },
+                    event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                        TurnStep::End,
+                        Actor::AnyPlayer,
+                    ))),
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::Never,
                     remember: Some(ObjectSelector::target(TargetSpec::creature())),
@@ -1682,7 +1692,10 @@ fn delayed_capture_keeps_event_context_and_original_controller_after_source_chan
             vec![Effect::CreateDelayedTrigger {
                 intervening_if: None,
                 x: None,
-                event: DelayedEvent::YouCastSpell(Box::default()),
+                event: DelayedEvent::Whenever(Box::new(TriggerCondition::casts(
+                    Actor::You,
+                    Default::default(),
+                ))),
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::ThisTurn,
                 remember: Some(ObjectSelector::target(TargetSpec::creature())),
@@ -1691,6 +1704,8 @@ fn delayed_capture_keeps_event_context_and_original_controller_after_source_chan
                     Effect::Tap {
                         what: ObjectSelector::Remembered,
                     },
+                    // Reading the triggering spell binds it as context.
+                    Effect::tap(ObjectSelector::Triggering),
                     Effect::gain_life(3),
                 ]
                 .into(),
@@ -1766,7 +1781,10 @@ fn delayed_capture_projects_only_viewer_visible_incarnations() {
             Effect::CreateDelayedTrigger {
                 intervening_if: None,
                 x: None,
-                event: DelayedEvent::EndStep { your_turn: false },
+                event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                    TurnStep::End,
+                    Actor::AnyPlayer,
+                ))),
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::Never,
                 remember: Some(ObjectSelector::Moved),
@@ -1806,7 +1824,10 @@ fn completed_private_capture(player: PlayerId) -> Game {
     let capture = Effect::CreateDelayedTrigger {
         intervening_if: None,
         x: None,
-        event: DelayedEvent::EndStep { your_turn: false },
+        event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+            TurnStep::End,
+            Actor::AnyPlayer,
+        ))),
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::Never,
         remember: Some(ObjectSelector::Selected),
@@ -1991,7 +2012,10 @@ fn hidden_selection_moved_capture_uses_its_new_zone() {
                 Effect::CreateDelayedTrigger {
                     intervening_if: None,
                     x: None,
-                    event: DelayedEvent::EndStep { your_turn: false },
+                    event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                        TurnStep::End,
+                        Actor::AnyPlayer,
+                    ))),
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::Never,
                     remember: Some(ObjectSelector::Moved),
@@ -2240,7 +2264,11 @@ fn copied_island_death_uses_departure_type_for_morbid_and_delayed_watchers() {
     game.state[object].become_copy_of(&original, &[]);
     delay_life_gain(
         &mut game,
-        DelayedEvent::CreatureDies,
+        DelayedEvent::Whenever(Box::new(TriggerCondition::dies(TriggerSubject::matching(
+            Actor::AnyPlayer,
+            CardPredicate::creature(),
+            false,
+        )))),
         DelayedFrequency::Once,
         DelayedExpiry::ThisTurn,
     );
@@ -2262,7 +2290,17 @@ fn copied_island_death_uses_departure_type_for_morbid_and_delayed_watchers() {
 /// These bounded synthetic effects exercise the real resolver and occurrence queue.
 #[test]
 fn delayed_lifetime_composes_frequency_and_expiry_independently() {
-    for event in [DelayedEvent::Upkeep, DelayedEvent::CreatureDies] {
+    for event in [
+        DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+            TurnStep::Upkeep,
+            Actor::AnyPlayer,
+        ))),
+        DelayedEvent::Whenever(Box::new(TriggerCondition::dies(TriggerSubject::matching(
+            Actor::AnyPlayer,
+            CardPredicate::creature(),
+            false,
+        )))),
+    ] {
         for frequency in [DelayedFrequency::Once, DelayedFrequency::EachMatch] {
             for expiry in [DelayedExpiry::ThisTurn, DelayedExpiry::Never] {
                 let (mut game, first, second) = fixture(PlayerId(0));
@@ -2287,7 +2325,15 @@ fn delayed_lifetime_composes_frequency_and_expiry_independently() {
                 for current in [&mut game, &mut fork] {
                     let life = current.state.players[0].life;
                     for subject in [first, second] {
-                        if event == DelayedEvent::CreatureDies {
+                        if event
+                            == DelayedEvent::Whenever(Box::new(TriggerCondition::dies(
+                                TriggerSubject::matching(
+                                    Actor::AnyPlayer,
+                                    CardPredicate::creature(),
+                                    false,
+                                ),
+                            )))
+                        {
                             let object = current.state.permanents[subject].as_ref().unwrap().object;
                             current.move_object(object, ZoneType::Graveyard);
                         } else {
@@ -2330,7 +2376,10 @@ fn delayed_lifetime_no_match_expires_without_firing_next_turn() {
             let (mut game, _, _) = fixture(PlayerId(0));
             delay_life_gain(
                 &mut game,
-                DelayedEvent::EndStep { your_turn: false },
+                DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                    TurnStep::End,
+                    Actor::AnyPlayer,
+                ))),
                 frequency,
                 expiry,
             );
@@ -2352,7 +2401,10 @@ fn delayed_lifetime_countered_first_occurrence_does_not_rearm() {
     let (mut game, _, _) = fixture(PlayerId(0));
     delay_life_gain(
         &mut game,
-        DelayedEvent::Upkeep,
+        DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+            TurnStep::Upkeep,
+            Actor::AnyPlayer,
+        ))),
         DelayedFrequency::Once,
         DelayedExpiry::Never,
     );
@@ -2391,7 +2443,10 @@ fn delayed_lifetime_expiry_preserves_queued_and_stacked_occurrences() {
         let (mut game, _, _) = fixture(PlayerId(0));
         delay_life_gain(
             &mut game,
-            DelayedEvent::EndStep { your_turn: false },
+            DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::End,
+                Actor::AnyPlayer,
+            ))),
             DelayedFrequency::EachMatch,
             DelayedExpiry::ThisTurn,
         );
@@ -10468,7 +10523,10 @@ fn effect_value_delayed_counter_binds_only_departed_source_properties() {
             vec![Effect::CreateDelayedTrigger {
                 intervening_if: None,
                 x: None,
-                event: DelayedEvent::EndStep { your_turn: false },
+                event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                    TurnStep::End,
+                    Actor::AnyPlayer,
+                ))),
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::Never,
                 remember: None,

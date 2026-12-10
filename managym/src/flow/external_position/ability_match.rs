@@ -100,11 +100,9 @@ fn trigger_mode(condition: &TriggerCondition) -> Option<&'static str> {
         C::GainsLife { .. } => "LifeGained",
         C::LosesLife { .. } => "LifeLost",
         C::PutsCountersOn { .. } => "CounterAddedOnce",
-        C::SourceDealsDamage
-        | C::SourceDealsCombatDamage
-        | C::DealsCombatDamage { .. }
-        | C::DealsDamage { .. }
-        | C::IsDealtDamage { .. } => "DamageDone",
+        C::DealsCombatDamage { .. } | C::DealsDamage { .. } | C::IsDealtDamage { .. } => {
+            "DamageDone"
+        }
         C::Discards { .. } => "Discarded",
         C::Sacrificed { .. } => "Sacrificed",
         C::PlaysLand { .. } => "LandPlayed",

@@ -1,3 +1,6 @@
+use crate::state::ability::Actor;
+use crate::state::ability::TriggerCondition;
+use crate::state::ability::TurnStep;
 use std::collections::BTreeSet;
 
 use crate::state::permission::{PlayDuration, PlayTerms};
@@ -964,7 +967,10 @@ fn quiet_exile_departure_skips_a_card_a_waiting_trigger_will_return() {
             selection: None,
             known_to: [true, true],
         }],
-        event: DelayedTriggerEvent::EndStep { your_turn: false },
+        event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+            TurnStep::End,
+            Actor::AnyPlayer,
+        ))),
         controller: HERO,
         source_identity: AbilitySource::exact(source),
         effects: DelayedEffects::new(Vec::new()),

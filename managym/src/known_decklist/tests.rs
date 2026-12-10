@@ -1,4 +1,7 @@
 use super::*;
+use crate::state::ability::Actor;
+use crate::state::ability::TriggerCondition;
+use crate::state::ability::TurnStep;
 use crate::state::permission::{PlayDuration, PlayTerms};
 
 use crate::state::ability::{PlayerQuantity, PlayerSelector};
@@ -649,7 +652,10 @@ fn known_decklist_keeps_a_printing_after_its_capture_expires() {
         vec![Effect::CreateDelayedTrigger {
             intervening_if: None,
             x: None,
-            event: DelayedEvent::Upkeep,
+            event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::Upkeep,
+                Actor::AnyPlayer,
+            ))),
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::ThisTurn,
             remember: Some(ObjectSelector::Moved),
@@ -727,7 +733,10 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
             vec![Effect::CreateDelayedTrigger {
                 intervening_if: None,
                 x: None,
-                event: DelayedEvent::Upkeep,
+                event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                    TurnStep::Upkeep,
+                    Actor::AnyPlayer,
+                ))),
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::Never,
                 remember: Some(ObjectSelector::Moved),

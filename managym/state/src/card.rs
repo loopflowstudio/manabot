@@ -1665,7 +1665,10 @@ fn mana_ability_follows_cr_605_1a_not_what_the_payment_engine_runs() {
         tap(),
         vec![Effect::CreateDelayedTrigger {
             intervening_if: None,
-            event: DelayedEvent::Upkeep,
+            event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::Upkeep,
+                Actor::AnyPlayer,
+            ))),
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::Never,
             remember: None,
@@ -4072,7 +4075,7 @@ impl PrintedCharacteristics {
             color_override: &self.color_override,
             is_token: matches!(
                 kind,
-                crate::game_object::ObjectKind::Token | crate::game_object::ObjectKind::SpellCopy
+                crate::game_object::ObjectKind::Token | crate::game_object::ObjectKind::Copy
             ),
             is_emblem: kind == crate::game_object::ObjectKind::Emblem,
             replacement_effects: &self.replacement_effects,

@@ -48,7 +48,7 @@ use crate::{
         card::{CardDefId, PrintedCharacteristics, Restriction, SpellProfile, StaticAbility},
         effect::{Affected, Modification},
         game_object::{
-            AttachmentTarget, Object, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId,
+            AttachmentTarget, Object, ObjectId, ObjectKind, PermanentId, PermanentLki, PlayerId,
             Target,
         },
         mana::Color,
@@ -1094,7 +1094,7 @@ impl Projection<'_> {
         ObjectNode::default()
     }
 
-    fn departed_frame(lki: &ObjectLki) -> ObjectNode {
+    fn departed_frame(lki: &PermanentLki) -> ObjectNode {
         ObjectNode::with_frame(
             (lki.power, lki.toughness),
             CardFrame {

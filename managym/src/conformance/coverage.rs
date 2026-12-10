@@ -490,8 +490,6 @@ fn combat_trigger(condition: &TriggerCondition) -> bool {
                 subject: TriggerSubject::This,
                 ..
             }
-            | TriggerCondition::SourceDealsDamage
-            | TriggerCondition::SourceDealsCombatDamage
             | TriggerCondition::DealsCombatDamage { .. }
             | TriggerCondition::DealsDamage { .. }
             | TriggerCondition::While {

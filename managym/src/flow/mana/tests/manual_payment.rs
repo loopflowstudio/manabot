@@ -2,6 +2,8 @@
 mod coupled_boards;
 
 use crate::state::ability::DamageKind;
+use crate::state::ability::TriggerCondition;
+use crate::state::ability::TriggerSubject;
 use crate::state::card::{ManaPaymentAssist, ManaPaymentAssists};
 use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::state::{ability::PaymentCost, payment::How};
@@ -1012,9 +1014,9 @@ fn mana_triggers_keep_battlefield_order_and_read_delayed_bonuses_at_production()
     game.add_delayed_trigger(DelayedTrigger {
         source_identity: AbilitySource::exact(land_object),
         controller: player,
-        event: DelayedTriggerEvent::TappedForMana(Box::new(CardPredicate::card_type(
-            CardType::Land,
-        ))),
+        event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::TappedForMana {
+            subject: TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+        })),
         effects: DelayedEffects::new(vec![Effect::add_mana(Mana::parse("R"))]),
         remembered: vec![],
         frequency: DelayedFrequency::Once,

@@ -18397,7 +18397,7 @@ fn fire_lord_azula_copies_spells_cast_while_she_attacks() {
         .game()
         .state
         .latest_objects()
-        .filter(|(_, object)| object.kind() == ObjectKind::SpellCopy)
+        .filter(|(_, object)| object.kind() == ObjectKind::Copy)
         .map(|(id, _)| id)
         .collect();
     assert_eq!(
@@ -22486,7 +22486,7 @@ fn oracle_spell_copy_triggers_and_copies_resolve_before_or_without_the_original(
             resolve_top(&mut s);
             choose(&mut s, |a| matches!(a, Action::Decline { .. }));
             let copy = top_spell(&s).object;
-            assert_eq!(s.game().state[copy].kind(), ObjectKind::SpellCopy);
+            assert_eq!(s.game().state[copy].kind(), ObjectKind::Copy);
             assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
             resolve_top(&mut s);
             assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));

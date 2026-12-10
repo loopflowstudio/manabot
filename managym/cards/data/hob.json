@@ -2389,7 +2389,7 @@
               {"effect": "Move", "what": "Targets", "to": "Exile"},
               {
                 "effect": "CreateDelayedTrigger",
-                "event": {"EndStep": {}},
+                "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
                 "frequency": "Once",
                 "expiry": "Never",
                 "remember": "Moved",
@@ -5809,7 +5809,7 @@
                   "then": [
                     {
                       "effect": "CreateDelayedTrigger",
-                      "event": {"EndStep": {}},
+                      "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
                       "frequency": "Once",
                       "expiry": "Never",
                       "remember": "Moved",
@@ -5851,7 +5851,7 @@
                   "then": [
                     {
                       "effect": "CreateDelayedTrigger",
-                      "event": {"EndStep": {}},
+                      "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
                       "frequency": "Once",
                       "expiry": "Never",
                       "remember": "Moved",
@@ -5893,7 +5893,7 @@
                   "then": [
                     {
                       "effect": "CreateDelayedTrigger",
-                      "event": {"EndStep": {}},
+                      "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
                       "frequency": "Once",
                       "expiry": "Never",
                       "remember": "Moved",
@@ -5935,7 +5935,7 @@
                   "then": [
                     {
                       "effect": "CreateDelayedTrigger",
-                      "event": {"EndStep": {}},
+                      "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
                       "frequency": "Once",
                       "expiry": "Never",
                       "remember": "Moved",
@@ -6661,7 +6661,7 @@
       {"effect": "Move", "what": "Targets", "to": "Hand"},
       {
         "effect": "CreateDelayedTrigger",
-        "event": "Upkeep",
+        "event": {"Whenever": {"when": "BeginningOf", "step": "Upkeep"}},
         "frequency": "Once",
         "expiry": "Never",
         "x": {"value": "Objects", "of": "Moved", "in_zone": "Hand"},

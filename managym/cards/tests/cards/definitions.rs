@@ -1,13 +1,15 @@
 //! Audit the bindings and target slots authored card programs can read.
 
+use managym::agent::continuation::delayed_event_code;
 use managym::flow::modification_has_layer;
+use managym::flow::trigger::DelayedTriggerEvent;
 use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::subtype::is_basic_land_type;
 use managym::state::{
     ability::{
         effect_target_requirements, Ability, Actor, Aggregate, CastWindow, Condition, ContextRead,
-        Effect, EffectValue, EntersUnder, EntryCounters, Modes, ObjectClause, ObjectProperty,
-        ObjectSelector, PlayerSelector, Program, TargetRelation, TargetRequirement,
+        DelayedEvent, Effect, EffectValue, EntersUnder, EntryCounters, Modes, ObjectClause,
+        ObjectProperty, ObjectSelector, PlayerSelector, Program, TargetRelation, TargetRequirement,
         TriggerCondition, TurnStep, ValueNeeds,
     },
     card::{
@@ -27,7 +29,7 @@ use managym::state::{
 use managym_cards::{catalog, emblem_catalog, managym_card_sets, token_catalog};
 use serde_json::Value;
 use std::any::Any;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
 
 fn names_a_clause_index(effect: &Effect) -> bool {
@@ -2231,7 +2233,7 @@ fn own_player_zone_selectors_must_use_the_frame_free_variants() {
 #[test]
 fn a_target_spec_is_declared_once_on_its_first_reader() {
     use managym::state::ability::{
-        BoundController, DelayedEvent, DelayedExpiry, DelayedFrequency, PlayerSelector, TargetSpec,
+        BoundController, DelayedExpiry, DelayedFrequency, PlayerSelector, TargetSpec,
     };
     let creature = TargetSpec::creature;
     let declare = || ObjectSelector::target(creature());
@@ -2264,7 +2266,10 @@ fn a_target_spec_is_declared_once_on_its_first_reader() {
         vec![Effect::CreateDelayedTrigger {
             intervening_if: None,
             x: None,
-            event: DelayedEvent::EndStep { your_turn: false },
+            event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::End,
+                Actor::AnyPlayer,
+            ))),
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::ThisTurn,
             remember: Some(declare()),
@@ -2534,6 +2539,146 @@ fn life_and_counter_triggers_read_no_x() {
     }
     assert!(seen > 0);
     assert!(reading_x.is_empty(), "{reading_x:?}");
+}
+
+const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
+    (3, &["Ruinous Waterbending"]),
+    (
+        4,
+        &[
+            "Biolume Egg",
+            "Charming Prince",
+            "Chrome Dome",
+            "Cityscape Leveler",
+            "Conciliator's Duelist",
+            "Elrond, Moon-Reader",
+            "Explosive Getaway",
+            "Fire Navy Trebuchet",
+            "Fleeting Spirit",
+            "Hide on the Ceiling",
+            "Koya, Death from Above",
+            "Kykar, Zephyr Awakener",
+            "Manaform Hellkite",
+            "Mimic Vat",
+            "Morningtide's Light",
+            "Nine-Lives Familiar",
+            "Old Hob, Alleycat Blues",
+            "Otherworldly Journey",
+            "Push the Limit",
+            "Random Encounter",
+            "Roll-Roll-Roll-Roll",
+            "Roll-Roll-Roll-Roll",
+            "Roll-Roll-Roll-Roll",
+            "Roll-Roll-Roll-Roll",
+            "S.H.I.E.L.D. Flying Car",
+            "Splinter Twin",
+            "Systems Override",
+            "The Fire Crystal",
+            "Unexpected Request",
+            "Vindictive Triumph",
+            "Wiccan, Rising Magician",
+        ],
+    ),
+    (
+        5,
+        &[
+            "Ether",
+            "Jeong Jeong, the Deserter",
+            "Loki Laufeyson",
+            "Pigment Wrangler",
+            "Summon: Brynhildr",
+            "Summon: Brynhildr",
+            "Summon: Fenrir",
+            "Summon: G.F. Cerberus",
+            "Summon: G.F. Cerberus",
+            "Teach by Example",
+            "The Clone Saga",
+            "Way of the Cryomancer",
+        ],
+    ),
+    (
+        6,
+        &[
+            "Aang, at the Crossroads",
+            "Firion, Wild Rose Warrior",
+            "The Eagles Are Coming!",
+        ],
+    ),
+    (
+        7,
+        &[
+            "Alchemist's Gambit",
+            "Coalstoke Gearhulk",
+            "Esper Terra",
+            "Esper Terra",
+            "Esper Terra",
+            "Foggy Swamp Visions",
+        ],
+    ),
+    (
+        8,
+        &[
+            "Captain Howler, Sea Scourge",
+            "Casey Jones, Vigilante",
+            "Dorothea's Retribution",
+            "Dorothea, Vengeful Victim",
+            "Flitterwing Nuisance",
+            "Flitterwing Nuisance",
+            "Full Throttle",
+            "Garruk, Curse Breaker",
+            "Jace, Reality Sculptor",
+            "Lyra, Tolarian Archangel",
+            "Mysterio, Master of Illusion",
+            "Pit Automaton",
+            "Roads Go Ever, Ever On",
+            "Stolen Uniform",
+            "Summon: Leviathan",
+            "Summon: Leviathan",
+            "The Clone Saga",
+            "The Last Ronin",
+            "Wall of Tears",
+        ],
+    ),
+    (9, &["Pyre Rhymer"]),
+];
+
+/// Frozen v11 policy inputs number a waiting delayed trigger's event. Every
+/// card whose watcher was a dedicated event before they all became trigger
+/// conditions keeps its number; code 8 stays what it was.
+#[test]
+fn migrated_delayed_triggers_keep_their_v11_codes() {
+    struct Watchers(Vec<u8>);
+    impl Visitor for Watchers {
+        fn node(&mut self, node: &dyn Any) {
+            if let Some(Effect::CreateDelayedTrigger {
+                event: DelayedEvent::Whenever(condition),
+                ..
+            }) = node.downcast_ref::<Effect>()
+            {
+                let event = DelayedTriggerEvent::Whenever(condition.clone());
+                self.0.push(delayed_event_code(&event));
+            }
+        }
+    }
+    let mut by_code = BTreeMap::<u8, Vec<String>>::new();
+    for definition in authored_definitions() {
+        let mut watchers = Watchers(Vec::new());
+        definition.walk(&mut watchers);
+        for code in watchers.0 {
+            by_code
+                .entry(code)
+                .or_default()
+                .push(definition.name.clone());
+        }
+    }
+    for names in by_code.values_mut() {
+        names.sort();
+    }
+    let expected = BTreeMap::from(
+        V11_DELAYED_CODES
+            .map(|(code, names)| (code, names.iter().map(|n| n.to_string()).collect())),
+    );
+    assert_eq!(by_code, expected);
 }
 
 /// CR 305.6: a land type carries its mana ability. The catalog authors it, so

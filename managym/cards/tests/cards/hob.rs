@@ -12050,7 +12050,7 @@ fn a_copied_concerted_care_disappears_in_exile_without_another_bofur() {
         });
     }
     let copy = top_spell(&s).object;
-    assert_eq!(s.game().state[copy].kind(), ObjectKind::SpellCopy);
+    assert_eq!(s.game().state[copy].kind(), ObjectKind::Copy);
     assert_eq!(s.game().state[copy].name, "Concerted Care");
     resolve_top(&mut s);
     assert!(s.game().state.events.iter().any(|event| matches!(

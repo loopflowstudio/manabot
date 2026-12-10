@@ -331,9 +331,6 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::YouCastThis => "When you cast this spell".into(),
         TriggerCondition::YouCycleThis => "When you cycle this card".into(),
         TriggerCondition::ChosenPlayerLoses => "When the chosen player loses the game".into(),
-        TriggerCondition::NoCounters { kind } => {
-            format!("When this has no {} counters on it", counter_description(*kind))
-        }
         TriggerCondition::State(condition) => {
             format!("When {}", condition_text("this", condition))
         }
@@ -735,10 +732,6 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 zones.join(" and/or ")
             )
         }
-        TriggerCondition::SourceDealsDamage => "this source deals damage".into(),
-        TriggerCondition::SourceDealsCombatDamage => {
-            "When this creature deals combat damage".into()
-        }
         TriggerCondition::DealsCombatDamage { subject, to, per } => {
             let to = to
                 .map(|to| format!(" to {}", actor_noun(to)))
@@ -774,6 +767,10 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 None => kind.to_string(),
             };
             match per {
+                Per::Batch if matches!(source, TriggerSubject::This) => format!(
+                    "Whenever {} deals {kind}damage",
+                    subject_phrase(source, ["a", "another"], "source", attached)
+                ),
                 Per::Object => format!(
                     "Whenever {} deals {kind}damage to {to}",
                     subject_phrase(source, ["a", "another"], "source", attached)
@@ -3544,12 +3541,6 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             if matches!(event, DelayedEvent::Whenever(_)) { "" } else { "When " },
             match event {
                 DelayedEvent::Dies => "that creature dies".into(),
-                DelayedEvent::CreatureDies => "a creature dies".into(),
-                DelayedEvent::EndStep { your_turn: false } => "the end step begins".into(),
-                DelayedEvent::EndStep { your_turn: true } => "your end step begins".into(),
-                DelayedEvent::TappedForMana(predicate) => format!("when you tap {} for mana", predicate_description(predicate, "a permanent")),
-            DelayedEvent::Upkeep => "upkeep begins".into(),
-                DelayedEvent::YouCastSpell(predicate) => format!("you cast a {}", predicate_description(predicate, "spell")),
                 DelayedEvent::Whenever(condition) => condition_description(condition, ""),
             },
             match expiry {

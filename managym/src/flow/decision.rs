@@ -2176,10 +2176,7 @@ impl Game {
     fn conniver_controller(&self, object: ObjectId) -> Option<PlayerId> {
         match self.lookup_current_permanent(object) {
             Ok(id) => self.state.permanents[id].as_ref().map(|p| p.controller),
-            Err(_) => self
-                .object_lki(object)
-                .filter(|lki| lki.from_zone == ZoneType::Battlefield)
-                .map(|lki| lki.controller),
+            Err(_) => self.object_lki(object).map(|lki| lki.controller),
         }
     }
 

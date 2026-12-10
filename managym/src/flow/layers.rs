@@ -27,8 +27,8 @@ use crate::{
         },
         effect::Modification,
         game_object::{
-            BattlefieldFacts, CardId, CopiableValues, Object, ObjectId, ObjectKind, ObjectLki,
-            PermanentId, PlayerId, PublicId,
+            BattlefieldFacts, CardId, CopiableValues, Object, ObjectId, ObjectKind, PermanentId,
+            PermanentLki, PlayerId, PublicId,
         },
         mana::{Color, Colors, Mana, ManaCost, SpendingContext, SpendingObject},
         permanent::{CounterKind, Counters, EntryChoice, Permanent},
@@ -5186,7 +5186,7 @@ impl DerivedStatus<'_> {
 /// A departed object's predicate match against its last battlefield
 /// characteristics (CR 603.10a).
 pub(super) fn matches_departure(
-    lki: &ObjectLki,
+    lki: &PermanentLki,
     p: &CardPredicate,
     source: Option<PredicateSource<'_>>,
     turn: u32,

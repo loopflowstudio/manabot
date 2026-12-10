@@ -30,11 +30,12 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Ability, Aggregate, AttachHost, BoundController, CastFrom,
-            CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, DelayedEvent,
+            effect_target_requirements, Ability, Actor, Aggregate, AttachHost, BoundController,
+            CastFrom, CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, DelayedEvent,
             DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, ExileViewer, LibraryEnd,
             LinkedChooser, LinkedExile, ObjectProperty, ObjectSelector, PlayerSelector,
-            PropertyValue, TargetRequirement, TargetSpec, TargetsTogether, TriggerRule, ValueNeeds,
+            PropertyValue, TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition,
+            TriggerRule, TurnStep, ValueNeeds,
         },
         binding::ZoneSelection,
         card::{
@@ -44,7 +45,7 @@ use crate::{
         effect::{Affected, CopyException, EffectDuration, Modification},
         game_object::{
             AbilitySource, AttachmentTarget, CopiableValues, Object, ObjectId, ObjectKind,
-            ObjectLki, PermanentId, PlayerId, PublicId, Target,
+            PermanentId, PermanentLki, PlayerId, PublicId, Target,
         },
         mana::{Color, ManaCost},
         payment::{How, PaymentReceipt, Toward},
@@ -153,7 +154,7 @@ impl TargetingSource {
         }
     }
 
-    fn from_lki(controller: PlayerId, lki: &ObjectLki) -> Self {
+    fn from_lki(controller: PlayerId, lki: &PermanentLki) -> Self {
         let facts = &lki.battlefield;
         Self {
             controller,
@@ -371,7 +372,7 @@ impl<'a> GameValueEnv<'a> {
     fn for_each_moved(
         &self,
         of: &ObjectSelector,
-        mut visit: impl FnMut(ObjectId, Option<&ObjectLki>),
+        mut visit: impl FnMut(ObjectId, Option<&PermanentLki>),
     ) -> Option<()> {
         let frame = self.frame?;
         let mut departed_slots = std::collections::BTreeSet::new();
@@ -1074,7 +1075,7 @@ impl Game {
             .map_or(0, |cost| cost.symbols_of(&BTreeSet::from([color])) as i32)
     }
 
-    fn departed_property(lki: &ObjectLki, property: ObjectProperty) -> PropertyValue {
+    fn departed_property(lki: &PermanentLki, property: ObjectProperty) -> PropertyValue {
         match property {
             ObjectProperty::Power => PropertyValue::Number(lki.power),
             ObjectProperty::Toughness => PropertyValue::Number(lki.toughness),
@@ -1332,7 +1333,10 @@ impl Game {
         use crate::state::ability::{DelayedExpiry, DelayedFrequency};
         self.add_delayed_trigger(DelayedTrigger {
             remembered: Vec::new(),
-            event: DelayedTriggerEvent::EndStep { your_turn: false },
+            event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::End,
+                Actor::AnyPlayer,
+            ))),
             controller,
             source_identity: AbilitySource::new(entered, Some(entered)),
             effects: DelayedEffects::new(vec![
@@ -4916,17 +4920,6 @@ impl Game {
                             or_exiled: false,
                         })
                         .collect(),
-                    DelayedEvent::CreatureDies => vec![DelayedTriggerEvent::CreatureDies],
-                    DelayedEvent::EndStep { your_turn } => vec![DelayedTriggerEvent::EndStep {
-                        your_turn: *your_turn,
-                    }],
-                    DelayedEvent::YouCastSpell(predicate) => {
-                        vec![DelayedTriggerEvent::YouCastSpell(predicate.clone())]
-                    }
-                    DelayedEvent::TappedForMana(predicate) => {
-                        vec![DelayedTriggerEvent::TappedForMana(predicate.clone())]
-                    }
-                    DelayedEvent::Upkeep => vec![DelayedTriggerEvent::Upkeep],
                     DelayedEvent::Whenever(condition) => {
                         let mut condition = condition.clone();
                         if let Some(crate::state::permanent::EntryChoice::CardName(name)) =

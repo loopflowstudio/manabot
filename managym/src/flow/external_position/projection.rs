@@ -188,7 +188,7 @@ impl ExternalPosition {
                 }
                 for &object in game.state.zones.zone_objects(zone, player).iter() {
                     let record = current_object(game, object, "visible card")?;
-                    if record.is_face_down() || record.kind() == ObjectKind::SpellCopy {
+                    if record.is_face_down() || record.kind() == ObjectKind::Copy {
                         return Err(invalid("face-down card or spell copy cannot be projected"));
                     }
                     let permanent = game

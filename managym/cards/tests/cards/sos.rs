@@ -335,7 +335,7 @@ fn glasswright_casts_only_its_creature_from_hand_and_its_sorcery_from_exile() {
     );
     let copy = only_exiled(&s, "Craft with Pride");
     let object = &s.game().state[copy];
-    assert_eq!(object.kind(), ObjectKind::SpellCopy);
+    assert_eq!(object.kind(), ObjectKind::Copy);
     assert_eq!(object.mana_value_with_x(0), 1);
     assert!(object
         .types
@@ -743,7 +743,7 @@ fn prepare_copy_is_made_from_the_prepare_spell_not_the_modified_creature() {
     );
     let copy = only_exiled(&s, "Craft with Pride");
     let object = &s.game().state[copy];
-    assert_eq!(object.kind(), ObjectKind::SpellCopy);
+    assert_eq!(object.kind(), ObjectKind::Copy);
     assert!(object
         .types
         .types

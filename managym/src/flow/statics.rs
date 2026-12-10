@@ -2050,7 +2050,7 @@ impl Game {
 
     pub(super) fn lki_matches_predicate(
         &self,
-        lki: &crate::state::game_object::ObjectLki,
+        lki: &crate::state::game_object::PermanentLki,
         predicate: &CardPredicate,
         asker: Asker<'_>,
     ) -> bool {
@@ -2296,7 +2296,7 @@ impl Game {
         &self,
         id: PermanentId,
         live: impl FnOnce(&crate::state::permanent::Permanent) -> T,
-        departed: impl FnOnce(&crate::state::game_object::ObjectLki) -> T,
+        departed: impl FnOnce(&crate::state::game_object::PermanentLki) -> T,
     ) -> Option<T> {
         match self.state.permanents[id].as_ref() {
             Some(permanent) => Some(live(permanent)),
