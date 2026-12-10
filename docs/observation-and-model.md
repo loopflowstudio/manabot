@@ -567,6 +567,11 @@ ValueError: unexplained record_name key 5779523629; classify it in
 managym/src/cards/token_renames.rs; it records no source revision
 ```
 
+When a family has several unclassified keys, one refusal lists all of them
+comma-separated after the first (for example,
+`unexplained record_token key 4391414541, 5739887359; classify it in managym/src/cards/token_renames.rs`)
+so every missing entry can be classified in a single pass.
+
 Run `uv run python scripts/pinned_pilot.py names --at ab2b757d9` with the
 writer revision. It traces the names hashed by that revision's Rust engine
 in a temporary Git archive. Look up the family and packed key together:
@@ -576,7 +581,7 @@ record_name 5779523629 execution/6/land choices remaining
 ```
 
 The Rust tests check that successors are live and unique. The checkpoint
-regressions catch missing entries for keys the tested policies learned.
+regressions catch missing entries for keys the enrolled policies learned.
 See [pinned pilots](development.md#pinned-pilots).
 
 ### Checkpoints written before keys were recorded
