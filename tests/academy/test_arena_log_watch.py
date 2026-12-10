@@ -354,6 +354,8 @@ def test_growing_the_card_table_reuses_the_recording_without_reprojection(
 ) -> None:
     (game,) = read_arena_games(BROADCAST_LOG.read_text())
     source = json.loads(BROADCAST_LOG.with_name("cards.json").read_bytes())
+    # Imported faces apply only to names the engine does not define.
+    source["-2"]["name"] = "Unprinted Pool"
     db = tmp_path / "play.sqlite"
     store = AttemptStore(db)
     cards = read_card_table(json.dumps(source))
@@ -364,7 +366,7 @@ def test_growing_the_card_table_reuses_the_recording_without_reprojection(
     changed = read_card_table(json.dumps(source))
     assert persist_game(store, game, cards=changed) != attempt
     assert (
-        imported_matches(db, ["Breeding Pool"])["Breeding Pool"].face["type_line"]
+        imported_matches(db, ["Unprinted Pool"])["Unprinted Pool"].face["type_line"]
         == "Land"
     )
 
@@ -378,9 +380,9 @@ def test_growing_the_card_table_reuses_the_recording_without_reprojection(
     source["-100"] = {"name": "Unused"}
     grown = read_card_table(json.dumps(source))
     assert persist_game(store, game, cards=grown) == attempt
-    matches = imported_matches(db, ["Breeding Pool", "Unused"])
-    assert matches.keys() == {"Breeding Pool"}
-    assert matches["Breeding Pool"].face["type_line"] == "Land — Forest Island"
+    matches = imported_matches(db, ["Unprinted Pool", "Unused"])
+    assert matches.keys() == {"Unprinted Pool"}
+    assert matches["Unprinted Pool"].face["type_line"] == "Land — Forest Island"
 
 
 def test_duke_steuer_transcript_reaches_the_recorded_result(tmp_path: Path) -> None:
