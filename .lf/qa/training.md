@@ -12,6 +12,9 @@
 
 - Scene graph-budget splits: local boards rarely reach `32,768` nodes. Through the real CLI, put a `sitecustomize.py` under `.runs/` on `PYTHONPATH` that lowers `Learner.__init__.__kwdefaults__["execution_nodes"]` (to ~600) and counts `Learner.accumulate` calls, then compare raw policy files against an unpatched run with the same config and `threads=1`; weights agree to ~1e-7.
 
+- Curriculum features (deck schedules, cohort telemetry, progress probe) run locally by wrapping `tests.fixtures.scheduled_self_play.self_play_settings("scene")` in an experiment file under `.runs/`, with `PYTHONPATH=$PWD`.
+- Compare policy files between runs tensor by tensor: safetensors metadata carries the run name and `training_seconds`, so bytes always differ.
+
 ## Throughput and update benchmarking
 
 - Measure matched single-host updates with `scripts/bench_training_update.py`:
